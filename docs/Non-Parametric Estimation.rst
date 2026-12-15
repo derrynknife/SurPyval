@@ -92,6 +92,8 @@ The interval above is *pointwise*: at any single time :math:`x` it covers the tr
 
 The asymptotic formulas all rest on large-sample theory for counts that were actually observed. When that is doubtful (small samples, or Turnbull estimates built from expected counts) the non-parametric bootstrap is the robust alternative: ``cb(method='bootstrap')`` resamples the original observations with replacement, refits the same estimator to each resample and reports the percentile interval of the refitted curves at each requested time.
 
+The coverage of these pointwise bounds and bands measured in the release run's calibration studies, by estimator, censoring and sample size, is tabulated in :doc:`Coverage` (:doc:`coverage/non-parametric-estimators`).
+
 Quantiles, the median and the mean
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

@@ -1,0 +1,179 @@
+Coverage of the Confidence Bounds
+=================================
+
+A 95% confidence interval is meant to hold the true value in 95% of the
+data sets it could have been computed from. Whether a method does that is
+a property of the method, at a given model, sample size and kind of data:
+it can be checked by simulation. Draw many data sets from a model whose
+true parameters are known, compute the interval on each, and count how
+often it holds the truth. That share is the interval's *observed
+coverage* at that design.
+
+SurPyval's calibration studies (``surpyval/tests/calibration``) do this
+for the package's bounds, and every study runs in the release run of each
+version. This page tabulates what the latest full run printed: one row
+per checked cell, with the design it was measured at. The numbers are
+reported as they are. A coverage below the nominal level at n = 30 says
+how the method behaves at n = 30 for that model; it is not a claim about
+other sample sizes or models.
+
+.. include:: coverage/run.rst.inc
+
+How to read a table
+-------------------
+
+Each row is one cell of one study:
+
+- **Method**: the bound method (Wald, likelihood ratio, percentile or BCa
+  bootstrap, exact, and others), as the study calls it.
+- **Target**: the quantity the interval is for: a parameter
+  (``param_cb``), a function at a time (``cb(on='sf')`` at the true 10%
+  quantile is written ``cb(on='sf') at q0.1``), a quantile, a mean, a
+  coefficient, a cumulative incidence and so on.
+- **Interval**: two-sided, or a one-sided lower or upper bound, whose
+  coverage is the share of data sets with the truth on the covered side.
+- **n**: the sample size of each simulated data set, as the study sets it
+  (units, subjects or systems).
+- **Censoring**: the censoring or truncation of the simulated data
+  ("none" for complete data), at the rate the study states.
+- **R**: the number of simulated data sets (replicates).
+- **Nominal**: the level the interval is built for (for a test, its
+  nominal size, or the power the design promises).
+- **Observed**: the share of the R data sets whose interval held the
+  truth (for a test, the share that rejected).
+- **MC SE**: the Monte Carlo standard error of the observed share,
+  :math:`\sqrt{p(1 - p)/R}` at the nominal :math:`p`, as the studies use
+  it. It is the spread to expect from simulation alone: with R = 300 at
+  95%, 0.0126; with R = 1000, 0.0069.
+- **Below** and **Above** (where the study prints them): the share of
+  data sets with the truth below the lower bound, and above the upper
+  bound, so a one-sided shortfall shows.
+- **Study**: the study file and test it comes from, which states the
+  design in full (the truth, how the data are drawn, the seeds).
+
+Each study also checks its cells against a tolerance fixed before its
+first run (three Monte Carlo standard errors and a small allowance,
+``surpyval/tests/calibration/_montecarlo.py``). Since the maintainer's
+decision of 15 December 2026 the studies report: a result outside its
+tolerance does not hold back a release. The tolerance is not shown here.
+
+Some tables are not of coverage, and say so in their title: **test size**
+(the share of data sets drawn under the null hypothesis that a test
+rejects, against its nominal size), **power**, and **standardised bias**
+(the mean error of an estimate over the replicates divided by its
+standard deviation over them, against 0), and **reported / observed
+standard error** (the root mean square of the standard errors a model
+reported, divided by the spread of its estimates, against 1).
+
+A cell that is not on these pages has no result recorded from this run:
+nothing on them is estimated or interpolated.
+
+Where a method is known to cover below its level in some design, the
+documentation of that method says so, and some calls warn: for example
+the case bootstrap of a Uniform's ends, which cannot spread past the
+sample's extremes (Bickel and Freedman, 1981), warns on every call, and
+``method='exact'`` or ``method='lr'`` are the Uniform's bounds.
+
+The tables
+----------
+
+.. toctree::
+   :maxdepth: 1
+
+   coverage/parametric-distributions
+   coverage/non-parametric-estimators
+   coverage/regression
+   coverage/competing-risks
+   coverage/multi-state-models
+   coverage/recurrent-events-and-reliability-growth
+   coverage/degradation
+   coverage/joint-models
+   coverage/frailty-and-random-effects
+   coverage/multivariate-copulas
+   coverage/weighted-data
+   coverage/bayesian
+   coverage/tests-size-and-power
+   coverage/other
+
+Results recorded in the studies
+-------------------------------
+
+A study whose cells are outside its tolerance in a known, investigated
+way is marked as an expected failure, and pytest does not keep the
+output of an expected failure, so the run's log has no line for it. The
+studies record the numbers of those cells in their code (the cells
+outside the tolerance, and for some the whole design's mean), with the
+run they came from; a few studies record results of a run by hand, or
+of a design they do not check. They are listed here as the studies
+record them, with the date or run the study gives. The other cells of
+those studies have no result from this run.
+
+.. include:: coverage/recorded.rst.inc
+
+What is not here yet
+--------------------
+
+- **Studies that did not finish in this run**: the jobs
+  ``pool-joint-frailty`` (``test_coverage_joint_frailty``'s recovery and
+  coverage), ``new-families-generalized-f-lr`` (the GeneralizedF's
+  likelihood-ratio bounds in ``test_coverage_new_families``) and
+  ``joint-marker-causes`` (``test_coverage_joint_marker_causes``) reached
+  their time limits, so they printed no result.
+- **Studies run by hand**, outside the release run
+  (``.github/calibration_plan.py``'s ``BY_HAND``):
+  ``test_coverage_multistate_panel_cycles`` and the equal precision
+  (Nair) lower band of ``test_coverage_nonparametric`` (its recorded
+  result is in the table above).
+- **Studies that print their results in another form**, which the
+  script does not read yet: the simulation-based calibration of the
+  Bayesian fits (``test_sbc_*``), the Laplace-approximation studies
+  (``test_coverage_laplace*``, ``test_coverage_mixture_cure_bayes``,
+  ``test_coverage_promotion_time_cure``, ``test_cox_bayes_pymc``), the
+  Garwood intervals of ``test_coverage_person_years``, the refits of
+  ``test_refit_registry`` (each model's parameters recovered from its own
+  simulated data), the likelihood-ratio sweeps of the conformance suite,
+  the calibration-marked tests outside ``surpyval/tests/calibration``,
+  the Brier score and AUC bias studies (``test_metric_bias``), the
+  bivariate estimators' bias (``test_bias_bivariate_estimators``),
+  ``test_size_interval_gray``, ``test_planning_precision``, the joint
+  models' edge cases (``test_joint_correlation_edge``,
+  ``test_joint_spread_at_zero``, ``test_joint_tiny_spread``) and the
+  copula recovery studies (``test_recovery_copula_nd_*``).
+- **Printed lines with no design row yet**: the refits of
+  ``test_refit_registry`` (each registered model's parameters recovered
+  from data simulated from it), which are recovery checks, not coverage:
+
+.. include:: coverage/not-tabulated.rst.inc
+
+Making the tables again
+-----------------------
+
+The tables are generated by ``scripts/coverage_tables.py`` (standard
+library only) from three files in ``docs/_data``:
+
+- ``calibration_results.csv``: every report line of a passed study in a
+  run's job logs, with its study file and test. ``parse`` writes it from
+  a directory of saved logs (``gh run view RUN --job ID --log``, one file
+  a job): nothing in it is computed.
+- ``coverage_design.csv``: written by hand from each study's code, one
+  row per study (or per group of its lines): the section, model, method,
+  target, the names of a line's cells, the interval's side, n, the
+  censoring, R and the study's slack. ``render`` checks every row's R and
+  slack against the tolerance each line printed, and stops if one
+  disagrees.
+- ``coverage_recorded.csv``: the coverages recorded in the studies' code
+  for the studies with no printed line.
+
+.. code-block:: bash
+
+    python scripts/coverage_tables.py parse LOGDIR --repo . \
+        --run RUN --commit SHA --date YYYY-MM-DD --version X.Y \
+        --out docs/_data/calibration_results.csv
+    python scripts/coverage_tables.py render \
+        --results docs/_data/calibration_results.csv \
+        --design docs/_data/coverage_design.csv \
+        --recorded docs/_data/coverage_recorded.csv --out docs/coverage
+
+After a later release run, ``parse`` its logs and ``render`` again; a new
+study, or a changed label, shows in the list above until it has a design
+row.
