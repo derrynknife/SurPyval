@@ -52,6 +52,36 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(
                     pytest.mark.skip(reason=f"needs {flag} ({description})")
                 )
+    _relax_strict_xfails_in_a_smoke_run(items)
+
+
+def _relax_strict_xfails_in_a_smoke_run(items):
+    """A smoke run of the calibration studies (``_montecarlo.py``) makes
+    their strict xfails (the known shortfalls) non-strict.
+
+    A shortfall is a full study's finding: at a smoke run's few
+    replicates and looser rule it may not show, and a strict xfail that
+    passes fails the run. Non-strict, the study still runs, a gross
+    failure still fails where the mark names what it ``raises``, and a
+    pass is reported as XPASS. Without the switch nothing changes.
+    """
+    if not items:
+        return
+    montecarlo = importlib.import_module(_MONTECARLO)
+    if not montecarlo.smoke_run():
+        return
+    for item in items:
+        if item.get_closest_marker("calibration") is None:
+            continue
+        for mark in list(item.iter_markers(name="xfail")):
+            if not mark.kwargs.get("strict", False):
+                continue
+            kwargs = dict(mark.kwargs, strict=False)
+            kwargs["reason"] = "smoke run, not strict: " + str(
+                kwargs.get("reason", "")
+            )
+            # first, so pytest reads it before the strict mark
+            item.add_marker(pytest.mark.xfail(*mark.args, **kwargs), False)
 
 
 # The pooled coverage of the calibration studies. ``check_coverage``
@@ -112,6 +142,13 @@ def pytest_terminal_summary(terminalreporter):
         for report in terminalreporter.stats.get(outcome, ())
         if getattr(report, "when", None) == "call"
     ]
+    if any("calibration" in report.keywords for report in reports):
+        # (imported here: under xdist the controller imports no study)
+        montecarlo = importlib.import_module(_MONTECARLO)
+        if montecarlo.smoke_run():
+            # A smoke run's lines are not coverage results: say so.
+            terminalreporter.section("calibration smoke run")
+            terminalreporter.write_line(montecarlo.SMOKE_RULE)
     lines = pooled_lines(sorted(reports, key=lambda r: r.nodeid))
     if lines:
         terminalreporter.section("pooled calibration coverage")

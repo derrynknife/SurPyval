@@ -175,6 +175,17 @@ def pytest_addoption(parser):
         ),
     )
     parser.addoption(
+        "--calibration-smoke",
+        action="store_true",
+        default=False,
+        help=(
+            "run the calibration studies as smoke runs: a few replicates "
+            "each, failing only on a grossly wrong result (sets "
+            "SURPYVAL_CALIBRATION_SMOKE=1; see "
+            "surpyval/tests/calibration/_montecarlo.py)"
+        ),
+    )
+    parser.addoption(
         "--doctest-force-numeric",
         action="store_true",
         default=False,
@@ -221,6 +232,13 @@ def _pin_blas_in_xdist_worker(config):
 
 
 def pytest_configure(config):
+    if config.getoption("--calibration-smoke"):
+        # Before collection: the studies read it when they are imported.
+        # Set in every process (xdist workers configure too), and
+        # inherited by the studies' own process pools.
+        from surpyval.tests.calibration._montecarlo import SMOKE_ENV
+
+        os.environ[SMOKE_ENV] = "1"
     if config.getoption("--doctest-force-numeric"):
         doctest.OutputChecker.check_output = _forced_check_output
     _pin_blas_in_xdist_worker(config)

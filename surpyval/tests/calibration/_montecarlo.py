@@ -37,10 +37,62 @@ cell's tolerance at a few hundred replicates, so ``check_coverage`` also
 keeps the coverages it checked (``POOLED``), and the run ends with the mean
 of each study's cells at each level (``surpyval/tests/conftest.py``). That
 mean is a report, not a check.
+
+The smoke run
+-------------
+The release pull request runs each study as a *smoke run*: the same
+study, seeds and code, at a handful of replicates, to show that it runs
+and that nothing is grossly wrong -- an implementation bug, not a
+statistical shortfall. The full studies run weekly on ``dev``; the
+maintainer's decision of 15 December 2026 (DECISIONS.md). The switch is
+the environment variable ``SURPYVAL_CALIBRATION_SMOKE=1`` (or pytest's
+``--calibration-smoke``, which sets it); without it every study runs
+exactly as written.
+
+In a smoke run
+
+- ``smoke_reps(full, smoke=SMOKE_REPS)`` returns ``min(full, smoke)``
+  (``full`` unchanged otherwise). A study whose replicate takes minutes
+  passes a smaller ``smoke=``. The seeds are the study's own, so a smoke
+  run's replicates are the first of the full study's;
+- ``check_rate`` and ``check_coverage`` fail a rate only if it is further
+  than ``max(SMOKE_FLOOR, SMOKE_Z * rate_se(target, reps)) + slack`` from
+  its target (0.15 or 5 Monte Carlo standard errors, whichever is wider,
+  plus the study's own slack). At 20 replicates a nominal 0.95 coverage
+  fails below 0.70 and a 0.90 one below 0.55; a 5% test's size above
+  0.30. A correct method is that far off with a probability of about
+  3e-5 a check at 20 replicates (about 5e-4 at four), one three points
+  short (0.92) about twenty times that; the bugs the suite exists for
+  (a 95% band that is a 50% one, a 5% test that rejects most of the
+  time) fail;
+- ``check_bias`` fails a standardised bias only beyond
+  ``max(SMOKE_BIAS_FLOOR, t / sqrt(reps)) + slack``, where ``t`` is the
+  Student-t quantile of ``reps - 1`` degrees of freedom at a two-sided
+  ``SMOKE_TAIL`` (1e-4): a whole standard deviation of the estimates at
+  least (1.3 at 20 replicates). The ratio of the standard errors to the
+  spread fails only outside the band the spread's own chi-square
+  sampling error gives at ``SMOKE_TAIL``, widened to at least
+  ``SMOKE_SE_BAND`` (0.5 to 2), plus ``se_slack``: a standard error that
+  is a variance, or off by ``sqrt(n)``, fails; one 30% out does not. At
+  least ``SMOKE_MIN_FINITE`` (half) of the fits must give an estimate;
+- a study with its own assertions keeps them for the full run and puts a
+  smoke check before them (``if smoke_run(): ...``), usually
+  ``check_rate`` with the assertion's bound as the target.
+- a strict xfail (a known shortfall) is made non-strict
+  (``surpyval/tests/conftest.py``): at a few replicates the shortfall
+  may not show.
+
+Every tolerance in a smoke run is at least the full rule's at the same
+replicate count, so a smoke run never fails where the full study would
+pass at that count. Each line a check prints in a smoke run starts with
+``SMOKE``, and the run ends with ``SMOKE_RULE`` (the test-suite
+conftest): a smoke report is not a coverage result. The pooled mean is
+not kept in a smoke run.
 """
 
 import math
 import multiprocessing
+import os
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing.context import BaseContext
@@ -48,6 +100,40 @@ from multiprocessing.context import BaseContext
 import numpy as np
 
 Z_TOL = 3.0
+
+#: The environment variable that switches every study to its smoke run.
+SMOKE_ENV = "SURPYVAL_CALIBRATION_SMOKE"
+#: A smoke run's replicates, unless a study passes ``smoke=``.
+SMOKE_REPS = 20
+#: A smoke run's rate tolerance: ``max(SMOKE_FLOOR, SMOKE_Z * se)``.
+SMOKE_Z = 5.0
+SMOKE_FLOOR = 0.15
+#: The two-sided tail of the smoke bands of ``check_bias``.
+SMOKE_TAIL = 1e-4
+SMOKE_BIAS_FLOOR = 1.0
+SMOKE_SE_BAND = (0.5, 2.0)
+SMOKE_MIN_FINITE = 0.5
+
+#: What a smoke run checks, printed at the end of the run.
+SMOKE_RULE = (
+    "SMOKE RUN ({}=1): every study at a few replicates (at most {} unless "
+    "it says fewer), failing only on a grossly wrong result. A rate or "
+    "coverage fails only if further than max({}, {:g} Monte Carlo "
+    "standard errors) plus the study's slack from its target; a "
+    "standardised bias only beyond max({:g}, t / sqrt(reps)) plus slack, t "
+    "the Student-t quantile at two-sided {:g}; se / sd only outside its "
+    "chi-square band at {:g}, at least {:g} to {:g}. These are not coverage "
+    "results: the full studies run weekly on dev."
+).format(
+    SMOKE_ENV,
+    SMOKE_REPS,
+    SMOKE_FLOOR,
+    SMOKE_Z,
+    SMOKE_BIAS_FLOOR,
+    SMOKE_TAIL,
+    SMOKE_TAIL,
+    *SMOKE_SE_BAND,
+)
 
 #: ``(nominal, coverages)`` of each ``check_coverage`` in the running test,
 #: for the pooled summary at the end of the run; the test-suite conftest
@@ -77,6 +163,33 @@ def process_pool(max_workers: "int | None" = None) -> ProcessPoolExecutor:
     return ProcessPoolExecutor(max_workers=max_workers, mp_context=context)
 
 
+def smoke_run() -> bool:
+    """True in a smoke run (``SURPYVAL_CALIBRATION_SMOKE`` set to anything
+    but empty, ``0``, ``false`` or ``no``)."""
+    value = os.environ.get(SMOKE_ENV, "").strip().lower()
+    return value not in ("", "0", "false", "no")
+
+
+def smoke_reps(full: int, smoke: int = SMOKE_REPS) -> int:
+    """A study's replicate count: ``full``, or in a smoke run
+    ``min(full, smoke)``.
+
+    ``smoke`` is the study's smoke count where ``SMOKE_REPS`` replicates
+    would take more than a few minutes on a four-core runner.
+    """
+    if not smoke_run():
+        return full
+    if smoke < 1:
+        raise ValueError(f"smoke must be at least 1, not {smoke}")
+    return min(full, smoke)
+
+
+def smoke_tolerance(target: float, reps: int, slack: float = 0.0) -> float:
+    """The smoke run's tolerance for a rate estimated from ``reps``:
+    ``max(SMOKE_FLOOR, SMOKE_Z * rate_se(target, reps)) + slack``."""
+    return max(SMOKE_FLOOR, SMOKE_Z * rate_se(target, reps)) + slack
+
+
 def rate_se(p: float, reps: int) -> float:
     """Monte Carlo standard error of a proportion estimated from ``reps``."""
     return math.sqrt(p * (1.0 - p) / reps)
@@ -85,6 +198,14 @@ def rate_se(p: float, reps: int) -> float:
 def _report(label: str, value: float, target: float, tol: float) -> str:
     return "{}: {:.4f} (target {:.4f}, tolerance +/- {:.4f})".format(
         label, value, target, tol
+    )
+
+
+def _smoke_report(label: str, value: float, target: float, tol: float) -> str:
+    return (
+        "SMOKE {}: {:.4f} (target {:.4f}, smoke tolerance +/- {:.4f})".format(
+            label, value, target, tol
+        )
     )
 
 
@@ -103,8 +224,12 @@ def check_rate(
     ``target``), ``"upper"`` only one too high. Returns the rate.
     """
     rate = float(hits) / reps
-    tol = Z_TOL * rate_se(target, reps) + slack
-    line = _report(label, rate, target, tol)
+    if smoke_run():
+        tol = smoke_tolerance(target, reps, slack)
+        line = _smoke_report(label, rate, target, tol)
+    else:
+        tol = Z_TOL * rate_se(target, reps) + slack
+        line = _report(label, rate, target, tol)
     print(line)
     if side in ("both", "lower"):
         assert rate >= target - tol, line
@@ -138,6 +263,16 @@ def check_coverage(
     reps = lower.shape[0]
     hit = (lower <= truth) & (truth <= upper)
     cov = np.atleast_1d(hit.mean(axis=0))
+    if smoke_run():
+        tol = smoke_tolerance(nominal, reps, slack)
+        lines = [
+            _smoke_report(f"{label} [{k}]", c, nominal, tol)
+            for k, c in enumerate(cov)
+        ]
+        print("\n".join(lines))
+        bad = [line for line, c in zip(lines, cov) if abs(c - nominal) > tol]
+        assert not bad, "\n".join(bad)
+        return cov
     tol = Z_TOL * rate_se(nominal, reps) + slack
     lines = [
         _report(f"{label} [{k}]", c, nominal, tol) for k, c in enumerate(cov)
@@ -176,6 +311,9 @@ def check_bias(
     est = np.atleast_2d(np.asarray(estimates, dtype=float))
     if est.shape[0] == 1:
         est = est.T
+    if smoke_run():
+        _smoke_bias(est, truth, label, slack, standard_errors, se_slack)
+        return
     reps = est.shape[0]
     ok = np.isfinite(est).all(axis=1)
     assert ok.mean() > 0.99, "{}: {} of {} fits failed".format(
@@ -204,6 +342,62 @@ def check_bias(
             line = _report(f"{label} se / sd [{k}]", ratio[k], 1.0, tol_se)
             print(line)
             if abs(ratio[k] - 1.0) > tol_se:
+                bad.append(line)
+    assert not bad, "\n".join(bad)
+
+
+def _smoke_bias(
+    est: np.ndarray,
+    truth: "float | np.ndarray",
+    label: str,
+    slack: float,
+    standard_errors: "np.ndarray | None",
+    se_slack: float,
+) -> None:
+    """``check_bias``'s smoke rule (see the module's docstring)."""
+    from scipy import stats
+
+    ok = np.isfinite(est).all(axis=1)
+    finite = int(ok.sum())
+    assert (
+        finite >= 2 and ok.mean() >= SMOKE_MIN_FINITE
+    ), "SMOKE {}: {} of {} fits failed".format(
+        label, est.shape[0] - finite, est.shape[0]
+    )
+    est = est[ok]
+    k = finite - 1
+    truth = np.broadcast_to(np.asarray(truth, dtype=float), est.shape[1:])
+    sd = est.std(axis=0, ddof=1)
+    z_bias = (est.mean(axis=0) - truth) / sd
+    t = stats.t.ppf(1.0 - SMOKE_TAIL / 2.0, k)
+    tol = max(SMOKE_BIAS_FLOOR, t / math.sqrt(finite)) + slack
+    bad = []
+    for j in range(est.shape[1]):
+        line = _smoke_report(
+            f"{label} standardised bias [{j}]", z_bias[j], 0.0, tol
+        )
+        print(line)
+        if abs(z_bias[j]) > tol:
+            bad.append(line)
+    if standard_errors is not None:
+        se = np.atleast_2d(np.asarray(standard_errors, dtype=float))
+        if se.shape[0] == 1:
+            se = se.T
+        se = se[ok]
+        ratio = np.sqrt(np.nanmean(se**2, axis=0)) / sd
+        low = math.sqrt(k / stats.chi2.ppf(1.0 - SMOKE_TAIL / 2.0, k))
+        high = math.sqrt(k / stats.chi2.ppf(SMOKE_TAIL / 2.0, k))
+        # never narrower than the full rule's band at this count
+        full = Z_TOL / math.sqrt(2.0 * finite)
+        low = min(SMOKE_SE_BAND[0], low, 1.0 - full) - se_slack
+        high = max(SMOKE_SE_BAND[1], high, 1.0 + full) + se_slack
+        for j in range(est.shape[1]):
+            line = (
+                "SMOKE {} se / sd [{}]: {:.4f} (smoke band {:.4f} to "
+                "{:.4f})".format(label, j, ratio[j], low, high)
+            )
+            print(line)
+            if ratio[j] < low or ratio[j] > high:
                 bad.append(line)
     assert not bad, "\n".join(bad)
 
