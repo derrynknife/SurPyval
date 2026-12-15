@@ -474,7 +474,7 @@ def test_the_smoke_run_has_the_tests_elsewhere_and_its_limits_nest(plan):
     assert {"marked-elsewhere", "scenarios"} <= set(outside)
     for g in groups:
         assert g.test_timeout < 60 * g.job_timeout, g.name
-        assert g.job_timeout <= 60, g.name  # minutes, not hours
+        assert g.job_timeout <= 90, g.name  # minutes, not hours
     jobs = plan.smoke_jobs()
     assert [j["group"] for j in jobs] == names
     assert all("--deselect" not in str(j["args"]) for j in jobs)

@@ -1165,8 +1165,8 @@ SMOKE_OWN: tuple[Group, ...] = (
         "smoke-joint-marker-causes",
         (_c("test_coverage_joint_marker_causes.py"),),
         workers="0",
-        job_timeout=45,
-        test_timeout=2400,
+        job_timeout=60,
+        test_timeout=3000,
     ),
     # Fits of about 12 minutes on a runner (60 in 3 hours, four at a
     # time, 14 Dec 2026), four at a time.
@@ -1175,8 +1175,8 @@ SMOKE_OWN: tuple[Group, ...] = (
         (_c("test_coverage_multistate_panel_cycles_identified.py"),),
         workers="0",
         pool="4",
-        job_timeout=60,
-        test_timeout=3000,
+        job_timeout=90,
+        test_timeout=4800,
     ),
     # Run by hand in full (BY_HAND): fits of about 6.5 minutes and
     # 2.6 GB locally on one thread (9 Dec 2026); not yet timed on a
@@ -1186,16 +1186,16 @@ SMOKE_OWN: tuple[Group, ...] = (
         (_c("test_coverage_multistate_panel_cycles.py"),),
         workers="0",
         pool="4",
-        job_timeout=60,
-        test_timeout=3000,
+        job_timeout=90,
+        test_timeout=4800,
     ),
     # Memory: their full groups run them on two workers and one.
     Group(
         "smoke-memory",
         (_c("test_coverage_copula_nd.py"), _c("test_coverage_cox_npmle.py")),
         workers="1",
-        job_timeout=30,
-        test_timeout=1200,
+        job_timeout=60,
+        test_timeout=2400,
     ),
 )
 
@@ -1204,9 +1204,11 @@ SMOKE_OWN: tuple[Group, ...] = (
 #: ``SMOKE_XDIST_JOBS`` jobs on xdist workers.
 SMOKE_POOL_JOBS = 4
 SMOKE_XDIST_JOBS = 2
-#: The limits of those jobs (minutes; seconds a test).
-SMOKE_JOB_TIMEOUT = 30
-SMOKE_TEST_TIMEOUT = 1200
+#: The limits of those jobs (minutes; seconds a test). Generous until the
+#: first release run on the runners gives the smoke times; then about
+#: twice those.
+SMOKE_JOB_TIMEOUT = 60
+SMOKE_TEST_TIMEOUT = 2400
 
 
 def smoke_groups() -> tuple[Group, ...]:
