@@ -245,9 +245,19 @@ WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
     "surpyval/tests/univariate/joint/test_joint_bounds.py::"
     "test_a_parameter_held_on_its_edge_has_lr_bounds",
 )
+#: - The censored-anywhere vine's one fit of four series
+#:   (``test_coverage_vine_censored_anywhere.py``, not a study): 898 s on
+#:   one local core (16 Dec 2026; 157 s to the maximum, the rest the
+#:   Godambe standard errors), so about 37 to 60 minutes on a runner,
+#:   past the release run's limit a test.
+WEEKLY_ONLY_VINE_FIT: tuple[str, ...] = (
+    "surpyval/tests/calibration/test_coverage_vine_censored_anywhere.py::"
+    "test_the_fit_takes_rows_censored_in_two_series_away_from_the_ends",
+)
 WEEKLY_ONLY: tuple[str, ...] = (
     *WEEKLY_ONLY_JOINT_FRAILTY,
     *WEEKLY_ONLY_JOINT_EDGE,
+    *WEEKLY_ONLY_VINE_FIT,
 )
 
 #: The likelihood-ratio option sweeps of the slow conformance families
@@ -746,13 +756,17 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=55,
     ),
     # A vine censored in any series (0.34): a quadrature in every row
-    # censored away from the vine's ends.
+    # censored away from the vine's ends. The study: 254 s for 20
+    # replicates on one local core (16 Dec 2026), so about 42 minutes for
+    # its 200 here and 1.8 to 2.8 hours on a runner (a core 2.5 to 4
+    # times slower); its one fit of four series is weekly only, in a
+    # group of its own (WEEKLY_ONLY).
     Group(
         "new-vine-anywhere",
         (_c("test_coverage_vine_censored_anywhere.py"),),
-        workers="2",
-        test_timeout=4200,
-        job_timeout=90,
+        workers="1",
+        test_timeout=16800,
+        job_timeout=290,
     ),
     Group(
         "new-other",
@@ -917,6 +931,14 @@ _NAMED: tuple[Group, ...] = (
     Group(
         "weekly-joint-edge-lr",
         WEEKLY_ONLY_JOINT_EDGE,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        weekly_only=True,
+    ),
+    Group(
+        "weekly-vine-anywhere-fit",
+        WEEKLY_ONLY_VINE_FIT,
         workers="0",
         test_timeout=20700,
         job_timeout=355,
@@ -1310,16 +1332,15 @@ SMOKE_OWN: tuple[Group, ...] = (
         job_timeout=40,
         test_timeout=1800,
     ),
-    # A vine censored in any series: its second test is one fit of a
-    # four-series vine with rows integrated in two dimensions, which a
-    # smoke run cannot shorten (over 30 minutes on one local core, 16 Dec
-    # 2026; not yet timed on a runner), so its full group's limits.
+    # A vine censored in any series: the study's 20 smoke replicates,
+    # 254 s on one local core (16 Dec 2026), so 11 to 17 minutes on a
+    # runner; its one fit of four series is weekly only (WEEKLY_ONLY).
     Group(
         "smoke-vine-anywhere",
         (_c("test_coverage_vine_censored_anywhere.py"),),
-        workers="2",
-        job_timeout=90,
-        test_timeout=4200,
+        workers="1",
+        job_timeout=45,
+        test_timeout=2400,
     ),
     # Memory: their full groups run them on two workers and one.
     Group(

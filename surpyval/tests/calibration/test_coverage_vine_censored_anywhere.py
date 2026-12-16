@@ -29,7 +29,9 @@ of two dimensions takes minutes to maximise.
 The designs, the seeds (4821, 4822) and the tolerances were fixed, and
 this file committed, before any run; the numbers are printed (``-rP``).
 In a smoke run (``_montecarlo.smoke_reps``) the study runs its first 20
-replicates under the smoke rule, and the one fit as it is.
+replicates under the smoke rule; the one fit, which a smoke run cannot
+shorten (about 15 minutes on one local core), runs in the weekly run
+only (``WEEKLY_ONLY`` in ``.github/calibration_plan.py``).
 """
 
 import warnings
