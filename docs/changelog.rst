@@ -30,9 +30,12 @@ v0.34 (unreleased)
   other families against ``scipy.integrate``, within ``3.4e-13``
   (three-series vines of every built-in family and rotation, Kendall's
   tau to 0.95); the stated accuracy is the quadrature's tolerance,
-  ``1e-8``. Rows with two censored series away from the ends next to a
-  pair-copula whose Kendall's tau is beyond 0.995 can lose it (the two
-  orders of nesting differed by up to 0.2 at 0.999), and ``Vine.fit``
+  ``1e-8``. Next to a pair-copula whose Kendall's tau is beyond 0.995,
+  rows with two censored series away from the ends were checked against
+  an exact reference only for Gaussian pair-copulas (within ``2e-8`` at
+  Kendall's tau 0.97 to 0.99997); for other families the two orders of
+  nesting agree within ``4e-8`` to 0.995 but differ by up to 0.2 at
+  0.999, so such rows may be off by more than ``1e-8``, and ``Vine.fit``
   warns where the fitted vine has such a pair-copula and the data such
   rows. A row's log-likelihood stays finite however unlikely the row
   is. A row may have up to two censored series away from the
