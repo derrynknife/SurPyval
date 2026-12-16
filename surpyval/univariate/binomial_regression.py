@@ -44,6 +44,8 @@ from surpyval.serialisation import (
     TOLIST,
     Field,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
@@ -916,6 +918,37 @@ class BinomialRegressionModel(SerialisableMixin):
         return out
 
     # -- saving -----------------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """A plain, JSON-ready dictionary of the model: its link, its
+        parameters and the data it was fitted to (which the
+        likelihood-ratio and bootstrap bounds refit).
+
+        Examples
+        --------
+        >>> import surpyval
+        >>> from surpyval import BinomialRegression
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
+        ...                                [10.0, 20.0, 30.0])
+        >>> back = surpyval.from_dict(model.to_dict())
+        >>> back.failure_probability(30.0).round(4)
+        np.float64(0.1106)
+        """
+        return declared_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> BinomialRegressionModel:
+        """Rebuild a model from a :meth:`to_dict` dictionary.
+
+        Examples
+        --------
+        >>> from surpyval import BinomialRegression, BinomialRegressionModel
+        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
+        >>> back = BinomialRegressionModel.from_dict(model.to_dict())
+        >>> back.params.round(4)
+        array([-2.6391])
+        """
+        return declared_from_dict(cls, model_dict)
 
     _model_tag = "BinomialRegressionModel"
     _model_kind = "a binomial regression"

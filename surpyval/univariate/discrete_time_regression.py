@@ -47,6 +47,7 @@ from surpyval.serialisation import (
     TOLIST,
     Field,
     SerialisableMixin,
+    declared_to_dict,
 )
 from surpyval.univariate.binomial_regression import (
     _BOUNDS,
@@ -1398,6 +1399,23 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         return np.where(at < J, at + 1.0, np.inf)
 
     # -- saving -------------------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """A plain, JSON-ready dictionary of the model: its link,
+        baseline, parameters and the data it was fitted to (which the
+        likelihood-ratio and bootstrap bounds refit).
+
+        Examples
+        --------
+        >>> import surpyval
+        >>> from surpyval import DiscreteTimeRegression
+        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
+        ...                                    c=[0, 0, 1, 0, 0, 1])
+        >>> back = surpyval.from_dict(model.to_dict())
+        >>> back.sf(3).round(4)
+        np.float64(0.4444)
+        """
+        return declared_to_dict(self)
 
     _model_tag = "DiscreteTimeRegressionModel"
     _model_kind = "a discrete-time hazard regression"

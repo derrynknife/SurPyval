@@ -94,6 +94,8 @@ from surpyval.serialisation import (
     Codec,
     Field,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
@@ -755,6 +757,41 @@ class RelativeSurvival(SerialisableMixin):
         return "\n".join(lines)
 
     # -- saving ----------
+    def to_dict(self) -> dict:
+        """
+        The estimate as a plain, JSON-ready ``dict``;
+        ``surpyval.from_dict`` rebuilds it.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
+        >>> model = sp.RelativeSurvival.fit(
+        ...     [2, 3, 5, 6, 8], c=[0, 0, 1, 0, 1], rate_table=table,
+        ...     age=[60, 64, 66, 70, 75])
+        >>> restored = sp.from_dict(model.to_dict())
+        >>> bool(restored.sf(3) == model.sf(3))
+        True
+        """
+        return declared_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> RelativeSurvival:
+        """
+        Rebuild an estimate from :meth:`to_dict`'s dictionary.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
+        >>> model = sp.RelativeSurvival.fit(
+        ...     [2, 3, 5, 6, 8], c=[0, 0, 1, 0, 1], rate_table=table,
+        ...     age=[60, 64, 66, 70, 75])
+        >>> sp.RelativeSurvival.from_dict(model.to_dict()).method
+        'pohar-perme'
+        """
+        return declared_from_dict(cls, model_dict)
+
     _model_tag = "RelativeSurvival"
     _model_kind = "a relative survival estimate"
     _fields = (

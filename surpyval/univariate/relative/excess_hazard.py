@@ -61,6 +61,8 @@ from surpyval.serialisation import (
     Field,
     Maximum,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -1278,6 +1280,45 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         return "\n".join(lines)
 
     # -- saving ----------
+    def to_dict(self) -> dict:
+        """
+        The model as a plain, JSON-ready ``dict`` (its rate table
+        included); ``surpyval.from_dict`` rebuilds it.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
+        >>> x = [1.2, 2.5, 3.1, 4.0, 4.4, 5.0, 6.3, 7.5, 8.0, 9.1]
+        >>> c = [0, 0, 0, 1, 0, 0, 1, 0, 1, 1]
+        >>> Z = [1, 1, 1, 0, 1, 0, 0, 1, 0, 0]
+        >>> age = [62, 70, 58, 66, 75, 61, 69, 72, 55, 64]
+        >>> model = sp.ExcessHazard.fit(x, Z, c=c, rate_table=table, age=age)
+        >>> restored = sp.from_dict(model.to_dict())
+        >>> bool(restored.sf(5, [1]) == model.sf(5, [1]))
+        True
+        """
+        return declared_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> ExcessHazard:
+        """
+        Rebuild a model from :meth:`to_dict`'s dictionary.
+
+        Examples
+        --------
+        >>> import surpyval as sp
+        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
+        >>> x = [1.2, 2.5, 3.1, 4.0, 4.4, 5.0, 6.3, 7.5, 8.0, 9.1]
+        >>> c = [0, 0, 0, 1, 0, 0, 1, 0, 1, 1]
+        >>> Z = [1, 1, 1, 0, 1, 0, 0, 1, 0, 0]
+        >>> age = [62, 70, 58, 66, 75, 61, 69, 72, 55, 64]
+        >>> model = sp.ExcessHazard.fit(x, Z, c=c, rate_table=table, age=age)
+        >>> sp.ExcessHazard.from_dict(model.to_dict()).parameter_names
+        ['rate_0', 'coef_0']
+        """
+        return declared_from_dict(cls, model_dict)
+
     _model_tag = "ExcessHazard"
     _model_kind = "an excess hazard model"
     _fields = (

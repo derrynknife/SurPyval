@@ -38,6 +38,8 @@ from surpyval.serialisation import (
     Constant,
     Field,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
     dict_numbers,
 )
 from surpyval.univariate.regression._aliasing import (
@@ -1331,6 +1333,47 @@ class RecurrentCoxModel(SerialisableMixin):
         )
         lines.append(coefficient_repr(table))
         return "\n".join(lines) + notes_text(self)
+
+    def to_dict(self) -> dict:
+        """
+        Serialise the model to a plain, strict-JSON dictionary: the Cox
+        fit of the layout (``"cox"``, its own dictionary), the robust
+        covariance and what kind of model it is. The restored model gives
+        the same coefficients, covariances, ``summary()`` and
+        predictions; as for a restored Cox model, the diagnostics need
+        the data and a refit.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import AndersenGill
+        >>> from surpyval.recurrent.regression import RecurrentCoxModel
+        >>> model = AndersenGill.fit(
+        ...     [5, 9, 12, 3, 6, 8, 12], [0, 0, 0, 1, 1, 1, 1],
+        ...     i=[1, 1, 1, 2, 2, 2, 2], c=[0, 0, 1, 0, 0, 0, 1],
+        ... )
+        >>> restored = RecurrentCoxModel.from_dict(model.to_dict())
+        >>> bool(restored.cif(6, [1]) == model.cif(6, [1]))
+        True
+        """
+        return declared_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> RecurrentCoxModel:
+        """
+        Rebuild a model from a :meth:`to_dict` dictionary.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import AndersenGill
+        >>> from surpyval.recurrent.regression import RecurrentCoxModel
+        >>> model = AndersenGill.fit(
+        ...     [5, 9, 12, 3, 6, 8, 12], [0, 0, 0, 1, 1, 1, 1],
+        ...     i=[1, 1, 1, 2, 2, 2, 2], c=[0, 0, 1, 0, 0, 0, 1],
+        ... )
+        >>> RecurrentCoxModel.from_dict(model.to_dict()).kind
+        'Andersen-Gill'
+        """
+        return declared_from_dict(cls, model_dict)
 
     _model_tag = "RecurrentCoxModel"
     _model_kind = "a semi-parametric recurrent-event regression"

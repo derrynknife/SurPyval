@@ -89,6 +89,8 @@ from surpyval.serialisation import (
     Field,
     Maximum,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -1366,6 +1368,46 @@ class IntervalCoxPHModel(
         return out + coefficient_repr(self.summary()) + "\n"
 
     # -- serialisation ---------------------------------------------------
+
+    def to_dict(self) -> dict:
+        """
+        Serialise the fitted model to a plain, JSON-serialisable dict: the
+        coefficients with their covariance and p-values, the Turnbull
+        intervals with the baseline's masses, and the baseline's times
+        and survival (from which ``H0`` is rebuilt). Every prediction
+        round-trips exactly; the fitted rows are not stored.
+
+        Examples
+        --------
+        >>> from surpyval import IntervalCoxPH
+        >>> from surpyval.univariate.regression import IntervalCoxPHModel
+        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
+        ...      [1, 4], [2, 6], [5, 9]]
+        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
+        >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
+        >>> restored = IntervalCoxPHModel.from_dict(model.to_dict())
+        >>> bool(restored.sf(4, [1]) == model.sf(4, [1]))
+        True
+        """
+        return declared_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> IntervalCoxPHModel:
+        """
+        Rebuild a model from a :meth:`to_dict` dictionary.
+
+        Examples
+        --------
+        >>> from surpyval import IntervalCoxPH
+        >>> from surpyval.univariate.regression import IntervalCoxPHModel
+        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
+        ...      [1, 4], [2, 6], [5, 9]]
+        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
+        >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
+        >>> IntervalCoxPHModel.from_dict(model.to_dict()).beta.round(4)
+        array([-1.3267])
+        """
+        return declared_from_dict(cls, model_dict)
 
     _model_tag = "IntervalCoxPHModel"
     _model_kind = (

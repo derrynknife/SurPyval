@@ -1594,6 +1594,10 @@ class Field(Entry):
         The schema version that introduced the field: a dictionary that
         holds it is stamped at least this version, so an older release
         refuses it rather than ignore it.
+    read : bool, optional
+        ``False`` for a key written for other readers only (a value the
+        class holds already, or one derived from the others): nothing is
+        read back from it.
     """
 
     def __init__(
@@ -1609,8 +1613,10 @@ class Field(Entry):
         get: Callable[[Any], Any] | None = None,
         restore: Callable[[Any, dict], None] | None = None,
         since: int = _SCHEMA_WITHOUT_NON_FINITE,
+        read: bool = True,
     ) -> None:
         self.key = key
+        self.reads = read
         self.keys = (key,)
         self.codec = codec
         self.attr = key if attr is None else attr
@@ -1640,7 +1646,7 @@ class Field(Entry):
             out[self.key] = None
 
     def read(self, model_dict: dict, values: dict[str, Any]) -> None:
-        if self._restore is not None:
+        if self._restore is not None or not self.reads:
             return
         for key in (self.key, *self.old_keys):
             if key in model_dict:
@@ -1811,6 +1817,9 @@ def _declared_methods(cls: Any) -> None:
         f"Rebuild {cls._model_kind} from a :meth:`to_dict` dictionary.\n\n"
         "See Also\n--------\nto_dict, to_json, from_json\n"
     )
+    # (signed as a hand-written pair would be)
+    to_dict.__annotations__ = {"return": "dict"}
+    from_dict.__annotations__ = {"model_dict": "dict", "return": cls.__name__}
     for method in (to_dict, from_dict):
         method.__qualname__ = f"{cls.__qualname__}.{method.__name__}"
         method.__module__ = cls.__module__
