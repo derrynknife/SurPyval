@@ -976,9 +976,13 @@ class TVCEvaluationMixin:
         integral to infinity ``mean_tvc`` uses, reflected. It converges
         because the hazard of these baselines dies away below 0; along a
         path that grows without limit going back in time it may not, and
-        is refused.
+        is refused. Along a periodic path with more breakpoints than a
+        stretch of that integral takes, the part from ``-inf`` is taken
+        one period at a time instead (:meth:`_tvc_tail_by_periods`, #1664).
         """
         from .tvc_path import (
+            _TAIL_FIRST,
+            _TAIL_KNOTS,
             integrate_on,
             integrate_panels,
             integrate_to_infinity,
@@ -1044,29 +1048,168 @@ class TVCEvaluationMixin:
                 return np.broadcast_to(np.asarray(h, float).ravel(), u.shape)
 
             def knots(t_max: float) -> npt.NDArray:
+                # Counted before they are built. More than twice the
+                # stretch's limit up to t_max are more than the limit
+                # within the stretch (each is 16 times the last), which
+                # leaves them to refinement anyway.
+                if mirror._n_breakpoints(t_max) > 2 * _TAIL_KNOTS:
+                    return np.empty(0)
                 return mirror.breakpoints(t_max)
 
-            if frozen is not None and "tail" in frozen:
+            kept = (
+                set() if frozen is None else {"tail", "periods"} & set(frozen)
+            )
+            refit = not kept
+            if refit:
+                fast = mirror.period is not None and (
+                    mirror._n_breakpoints(scale * 2.0**_TAIL_FIRST)
+                    > _TAIL_KNOTS
+                )
+            else:
+                # The route the mesh was kept for.
+                fast = "periods" in kept
+            tail = None
+            if fast:
+                # A periodic path too fast for its breakpoints to be
+                # panel edges (#1664): one period at a time.
+                T = self._tvc_tail_by_periods(
+                    path, mirror, scale, theta, frozen
+                )
+            elif frozen is not None and not refit:
                 T = integrate_on(hazard, 0.0, frozen["tail"])
             else:
                 reached: list = []
                 T, tail = integrate_to_infinity(
                     hazard, 0.0, scale, self._tvc_rtol, knots, reached
                 )
-                if tail is not None or not np.isfinite(T):
-                    raise ValueError(
-                        "The hazard along this path does not die away "
-                        "going back in time (it is still "
-                        f"{tail[1] if tail else np.inf:.4g} at "
-                        f"{-tail[0] if tail else -np.inf:g}), so its "
-                        "integral from -inf does not converge: the model "
-                        "would have every unit fail before any time. A "
-                        "covariate that grows without limit going back in "
-                        "time does this; give the path a limit before 0."
-                    )
-                if frozen is not None:
+                if frozen is not None and tail is None and np.isfinite(T):
                     frozen["tail"] = np.unique(np.concatenate(reached))
+            if refit and (tail is not None or not np.isfinite(T)):
+                raise ValueError(
+                    "The hazard along this path does not die away "
+                    "going back in time (it is still "
+                    f"{tail[1] if tail else np.inf:.4g} at "
+                    f"{-tail[0] if tail else -np.inf:g}), so its "
+                    "integral from -inf does not converge: the model "
+                    "would have every unit fail before any time. A "
+                    "covariate that grows without limit going back in "
+                    "time does this; give the path a limit before 0."
+                )
         return G_x, G_g, T, fell, accuracy
+
+    def _tvc_tail_by_periods(
+        self,
+        path: Any,
+        mirror: Any,
+        scale: float,
+        theta: tuple | None,
+        frozen: dict | None,
+    ) -> float:
+        r"""
+        The hazard integrated from ``-inf`` to 0 along a periodic path
+        (``mirror`` is its reflection, :func:`.tvc_path.mirrored`), one
+        period at a time (#1664), for a path that repeats too often for
+        its breakpoints to be panel edges out to where the hazard dies
+        away.
+
+        In ``s = -u``, period ``j`` contributes
+        :math:`F_j = \int_0^P h(-(jP + r) \mid Z(-r))\,dr`: one period's
+        covariate pattern on the baseline shifted by ``jP`` (Cook and
+        Lawless 2007, sections 2.2 and 6). The first ``J`` periods, and
+        :math:`F_J, \dots, F_{J+5}`, are integrated by the panel
+        quadrature on their breakpoints. The rest, :math:`\sum_{j \ge J}
+        F_j`, is Gregory's formula (:func:`.tvc_path.gregory_sum`): the
+        integral of :math:`F` over the shift, which is one period's
+        cumulative hazard with the covariate frozen at each point,
+
+        .. math::
+            \frac{1}{P} \int_{JP}^{(J+1)P} H\bigl(-s \mid Z(-s)\bigr)\, ds ,
+
+        and end corrections from the differences of the :math:`F_j`. Each
+        difference is smaller than the last by the ratio of the period to
+        the time over which the hazard changes, which is small here: the
+        path is fast because its period is short against that time. Where
+        the last correction is above the accuracy target, ``J`` grows,
+        within the panel limit.
+
+        Memory and work grow with the breakpoints in one period, not with
+        the number of periods. ``frozen`` keeps ``J`` and both meshes, as
+        :meth:`_hf_tvc` does, for ``cb_tvc``.
+        """
+        from .tvc_path import (
+            _GREGORY,
+            _NODES,
+            _PANEL_CAP,
+            _TAIL_KNOTS,
+            gregory_sum,
+            integrate_panels,
+            path_mesh,
+            sum_between,
+        )
+
+        M = self.model
+        params, center = self._tvc_theta(theta)
+        period = float(mirror.period)
+        rtol = self._tvc_rtol
+        base = self._path_panel_terms(path, theta)
+
+        def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+            # The panel [a, b] of s is [-b, -a] of the path's time.
+            return base(-b, -a)
+
+        def cumulative(a: npt.NDArray, b: npt.NDArray) -> tuple:
+            # H(-s | Z(-s)), the cumulative hazard with the covariate held
+            # at its value at -s, at the Kronrod nodes of each panel.
+            m = a.shape[0]
+            mid, half = 0.5 * (a + b), 0.5 * (b - a)
+            u = -(mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+            with np.errstate(all="ignore"):
+                H = M.Hf(u, self._centred(path._values(u), center), *params)
+            H = np.broadcast_to(np.asarray(H, float).ravel(), u.shape)
+            H = H.reshape(m, -1)
+            return np.zeros(m), H, np.abs(H), np.zeros(m, dtype=bool)
+
+        # One period's breakpoints, its ends included.
+        pattern = np.unique(np.concatenate([[0.0, period], mirror._knots]))
+        per_period = pattern.size - 1
+        k = len(_GREGORY)
+        plan = None if frozen is None else frozen.get("periods")
+        if plan is not None:
+            J, rounds = plan["J"], 0
+        else:
+            J, rounds = max(16, _TAIL_KNOTS // per_period), None
+        while True:
+            ends = period * np.arange(J, J + k + 1)
+            if plan is None:
+                mesh = path_mesh(mirror, ends, scale)
+                one = np.unique(np.concatenate([ends[0] + pattern, ends[:2]]))
+                one = one[(one >= ends[0]) & (one <= ends[1])]
+            else:
+                mesh, one = plan["edges"], plan["period"]
+            res = integrate_panels(terms, mesh, rtol, max_rounds=rounds)
+            at = sum_between(res["edges"], res["value"], 0.0, ends)
+            res_one = integrate_panels(
+                cumulative, one, rtol, max_rounds=rounds
+            )
+            rest, err = gregory_sum(
+                np.diff(at), float(np.sum(res_one["value"])) / period
+            )
+            T = float(at[0]) + rest
+            grown = (4 * J + k + 1) * per_period
+            if (
+                plan is not None
+                or not err > rtol * abs(T)
+                or grown > _PANEL_CAP // 4
+            ):
+                break
+            J *= 4
+        if frozen is not None and plan is None:
+            frozen["periods"] = {
+                "J": J,
+                "edges": res["edges"],
+                "period": res_one["edges"],
+            }
+        return T
 
     def _aft_H0(
         self, psi: npt.NDArray, theta: tuple | None = None
