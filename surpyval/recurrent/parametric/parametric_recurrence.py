@@ -15,14 +15,14 @@ from surpyval.recurrent.inference import (
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.recurrent.simulation import RecurrenceSimulationMixin
 from surpyval.serialisation import (
+    ARRAY,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
@@ -151,67 +151,66 @@ class ParametricRecurrenceModel(
         # it was fitted by (CrowAMSAA, HPP, ...).
         return type(self.dist).__name__.strip("_")
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted recurrence model to a plain, JSON-serialisable
-        dict.
-
+    _model_tag = "ParametricRecurrenceModel"
+    _model_kind = "a recurrence model"
+    _dict_notes = """
         The intensity model is stateless, so only its name and the fitted
-        ``params`` are stored; the reloaded model reproduces ``cif``/``iif``/
-        ``mcf``/``inv_cif`` exactly. A maximum-likelihood fit's parameter
-        covariance is stored too (``"covariance"``), so the reloaded model
-        gives the same ``covariance()``, ``standard_errors()``,
-        ``summary()``, ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
-        ``mtbf_cb``). The data and the likelihood are not stored: the
-        likelihood, the information criteria, the diagnostics and Crow's
-        exact bounds (``method="exact"``) need a refit, and say so.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "ParametricRecurrenceModel",
-            "dist": self.dist.name,
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "how": getattr(self, "how", "from_params"),
-            # What the Wald bounds need (null for a model with no
-            # likelihood); optional on reading.
-            "covariance": self._covariance_entry(),
-            **maximum_entry(self.maximum),
-        }
-        if hasattr(self.dist, "to_spec"):
-            # An intensity model on another clock (EffortClock,
-            # ChangePoint) is not stateless: its model's name, and the
-            # effort or the time of the change.
-            out["clock"] = self.dist.to_spec()
-        return stamp_schema(out)
+        ``params`` are stored; the reloaded model reproduces
+        ``cif``/``iif``/``mcf``/``inv_cif`` exactly. A maximum-likelihood
+        fit's parameter covariance is stored too (``"covariance"``), so the
+        reloaded model gives the same ``covariance()``,
+        ``standard_errors()``, ``summary()``, ``param_cb`` and Wald bounds
+        (``cif_cb``, ``iif_cb``, ``mtbf_cb``). The data and the likelihood
+        are not stored: the likelihood, the information criteria, the
+        diagnostics and Crow's exact bounds (``method="exact"``) need a
+        refit, and say so.
+    """
+    _fields = (
+        Field("dist", get=lambda model: model.dist.name),
+        Field("params", ARRAY),
+        Field(
+            "how",
+            get=lambda model: getattr(model, "how", "from_params"),
+            default="from_params",
+        ),
+        # What the Wald bounds need (null for a model with no likelihood);
+        # optional on reading.
+        Field(
+            "covariance",
+            get=lambda model: model._covariance_entry(),
+            restore=lambda model, d: model._restore_covariance(
+                d, model.params
+            ),
+        ),
+        Maximum(),
+        # An intensity model on another clock (EffortClock, ChangePoint) is
+        # not stateless: its model's name, and the effort or the time of the
+        # change.
+        Field(
+            "clock",
+            get=lambda model: (
+                model.dist.to_spec()
+                if hasattr(model.dist, "to_spec")
+                else None
+            ),
+            optional=True,
+        ),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> "ParametricRecurrenceModel":
-        """
-        Rebuild a recurrence model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "ParametricRecurrenceModel", "a recurrence model"
-        )
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> "ParametricRecurrenceModel":
         out = cls()
-        if model_dict.get("clock") is not None:
+        name, clock = values.pop("dist"), values.pop("clock", None)
+        if clock is not None:
             from surpyval.recurrent.parametric.clocks import clock_from_spec
 
-            out.dist = clock_from_spec(model_dict["clock"])
-            if "tau" in model_dict["clock"]:
+            out.dist = clock_from_spec(clock)
+            if "tau" in clock:
                 out.change_point = {"tau": out.dist.tau}
         else:
-            out.dist = intensity_dist_by_name(model_dict["dist"])
-        out.params = np.array(model_dict["params"], dtype=float)
-        out.how = model_dict.get("how", "from_params")
-        out.maximum = restored_maximum(model_dict)
-        out._restore_covariance(model_dict, out.params)
+            out.dist = intensity_dist_by_name(name)
         return out
 
     def _parameter_names(self) -> list:

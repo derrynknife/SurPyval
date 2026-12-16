@@ -20,9 +20,12 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.serialisation import (
+    RAW,
+    TOLIST,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    declared_to_dict,
     to_native,
 )
 from surpyval.utils.shapes import numeric_array
@@ -108,6 +111,20 @@ def _warn_landmarks_without_events(s: npt.NDArray, st: dict) -> None:
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def _saveable(life: Any) -> dict:
+    return life.to_dict()
+
+
+def _life_from_dict(model_dict: dict) -> Any:
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    return SurpyvalData.from_dict(model_dict)
+
+
+def _natives(values: Any) -> list:
+    return [to_native(v) for v in values]
 
 
 class LandmarkCox(SerialisableMixin):
@@ -1423,13 +1440,48 @@ class LandmarkCox(SerialisableMixin):
 
     # -- saving ---------------------------------------------------------------
 
+    _model_tag = "LandmarkCox"
+    _model_kind = "a landmark Cox model"
+    _dict_notes = """
+        The data and the settings of the fit, which is made again from
+        them when the dictionary is read.
+    """
+    _fields = (
+        Field("life", Codec(_saveable, _life_from_dict), attr="_life"),
+        Field("at", TOLIST.reading(RAW.load), attr="landmarks"),
+        Field("horizon", attr="window"),
+        Field("baseline"),
+        Field("degree", RAW.reading(int)),
+        Field("varying", Codec(_natives, RAW.load)),
+        Field("tie_method"),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> LandmarkCox:
+        life = values.pop("_life")
+        with ignoring_warnings():
+            return cls._fit(
+                Lives(life),
+                life,
+                values.pop("landmarks"),
+                values.pop("window"),
+                values.pop("baseline"),
+                values.pop("degree"),
+                None,
+                values.pop("varying"),
+                values.pop("tie_method"),
+            )
+
     def to_dict(self) -> dict:
         """
-        Serialise the model to a plain, JSON-serialisable dict. The data
-        (``life``, by its own ``to_dict``) and the options are stored and
-        the model is refitted on loading, so it predicts and bounds
-        exactly as the original. A model with a basis of its own
-        (``basis=``) cannot be saved.
+        Serialise the model to a plain, JSON-serialisable dictionary: the
+        data and the settings of the fit, which :meth:`from_dict` makes
+        again from them. A model with a basis of its own (``basis=``)
+        cannot be saved, and says so.
+
+        See Also
+        --------
+        from_dict, to_json, from_json
         """
         if self._basis is not None:
             raise ValueError(
@@ -1437,38 +1489,7 @@ class LandmarkCox(SerialisableMixin):
                 "be saved, as a function cannot be written to JSON: refit "
                 "it, or use the polynomial basis (degree=)."
             )
-        return stamp_schema(
-            {
-                "model": "LandmarkCox",
-                "life": self._life.to_dict(),
-                "at": self.landmarks.tolist(),
-                "horizon": self.window,
-                "baseline": self.baseline,
-                "degree": self.degree,
-                "varying": [to_native(v) for v in self.varying],
-                "tie_method": self.tie_method,
-            }
-        )
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> LandmarkCox:
-        """Rebuild the model from :meth:`to_dict` (by refitting)."""
-        from surpyval.utils.surpyval_data import SurpyvalData
-
-        require_model_tag(model_dict, "LandmarkCox", "a landmark Cox model")
-        life = SurpyvalData.from_dict(model_dict["life"])
-        with ignoring_warnings():
-            return cls._fit(
-                Lives(life),
-                life,
-                model_dict["at"],
-                model_dict["horizon"],
-                model_dict["baseline"],
-                int(model_dict["degree"]),
-                None,
-                model_dict["varying"],
-                model_dict["tie_method"],
-            )
+        return declared_to_dict(self)
 
     def __repr__(self) -> str:
         lines = [

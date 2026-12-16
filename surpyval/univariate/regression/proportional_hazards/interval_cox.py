@@ -83,9 +83,12 @@ from surpyval._bootstrap import (
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
+    ARRAY,
+    FLOAT,
+    INT,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -96,6 +99,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
     NOT_UNIQUE,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
 from surpyval.utils.covariates import (
     check_covariate_rows,
@@ -107,8 +111,6 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -149,8 +151,6 @@ from ..regression_data import (
     FrameDesign,
     LinearPredictorMixin,
     check_finite_event_times,
-    restore_covariate_meta,
-    serialise_covariate_meta,
 )
 from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
@@ -438,6 +438,27 @@ def _check_maximum(
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
+def _covariance(model: Any) -> npt.NDArray:
+    """The covariance a dictionary stores: ``nan`` where there is none."""
+    if model._covariance is None:
+        return np.full((model.beta.size, model.beta.size), np.nan)
+    return np.asarray(model._covariance, dtype=float)
+
+
+def _finite_H0(model: Any) -> tuple[list, list]:
+    """The finite cumulative hazards (0 where infinite), and where it is
+    infinite, as a dictionary stores them."""
+    H0 = np.asarray(model.H0, dtype=float)
+    infinite = ~np.isfinite(H0)
+    return np.where(infinite, 0.0, H0).tolist(), infinite.tolist()
+
+
+def _nonzero_center(model: Any) -> list | None:
+    """The centre a dictionary stores: none where it is at 0."""
+    center = model._center()
+    return center.tolist() if np.any(center) else None
+
+
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,
@@ -1346,104 +1367,68 @@ class IntervalCoxPHModel(
 
     # -- serialisation ---------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the fitted model to a plain, JSON-serialisable dict: the
-        coefficients with their covariance and p-values, the Turnbull
-        intervals with the baseline's masses, and the baseline's times
-        and survival (from which ``H0`` is rebuilt). Every prediction
-        round-trips exactly; the fitted rows are not stored.
-
-        Examples
-        --------
-        >>> from surpyval import IntervalCoxPH
-        >>> from surpyval.univariate.regression import IntervalCoxPHModel
-        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
-        ...      [1, 4], [2, 6], [5, 9]]
-        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
-        >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
-        >>> restored = IntervalCoxPHModel.from_dict(model.to_dict())
-        >>> bool(restored.sf(4, [1]) == model.sf(4, [1]))
-        True
-        """
-        H0 = np.asarray(self.H0, dtype=float)
-        infinite = ~np.isfinite(H0)
-        out: dict[str, Any] = {
-            "model": "IntervalCoxPHModel",
-            "beta": np.asarray(self.beta, dtype=float).tolist(),
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "se": np.asarray(self._se, dtype=float).tolist(),
-            "covariance": (
-                np.full((self.beta.size, self.beta.size), np.nan)
-                if self._covariance is None
-                else np.asarray(self._covariance, dtype=float)
-            ).tolist(),
-            "p_values": np.asarray(self.p_values, dtype=float).tolist(),
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            # The finite cumulative hazards, and where it is infinite
-            "H0": np.where(infinite, 0.0, H0).tolist(),
-            "H0_infinite": infinite.tolist(),
-            "intervals": np.asarray(self.intervals, dtype=float).tolist(),
-            "p0": np.asarray(self.p0, dtype=float).tolist(),
-            "_neg_ll": float(getattr(self, "_neg_ll", np.nan)),
-            "ic_n": float(self._ic_sample_size()),
-            "n_iter": int(self.n_iter),
-            **maximum_entry(self.maximum),
-        }
-        if np.any(self._center()):
-            out["center"] = self._center().tolist()
-        if self._data_repr():
-            out["data_summary"] = self._data_repr()
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    _model_tag = "IntervalCoxPHModel"
+    _model_kind = (
+        "a semi-parametric proportional hazards model for "
+        "interval-censored data"
+    )
+    _fields = (
+        Field("beta", ARRAY),
+        Field("params", ARRAY),
+        Field("se", ARRAY, attr="_se"),
+        Field("covariance", ARRAY, attr="_covariance", get=_covariance),
+        Field("p_values", ARRAY),
+        Field("x", ARRAY),
+        # The finite cumulative hazards, and where it is infinite
+        Field("H0", get=lambda model: _finite_H0(model)[0]),
+        Field(
+            "H0_infinite",
+            get=lambda model: _finite_H0(model)[1],
+            default=[],
+        ),
+        Field("intervals", ARRAY),
+        Field("p0", ARRAY),
+        Field(
+            "_neg_ll",
+            FLOAT,
+            get=lambda model: getattr(model, "_neg_ll", np.nan),
+            default=np.nan,
+        ),
+        Field(
+            "ic_n",
+            FLOAT,
+            get=lambda model: model._ic_sample_size(),
+            restore=lambda model, d: setattr(
+                model, "_ic_n", model._restored_ic_n(d)
+            ),
+        ),
+        Field("n_iter", INT, default=0),
+        Maximum(),
+        Field("center", get=_nonzero_center, optional=True),
+        Field(
+            "data_summary",
+            attr="_data_summary",
+            get=lambda model: model._data_repr() or None,
+            optional=True,
+            default=None,
+        ),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> IntervalCoxPHModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        Examples
-        --------
-        >>> from surpyval import IntervalCoxPH
-        >>> from surpyval.univariate.regression import IntervalCoxPHModel
-        >>> x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5], [7, 7],
-        ...      [1, 4], [2, 6], [5, 9]]
-        >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
-        >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
-        >>> IntervalCoxPHModel.from_dict(model.to_dict()).beta.round(4)
-        array([-1.3267])
-        """
-        require_model_tag(
-            model_dict,
-            "IntervalCoxPHModel",
-            "a semi-parametric proportional hazards model for "
-            "interval-censored data",
-        )
-        out = cls()
-        for key in ("beta", "params", "p_values", "x", "p0"):
-            setattr(out, key, np.array(model_dict[key], dtype=float))
-        out._se = np.array(model_dict["se"], dtype=float)
-        H0 = np.array(model_dict["H0"], dtype=float)
-        infinite = np.array(model_dict.get("H0_infinite", []), dtype=bool)
+    def _from_fields(cls, values: dict[str, Any]) -> IntervalCoxPHModel:
+        H0 = np.array(values.pop("H0"), dtype=float)
+        infinite = np.array(values.pop("H0_infinite"), dtype=bool)
         if infinite.size:
             H0[infinite] = np.inf
-        out.H0 = H0
-        out.intervals = np.array(model_dict["intervals"], dtype=float).reshape(
-            -1, 2
+        values["H0"] = H0
+        p = values["beta"].size
+        values["intervals"] = values["intervals"].reshape(-1, 2)
+        values["_covariance"] = values["_covariance"].reshape(p, p)
+        values["center"] = np.array(
+            values.get("center", np.zeros(p)), dtype=float
         )
-        out._covariance = np.array(
-            model_dict["covariance"], dtype=float
-        ).reshape(out.beta.size, out.beta.size)
-        out.center = np.array(
-            model_dict.get("center", np.zeros(out.beta.size)), dtype=float
-        )
-        out._neg_ll = float(model_dict.get("_neg_ll", np.nan))
-        out._ic_n = cls._restored_ic_n(model_dict)
-        out.n_iter = int(model_dict.get("n_iter", 0))
-        out.maximum = restored_maximum(model_dict)
-        out._data_summary = model_dict.get("data_summary")
-        restore_covariate_meta(out, model_dict)
-        return out
+        return cls()
 
 
 def _baseline(

@@ -29,9 +29,9 @@ from surpyval.recurrent.nonparametric.mcf import (
     _observation_origin,
 )
 from surpyval.serialisation import (
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
     to_native,
 )
 from surpyval.univariate.competing_risks.labels import (
@@ -39,8 +39,8 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
 )
 from surpyval.univariate.nonparametric._support import (
+    SUPPORT,
     check_support,
-    support_from_dict,
 )
 from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
@@ -104,6 +104,14 @@ def _cause_curve(cause: Any, data: Any) -> NonParametricCounting:
     return model
 
 
+def _native_list(labels: Any) -> list:
+    return to_native(list(labels))
+
+
+def _labels(labels: list) -> list:
+    return [label_from_native(v) for v in labels]
+
+
 class CauseSpecificMCF(SerialisableMixin):
     """
     Cause-specific Mean Cumulative Function for a recurrent process with
@@ -162,52 +170,27 @@ class CauseSpecificMCF(SerialisableMixin):
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted cause-specific MCF to a plain, JSON-serialisable
-        dict: the list of event types and each cause's per-cause MCF estimate.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "CauseSpecificMCF",
-            "event_types": to_native(list(self.event_types)),
-            "models": [
-                self.models[cause].to_dict() for cause in self.event_types
+    _model_tag = "CauseSpecificMCF"
+    _model_kind = "a cause-specific MCF"
+    _fields = (
+        # JSON writes a tuple label as a list; it is read back as a tuple.
+        Field("event_types", Codec(_native_list, _labels)),
+        Field(
+            "models",
+            get=lambda model: [
+                model.models[cause].to_dict() for cause in model.event_types
             ],
-        }
-        # Only when set: without it the dictionary is readable by v0.20.
-        if self.support is not None:
-            out["support"] = [float(v) for v in self.support]
-        return stamp_schema(out)
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> CauseSpecificMCF:
-        """
-        Rebuild a cause-specific MCF from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "CauseSpecificMCF", "a cause-specific MCF"
-        )
-        out = cls()
-        # JSON writes a tuple label as a list; turn it back into a tuple.
-        out.event_types = [
-            label_from_native(v) for v in model_dict["event_types"]
-        ]
-        out.models = {
-            cause: NonParametricCounting.from_dict(sub)
-            for cause, sub in zip(out.event_types, model_dict["models"])
-        }
-        support = support_from_dict(model_dict)
-        if support is not None:
-            out.set_support(*support)
-        return out
+            restore=lambda model, d: setattr(
+                model,
+                "models",
+                {
+                    cause: NonParametricCounting.from_dict(sub)
+                    for cause, sub in zip(model.event_types, d["models"])
+                },
+            ),
+        ),
+        SUPPORT,
+    )
 
     def set_support(self, lower: float, upper: float) -> CauseSpecificMCF:
         """

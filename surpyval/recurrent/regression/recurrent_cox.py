@@ -32,10 +32,13 @@ import numpy.typing as npt
 import pandas as pd
 
 from surpyval.serialisation import (
+    ARRAY,
+    INT,
+    Codec,
+    Constant,
+    Field,
     SerialisableMixin,
     dict_numbers,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
     covariate_columns,
@@ -399,6 +402,15 @@ def _layout(
     if not np.any(out["tl"]):
         out["tl"] = None
     return out
+
+
+def _cox_from_dict(model_dict: dict) -> Any:
+    """The Cox model a recurrent-event regression's dictionary nests."""
+    from surpyval.univariate.regression import (
+        semi_parametric_regression_model as spr,
+    )
+
+    return spr.SemiParametricRegressionModel.from_dict(model_dict)
 
 
 class RecurrentCoxModel(SerialisableMixin):
@@ -1320,84 +1332,36 @@ class RecurrentCoxModel(SerialisableMixin):
         lines.append(coefficient_repr(table))
         return "\n".join(lines) + notes_text(self)
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the model to a plain, strict-JSON dictionary: the Cox
-        fit of the layout (``"cox"``, its own dictionary), the robust
-        covariance and what kind of model it is. The restored model gives
-        the same coefficients, covariances, ``summary()`` and
-        predictions; as for a restored Cox model, the diagnostics need
-        the data and a refit.
-
-        Examples
-        --------
-        >>> from surpyval.recurrent import AndersenGill
-        >>> from surpyval.recurrent.regression import RecurrentCoxModel
-        >>> model = AndersenGill.fit(
-        ...     [5, 9, 12, 3, 6, 8, 12], [0, 0, 0, 1, 1, 1, 1],
-        ...     i=[1, 1, 1, 2, 2, 2, 2], c=[0, 0, 1, 0, 0, 0, 1],
-        ... )
-        >>> restored = RecurrentCoxModel.from_dict(model.to_dict())
-        >>> bool(restored.cif(6, [1]) == model.cif(6, [1]))
-        True
-        """
-        out = {
-            "model": "RecurrentCoxModel",
-            "kind": self.kind,
-            "parameterization": "Semi-Parametric",
-            "cox": self.cox.to_dict(),
-            "robust_covariance": np.asarray(
-                self._robust, dtype=float
-            ).tolist(),
-            "n_items": int(self.n_items),
-            "n_events": int(self.n_events),
-            "max_events": self.max_events,
-        }
-        return stamp_schema(out)
+    _model_tag = "RecurrentCoxModel"
+    _model_kind = "a semi-parametric recurrent-event regression"
+    _fields = (
+        Field("kind"),
+        Constant("parameterization", "Semi-Parametric"),
+        Field("cox", Codec(lambda cox: cox.to_dict(), _cox_from_dict)),
+        Field(
+            "robust_covariance",
+            ARRAY,
+            attr="_robust",
+            restore=lambda model, d: setattr(
+                model, "_robust", dict_numbers(d, "robust_covariance", True)
+            ),
+        ),
+        Field("n_items", INT),
+        Field("n_events", INT),
+        Field("max_events", default=None),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> RecurrentCoxModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        Examples
-        --------
-        >>> from surpyval.recurrent import AndersenGill
-        >>> from surpyval.recurrent.regression import RecurrentCoxModel
-        >>> model = AndersenGill.fit(
-        ...     [5, 9, 12, 3, 6, 8, 12], [0, 0, 0, 1, 1, 1, 1],
-        ...     i=[1, 1, 1, 2, 2, 2, 2], c=[0, 0, 1, 0, 0, 0, 1],
-        ... )
-        >>> RecurrentCoxModel.from_dict(model.to_dict()).kind
-        'Andersen-Gill'
-        """
-        from surpyval.univariate.regression import (
-            semi_parametric_regression_model as spr,
-        )
-
-        require_model_tag(
-            model_dict,
-            "RecurrentCoxModel",
-            "a semi-parametric recurrent-event regression",
-        )
-        kind = model_dict["kind"]
+    def _from_fields(cls, values: dict[str, Any]) -> RecurrentCoxModel:
+        kind = values["kind"]
         if kind not in _CURVE:
             raise ValueError(
                 "The serialised 'kind' must be one of {}; got {!r}.".format(
                     sorted(_CURVE), kind
                 )
             )
-        out = cls()
-        out.kind = kind
-        out.cox = spr.SemiParametricRegressionModel.from_dict(
-            model_dict["cox"]
-        )
-        out._robust = dict_numbers(model_dict, "robust_covariance", True)
-        out.n_items = int(model_dict["n_items"])
-        out.n_events = int(model_dict["n_events"])
-        out.max_events = model_dict.get("max_events")
-        out.strata = _strata_of(out.cox)
-        return out
+        values["strata"] = _strata_of(values["cox"])
+        return cls()
 
 
 def _strata_of(cox: Any) -> list | None:

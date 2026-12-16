@@ -16,14 +16,16 @@ from surpyval._bootstrap import (
 )
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
+    ARRAY,
+    FLOAT,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.nonparametric._support import (
+    SUPPORT,
     check_support,
     on_support,
-    support_from_dict,
 )
 from surpyval.utils.bounds import labels_two_sided
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
@@ -152,6 +154,13 @@ def _bootstrap_mcf_bounds(
     )
 
 
+def _variance(value: Any) -> Any:
+    """A stored MCF variance; an older file's single NaN (and null) is
+    no variance."""
+    var = np.array(value, dtype=float)
+    return None if var.ndim == 0 and np.isnan(var) else var
+
+
 @singleton_fitter
 class NonParametricCounting(
     FitterRepr, RecurrentDataFrameMixin, SerialisableMixin
@@ -253,68 +262,17 @@ class NonParametricCounting(
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted MCF (mean cumulative function) estimate to a
-        plain, JSON-serialisable dict.
-
-        Stores the step arrays that ``mcf``/``mcf_cb`` read: the event times
-        ``x``, the estimate ``mcf_hat`` and its variance ``var`` (the
-        Lawless-Nadeau robust variance for a fitted MCF).
-        The raw ``data`` is not stored (it is only needed to re-fit or to plot
-        raw counts).
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "NonParametricCounting",
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            "mcf_hat": np.asarray(self.mcf_hat, dtype=float).tolist(),
-            # A simulated MCF has no variance; ``None`` (JSON null) keeps
-            # it that way on reload. ``asarray(None)`` stored a NaN, and
-            # the restored ``mcf_cb`` returned NaN bounds instead of saying
-            # there are none.
-            "var": (
-                None
-                if self.var is None
-                else np.asarray(self.var, dtype=float).tolist()
-            ),
-            "origin": float(self.origin),
-        }
-        # Only when set: without it the dictionary is readable by v0.20.
-        if self.support is not None:
-            out["support"] = [float(v) for v in self.support]
-        return stamp_schema(out)
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> NonParametricCounting:
-        """
-        Rebuild an MCF estimate from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "NonParametricCounting", "an MCF estimate"
-        )
-        out = cls()
-        out.x = np.array(model_dict["x"], dtype=float)
-        out.mcf_hat = np.array(model_dict["mcf_hat"], dtype=float)
-        var = model_dict["var"]
-        # Older files stored a missing variance as a single NaN; read that
-        # (and null) as no variance.
-        var_arr = None if var is None else np.array(var, dtype=float)
-        if var_arr is not None and var_arr.ndim == 0 and np.isnan(var_arr):
-            var_arr = None
-        out.var = var_arr
-        out.origin = float(model_dict.get("origin", 0.0))
-        support = support_from_dict(model_dict)
-        if support is not None:
-            out.set_support(*support)
-        return out
+    _model_tag = "NonParametricCounting"
+    _model_kind = "an MCF estimate"
+    _fields = (
+        Field("x", ARRAY),
+        Field("mcf_hat", ARRAY),
+        # A simulated MCF has no variance; None (JSON null) keeps it that
+        # way on reload.
+        Field("var", Codec(ARRAY.dump, _variance)),
+        Field("origin", FLOAT, default=0.0),
+        SUPPORT,
+    )
 
     def set_support(self, lower: float, upper: float) -> NonParametricCounting:
         """

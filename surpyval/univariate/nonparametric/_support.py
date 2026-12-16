@@ -15,6 +15,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.serialisation import Entry
+
 
 def check_support(
     lower: Any, upper: Any, first: float, last: float, what: tuple[str, str]
@@ -67,6 +69,29 @@ def support_from_dict(model_dict: dict) -> tuple[Any, Any] | None:
             "got {!r}.".format(value)
         )
     return value[0], value[1]
+
+
+class Support(Entry):
+    """The ``"support"`` ``set_support`` gave a non-parametric estimate,
+    as an entry of its declared dictionary (``_fields``): written only
+    when set (without it the dictionary is readable by v0.20), and read
+    back through the restored model's ``set_support``, which checks
+    it."""
+
+    keys = ("support",)
+
+    def write(self, model: Any, out: dict) -> None:
+        if model.support is not None:
+            out["support"] = [float(v) for v in model.support]
+
+    def restore(self, model: Any, model_dict: dict) -> None:
+        support = support_from_dict(model_dict)
+        if support is not None:
+            model.set_support(*support)
+
+
+#: The entry of :class:`Support`.
+SUPPORT = Support()
 
 
 def on_support(

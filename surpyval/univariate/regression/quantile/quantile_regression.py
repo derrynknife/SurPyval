@@ -60,10 +60,13 @@ from surpyval._bootstrap import (
     refuse_past_half,
 )
 from surpyval.serialisation import (
+    ARRAY,
+    RAW,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    rows_codec,
 )
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
@@ -93,9 +96,7 @@ from ..regression_data import (
     canonical_rows,
     check_covariate_width,
     prepare_Z,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 from ._process import METHODS, fit_process
 
@@ -992,73 +993,45 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
 
     # -- serialisation ------------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this model to a plain, JSON-serialisable dict: the
-        coefficient process, the estimator and its grid, and the fit data
-        (so the restored model still bootstraps).
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict[str, Any] = {
-            "model": "QuantileRegressionModel",
-            "method": self.method,
-            "step": self.step,
-            "taus": self.taus.tolist(),
-            "intercepts": self.intercepts.tolist(),
-            "coefs": self.coefs.tolist(),
-        }
-        if self._data is not None:
-            Y, delta, Z, n = self._data
-            out["data"] = {
-                "Y": np.asarray(Y, dtype=float).tolist(),
-                "delta": np.asarray(delta, dtype=float).tolist(),
-                "Z": np.asarray(Z, dtype=float).tolist(),
-                "n": np.asarray(n, dtype=float).tolist(),
-            }
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    _model_tag = "QuantileRegressionModel"
+    _model_kind = "a censored quantile regression"
+    _dict_notes = """
+        The coefficient process, the estimator and its grid, and the fit
+        data (so the restored model still bootstraps).
+    """
+    _fields = (
+        Field("method"),
+        Field("step", RAW.reading(float)),
+        Field("taus", ARRAY),
+        Field("intercepts", ARRAY),
+        Field("coefs", ARRAY),
+        Field(
+            "data",
+            rows_codec("Y", "delta", "Z", "n"),
+            attr="_data",
+            optional=True,
+            default=None,
+        ),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> QuantileRegressionModel:
-        """
-        Rebuild a censored quantile regression from a :meth:`to_dict`
-        dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict,
-            "QuantileRegressionModel",
-            "a censored quantile regression",
-        )
-        check_option("method", model_dict["method"], METHODS)
-        taus = np.array(model_dict["taus"], dtype=float)
-        coefs = np.array(model_dict["coefs"], dtype=float)
-        data = None
-        if "data" in model_dict:
-            d = model_dict["data"]
-            Z = np.array(d["Z"], dtype=float).reshape(len(d["Y"]), -1)
-            data = (
-                np.array(d["Y"], dtype=float),
-                np.array(d["delta"], dtype=float),
-                Z,
-                np.array(d["n"], dtype=float),
-            )
-        out = cls(
+    def _from_fields(cls, values: dict[str, Any]) -> QuantileRegressionModel:
+        method = values.pop("method")
+        check_option("method", method, METHODS)
+        taus = values.pop("taus")
+        data = values.pop("_data")
+        if data is not None:
+            Y, delta, Z, n = data
+            data = (Y, delta, Z.reshape(len(Y), -1), n)
+        return cls(
             taus,
-            np.array(model_dict["intercepts"], dtype=float),
-            coefs.reshape(taus.size, -1),
-            str(model_dict["method"]),
-            float(model_dict["step"]),
+            values.pop("intercepts"),
+            values.pop("coefs").reshape(taus.size, -1),
+            str(method),
+            values.pop("step"),
             data,
         )
-        restore_covariate_meta(out, model_dict)
-        return out
 
     def __repr__(self) -> str:
         lines = [

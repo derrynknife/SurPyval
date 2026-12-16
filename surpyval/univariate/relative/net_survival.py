@@ -89,9 +89,11 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.serialisation import (
+    RAW,
+    TOLIST,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
@@ -184,6 +186,11 @@ def _estimate_data(
         "n_units": np.array(float(data.n.sum())),
         "data": data,
     }
+
+
+def _steps(cumulative: npt.NDArray) -> list:
+    """The increments of a cumulative sum, as a dictionary stores them."""
+    return np.diff(cumulative, prepend=0.0).tolist()
 
 
 class RelativeSurvival(SerialisableMixin):
@@ -748,65 +755,24 @@ class RelativeSurvival(SerialisableMixin):
         return "\n".join(lines)
 
     # -- saving ----------
-    def to_dict(self) -> dict:
-        """
-        The estimate as a plain, JSON-ready ``dict``;
-        ``surpyval.from_dict`` rebuilds it.
-
-        Examples
-        --------
-        >>> import surpyval as sp
-        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
-        >>> model = sp.RelativeSurvival.fit(
-        ...     [2, 3, 5, 6, 8], c=[0, 0, 1, 0, 1], rate_table=table,
-        ...     age=[60, 64, 66, 70, 75])
-        >>> restored = sp.from_dict(model.to_dict())
-        >>> bool(restored.sf(3) == model.sf(3))
-        True
-        """
-        out = {
-            "model": "RelativeSurvival",
-            "method": self.method,
-            "x": self.x.tolist(),
-            "at_risk": self.at_risk.tolist(),
-            "events": self.events.tolist(),
-            "n_units": float(self.n_units),
-            "observed": np.diff(self._observed, prepend=0.0).tolist(),
-            "expected": np.diff(self._expected, prepend=0.0).tolist(),
-            "variance": np.diff(self._variance, prepend=0.0).tolist(),
-        }
-        return stamp_schema(out)
+    _model_tag = "RelativeSurvival"
+    _model_kind = "a relative survival estimate"
+    _fields = (
+        Field("method", RAW.reading(str)),
+        Field("x", TOLIST),
+        Field("at_risk", TOLIST),
+        Field("events", TOLIST),
+        Field("n_units", Codec(float, lambda v: np.asarray(v, dtype=float))),
+        Field("observed", get=lambda model: _steps(model._observed)),
+        Field("expected", get=lambda model: _steps(model._expected)),
+        Field("variance", get=lambda model: _steps(model._variance)),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> RelativeSurvival:
-        """
-        Rebuild an estimate from :meth:`to_dict`'s dictionary.
-
-        Examples
-        --------
-        >>> import surpyval as sp
-        >>> table = sp.RateTable([0.01, 0.03], ages=[0, 70])
-        >>> model = sp.RelativeSurvival.fit(
-        ...     [2, 3, 5, 6, 8], c=[0, 0, 1, 0, 1], rate_table=table,
-        ...     age=[60, 64, 66, 70, 75])
-        >>> sp.RelativeSurvival.from_dict(model.to_dict()).method
-        'pohar-perme'
-        """
-        require_model_tag(
-            model_dict, "RelativeSurvival", "a relative survival estimate"
-        )
-        method = str(model_dict["method"])
+    def _from_fields(cls, values: dict[str, Any]) -> RelativeSurvival:
+        method = values.pop("method")
         check_option("method", method, METHODS)
-        parts = {
-            key: np.asarray(model_dict[key], dtype=float)
-            for key in (
-                "x",
-                "at_risk",
-                "events",
-                "observed",
-                "expected",
-                "variance",
-            )
-        }
-        parts["n_units"] = np.asarray(model_dict["n_units"], dtype=float)
+        parts = {key: values.pop(key) for key in list(values)}
+        for key in ("observed", "expected", "variance"):
+            parts[key] = np.asarray(parts[key], dtype=float)
         return cls._build(method, parts)

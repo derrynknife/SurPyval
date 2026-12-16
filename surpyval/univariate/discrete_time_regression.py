@@ -42,10 +42,11 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
+    FLOATS,
+    LIST,
+    TOLIST,
+    Field,
     SerialisableMixin,
-    dict_numbers,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.binomial_regression import (
     _BOUNDS,
@@ -1398,71 +1399,47 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
     # -- saving -------------------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """A plain, JSON-ready dictionary of the model: its link,
-        baseline, parameters and the data it was fitted to (which the
-        likelihood-ratio and bootstrap bounds refit).
-
-        Examples
-        --------
-        >>> import surpyval
-        >>> from surpyval import DiscreteTimeRegression
-        >>> model = DiscreteTimeRegression.fit([1, 2, 2, 3, 4, 4],
-        ...                                    c=[0, 0, 1, 0, 0, 1])
-        >>> back = surpyval.from_dict(model.to_dict())
-        >>> back.sf(3).round(4)
-        np.float64(0.4444)
-        """
-        out = {
-            "model": "DiscreteTimeRegressionModel",
-            "link": self.link,
-            "baseline": self.baseline,
-            "params": [float(v) for v in self.params],
-            "parameter_names": list(self.parameter_names),
-            "x": [float(v) for v in self.x],
-            "c": [float(v) for v in self.c],
-            "n": [float(v) for v in self.n],
-            "tl": [float(v) for v in self.tl],
-            "Z": self.Z.tolist(),
-            "columns": list(self.columns),
-        }
-        names = getattr(self, "feature_names", None)
-        if names is not None:
-            out["feature_names"] = list(names)
-        return stamp_schema(out)
+    _model_tag = "DiscreteTimeRegressionModel"
+    _model_kind = "a discrete-time hazard regression"
+    _fields = (
+        Field("link"),
+        Field("baseline"),
+        Field("params", FLOATS.numbers()),
+        Field("parameter_names", LIST),
+        Field("x", FLOATS.numbers()),
+        Field("c", FLOATS.numbers()),
+        Field("n", FLOATS.numbers()),
+        Field("tl", FLOATS.numbers()),
+        Field("Z", TOLIST),
+        Field("columns", LIST),
+        Field("feature_names", LIST, optional=True),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> DiscreteTimeRegressionModel:
-        """Rebuild a model from a :meth:`to_dict` dictionary."""
-        require_model_tag(
-            model_dict,
-            "DiscreteTimeRegressionModel",
-            "a discrete-time hazard regression",
-        )
-        link = model_dict["link"]
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> DiscreteTimeRegressionModel:
+        link, baseline = values.pop("link"), values.pop("baseline")
         if link not in LINKS:
             raise ValueError(f"link must be one of {LINKS}, got {link!r}.")
-        baseline = model_dict["baseline"]
         if baseline not in BASELINES:
             raise ValueError(
                 f"baseline must be one of {BASELINES}, got {baseline!r}."
             )
-        x = dict_numbers(model_dict, "x")
-        Z = np.asarray(model_dict["Z"], dtype=float).reshape(x.size, -1)
-        model = cls(
+        # (the names are the model's own, made again from the columns)
+        values.pop("parameter_names")
+        x = values.pop("x")
+        return cls(
             link,
             baseline,
-            dict_numbers(model_dict, "params"),
+            values.pop("params"),
             x,
-            dict_numbers(model_dict, "c"),
-            dict_numbers(model_dict, "n"),
-            dict_numbers(model_dict, "tl"),
-            Z,
-            list(model_dict["columns"]),
+            values.pop("c"),
+            values.pop("n"),
+            values.pop("tl"),
+            values.pop("Z").reshape(x.size, -1),
+            values.pop("columns"),
         )
-        if "feature_names" in model_dict:
-            setattr(model, "feature_names", list(model_dict["feature_names"]))
-        return model
 
     def __repr__(self) -> str:
         table = self.summary().round(6).to_string()

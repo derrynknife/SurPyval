@@ -39,10 +39,11 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
+    FLOATS,
+    LIST,
+    TOLIST,
+    Field,
     SerialisableMixin,
-    dict_numbers,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
@@ -916,56 +917,31 @@ class BinomialRegressionModel(SerialisableMixin):
 
     # -- saving -----------------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """A plain, JSON-ready dictionary of the model: its link, its
-        parameters and the data it was fitted to (which the
-        likelihood-ratio and bootstrap bounds refit).
-
-        Examples
-        --------
-        >>> import surpyval
-        >>> from surpyval import BinomialRegression
-        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100],
-        ...                                [10.0, 20.0, 30.0])
-        >>> back = surpyval.from_dict(model.to_dict())
-        >>> back.failure_probability(30.0).round(4)
-        np.float64(0.1106)
-        """
-        out = {
-            "model": "BinomialRegressionModel",
-            "link": self.link,
-            "params": [float(v) for v in self.params],
-            "parameter_names": list(self.parameter_names),
-            "failures": [float(v) for v in self.failures],
-            "demands": [float(v) for v in self.demands],
-            "Z": self.Z.tolist(),
-        }
-        return stamp_schema(out)
+    _model_tag = "BinomialRegressionModel"
+    _model_kind = "a binomial regression"
+    _fields = (
+        Field("link"),
+        Field("params", FLOATS.numbers()),
+        Field("parameter_names", LIST),
+        Field("failures", FLOATS.numbers()),
+        Field("demands", FLOATS.numbers()),
+        Field("Z", TOLIST),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> BinomialRegressionModel:
-        """Rebuild a model from a :meth:`to_dict` dictionary.
-
-        Examples
-        --------
-        >>> from surpyval import BinomialRegression, BinomialRegressionModel
-        >>> model = BinomialRegression.fit([3, 6, 11], [100, 100, 100])
-        >>> back = BinomialRegressionModel.from_dict(model.to_dict())
-        >>> back.params.round(4)
-        array([-2.6391])
-        """
-        require_model_tag(
-            model_dict, "BinomialRegressionModel", "a binomial regression"
-        )
-        link = model_dict["link"]
+    def _from_fields(cls, values: dict[str, Any]) -> BinomialRegressionModel:
+        link = values.pop("link")
         if link not in LINKS:
             raise ValueError(f"link must be one of {LINKS}, got {link!r}.")
-        params = dict_numbers(model_dict, "params")
-        y = dict_numbers(model_dict, "failures")
-        m = dict_numbers(model_dict, "demands")
-        Z = np.asarray(model_dict["Z"], dtype=float).reshape(y.size, -1)
-        names = list(model_dict["parameter_names"])[1:]
-        return cls(link, params, y, m, Z, names)
+        y = values.pop("failures")
+        return cls(
+            link,
+            values.pop("params"),
+            y,
+            values.pop("demands"),
+            values.pop("Z").reshape(y.size, -1),
+            values.pop("parameter_names")[1:],
+        )
 
     def __repr__(self) -> str:
         table = self.summary().round(6).to_string()

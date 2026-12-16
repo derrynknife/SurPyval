@@ -39,14 +39,15 @@ from numpy.typing import ArrayLike
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
+    FLOAT,
+    INT,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     refuse_what_no_recurrent_fit_takes,
@@ -643,50 +644,27 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     # -- serialisation -------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the model to a plain, JSON-serialisable dict: the
-        parameters, the failures found, and for a fitted model the two
+    _model_tag = "JelinskiMorandaModel"
+    _model_kind = "a Jelinski-Moranda model"
+    _dict_notes = """
+        The parameters, the failures found, and for a fitted model the two
         statistics of the campaign that the likelihood (and so every
         bound) is a function of. The failure times are not stored.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict = {
-            "model": "JelinskiMorandaModel",
-            "params": [float(self.N), float(self.phi)],
-            "n": int(self.n),
-            "how": self.how,
-            **maximum_entry(self.maximum),
-        }
-        if hasattr(self, "T"):
-            out["test_time"] = float(self.T)
-            out["weighted_time"] = float(self.K)
-        return stamp_schema(out)
+    """
+    _fields = (
+        Field("params", get=lambda model: [float(model.N), float(model.phi)]),
+        Field("n", INT),
+        Field("how", default="from_params"),
+        Maximum(),
+        Field("test_time", FLOAT, attr="T", optional=True),
+        Field("weighted_time", FLOAT, attr="K", optional=True),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> JelinskiMorandaModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "JelinskiMorandaModel", "a Jelinski-Moranda model"
+    def _from_fields(cls, values: dict[str, Any]) -> JelinskiMorandaModel:
+        return JelinskiMoranda.from_params(
+            values.pop("params"), n=values.pop("n")
         )
-        out = JelinskiMoranda.from_params(
-            model_dict["params"], n=int(model_dict["n"])
-        )
-        out.how = model_dict.get("how", "from_params")
-        out.maximum = restored_maximum(model_dict)
-        if model_dict.get("test_time") is not None:
-            out.T = float(model_dict["test_time"])
-            out.K = float(model_dict["weighted_time"])
-        return out
 
     # -- the fitted likelihood ------------------------------------------
 

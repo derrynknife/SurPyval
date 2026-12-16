@@ -10,14 +10,16 @@ degradation model induces (``DegradationModel.induced_life``).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.serialisation import (
+    LIST,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
@@ -141,6 +143,16 @@ class RULPrediction:
         return out
 
 
+def _finite_or_none(samples: Any) -> list:
+    """The samples as floats, one that never fails (not finite) None."""
+    return [None if not np.isfinite(s) else float(s) for s in samples]
+
+
+def _infinite_if_none(samples: list) -> npt.NDArray:
+    """:func:`_finite_or_none` read back: None as ``inf``."""
+    return np.array([np.inf if s is None else s for s in samples], float)
+
+
 class InducedFailureDistribution(SerialisableMixin):
     """
     The population failure-time distribution *induced by the degradation path
@@ -217,44 +229,25 @@ class InducedFailureDistribution(SerialisableMixin):
         self.stress = None if stress is None else [float(z) for z in stress]
         self.prob_never_fails = float(np.mean(~np.isfinite(self.samples)))
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this induced failure-time distribution to a plain dict.
-
-        Stores the Monte-Carlo samples (the ``inf`` never-fails draws are
-        written as ``null`` so the result is valid JSON), the threshold and the
-        path model's name.
-        """
-        samples = [
-            None if not np.isfinite(s) else float(s) for s in self.samples
-        ]
-        out = {
-            "model": "InducedFailureDistribution",
-            "samples": samples,
-            "threshold": self.threshold,
-            "path_name": self.path_name,
-        }
-        if self.stress is not None:
-            out["stress"] = list(self.stress)
-        return stamp_schema(out)
+    _model_tag = "InducedFailureDistribution"
+    _model_kind = "an induced failure-time distribution"
+    _fields = (
+        # A unit that never fails is stored as null
+        Field("samples", Codec(_finite_or_none, _infinite_if_none)),
+        Field("threshold"),
+        Field("path_name"),
+        Field("stress", LIST, optional=True),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> InducedFailureDistribution:
-        """Rebuild an induced failure-time distribution from a dict."""
-        require_model_tag(
-            model_dict,
-            "InducedFailureDistribution",
-            "an induced failure-time distribution",
-        )
-        samples = np.array(
-            [np.inf if s is None else s for s in model_dict["samples"]],
-            dtype=float,
-        )
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> InducedFailureDistribution:
         return cls(
-            samples,
-            model_dict["threshold"],
-            model_dict["path_name"],
-            stress=model_dict.get("stress"),
+            values.pop("samples"),
+            values.pop("threshold"),
+            values.pop("path_name"),
+            stress=values.pop("stress", None),
         )
 
     @keeps_query_shape
