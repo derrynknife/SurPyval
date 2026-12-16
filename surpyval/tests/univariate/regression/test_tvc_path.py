@@ -749,6 +749,23 @@ def test_issue_1652_inf_refused_on_a_periodic_path_whose_hazard_dies_away(
         model.Hf_tvc([5.0, np.inf], CYCLE)
 
 
+def test_issue_1652_an_age_of_inf_is_refused_by_name():
+    # A conditioning age of inf raised the same OverflowError as a query
+    # at inf (sf_tvc, Hf_tvc), or blamed the path (qf_tvc, mean_tvc):
+    # survival given it is not defined, so it is refused, naming it.
+    model = _model(sp.WeibullPH, [10.0, 1.5, 0.8])
+    with pytest.raises(ValueError, match="given=inf"):
+        model.sf_tvc([5.0, np.inf], RAMP_DROP, given=np.inf)
+    with pytest.raises(ValueError, match="start=inf"):
+        model.Hf_tvc([5.0], RAMP_DROP, start=np.inf)
+    with pytest.raises(ValueError, match="start=inf"):
+        model.qf_tvc([0.5], RAMP_DROP, start=np.inf)
+    with pytest.raises(ValueError, match="given=inf"):
+        model.mean_tvc(RAMP_DROP, given=np.inf)
+    with pytest.raises(ValueError, match="given=inf"):
+        model.cb_tvc([5.0], RAMP_DROP, given=np.inf)
+
+
 # -- shapes, missing values and refusals -------------------------------------
 
 

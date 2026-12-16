@@ -17,7 +17,9 @@ v0.34 (unreleased)
   whether the integral converges (a hazard still falling, too slowly, by
   about ``2**64`` time scales), or along a periodic path whose hazard
   dies away, ``x = inf`` is refused with a ``ValueError`` saying why.
-  No value at a finite time changes (#1652).
+  No value at a finite time changes. A conditioning age of ``inf``
+  (``given=`` or ``start=``), which raised the same ``OverflowError`` or
+  blamed the path, is refused with a ``ValueError`` naming it (#1652).
 
 **Maintenance.**
 

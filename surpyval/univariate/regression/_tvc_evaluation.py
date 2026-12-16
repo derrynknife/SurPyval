@@ -287,6 +287,17 @@ class TVCEvaluationMixin:
                 "at or before that time."
             )
 
+    @staticmethod
+    def _tvc_check_age(age: float | None, name: str) -> None:
+        """Refuse a conditioning age of ``+inf`` (#1652): no time is after
+        it, so survival given it is not defined."""
+        if age is not None and np.isposinf(float(age)):
+            raise ValueError(
+                f"{name}=inf: survival given an age of inf is not defined, "
+                "as no time comes after it. Give a finite age, or leave "
+                f"'{name}' out to measure from the start."
+            )
+
     def _tvc_given(
         self, Z: Any, xl: npt.ArrayLike | None, given: float | None
     ) -> tuple[Any, npt.ArrayLike | None]:
@@ -462,6 +473,7 @@ class TVCEvaluationMixin:
         >>> float(H4[0])
         0.0
         """
+        self._tvc_check_age(start, "start")
         if start is None:
             H, falls, accuracy = self._hf_tvc(x, Z, xl)
             self._warn_tvc(H, falls, accuracy, stacklevel=5)
@@ -1472,6 +1484,7 @@ class TVCEvaluationMixin:
         >>> model.sf_tvc([2, 4, 8, 12], ramp, given=4).round(4)
         array([1.    , 1.    , 0.7725, 0.5747])
         """
+        self._tvc_check_age(given, "given")
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, given)
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
         if outside and not falls:
@@ -1575,6 +1588,7 @@ class TVCEvaluationMixin:
         )
 
         self._check_tvc_evaluable()
+        self._tvc_check_age(given, "given")
         g = None if given is None else float(given)
         Z, xl = self._tvc_given(Z, xl, g)
         path = self._to_schedule(Z, xl)
@@ -1855,6 +1869,7 @@ class TVCEvaluationMixin:
                     float(np.min(pq[known])), float(np.max(pq[known]))
                 )
             )
+        self._tvc_check_age(start, "start")
         g = None if start is None else float(start)
         if g is not None and np.isnan(g):
             self._to_schedule(Z, xl)
@@ -2245,6 +2260,7 @@ class TVCEvaluationMixin:
         self._check_tvc_evaluable()
         xq: npt.NDArray = np.atleast_1d(np.asarray(x, dtype=float))
         shape = xq.shape + ((2,) if bound == "two-sided" else ())
+        self._tvc_check_age(given, "given")
         g = None if given is None else float(given)
         if (g is not None and np.isnan(g)) or xq.size == 0:
             # A missing conditioning age: nothing is known (as sf_tvc).
