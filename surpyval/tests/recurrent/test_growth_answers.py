@@ -9,16 +9,21 @@ in ``calibration/test_coverage_growth_answers.py``.
 
 import numpy as np
 import pytest
+from scipy.optimize import brentq
 from scipy.stats import norm
 
 from surpyval.recurrent import (
     HPP,
+    ChangePoint,
     CoxLewis,
     CrowAMSAA,
     Duane,
+    EffortClock,
+    EffortTable,
     GoelOkumoto,
     InflectionS,
     MusaOkumoto,
+    WeibullEffort,
     YamadaDelayedS,
 )
 from surpyval.recurrent.parametric.growth_answers import (
@@ -381,6 +386,129 @@ def test_expected_failures_far_out_keep_their_digits(fitted):
         np.testing.assert_allclose(
             fitted._log_gained(start, x)(fitted.params), exact, rtol=1e-9
         )
+
+
+# -- on another clock ---------------------------------------------------------
+# Testing effort that eased off (hours in each third of a test to 60): the
+# intensity of a model on it jumps where a period ends (at 20, 40, 60).
+EFFORT = ([20.0, 40.0, 60.0], [200.0, 240.0, 160.0])
+
+
+def _fit_growth(fitter):
+    """``fitter`` fitted to the three systems under test to 60."""
+    x, i, c = [], [], []
+    for k, times in enumerate(GROWTH):
+        x += [*times, 60.0]
+        i += [k + 1] * (len(times) + 1)
+        c += [0] * len(times) + [1]
+    return fitter.fit(np.array(x), np.array(i), c=np.array(c))
+
+
+@pytest.fixture(scope="module")
+def on_effort():
+    return _fit_growth(EffortClock(GoelOkumoto, EFFORT))
+
+
+def test_a_mission_across_a_change_of_clock_speed_is_exact(on_effort):
+    # Goel-Okumoto on a clock u: Lambda(t) = a (1 - exp(-b u(t))), so a
+    # mission from s to s + x gains a exp(-b u(s)) (1 - exp(-b (u(s + x)
+    # - u(s)))). Summed from the intensity across a jump in the clock's
+    # speed, a quadrature rule was out by a share of the jump (0.8% at a
+    # mission from 38.64 to 40.64); on the base model's clock it is the
+    # closed form.
+    start = np.array([19.3, 38.64, 39.6, 55.0, 59.2])
+    x = np.full(start.size, 2.0)
+    effort = EffortTable(*EFFORT)
+    at_change = _fit_growth(ChangePoint(GoelOkumoto, tau=39.0))
+    ratio = at_change.params[2]
+    for model, clock in (
+        (on_effort, effort.cumulative),
+        (
+            at_change,
+            lambda t: np.where(t > 39.0, 39.0 + ratio * (t - 39.0), t),
+        ),
+    ):
+        a, b = model.params[:2]
+        u, span = clock(start), clock(start + x) - clock(start)
+        exact = np.log(a) - b * u + np.log(-np.expm1(-b * span))
+        np.testing.assert_allclose(
+            model._log_gained(start, x)(model.params), exact, rtol=1e-12
+        )
+    # An effort curve far out: the effort in the mission is under 1e-39
+    # of all spent (a difference of two totals would be 0), and keeps
+    # its digits.
+    curve = WeibullEffort(700.0, 1e-3, 2.0)
+    model = _fit_growth(EffortClock(GoelOkumoto, curve))
+    a, b = model.params
+    start, x = np.array([50.0, 300.0]), np.array([2.0, 2.0])
+    spent = (
+        700.0 * np.exp(-1e-3 * start**2) * -np.expm1(-1e-3 * 4 * (start + 1))
+    )
+    exact = (
+        np.log(a) - b * curve.cumulative(start) + np.log(-np.expm1(-b * spent))
+    )
+    np.testing.assert_allclose(
+        model._log_gained(start, x)(model.params), exact, rtol=1e-9
+    )
+
+
+def test_time_to_reliability_on_an_effort_clock(on_effort):
+    # The time from which a mission of 2 runs without a failure with
+    # probability 0.9: that mission (38.64 to 40.64) crosses the end of
+    # the second period. Against an independent inversion of the closed
+    # form, and the bound closes onto it as alpha_ci -> 1 (it closed onto
+    # 38.5917, the quadrature's crossing, before).
+    a, b = on_effort.params
+    effort = EffortTable(*EFFORT)
+
+    def gained(t):
+        span = effort.cumulative(t + 2.0) - effort.cumulative(t)
+        return a * np.exp(-b * effort.cumulative(t)) * -np.expm1(-b * span)
+
+    t = on_effort.time_to_reliability(0.9, 2.0)
+    expected = brentq(
+        lambda s: gained(s) + np.log(0.9), 30.0, 50.0, xtol=1e-14
+    )
+    assert t == pytest.approx(expected, rel=1e-10)
+    assert 38.0 < t < 40.0
+    np.testing.assert_allclose(
+        on_effort.time_to_reliability_cb(0.9, 2.0, alpha_ci=1 - 1e-6),
+        [t, t],
+        rtol=1e-6,
+    )
+    # at each end, the reliability's bound of that side is the target
+    lower, upper = on_effort.time_to_reliability_cb(0.9, 2.0)
+    assert lower < t < upper
+    assert on_effort.next_failure_sf_cb(
+        2.0, age=[upper], alpha_ci=0.025, bound="lower"
+    )[0] == pytest.approx(0.9, rel=1e-8)
+    assert on_effort.next_failure_sf_cb(
+        2.0, age=[lower], alpha_ci=0.025, bound="upper"
+    )[0] == pytest.approx(0.9, rel=1e-8)
+
+
+def test_bounds_where_the_effort_has_levelled_off():
+    # An effort curve that levels off: far out the clock has all but
+    # stopped, no failures are expected, and the bounds are those of no
+    # failures (they were nan, which the search for a target time read as
+    # above it: bounds of [inf, inf] about a finite time).
+    model = _fit_growth(
+        EffortClock(GoelOkumoto, WeibullEffort(700.0, 1e-3, 2.0))
+    )
+    np.testing.assert_array_equal(
+        model.next_failure_sf_cb(2.0, age=[1000.0, 1e5]), [[1.0, 1.0]] * 2
+    )
+    for answer, args in (
+        ("time_to_intensity", (0.05,)),
+        ("time_to_reliability", (0.9, 2.0)),
+    ):
+        t = getattr(model, answer)(*args)
+        cb = getattr(model, f"{answer}_cb")
+        np.testing.assert_allclose(
+            cb(*args, alpha_ci=1 - 1e-6), [t, t], rtol=1e-6
+        )
+        lower, upper = cb(*args)
+        assert lower < t < upper < np.inf
 
 
 # -- method= on the answers' bounds (#1823) ---------------------------------
