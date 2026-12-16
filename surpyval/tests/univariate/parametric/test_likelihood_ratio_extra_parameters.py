@@ -767,12 +767,17 @@ def test_a_band_takes_no_start_from_a_walk_on_its_limit():
         model = sp.LogNormal.fit(x, offset=True)
         normal = sp.Normal.fit(x)
         band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
-    searches = model._lr_searches()._lr_extended()
-    on_limit = searches.__dict__.get("_lr_on_limit", {})
-    assert {(k[0], k[2]) for k in on_limit} == {(1, 1.0), (2, -1.0)}
-    np.testing.assert_allclose(
-        band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
-    )
+        expected = normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+        # the same after the parameters' intervals were asked for first
+        after = sp.LogNormal.fit(x, offset=True)
+        for name in ("mu", "sigma", "gamma"):
+            after.param_cb(name, alpha_ci=0.1, method="lr")
+        band_after = after.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+    # (On macOS arm64 mu's upper walk stops short of the Normal, levelled
+    # off, where Linux reaches it; the side is not walked on either way,
+    # so the band is the Normal's on both.)
+    np.testing.assert_allclose(band, expected, atol=1e-4)
+    np.testing.assert_array_equal(band_after, band)
 
 
 def test_a_supported_offset_is_bounded_from_its_own_fit():

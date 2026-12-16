@@ -1415,7 +1415,10 @@ class LikelihoodRatioSearches:
             and bool(np.isfinite(rejected[1]) and rejected[1] < crit)
             and self.__dict__.get("_lr_rejected_why", {}).get(key) != "branch"
         )
-        if status == "limit" and any(
+        on_limit = status == "limit" or (
+            status == "steps" and self._lr_limit_side(idx, crit, direction)
+        )
+        if on_limit and any(
             side == fit.path or side in fit.sides
             for fit in self._lr_limit_fits()
         ):
@@ -1424,6 +1427,12 @@ class LikelihoodRatioSearches:
             # valley to it (``_lr_find_region``). A limit known by its
             # likelihood alone (a NegativeBinomial's shifted Poisson, which
             # is no model of the package's) is approached by the members.
+            # So is a side whose walk stopped short of the limit on the
+            # way to it (``"steps"``: the profile read as level, or its
+            # noise) where the limit is in the region: on macOS arm64 an
+            # offset LogNormal's ``mu`` upper walk stops so at log mu 7.4
+            # where Linux reaches the Normal, and walked on, its band read
+            # sf(18) as 0.5 against the Normal's 0.7745.
             self.__dict__.setdefault("_lr_on_limit", {})[key] = (
                 self._lr_side_limit(idx, direction, nll_hat)
             )
