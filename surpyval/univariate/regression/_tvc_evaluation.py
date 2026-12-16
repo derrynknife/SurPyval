@@ -35,6 +35,10 @@ if TYPE_CHECKING:
         ParametricFitter,
     )
 
+# The most halvings qf_tvc takes to find a bracket's left end inside an
+# additive model's support: enough to close any bracket to adjacent floats.
+_LEFT_END_STEPS = 2200
+
 
 class TVCEvaluationMixin:
     """The time-varying-covariate evaluation of a
@@ -287,6 +291,17 @@ class TVCEvaluationMixin:
                 "at or before that time."
             )
 
+    @staticmethod
+    def _tvc_check_age(age: float | None, name: str) -> None:
+        """Refuse a conditioning age of ``+inf`` (#1652): no time is after
+        it, so survival given it is not defined."""
+        if age is not None and np.isposinf(float(age)):
+            raise ValueError(
+                f"{name}=inf: survival given an age of inf is not defined, "
+                "as no time comes after it. Give a finite age, or leave "
+                f"'{name}' out to measure from the start."
+            )
+
     def _tvc_given(
         self, Z: Any, xl: npt.ArrayLike | None, given: float | None
     ) -> tuple[Any, npt.ArrayLike | None]:
@@ -396,6 +411,16 @@ class TVCEvaluationMixin:
         at zero applies from there). Any time is a valid query, zero and
         below included: a constant path gives ``Hf(x, Z)`` there too.
 
+        At ``x = inf`` along a ``CovariatePath`` the hazard (the rate of
+        ageing, for AFT) is integrated to infinity from the last finite
+        time asked: ``inf`` where the integral diverges, the usual case,
+        and its limit where it converges (a covariate that shuts the
+        hazard off), so that ``sf_tvc`` gives 0 or the fraction that never
+        fails. A hazard still falling too slowly to tell which, and a
+        periodic path whose hazard dies away, refuse ``inf`` with a
+        ``ValueError`` saying so. The finite times of the same query are
+        evaluated as they would be without it.
+
         Parameters
         ----------
         x : array_like
@@ -452,6 +477,7 @@ class TVCEvaluationMixin:
         >>> float(H4[0])
         0.0
         """
+        self._tvc_check_age(start, "start")
         if start is None:
             H, falls, accuracy = self._hf_tvc(x, Z, xl)
             self._warn_tvc(H, falls, accuracy, stacklevel=5)
@@ -640,6 +666,12 @@ class TVCEvaluationMixin:
         xe = np.where(missing, 0.0, xq)
         n = xq.shape[0]
         g_pos = given is not None and given > 0
+        # t = inf (#1652): the value at a finite time t_top, and the
+        # integral from there to infinity added below.
+        top = np.isposinf(xe)
+        if top.any():
+            t_top = self._tvc_top(path, xe[~top], given, theta)
+            xe = np.where(top, t_top, xe)
 
         # H at min(x, 0), at 0 and at min(given, 0): the one segment in
         # force at 0, [0, 0], of the step sum.
@@ -673,7 +705,10 @@ class TVCEvaluationMixin:
                     H_at0 = T
                 H_x_low = np.where(neg, H_at0 - G_x, H_at0)
                 H_g_low = H_at0 - G_g
-            falls |= fell
+            # Before 0 the value held at 0 is replaced by the path's own
+            # integral, so whether it fell there is the path's to say
+            # (and H < 0 is checked on the final value below).
+            falls = np.where(neg, False, falls) | fell
 
         points = xe[xe > 0]
         if g_pos:
@@ -732,6 +767,13 @@ class TVCEvaluationMixin:
                 return k * cycle[0] + sum_between(edges, value, 0.0, r)
 
             from_0 = age(ex)
+            beyond = 0.0
+            if top.any():
+                beyond, fell_beyond = self._tvc_path_to_infinity(
+                    path, t_top, theta, frozen
+                )
+                from_0 = np.where(top, from_0 + beyond, from_0)
+                falls |= top & fell_beyond
             if aft:
                 # The accelerated age, through the baseline once.
                 H_full = np.where(xe > 0, self._aft_H0(from_0, theta), H_x_low)
@@ -760,6 +802,7 @@ class TVCEvaluationMixin:
                 if given is not None:
                     A_g = H_at0 if g_pos else H_g_low
                     H = (A_x - A_g) + sum_between(edges, value, origin, ex)
+                    H = np.where(top, H + beyond, H)
                 reach = ex
                 if self._is_additive():
                     # A negative hazard at a node before x (#376).
@@ -780,6 +823,134 @@ class TVCEvaluationMixin:
             int(falls.sum()),
             accuracy,
         )
+
+    def _tvc_top(
+        self,
+        path: Any,
+        finite: npt.NDArray,
+        given: float | None,
+        theta: tuple | None,
+    ) -> float:
+        """The finite time a query at ``t = inf`` is integrated to
+        infinity from (#1652): the last of the ``finite`` times asked (or
+        the conditioning age), so that the panels of those times are the
+        ones of a query without ``inf``; failing one after 0, the model's
+        time scale."""
+        known = finite[finite > 0]
+        if given is not None and given > 0:
+            known = np.append(known, given)
+        if known.size:
+            return float(np.max(known))
+        params, center = self._tvc_theta(theta)
+        z0 = path._values(np.zeros(1), left=False)
+        return self._tvc_time_scale(0.0, self._centred(z0, center), params)
+
+    def _tvc_path_to_infinity(
+        self,
+        path: Any,
+        t_top: float,
+        theta: tuple | None,
+        frozen: dict | None,
+    ) -> tuple[float, bool]:
+        r"""
+        The hazard (for AFT and accelerated life, the rate of ageing)
+        along ``path`` integrated from ``t_top`` to infinity, for a query
+        at ``t = inf`` (#1652), by
+        :func:`~.tvc_path.integrate_rate_to_infinity`: finite where it
+        converges, ``inf`` where it diverges (``-inf`` for an additive
+        hazard that stays negative); and whether an additive hazard is
+        negative anywhere it was evaluated. A path along which it cannot
+        be told whether the integral converges is refused, naming why.
+        ``frozen`` keeps the panels of a convergent integral, as for
+        :meth:`_hf_tvc`.
+
+        Along a periodic path the integrand oscillates without end; what
+        is integrated is its average over a period,
+        :func:`~.tvc_path.period_average`, which does not, and whose
+        integral diverges with the path's (the baseline changes slowly
+        beside the covariate): a divergent one gives ``inf`` (or
+        ``-inf``); one that converges is refused, as its sum over the
+        periods is not computed.
+        """
+        from .tvc_path import (
+            _TAIL_KNOTS,
+            integrate_on,
+            integrate_rate_to_infinity,
+            period_average,
+        )
+
+        M = self.model
+        params, center = self._tvc_theta(theta)
+        aft = self._tvc_scales_time()
+        what = "rate of ageing" if aft else "hazard"
+        periodic = path.period is not None
+        negative = [False]
+
+        def rate(u: npt.NDArray, at: npt.NDArray | None = None) -> npt.NDArray:
+            # At the times u, with the covariate read at the times at
+            # (the same, or the phase in the period).
+            u = np.asarray(u, dtype=float)
+            zc = self._centred(path._values(u if at is None else at), center)
+            if aft:
+                f = self._tvc_rate(zc, params)
+            else:
+                with np.errstate(all="ignore"):
+                    f = np.asarray(M.hf(u, zc, *params), dtype=float)
+                f = np.broadcast_to(f.ravel(), u.shape)
+            if np.any(f < 0):
+                negative[0] = True
+            return f
+
+        def integrand(t: npt.NDArray) -> npt.NDArray:
+            if periodic:
+                return period_average(rate, path, t)
+            return rate(t)
+
+        def knots(t_max: float) -> npt.NDArray:
+            # As for mean_tvc, up to _TAIL_KNOTS of them; none for the
+            # average over a period, which is smooth.
+            if periodic or path._n_breakpoints(t_max) > _TAIL_KNOTS:
+                return np.empty(0)
+            return path.breakpoints(t_max)
+
+        if frozen is not None and "to_inf" in frozen:
+            kept = frozen["to_inf"]
+            if isinstance(kept, float):
+                # Not finite at the fitted parameters: held.
+                return kept, False
+            return integrate_on(integrand, t_top, kept), negative[0]
+
+        zc = self._centred(path._values(np.array([t_top]), left=False), center)
+        scale = max(self._tvc_time_scale(t_top, zc, params), t_top)
+        reached: list = []
+        value, tail = integrate_rate_to_infinity(
+            integrand, t_top, scale, self._tvc_rtol, knots, reached
+        )
+        if tail is not None:
+            raise ValueError(
+                f"x = inf: the {what} along this path is still falling at "
+                f"t = {tail[0]:.4g} (it is {tail[1]:.4g} there), too slowly "
+                "to tell whether its integral to infinity converges, so "
+                "the cumulative hazard and survival at t = inf cannot be "
+                "computed. Leave inf out of 'x' and ask for a large finite "
+                "time instead."
+            )
+        if periodic and np.isfinite(value):
+            raise ValueError(
+                f"x = inf: the {what} along this periodic path dies away, "
+                "so its integral to infinity converges, but its sum over "
+                "the infinitely many periods is not computed, so the "
+                "cumulative hazard and survival at t = inf cannot be "
+                "given. Leave inf out of 'x' and ask for a large finite "
+                "time instead."
+            )
+        if frozen is not None:
+            frozen["to_inf"] = (
+                np.unique(np.concatenate(reached))
+                if np.isfinite(value)
+                else float(value)
+            )
+        return float(value), negative[0]
 
     def _tvc_path_below(
         self,
@@ -1320,6 +1491,7 @@ class TVCEvaluationMixin:
         >>> model.sf_tvc([2, 4, 8, 12], ramp, given=4).round(4)
         array([1.    , 1.    , 0.7725, 0.5747])
         """
+        self._tvc_check_age(given, "given")
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, given)
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
         if outside and not falls:
@@ -1423,6 +1595,7 @@ class TVCEvaluationMixin:
         )
 
         self._check_tvc_evaluable()
+        self._tvc_check_age(given, "given")
         g = None if given is None else float(given)
         Z, xl = self._tvc_given(Z, xl, g)
         path = self._to_schedule(Z, xl)
@@ -1638,7 +1811,12 @@ class TVCEvaluationMixin:
         defined below 0 without a ``start`` at or after 0 are solved by
         repeated calls to :meth:`Hf_tvc` instead (to the same accuracy,
         more slowly); for additive hazards, whose hazard can be negative,
-        the answer is the first age at which the target is reached.
+        the answer is the first age at which the target is reached. From
+        ``-inf`` on such a baseline an additive model's ``H`` is below 0
+        (outside its support, ``nan``) until it starts to rise from 0,
+        and the answers are found after that, with no warning; one is
+        ``nan``, with the warning, only where ``H`` jumps from ``nan`` to
+        above the target, past a hazard that fell.
 
         Where the hazard along the path dies away, so the survival levels
         off above ``1 - p``, that fraction never fails and the answer is
@@ -1703,6 +1881,7 @@ class TVCEvaluationMixin:
                     float(np.min(pq[known])), float(np.max(pq[known]))
                 )
             )
+        self._tvc_check_age(start, "start")
         g = None if start is None else float(start)
         if g is not None and np.isnan(g):
             self._to_schedule(Z, xl)
@@ -1868,12 +2047,16 @@ class TVCEvaluationMixin:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        state: dict[str, Any] = {"falls": False, "accuracy": None}
+        state: dict[str, Any] = {"falls": [], "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
             H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, g)
-            # One covariate row is asked about: whether it falls at all.
-            state["falls"] |= bool(falls) or bool(outside)
+            # One covariate row is asked about: the ages at which it falls
+            # (all of them when the age given is outside the support).
+            if outside:
+                state["falls"].append(np.asarray(x, dtype=float))
+            elif falls:
+                state["falls"].append(np.asarray(x)[np.isnan(H)])
             if accuracy is not None:
                 state["accuracy"] = accuracy
             return H
@@ -1900,7 +2083,23 @@ class TVCEvaluationMixin:
                     break
                 grid = np.insert(grid, 0, t)
                 H_grid = np.insert(H_grid, 0, H_at(np.array([t])))
-        for t in origin + steps:
+        # Up from the origin, geometrically, and from where the baseline's
+        # support starts if that is later (H is flat until then, so the
+        # origin's grid alone can step over all of the rise before a fall
+        # of the path), with the path's knots from there: one repetition
+        # of them for a path that repeats.
+        base = max(origin, float(self.distribution.support[0]))
+        knots_to = np.inf if path.period is None else base + path.period
+        up_grid = np.unique(
+            np.concatenate(
+                [
+                    origin + steps,
+                    base + steps,
+                    path._edges_between(base, knots_to)[:-1],
+                ]
+            )
+        )
+        for t in up_grid[up_grid > origin]:
             if reached(H_grid) >= np.max(target):
                 break
             grid = np.append(grid, t)
@@ -1910,6 +2109,7 @@ class TVCEvaluationMixin:
                 # is nan from there on, so no later age reaches a target.
                 break
         out = np.full(target.shape, np.inf)
+        unfound = 0
         if np.isnan(H_grid).all():
             out[:] = np.nan
         else:
@@ -1932,18 +2132,52 @@ class TVCEvaluationMixin:
                 jf = j[found]
                 tgt = target[found]
                 a, b = grid[jf - 1], grid[jf]
+                H_a, H_b = H_grid[jf - 1], H_grid[jf]
+                # A left end outside the support (H nan: on a real line
+                # from -inf, H is below 0 until it starts to rise): step
+                # left from the first finite age, b, until H is below the
+                # target, halving the step each time it lands outside the
+                # support again. It is not found where H jumps from nan
+                # to above the target (a hazard that fell): nan.
+                outside = np.isnan(H_a)
+                lo = a.copy()
+                for _ in range(_LEFT_END_STEPS):
+                    rows = np.flatnonzero(outside)
+                    mid = 0.5 * (lo[rows] + b[rows])
+                    keep = (mid > lo[rows]) & (mid < b[rows])
+                    rows, mid = rows[keep], mid[keep]
+                    if rows.size == 0:
+                        break
+                    H_mid = H_at(mid)
+                    inside = ~np.isnan(H_mid)
+                    left = inside & (H_mid < tgt[rows])
+                    right = inside & ~left
+                    a[rows[left]], H_a[rows[left]] = mid[left], H_mid[left]
+                    b[rows[right]], H_b[rows[right]] = mid[right], H_mid[right]
+                    lo[rows[~inside]] = mid[~inside]
+                    outside[rows[left]] = False
+                solved = ~np.isnan(H_a)
+                unfound = int(np.sum(~solved))
+                st, ts = np.flatnonzero(solved), tgt[solved]
 
                 def residual(x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
-                    return H_at(x) - tgt[rows]
+                    return H_at(x) - ts[rows]
 
-                out[found] = bracketed_root(
-                    residual,
-                    a,
-                    b,
-                    H_grid[jf - 1] - tgt,
-                    H_grid[jf] - tgt,
-                )
-        if state["falls"]:
+                ages = np.full(tgt.shape, np.nan)
+                if st.size:
+                    ages[st] = bracketed_root(
+                        residual, a[st], b[st], H_a[st] - ts, H_b[st] - ts
+                    )
+                out[found] = ages
+        fell = np.concatenate([np.zeros(0), *state["falls"]])
+        if g is None and real_line and fell.size:
+            # From -inf, H is nan before it starts to rise from 0: ages
+            # before the first with a finite H are outside the support,
+            # not where a hazard fell.
+            finite = grid[~np.isnan(H_grid)]
+            if finite.size:
+                fell = fell[fell > finite.min()]
+        if fell.size or unfound:
             self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
@@ -2093,6 +2327,7 @@ class TVCEvaluationMixin:
         self._check_tvc_evaluable()
         xq: npt.NDArray = np.atleast_1d(np.asarray(x, dtype=float))
         shape = xq.shape + ((2,) if bound == "two-sided" else ())
+        self._tvc_check_age(given, "given")
         g = None if given is None else float(given)
         if (g is not None and np.isnan(g)) or xq.size == 0:
             # A missing conditioning age: nothing is known (as sf_tvc).
