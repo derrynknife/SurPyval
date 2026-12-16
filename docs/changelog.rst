@@ -3,6 +3,29 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Fixed.**
+
+- ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
+  proportional hazards or proportional odds model with a baseline defined
+  below 0 (Normal, Gumbel, Logistic), along a periodic ``CovariatePath``
+  whose period is short against the baseline's time scale, no longer run
+  out of memory. The hazard integrated from ``-inf`` to 0 laid out every
+  period's breakpoints to far beyond that time scale before using any:
+  10 GiB in one case of a period of 0.1 on a baseline of a million hours,
+  where
+  ``sf_tvc([10.0], path)`` now answers in a fraction of a second. That
+  integral is now taken one period at a time: the first periods by the
+  usual quadrature on their breakpoints, the rest as one period's
+  cumulative hazard with the baseline shifted, plus Gregory's end
+  corrections from the period integrals, to the same 1e-10 accuracy
+  target. Memory and work follow the breakpoints in one period, not the
+  number of periods, and nothing is refused for having many periods.
+  Answers that were computed correctly before move by no more than that
+  accuracy target; along a fast path with kinks, where the quadrature
+  could not place the breakpoints and some answers were off by up to
+  about 4e-5 (relative), they now agree with the quadrature of every
+  period to about 1e-14 (#1664).
+
 **Maintenance.**
 
 - The calibration studies' check of the reported standard errors

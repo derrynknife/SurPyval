@@ -2,6 +2,9 @@
 CovariatePath is integrated below 0 too: back to each time asked about
 before 0, and, for proportional hazards and odds, back to -inf."""
 
+import subprocess
+import sys
+import textwrap
 import warnings
 
 import numpy as np
@@ -138,4 +141,157 @@ def test_a_schedule_and_its_path_agree_before_zero():
     )
     np.testing.assert_allclose(
         m.sf_tvc(TIMES, jumps), m.sf_tvc(TIMES, steps), rtol=1e-10
+    )
+
+
+# #1664: a periodic path whose period is short against the time over which
+# the hazard dies away going back from 0. The integral from -inf is taken
+# one period at a time; it used to lay every period's breakpoints out to
+# the baseline's time scale (about 5 GiB for the first case below).
+
+
+def _long_baseline():
+    # A Normal baseline on a time scale of about 10^6 hours.
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (300, 1))
+    x = rng.normal(1e6, 2e5, 300) - 1e5 * Z[:, 0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.NormalPH.fit(x, Z)
+
+
+def _fast_steps(period, at):
+    # 0 for the first ``at`` of each period, 1 for the rest.
+    return CovariatePath.from_points(
+        [0, at, at, period], [0.0, 0.0, 1.0, 1.0], period=period
+    )
+
+
+def _steps_closed_form(m, period, at):
+    # H(0) along _fast_steps from -inf: per period the exact increments of
+    # H(u | z) at the constant covariate, summed over every period while
+    # the hazard counts. The pieces at 1 telescope to H(0 | 1).
+    def H(u, z):
+        return np.ravel(m.Hf(u, [z]))
+
+    at0 = H(np.zeros(1), 1.0)[0]
+    total, n, block = 0.0, 0, 2 * 10**6
+    while True:
+        starts = -(np.arange(n, n + block, dtype=float) + 1) * period
+        total += np.sum(
+            (H(starts + at, 0.0) - H(starts, 0.0))
+            - (H(starts + at, 1.0) - H(starts, 1.0))
+        )
+        n += block
+        if H(starts[-1:], 1.0)[0] < 1e-17 * at0:
+            return at0 + total
+
+
+def _by_every_period(m, path, span):
+    # The hazard integrated from -span to 0 by the panel quadrature on
+    # every period's breakpoints, 10^5 periods at a time to keep within
+    # the panel limit.
+    from surpyval.univariate.regression.tvc_path import (
+        integrate_panels,
+        mirrored,
+    )
+
+    period = path.period
+    pattern = np.unique(np.concatenate([[0.0, period], mirrored(path)._knots]))
+    base = m._path_panel_terms(path)
+
+    def terms(a, b):
+        return base(-b, -a)
+
+    total, n = 0.0, int(round(span / period))
+    for j0 in range(0, n, 10**5):
+        starts = period * np.arange(j0, min(n, j0 + 10**5), dtype=float)
+        edges = np.unique(np.add.outer(starts, pattern))
+        res = integrate_panels(terms, edges, 1e-12)
+        total += float(np.sum(res["value"]))
+    return total
+
+
+_UNDER_A_CAP = """
+import resource, sys, warnings
+import numpy as np
+from surpyval.tests.univariate.regression import test_path_below_zero_957 as t
+
+m = t._long_baseline()
+path = t._fast_steps(0.1, 0.03)
+with open("/proc/self/status") as status:
+    size = [int(s.split()[1]) for s in status if s.startswith("VmSize")][0]
+cap = size * 1024 + 2**30
+resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    H = m.Hf_tvc([0.0, 10.0], path)
+    sf = m.sf_tvc([10.0], path)
+print(repr(float(H[0])), repr(float(H[1])), repr(float(sf[0])))
+"""
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="needs /proc and RLIMIT_AS"
+)
+def test_issue_1664_a_fast_periodic_path_within_a_memory_cap():
+    # A period of 0.1 on a baseline of about 10^6 hours, in a process
+    # allowed 1 GiB more than it holds after the fit: it needed 5 GiB.
+    out = subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(_UNDER_A_CAP)],
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    H0, H10, sf10 = (float(v) for v in out.stdout.split())
+    m = _long_baseline()
+    ref = _steps_closed_form(m, 0.1, 0.03)
+    np.testing.assert_allclose(H0, ref, rtol=1e-9)
+    assert H0 < H10 < 2 * H0
+    np.testing.assert_allclose(sf10, np.exp(-H10), rtol=1e-12)
+
+
+@pytest.mark.parametrize("name", ["NormalPH", "LogisticPO", "GumbelPH"])
+def test_issue_1664_a_fast_path_matches_the_quadrature_of_every_period(name):
+    # A ramp up and down every 0.001 on a baseline that dies away over
+    # tens of time units going back: about 10^5 periods count.
+    m = _fit(name)
+    tri = CovariatePath.from_points(
+        [0, 0.0005, 0.001], [0.0, 1.0, 0.0], period=0.001
+    )
+    ref = _by_every_period(m, tri, 120.0)
+    np.testing.assert_allclose(m.Hf_tvc([0.0], tri), [ref], rtol=1e-9)
+    # A time before 0 is the part from -inf less the part from it to 0.
+    H = m.Hf_tvc([-1.0, 0.0], tri)
+    np.testing.assert_allclose(
+        H[0], H[1] - _by_every_period(m, tri, 1.0), rtol=1e-9
+    )
+
+
+# H(0) along the period-10 sine below before #1664, to the digits printed.
+BEFORE_1664 = 1.654574587042088e-06
+
+
+def test_issue_1664_an_answer_that_was_right_does_not_move():
+    # A period of 10 on the same long baseline. The breakpoints were
+    # already left out here (too many for a stretch), and the answer was
+    # right: it moves by no more than the quadrature's accuracy target.
+    m = _long_baseline()
+    sine = CovariatePath.from_callable(
+        lambda u: 0.5 + 0.5 * np.sin(2 * np.pi * np.asarray(u) / 10),
+        period=10,
+    )
+    ref = _by_every_period(m, sine, 2e6)
+    H = m.Hf_tvc([0.0], sine)[0]
+    np.testing.assert_allclose(H, ref, rtol=1e-9)
+    np.testing.assert_allclose(H, BEFORE_1664, rtol=1e-9)
+
+
+def test_issue_1664_cb_tvc_along_a_fast_flat_path_is_cb():
+    # The delta method on the periods' kept meshes: a path flat at 1 is
+    # the model at 1.
+    m = _fit("NormalPH")
+    flat = CovariatePath.from_points([0, 0.001], [1.0, 1.0], period=0.001)
+    np.testing.assert_allclose(
+        m.cb_tvc(TIMES, flat), m.cb(TIMES, [1.0]), rtol=1e-6
     )
