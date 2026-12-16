@@ -112,6 +112,13 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
     #: of the distance to the offset) up, ``sigma`` down (``LimitFit``).
     _offset_limit_sides = ((0, 1.0), (1, -1.0))
 
+    #: With an estimated offset the likelihood is unbounded for all data,
+    #: along a path on which the offset approaches the first failure
+    #: (Hill, 1963): an offset fit there has no maximum short of it,
+    #: whatever the likelihood does with ``mu`` and ``sigma`` held
+    #: (``ExtendedLikelihoodRatio._refuse_unbounded_fit``).
+    _offset_unbounded = "Hill 1963"
+
     def _offset_limit_family(self) -> Any:
         """The ``Normal``: as the offset runs to -inf with sigma -> 0,
         ``gamma + exp(mu + sigma Z)`` tends to a Normal distribution
@@ -487,6 +494,35 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         log_x = _log_pos(x)
         inside = -log_x + norm.logpdf(log_x, mu, sigma)
         return on_support(x, inside, -np.inf)
+
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; an offset model's: its
+    # profile runs out to the first failure, #1690).
+    @staticmethod
+    def _mp_log_df(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return (
+            -mpmath.log(x)
+            - mpmath.log(sigma)
+            - mpmath.log(2 * mpmath.pi) / 2
+            - z * z / 2
+        )
+
+    @staticmethod
+    def _mp_log_ff(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return mpmath.log(mpmath.erfc(-z / mpmath.sqrt(2)) / 2)
+
+    @staticmethod
+    def _mp_log_sf(x: Any, mu: Any, sigma: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        z = (mpmath.log(x) - mu) / sigma
+        return mpmath.log(mpmath.erfc(z / mpmath.sqrt(2)) / 2)
 
     def log_ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return on_support(x, norm.logcdf(_log_pos(x), mu, sigma), -np.inf)

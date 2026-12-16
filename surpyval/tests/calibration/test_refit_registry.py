@@ -63,13 +63,20 @@ import math
 import warnings
 import zlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
 import pytest
 
-from surpyval.tests.calibration._montecarlo import Z_TOL, check_bias
+from surpyval.tests.calibration._montecarlo import (
+    Z_TOL,
+    check_bias,
+    check_rate,
+    smoke_mean_tolerance,
+    smoke_reps,
+    smoke_run,
+)
 from surpyval.tests.conformance import registry as reg
 
 #: The code this study checks: a change to it re-runs the study in
@@ -111,6 +118,9 @@ def check_curve(
     mean = curves.mean(axis=0)
     se = curves.std(axis=0, ddof=1) / math.sqrt(reps)
     tol = Z_TOL * se + slack
+    if smoke_run():
+        # a smoke run fails only a grossly wrong mean curve
+        tol = smoke_mean_tolerance(se, reps, slack)
     gap = np.abs(mean - truth)
     worst = int(np.argmax(gap - tol))
     line = (
@@ -1320,7 +1330,7 @@ PLANS["RoystonParmar"] = Plan(
 )
 
 # Regression: n = 300 is the fixture's 30 covariate rows ten times.
-_REG_N, _REG_REPS = 300, 40
+_REG_N, _REG_REPS = 300, smoke_reps(40)
 _REAL_LINE = ("Normal", "Gumbel", "Logistic")
 for _kind in ("PH", "AFT", "PO", "AH"):
     for _base in reg.BASELINES:
@@ -1852,6 +1862,21 @@ _ML = (
     "recover"
 )
 EXCLUDED: dict[str, str] = {
+    "CauseSpecificNHPP[HPP]": "each cause's fit is the HPP's, planned at "
+    "'HPP', and the cause-by-cause structure is planned at "
+    "'CauseSpecificNHPP'; this case is for the sweeps of an HPP cause's "
+    "exact bounds (#1670)",
+    **dict.fromkeys(
+        (
+            "Exponential[complete]",
+            "LogNormal[complete]",
+            "Weibull[complete]",
+            "Gumbel[complete]",
+        ),
+        "the same model and fit as the case of the family's name, planned "
+        "there; this case's complete data are for the sweeps of its exact "
+        "bounds (#1639)",
+    ),
     **dict.fromkeys(
         ("RelativeSurvival", "ExcessHazard"),
         "the plans draw lifetimes from the model alone, and relative "
@@ -1889,6 +1914,13 @@ EXCLUDED: dict[str, str] = {
     "checked. Its coefficients' coverage on simulated interval-censored "
     "data with causes and delayed entry is "
     "calibration/test_coverage_cox_npmle.py's",
+    "CoxPH[right-truncated]": "its fixture is right truncated with no "
+    "estimated coefficient and fitted by the full likelihood "
+    "(CoxNPMLEModel), and the regression plans draw untruncated times, "
+    "which CoxPH fits by its partial likelihood: the route would not be "
+    "checked. Its estimate is the product-limit estimator in reversed "
+    "time, checked in closed form and against R survival in "
+    "tests/univariate/regression/test_cox_npmle_wald.py",
     "FineGray[strata]": "the competing-risks simulator draws every unit "
     "from one baseline and one censoring distribution; recovery and "
     "coverage of the stratified fit are checked by its own study "
@@ -1980,6 +2012,10 @@ EXCLUDED: dict[str, str] = {
         "checked in tests/bayes/test_multistate_bayes.py and "
         "tests/bayes/test_regression_cr_ms_bayes.py",
     ),
+    "CoxPH[bayes]": "a posterior, not a point estimate to recover: its "
+    "calibration is the simulation-based calibration study "
+    "(calibration/test_sbc_cox_bayes.py), and the same model in PyMC is "
+    "compared in calibration/test_cox_bayes_pymc.py",
     "WeibullMixtureCure[bayes]": "a posterior, not a point estimate to "
     "recover: the coverage of its credible intervals on simulated data is "
     "the calibration study calibration/test_coverage_mixture_cure_bayes.py",
@@ -1992,6 +2028,44 @@ EXCLUDED: dict[str, str] = {
         "credible intervals is the calibration study "
         "calibration/test_coverage_laplace_regression.py",
     ),
+    **{
+        case: "a posterior, not a point estimate to recover: the fit is "
+        "compared with the grid engine's exact posterior on small data in "
+        f"tests/bayes/{where} and the coverage of its credible intervals "
+        "is the calibration study "
+        "calibration/test_coverage_laplace_families.py"
+        for case, where in (
+            (
+                "WeibullDistributional[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullZeroInflated[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "WeibullPromotionTimeCure[bayes]",
+                "test_distributional_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmar[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_small_data_against_the_grid",
+            ),
+            (
+                "RoystonParmarPH[bayes]",
+                "test_royston_parmar_bayes.py::"
+                "test_a_small_regression_against_the_grid",
+            ),
+            (
+                "WeibullFrailty[bayes]",
+                "test_frailty_bayes.py::test_small_data_against_the_grid",
+            ),
+        )
+    },
     "ParametricMultiState[truncated]": "a history of moves between "
     "states kept only where the unit reached a state by its cut-off, "
     "which a model draw does not give (no simulator of paths): recovery "
@@ -2225,6 +2299,7 @@ def _cases():
 @pytest.mark.parametrize("name", _cases())
 def test_refit(name):
     case, plan = CASE_BY_NAME[name], PLANS[name]
+    plan = replace(plan, reps=smoke_reps(plan.reps))
     truth = reg.fitted(case)
     seed = zlib.crc32(name.encode())
     state = np.random.get_state()
@@ -2260,7 +2335,11 @@ def test_refit(name):
             name, plan.reps, plan.n, len(failures)
         )
     )
-    assert len(failures) <= plan.reps // 100, failures[:3]
+    if smoke_run():
+        label = name + " refits failed"
+        check_rate(len(failures), plan.reps, 0.01, label, 0.0, "upper")
+    else:
+        assert len(failures) <= plan.reps // 100, failures[:3]
     if plan.params is not None:
         check_params(np.array(estimates), plan.params(truth), name, plan.slack)
     check_curve(np.array(curves), true_curve, name, plan.curve_slack)

@@ -619,13 +619,15 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         delta method from the observed information; ``"lr"`` the extremes
         of the parameter over the likelihood-ratio region,
         ``2 [l_hat - l] <= chi2_1``, as :meth:`cb` with ``method="lr"``
-        takes them; ``"bootstrap"`` the BCa interval from ``n_boot``
-        parametric bootstrap refits (``random_state`` seeds them). For a
-        fit with weights ``w`` the Wald bound uses the robust covariance,
-        the bootstrap is the case bootstrap (the units resampled with
-        their weights) and ``"lr"`` is refused; ``robust`` and ``cluster``
-        are not taken. (This was ``parameter_cb(name, Z, ...)`` until
-        v0.30.)
+        takes them; ``"bootstrap"`` the percentile interval from
+        ``n_boot`` case bootstrap refits (the units resampled with
+        replacement, each with its covariates, censoring, truncation and
+        weight; ``random_state`` seeds them), and ``"bca"`` the BCa
+        interval of the same refits, its acceleration from the
+        jackknife. For a fit with weights ``w`` the Wald bound uses the
+        robust covariance and ``"lr"`` is refused; ``robust`` and
+        ``cluster`` are not taken. (This was ``parameter_cb(name, Z, ...)``
+        until v0.30.)
 
         Examples
         --------
@@ -689,7 +691,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         method = check_bound_method(
-            self, "param_cb", method, ("wald", "lr", "bootstrap")
+            self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
         names = list(self.distribution.parameter_names)
         if name not in names:
@@ -706,7 +708,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             eta = self._parameter_lr(name, Z, alpha_ci, bound)
         else:
             eta = self._parameter_bootstrap(
-                name, Z, alpha_ci, bound, n_boot, random_state
+                name, Z, alpha_ci, bound, n_boot, random_state, method
             )
         with np.errstate(over="ignore"):
             out = np.asarray(_links.inverse(link, eta), dtype=float)
@@ -796,11 +798,11 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         bound: str,
         n_boot: int,
         random_state: Any,
+        kind: str = "bootstrap",
     ) -> npt.NDArray:
         from .._bootstrap import function_bounds, refits
 
         fits = refits(self, n_boot, random_state)
-        fits.warn()
         given = covariate_rows(self._prepare_Z(Z), self._n_covariates())
 
         def value(params: Any, center: Any = None) -> Any:
@@ -808,7 +810,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             out = self._link_value(name, np.asarray(rows, float), params)
             return out * np.ones(given.shape[0])
 
-        return function_bounds(self, fits, value, None, alpha_ci, bound)
+        return function_bounds(self, fits, value, None, alpha_ci, bound, kind)
 
     def plot_parameter(
         self,

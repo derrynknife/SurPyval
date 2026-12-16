@@ -19,6 +19,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -49,8 +50,39 @@ _FITTED_BY = {
 }
 
 
-#: The bounds of ``iif_cb`` and ``mtbf_cb``.
-_RATE_METHODS = ("wald", "crow")
+#: The bounds of ``iif_cb`` and ``mtbf_cb``: ``"exact"`` is Crow's, for a
+#: ``CrowAMSAA`` model, and the chi-square (Garwood) one of an ``HPP``.
+_RATE_METHODS = ("wald", "exact")
+
+#: The ``dist.name`` of the models with exact bounds on their intensity.
+CROW = "Crow-AMSAA"
+HPP_NAME = "Homogeneous Poisson Process"
+
+
+#: Why a recurrence model other than these has no exact bound.
+EXACT_REFUSAL = (
+    "exact bounds are built for a CrowAMSAA model (Crow's) and an HPP "
+    "(chi-square), not for this model"
+)
+
+
+def exact_from_crow(where: str, method: Any) -> Any:
+    """``method``, with ``"crow"`` (any case), the old name of
+    ``"exact"`` on a ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb``,
+    read as ``"exact"`` and a ``FutureWarning`` (deprecated in v0.33;
+    the maintainer's decision D3, ``DECISIONS.md``, 10 Dec 2026). Where
+    there is no Crow bound, ``"crow"`` is left as it is, to be refused
+    as the value the user gave."""
+    if isinstance(method, str) and method.lower() == "crow":
+        return renamed_value(
+            where,
+            "method",
+            "crow",
+            {"crow": "exact"},
+            removed_in=REMOVED_IN,
+            same="the same bound, Crow's",
+        )
+    return method
 
 
 class ParametricRecurrenceModel(
@@ -132,7 +164,7 @@ class ParametricRecurrenceModel(
         ``summary()``, ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
         ``mtbf_cb``). The data and the likelihood are not stored: the
         likelihood, the information criteria, the diagnostics and Crow's
-        exact bounds (``method="crow"``) need a refit, and say so.
+        exact bounds (``method="exact"``) need a refit, and say so.
 
         See Also
         --------
@@ -746,15 +778,18 @@ class ParametricRecurrenceModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
-        Confidence bounds on the fitted CIF at ``x``, from the delta method.
+        Confidence bounds on the fitted CIF at ``x``.
 
-        The variance of the fitted CIF is propagated from the parameter
-        covariance (the inverse observed information) through the CIF's
-        gradient, and the bounds are computed on the log scale -- the same
-        construction as the default (``bound_type="log"``) bounds on the
-        nonparametric MCF -- so they cannot go negative.
+        By the delta method (the default): the variance of the fitted CIF
+        is propagated from the parameter covariance (the inverse observed
+        information) through the CIF's gradient, and the bounds are
+        computed on the log scale -- the same construction as the default
+        (``bound_type="log"``) bounds on the nonparametric MCF -- so they
+        cannot go negative.
 
         Parameters
         ----------
@@ -767,12 +802,25 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'lr'``: the extreme of the CIF over the likelihood-ratio
+            region of the parameters, the values whose likelihood is
+            within half the chi-squared(1) quantile of the maximum (Cox
+            and Hinkley 1974, section 9.3; Meeker and Escobar 1998,
+            section 8.3). ``'bootstrap'`` and ``'bca'``: the percentile
+            and BCa intervals of the CIF of the model refitted to
+            resamples of the systems (see :meth:`param_cb`); refused for
+            one system. ``'parametric_bootstrap'``: the percentile
+            interval of the CIF of the model refitted to data simulated
+            from the fit (see :meth:`param_cb`); one system has it, and it
+            is conditional on the model. ``'exact'``, for an ``HPP`` only,
+            is ``x`` times the bounds of its rate (see :meth:`iif_cb`).
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -780,11 +828,38 @@ class ParametricRecurrenceModel(
         numpy array
             The confidence bounds on the CIF.
         """
+        if self._is_hpp_exact("cif_cb", method):
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: rate * x, alpha_ci, bound, "cif_cb"
+            )
         self._check_inference()
-        check_bound_method(self, "cif_cb", method)
+        method = self._bound_kind("cif_cb", method, self._param_cb_methods())
         check_alpha_ci(alpha_ci)
-        self._check_inference()
+        check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if method == "lr":
+            # (the cumulative intensity is 0 at 0 for every parameter)
+            from . import _bounds
+
+            return _bounds.lr_function_cb(
+                self,
+                lambda t, params: self.dist.cif(t, *params),
+                x.reshape(-1),
+                alpha_ci,
+                bound,
+                zero=lambda at: at == 0,
+            )
+        if method != "wald":
+            return self._function_cb(
+                lambda t, params: self.dist.cif(t, *params),
+                x,
+                alpha_ci,
+                bound,
+                method,
+                n_boot,
+                random_state,
+            )
         se = delta_method_se(
             lambda params: self.dist.cif(x, *params),
             self._mle,
@@ -835,6 +910,8 @@ class ParametricRecurrenceModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the fitted intensity (``iif``) at ``x``.
@@ -850,13 +927,32 @@ class ParametricRecurrenceModel(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'crow'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             ``"wald"`` (default): the delta method on the log of the
             intensity, from the parameter covariance (the inverse observed
             information), as :meth:`cif_cb`; it cannot go negative.
-            ``"crow"``: Crow's (1982) exact bounds, for a ``CrowAMSAA``
-            model at the end of its test only; the reciprocals of the
-            :meth:`mtbf_cb` bounds (see there).
+            ``"lr"``, ``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"``: as :meth:`cif_cb`'s, of the
+            intensity. ``"exact"``: Crow's (1982) exact bounds, for
+            a ``CrowAMSAA`` model at the end of its test only; the
+            reciprocals of the :meth:`mtbf_cb` bounds (see there).
+            ``"crow"``, its old name, is deprecated and will be removed in
+            v0.34. For an ``HPP``,
+            whose intensity is its rate at every ``x``, ``"exact"`` is the
+            rate's exact interval from its ``N`` events in the total time
+            ``T`` the items were observed: Garwood's (1936),
+            ``chi2_a(2N) / 2T`` to ``chi2_(1-a)(2N + 2) / 2T`` (0 below
+            for ``N = 0``), for a time-terminated test (every item's
+            window closed by a ``c = 1`` row); ``chi2_a(2N) / 2T`` to
+            ``chi2_(1-a)(2N) / 2T`` for a failure-terminated one (every
+            item observed to its last event). Its coverage is at least
+            the level (Garwood's, a discrete count's) or exactly it. A mix
+            of the two designs, or interval or left censored counts, has
+            none, and ``"exact"`` raises.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -874,18 +970,30 @@ class ParametricRecurrenceModel(
         >>> model.iif_cb(2000.0, alpha_ci=0.2).round(5)
         array([0.00188, 0.00591])
         """
-        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
-            # (so that the method a refusal names is one this model has)
-            self._check_inference()
-        method = check_bound_method(self, "iif_cb", method, _RATE_METHODS)
+        method = self._rate_method("iif_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        if method == "crow":
+        if method == "exact" and self.dist.name == HPP_NAME:
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: rate * np.ones_like(x), alpha_ci, bound, "iif_cb"
+            )
+        if method == "exact":
             return self._reciprocal_cb(
                 self._crow_mtbf_cb(x, alpha_ci, OPPOSITE_BOUND[bound]), bound
             )
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if method != "wald":
+            return self._function_cb(
+                lambda t, params: self.dist.iif(t, *params),
+                x,
+                alpha_ci,
+                bound,
+                method,
+                n_boot,
+                random_state,
+            )
         se = delta_method_se(
             lambda params: self.dist.iif(x, *params),
             self._mle,
@@ -901,6 +1009,8 @@ class ParametricRecurrenceModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the instantaneous MTBF (:meth:`mtbf`) at
@@ -910,7 +1020,7 @@ class ParametricRecurrenceModel(
 
         The deliverable of a reliability growth test is usually the lower
         bound on the *demonstrated* MTBF, ``mtbf_cb(T, bound="lower",
-        method="crow")`` at the end of the test ``T``, compared with the
+        method="exact")`` at the end of the test ``T``, compared with the
         requirement.
 
         Parameters
@@ -918,18 +1028,24 @@ class ParametricRecurrenceModel(
 
         x: array_like
             Values at which to compute the confidence bounds. With
-            ``method="crow"`` every value must be the end of the test.
+            ``method="exact"`` every value must be the end of the test.
         alpha_ci: float, optional
             The total tail probability of the bound(s). Default is 0.05.
         bound: {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method: {'wald', 'crow'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
             ``"wald"`` (default): the reciprocals of the delta-method
-            bounds of :meth:`iif_cb`, for any model and any ``x``.
+            bounds of :meth:`iif_cb`, for any model and any ``x``;
+            ``"lr"``, ``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"`` are the reciprocals of
+            :meth:`iif_cb`'s by the same method (each is unchanged by a
+            monotone map of the quantity).
 
-            ``"crow"``: the exact bounds of Crow (1982), which
+            ``"exact"``: the exact bounds of Crow (1982), which
             MIL-HDBK-189C tabulates, for a ``CrowAMSAA`` model fitted by
             maximum likelihood, at the end of the test only: ``M_hat * L``
             and ``M_hat * U``, with coefficients that depend only on the
@@ -952,7 +1068,14 @@ class ParametricRecurrenceModel(
 
             Other data (delayed entry, different end times, interval or
             left censoring, several failure-terminated items) have no
-            exact bound, and ``"crow"`` raises; use ``"wald"``.
+            exact bound, and ``"exact"`` raises; use ``"wald"``.
+
+            For an ``HPP``, ``"exact"`` is the reciprocal of the exact
+            bounds of its rate, at any ``x`` (see :meth:`iif_cb`).
+            ``"crow"``, the old name of ``"exact"``, is deprecated and
+            will be removed in v0.34.
+        n_boot, random_state : optional
+            The bootstrap's refits (default 1000) and seed.
 
         Returns
         -------
@@ -981,22 +1104,409 @@ class ParametricRecurrenceModel(
         >>> c = [0] * 10 + [1]
         >>> model = CrowAMSAA.fit(x, c=c)
         >>> lower = model.mtbf_cb(2000.0, alpha_ci=0.2, bound="lower",
-        ...                       method="crow")
+        ...                       method="exact")
         >>> round(float(lower), 1)
         196.9
         >>> round(float(model.mtbf_cb(2000.0, alpha_ci=0.2, bound="lower")), 1)
         205.9
         """
-        if canonical_bound_method(method, _RATE_METHODS) not in _RATE_METHODS:
-            # (so that the method a refusal names is one this model has)
-            self._check_inference()
-        method = check_bound_method(self, "mtbf_cb", method, _RATE_METHODS)
+        method = self._rate_method("mtbf_cb", method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        if method == "crow":
+        if method == "exact" and self.dist.name == HPP_NAME:
+            x = np.atleast_1d(np.asarray(x, dtype=float))
+            return self._hpp_exact_cb(
+                lambda rate: np.ones_like(x) / rate,
+                alpha_ci,
+                bound,
+                "mtbf_cb",
+                rising=False,
+            )
+        if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
         return self._reciprocal_cb(
-            self.iif_cb(x, alpha_ci, OPPOSITE_BOUND[bound]), bound
+            self.iif_cb(
+                x,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot=n_boot,
+                random_state=random_state,
+            ),
+            bound,
+        )
+
+    def _rate_method(self, name: str, method: Any) -> str:
+        """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``), checked:
+        ``"wald"``, or ``"exact"`` (``"crow"``, deprecated) for a
+        ``CrowAMSAA`` model."""
+        offered: tuple[str, ...] = ("wald",)
+        if self.dist.name == CROW:
+            offered = _RATE_METHODS
+            method = exact_from_crow(f"{self._bound_label}.{name}", method)
+        elif self.dist.name == HPP_NAME:
+            offered = _RATE_METHODS
+        if canonical_bound_method(method, offered) != "exact":
+            # (so that the method a refusal names is one this model has)
+            self._check_inference()
+        return self._bound_kind(name, method, offered)
+
+    def _bound_kind(
+        self, name: str, method: Any, base: tuple[str, ...]
+    ) -> str:
+        """The ``method`` of the bound method ``name``, checked: the
+        kinds of ``base`` (``"wald"``, and ``"exact"`` where the model has
+        one), the likelihood ratio, and the case bootstrap over the
+        systems (``"bootstrap"``, ``"bca"``), which one system refuses
+        (D2)."""
+        from surpyval.utils.model_data import event_data
+
+        from ._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            one_system,
+        )
+
+        one = (
+            self.how == "MLE"
+            and event_data(self) is not None
+            and one_system(self)
+        )
+        resampled = ("bootstrap", "bca", "parametric_bootstrap")
+        asked = canonical_bound_method(method, base + ("lr",) + resampled)
+        if asked in ("lr", "parametric_bootstrap") or (
+            not one and asked in ("bootstrap", "bca")
+        ):
+            # The likelihood or the data, which a model restored from a
+            # dict does not keep: refused, saying to refit
+            self._check_fitted()
+        simulated = self._parametric_bootstrap_refusal()
+        offered = (
+            base
+            + ("lr",)
+            + (() if one else ("bootstrap", "bca"))
+            + (("parametric_bootstrap",) if simulated is None else ())
+        )
+        refusals: dict[str, Any] = {}
+        if "exact" not in base:
+            refusals["exact"] = EXACT_REFUSAL
+        if one:
+            fix = ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1]
+            refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
+            refusals["bca"] = (ONE_SYSTEM_BCA[0], fix)
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
+        return check_bound_method(self, name, method, offered, **refusals)
+
+    def _parametric_bootstrap_refusal(self) -> Any:
+        """Why the parametric bootstrap is not offered (a fit not by
+        maximum likelihood, or data it cannot simulate again), with what
+        to use; ``None`` where it is."""
+        from surpyval.recurrent import diagnostics
+        from surpyval.utils.model_data import event_data
+
+        if self.how != "MLE":
+            return (
+                "it refits the model by maximum likelihood to data "
+                f"simulated from the fit, and this one was fitted by "
+                f"how={self.how!r}",
+                "method='wald'",
+            )
+        data = event_data(self)
+        if data is None:
+            # (the fitted-data refusal of _check_fitted says it first)
+            return None
+        if np.any(np.isfinite(np.asarray(data.tr, dtype=float))):
+            return (
+                "it simulates each window again as the data recorded it, "
+                "and right-truncated data are a selection of the systems "
+                "that the simulation would have to repeat",
+                "method='wald' or method='lr'",
+            )
+        try:
+            diagnostics.validate_diagnostic_data(data, "It")
+        except ValueError as err:
+            return (
+                "it simulates the data again event by event, and "
+                + str(err)[0].lower()
+                + str(err)[1:].rstrip("."),
+                "method='wald' or method='lr'",
+            )
+        return None
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region_kept", None)
+        return state
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bound(s) on a fitted parameter.
+
+        Parameters
+        ----------
+
+        name : str
+            The parameter to bound; one of :attr:`parameter_names`.
+        alpha_ci : float, optional
+            The total tail probability of the bound(s). Default is 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds are returned as ``[lower, upper]``.
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` and ``'exact'``.
+            ``"wald"`` (the default): the delta method, from the observed
+            information, on the log scale of a positive parameter (so the
+            bounds stay in its range).
+
+            ``"lr"``: the profile-likelihood interval, the values whose
+            likelihood maximised over the other parameters is within the
+            chi-squared(1) quantile of the maximum (Cox and Hinkley 1974,
+            section 9.3; Rigdon and Basu 2000, section 5.3); where the
+            profile stays inside the quantile to the end of the
+            parameter's range, the bound is that end.
+
+            ``"bootstrap"``: the percentile interval of the parameter
+            refitted to resamples of the systems, each drawn with all its
+            failures (Cook and Lawless 2007, section 3.6); ``"bca"``: the
+            BCa interval of the same refits, with the acceleration from
+            the jackknife over the systems. One system has no case
+            bootstrap: its failures are one series, with no independent
+            units to resample, and both are refused.
+
+            ``"parametric_bootstrap"``: the percentile interval of the
+            parameter refitted to data simulated from the fit (Efron and
+            Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+            section 2.2), each system's window as the data recorded it:
+            to its closing time (a ``c = 1`` row), its count Poisson, or
+            to its last failure, the same number of failures. It needs no
+            independent units, so one system has it, and it is
+            conditional on the model: on the fitted family being the one
+            that made the data, and on the observation as recorded. It
+            needs exact event times (interval or left censored counts,
+            and right truncation, refuse it), and a fit by maximum
+            likelihood.
+
+            ``"exact"``: for an ``HPP`` only, the rate's exact interval
+            (see :meth:`iif_cb`).
+
+            A ``ChangePoint`` whose ``tau`` was estimated (from one
+            system, which has no bootstrap) holds it at its estimate in
+            every bound, the likelihood ratio too: the estimate of a
+            change point
+            converges at rate ``n``, faster than the others' root ``n``,
+            so their limits are those with ``tau`` known (Hinkley 1970;
+            Csörgő and Horváth 1997, ch. 1). The bounds do not reflect
+            ``tau``'s own uncertainty; :func:`change_point_cb` bounds it.
+        n_boot : int, optional
+            The bootstrap's refits (``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"`` only). Default 1000.
+        random_state : optional
+            The bootstrap's seed (see the conventions on seeds).
+
+        Returns
+        -------
+
+        numpy array
+            The confidence bound(s) on the parameter.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import CrowAMSAA
+        >>> x = [40, 110, 210, 340, 500, 690, 920, 1180, 1480, 1800, 2000]
+        >>> c = [0] * 10 + [1]
+        >>> model = CrowAMSAA.fit(x, c=c)
+        >>> model.param_cb("beta").round(3)
+        array([0.359, 1.239])
+        >>> model.param_cb("beta", method="lr").round(3)
+        array([0.334, 1.169])
+        """
+        if self._is_hpp_exact("param_cb", method):
+            return super().param_cb(name, alpha_ci, bound, method)
+        self._check_inference()
+        method = self._bound_kind("param_cb", method, self._param_cb_methods())
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        names = self.parameter_names
+        if name not in names:
+            raise ValueError(
+                "Unknown parameter {!r}; expected one of {}".format(
+                    name, names
+                )
+            )
+        if method == "wald":
+            return super().param_cb(name, alpha_ci, bound)
+        from . import _bounds
+
+        if method == "lr":
+            return _bounds.lr_param_cb(self, name, alpha_ci, bound)
+        k = names.index(name)
+        if method == "parametric_bootstrap":
+            out = _bounds.parametric_cb(
+                self,
+                lambda model: np.asarray(model.params, dtype=float)[k : k + 1],
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+            return np.atleast_1d(out[0])
+        out = _bounds.bootstrap_cb(
+            self,
+            lambda model: np.asarray(model.params, dtype=float)[k : k + 1],
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+        return np.atleast_1d(out[0])
+
+    def _function_cb(
+        self,
+        f: Any,
+        x: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
+        positive function ``f(x, params)`` at each of ``x``."""
+        from . import _bounds
+
+        x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+        if method == "lr":
+            return _bounds.lr_function_cb(self, f, x, alpha_ci, bound)
+        if method == "parametric_bootstrap":
+            return _bounds.parametric_cb(
+                self,
+                lambda model: f(x, np.asarray(model.params, dtype=float)),
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+        return _bounds.bootstrap_cb(
+            self,
+            lambda model: f(x, np.asarray(model.params, dtype=float)),
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+
+    def _param_cb_methods(self) -> tuple[str, ...]:
+        """The kinds of :meth:`param_cb`: an HPP's rate has its exact
+        (chi-square) interval too."""
+        return _RATE_METHODS if self.dist.name == HPP_NAME else ("wald",)
+
+    def _exact_param_cb(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """``param_cb(method="exact")`` of an HPP's rate."""
+        return np.atleast_1d(
+            self._hpp_exact_cb(lambda rate: rate, alpha_ci, bound, "param_cb")
+        )
+
+    def _is_hpp_exact(self, name: str, method: Any) -> bool:
+        """Whether ``method`` asks an HPP's ``name`` for its exact bound
+        (any other model's ``"exact"`` is left to its own check)."""
+        return (
+            self.dist.name == HPP_NAME
+            and canonical_bound_method(method, _RATE_METHODS) == "exact"
+        )
+
+    def _hpp_exact_cb(
+        self,
+        value_of: Any,
+        alpha_ci: float,
+        bound: str,
+        name: str,
+        rising: bool = True,
+    ) -> np.ndarray:
+        """The exact bound of ``value_of(rate)``, monotone in an HPP's
+        rate (rising with it, or not), at the ends of the rate's exact
+        interval, :meth:`_hpp_exact_rate`. Two-sided bounds put ``[lower,
+        upper]`` on a last axis."""
+        from surpyval.utils.linalg import bound_signs
+
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        alpha, _ = bound_signs(alpha_ci, bound)
+        low, high = self._hpp_exact_rate(alpha, name)
+        if not rising:
+            low, high = high, low
+        with np.errstate(divide="ignore"):
+            if bound == "lower":
+                return np.asarray(value_of(low), dtype=float)
+            if bound == "upper":
+                return np.asarray(value_of(high), dtype=float)
+            return np.stack(
+                [
+                    np.asarray(value_of(low), dtype=float),
+                    np.asarray(value_of(high), dtype=float),
+                ],
+                axis=-1,
+            )
+
+    def _hpp_exact_rate(self, alpha: float, name: str) -> tuple:
+        """The one-sided ``1 - alpha`` lower and upper bounds of an HPP's
+        rate from ``N`` events in a total time ``T`` observed. Every
+        item observed to a time fixed in advance (each window closed by a
+        ``c = 1`` row): ``N`` is Poisson(``rate T``), and the bounds are
+        Garwood's (1936), ``chi2_alpha(2N) / 2T`` (0 for ``N = 0``) and
+        ``chi2_(1 - alpha)(2N + 2) / 2T``. Every item observed to its last
+        event (failure terminated): ``2 rate T`` is chi-square on ``2N``
+        degrees of freedom (the sum of ``N`` exponential gaps), and the
+        bounds are its quantiles over ``2T`` (Cox and Lewis 1966, section
+        2.3; MIL-HDBK-189C, section 5; Meeker and Escobar 1998, section
+        16.4). A mix of the two has neither."""
+        from scipy.stats import chi2
+
+        what = f"{self._bound_label}.{name}(method='exact')"
+        try:
+            self._check_has_data(what)
+        except ValueError as error:
+            raise ValueError(
+                f"{error} Use method='wald' (a restored model keeps its "
+                "covariance)."
+            ) from error
+        try:
+            windows = diagnostics.item_windows(event_data(self))
+        except ValueError as error:
+            raise ValueError(
+                f"{what} needs exact event times and each item's "
+                f"observation window: {error} Use method='wald'."
+            ) from error
+        T = float(sum(close - entry for _, _, entry, close, _ in windows))
+        N = float(sum(events.size for _, events, _, _, _ in windows))
+        explicit = {flag for _, _, _, _, flag in windows}
+        if explicit == {True}:
+            low = chi2.ppf(alpha, 2 * N) / (2 * T) if N > 0 else 0.0
+            return low, chi2.ppf(1 - alpha, 2 * N + 2) / (2 * T)
+        if explicit == {False}:
+            q = chi2.ppf([alpha, 1 - alpha], 2 * N) / (2 * T)
+            return float(q[0]), float(q[1])
+        raise ValueError(
+            f"{what} has no exact bound for these data: some items are "
+            "observed to a time (a c = 1 row) and others to their last "
+            "event, and the exact interval is for a test of one kind "
+            "(time terminated: Garwood's; failure terminated: chi-square "
+            "on 2N). Use method='wald'."
         )
 
     @staticmethod
@@ -1023,21 +1533,14 @@ class ParametricRecurrenceModel(
         alpha, signs = bound_signs(alpha_ci, bound)
         if not 0.0 < alpha_ci < 1.0:
             raise alpha_ci_error(alpha_ci)
-        if self.dist.name != "Crow-AMSAA":
-            raise ValueError(
-                "method='crow' gives Crow's exact bounds for a CrowAMSAA "
-                "model; this is a {} model. Use method='wald'.".format(
-                    self.dist.name
-                )
-            )
-        self._check_has_data("method='crow'")
+        self._check_has_data("Crow's exact bounds")
         self._check_fitted()
         T, n_events, terminated = self._crow_design()
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if not np.all(x == T):
             raise ValueError(
-                "method='crow' bounds the demonstrated MTBF at the end of the "
-                "test, x = {:g}; for other times use method='wald'.".format(T)
+                "Crow's exact bounds are on the demonstrated MTBF at the end "
+                f"of the test, x = {T:g}; for other times use method='wald'."
             )
         if terminated == "time":
             L, U = crow_time_terminated_coefficients(n_events, alpha)
@@ -1083,7 +1586,7 @@ class ParametricRecurrenceModel(
                 "recorded with a c=1 row at T; here {}.".format(reason)
             )
         raise ValueError(
-            "Crow's exact bounds (method='crow') need a time-terminated test "
+            "Crow's exact bounds need a time-terminated test "
             "(every item observed from 0 to the same time) or a failure-"
             "terminated test of one item; here {}. Use method='wald'.".format(
                 reason

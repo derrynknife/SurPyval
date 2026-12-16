@@ -2,8 +2,10 @@
 sweeps (see ``registry.py`` and ``test_options.py``, property
 ``cb_method``).
 
-Every bound method takes ``method=``, and each of ``"wald"``, ``"lr"``
-and ``"bootstrap"`` is offered or refused by name. A kind a case's
+Every bound method takes ``method=``, and each of ``"wald"``, ``"lr"``,
+``"bootstrap"``, ``"exact"``, ``"bca"`` (the BCa bootstrap interval) and
+``"parametric_bootstrap"`` (data simulated from the fit, #1730) is
+offered or refused by name. A kind a case's
 ``Bound``s sweep is offered. A kind listed here is offered too, but not
 swept on that case: the sweep runs on a representative of the family
 (the registry's choice, for cost). Every other kind must be refused.
@@ -12,201 +14,376 @@ was asked for is neither declared nor refused.
 
 :data:`ALSO_OFFERED` is by model class, then bound method;
 :data:`ALSO_OFFERED_CASE` gives the cases that differ from their class
-(the data or the fit decides: a bootstrap that resamples exact and
-right-censored rows only, a fit with no covariance), an empty tuple
+(the data or the fit decides: a probability-plotting fit's own
+bounds, a fit with no covariance), an empty tuple
 where the case offers none of them. A new model needs an entry only
 for a kind it offers and does not sweep.
 """
 
 ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
+    "AalenAdditiveModel": {
+        "cb": ("bootstrap",),
+    },
+    "CauseSpecificAndersenGill": {
+        "cif_cb": ("bootstrap",),
+        "total_cif_cb": ("bootstrap",),
+    },
+    "CompetingRisks": {
+        "cb": ("bootstrap",),
+        "rmtl": ("bootstrap",),
+    },
+    "CoxAalenModel": {
+        "cb": ("bootstrap",),
+        "param_cb": ("bootstrap",),
+    },
     "CopulaModel": {
         "kendall_tau_cb": ("bootstrap",),
         "spearman_rho_cb": ("bootstrap",),
     },
     "CoxFrailtyModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
     },
     "CoxMixedEffectsModel": {
-        "param_cb": ("wald",),
+        "param_cb": ("wald", "bca"),
+    },
+    "FrailtyModel": {
+        "param_cb": ("bca",),
+    },
+    "ProportionalOddsModel": {
+        "param_cb": ("bca",),
     },
     "DistributionalRegressionModel": {
-        "cb": ("lr", "bootstrap"),
-        "cs_cb": ("lr", "bootstrap"),
-        "mean_cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "quantile_cb": ("lr", "bootstrap"),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "cs_cb": ("lr", "bootstrap", "bca"),
+        "mean_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "JointModel": {
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+    },
+    "ExcessHazard": {
+        "cb": ("bca",),
+        "param_cb": ("bca",),
+    },
+    "RecurrentCoxModel": {
+        "cif_cb": ("bootstrap",),
+    },
+    "RelativeSurvival": {
+        "cb": ("bootstrap",),
+    },
+    "SemiParametricRegressionModel": {
+        "cb": ("bootstrap",),
+    },
+    "RoystonParmarModel": {
+        "cb": ("bca",),
     },
     "EquivalenceModel": {
-        "cb": ("wald",),
-        "cb_at_usage": ("wald",),
-        "param_cb": ("wald",),
+        "cb": ("wald", "bca"),
+        "cb_at_usage": ("wald", "bca"),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb_at_usage": ("bca",),
+    },
+    "LandmarkCox": {
+        "cb": ("bootstrap",),
     },
     "MixtureModel": {
-        "param_cb": ("wald",),
+        "cb": ("bca",),
+        "param_cb": ("wald", "bca"),
+        "quantile_cb": ("bca",),
     },
+    "GammaProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
+    "WienerProcessModel": {"cb": ("bca",), "param_cb": ("bca",)},
     "Parametric": {
+        "cb": ("lr", "bootstrap", "bca"),
+        "cs_cb": ("lr", "bootstrap", "bca"),
+        "mean_cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
+    },
+    "MultiState": {
+        "cb": ("bootstrap",),
+    },
+    "PanelMultiState": {
         "cb": ("lr", "bootstrap"),
-        "cs_cb": ("lr",),
-        "mean_cb": ("lr",),
-        "mrl_cb": ("lr", "bootstrap"),
         "param_cb": ("lr", "bootstrap"),
-        "quantile_cb": ("lr", "bootstrap"),
-        "rmst_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "PanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "param_cb": ("lr", "bootstrap"),
+        "sojourn_cb": ("lr", "bootstrap"),
+    },
+    "ParametricCompetingRisks": {
+        "cb": ("lr", "bootstrap"),
+        "rmtl": ("lr", "bootstrap"),
+    },
+    "ParametricCompetingRisksRegression": {
+        "cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiState": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    "ParametricPanelMultiStateRegression": {
+        "cb": ("lr", "bootstrap"),
+        "length_of_stay_cb": ("lr", "bootstrap"),
+    },
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), swept on CrowAMSAA and GoelOkumoto, and the parametric
+    # bootstrap (#1730), swept on CrowAMSAA (registry_cases.py).
+    "ParametricRecurrenceModel": {
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
+        for method in (
+            "param_cb",
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "remaining_faults_cb",
+            # the answers asked of a growth model (#1823)
+            "expected_events_cb",
+            "next_failure_sf_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+            "release_time_cb",
+        )
+    },
+    # One campaign: the parametric bootstrap (#1730), campaigns simulated
+    # from the fit; the case bootstrap is refused (one series).
+    "JelinskiMorandaModel": {
+        method: ("parametric_bootstrap",)
+        for method in (
+            "param_cb",
+            "remaining_faults_cb",
+            "current_rate_cb",
+            "mtbf_cb",
+        )
+    },
+    "LittlewoodVerrallModel": {"param_cb": ("parametric_bootstrap",)},
+    # The case bootstrap over the systems (#1634), and the parametric
+    # bootstrap (#1730).
+    "RenewalModel": {"param_cb": ("bootstrap", "bca", "parametric_bootstrap")},
+    # The likelihood ratio and the case bootstrap over the systems
+    # (#1634), each type's and the totals', and the parametric bootstrap
+    # (#1730).
+    "CauseSpecificNHPP": {
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
+        for method in (
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "total_cif_cb",
+            "total_iif_cb",
+            "total_mtbf_cb",
+        )
+    },
+    "CauseSpecificProportionalIntensity": {
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
+        for method in (
+            "cif_cb",
+            "iif_cb",
+            "mtbf_cb",
+            "total_cif_cb",
+            "total_iif_cb",
+            "total_mtbf_cb",
+        )
+    },
+    "ProportionalIntensityModel": {
+        method: ("lr", "bootstrap", "bca", "parametric_bootstrap")
+        for method in ("param_cb", "cif_cb", "iif_cb")
+    },
+    # The likelihood ratio on the functions, and the bootstrap over the
+    # clusters (units) on them and the parameters (#1634).
+    "SharedFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    "JointFrailtyModel": {
+        "cif_cb": ("lr", "bootstrap", "bca"),
+        "iif_cb": ("lr", "bootstrap", "bca"),
+        "mcf_cb": ("lr", "bootstrap", "bca"),
+        "sf_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
     },
     "ParametricRegressionModel": {
-        "cb": ("lr", "bootstrap"),
-        "cs_cb": ("lr", "bootstrap"),
-        "mean_cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "quantile_cb": ("lr", "bootstrap"),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "cs_cb": ("lr", "bootstrap", "bca"),
+        "mean_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
 }
 
 ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "BetaGeometric": {
-        "cb": ("lr",),
-        "mrl_cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "Binomial": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    # (CoxPH's NPMLE with no estimated coefficient: param_cb has no
+    # parameter to bound, and answers lr and the bootstrap with an empty
+    # result, as the class does with coefficients)
+    "CoxPH[right-truncated]": {
+        "param_cb": ("lr", "bootstrap"),
     },
     "Dabrowska": {
         "cb": ("wald",),
     },
     "DiscreteWeibull": {
-        "cb": ("lr",),
-        "mrl_cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "Discretize(Weibull)": {
-        "cb": ("lr",),
-        "mrl_cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "ExpoWeibull": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[lfp]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[offset]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Exponential[zi]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "FixedEventProbability": {
-        "param_cb": (),
+        "param_cb": ("bootstrap", "bca"),
     },
     "Gamma[lfp]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[offset]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Gamma[zi]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Geometric": {
-        "cb": (),
-        "mrl_cb": ("lr",),
-        "param_cb": (),
-        "quantile_cb": ("lr",),
+        "cb": ("bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "GumbelAH": {
-        "mean_cb": ("bootstrap",),
+        "mean_cb": ("bootstrap", "bca"),
     },
+    # (no copula parameter: IFM's estimate is the joint maximum, so the
+    # profile-likelihood bounds are offered, #1636; the other copula
+    # cases are IFM fits that estimated their margins, and refuse them)
     "IndependenceCopula": {
+        "cb": ("lr",),
+        "kendall_tau_cb": ("lr", "bootstrap"),
         "param_cb": ("lr",),
+        "spearman_rho_cb": ("lr", "bootstrap"),
     },
     "LogNormalAFT": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "LogNormalDistributional": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "LogNormal[MPP]": {
-        "cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": (),
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[lfp]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogNormal[offset]": {
-        "cb": ("bootstrap",),
-        "mean_cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "LogNormal[zi]": {
-        "mean_cb": (),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "LogisticAH": {
-        "mean_cb": ("bootstrap",),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "NegativeBinomial": {
-        "cb": (),
-        "mrl_cb": ("lr",),
-        "param_cb": (),
-        "quantile_cb": ("lr",),
+        "cb": ("bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "NormalAH": {
-        "mean_cb": ("bootstrap",),
+        "mean_cb": ("bootstrap", "bca"),
     },
     "Poisson": {
-        "cb": ("lr",),
-        "mrl_cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
     },
     "Rayleigh": {
-        "cb": ("bootstrap",),
-        "cs_cb": (),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Uniform": {
-        "cb": ("bootstrap",),
-        "cs_cb": ("wald",),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("wald", "bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "VineCopula[D=3]": {
         "param_cb": ("bootstrap",),
@@ -215,76 +392,76 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap",),
     },
     "Weibull": {
-        "cb": ("bootstrap",),
-        "cs_cb": (),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAH": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullDistributional": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullMixtureCure": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullPH": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullPO": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullPromotionTimeCure": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "WeibullZeroInflated": {
-        "cs_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
     },
     "Weibull[MPP]": {
-        "cb": (),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": (),
+        "cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
     },
     "Weibull[lfp-counts]": {
-        "cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
-        "rmst_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[lfp]": {
-        "cs_cb": (),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Weibull[offset]": {
-        "cb": ("bootstrap",),
-        "cs_cb": (),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "param_cb": ("bootstrap",),
-        "quantile_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Weibull[xcnt]": {
-        "cb": ("lr",),
-        "mrl_cb": ("lr",),
-        "param_cb": ("lr",),
-        "quantile_cb": ("lr",),
-        "rmst_cb": ("lr",),
+        "cb": ("lr", "bootstrap", "bca"),
+        "mrl_cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "quantile_cb": ("lr", "bootstrap", "bca"),
+        "rmst_cb": ("lr", "bootstrap", "bca"),
     },
     "Weibull[zi]": {
-        "cs_cb": (),
-        "mean_cb": (),
-        "mrl_cb": ("bootstrap",),
-        "rmst_cb": ("bootstrap",),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "mrl_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
 }
 

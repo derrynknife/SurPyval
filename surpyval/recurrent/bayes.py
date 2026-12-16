@@ -49,7 +49,7 @@ from surpyval.utils.model_data import (
     as_event_history,
     event_data,
 )
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.warnings import ignoring_warnings
 
 _ON = ("cif", "iif", "mtbf")
@@ -1390,7 +1390,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     def cif(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The expected number of events by ``x`` for a system with
         covariates ``Z``: the posterior mean."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         v = self._values("cif", x, self._scale(Z))
         return np.reshape(self.posterior.expectation(v), x.shape)
 
@@ -1399,14 +1399,14 @@ class BayesianProportionalIntensity(BayesianRecurrence):
     def iif(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The expected intensity at ``x`` for a system with covariates
         ``Z``: the posterior mean."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         v = self._values("iif", x, self._scale(Z))
         return np.reshape(self.posterior.expectation(v), x.shape)
 
     def mtbf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The instantaneous MTBF at ``x`` for a system with covariates
         ``Z``: its posterior median."""
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         return np.reshape(
             self._quantile("mtbf", x, 0.5, self._scale(Z)), x.shape
         )
@@ -1670,7 +1670,7 @@ class BayesianCauseSpecific(SerialisableMixin):
         (all causes for ``event=None``): the posterior mean."""
         if event is not None:
             return self._cause(event).cif(x)
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         return sum(  # type: ignore[return-value]
             np.asarray(m.cif(x)) for m in self.models.values()
         )
@@ -1680,7 +1680,7 @@ class BayesianCauseSpecific(SerialisableMixin):
         causes for ``event=None``): the posterior mean."""
         if event is not None:
             return self._cause(event).iif(x)
-        x = np.asarray(x, dtype=float)
+        x = numeric_array(x, "x")
         return sum(  # type: ignore[return-value]
             np.asarray(m.iif(x)) for m in self.models.values()
         )

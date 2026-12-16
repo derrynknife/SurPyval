@@ -114,6 +114,7 @@ case-cohort data. *Statistics and Computing* 24, 559-568.
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -124,13 +125,14 @@ from scipy.stats import norm
 if TYPE_CHECKING:
     import pandas as pd
 
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
-from surpyval.utils.rng import as_generator
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -594,6 +596,10 @@ class RankAFTModel(ResidualAFTModel):
     array([0.147 , 0.0154, 0.0194])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "RankAFT"
+
     feature_names: list[str] | None = None
     formula: str | None = None
     _model_spec: Any = None
@@ -810,7 +816,8 @@ class RankAFTModel(ResidualAFTModel):
           ``BuckleyJamesModel``: the observations (rows expanded by their
           counts) are resampled ``n_boot`` times and refitted.
 
-        A likelihood-ratio bound is refused: the model has no likelihood.
+        A likelihood-ratio bound is refused: the rank estimator is not a
+        maximum-likelihood estimate.
 
         Parameters
         ----------
@@ -853,7 +860,10 @@ class RankAFTModel(ResidualAFTModel):
             method,
             CB_METHODS,
             lr=(
-                "the rank estimator has no likelihood",
+                "the rank estimator solves an estimating equation "
+                "(Tsiatis 1990; Jin, Lin, Wei and Ying 2003) and is not a "
+                "maximum-likelihood estimate, so there is no likelihood "
+                "ratio to invert",
                 "method='wald' (the sandwich standard errors) or "
                 "method='bootstrap', or fit a parametric AFT model "
                 "(WeibullAFT, LogNormalAFT, ...) for a profile-likelihood "
@@ -882,7 +892,7 @@ class RankAFTModel(ResidualAFTModel):
                 out = beta + sign * q * self._se
         return out if name is None else out[names.index(name)]
 
-    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> list:
+    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
         """The coefficients of ``n_boot`` refits to resampled data."""
         if self._data is None:
             raise ValueError(
@@ -893,48 +903,35 @@ class RankAFTModel(ResidualAFTModel):
         p = self.beta.size
         kept = np.flatnonzero(~np.isnan(self.beta))
         Z = Z[:, kept]
-        rng = as_generator(random_state)
         # As BuckleyJamesModel: the counts are frequency weights, so the
         # observations (rows expanded by their counts) are resampled.
-        units = np.repeat(np.arange(Y.shape[0]), np.round(w).astype(int))
-        whole = np.allclose(w, np.round(w)) and units.size > 0
-        boot = []
-        dropped = unsettled = 0
-        for _ in range(n_boot):
-            if whole:
-                idx = units[rng.integers(0, units.size, size=units.size)]
-                w_b = np.ones(idx.size)
-            else:
-                counts = rng.multinomial(Y.shape[0], w / w.sum())
-                idx = np.flatnonzero(counts)
-                w_b = w[idx] * counts[idx]
+
+        def refit(resample: Resample) -> SimpleNamespace:
+            idx = resample.drawn
             if not np.any(delta[idx] == 1):
-                dropped += 1
-                continue
-            try:
-                g, _, _, _, settled = _fit_gamma(
-                    Y[idx],
-                    delta[idx],
-                    Z[idx],
-                    w_b,
-                    self.rank_weights,
-                    1e-4,
-                    50,
-                )
-            except np.linalg.LinAlgError:
-                dropped += 1
-                continue
-            unsettled += not settled
-            boot.append(expand(-g, kept, p))
-        if dropped or unsettled:
-            warnings.warn(
-                f"Of {n_boot} bootstrap refits, {dropped} could not be "
-                "fitted (no event, or a singular design, in the resample) "
-                f"and are left out, and {unsettled} did not settle in 50 "
-                "rounds and are kept at their last estimate. The bounds "
-                "are from the rest; raise n_boot, or use method='wald'."
+                raise ValueError("no event in the resample")
+            g, _, _, _, settled = _fit_gamma(
+                Y[idx],
+                delta[idx],
+                Z[idx],
+                np.ones(idx.size),
+                self.rank_weights,
+                1e-4,
+                50,
             )
-        return boot
+            # one that did not settle in 50 rounds is kept at its last
+            # estimate
+            return SimpleNamespace(
+                beta=expand(-g, kept, p),
+                maximum="verified" if settled else "unverified",
+            )
+
+        rs = Resampling(w, refit)
+        fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
+        fits.warn(
+            likelihood=False, advice="raise n_boot, or use method='wald'"
+        )
+        return fits.values
 
     def __repr__(self) -> str:
         label = "Gehan" if self.rank_weights == "gehan" else "log-rank"
@@ -957,6 +954,17 @@ class RankAFTModel(ResidualAFTModel):
         return "\n".join(lines)
 
 
+@refuses_fit_bayes(
+    "RankAFT",
+    (
+        "it leaves the distribution of the errors unspecified (it solves a "
+        "rank estimating equation, not the likelihood of a model of the "
+        "data), so there is nothing for a prior to multiply"
+    ),
+    "Use WeibullAFT.fit_bayes or LogNormalAFT.fit_bayes, the "
+    "accelerated failure time model with a parametric error "
+    "distribution, whose coefficients mean what these do.",
+)
 class RankAFT_(FitterRepr):
     """
     The rank-based semi-parametric accelerated failure time estimator

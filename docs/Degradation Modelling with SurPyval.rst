@@ -1004,7 +1004,7 @@ distribution is fitted to *extrapolated* failure times as if they had been
 observed exactly. The plain life-model bounds therefore treat the pseudo
 failure times as certain and are too narrow. ``DegradationModel.cb`` corrects
 this, folding the first-stage (path-fit and extrapolation) uncertainty back
-into the life-model covariance with an analytic delta-method /
+into the life-model covariance with a Wald (delta-method) /
 generated-regressor correction:
 
 .. jupyter-execute::
@@ -1158,7 +1158,7 @@ and leaves the others alone; the methods that describe a single unit
     assert np.all(np.isfinite(_q[:2])) and np.isnan(_q[2])
 
 Two-stage confidence bounds at a stress fold the first-stage
-path/extrapolation uncertainty in, just as for the plain model. The analytic
+path/extrapolation uncertainty in, just as for the plain model. The Wald
 bound (the default) applies the same generated-regressor correction to the
 regression life fit: each unit's pseudo-time variance enters through the
 derivative of the regression score at that unit's stress, so it is in closed
@@ -1537,7 +1537,8 @@ along the history and the plan. ``predict_failure_time`` and
 ``predict_remaining_life`` take the same ``Z`` and ``Z_future``.
 ``induced_life(Z=...)`` pushes the whole population of paths through the
 threshold under any stress or profile. The two-stage confidence bounds are
-analytic by default: with ``population_method='moments'`` the clock and every
+Wald by default (``method='wald'``; ``'analytic'``, its name before
+v0.33, is deprecated): with ``population_method='moments'`` the clock and every
 unit's path are, together, one least-squares fit, so the joint covariance of
 the stress coefficients and the pseudo failure times follows in closed form
 (every pseudo failure time shares the estimated clock, so they are
@@ -1551,13 +1552,13 @@ re-estimates the clock on every resample.
 
     induced = step.induced_life(Z=profile, random_state=0)
     print('induced median life on the profile:', round(induced.median(), 1))
-    print(step.cb([200.0, 240.0], Z=profile))            # analytic
+    print(step.cb([200.0, 240.0], Z=profile))            # Wald
     print(step.cb([200.0, 240.0], Z=profile, method='bootstrap', n_boot=50,
                   random_state=0))
 
 ``acceleration='clock'`` cannot be combined with ``links`` or ``path='best'``,
 and the life model must be a plain distribution, since stress enters through
-the clock. The analytic bound is derived for the profile least-squares clock
+the clock. The Wald bound is derived for the profile least-squares clock
 (``population_method='moments'``); a ``population_method='reml'`` model, whose
 clock is the mixed-model estimate, needs ``cb(..., method='bootstrap')``, and
 every bootstrap resample re-runs the mixed-model estimate of the clock, which
@@ -2209,6 +2210,21 @@ models have no covariance or likelihood of their own.
     print("P(past 25 at t = 10):", round(float(fitted.level_at(10.0).sf(25.0)), 3))
     print("95% of the draws    :", np.percentile(past, [2.5, 97.5]).round(3))
 
+``param_cb`` and ``cb`` give a parameter's bound and a bound on ``sf``,
+``ff`` or ``Hf`` at times, with ``y0`` held fixed. ``method="wald"`` (the
+default) is from ``covariance()``; ``method="lr"`` is the profile-likelihood
+bound of the increments' likelihood (a bound on ``sf`` is the extreme of
+``Hf`` over the likelihood-ratio region, Meeker and Escobar 1998, section
+8.3); ``method="bootstrap"`` and ``"bca"`` resample whole paths, a path drawn
+twice being two units, and refit each resample as the model was fitted. A
+model built with ``with_params`` or restored from a dict keeps no data, and
+offers the Wald bound alone.
+
+.. jupyter-execute::
+
+    print(fitted.param_cb("alpha", method="lr").round(3))
+    print(fitted.cb([10.0], on="sf", method="lr").round(3))
+
 Accelerated and step-stress tests
 ---------------------------------
 
@@ -2432,6 +2448,14 @@ The linear transform wins, as simulated; the location recovers
 median life, where the median strength falls to 50, is at about
 :math:`\ln 2 / 0.02 \approx 35`. ``median_degradation(x)`` is the
 ``degradation_quantile(0.5, x)`` of the fitted measurement distribution.
+``cb`` is the case bootstrap by default; ``method="wald"`` and
+``method="lr"`` bound the standardised distance to the threshold,
+:math:`z(t) = (h(D_f) - \beta_0 - \beta_1 \varphi(t)) / \sigma`
+(:math:`h` the log for a ``LogNormal`` response), on which the failure
+probability depends alone, and map it through the distribution (Meeker
+and Escobar, 1998, sections 21.3 and 21.5): the Wald bound by the delta
+method from the inverse observed information, the likelihood-ratio bound
+as the extreme of :math:`z(t)` over the likelihood-ratio region.
 
 .. jupyter-execute::
     :hide-code:

@@ -326,10 +326,8 @@ def test_refusals_say_what_to_do():
         sp.WeibullEquivalence.fit(h, s, c=np.ones(50))
     with pytest.raises(ValueError, match="not available with the Normal"):
         sp.Equivalence(sp.Normal)
-    with pytest.raises(ValueError, match="method='lr' is available for k"):
-        _fit(d).param_cb("alpha", method="lr")
-    with pytest.raises(ValueError, match="Wald"):
-        _fit(d).cb([100.0], method="lr")
+    with pytest.raises(ValueError, match="no exact bound"):
+        _fit(d).cb([100.0], method="exact")
     with pytest.raises(ValueError, match="does not take weights"):
         sp.WeibullEquivalence.fit(h, s, w=np.ones(50))
 
@@ -345,21 +343,20 @@ def test_every_spelling_of_a_bound_gives_that_bound():
     assert not np.array_equal(lr, model.param_cb("k"))
     for name in ("LR", "likelihood", "likelihood-ratio", "profile"):
         np.testing.assert_array_equal(model.param_cb("k", method=name), lr)
-        with pytest.raises(ValueError, match="available for k only"):
-            model.param_cb("alpha", method=name)
     np.testing.assert_array_equal(
         model.param_cb("alpha", method="WALD"), model.param_cb("alpha")
     )
-    # cb and cb_at_usage: any case of "wald"; the others refused by name
+    # cb and cb_at_usage: any spelling of a kind gives it; "exact" is
+    # refused by name
     for call in (
         lambda m: model.cb([1000.0], method=m),
         lambda m: model.cb_at_usage(500.0, rate=0.5, method=m),
     ):
         for name in ("WALD", "Wald"):
             np.testing.assert_array_equal(call(name), call("wald"))
-        for name in ("profile", "Bootstrap"):
-            with pytest.raises(ValueError, match="Use method='wald'"):
-                call(name)
+        np.testing.assert_array_equal(call("profile"), call("lr"))
+        with pytest.raises(ValueError, match="Use method='wald'"):
+            call("exact")
 
 
 @pytest.mark.parametrize("model", [sp.WeibullEquivalence, sp.GammaEquivalence])
@@ -379,13 +376,14 @@ def test_an_invalid_censoring_code_is_reported_the_same_every_time(model):
     assert messages.pop().endswith("got [0.0, 1.0, 7.0, nan].")
 
 
-def test_the_k_only_refusal_shows_the_value_given():
+def test_every_parameter_has_a_profile_bound():
+    # method="lr" was for k alone (#1633): every parameter's is its
+    # profile now, whatever "lr" is spelled.
     rng = np.random.default_rng(3)
     x = np.concatenate([rng.weibull(2.0, 30) * 10, rng.weibull(2.0, 30) * 5])
     Z = np.repeat([0, 1], 30)
     model = sp.WeibullEquivalence.fit(x, Z)
-    for how in ("lr", "Profile", "likelihood-ratio"):
-        with pytest.raises(
-            ValueError, match=f"^method={how!r} is available for k only"
-        ):
-            model.param_cb("alpha", method=how)
+    lr = model.param_cb("alpha", method="lr")
+    assert lr[0] < model.params[0] < lr[1]
+    for how in ("Profile", "likelihood-ratio"):
+        np.testing.assert_array_equal(model.param_cb("alpha", method=how), lr)

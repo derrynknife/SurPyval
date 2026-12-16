@@ -63,13 +63,23 @@ censored data in R", Journal of Statistical Software 81(12).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import copy
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resampling,
+    at_limit,
+    bootstrap_covariance,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -94,15 +104,14 @@ from surpyval.utils.covariates import (
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.linalg import percentile_bounds, wald_bound_on_support
+from surpyval.utils.linalg import wald_bound_on_support
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
-    warn_bootstrap_refits,
     warn_no_maximum,
     warn_unverified,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -113,12 +122,13 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     no_covariance_error,
 )
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
-from .._bootstrap import bound_method, check_n_boot
+from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import (
@@ -142,7 +152,16 @@ from ..regression_data import (
     restore_covariate_meta,
     serialise_covariate_meta,
 )
+from ..semi_parametric_regression_model import (
+    SemiParametricRegressionModel,
+    hazard_steps,
+)
 from ._interval_npmle import ICLikelihood, find_atoms, maximise, profile
+from .cox_npmle import (
+    _CURVE_LR_REFUSAL,
+    _CURVE_WALD_REFUSAL,
+    curve_lr_regime,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -352,6 +371,28 @@ def _inverse(info: npt.NDArray) -> npt.NDArray:
     return cov
 
 
+def _runaway(fit: _Fit, scale: npt.NDArray, kept: npt.NDArray) -> npt.NDArray:
+    """The positions in ``kept`` of the coefficients whose information
+    has fallen below ``1e-4`` of their scale: they have run away, the
+    likelihood still rising as they grow. The information is the profile
+    likelihood's, the baseline profiled out: at a converged maximum the
+    Schur complement of the joint Hessian gives it exactly; where the
+    search stopped short it does not (a run-off whose baseline block is
+    near singular can show a sizeable Schur complement on a profile that
+    is flat), so it is the profile's own curvature there."""
+    info = np.diag(
+        np.atleast_2d(
+            fit.schur()
+            if fit.solution.converged
+            else fit.profile_information()
+        )
+    )
+    d0 = np.asarray(scale, dtype=float)[kept]
+    return np.flatnonzero(
+        (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
+    )
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, kept: npt.NDArray, warn: bool = True
 ) -> str:
@@ -367,11 +408,7 @@ def _check_maximum(
     of it."""
     sol = fit.solution
     if kept.size:
-        info = np.diag(np.atleast_2d(fit.schur()))
-        d0 = np.asarray(scale, dtype=float)[kept]
-        collapsed = np.flatnonzero(
-            (d0 > 0) & ~(np.nan_to_num(info, nan=0.0) > 1e-4 * d0)
-        )
+        collapsed = _runaway(fit, scale, kept)
         if collapsed.size:
             if warn:
                 warn_no_maximum(
@@ -450,6 +487,10 @@ class IntervalCoxPHModel(
     array([0.6467, 0.7067])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "IntervalCoxPH"
+
     feature_names: list[str] | None = None
     _CHECKS_WIDTH = True
     formula: str | None = None
@@ -524,27 +565,29 @@ class IntervalCoxPHModel(
     def _parts(
         self, x: npt.ArrayLike, Z: npt.ArrayLike | pd.DataFrame, grid: bool
     ) -> tuple:
-        """``(H, H_prev, log_r)``: the baseline cumulative hazard at the
-        last time at or before ``x`` and at the one before, and the log
+        """``(H, H_before, dH, log_r)``: the baseline cumulative hazard at
+        ``x``; at the last baseline time at or before ``x``, the baseline
+        cumulative hazard just before it and its jump there (0 strictly
+        after the last time, where ``Hf`` is flat, #1623); and the log
         hazard ratio; paired, or on the grid."""
         x = np.atleast_1d(np.asarray(x, dtype=float))
         H0 = np.asarray(self.H0, dtype=float)
-        idx = np.searchsorted(self.x, x, side="right") - 1
-        top = self.x.size - 1
-        H = np.where(idx < 0, 0.0, H0[np.clip(idx, 0, top)])
-        Hp = np.where(idx < 1, 0.0, H0[np.clip(idx - 1, 0, top)])
-        missing = np.isnan(x)
-        H = np.where(missing, np.nan, H)
-        Hp = np.where(missing, np.nan, Hp)
+        jumps = np.diff(H0, prepend=0.0)
+        before = np.append(0.0, H0)
+        bx, jumps = hazard_steps(self.x, jumps)
+        step = SemiParametricRegressionModel._baseline_step
+        H = step(self.x, H0, x)
+        Hb = step(bx, before, x)
+        dH = step(bx, jumps, x)
         if grid:
             rows = covariate_rows(
                 self._prepare_Z(Z), np.asarray(self.beta).shape[0]
             )
             log_r = self._log_risk(rows)[:, None]
-            return H[None, :], Hp[None, :], log_r
+            return H[None, :], Hb[None, :], dH[None, :], log_r
         log_r = self._log_phi(Z)
         check_paired_rows(x.size, np.size(log_r))
-        return H, Hp, log_r
+        return H, Hb, dH, log_r
 
     @keeps_query_shape
     def Hf(
@@ -563,7 +606,7 @@ class IntervalCoxPHModel(
         ``grid=True`` every time is evaluated for every row of ``Z``,
         giving shape ``(len(Z),) + x.shape``.
         """
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         return self._times_risk(H, log_r)
 
     @keeps_query_shape
@@ -589,7 +632,7 @@ class IntervalCoxPHModel(
         array([[0.603, 0.027, 0.   ],
                [0.874, 0.384, 0.   ]])
         """
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         with np.errstate(invalid="ignore"):
             return np.exp(-self._times_risk(H, log_r))
 
@@ -603,7 +646,7 @@ class IntervalCoxPHModel(
     ) -> npt.NDArray:
         """Failure probability ``1 - sf`` at ``x`` for covariates ``Z``;
         arguments as for :meth:`Hf`."""
-        H, _, log_r = self._parts(x, Z, grid)
+        H, _, _, log_r = self._parts(x, Z, grid)
         with np.errstate(invalid="ignore"):
             return -np.expm1(-self._times_risk(H, log_r))
 
@@ -617,13 +660,13 @@ class IntervalCoxPHModel(
     ) -> npt.NDArray:
         """
         The jump of the cumulative hazard :meth:`Hf` at the last baseline
-        time at or before ``x`` (0 before the first time): a step size,
-        not a hazard rate, as ``CoxPH``'s ``hf`` is. Arguments as for
-        :meth:`Hf`.
+        time at or before ``x`` (0 before the first time, and strictly
+        after the last, where ``Hf`` is flat): a step size, not a hazard
+        rate, as ``CoxPH``'s ``hf`` is. It is ``inf`` at a last time where
+        the baseline survival falls to 0. Arguments as for :meth:`Hf`.
         """
-        H, Hp, log_r = self._parts(x, Z, grid)
-        with np.errstate(invalid="ignore"):
-            return self._times_risk(H, log_r) - self._times_risk(Hp, log_r)
+        _, _, dH, log_r = self._parts(x, Z, grid)
+        return self._times_risk(dH, log_r)
 
     @keeps_query_shape
     def df(
@@ -634,16 +677,16 @@ class IntervalCoxPHModel(
         grid: bool = False,
     ) -> npt.NDArray:
         """
-        The probability mass at the last baseline time at or before ``x``,
-        ``ff`` there less ``ff`` at the time before: the baseline is a
-        step function, so this is a jump, not a density. Arguments as for
-        :meth:`Hf`.
+        The probability mass at the last baseline time at or before ``x``
+        (0 strictly after the last time): the survival just before that
+        time times the probability of failing there, ``exp(-H_before) (1 -
+        exp(-dH))``. The baseline is a step function, so this is a jump,
+        not a density. Arguments as for :meth:`Hf`.
         """
-        H, Hp, log_r = self._parts(x, Z, grid)
-        with np.errstate(invalid="ignore"):
-            return np.exp(-self._times_risk(Hp, log_r)) - np.exp(
-                -self._times_risk(H, log_r)
-            )
+        _, Hb, dH, log_r = self._parts(x, Z, grid)
+        return np.exp(-self._times_risk(Hb, log_r)) * -np.expm1(
+            -self._times_risk(dH, log_r)
+        )
 
     @keeps_query_shape
     def qf(
@@ -754,12 +797,9 @@ class IntervalCoxPHModel(
             p = draws.shape[1]
             cov = np.full((p, p), np.nan)
             kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, float)))
-            sub = draws[:, kept]
-            sub = sub[np.all(np.isfinite(sub), axis=1)]
-            if sub.shape[0] > 1:
-                cov[np.ix_(kept, kept)] = np.atleast_2d(
-                    np.cov(sub, rowvar=False)
-                )
+            cov[np.ix_(kept, kept)] = bootstrap_covariance(
+                draws[:, kept], [self.parameter_names[i] for i in kept]
+            )
             return cov
         return self._require_covariance()
 
@@ -809,55 +849,59 @@ class IntervalCoxPHModel(
         with replacement (one row per refit, ``nan`` for a refit that
         failed), kept for a repeat call with the same integer seed."""
         n_boot = check_n_boot(n_boot)
-        data = self._need_data("The bootstrap")
+        self._need_data("The bootstrap")
         key = None
         if isinstance(random_state, (int, np.integer)):
             key = (n_boot, int(random_state))
             if self._boot is not None and self._boot[0] == key:
                 return self._boot[1]
+        p = np.asarray(self.beta).size
+
+        def refit(sample: _Data) -> SimpleNamespace:
+            fit = _Fit(sample, np.arange(p), 1e-10)
+            aliased, scale = _aliased(sample)
+            if aliased.size:
+                raise ValueError("a coefficient is aliased in the resample")
+            state = _check_maximum(fit, scale, np.arange(p), warn=False)
+            beta = fit.solution.beta
+            if state == "no finite maximum":
+                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
+            return SimpleNamespace(beta=beta, maximum=state)
+
+        rs = self._resampling(refit, "use method='profile'")
+        fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
+        fits.warn(
+            advice="treat the bootstrap as rough, or use method='profile'"
+        )
+        out = np.full((n_boot, p), np.nan)
+        if fits.index.size:
+            out[fits.index] = fits.values
+        if key is not None:
+            self._boot = (key, out)
+        return out
+
+    def _resampling(
+        self, refit: Callable[[_Data], Any], instead: str
+    ) -> Resampling:
+        """The case bootstrap of the rows the model was fitted to
+        (:mod:`surpyval._bootstrap`): the units (a row of count ``n`` is
+        ``n`` units) drawn with replacement, as one multinomial draw of
+        the rows' counts, and ``refit`` of each resample's rows. Shared by
+        :meth:`covariance`, :meth:`param_cb` and :meth:`cb`, so a seed
+        draws the same resamples in each. ``instead`` is what a fit with
+        fractional counts is told to use."""
+        data = self._need_data("The bootstrap")
         counts = np.asarray(data.n, dtype=float)
         if not np.allclose(counts, np.round(counts)):
             raise ValueError(
                 "The bootstrap resamples units, so the counts 'n' must be "
-                "whole numbers; use method='profile' for fractional "
-                "counts."
+                f"whole numbers; {instead} for fractional counts."
             )
-        rng = as_generator(random_state)
-        units = int(np.round(counts.sum()))
-        prob = counts / counts.sum()
-        p = np.asarray(self.beta).size
-        out = np.full((n_boot, p), np.nan)
-        failed = no_max = unverified = 0
-        for b in range(n_boot):
-            draw = rng.multinomial(units, prob)
-            sample = data.subset(draw)
-            try:
-                with np.errstate(all="ignore"):
-                    fit = _Fit(sample, np.arange(p), 1e-10)
-                aliased, scale = _aliased(sample)
-                if aliased.size:
-                    failed += 1
-                    continue
-                state = _check_maximum(fit, scale, np.arange(p), warn=False)
-            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
-                failed += 1
-                continue
-            if state == "no finite maximum":
-                no_max += 1
-                continue
-            if state == "unverified":
-                unverified += 1
-            out[b] = fit.solution.beta
-        warn_bootstrap_refits(
-            n_boot,
-            no_estimate=no_max,
-            unverified=unverified,
-            failed=failed,
-            advice="treat the bootstrap as rough, or use method='profile'",
+        return Resampling(
+            np.round(counts),
+            lambda resample: refit(data.subset(resample.counts)),
+            multinomial=True,
         )
-        if key is not None:
-            self._boot = (key, out)
-        return out
 
     def _profile_baseline(self, beta: npt.NDArray) -> npt.NDArray:
         """The baseline cumulative hazard ``H0`` on ``x`` that maximises
@@ -1015,7 +1059,7 @@ class IntervalCoxPHModel(
         array([-4.1324,  0.4333])
         """
         check_alpha_ci(alpha_ci)
-        from .._likelihood_ratio import profile_interval
+        from .._likelihood_ratio import profile_bounds
 
         names = self.parameter_names
         if name not in names:
@@ -1025,16 +1069,18 @@ class IntervalCoxPHModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
-        method = bound_method(method)
+        method = bound_method(self, "param_cb", method)
         if method == "lr":
-            return profile_interval(self._lr_region(), name, alpha_ci, bound)
+            return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[:, idx]
-            draws = draws[np.isfinite(draws)]
-            if draws.size < 2:
-                return np.full(2 if bound == "two-sided" else (), np.nan)
-            return np.asarray(percentile_bounds(draws, alpha_ci, bound))
+            return percentile_interval(
+                draws[~np.isnan(draws)],
+                alpha_ci,
+                bound,
+                estimate=self.params[idx],
+            )
         return wald_bound_on_support(
             float(self.params[idx]),
             float(self.covariance()[idx, idx]),
@@ -1078,14 +1124,86 @@ class IntervalCoxPHModel(
         self._lr_search = search
         return search
 
-    def cb(self, *args: Any, **kwargs: Any) -> npt.NDArray:
-        """
-        Not available: the baseline of an interval-censored NPMLE
-        converges more slowly than the coefficients, and no variance of
-        the predicted curve is offered. Bound the coefficients with
-        :meth:`param_cb`, or fit a parametric proportional hazards model
-        (``WeibullPH.fit(x, Z, c=c)``), whose ``cb`` bounds the curve at
-        any covariates.
+    def cb(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike | pd.DataFrame,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "bootstrap",
+        n_boot: int = 200,
+        random_state: Any = None,
+    ) -> npt.NDArray:
+        r"""
+        Pointwise bounds on the predicted survival ``sf`` (the default),
+        failure probability ``ff`` or cumulative hazard ``Hf`` of a unit
+        with covariates ``Z`` (one row for every ``x``, or one per ``x``,
+        paired as :meth:`sf` pairs them): the case bootstrap, the one
+        kind of bound offered, and so the default.
+
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2): the
+        units (a row of count ``n`` is ``n`` units) are drawn with
+        replacement ``n_boot`` times (200 by default), as for
+        :meth:`param_cb`'s bootstrap (the same resamples for the same
+        ``random_state``), the model, coefficients and baseline, is
+        refitted to each, and the bounds at each time are the ``alpha_ci
+        / 2`` and ``1 - alpha_ci / 2`` levels of the refits' ``on`` there,
+        each the ``(n_boot + 1) p``-th smallest. A resample whose refit
+        fails (its likelihood has no maximum, or it cannot estimate a
+        coefficient the model estimates) is left out, and one warning
+        counts them; a refit whose likelihood has no finite maximum is
+        kept, its curve as returned, and counted in the warning. A time
+        and covariate row more than half the kept refits give no value
+        has its bound refused (``nan``, with a warning), and where the
+        estimate is ``nan`` so is the bound. The bounds are approximate:
+        the NPMLE baseline converges at the rate :math:`n^{1/3}` and is
+        not asymptotically normal at a point (Huang 1996), and for
+        current-status data the plain bootstrap of it is known to be
+        inconsistent (Sen, Banerjee and Woodroofe 2010, for the Grenander
+        estimator, with the same cube-root limit), so its bounds are a
+        guide only. ``CoxPH`` fitted to interval-censored rows
+        (:class:`~surpyval.univariate.regression.CoxNPMLEModel`) bounds its
+        curves the same way.
+
+        ``method='wald'`` is refused: the NPMLE baseline converges at the
+        rate :math:`n^{1/3}`, not :math:`\sqrt{n}`, and is not
+        asymptotically normal at a point (Huang 1996), so there is no
+        variance to give a normal interval; with exact and right-censored
+        rows only, ``CoxPH``'s partial-likelihood fit has Wald bounds on
+        its curves. ``method='lr'`` is refused: no limit of the likelihood
+        ratio of the curve at a point is proved for these data with
+        covariates (for current-status data Banerjee 2007, section 4,
+        conjectures one; section 3 leaves case 2 open). The coefficients
+        have all three, by :meth:`param_cb`.
+
+        Parameters
+        ----------
+        x : array like or scalar
+            The times.
+        Z : array like or DataFrame
+            The covariates, paired with ``x`` as :meth:`sf` pairs them.
+        on : ('sf', 'ff', 'Hf'), optional
+            The function to bound (``'R'`` and ``'F'`` are aliases of
+            ``'sf'`` and ``'ff'``). Default ``'sf'``.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : ('two-sided', 'lower', 'upper'), optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : 'bootstrap', optional
+            The kind of bound; the default and the only one offered.
+        n_boot : int, optional
+            The number of bootstrap resamples. Default 200.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling (``None`` draws from numpy's
+            global generator).
+
+        Returns
+        -------
+        numpy array
+            The bounds, with the shape of ``x`` (and a last axis of 2 for
+            two-sided bounds).
 
         Examples
         --------
@@ -1094,20 +1212,70 @@ class IntervalCoxPHModel(
         ...      [1, 4], [2, 6], [5, 9]]
         >>> c = [2, 2, 2, 2, 2, 0, 1, 2, 2, 2]
         >>> model = IntervalCoxPH.fit(x, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], c=c)
-        >>> try:
-        ...     model.cb(2, [0])
-        ... except ValueError as error:
-        ...     print(str(error)[:44])
-        IntervalCoxPH has no confidence bounds on th
+        >>> model.cb([2, 4], [0], n_boot=50, random_state=1).shape
+        (2, 2)
         """
-        raise ValueError(
-            "IntervalCoxPH has no confidence bounds on the predicted curves "
-            "(the interval-censored baseline converges more slowly than "
-            "the coefficients, and no variance of it is offered). Bound "
-            "the coefficients with param_cb (method='wald', 'lr' or "
-            "'bootstrap'), or fit a parametric proportional hazards model "
-            "(e.g. WeibullPH.fit(x, Z, c=c)), whose cb bounds the curves."
+        check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
+        on = {"R": "sf", "F": "ff"}.get(on, on)
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        lr = _CURVE_LR_REFUSAL["restored"]
+        if self._fit_data is not None:
+            data = self._fit_data
+            # (the rows as CoxNPMLE reads them: no right truncation here)
+            rows = SimpleNamespace(
+                c=data.c,
+                xl=data.xl,
+                xr=data.xr,
+                tl=data.tl,
+                tr=np.full(data.c.shape, np.inf),
+            )
+            regime = curve_lr_regime(rows, False)  # type: ignore[arg-type]
+            lr = _CURVE_LR_REFUSAL[regime]
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald=_CURVE_WALD_REFUSAL["interval"],
+            lr=lr,
         )
+        point = np.asarray(getattr(self, on)(x, Z), dtype=float)
+        own = np.isnan(np.asarray(self.beta, dtype=float))
+
+        def refit(sample: _Data) -> IntervalCoxPHModel:
+            if np.any(np.isin(_aliased(sample)[0], np.flatnonzero(~own))):
+                raise ValueError("a coefficient is aliased in the resample")
+            return _fit_rows(sample, 1e-10, bool(np.any(self.center)))
+
+        rs = self._resampling(
+            refit,
+            "use param_cb for the coefficients, or a parametric fit "
+            "(e.g. WeibullPH) for bounds on the curves",
+        )
+        fits = bootstrap_draws(
+            rs,
+            lambda fit: np.asarray(getattr(fit, on)(x, Z), dtype=float),
+            n_boot,
+            random_state,
+        )
+        fits.warn(
+            advice="treat the bounds as rough, or use param_cb for the "
+            "coefficients"
+        )
+        draws = fits.values.reshape((-1,) + point.shape)
+        out = percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            estimate=point,
+            nan_skip=True,
+            instead="an earlier time, which more of the refits reach",
+        )
+        nan = np.isnan(point)
+        if bound == "two-sided":
+            nan = nan[..., None]
+        return np.where(nan, np.nan, out)
 
     def _parameter_bounds(self) -> list[tuple[None, None]]:
         """The support of each coefficient: unbounded."""
@@ -1319,9 +1487,85 @@ def _baseline(
     return times, H[idx], intervals, p0
 
 
+def _fit_rows(data: _Data, tol: float, center: bool) -> IntervalCoxPHModel:
+    """The model fitted to the rows ``data`` (``fit``'s work after the
+    rows are checked; a bootstrap refit's, on a resample's rows)."""
+    p = data.Z.shape[1]
+    aliased, scale = _aliased(data)
+    kept = np.setdiff1d(np.arange(p), aliased)
+    if aliased.size:
+        warn_aliased(
+            aliased,
+            "the likelihood does not depend on them beyond a "
+            "combination of the other columns (a constant column, "
+            "which the baseline absorbs, or a linear combination of "
+            "the others)",
+        )
+    fit = _Fit(data, kept, tol)
+    verdict = fit.atoms.verdict
+    if verdict == DOES_NOT_EXIST:
+        raise ValueError(
+            "The likelihood of these left-truncated data has no "
+            "maximum: no unit at risk is known to survive past some "
+            "time before a later entry, so the baseline there is not "
+            "determined. Drop the rows that enter after that gap, or "
+            "fit a parametric PH model (e.g. WeibullPH) instead."
+        )
+    if verdict == NOT_UNIQUE:
+        warn_unverified(
+            "The IntervalCoxPH fit",
+            "the truncated data leave part of the baseline undetermined "
+            "(no unit is at risk across a gap between entries), so the "
+            "baseline there is one of many with the same likelihood",
+            "read the curve only where units were at risk",
+        )
+    maximum = _check_maximum(fit, scale, kept)
+    sol = fit.solution
+    if kept.size and maximum != "no finite maximum":
+        info = fit.profile_information()
+    else:
+        info = np.full((kept.size, kept.size), np.nan)
+    cov_k = _inverse(info)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        se_k = np.sqrt(np.diag(cov_k))
+        p_k = 2.0 * norm.sf(np.abs(sol.beta / se_k))
+    beta = expand(sol.beta, kept, p)
+    cov = np.full((p, p), np.nan)
+    cov[np.ix_(kept, kept)] = cov_k
+    full = np.zeros(p)
+    full[kept] = sol.beta
+    times, H0, intervals, p0 = _baseline(
+        fit.atoms, sol.d, full, fit.mean, data.Z, at_center=center
+    )
+    model = IntervalCoxPHModel()
+    model.beta = beta
+    model.params = copy(beta)
+    model._se = expand(se_k, kept, p)
+    model._covariance = cov
+    model.p_values = expand(p_k, kept, p)
+    model.x = times
+    model.H0 = H0
+    model.intervals = intervals
+    model.p0 = p0
+    model.center = fit.mean if center else np.zeros(p)
+    model.log_likelihood = float(sol.value)
+    model.n_iter = int(sol.n_iter)
+    model.maximum = maximum
+    model._fit_data = data
+    return model
+
+
 # ---------------------------------------------------------------------------
 # The fitter
 # ---------------------------------------------------------------------------
+@refuses_fit_bayes(
+    "IntervalCoxPH",
+    NO_FINITE_BASELINE,
+    "Use WeibullPH.fit_bayes (or another baseline's, or "
+    "RoystonParmarPH.fit_bayes, a spline baseline): they take "
+    "interval-censored times, and their coefficients are log hazard "
+    "ratios as these are.",
+)
 class IntervalCoxPH_(FitterRepr):
     """
     The semi-parametric proportional hazards (Cox) model for
@@ -1409,70 +1653,7 @@ class IntervalCoxPH_(FitterRepr):
         >>> model.standard_errors().round(4)
         array([0.9889])
         """
-        data = _validate(x, Z, c, n, tl)
-        p = data.Z.shape[1]
-        aliased, scale = _aliased(data)
-        kept = np.setdiff1d(np.arange(p), aliased)
-        if aliased.size:
-            warn_aliased(
-                aliased,
-                "the likelihood does not depend on them beyond a "
-                "combination of the other columns (a constant column, "
-                "which the baseline absorbs, or a linear combination of "
-                "the others)",
-            )
-        fit = _Fit(data, kept, tol)
-        verdict = fit.atoms.verdict
-        if verdict == DOES_NOT_EXIST:
-            raise ValueError(
-                "The likelihood of these left-truncated data has no "
-                "maximum: no unit at risk is known to survive past some "
-                "time before a later entry, so the baseline there is not "
-                "determined. Drop the rows that enter after that gap, or "
-                "fit a parametric PH model (e.g. WeibullPH) instead."
-            )
-        if verdict == NOT_UNIQUE:
-            warn_unverified(
-                "The IntervalCoxPH fit",
-                "the truncated data leave part of the baseline undetermined "
-                "(no unit is at risk across a gap between entries), so the "
-                "baseline there is one of many with the same likelihood",
-                "read the curve only where units were at risk",
-            )
-        maximum = _check_maximum(fit, scale, kept)
-        sol = fit.solution
-        if kept.size and maximum != "no finite maximum":
-            info = fit.profile_information()
-        else:
-            info = np.full((kept.size, kept.size), np.nan)
-        cov_k = _inverse(info)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            se_k = np.sqrt(np.diag(cov_k))
-            p_k = 2.0 * norm.sf(np.abs(sol.beta / se_k))
-        beta = expand(sol.beta, kept, p)
-        cov = np.full((p, p), np.nan)
-        cov[np.ix_(kept, kept)] = cov_k
-        full = np.zeros(p)
-        full[kept] = sol.beta
-        times, H0, intervals, p0 = _baseline(
-            fit.atoms, sol.d, full, fit.mean, data.Z, at_center=center
-        )
-        model = IntervalCoxPHModel()
-        model.beta = beta
-        model.params = copy(beta)
-        model._se = expand(se_k, kept, p)
-        model._covariance = cov
-        model.p_values = expand(p_k, kept, p)
-        model.x = times
-        model.H0 = H0
-        model.intervals = intervals
-        model.p0 = p0
-        model.center = fit.mean if center else np.zeros(p)
-        model.log_likelihood = float(sol.value)
-        model.n_iter = int(sol.n_iter)
-        model.maximum = maximum
-        model._fit_data = data
-        return model
+        return _fit_rows(_validate(x, Z, c, n, tl), tol, center)
 
     @takes_unit
     def fit_from_df(

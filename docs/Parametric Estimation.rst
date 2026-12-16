@@ -1376,6 +1376,10 @@ ExpoWeibull's. Where a search is still moving out when it stops, the
 bound returned is the most extreme point of the region it found, with a
 warning saying so.
 
+The coverage of the Wald, likelihood-ratio and bootstrap bounds measured
+in the release run's calibration studies, by family, kind of data and
+sample size, is tabulated in :doc:`Coverage`.
+
 .. _information-criteria:
 
 Comparing models: information criteria

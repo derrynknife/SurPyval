@@ -56,7 +56,9 @@ def replicate(r: int) -> dict:
         xl=lo, xr=hi, w=w, turnbull_estimator="Kaplan-Meier"
     )
     plain = sp.Turnbull.fit(xl=lo, xr=hi, turnbull_estimator="Kaplan-Meier")
-    cb = model.bootstrap_cb(TIMES, n_boot=200, random_state=36105 + r)
+    cb = model.cb(
+        TIMES, method="bootstrap", n_boot=200, random_state=36105 + r
+    )
     covered = (cb[:, 0] <= TRUTH) & (TRUTH <= cb[:, 1])
     return {
         "r": r,

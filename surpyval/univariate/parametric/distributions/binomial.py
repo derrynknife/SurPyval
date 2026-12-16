@@ -17,6 +17,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.autograd_gamma_compat import betainccln, betaincln
 from surpyval.utils.saddle_point import log_binomial_mass
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.units import takes_unit
 
 from ..parametric import Parametric
@@ -541,7 +542,8 @@ class Binomial_(DiscreteParametricFitter):
             ``Bernoulli`` does: the events in all the trials are binomial
             in their total whatever the rows' sizes, so the exact interval
             holds for unequal trials too; ``method="jeffreys"`` gives the
-            Jeffreys interval. ``param_cb("n")`` is the known number of
+            Jeffreys interval, and ``method="bootstrap"`` or ``"bca"`` the
+            bootstrap of the trials. ``param_cb("n")`` is the known number of
             trials. ``covariance()`` holds the variance of ``p`` from the
             same totals, and zeros for the known ``n``.
 
@@ -583,13 +585,20 @@ class Binomial_(DiscreteParametricFitter):
         array([0.0073, 0.0669])
         """
         x_arr = np.atleast_1d(np.asarray(x))
+        if x_arr.dtype.kind in "OUS":
+            # (text was a TypeError from the whole-number check)
+            x_arr = numeric_array(x_arr, "x")
         if x_arr.shape[0] == 0:
             # As every fit says it (it gave p = nan with numpy's warning)
             raise ValueError(
                 "'x' is empty: at least one observation is needed"
             )
 
-        if not np.equal(np.mod(x_arr, 1), 0).all():
+        # (an infinite count is not whole; numpy's "invalid value
+        # encountered in remainder" for it is not let out)
+        with np.errstate(invalid="ignore"):
+            whole = np.equal(np.mod(x_arr, 1), 0).all()
+        if not whole:
             raise ValueError("'x' must contain only integer counts")
 
         trials = _trials_per_row(n_trials, x_arr.shape[0])
@@ -708,10 +717,13 @@ class Binomial_(DiscreteParametricFitter):
         alpha_ci: float,
         bound: str,
         method: str | None,
+        n_boot: Any = 200,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """``model.param_cb`` (#580): bounds on ``p`` from the events in
-        all the trials (see ``Bernoulli.fit``); the number of trials ``n``
-        is known, so its interval is the degenerate one at its value."""
+        all the trials (see ``Bernoulli.fit``), the bootstrap's by
+        resampling the trials; the number of trials ``n`` is known, so its
+        interval is the degenerate one at its value."""
         if name == "n":
             from surpyval.utils.linalg import bound_signs
 
@@ -724,7 +736,13 @@ class Binomial_(DiscreteParametricFitter):
                 )
             )
         return probability_bounds(
-            *event_counts(model), alpha_ci, bound, method, name
+            *event_counts(model),
+            alpha_ci,
+            bound,
+            method,
+            name,
+            n_boot,
+            random_state,
         )
 
     def _set_support(self, model: Any, offset: bool) -> None:

@@ -459,3 +459,34 @@ def test_gray_refusals():
         gray_test(x, e, group, event="a", tl=np.full(40, 0.5))
     with pytest.raises(ValueError, match="masked"):
         gray_test(x, e, group, event="a", masked="yes")
+
+
+def test_issue_1602_how_is_checked_for_windowed_rows_too():
+    # The NPMLE of windowed rows has no baseline option, and ignored an
+    # unknown one.
+    from surpyval.univariate.competing_risks import CompetingRisks
+
+    x = [[0, 2], [0, 2], [2, 4], [2, 4], [4, np.inf], [4, np.inf]]
+    e = ["a", "b", "a", "b", None, None]
+    with pytest.raises(ValueError, match="'how' must be one of"):
+        CompetingRisks.fit(x, e, how="nope")
+
+
+def test_bootstrap_cb_keeps_a_two_dimensional_query():
+    import warnings
+
+    x = [[0, 2], [0, 2], [2, 4], [2, 4], [4, 6]]
+    x += [[4, 6], [6, 8], [8, 10], [10, np.inf], [10, np.inf]]
+    e = ["a", "b", "a", "a", "b", "a", "b", "a", None, None]
+    model = CompetingRisks.fit(x, e)
+    q = [[1.0, 4.0], [9.0, 20.0]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        flat = model.cb(np.ravel(q), "a", n_boot=50, random_state=1)
+        grid = model.cb(q, "a", n_boot=50, random_state=1)
+        upper = model.cb(q, "a", bound="upper", n_boot=50, random_state=1)
+        flat_upper = model.cb(
+            np.ravel(q), "a", bound="upper", n_boot=50, random_state=1
+        )
+    np.testing.assert_array_equal(grid, flat.reshape(2, 2, 2))
+    np.testing.assert_array_equal(upper, flat_upper.reshape(2, 2))

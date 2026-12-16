@@ -387,7 +387,7 @@ def test_lr_handles_right_censoring():
 def test_lr_rejects_deserialised_model(weibull_model):
     # LR bounds need the data; a rehydrated model does not carry it.
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.param_cb("beta", method="lr")
     # Wald still works from the stored covariance.
     restored.param_cb("beta", method="wald")
@@ -489,7 +489,7 @@ def test_lr_cb_ff_is_sf_reflected(weibull_model):
 
 def test_lr_cb_rejects_deserialised(weibull_model):
     restored = surv.Parametric.from_dict(weibull_model.to_dict())
-    with pytest.raises(ValueError, match="original data"):
+    with pytest.raises(ValueError, match="computed from the data"):
         restored.cb(np.array([10.0]), on="sf", method="lr")
 
 
@@ -699,12 +699,17 @@ def test_param_cb_at_the_edge_of_an_interval_support():
     # ARI's fixture fit puts rho at exactly 1.0, the upper end of (0, 1):
     # param_cb('rho') raised ZeroDivisionError (the logit of 1), then gave
     # nan with a warning. Since #461 its interval runs from its one-sided
-    # profile-likelihood bound to the boundary.
+    # profile-likelihood bound to the boundary: method='lr'. The Wald
+    # bound there is nan with one warning naming method='lr' (#1634: on
+    # the edge the information gives no variance, Self and Liang 1987).
     model = fresh_conformance_fit("ARI")
-    two_sided = no_warnings(model.param_cb, "rho")
-    lower = no_warnings(model.param_cb, "rho", bound="lower")
+    two_sided = no_warnings(model.param_cb, "rho", method="lr")
+    lower = no_warnings(model.param_cb, "rho", bound="lower", method="lr")
     assert two_sided[1] == 1 and 0 < two_sided[0] < 1
     assert lower.shape == (1,) and two_sided[0] < lower[0] < 1
+    with pytest.warns(RuntimeWarning, match="'rho' is undefined.*'lr'") as rec:
+        wald = model.param_cb("rho")
+    assert np.all(np.isnan(wald)) and len(rec) == 1
 
 
 def test_parametric_param_cb_with_a_negative_variance_warns():
@@ -788,8 +793,8 @@ def test_param_cb_gamma_gives_a_clear_error():
     x = surv.Weibull.random(50, 10, 2) + 5
     with pytest.raises(ValueError, match="only estimated for offset"):
         surv.Weibull.fit(x).param_cb("gamma")
-    with pytest.raises(ValueError, match="threshold parameter"):
-        surv.Weibull.fit(x, offset=True).param_cb("gamma")
+    with pytest.raises(ValueError, match="Smith 1985"):
+        surv.Weibull.fit(x, offset=True, fixed={"beta": 1.5}).param_cb("gamma")
     with pytest.raises(ValueError, match="Unknown parameter 'shape'"):
         surv.Weibull.fit(x).param_cb("shape")
 

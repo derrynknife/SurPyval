@@ -76,6 +76,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy import optimize, stats
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.test_planning.rate_ratio import (
     detectable_ratio,
     expected_power,
@@ -83,7 +84,11 @@ from surpyval.test_planning.rate_ratio import (
 )
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.recurrent_utils import item_label, number_text
-from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 ALTERNATIVES = ("two-sided", "decrease", "increase")
@@ -1108,19 +1113,31 @@ def _power_law_test(
         p_value = float(stats.norm.sf(signed))
     else:
         p_value = float(stats.chi2.sf(lr, 1))
+    # The side each bound is searched on: a one-sided bound at alpha_ci
+    # above one half is on the far side of the estimate, the other
+    # side's bound at 1 - alpha_ci.
+    sides = {"lower": "lower", "upper": "upper"}
     if alternative == "two-sided":
         critical = float(stats.chi2.isf(alpha_ci, 1))
     else:
-        critical = float(stats.norm.isf(alpha_ci)) ** 2
+        asked = "upper" if alternative == "decrease" else "lower"
+        level, side = signed_side(alpha_ci, asked)
+        critical = critical_value(level, side)
+        sides[asked] = side
     lo = (
         0.0
-        if alternative == "decrease" or rho == 0
-        else _profile_bound(model, top, critical, log_rho, "lower", log_beta)
+        if alternative == "decrease"
+        or (rho == 0 and sides["lower"] == "lower")
+        else _profile_bound(
+            model, top, critical, log_rho, sides["lower"], log_beta
+        )
     )
     hi = (
         float("inf")
         if alternative == "increase"
-        else _profile_bound(model, top, critical, log_rho, "upper", log_beta)
+        else _profile_bound(
+            model, top, critical, log_rho, sides["upper"], log_beta
+        )
     )
     # The check of the shape: beta = 1 (no trend), the ratio free.
     flat = model.loglik(0.0, model.best_ratio(0.0))
@@ -1560,13 +1577,14 @@ def intervention_test(
     check_option("alternative", alternative, ALTERNATIVES)
     check_alpha_ci(alpha_ci, "It is the test's significance level.")
     hpp = model == "hpp"
-    if method is None:
-        method = "exact" if hpp else "likelihood-ratio"
-    check_option(
-        "method",
+    power_law = "the power law is tested by the likelihood ratio"
+    method = check_bound_method(
+        "intervention_test",
+        "",
         method,
         HPP_METHODS if hpp else POWER_LAW_METHODS,
-        None if hpp else "The power law is tested by the likelihood ratio.",
+        wald=None if hpp else power_law,
+        exact=None if hpp else power_law,
     )
     if target_ratio is None:
         target_ratio = 2.0 if alternative == "increase" else 0.5

@@ -718,7 +718,13 @@ class SurvivalTree(
             raise ValueError("The covariate matrix Z is required")
         if e is not None and c is None and xl is None and xr is None:
             # A row with a cause failed; one without is right censored
-            from surpyval.utils.data_formats import is_missing_event
+            from surpyval.utils.data_formats import (
+                check_cause_per_row,
+                is_missing_event,
+            )
+
+            if x is not None:
+                check_cause_per_row(e, x)
 
             # Row by row, so a tuple label stays one label
             labels: Any = e

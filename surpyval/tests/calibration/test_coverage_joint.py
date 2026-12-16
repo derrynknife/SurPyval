@@ -45,6 +45,9 @@ from surpyval import SurpyvalData, WeibullJointPH
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import (
     CENTRE,
@@ -64,7 +67,7 @@ MODULES = (
 GAMMA, DELTA_B = 0.5, 0.6 / 365
 PARTS = dict(hazard_covariates=["site"], path_covariates={"b": ["load"]})
 UNITS = 200
-REPS = 200
+REPS = smoke_reps(200)
 #: The pump outside the fleet: its covariates, readings and age now, and
 #: the ages to predict at.
 HELD_OUT = dict(
@@ -122,7 +125,11 @@ def test_joint_model_coverage(inspect, first):
     verified = np.mean([r["maximum"] == "verified" for r in runs])
     print(f"{label} verified maxima: {verified:.3f}")
     print(f"{label} parameters: {names}")
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     target = _truth(names)
     check_bias(
         np.array([r["estimates"] for r in runs]),

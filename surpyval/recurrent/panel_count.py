@@ -26,12 +26,14 @@ it either.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import isotonic_regression, minimize
 
+from surpyval._bootstrap import Resampling, bootstrap_draws
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -49,16 +51,15 @@ from surpyval.univariate.regression._aliasing import (
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
-from surpyval.utils.rng import as_generator
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    NO_LIKELIHOOD,
     check_bound_method,
     check_option,
 )
@@ -92,6 +93,28 @@ _STALL_TOL = 1e-6
 _ICM_FIRST = 20
 #: The alternations of the likelihood regression.
 _ALT_MAXITER = 2000
+
+
+#: Why the coefficients have no Wald bound (#1658): they are root-n
+#: normal, with no variance estimator for these step-function estimators.
+_COEF_NO_WALD = (
+    "the coefficients are root-n normal (Wellner and Zhang 2007, Theorem "
+    "3.3), but their variance has no closed form and no estimator of it "
+    "is given for these step-function estimators: Wellner and Zhang use "
+    "the bootstrap, and Lu, Zhang and Huang's (2009) sandwich is for "
+    "spline sieve estimators"
+)
+#: Why the mean function has no Wald bound, and what to use (#1658).
+_MCF_NO_WALD = (
+    "the mean function converges more slowly than root-n (at n^(1/3) in "
+    "L2: Wellner and Zhang 2000, and 2007, Theorem 3.2, with covariates), "
+    "and where its limit at a point is known (the pseudo-likelihood "
+    "estimate without covariates, Wellner and Zhang 2000) it is not "
+    "normal; with a finite set of inspection times it is root-n at them, "
+    "but no variance estimator of it is built",
+    "method='bootstrap' (the default; with continuously distributed "
+    "inspection times its validity is not established, Kosorok 2008)",
+)
 
 
 class PanelCountConvergenceWarning(UserWarning):
@@ -174,10 +197,19 @@ class _Panel:
     def n_units(self) -> int:
         return len(self.ids)
 
-    def resample(self, rng: np.random.Generator) -> _Panel:
-        """The panel of ``n_units`` units drawn with replacement."""
+    def resampling(self, refit: Callable[[_Panel], Any]) -> Resampling:
+        """The case bootstrap of the panel: its units drawn with
+        replacement, each with all its rows, and ``refit`` given the
+        resampled panel."""
+        return Resampling(
+            np.ones(self.unit.size),
+            lambda resample: refit(self.resampled(resample.drawn)),
+            units=self.unit,
+        )
+
+    def resampled(self, pick: npt.NDArray) -> _Panel:
+        """The panel of the units ``pick`` (with repeats)."""
         m = self.n_units
-        pick = rng.integers(0, m, m)
         counts = np.bincount(self.unit, minlength=m)
         starts = np.r_[0, np.cumsum(counts)[:-1]]
         rows = np.concatenate(
@@ -195,7 +227,7 @@ def _panel_data(
     Z: npt.ArrayLike | None = None,
 ) -> _Panel:
     """Check and sort panel counts (see :meth:`PanelCountMCF.fit`)."""
-    x_arr = np.asarray(x, dtype=float)
+    x_arr = numeric_array(x, "x")
     if x_arr.ndim != 1 or x_arr.size == 0:
         raise ValueError(
             "x must be a 1-D array of inspection times with at least one "
@@ -227,6 +259,12 @@ def _panel_data(
         raise ValueError(
             "Counts 'n' must be finite and not negative (0 for an "
             "inspection that found no events)."
+        )
+    if np.any(n_arr != np.floor(n_arr)):
+        raise ValueError(
+            "Count array 'n' must contain integer values: it is the number "
+            "of events found at each inspection, a count, not a weight "
+            "(these models take no weights)."
         )
     ids_given = i is not None
     if i is None:
@@ -1207,10 +1245,10 @@ class PanelCountMCF(SerialisableMixin):
             measured from the start of the unit's observation (all
             positive).
         n : array_like
-            The number of events found at each inspection: those since
-            the unit's previous inspection, or since time 0 at its first.
-            0 where none were found (those rows count: they say no events
-            happened in the interval).
+            The number of events found at each inspection, whole
+            numbers: those since the unit's previous inspection, or since
+            time 0 at its first. 0 where none were found (those rows
+            count: they say no events happened in the interval).
         i : array_like, optional
             The unit each row belongs to. Defaults to a single unit.
         how : str, optional
@@ -1334,14 +1372,20 @@ class PanelCountMCF(SerialisableMixin):
         key = (int(n_boot), _seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
-        rng = as_generator(random_state)
-        draws = np.empty((n_boot, self.x.size))
-        for b in range(n_boot):
-            panel = self._panel.resample(rng)
+
+        def refit(panel: _Panel) -> npt.NDArray:
             lam, _ = _nonparametric_mean(
                 panel, self.how, (self.x, self.mcf_hat), _BOOT_TOL
             )
-            draws[b] = _step_lookup(panel.grid, lam, self.x, "step")
+            return _step_lookup(panel.grid, lam, self.x, "step")
+
+        fits = bootstrap_draws(
+            self._panel.resampling(refit), None, n_boot, random_state
+        )
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        draws = np.full((n_boot, self.x.size), np.nan)
+        if fits.fits:
+            draws[fits.index] = fits.fits
         if key[1] is not None:
             self._boot[key] = draws
         return draws
@@ -1381,10 +1425,12 @@ class PanelCountMCF(SerialisableMixin):
             The seed of the resampling.
         method : ('bootstrap',), str, optional
             The kind of bound. ``'bootstrap'`` (the default, and the one
-            offered) is the percentile bootstrap described above. ``'wald'`` (a
-            variance of the estimate is not built for it) and ``'lr'`` (the
-            estimate is non-parametric, with no likelihood to profile) are
-            refused, with a ``ValueError`` that says what to use instead.
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the estimate converges more slowly than root-n, Wellner and
+            Zhang 2000, and its limit at a point is not normal where it is
+            known) and ``'lr'`` (no likelihood-ratio limit is known for
+            these estimators) are refused, with a ``ValueError`` that says
+            what to use instead.
 
         Returns
         -------
@@ -1402,7 +1448,16 @@ class PanelCountMCF(SerialisableMixin):
         (1, 2)
         """
         check_bound_method(
-            self, "mcf_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+            self,
+            "mcf_cb",
+            method,
+            ("bootstrap",),
+            wald=_MCF_NO_WALD,
+            lr=(
+                "no likelihood-ratio limit is known for these step-"
+                "function (pseudo-)likelihood estimators (Wellner and "
+                "Zhang 2000, 2007)"
+            ),
         )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)
@@ -1562,7 +1617,8 @@ class PanelCountRegression(SerialisableMixin):
             row of a unit), one column per covariate.
         n : array_like
             The number of events found at each inspection since the
-            previous one (or since time 0); 0 where none were found.
+            previous one (or since time 0), whole numbers; 0 where none
+            were found.
         i : array_like, optional
             The unit each row belongs to. Defaults to a single unit (which
             cannot estimate a covariate effect: give ``i``).
@@ -1770,13 +1826,9 @@ class PanelCountRegression(SerialisableMixin):
         key = (int(n_boot), _seed_key(random_state))
         if key[1] is not None and key in self._boot:
             return self._boot[key]
-        rng = as_generator(random_state)
-        betas = np.full((n_boot, self.n_covariates), np.nan)
-        base = np.empty((n_boot, self.x.size))
         kept = self._kept
-        failed = 0
-        for b in range(n_boot):
-            panel = self._panel.resample(rng)
+
+        def refit(panel: _Panel) -> tuple:
             assert panel.Z is not None
             centred = panel.Z - panel.Z.mean(axis=0)
             if (
@@ -1784,9 +1836,10 @@ class PanelCountRegression(SerialisableMixin):
                 or np.any(np.all(centred == 0, axis=0))
                 or np.linalg.matrix_rank(centred) < panel.Z.shape[1]
             ):
-                betas[b], base[b] = np.nan, np.nan
-                failed += 1
-                continue
+                raise ValueError(
+                    "a covariate took one value, or no events were "
+                    "counted, in the resample"
+                )
             beta, lam0, _ = _regression_fit(
                 panel,
                 self.how,
@@ -1794,17 +1847,21 @@ class PanelCountRegression(SerialisableMixin):
                 (self.x, self.baseline_hat),
                 _BOOT_TOL,
             )
+            return beta, _step_lookup(panel.grid, lam0, self.x, "step")
+
+        fits = bootstrap_draws(
+            self._panel.resampling(refit), None, n_boot, random_state
+        )
+        betas = np.full((n_boot, self.n_covariates), np.nan)
+        base = np.full((n_boot, self.x.size), np.nan)
+        for b, (beta, lam) in zip(fits.index, fits.fits):
             betas[b, kept] = beta
-            base[b] = _step_lookup(panel.grid, lam0, self.x, "step")
-        if failed:
-            warnings.warn(
-                "{} of {} resamples could not be fitted (a covariate took "
-                "one value, or no events were counted, in the resample) and "
-                "are left out of the bounds; with so few units the "
-                "bootstrap bounds are rough.".format(failed, n_boot),
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
+            base[b] = lam
+        fits.warn(
+            likelihood=False,
+            advice="a covariate took one value, or no events were counted, "
+            "in a resample; with so few units the bounds are rough",
+        )
         out = (betas, base)
         if key[1] is not None:
             self._boot[key] = out
@@ -1845,7 +1902,7 @@ class PanelCountRegression(SerialisableMixin):
         name: str,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "percentile",
+        method: str = "bootstrap",
         n_boot: int = 1000,
         random_state: Any = None,
     ) -> npt.NDArray:
@@ -1862,9 +1919,21 @@ class PanelCountRegression(SerialisableMixin):
             ``"two-sided"`` (``[lower, upper]``), ``"lower"`` or
             ``"upper"``.
         method : str, optional
-            ``"percentile"`` (the default), the quantiles of the refits to
-            resamples of the units; or ``"normal"``, the estimate plus or
-            minus the normal quantile times the bootstrap standard error.
+            ``"bootstrap"`` (the default, and the one offered): the
+            percentile bootstrap, the quantiles of the refits to
+            resamples of the units (Efron and Tibshirani, 1993, ch. 13).
+            ``"wald"`` is refused: the coefficients are root-n normal
+            (Wellner and Zhang 2007, Theorem 3.3), but no estimator of their
+            variance is given for these step-function estimators
+            (:meth:`standard_errors` are the bootstrap's); ``"lr"`` is
+            refused too (no likelihood-ratio limit is known for these
+            estimators). Each
+            refusal says what to use instead. Deprecated in v0.33 and
+            removed in v0.34, each with a ``FutureWarning``:
+            ``"percentile"``, the old name of ``"bootstrap"`` (the same
+            bound); and ``"normal"``, the estimate plus or minus the
+            normal quantile times the bootstrap standard error, which is
+            dropped (use ``"bootstrap"``).
         n_boot, random_state : optional
             The number of resamples (1000) and their seed.
 
@@ -1886,25 +1955,42 @@ class PanelCountRegression(SerialisableMixin):
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(
-            self,
-            "param_cb",
-            method,
-            ("percentile", "normal"),
-            wald=(
-                "the estimator has no variance formula; its normal "
-                "interval takes the bootstrap's standard error",
-                "method='normal'",
-            ),
-            lr="the estimator has no likelihood to profile",
-            bootstrap=(
-                "both of its bounds are bootstraps, named by how the "
-                "interval is formed",
-                "method='percentile' (the default, the percentile "
-                "bootstrap) or method='normal'",
-            ),
-        )
         check_option("name", name, tuple(self.parameter_names))
+        where = "PanelCountRegression.param_cb"
+        normal = isinstance(method, str) and method.lower() == "normal"
+        if normal:
+            warnings.warn(
+                f"{where}: method='normal' is deprecated and will be "
+                f"removed in v{REMOVED_IN}; use method='bootstrap' "
+                "(the percentile bootstrap, the default). The normal "
+                "interval from the bootstrap's standard error is dropped "
+                "(DECISIONS.md, D3).",
+                FutureWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        else:
+            if isinstance(method, str) and method.lower() == "percentile":
+                method = "percentile"
+            method = renamed_value(
+                where,
+                "method",
+                method,
+                {"percentile": "bootstrap"},
+                removed_in=REMOVED_IN,
+                same="the same bound, the percentile bootstrap",
+            )
+            check_bound_method(
+                self,
+                "param_cb",
+                method,
+                ("bootstrap",),
+                wald=_COEF_NO_WALD,
+                lr=(
+                    "no likelihood-ratio limit is known for these step-"
+                    "function (pseudo-)likelihood estimators (Wellner and "
+                    "Zhang 2007)"
+                ),
+            )
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
         col = betas[:, k]
@@ -1915,7 +2001,7 @@ class PanelCountRegression(SerialisableMixin):
                 if bound == "two-sided"
                 else np.asarray(np.nan)
             )
-        if method == "percentile":
+        if not normal:
             return np.asarray(percentile_bounds(col, alpha_ci, bound))
         from scipy.stats import norm
 
@@ -1947,17 +2033,23 @@ class PanelCountRegression(SerialisableMixin):
         for :meth:`PanelCountMCF.mcf_cb`.
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
-        one offered) is the percentile bootstrap described above. ``'wald'`` (a
-        variance of the estimate is not built for it) and ``'lr'`` (the
-        estimator has no likelihood to profile) are refused, with a
-        ``ValueError`` that says what to use instead.
+        one offered) is the percentile bootstrap described above. ``'wald'``
+        (the baseline converges more slowly than root-n, Wellner and Zhang
+        2007, Theorem 3.2) and ``'lr'`` (no likelihood-ratio limit is known
+        for these estimators) are refused, with a ``ValueError`` that says
+        what to use instead.
         """
         check_bound_method(
             self,
             "mcf_cb",
             method,
             ("bootstrap",),
-            lr="the estimator has no likelihood to profile",
+            wald=_MCF_NO_WALD,
+            lr=(
+                "no likelihood-ratio limit is known for these step-"
+                "function (pseudo-)likelihood estimators (Wellner and "
+                "Zhang 2000, 2007)"
+            ),
         )
         check_option("bound", bound, BOUNDS)
         check_option("interp", interp, _INTERP)

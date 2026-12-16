@@ -422,6 +422,15 @@ def test_777_hf_at_infinity_is_its_limit(scale):
     np.testing.assert_allclose(rp.hf(t), rp.df(t) / rp.sf(t), rtol=1e-12)
 
 
+def test_issue_1602_royston_parmar_refuses_an_infinite_exact_time():
+    # It ended "optimisation failed to find a finite likelihood".
+    import surpyval as sp
+
+    x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, np.inf]
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.RoystonParmar.fit(x)
+
+
 def test_issue_1610_fit_from_df_takes_the_splines_df():
     """``fit_from_df``'s DataFrame argument is named ``df``, as the
     spline's degrees of freedom are in ``fit``: with the DataFrame given

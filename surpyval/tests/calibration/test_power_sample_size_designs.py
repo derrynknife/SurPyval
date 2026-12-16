@@ -55,7 +55,12 @@ from surpyval.test_planning.sample_size import _rmst_power as rmst_power
 from surpyval.test_planning.sample_size import (
     _rmst_sample_size as rmst_sample_size,
 )
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    check_variance_ratio,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -99,7 +104,7 @@ def test_cox_continuous_adjusted_power():
     n = cox_sample_size(1.35, event_probability, sd=1.0, r_squared=0.3)
     target = cox_power(1.35, n, event_probability, sd=1.0, r_squared=0.3)
     rng = np.random.default_rng(602)
-    reps = 2000
+    reps = smoke_reps(2000)
     rejected = sum(
         _wald_rejects(*_cox_continuous(rng, n)) for _ in range(reps)
     )
@@ -125,7 +130,7 @@ def test_cox_binary_adjusted_power():
     n = cox_sample_size(1.6, event_probability, **kw)
     target = cox_power(1.6, n, event_probability, **kw)
     rng = np.random.default_rng(612)
-    reps = 2000
+    reps = smoke_reps(2000)
     rejected = sum(_wald_rejects(*_cox_binary(rng, n)) for _ in range(reps))
     print(f"n {n}, R^2 {r_squared:.4f}, event p {event_probability:.4f}")
     check_rate(rejected, reps, target, "Cox two-level, adjusted", POWER_SLACK)
@@ -153,7 +158,7 @@ def _event_probability(hazard_ratio):
 
 
 def test_noninferiority_power_and_size():
-    margin, reps = 1.3, 2000
+    margin, reps = 1.3, smoke_reps(2000)
     z = norm.ppf(1 - ALPHA / 2)
     n = noninferiority_sample_size(margin, _event_probability(1.0))
     target = noninferiority_power(margin, n, _event_probability(1.0))
@@ -173,7 +178,7 @@ def test_noninferiority_power_and_size():
 
 
 def test_equivalence_power_and_size():
-    margin, reps, alpha_ci = 1.25, 2000, 0.1
+    margin, reps, alpha_ci = 1.25, smoke_reps(2000), 0.1
     z = norm.ppf(1 - alpha_ci / 2)
     n = equivalence_sample_size(
         margin, _event_probability(1.0), alpha_ci=alpha_ci
@@ -227,7 +232,7 @@ def test_rmst_power_and_variance():
     n = rmst_sample_size(curves, TAU, **kw)
     target = rmst_power(curves, TAU, n, **kw)
     rng = np.random.default_rng(641)
-    reps = 4000
+    reps = smoke_reps(4000)
     rejected, first = 0, []
     for _ in range(reps):
         x1, c1 = _censor(rng, WEIBULL.random(n[0], random_state=rng))
@@ -248,6 +253,9 @@ def test_rmst_power_and_variance():
     )
     simulated = np.var(first, ddof=1) * n[0]
     print(f"RMST variance: analytic {variance:.4f}, simulated {simulated:.4f}")
+    if smoke_run():
+        check_variance_ratio(simulated / variance, reps, "RMST variance")
+        return
     assert abs(simulated / variance - 1) < 0.08
 
 
@@ -276,7 +284,7 @@ def _cure_power(seed, cured, latency_hr):
     n = cure_logrank_sample_size(cured, LATENCY, **kw)
     target = cure_logrank_power(cured, LATENCY, n, **kw)
     rng = np.random.default_rng(seed)
-    reps = 4000
+    reps = smoke_reps(4000)
     rejected = 0
     for _ in range(reps):
         x, group, c = _cure_study(rng, n[0], cured, latency_hr, 1.0, 3.0)

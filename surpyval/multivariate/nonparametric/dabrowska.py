@@ -51,12 +51,17 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    percentile_interval,
+)
 from surpyval.multivariate.nonparametric.lin_ying import (
     _LinYingGrid,
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
@@ -69,6 +74,14 @@ __all__ = ["Dabrowska", "BivariateNonParametric"]
 
 # Elements of a (units x query points) influence matrix built at once.
 _CHUNK = 2_000_000
+# Why kendall_tau_cb has no Wald bound, and what to use (#1657): the
+# variances of Oakes (1982) and Wang and Wells (2000) are of other
+# estimators of tau, not of this plug-in integral of the surface.
+_NO_TAU_VARIANCE = (
+    "no closed-form variance exists for Kendall's tau of the Dabrowska "
+    "estimate",
+    "method='bootstrap' (the case bootstrap, and the default)",
+)
 
 
 def _inv(a: npt.NDArray) -> npt.NDArray:
@@ -258,6 +271,99 @@ def _volterra(e: dict) -> npt.NDArray:
     return P[1:, 1:]
 
 
+def _log_km_derivative(
+    Y: npt.NDArray, D: npt.NDArray, r: Any, f: Any, q: Any
+) -> npt.NDArray:
+    """The derivative of ``log prod_{k <= q} (1 - D_k / Y_k)`` (a
+    Kaplan-Meier estimate at the grid index ``q``) in the weight of a
+    unit at risk up to the index ``r`` that fails there when ``f``: each
+    factor it is at risk in moves by ``D / (Y (Y - D))``, and the one it
+    fails in by ``-1 / (Y - D)``. 0 before the grid (``q < 0``)."""
+    iYD, iY = _inv(Y - D), _inv(Y)
+    cum = np.concatenate([[0.0], np.cumsum(iYD - iY)])
+    term = cum[np.minimum(q, r) + 1]
+    own = np.where(f & (r <= q) & (r >= 0), iYD[np.maximum(r, 0)], 0.0)
+    return np.where(q >= 0, term - own, 0.0)
+
+
+def _volterra_derivative(
+    grid: _Grid, e: dict, rows: npt.NDArray
+) -> npt.NDArray:
+    """The derivative of Prentice and Cai's estimate on the grid, padded
+    with its margins as :func:`_volterra`'s ``P`` is (``[0, 0]`` is 1,
+    ``[i, 0]`` the first margin, ``[0, j]`` the second), in the weight
+    of one unit of each of the data rows ``rows``: shape ``(K + 1, L + 1,
+    len(rows))``. Forward differentiation of the recursion, each count
+    moved by the unit as it enters it (``_Grid.counts``)."""
+    K, L = len(grid.U), len(grid.V)
+    m = len(rows)
+    r1, r2 = grid.r1[rows], grid.r2[rows]
+    f1, f2 = grid.f1[rows], grid.f2[rows]
+    both = (r1 >= 0) & (r2 >= 0)
+    k = np.arange(K)[:, None]
+    l_ = np.arange(L)[:, None]
+    lam1 = e["D1"] * _inv(e["Y1"])
+    lam2 = e["D2"] * _inv(e["Y2"])
+    dlam1 = (f1 & (k == r1)) * _inv(e["Y1"])[:, None] - (lam1 * _inv(e["Y1"]))[
+        :, None
+    ] * (k <= r1)
+    dlam2 = (f2 & (l_ == r2)) * _inv(e["Y2"])[:, None] - (
+        lam2 * _inv(e["Y2"])
+    )[:, None] * (l_ <= r2)
+    dP = np.zeros((K + 1, L + 1, m))
+    P = np.ones((K + 1, L + 1))
+    P[1:, 0], P[0, 1:] = e["S1"], e["S2"]
+    for a in range(K):
+        dP[a + 1, 0] = (1 - lam1[a]) * dP[a, 0] - dlam1[a] * P[a, 0]
+    for b in range(L):
+        dP[0, b + 1] = (1 - lam2[b]) * dP[0, b] - dlam2[b] * P[0, b]
+    if not (K and L):
+        return dP
+    P[1:, 1:] = e["J"]
+    kk, ll = k[:, :, None], np.arange(L)[None, :, None]
+    dY = both & (kk <= r1) & (ll <= r2)
+    dA = both & f1 & (kk == r1) & (ll <= r2)
+    dB = both & f2 & (ll == r2) & (kk <= r1)
+    dC = both & f1 & f2 & (kk == r1) & (ll == r2)
+    iY = _inv(e["Y"])
+    num = e["C"] - e["A"] * lam2[None, :] - e["B"] * lam1[:, None]
+    dQ = (
+        (
+            dC
+            - dA * lam2[None, :, None]
+            - e["A"][:, :, None] * dlam2[None, :, :]
+            - dB * lam1[:, None, None]
+            - e["B"][:, :, None] * dlam1[:, None, :]
+        )
+        * iY[:, :, None]
+        - (num * iY**2)[:, :, None] * dY
+        + dlam1[:, None, :] * lam2[None, :, None]
+        + lam1[:, None, None] * dlam2[None, :, :]
+    )
+    Q = num * iY + lam1[:, None] * lam2[None, :]
+    live = e["Y"] > 0
+    a1, a2 = 1 - lam1, 1 - lam2
+    for d in range(2, K + L + 1):
+        i = np.arange(max(1, d - L), min(K, d - 1) + 1)
+        j = d - i
+        b1, b2 = a1[i - 1][:, None], a2[j - 1][:, None]
+        db1, db2 = -dlam1[i - 1], -dlam2[j - 1]
+        up, left, prev = P[i - 1, j], P[i, j - 1], P[i - 1, j - 1]
+        q, dq = Q[i - 1, j - 1][:, None], dQ[i - 1, j - 1]
+        out = (
+            db1 * up[:, None]
+            + b1 * dP[i - 1, j]
+            + db2 * left[:, None]
+            + b2 * dP[i, j - 1]
+            - (db1 * b2 + b1 * db2) * prev[:, None]
+            - b1 * b2 * dP[i - 1, j - 1]
+            + dq * prev[:, None]
+            + q * dP[i - 1, j - 1]
+        )
+        dP[i, j] = np.where(live[i - 1, j - 1][:, None], out, 0.0)
+    return dP
+
+
 def _evaluate(
     grid: _Grid, est: dict, x: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
@@ -426,15 +532,18 @@ class BivariateNonParametric(SerialisableMixin):
         :math:`\sum_i n_i\, \text{out}[i, j]^2` is the variance of the
         estimator's influence function, which :meth:`cb` uses.
 
-        Only for Dabrowska's estimator: the derivatives are worked out for
-        its product form. The other estimators refuse, naming the
-        bootstrap.
+        For Dabrowska's estimator they are worked out for its product
+        form; for Prentice and Cai's (1992) by differentiating its
+        recursion; for Lin and Ying's (1993) from its ratio form, the
+        plug-in of their asymptotic variance.
         """
-        self._check_wald("influence")
         on = _check_on(on)
         pts = _points(x)
         if pts.ndim != 2:
             pts = pts.reshape(-1, 2)
+        if self.estimator == "Prentice-Cai":
+            # (one pass over the grid for every point: it blocks the units)
+            return self._influence_prentice_cai(pts, on)
         out = np.empty((len(self.x), len(pts)))
         step = max(1, _CHUNK // max(len(self.x), 1))
         for s in range(0, len(pts), step):
@@ -442,6 +551,8 @@ class BivariateNonParametric(SerialisableMixin):
         return out
 
     def _influence(self, pts: npt.NDArray, on: str) -> npt.NDArray:
+        if self.estimator == "Lin-Ying":
+            return self._influence_lin_ying(pts, on)
         g, e = self._grid, self._est
         ks = np.searchsorted(g.U, pts[:, 0], side="right") - 1
         lt = np.searchsorted(g.V, pts[:, 1], side="right") - 1
@@ -452,16 +563,8 @@ class BivariateNonParametric(SerialisableMixin):
         l_ = lt[None, :]
 
         # The margins: d log S1 / dw_i
-        def margin(Y: Any, D: Any, r: Any, f: Any, q: Any) -> npt.NDArray:
-            iYD, iY = _inv(Y - D), _inv(Y)
-            cum = np.concatenate([[0.0], np.cumsum(iYD - iY)])
-            kmin = np.minimum(q, r)
-            term = cum[kmin + 1]
-            own = np.where(f & (r <= q) & (r >= 0), iYD[np.maximum(r, 0)], 0.0)
-            return np.where(q >= 0, term - own, 0.0)
-
-        d1 = margin(e["Y1"], e["D1"], r1, f1, k_)
-        d2 = margin(e["Y2"], e["D2"], r2, f2, l_)
+        d1 = _log_km_derivative(e["Y1"], e["D1"], r1, f1, k_)
+        d2 = _log_km_derivative(e["Y2"], e["D2"], r2, f2, l_)
         live = e["live"]
         iY = np.where(live, _inv(e["Y"]), 0.0)
         iM = np.where(live, _inv(e["M"]), 0.0)
@@ -497,13 +600,82 @@ class BivariateNonParametric(SerialisableMixin):
             return dS
         return -S1[None, :] * d1 - S2[None, :] * d2 + dS
 
+    def _influence_prentice_cai(
+        self, pts: npt.NDArray, on: str
+    ) -> npt.NDArray:
+        """:meth:`influence` of Prentice and Cai's estimate: the
+        derivative of its recursion (:func:`_volterra_derivative`), on
+        the corner of the grid the points are in, a block of units at a
+        time."""
+        seen = pts[~np.isnan(pts).any(axis=1)]
+        grid = self._grid
+        if len(seen):
+            grid = grid.upto(*np.max(seen, axis=0))
+        e = grid.counts(self.n.astype(float))
+        k = np.searchsorted(grid.U, pts[:, 0], side="right")
+        l_ = np.searchsorted(grid.V, pts[:, 1], side="right")
+        k = np.minimum(k, len(grid.U))
+        l_ = np.minimum(l_, len(grid.V))
+        N = len(self.x)
+        out = np.zeros((N, len(pts)))
+        step = max(1, _CHUNK // max((len(grid.U) + 1) * (len(grid.V) + 1), 1))
+        for a in range(0, N, step):
+            rows = np.arange(a, min(N, a + step))
+            dP = _volterra_derivative(grid, e, rows)
+            dS = dP[k, l_].T
+            if on == "ff":
+                dS = dS - dP[k, 0].T - dP[0, l_].T
+            out[rows] = dS
+        out[:, np.isnan(pts).any(axis=1)] = np.nan
+        return out
+
+    def _influence_lin_ying(self, pts: npt.NDArray, on: str) -> npt.NDArray:
+        r"""
+        :meth:`influence` of Lin and Ying's estimate,
+        :math:`\hat S(s, t) = \hat H(s, t) / \hat G(\max(s, t))` with
+        :math:`\hat H` the fraction of units past both times: unit
+        :math:`i` moves it by
+
+        .. math::
+            \hat S \Big(\frac{1[X_{1i} > s, X_{2i} > t]}{N \hat H}
+            - \frac{1}{N} - \frac{d \log \hat G(\max(s, t))}{d w_i}
+            \Big),
+
+        the last the Kaplan-Meier's (:func:`_log_km_derivative`). Its
+        variance is the plug-in estimate of Lin and Ying's (1993)
+        asymptotic variance, with the Kaplan-Meier's own increments
+        where a Nelson-Aalen form would use ``D / R^2``; the two agree
+        as the sample grows. The margins are the same with the other
+        time below every time.
+        """
+        g, w = self._grid, self.n.astype(float)
+        e = self._est
+        x, total = g.x, float(np.sum(w))
+        inf = np.full(len(pts), -np.inf)
+
+        def one(s: npt.NDArray, t: npt.NDArray) -> npt.NDArray:
+            above = (x[:, :1] > s[None, :]) & (x[:, 1:] > t[None, :])
+            H = w @ above / total
+            q = np.searchsorted(g.W, np.maximum(s, t), side="right") - 1
+            G = e["G"][q + 1]
+            dlogG = _log_km_derivative(
+                e["R"], e["D"], g.rm[:, None], g.cens[:, None], q[None, :]
+            )
+            S = np.where(G > 0, H * _inv(G), 0.0)
+            return S * (above * _inv(H * total) - 1 / total - dlogG)
+
+        dS = one(pts[:, 0], pts[:, 1])
+        if on == "ff":
+            dS = dS - one(pts[:, 0], inf) - one(inf, pts[:, 1])
+        dS[:, np.isnan(pts).any(axis=1)] = np.nan
+        return dS
+
     def standard_errors(self, x: npt.ArrayLike, on: str = "sf") -> Any:
         r"""
         The standard error of the estimate at the points ``x`` from its
         influence function (the infinitesimal jackknife,
         :math:`\sqrt{\sum_i n_i\, \text{IF}_i^2}`; see :meth:`influence`).
         """
-        self._check_wald("standard_errors")
         single = np.ndim(x) == 1
         pts = _points(x)
         shape = np.shape(pts)[:-1]
@@ -530,13 +702,17 @@ class BivariateNonParametric(SerialisableMixin):
         the standard error from the estimator's influence function
         (:meth:`standard_errors`) on the logit scale of the probability,
         so the bound stays in (0, 1), as the copula models' bounds do. At
-        a point where the estimate is 0 or 1 the bound is that value.
+        a point where the estimate is 0 or 1 the bound is that value;
+        where it is outside [0, 1] (Prentice and Cai's estimate can be
+        negative in small samples) the bound is ``nan``, with a warning
+        naming the bootstrap.
 
         ``method="bootstrap"`` gives the percentile interval of the
         estimate over ``n_boot`` resamples of the units (the case
         bootstrap: pairs resampled together, keeping their dependence).
-        It is the default, and the only method, for the Prentice-Cai and
-        Lin-Ying estimators, whose influence functions are not built.
+        It is the default for the Prentice-Cai and Lin-Ying estimators,
+        whose Wald bound is offered too (their influence functions, of
+        Prentice and Cai 1992 and Lin and Ying 1993).
 
         Parameters
         ----------
@@ -581,8 +757,7 @@ class BivariateNonParametric(SerialisableMixin):
                 "a likelihood-ratio bound needs a likelihood, which a "
                 "non-parametric joint survival does not have (a copula, "
                 "surpyval.multivariate.Clayton and the others, has one)",
-                "method='bootstrap', or method='wald' for Dabrowska's "
-                "estimator",
+                "method='wald' or method='bootstrap'",
             ),
         )
         single = np.ndim(x) == 1
@@ -596,8 +771,20 @@ class BivariateNonParametric(SerialisableMixin):
             else [alpha_ci if bound == "lower" else 1 - alpha_ci]
         )
         if method == "wald":
-            self._check_wald("cb(method='wald')")
             se = np.atleast_1d(self.standard_errors(flat, on))
+            outside = (value < 0) | (value > 1)
+            if outside.any():
+                warnings.warn(
+                    f"{int(outside.sum())} of {len(value)} points have an "
+                    f"estimate outside [0, 1] ({self.estimator}'s estimate "
+                    "can put negative probability on a rectangle in a small "
+                    "or heavily censored sample); the logit-scale Wald bound "
+                    "does not exist there, so it is nan. Use "
+                    "method='bootstrap' for those points.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                value = np.where(outside, np.nan, value)
             inside = (value > 0) & (value < 1)
             p = np.where(inside, value, 0.5)
             logit = np.log(p / (1 - p))
@@ -625,37 +812,25 @@ class BivariateNonParametric(SerialisableMixin):
                 return S if on == "sf" else 1 - S1 - S2 + S
 
             draws = self._bootstrap(grid, stat, n_boot, random_state)
-            out = np.quantile(draws, sides, axis=0).T
+            out = percentile_interval(draws, alpha_ci, bound, value)
+            out = out.reshape(len(flat), len(sides))
         if bound != "two-sided":
             out = out[:, 0]
             return out[0] if single else out.reshape(shape)
         return out[0] if single else out.reshape(shape + (2,))
 
-    def _check_wald(self, what: str) -> None:
-        if self.estimator != "Dabrowska":
-            raise ValueError(
-                f"{what} needs the estimator's influence function, which is "
-                f"worked out only for Dabrowska's estimator, not "
-                f"{self.estimator}'s. Use cb(..., method='bootstrap') (the "
-                "case bootstrap), or estimator='dabrowska'."
-            )
-
     def _bootstrap(
         self, grid: Any, stat: Any, n_boot: int, random_state: Any
     ) -> npt.NDArray:
         """``stat`` of the estimate over ``n_boot`` case resamples."""
-        if int(n_boot) < 1:
-            raise ValueError(
-                f"'n_boot' must be a positive whole number; got {n_boot}."
-            )
-        rng = as_generator(random_state)
-        total = int(np.sum(self.n))
-        prob = self.n / total
-        draws = []
-        for _ in range(int(n_boot)):
-            w = rng.multinomial(total, prob).astype(float)
-            draws.append(stat(grid.counts(w)))
-        return np.array(draws)
+
+        def refit(resample: Resample) -> Any:
+            return grid.counts(resample.counts.astype(float))
+
+        rs = Resampling(self.n, refit, multinomial=True)
+        fits = bootstrap_draws(rs, stat, n_boot, random_state)
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        return fits.values
 
     # ------------------------------------------------------------------
     # Dependence
@@ -774,10 +949,14 @@ class BivariateNonParametric(SerialisableMixin):
         resampled together), over the same region in every resample.
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
-        one offered) is the percentile bootstrap described above. ``'wald'`` (a
-        variance of the estimate is not built for it) and ``'lr'`` (the
-        estimate is non-parametric, with no likelihood to profile) are refused,
-        with a ``ValueError`` that says what to use instead.
+        one offered) is the percentile bootstrap described above. ``'wald'``
+        and ``'lr'`` are refused, with a ``ValueError`` that says why and what
+        to use instead. There is no Wald bound because no closed-form variance
+        exists for this tau, a plug-in integral of the Dabrowska surface over
+        a region; the variances of Oakes (1982) and Wang and Wells (2000)
+        belong to other estimators of tau. There is no likelihood-ratio bound
+        because the estimate is non-parametric, with no likelihood to
+        profile.
 
         Returns
         -------
@@ -785,7 +964,12 @@ class BivariateNonParametric(SerialisableMixin):
             ``[lower, upper]`` for a two-sided bound, else the one bound.
         """
         check_bound_method(
-            self, "kendall_tau_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+            self,
+            "kendall_tau_cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_TAU_VARIANCE,
+            lr=NO_LIKELIHOOD,
         )
         check_alpha_ci(alpha_ci)
         if bound not in ("two-sided", "upper", "lower"):
@@ -798,17 +982,22 @@ class BivariateNonParametric(SerialisableMixin):
         draws = self._bootstrap(
             grid, lambda e: self._tau(grid, e, a, b), n_boot, random_state
         )
-        draws = draws[np.isfinite(draws)]
-        if not len(draws):
-            return (
-                np.array([np.nan, np.nan])
-                if bound == "two-sided"
-                else float("nan")
+        undefined = int(np.sum(np.isnan(draws)))
+        if undefined:
+            warnings.warn(
+                f"In {undefined} of the {draws.size} bootstrap refits "
+                "Kendall's tau is undefined (the resample puts no mass, or "
+                "at most one unit's, in the region), so they are left out "
+                f"and the bounds are from the other {draws.size - undefined}. "
+                "Use a region the data fill (t1_max, t2_max), or more pairs.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
             )
-        if bound == "two-sided":
-            return np.quantile(draws, [alpha_ci / 2, 1 - alpha_ci / 2])
-        q = alpha_ci if bound == "lower" else 1 - alpha_ci
-        return float(np.quantile(draws, q))
+        draws = draws[~np.isnan(draws)]
+        out = percentile_interval(
+            draws, alpha_ci, bound, self.kendall_tau(a, b)
+        )
+        return out if bound == "two-sided" else float(out)
 
     # ------------------------------------------------------------------
     # Plotting and saving
@@ -920,8 +1109,8 @@ def _points(x: npt.ArrayLike) -> npt.NDArray:
         pts = pts.reshape(1, 2)
     if pts.ndim < 1 or pts.shape[-1] != 2:
         raise ValueError(
-            "The points must have two coordinates each, a row per point "
-            f"and a column per series: got shape {pts.shape}."
+            "The points 'x' must have two coordinates each, a row per "
+            f"point and a column per series: got shape {pts.shape}."
         )
     return pts
 
@@ -1124,13 +1313,14 @@ class Dabrowska:
               both series. Same data as Dabrowska's (each lifetime its
               own censoring time). R's ``mhazard`` calls it
               ``"prentice-cai"``; its ``"volterra"`` is a different
-              estimate. Bounds: bootstrap.
+              estimate. Bounds: bootstrap (the default) and Wald.
             - ``'lin-ying'`` (Lin and Ying 1993): the fraction of units
               seen past both times, divided by the chance follow-up lasts
               past the later one. Only for *common* censoring (one
               censoring time shared by both lifetimes of a unit), which
               must be declared with ``common_censoring=True``. Bounds:
-              bootstrap. Its margins are not the Kaplan-Meier estimates
+              bootstrap (the default) and Wald. Its margins are not the
+              Kaplan-Meier estimates
               but a weighted empirical estimate, :math:`\#\{X_1 > s\} /
               (N \hat G(s))`, which agrees with them where nothing is
               censored before ``s``.
@@ -1192,6 +1382,18 @@ class Dabrowska:
                 "censoring: surpyval.multivariate.Clayton.fit(x, c=c, "
                 "xl=xl, xr=xr, margins=[surpyval.Weibull, "
                 "surpyval.Weibull]), or another family."
+            )
+        if ((data.c == 0) & ~np.isfinite(data.x)).any():
+            # (an infinite exact time was fitted as an event at infinity)
+            d = int(
+                np.flatnonzero(
+                    ((data.c == 0) & ~np.isfinite(data.x)).any(axis=0)
+                )[0]
+            )
+            raise ValueError(
+                f"Series {d}: exactly observed values (c=0) must be finite "
+                "in 'x'; a lifetime that had not ended by the end of "
+                "observation is right censored (c=1)."
             )
         if np.isfinite(data.t).any():
             raise ValueError(

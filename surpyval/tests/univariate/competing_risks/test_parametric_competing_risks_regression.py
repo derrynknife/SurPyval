@@ -407,11 +407,8 @@ def test_rows_are_paired_with_times_and_missing_is_nan(fitted):
     model, _ = fitted
     rows = np.array([[0.0, 0.0], [1.0, 1.0], [1.0, -1.0]])
     t = np.array([2.0, 5.0, 9.0])
-    # To the quadrature's accuracy, not to the last bit: the incidences of
-    # the (time, row) pairs given together are one adaptive quadrature,
-    # whose subdivision of the interval is set by the hardest pair, so a
-    # pair's value given with others or alone differs by up to the
-    # quadrature's tolerance (relative 1e-11; seen: 5e-16).
+    # Each (time, row) pair is integrated on its own (#1766), so a pair
+    # given with others or alone gives the same value.
     paired = model.cif(t, rows, 1)
     for i in range(3):
         np.testing.assert_allclose(
@@ -518,10 +515,8 @@ def test_net_bounds_are_the_causes_own(fitted):
         )
     lo, hi = model.cb(5.0, row, on="sf")
     assert lo < model.sf(5.0, row) < hi
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(t, row, 1, method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(t, row, on="sf", method="bootstrap")
+    with pytest.raises(ValueError, match="'method'.*'bootstrap'"):
+        model.cb(t, row, 1, method="bca")
     with pytest.raises(ValueError):
         model.cb(t, row, on="cif")
 

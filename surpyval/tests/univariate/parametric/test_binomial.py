@@ -484,3 +484,52 @@ def test_626_fixed_event_probability_has_a_quantile():
         q = model.qf([-0.5, 0.5, 1.5])
     assert len(rec) == 1 and rec[0].filename == __file__
     assert np.isnan(q[[0, 2]]).all() and q[1] == np.inf
+
+
+def test_issue_1602_binomial_refuses_text_and_infinite_counts():
+    # Text was a TypeError ("not all arguments converted during string
+    # formatting"), and an infinite count let numpy's "invalid value
+    # encountered in remainder" out before the refusal.
+    import warnings
+
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.Binomial.fit(np.array(["a", 1, 2], dtype=object), n_trials=5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="'x' must contain only"):
+            sp.Binomial.fit([np.inf, 1.0, 2.0], n_trials=5)
+
+
+@pytest.mark.parametrize("name", ["Bernoulli", "FixedEventProbability"])
+def test_issue_1602_single_probability_checks_its_data(name):
+    # No outcome at all gave p = nan, and a negative or fractional count
+    # was summed into p as it was. An outcome seen no times is a count.
+    import surpyval as sp
+
+    fitter = getattr(sp, name)
+    with pytest.raises(ValueError, match="'x' is empty"):
+        fitter.fit([])
+    for n in ([1, -1, 2], [1, 1.5, 2], [1, np.nan, 2], [0, 0, 0]):
+        with pytest.raises(ValueError, match="'n'"):
+            fitter.fit([0, 1, 1], n)
+    assert fitter.fit([0, 1, 1], [1, 2, 3]).params[0] == pytest.approx(5 / 6)
+    assert fitter.fit([1, 0], n=[0, 20]).params[0] == 0.0
+
+
+@pytest.mark.parametrize("name", ["Bernoulli", "FixedEventProbability"])
+def test_issue_1602_counts_as_a_column(name):
+    # A column of counts is taken as every other fit takes it (#485). The
+    # first version of the count check refused it as "not the same length
+    # as 'x'"; before that it broadcast to a 2 x 2 array and gave p = 1.
+    import surpyval as sp
+
+    fitter = getattr(sp, name)
+    column = fitter.fit([1, 0], n=[[2], [3]])
+    assert column.params[0] == pytest.approx(0.4)
+    np.testing.assert_array_equal(
+        column.params, fitter.fit([1, 0], n=[2, 3]).params
+    )
+    with pytest.raises(ValueError, match="'n' must be one count per row"):
+        fitter.fit([1, 0], n=[[2, 1], [3, 1]])

@@ -35,6 +35,9 @@ from surpyval import JointPH, Weibull
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import CENTRE, simulate_links
 
@@ -48,7 +51,7 @@ MODULES = (
 )
 
 UNITS = 200
-REPS = 200
+REPS = smoke_reps(200)
 LAG = 0.5
 TRUTH = dict(
     a=3.0,
@@ -90,7 +93,11 @@ def test_joint_model_with_a_lag_recovers_and_covers():
     wins = np.mean([r["lag_wins"] for r in runs])
     print(f"joint (lag) verified maxima: {verified:.3f}")
     print(f"joint (lag) the true lag's AIC lower: {wins:.3f}")
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, "joint (lag) verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     target = np.array([TRUTH[n] for n in names])
     check_bias(
         np.array([r["estimates"] for r in runs]),

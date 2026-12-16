@@ -268,7 +268,7 @@ def test_refusals(data, fitted):
     with pytest.raises(ValueError, match="Unknown cause"):
         fitted.cif(10.0, [0.5], "zz")
     for call in (
-        lambda: fitted.cif_cb(10.0, [0.5], "a", method="bootstrap"),
+        lambda: fitted.cif_cb(10.0, [0.5], "a", method="lr"),
         lambda: fitted.total_cif_cb(10.0, [0.5], method="lrb"),
     ):
         with pytest.raises(ValueError, match="wald"):

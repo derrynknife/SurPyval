@@ -40,7 +40,10 @@ from surpyval.degradation import LinearPath
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
     process_pool,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._multi_fleet import (
     CAUSES,
@@ -58,7 +61,9 @@ MODULES = (
 )
 
 UNITS = 250
-REPS = 200
+# A replicate takes about two CPU minutes locally (15 on a runner's
+# core): the smoke run is one round of the pool on four cores.
+REPS = smoke_reps(200, smoke=4)
 FIRST = 46000
 
 #: The correlations' names in the model, and their place in the truth's
@@ -151,7 +156,11 @@ def summarise(runs, label="joint marker causes"):
 def check(runs):
     label = "joint marker causes"
     verified, estimates, lower, upper, target = summarise(runs, label)
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     check_bias(
         estimates,
         target,

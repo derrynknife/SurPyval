@@ -170,6 +170,18 @@ def _fit(
     return model, None
 
 
+#: Why a sensitivity fit refuses the case bootstrap's bounds (the
+#: alternative, the Wald or likelihood-ratio bound, is named with it).
+SEQUENTIAL = (
+    "a sensitivity test may choose each stress from the responses before "
+    "it (an up-and-down or Neyer test), and this fit cannot tell: then "
+    "its units are not independent draws and a resample of them is not a "
+    "run of the test, which the case bootstrap assumes; the likelihood "
+    "does not depend on such a rule, so the likelihood-ratio and Wald "
+    "bounds can be computed (their level is asymptotic)"
+)
+
+
 def sensitivity_fit(
     stress: Any,
     response: Any,
@@ -191,8 +203,17 @@ def sensitivity_fit(
     Wald or the likelihood-ratio method; the likelihood-ratio bounds,
     ``method="lr"``, are the ones to use for the small samples of a
     sensitivity test, where the Wald bounds' quadratic approximation is
-    poor). The bootstrap bounds, which resample exact and right censored
-    times, refuse these data.
+    poor). The bootstrap bounds are refused: a sensitivity test may
+    choose each stress from the responses before it (the up-and-down
+    test, Neyer's), and this fit cannot tell. Its units are then not
+    independent draws, and a resample of them is not a run of the test,
+    as the case bootstrap assumes. The likelihood does not depend on
+    such a rule (it depends on the data only through the responses at the
+    stresses tested), so the Wald and likelihood-ratio bounds can be
+    computed; their level is asymptotic. A parametric bootstrap that
+    re-runs the design's rule is not built. For go/no-go data at
+    stresses fixed in advance, fit the distribution to the censored
+    thresholds directly, as above, for its bootstrap.
 
     Parameters
     ----------
@@ -252,6 +273,7 @@ def sensitivity_fit(
         x_fit = np.exp(x) if log else x
         model, reason = _fit(x_fit, y, counts, distribution)
         if reason is None:
+            model._bootstrap_refusal = SEQUENTIAL
             return model
     raise ValueError(
         f"The {distribution.name} fit of the threshold stress has no "

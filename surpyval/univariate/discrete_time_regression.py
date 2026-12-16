@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -60,6 +61,8 @@ from surpyval.univariate.binomial_regression import (
     _separated,
     wald_summary,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -270,6 +273,9 @@ class _Curve:
         self.d = design
         self.link = link
         self.bs = np.asarray(bs, dtype=float)
+        #: What the fit reached (a bootstrap refit may have no finite
+        #: maximum).
+        self.maximum = "verified"
 
     def rows(self, k: npt.NDArray, zs: npt.NDArray) -> npt.NDArray:
         """The design rows at counts ``k`` with scaled covariates ``zs``."""
@@ -407,7 +413,7 @@ class _Curve:
 
 
 def _as_rows(x: Any, c: Any, n: Any, tl: Any, tr: Any) -> tuple:
-    x = np.asarray(x, dtype=float)
+    x = numeric_array(x, "x")
     if x.ndim == 2:
         raise ValueError(_CENSORING)
     x = x.ravel()
@@ -1034,15 +1040,21 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "cb", method, _CB_METHODS)
+        if method == "lr":
+            # A one-sided bound above one half is the other side's.
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         k, zs, shaped = self._query(x, Z)
         with np.errstate(invalid="ignore"):
             kk = np.where(np.isnan(k), np.nan, np.floor(k))
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+        crit = critical_value(alpha_ci, bound)
         if on == "hf":
-            lo, hi = self._hf_bounds(k, zs, tail, method, n_boot, random_state)
+            lo, hi = self._hf_bounds(
+                k, zs, tail, crit, method, n_boot, random_state
+            )
         else:
             lo, hi = self._logH_bounds(
-                kk, zs, tail, method, n_boot, random_state
+                kk, zs, tail, crit, method, n_boot, random_state
             )
             with np.errstate(over="ignore"):
                 Hlo, Hhi = np.exp(lo), np.exp(hi)
@@ -1060,6 +1072,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         k: npt.NDArray,
         zs: npt.NDArray,
         tail: float,
+        crit: float,
         method: str,
         n_boot: int,
         random_state: Any,
@@ -1088,7 +1101,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             e_hi = np.empty(idx.size)
             for i, a in enumerate(A):
                 e_lo[i], e_hi[i] = _profile(
-                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, q * q
+                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, crit
                 )
         else:
             values = self._boot(
@@ -1104,6 +1117,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         kk: npt.NDArray,
         zs: npt.NDArray,
         tail: float,
+        crit: float,
         method: str,
         n_boot: int,
         random_state: Any,
@@ -1127,7 +1141,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             lo[idx], hi[idx] = L[idx] - q * se, L[idx] + q * se
         elif method == "lr":
             for i in idx:
-                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], q * q)
+                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], crit)
         else:
             values = self._boot(
                 lambda c: _log(c.cumulative(kk[idx], zs[idx])[0]),
@@ -1189,19 +1203,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def _boot(self, value: Any, n_boot: int, random_state: Any) -> Any:
         """``value(curve)`` for each of ``n_boot`` case-bootstrap refits,
         stacked."""
-        from surpyval.utils.rng import as_generator
+        from surpyval._bootstrap import (
+            Resample,
+            Resampling,
+            bootstrap_draws,
+        )
 
-        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
-            raise ValueError(
-                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
-            )
-        rng = as_generator(random_state)
-        total = int(self.n.sum())
-        prob = self.n / self.n.sum()
-        out = []
-        open_ = 0
-        for _ in range(int(n_boot)):
-            counts = rng.multinomial(total, prob).astype(float)
+        def refit(resample: Resample) -> _Curve:
+            counts = resample.counts.astype(float)
             use = counts > 0
             design, bs, ok = _solve(
                 self.x[use],
@@ -1214,19 +1223,20 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 self._kept,
                 strict=False,
             )
-            open_ += not ok
-            out.append(value(_Curve(design, self.link, bs)))
-        if open_:
-            warnings.warn(
-                f"{open_} of {n_boot} bootstrap refits had no finite "
-                "maximum (a covariate level, or the whole resample, left "
-                "with no failures); they are kept with their hazards at "
-                "those limits, so a bound may be 0 or 1. With so few "
-                "failures, method='lr' is the bound to use.",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        return np.vstack(out)
+            curve = _Curve(design, self.link, bs)
+            # (a covariate level, or the whole resample, left with no
+            # failures: the hazards at those limits, so a bound may be 0
+            # or 1)
+            curve.maximum = "verified" if ok else "no finite maximum"
+            return curve
+
+        rs = Resampling(self.n, refit, multinomial=True)
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        fits.warn(
+            advice="a bound may be 0 or 1; with so few failures, "
+            "method='lr' is the bound to use"
+        )
+        return fits.values
 
     def param_cb(
         self,
@@ -1272,6 +1282,9 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "param_cb", method, _CB_METHODS)
+        if method == "lr":
+            # A one-sided bound above one half is the other side's.
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         if np.isnan(self.params[index]):
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan
@@ -1288,7 +1301,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         elif method == "lr":
             d = self._design
             lo, hi = _profile(
-                d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, z * z
+                d.y,
+                d.m,
+                d.X,
+                self.link,
+                self._bs,
+                self._cov_s,
+                a,
+                critical_value(alpha_ci, bound),
             )
         else:
             values = self._boot(
@@ -1585,6 +1605,19 @@ def _held(
 # ---------------------------------------------------------------------------
 
 
+@refuses_fit_bayes(
+    "DiscreteTimeRegression",
+    (
+        "no Bayesian target is written for it: its baseline can have a "
+        "parameter for every period, a number that grows with the "
+        "follow-up, which the Laplace engine has not been checked on"
+    ),
+    "Use WeibullPH.fit_bayes (or RoystonParmarPH.fit_bayes, a "
+    "spline baseline) on the same lives as interval-censored times, "
+    "each period's start and end as xl and xr: the continuous-time "
+    "proportional hazards model that the complementary log-log link "
+    "is in discrete time.",
+)
 class DiscreteTimeRegression_:
     r"""Discrete-time hazard regression: lives counted in whole units
     (landings, cycles, shots), with covariates on the hazard of failing on
@@ -1651,7 +1684,9 @@ class DiscreteTimeRegression_:
             Left and interval censoring are refused, naming what takes
             them.
         n : array like, optional
-            The number of lives in each row, 1 by default.
+            The number of lives in each row, whole numbers, 1 by
+            default. A count of 0 is a row seen no times, which carries
+            no life.
         tl : array like, optional
             Delayed entry: the counts each life had already survived when
             it came under observation (0 by default).

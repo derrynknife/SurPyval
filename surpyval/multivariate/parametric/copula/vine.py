@@ -72,6 +72,7 @@ import numpy.typing as npt
 from scipy.optimize import minimize
 from scipy.special import ndtr, ndtri
 
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
@@ -1826,6 +1827,17 @@ def _as_trees(flat: list, D: int) -> list:
     return out
 
 
+@refuses_fit_bayes(
+    "Vine",
+    (
+        "no Bayesian target is written for a vine: its parameters are every "
+        "pair copula's and every margin's, fitted in stages (a "
+        "pseudo-likelihood whose posterior would leave the earlier stages' "
+        "uncertainty out)"
+    ),
+    "Use fit and its bounds; each margin alone has a Bayesian fit "
+    "(Weibull.fit_bayes).",
+)
 class VineFitter:
     """Vine (pair-copula) copulas of two or more series: ``Vine``.
 

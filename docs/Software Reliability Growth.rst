@@ -395,6 +395,15 @@ asking when the *bounds* on the failure rate (or on the reliability)
 reach the target, so an upper bound of ``inf`` is possible: it says the
 data cannot rule out that the target is never reached.
 
+Each of these bounds takes ``method=`` as the model's other bounds do:
+``"wald"`` (the default, as above), ``"lr"`` (the least and the greatest
+time over the likelihood-ratio region of the parameters, ``inf`` where
+the region holds a curve that never comes down), and ``"bootstrap"``,
+``"bca"`` and ``"parametric_bootstrap"``, whose bounds on a time are
+the intervals of the refitted models' own times (a refit that never
+reaches the target counted as ``inf``). So do ``expected_events_cb``,
+``next_failure_sf_cb`` and ``release_time_cb``.
+
 A target the fitted curve never reaches is refused, with the reason. A
 constant failure rate, for instance, never falls to a lower target
 however long the test:
@@ -438,7 +447,9 @@ testing and 40 in the field:
 The ``band`` is the stretch of days whose cost is within 1% of the best,
 here about twelve weeks: the exact day matters little, and the bounds on the day (which come from
 the uncertainty in the fitted model) are wider still.
-``method="bootstrap"`` gives bounds by simulation instead.
+``method="parametric_bootstrap"`` gives bounds by simulation from the
+fitted model instead (conditional on the model); with several systems,
+``method="bootstrap"`` resamples them.
 
 Costs are in any currency and time is in the model's unit. A model with
 no fixed number of faults needs ``life=``, the time at which the software
@@ -483,7 +494,13 @@ failure times (or to the times between failures, with ``gaps=True``):
 It estimates 31 faults, so 5 left after the 26 found. (With ``N``
 allowed to be any real number, as most texts fit it, the estimate is
 31.2: the published figure for these data [LXZ2015]_.) Its answers are
-methods of their own, with bounds by the likelihood ratio:
+methods of their own, with bounds by the likelihood ratio (the default;
+``method="wald"`` gives the delta method's, which on ``N`` is much
+narrower, 27 to 68 here, as the likelihood is far from quadratic in
+``N``). One test campaign is one series of failures, so there is no
+case bootstrap (``method="parametric_bootstrap"`` simulates campaigns
+from the fit and refits them, conditional on the model). The likelihood
+ratio's bounds:
 
 .. jupyter-execute::
 
@@ -589,7 +606,10 @@ next failure that allows for not knowing the rate:
 always exists; the *mean* is infinite when ``alpha`` is 1 or less, and
 ``next_failure_mean`` then refuses and points to the median. ``alpha``
 is hard to pin down: ``param_cb("alpha")`` gives its likelihood-ratio
-bounds, whose upper end is often ``inf``. If the times between failures
+bounds, whose upper end is often ``inf``. ``beta0`` and ``beta1`` have
+likelihood-ratio bounds too (``method="lr"``; their default is the
+delta method), which run to an infinite end on the side ``psi`` grows
+towards where ``alpha``'s upper end is ``inf``. If the times between failures
 are no more scattered than a model with exact rates would make them,
 ``alpha`` has no estimate at all and the fit is refused, naming the
 simpler models to use. ``LittlewoodVerrall`` can be given to

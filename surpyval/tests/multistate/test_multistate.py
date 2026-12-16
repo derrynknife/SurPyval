@@ -582,3 +582,39 @@ def test_models_round_trip_and_pickle():
     assert_allclose(
         back.occupancy(q, [0.5], "b"), reg.occupancy(q, [0.5], "b")
     )
+
+
+def _issue_1602_data():
+    return dict(
+        x=np.array([2.0, 5.0, 9.0, 3.0, 1.5, 4.0]),
+        e=np.array(["ill", "healthy", "dead", "dead", "ill", "dead"], object),
+        state=np.array(
+            ["healthy", "ill", "healthy", "healthy", "healthy", "ill"], object
+        ),
+        tl=np.array([0.0, 2.0, 5.0, 0.0, 0.0, 1.5]),
+        transitions=[
+            ("healthy", "ill"),
+            ("healthy", "dead"),
+            ("ill", "healthy"),
+            ("ill", "dead"),
+        ],
+    )
+
+
+def test_issue_1602_fractional_counts_are_refused():
+    # n is a count of identical rows (Conventions); 1.5 rows were fitted.
+    from surpyval.multistate import MultiState
+
+    d = _issue_1602_data()
+    with pytest.raises(ValueError, match="'n'.*whole numbers"):
+        MultiState.fit(**d, n=[1.5, 1, 1, 1, 1, 1])
+    assert MultiState.fit(**d, n=[2, 1, 1, 1, 1, 1]) is not None
+
+
+def test_issue_1602_text_times_are_refused_naming_x():
+    from surpyval.multistate import MultiState
+
+    d = _issue_1602_data()
+    d["x"] = np.array(["a", 5.0, 9.0, 3.0, 1.5, 4.0], dtype=object)
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        MultiState.fit(**d)

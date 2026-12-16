@@ -610,6 +610,36 @@ class _Evaluator:
         self.counter = 0
 
 
+class _Direct:
+    """The hazards a likelihood asks for, worked out as they are asked
+    for: for a likelihood evaluated once (the truncation audit), where
+    recording every request to find the distinct times would hold them
+    all at once for no saving."""
+
+    def __init__(
+        self, frm: npt.NDArray, n_states: int, models: list, hazard: Any
+    ) -> None:
+        self.out_of = [np.flatnonzero(frm == a) for a in range(n_states)]
+        self.models = models
+        self.hazard = hazard
+        #: (not None: values are known as they are asked for)
+        self.values = ()
+        self.p = 0
+
+    def Hout(self, a: int, d: npt.NDArray) -> npt.NDArray:
+        """The cumulative hazard of leaving ``a`` after ``d`` in it."""
+        d = np.asarray(d, dtype=float)
+        out = np.zeros(d.shape)
+        for h in self.out_of[a]:
+            out = out + self.hazard(self.models[h], d, False, self.p)
+        return out
+
+    def rate(self, h: int, d: npt.NDArray) -> npt.NDArray:
+        """The hazard of the transition ``h`` after ``d`` in its state."""
+        d = np.asarray(d, dtype=float)
+        return self.hazard(self.models[h], d, True, self.p)
+
+
 def _merged(parts: list) -> list:
     """The parts of a state with the same entry times (``anchor`` and
     ``off``) as one, their weights added: every route into a state in a
@@ -701,7 +731,7 @@ class ResetPanelLikelihood:
     # the end, closer than a time can be told from it).
     def _path(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         path: tuple,
         dE: npt.NDArray,
         dU: npt.NDArray,
@@ -728,7 +758,7 @@ class ResetPanelLikelihood:
 
     def _first_move(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         parts: list,
         a: int,
         h: int,
@@ -753,7 +783,7 @@ class ResetPanelLikelihood:
 
     def _cyclic_stays(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         dist: dict,
         t_prev: float,
         t: float,
@@ -790,7 +820,7 @@ class ResetPanelLikelihood:
 
     def _cyclic_gap(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         dist: dict,
         t_prev: float,
         t: float,
@@ -869,7 +899,11 @@ class ResetPanelLikelihood:
         return new, kept
 
     def _unit(
-        self, ev: _Evaluator, lo: int, hi: int, audit: list | None = None
+        self,
+        ev: _Evaluator | _Direct,
+        lo: int,
+        hi: int,
+        audit: list | None = None,
     ) -> float:
         """The log-likelihood of one unit's visits. Its state is a dict
         ``{state: [(anchor, off, w), ...]}``: entry times ``anchor -
@@ -966,12 +1000,10 @@ class ResetPanelLikelihood:
         without cycles, whose paths are all counted."""
         if not self.cyclic:
             return []
-        ev = _Evaluator(self.frm, self.K)
-        for lo, hi, _ in self.histories:
-            self._unit(ev, lo, hi, [])
+        # (evaluated once: each hazard as it is asked for)
+        ev = _Direct(self.frm, self.K, models, self.hazard)
         found: dict = {}
         with np.errstate(all="ignore"):
-            ev.evaluate(models, self.hazard, self.batched)
             for lo, hi, starts in self.histories:
                 gaps: list = []
                 self._unit(ev, lo, hi, gaps)

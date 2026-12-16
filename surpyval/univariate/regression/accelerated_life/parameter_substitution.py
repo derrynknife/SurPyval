@@ -60,6 +60,7 @@ from .._fit_skeleton import (
     one_sided_positions,
     require_finite_fit,
     uniform_draws,
+    verdict_limits,
 )
 from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
@@ -1064,6 +1065,14 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 values=dict(zip(self.param_map, model.params)),
             )
             model.maximum = verdict.maximum
+            # What ran off, for a bootstrap (#1684): a life model's
+            # parameters are not covariate coefficients, so missing
+            model._runaway = verdict_limits(
+                verdict,
+                model.params,
+                self.param_map,
+                is_coefficient=lambda i: False,
+            )
             # The exact observed information for the covariance, which
             # was a numerical Hessian.
             keep_information(

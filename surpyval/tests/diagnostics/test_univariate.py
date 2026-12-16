@@ -40,6 +40,11 @@ import pytest
 import surpyval as sp
 from surpyval.diagnostics import Diagnosis, univariate
 from surpyval.diagnostics.univariate import bootstrap, gof_statistics
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 X = np.array(
     [3.1, 4.7, 5.2, 6.0, 6.9, 7.4, 8.1, 8.8, 9.3, 10.2, 10.9, 11.5]
@@ -213,7 +218,8 @@ def test_calibration_of_the_bootstrap():
     # (with 49 refits a p-value is a multiple of 1/50).
     rng = np.random.default_rng(2024)
     ps = []
-    for i in range(150):
+    samples = smoke_reps(150)
+    for i in range(samples):
         t = sp.Weibull.random(120, 10, 1.5, random_state=rng)
         t = t[t > 2][:60]
         cens = rng.uniform(2, 30, t.size)
@@ -221,8 +227,12 @@ def test_calibration_of_the_bootstrap():
         p = bootstrap(model, 49, random_state=i)["p"]
         ps.append([p[key] for _, key in univariate.TESTS])
     rate = np.mean(np.array(ps) <= 0.1 + 1e-9, axis=0)
-    # 99.9% binomial bounds about 0.1 for 150 samples
-    assert np.all((rate > 0.03) & (rate < 0.19)), rate
+    if smoke_run():
+        for (name, _), r in zip(univariate.TESTS, rate):
+            check_rate(r * samples, samples, 0.1, f"bootstrap p <= 0.1 {name}")
+    else:
+        # 99.9% binomial bounds about 0.1 for 150 samples
+        assert np.all((rate > 0.03) & (rate < 0.19)), rate
 
 
 def test_bootstrap_is_reproducible_and_follows_the_seed_rule():

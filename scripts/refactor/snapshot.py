@@ -710,8 +710,12 @@ def record_bootstrap(_: str) -> dict:
         for side in ("two-sided", "lower", "upper"):
             _seed()
             out[f"{name}.bootstrap_cb[{side}]"] = probe(
-                lambda: model.bootstrap_cb(
-                    case.x, bound=side, n_boot=60, random_state=11
+                lambda: model.cb(
+                    case.x,
+                    method="bootstrap",
+                    bound=side,
+                    n_boot=60,
+                    random_state=11,
                 )
             )
     case, model = fit("BuckleyJames")

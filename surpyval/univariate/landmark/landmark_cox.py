@@ -3,6 +3,7 @@ or a supermodel over many, and the dynamic predictions they give."""
 
 from __future__ import annotations
 
+import copy as copy_module
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -11,16 +12,25 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
     stamp_schema,
     to_native,
 )
+from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -70,6 +80,34 @@ def _refuse_unknown(unknown: dict, qualname: str, weights: str = "w") -> None:
                 qualname, sorted(unknown)
             )
         )
+
+
+def _warn_landmarks_without_events(s: npt.NDArray, st: dict) -> None:
+    """Warn, once for the fit, of the landmarks in whose window no unit
+    failed, when each landmark has a baseline of its own
+    (``baseline="stratified"``): naming each landmark with its number of
+    units, saying what its baseline reads and what to do."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    c = np.asarray(st["c"])
+    n = np.asarray(st["n"], dtype=float)
+    lm = np.asarray(st["lm"])
+    empty = [
+        f"{float(v):g} ({float(n[lm == k].sum()):g} units)"
+        for k, v in enumerate(s)
+        if not np.any((lm == k) & (c == 0) & (n > 0))
+    ]
+    if not empty:
+        return
+    warnings.warn(
+        f"No events within the window of {len(empty)} of {len(s)} "
+        f"landmarks: {', '.join(empty)}. With baseline='stratified' such "
+        "a landmark's baseline survival is undefined: it reads 1, with "
+        "bounds [1, 1], only because none of its units failed in its "
+        "window. Use baseline='pooled', or drop the landmark from 'at'.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 class LandmarkCox(SerialisableMixin):
@@ -307,6 +345,11 @@ class LandmarkCox(SerialisableMixin):
         tie_method: str,
     ) -> LandmarkCox:
         from surpyval import CoxPH
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_ph,
+        )
+
+        strata_set_internally = cox_ph.strata_set_internally
 
         check_option("baseline", baseline, _BASELINES)
         check_option("tie_method", tie_method, _TIES)
@@ -401,6 +444,8 @@ class LandmarkCox(SerialisableMixin):
         X = model._design(st["Z"], st["L"])
         model.parameter_names = model._design_names()
         strata = st["lm"] if baseline == "stratified" else None
+        if strata is not None:
+            _warn_landmarks_without_events(s, st)
         fit_args = dict(
             x=st["x"],
             c=st["c"],
@@ -409,8 +454,12 @@ class LandmarkCox(SerialisableMixin):
             tie_method=tie_method,
             strata=strata,
         )
-        with ignoring_warnings(message=".*cannot be estimated"):
-            # Aliased columns are said in the covariates' terms below
+        with (
+            ignoring_warnings(message=".*cannot be estimated"),
+            strata_set_internally(),
+        ):
+            # Aliased columns are said in the covariates' terms below; a
+            # landmark without events was said above, in its terms
             cox = CoxPH.fit(Z=X, **fit_args)
         kept = np.flatnonzero(~np.isnan(np.asarray(cox.params, float)))
         if kept.size < X.shape[1]:
@@ -422,7 +471,7 @@ class LandmarkCox(SerialisableMixin):
                     "None of the coefficients can be estimated: the "
                     "covariates do not vary within the risk sets."
                 )
-            with ignoring_warnings():
+            with ignoring_warnings(), strata_set_internally():
                 cox = CoxPH.fit(Z=X[:, kept], **fit_args)
         model.cox = cox
         model._kept = kept
@@ -635,28 +684,160 @@ class LandmarkCox(SerialisableMixin):
         s: npt.ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        Robust Wald bounds on :meth:`beta` at ``s``: shape ``np.shape(s)
-        + (p, 2)`` two-sided, ``np.shape(s) + (p,)`` one-sided
-        (``bound='lower'`` or ``'upper'``).
+        Confidence bounds on :meth:`beta`, each covariate's effect at the
+        landmark(s) ``s``: shape ``np.shape(s) + (p, 2)`` two-sided,
+        ``np.shape(s) + (p,)`` one-sided (``bound='lower'`` or
+        ``'upper'``).
+
+        ``method='wald'`` (the default) is ``b(s) +/- z se``, the standard
+        error the robust one, clustered on the unit (see
+        :meth:`covariance`).
+
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2; van
+        Houwelingen 2007, section 3, for the landmark data), the units
+        (each with every landmark row it has) drawn and the landmark model
+        refitted as for :meth:`cb`'s (``n_boot`` resamples, 200 if left
+        out, seeded by ``random_state``): the bounds are the ``alpha_ci /
+        2`` and ``1 - alpha_ci / 2`` levels of the refits' ``b(s)``, each
+        the ``(n_boot + 1) p``-th smallest. A refit that could not
+        estimate a coefficient an effect uses has no value of that effect
+        (counted in one warning), and is left out of its interval; a
+        resample that ``fit`` refuses is left out and counted in one
+        warning.
+
+        A likelihood-ratio bound is refused: the stacked rows have no
+        likelihood of their own (a pseudo-likelihood) to profile.
+
+        Parameters
+        ----------
+        s : array like or scalar
+            The landmark times, within the landmarks fitted.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : ('two-sided', 'lower', 'upper'), optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : ('wald', 'bootstrap'), optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``;
+            refused with the Wald bound.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval import LandmarkCox, SurpyvalData
+        >>> rng = np.random.default_rng(1)
+        >>> z = rng.binomial(1, 0.5, 150).astype(float)
+        >>> t = rng.weibull(1.5, 150) * 4 * np.exp(-0.5 * z)
+        >>> life = SurpyvalData(
+        ...     x=np.minimum(t, 6), c=(t > 6).astype(int), Z=z[:, None]
+        ... )
+        >>> model = LandmarkCox.fit(life, at=[0, 1, 2], horizon=2, degree=1)
+        >>> model.beta_cb(1.0).round(4)
+        array([[0.4685, 1.2517]])
+        >>> model.beta_cb(
+        ...     1.0, method="bootstrap", n_boot=50, random_state=1
+        ... ).shape
+        (1, 2)
         """
+        method = check_bound_method(
+            self,
+            "beta_cb",
+            method,
+            ("wald", "bootstrap"),
+            lr="the stacked rows have no likelihood of their own to profile "
+            "(a unit appears at several landmarks: a pseudo-likelihood)",
+        )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         s_arr = np.asarray(s, dtype=float)
         flat = np.atleast_1d(s_arr).ravel()
         b = self.beta(flat)
         L = self._effect_matrix(flat)
+        shape = s_arr.shape + (b.shape[1],)
+        if method == "bootstrap":
+            out = self._bootstrap_beta_cb(
+                b, L, flat, alpha_ci, bound, n_boot, random_state
+            )
+            return out.reshape(shape + out.shape[2:])
         V = np.where(np.isnan(self._robust), 0.0, self._robust)
         se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
         se[:, self.aliased] = np.nan
-        shape = s_arr.shape + (b.shape[1],)
         if bound == "two-sided":
             z = norm.isf(alpha_ci / 2)
             out = np.stack([b - z * se, b + z * se], axis=-1)
             return out.reshape(shape + (2,))
         z = norm.isf(alpha_ci)
         return (b - z * se if bound == "lower" else b + z * se).reshape(shape)
+
+    def _bootstrap_beta_cb(
+        self,
+        b: npt.NDArray,
+        L: npt.NDArray,
+        s: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``beta_cb(method='bootstrap')`` at the landmarks ``s`` (see
+        :meth:`beta_cb`): ``b`` the estimate, ``(len(s), p)``, and ``L``
+        the effects' weights (:meth:`_effect_matrix`)."""
+        from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            warn_unestimated,
+        )
+
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        uses = L != 0
+        # (a coefficient the model itself does not estimate it takes as
+        # 0, as each refit's does: not missing)
+        known = np.isnan(self.params)
+        counts = np.zeros(self.params.size, dtype=int)
+
+        def effect(fit: LandmarkCox) -> npt.NDArray:
+            params = np.full(self.params.size, np.nan)
+            params[fit._kept] = np.asarray(fit.cox.params, dtype=float)
+            off = np.isnan(params) & ~known
+            counts[off] += 1
+            out = np.einsum("mpk,k->mp", L, np.where(off | known, 0.0, params))
+            return np.where(np.any(uses[..., off], axis=-1), np.nan, out)
+
+        fits = bootstrap_draws(
+            self._resampling(), effect, n_boot, random_state
+        )
+        fits.warn(
+            likelihood=False,
+            advice="the resamples that fail are left out; if many are, use "
+            "method='wald'",
+        )
+        draws = fits.values.reshape(-1, b.size)
+        warn_unestimated(counts, draws.shape[0], list(self.parameter_names))
+        names = [f"{n} at s = {v:g}" for v in s for n in self.feature_names]
+        out = percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            b.ravel(),
+            nan_skip=True,
+            instead="method='wald'",
+            names=names,
+        )
+        out = out.reshape(b.shape + out.shape[1:])
+        nan = np.isnan(b)
+        if bound == "two-sided":
+            nan = nan[..., None]
+        return np.where(nan, np.nan, out)
 
     def _effect_matrix(self, s: npt.NDArray) -> npt.NDArray:
         """``L[m, j, k]``: the weight of coefficient ``k`` in covariate
@@ -746,7 +927,7 @@ class LandmarkCox(SerialisableMixin):
         the design rows, the clipped times, the query's shape, the
         stratum and ``s``."""
         s, stratum = self._check_s(s)
-        x_arr = np.asarray(x, dtype=float)
+        x_arr = numeric_array(x, "x")
         shape = x_arr.shape
         t = x_arr.ravel()
         if t.size == 0:
@@ -982,6 +1163,8 @@ class LandmarkCox(SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         r"""
         Robust pointwise confidence bounds on the dynamic survival
@@ -999,22 +1182,44 @@ class LandmarkCox(SerialisableMixin):
         baseline. The bound is normal on the scale of ``bound_type``:
         ``"log-log"`` (the default, :math:`H e^{\pm z\,\mathrm{se}}`),
         ``"log"`` or ``"plain"``, as for :meth:`~surpyval.CoxPH`'s
-        ``cb``. Only these Wald bounds are offered: the stacked rows have
-        no likelihood of their own for a likelihood-ratio bound, and no
-        bootstrap is built (resample the units, refit, and take
-        quantiles, for one).
+        ``cb``. This is ``method='wald'``, the default.
+
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
+        Hinkley 1997, section 3.5; van Houwelingen 2007, section 3, for
+        the landmark data, whose units appear at several landmarks): the
+        units (each with every landmark row it has; a unit of count ``n``
+        is ``n`` units) are drawn with replacement ``n_boot`` times (200
+        if left out, seeded by ``random_state``), the landmark model is
+        refitted to each resample's stacked rows as ``fit`` fits them (the
+        same landmarks, window, design, baseline and ties), and the bounds
+        at each time are the ``alpha_ci / 2`` and ``1 - alpha_ci / 2``
+        levels of the refits' ``on`` there, each the ``(n_boot + 1)
+        p``-th smallest. A refit's value is missing, and left out of that
+        time's interval, where it has none: the landmark's stratum has no
+        unit in the resample, a coefficient it could not estimate is one
+        ``Z`` uses (counted in one warning), or the time is past its own
+        last observed time (no unit is at risk there). A resample that
+        ``fit`` refuses (no unit at a landmark, no event, no coefficient
+        estimable) is left out and counted in one warning.
+        ``bound_type`` does not apply to it.
+
+        A likelihood-ratio bound is refused: the stacked rows have no
+        likelihood of their own (a pseudo-likelihood) to profile.
 
         Returns ``[lower, upper]`` on a last axis of 2 for two-sided
         bounds, one value per ``x`` otherwise.
-
-        ``method`` is the kind of bound. ``'wald'`` (the default, and the one
-        offered) is the normal-approximation interval on the scale
-        ``bound_type`` gives (``method`` is the kind of bound, ``bound_type``
-        the scale of this one). ``'lr'`` (a likelihood-ratio search is not
-        built for it) and ``'bootstrap'`` (a bootstrap is not built for it) are
-        refused, with a ``ValueError`` that says what to use instead.
         """
-        check_bound_method(self, "cb", method)
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            ("wald", "bootstrap"),
+            lr="the stacked rows have no likelihood of their own to profile "
+            "(a unit appears at several landmarks: a pseudo-likelihood)",
+        )
+        if method != "bootstrap":
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, ("two-sided", "lower", "upper"))
@@ -1026,6 +1231,20 @@ class LandmarkCox(SerialisableMixin):
         H, X, tc, shape, stratum, s = self._Hf(x, Z, s)
         if H.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
+        if method == "bootstrap":
+            out = self._bootstrap_cb(
+                H,
+                Z,
+                tc,
+                stratum,
+                s,
+                on,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+            )
+            return out.reshape(shape + out.shape[1:])
         se_log = self._log_H_se(X, tc, stratum, s)
         se = np.where(np.isnan(H), np.nan, se_log * np.nan_to_num(H))
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
@@ -1042,6 +1261,115 @@ class LandmarkCox(SerialisableMixin):
         if bound == "two-sided":
             return np.stack([lo, hi], axis=-1).reshape(shape + (2,))
         return lo.reshape(shape)
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the stacked rows (:mod:`surpyval._bootstrap`):
+        the units drawn with replacement, each with every landmark row it
+        has (a unit of count ``n`` as ``n`` units), and the landmark model
+        refitted to the stacked rows drawn, as :meth:`fit` fits them."""
+        from surpyval import CoxPH
+        from surpyval.univariate.regression.proportional_hazards import (
+            cox_ph,
+        )
+
+        st, X = self._stack, self._X
+        n = np.asarray(st["n"]).astype(np.int64)
+        # One row per unit: each stacked row repeated its count of times,
+        # copy j of each of a unit's rows the same unit.
+        rows = np.repeat(np.arange(n.size), n)
+        copy = np.arange(rows.size) - np.repeat(np.cumsum(n) - n, n)
+        pairs = np.column_stack([np.asarray(st["unit"])[rows], copy])
+        units = np.unique(pairs, axis=0, return_inverse=True)[1].ravel()
+        stratified = self.baseline == "stratified"
+
+        def refit(resample: Resample) -> LandmarkCox:
+            counts = np.bincount(rows, resample.counts, minlength=n.size)
+            keep = counts > 0
+            lm = st["lm"][keep]
+            if np.unique(lm).size < self.landmarks.size:
+                raise ValueError("A landmark has no unit at risk.")
+            if not (st["c"][keep] == 0).any():
+                raise ValueError("No event in any window.")
+            args = dict(
+                x=st["x"][keep],
+                c=st["c"][keep],
+                n=counts[keep].astype(float),
+                tl=st["L"][keep],
+                tie_method=self.tie_method,
+                strata=lm if stratified else None,
+            )
+            with ignoring_warnings(), cox_ph.strata_set_internally():
+                cox = CoxPH.fit(Z=X[keep], **args)
+                kept = np.flatnonzero(~np.isnan(np.asarray(cox.params, float)))
+                if kept.size == 0:
+                    raise ValueError("No coefficient can be estimated.")
+                if kept.size < X.shape[1]:
+                    cox = CoxPH.fit(Z=X[keep][:, kept], **args)
+            out = copy_module.copy(self)
+            out.cox, out._kept = cox, kept
+            return out
+
+        return Resampling(np.ones(rows.size), refit, units=units)
+
+    def _bootstrap_cb(
+        self,
+        H: npt.NDArray,
+        Z: Any,
+        tc: npt.NDArray,
+        stratum: Any,
+        s: float,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')`` at the clipped times ``tc`` from the
+        landmark ``s`` (see :meth:`cb`); ``H`` is the estimate's, ``nan``
+        where it has none."""
+        from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            curve_draws,
+            last_time,
+            on_scale,
+        )
+
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        Zr = self._rows(Z, tc.size)
+        X = self._design(Zr, np.full(Zr.shape[0], s))
+        # Past the model's last time the curve holds its value there.
+        q = np.minimum(tc, last_time(self.cox, stratum))
+        start = np.full(q.size, s)
+        given = () if stratum is None else (stratum,)
+
+        def curve(fit: LandmarkCox) -> npt.NDArray:
+            cox = fit.cox
+            if cox.is_stratified and stratum not in cox.strata_baselines:
+                return np.full(q.size, np.nan)
+            Xk = X[:, fit._kept]
+            out = cox.Hf(q, Xk, *given) - cox.Hf(start, Xk, *given)
+            return np.where(np.isnan(H), np.nan, out)
+
+        draws = curve_draws(
+            self._resampling(),
+            q,
+            X != 0,
+            on,
+            n_boot,
+            random_state,
+            curve,
+            lambda fit: ~np.isin(np.arange(X.shape[1]), fit._kept),
+            lambda fit: last_time(fit.cox, stratum),
+            list(self.parameter_names),
+            ~np.isin(np.arange(X.shape[1]), self._kept),
+        )
+        return percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            on_scale(curve(self), on),
+            nan_skip=True,
+            instead="method='wald'",
+        )
 
     def table(
         self,

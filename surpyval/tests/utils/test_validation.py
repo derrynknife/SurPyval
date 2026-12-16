@@ -229,7 +229,10 @@ def test_an_unknown_cause_has_one_message(name):
     # ...), and a bare KeyError from CauseSpecificMCF.
     with pytest.raises(
         ValueError,
-        match=r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]$",
+        match=(
+            r"^Unknown cause 'zzz'; the causes are \['a', 'b'\]\. Give "
+            r"'event' one of them\.$"
+        ),
     ):
         _unknown_causes()[name]()
 
@@ -409,6 +412,34 @@ def test_alpha_ci_as_text_is_refused_asking_for_a_number():
         model.cb([5.0], alpha_ci="0.05")
 
 
+def test_issue_1602_unknown_cause_names_the_argument():
+    from surpyval.utils.validation import unknown_cause_error
+
+    assert "Give 'event' one of them" in str(unknown_cause_error(3, [1, 2]))
+    assert "Give 'cause' one of them" in str(
+        unknown_cause_error(3, [1, 2], "cause")
+    )
+
+
+def test_issue_1602_late_entry_names_text_times():
+    # The check of delayed entry in Fine-Gray and Gray's test converted
+    # with a bare np.asarray: numpy's "could not convert string to float".
+    from surpyval.utils.validation import late_entry
+
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        late_entry(np.array(["a", 2, 3], dtype=object), [0, 0, 2.5])
+    with pytest.raises(ValueError, match="'tl' must be numbers"):
+        late_entry([1, 2, 3], ["a", 0, 0])
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.FineGray.fit(
+            x=np.array(["a", 2, 3, 4, 5, 6], dtype=object),
+            Z=np.arange(6.0)[:, None],
+            e=["a", "b", "a", "a", "b", "a"],
+            tl=[0, 0, 2.5, 0, 0, 0],
+            event="a",
+        )
+
+
 # ---------------------------------------------------------------------------
 # check_bound_method: every bound method's ``method=`` (the strict bounds
 # rule): each of 'wald', 'lr' and 'bootstrap' is offered or refused by name
@@ -515,15 +546,45 @@ def test_check_bound_method_takes_a_reason_and_an_alternative():
     )
 
 
-@pytest.mark.parametrize("value", ["exact", "", 1, ["wald"]])
+@pytest.mark.parametrize("value", ["no-such", "crow", "", 1, ["wald"]])
 def test_check_bound_method_refuses_any_other_value(value):
-    # Not a kind of bound: the three kinds, and those this method offers.
+    # Not a kind of bound: the four kinds, and those this method offers.
     message = _refusal("M", "cb", value, ("wald", "lr"), bootstrap="y")
     assert message == (
         f"'method' must be one of 'wald' or 'lr'; got {value!r}. A bound "
-        "is 'wald', 'lr' or 'bootstrap' (None is the default, and case "
-        "does not matter); M.cb offers 'wald' and 'lr'."
+        "is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and "
+        "case does not matter); M.cb offers 'wald' and 'lr'."
     )
+
+
+def test_check_bound_method_exact_is_a_kind():
+    # 'exact' (a closed-form interval) is the fourth kind: refused by
+    # name where it is not offered, with the reason given or the default
+    # one, and read by the one rule where it is.
+    assert _refusal("M", "cb", "exact") == (
+        "'method' must be 'wald'; got 'exact'. M.cb has no exact bound: no "
+        "closed-form (exact) interval is built for it. Use method='wald' "
+        "(the default)."
+    )
+    message = _refusal(
+        "M", "cb", "Exact", exact=("it is a count", "method='jeffreys'")
+    )
+    assert message.endswith(
+        "M.cb has no exact bound: it is a count. Use method='jeffreys'."
+    )
+    offered = ("exact", "wald", "lr", "jeffreys")
+    for given in (None, "exact", "EXACT", "Exact"):
+        assert check_bound_method("M", "cb", given, offered) == "exact"
+
+
+def test_check_bound_method_reads_an_offered_alias_of_lr():
+    # A method that spells the likelihood ratio its own way takes 'lr'
+    # and the other aliases as that spelling.
+    offered = ("likelihood-ratio",)
+    for given in (None, "lr", "LR", "profile", "likelihood-ratio"):
+        assert check_bound_method("M", "", given, offered) == (
+            "likelihood-ratio"
+        )
 
 
 def test_check_bound_method_every_refusal_names_method_and_what_to_use():
@@ -550,24 +611,32 @@ def test_a_refusal_names_an_alternative_that_works_in_the_models_state():
     plain = sp.KaplanMeier.fit(x)
     with pytest.warns(UserWarning, match="effective sample size"):
         weighted = sp.KaplanMeier.fit(x, w=[1, 2, 1, 2, 1, 2.0])
-    # the survival function of a model with its data: bootstrap_cb
-    assert "Use bootstrap_cb(x)." in _raises(
-        lambda: plain.cb(3.0, method="bootstrap")
-    )
-    assert np.all(np.isfinite(plain.bootstrap_cb(3.0, random_state=1)))
-    # ... and bootstrap_cb names cb(x) for the Wald bound, which is there
-    assert "Use cb(x)" in _raises(
-        lambda: plain.bootstrap_cb(3.0, method="wald")
-    )
+    # the bootstrap of a model with its data is cb's own (D3, #1637), on
+    # every function
+    for on in ("sf", "Hf"):
+        got = plain.cb(3.0, on=on, method="bootstrap", random_state=1)
+        assert np.all(np.isfinite(got))
+    # ... and the deprecated bootstrap_cb names cb(x) for the Wald bound,
+    # which is there
+    with pytest.warns(FutureWarning):
+        message = _raises(lambda: plain.bootstrap_cb(3.0, method="wald"))
+    assert "Use cb(x)" in message
     assert np.all(np.isfinite(plain.cb(3.0)))
-    # bootstrap_cb bounds sf only, and refuses weights: the Wald bound
-    for model, on in ((plain, "Hf"), (weighted, "sf")):
-        message = _raises(lambda: model.cb(3.0, on=on, method="bootstrap"))
-        assert "bootstrap_cb(x)" not in message
-        assert message.endswith("Use method='wald' (the default).")
-        assert np.all(np.isfinite(model.cb(3.0, on=on)))
+    # a weighted Kaplan-Meier has no bootstrap: the Wald bound, which is
+    message = _raises(lambda: weighted.cb(3.0, method="bootstrap"))
+    assert "not available for a fit with weights" in message
+    assert message.endswith(
+        "Use method='wald' (the default), whose " "variance is the robust one."
+    )
+    assert np.all(np.isfinite(weighted.cb(3.0)))
+    # a model without its data has no bootstrap: the Wald bound, which is
+    restored = sp.from_dict(plain.to_dict())
+    message = _raises(lambda: restored.cb(3.0, method="bootstrap"))
+    assert message.endswith("Use method='wald' (the default).")
+    assert np.all(np.isfinite(restored.cb(3.0)))
     # a weighted fit has no bootstrap_cb, whatever method it is asked for
-    message = _raises(lambda: weighted.bootstrap_cb(3.0, method="lr"))
+    with pytest.warns(FutureWarning):
+        message = _raises(lambda: weighted.bootstrap_cb(3.0, method="lr"))
     assert "not available for a fit with weights" in message
     assert "Use cb()" in message
     # a model with no likelihood says so before naming a Wald bound
@@ -600,10 +669,10 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
     weibull = sp.Weibull.fit(x, how="MPP")
     message = _raises(lambda: weibull.param_cb("alpha", method="wald"))
     assert message == (
-        "'method' must be one of 'bootstrap' or 'pivotal'; got 'wald'. "
-        "Weibull.param_cb has no Wald bound: a probability-plotting fit "
-        "(how='MPP') carries no parameter covariance. Use "
-        "method='bootstrap' or method='pivotal'."
+        "'method' must be one of 'bootstrap', 'bca' or 'pivotal'; got "
+        "'wald'. Weibull.param_cb has no Wald bound: a probability-plotting "
+        "fit (how='MPP') carries no parameter covariance. Use "
+        "method='bootstrap', 'bca' or 'pivotal'."
     )
     # asked for nothing, it does not say "got 'wald'"
     message = _raises(lambda: weibull.param_cb("alpha"))
@@ -611,7 +680,7 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
         "Weibull.param_cb has no default bound here: the default, "
         "method='wald', is refused, as a probability-plotting fit "
         "(how='MPP') carries no parameter covariance. Use "
-        "method='bootstrap' or method='pivotal'."
+        "method='bootstrap', 'bca' or 'pivotal'."
     )
     # both are there
     for kwargs in (
@@ -623,7 +692,7 @@ def test_a_probability_plot_fit_names_the_bounds_its_parameters_have():
     rayleigh = sp.Rayleigh.fit(x, how="MPP")
     name = rayleigh.dist.parameter_names[0]
     message = _raises(lambda: rayleigh.param_cb(name))
-    assert message.endswith("Use method='bootstrap'.")
+    assert message.endswith("Use method='bootstrap' or 'bca'.")
     assert "pivotal" not in message
     assert np.all(
         np.isfinite(

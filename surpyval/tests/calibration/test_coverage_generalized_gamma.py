@@ -25,11 +25,13 @@ import surpyval as sp
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/_likelihood_ratio/",
     "surpyval/univariate/parametric/distributions/generalized_gamma.py",
 )
 
@@ -98,8 +100,8 @@ def _study(method, reps):
 
 
 def test_wald_coverage():
-    _study("wald", reps=1000)
+    _study("wald", reps=smoke_reps(1000))
 
 
 def test_likelihood_ratio_coverage():
-    _study("lr", reps=300)
+    _study("lr", reps=smoke_reps(300))

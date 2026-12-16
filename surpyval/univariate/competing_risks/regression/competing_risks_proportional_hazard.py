@@ -57,19 +57,28 @@ from surpyval.univariate.regression._summary import (
 from surpyval.univariate.regression.regression_data import (
     FrameDesign,
     LinearPredictorMixin,
+    check_covariate_width,
     restore_covariate_meta,
     serialise_covariate_meta,
+)
+from surpyval.univariate.regression.semi_parametric_regression_model import (
+    hazard_steps,
 )
 from surpyval.utils._value_method import value_method
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     maximum_entry,
     restored_maximum,
 )
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
@@ -114,6 +123,13 @@ def _check_interp(interp: str) -> None:
     check_option("interp", interp, ("step",))
 
 
+@refuses_fit_bayes(
+    "CompetingRisksProportionalHazards",
+    NO_FINITE_BASELINE,
+    "Use ParametricCompetingRisksRegression.fit_bayes, each cause's "
+    "hazard a parametric regression, with credible intervals on its "
+    "predictions at covariates.",
+)
 class CompetingRisksProportionalHazards(
     PenalisedModelMixin,
     CompetingRisksPartialEffectsMixin,
@@ -639,9 +655,12 @@ class CompetingRisksProportionalHazards(
     def _log_phi_e(self, Z: Any, e_i: int) -> npt.NDArray:
         """The log of cause ``e_i``'s hazard multiplier ``phi_e``."""
         beta = self.betas[e_i, :]
-        return (self._prepare_Z(Z) - self.center) @ np.where(
-            np.isnan(beta), 0.0, beta
+        prepared = self._prepare_Z(Z)
+        # (numpy's matmul "mismatch in its core dimension" otherwise)
+        check_covariate_width(
+            prepared, coefficient_names(self, np.shape(self.betas)[1])
         )
+        return (prepared - self.center) @ np.where(np.isnan(beta), 0.0, beta)
 
     def _fg_model(self, event: Any) -> Any:
         # Resolve the per-cause Fine-Gray subdistribution model, requiring an
@@ -659,13 +678,16 @@ class CompetingRisksProportionalHazards(
         Z: npt.ArrayLike,
         event: Any = None,
         interp: str = "step",
+        times: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
-        # The baseline step at each time, in the order the times were given,
+        # The baseline step at each time (``times``, the fit's own by
+        # default), in the order the times were given,
         # so that one covariate row per time pairs row ``i`` with ``x[i]``
         # (the steps used to be read at the *sorted* times and multiplied by
         # the rows in the given order, mismatching them for unsorted ``x``).
         x_arr = np.atleast_1d(np.asarray(x, dtype=float))
-        idx = np.searchsorted(self.x, x_arr, side="right") - 1
+        times = self.x if times is None else times
+        idx = np.searchsorted(times, x_arr, side="right") - 1
         # Query times before the first event have index -1, which would
         # otherwise wrap to the last step value; the step functions are all
         # zero there (#253). A missing (NaN) time is nan: searchsorted puts
@@ -673,9 +695,15 @@ class CompetingRisksProportionalHazards(
         base = np.where(idx[None, :] < 0, 0.0, arr[:, np.maximum(idx, 0)])
         base = np.where(np.isnan(x_arr), np.nan, base)
 
+        if event is not None and event not in self.event_idx_map:
+            raise unknown_cause_error(event, self.event_idx_map)
+        # (numpy's "operands could not be broadcast together" otherwise)
+        rows = covariate_rows(
+            np.asarray(self._prepare_Z(Z), dtype=float),
+            np.shape(self.betas)[1],
+        )
+        check_paired_rows(x_arr.size, rows.shape[0], grid=False)
         if event is not None:
-            if event not in self.event_idx_map:
-                raise unknown_cause_error(event, self.event_idx_map)
             e_i = self.event_idx_map[event]
             return self._times_risk(base[e_i], self._log_phi_e(Z, e_i))
         # All causes combined: each cause contributes with its OWN
@@ -699,8 +727,9 @@ class CompetingRisksProportionalHazards(
     ) -> npt.NDArray:
         """
         Cause-specific hazard increments at ``x`` for covariates ``Z``: one
-        cause's (``event``) or the sum over causes (``event=None``). Not
-        available for a Fine-Gray model.
+        cause's (``event``) or the sum over causes (``event=None``), 0
+        strictly after the last baseline time, where ``Hf`` is flat, as
+        ``CoxPH``'s ``hf`` (#1623). Not available for a Fine-Gray model.
         """
         _check_interp(interp)
         if self.model == "Fine-Gray":
@@ -709,7 +738,8 @@ class CompetingRisksProportionalHazards(
                 "density from the step baseline; use `cif` or `Hf`."
             )
         Z = self._prepare_Z(Z)
-        return self._f(self.h0_e, x, Z, event=event, interp=interp)
+        times, h0_e = hazard_steps(self.x, self.h0_e)
+        return self._f(h0_e, x, Z, event=event, interp=interp, times=times)
 
     @keeps_query_shape
     def Hf(
@@ -1293,6 +1323,9 @@ class CompetingRisksProportionalHazards(
         array([0.59  , 0.7369])
         """
         check_option("model", model, ("Cox", "Fine-Gray"))
+        # Checked for both models: the Fine-Gray fit, which has its own
+        # ties, ignored an unknown value (principle 2).
+        CoxPH._resolve_func_generator(tie_method)
         if model == "Fine-Gray":
             tl = entry_times(tl, "The Fine-Gray model (model='Fine-Gray')", x)
             if not late_entry(x, tl):

@@ -349,11 +349,12 @@ def fit_target(
         return out
 
     if method == "laplace":
+        draws, log_w, outside = _inside_draws(target, approx)
         post = Posterior(
             bound.names,
             bound.free_names,
-            _finite_draws(bound.full_theta(to_phi(approx.phi)), approx.log_w),
-            np.exp(approx.log_w),
+            _finite_draws(bound.full_theta(to_phi(draws)), log_w),
+            np.exp(log_w),
             "laplace",
             transforms=free_t,
             # (in working coordinates the normal is not one on phi: the
@@ -362,6 +363,7 @@ def fit_target(
         )
         diag = dict(laplace_diagnostics(approx, where, importance))
         diag["free_parameters"] = list(bound.free_names)
+        diag.update(outside)
         diag.update(_working_normal(approx, rp))
         diag["mode"] = phi_mode(
             bound, log_post, to_phi(approx.mode), rp, phi_scales
@@ -404,6 +406,25 @@ def fit_target(
     if method == "laplace":
         warn_laplace(model.diagnostics)
     return model
+
+
+def _inside_draws(target: Any, approx: Any) -> tuple:
+    """A Laplace result's draws and their log weights, and, for a target
+    that leaves out the draws outside its model
+    (``Target.drop_weightless``, where the draws were reweighted), how
+    many were left out, as an entry for the diagnostics
+    (``{"outside_model": count}``; nothing otherwise): those the exact
+    posterior gives no weight, so that no prediction is formed at
+    parameters that are not a model."""
+    draws, log_w = approx.phi, approx.log_w
+    if not (approx.importance and getattr(target, "drop_weightless", False)):
+        return draws, log_w, {}
+    inside = np.isfinite(log_w)
+    return (
+        draws[inside],
+        log_w[inside],
+        {"outside_model": int(np.sum(~inside))},
+    )
 
 
 def _search_scales(
@@ -1390,6 +1411,18 @@ class BayesianResult(SerialisableMixin):
         posterior (its covariance divided by ``weight`` and widened by
         ``widen``), and its description says so.
         """
+        prior = self._as_prior(weight, param, widen)
+        # A spline's coefficients mean something only on its knots: the
+        # prior carries them, for a later fit to check against its own
+        # (surpyval.bayes.spline.check_same_knots).
+        knots = getattr(self.target, "knots", None)
+        if knots is not None:
+            prior.earlier_knots = np.asarray(knots, dtype=float)
+        return prior
+
+    def _as_prior(self, weight: Any, param: Any, widen: Any) -> Any:
+        """:meth:`as_prior` before the prior is given the knots of a
+        spline baseline."""
         weight = float(weight)
         if not 0 < weight <= 1:
             raise ValueError(f"weight must be in (0, 1]; got {weight}.")

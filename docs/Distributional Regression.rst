@@ -306,8 +306,9 @@ log-linear life (``Power``: ``alpha`` on ``np.log(V)``) are too. The
 tests check each of these gives the same fit.
 
 **Inference.** Wald bounds come from the exact observed information;
-``method="lr"`` gives likelihood-ratio bounds and ``method="bootstrap"``
-parametric bootstrap bounds, for the parameters (``param_cb``), the
+``method="lr"`` gives likelihood-ratio bounds and ``method="bootstrap"`` and
+``method="bca"`` the case bootstrap's percentile and BCa bounds (the units
+resampled with replacement), for the parameters (``param_cb``), the
 functions (``cb``), the quantiles (``quantile_cb``) and each row's
 parameters (``param_cb`` with ``Z``, computed on the link's scale, so a shape's
 bound stays above 0). A calibration study (in the test suite) checks

@@ -22,14 +22,20 @@ import warnings
 import numpy as np
 
 from surpyval.recurrent import ChangePoint, GoelOkumoto, change_point_test
-from surpyval.tests.calibration._montecarlo import check_rate, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    process_pool,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/parametric/",)
 
 A, B, T_END = 40.0, 0.04, 60.0
-REPS, N_BOOT, SEED = 120, 19, 5364
+# A replicate (a fit and 19 bootstrap refits of the change point) takes
+# about a minute locally: the smoke run is two rounds of the pool of four.
+REPS, N_BOOT, SEED = smoke_reps(120, smoke=8), 19, 5364
 
 
 def _p_value(r):

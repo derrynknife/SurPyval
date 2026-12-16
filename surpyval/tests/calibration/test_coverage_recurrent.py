@@ -1,6 +1,6 @@
 """Coverage of the parametric recurrent-event bounds (``cif_cb``,
 ``iif_cb``, ``param_cb``, and Crow's demonstrated-MTBF bounds,
-``mtbf_cb(method="crow")``, #578), and of the cause-specific model's
+``mtbf_cb(method="exact")``, #578), and of the cause-specific model's
 bounds on the total over its causes (``total_cif_cb``, ``total_iif_cb``).
 
 Data: 10 systems observed to T = 50 from a power-law (Crow-AMSAA) process
@@ -36,6 +36,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_rate,
     simulate_intervention,
     simulate_nhpp,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -94,7 +95,7 @@ def test_nhpp_cif_cb_and_param_cb(name):
     rng = np.random.default_rng(seed)
     t_eval = np.array([10.0, 25.0, 50.0])
     truth = cif(t_eval)
-    reps = 1000
+    reps = smoke_reps(1000)
     true_iif = fitter.from_params(params).iif(t_eval)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     ilo, ihi = np.empty((reps, 3)), np.empty((reps, 3))
@@ -123,7 +124,7 @@ def test_duane_param_cb_in_hours():
     # standard error about five times too small here, or none at all.
     eta, beta, t_end = 3000.0, 1.6, 15_000.0
     rng = np.random.default_rng(403)
-    reps = 1000
+    reps = smoke_reps(1000)
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         x, i, c = simulate_nhpp(
@@ -167,7 +168,7 @@ def test_cause_specific_total_bounds():
     true_iif = sum(
         CrowAMSAA.from_params(p).iif(t_eval) for p in true_params.values()
     )
-    reps = 1000
+    reps = smoke_reps(1000)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     ilo, ihi = np.empty((reps, 3)), np.empty((reps, 3))
     for r in range(reps):
@@ -205,7 +206,7 @@ def test_578_crow_demonstrated_mtbf_bounds(design):
     rng = np.random.default_rng(578 if design == "time" else 579)
     beta, scale = 0.6, 2.0
     model_true = CrowAMSAA.from_params([scale, beta])
-    reps = 4000
+    reps = smoke_reps(4000)
     low_hits = up_hits = 0
     for _ in range(reps):
         if design == "time":
@@ -230,8 +231,8 @@ def test_578_crow_demonstrated_mtbf_bounds(design):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model = CrowAMSAA.fit(x, i, c=c)
-            lower = model.mtbf_cb(end, 0.1, "lower", method="crow")
-            upper = model.mtbf_cb(end, 0.1, "upper", method="crow")
+            lower = model.mtbf_cb(end, 0.1, "lower", method="exact")
+            upper = model.mtbf_cb(end, 0.1, "upper", method="exact")
         low_hits += lower <= truth
         up_hits += truth <= upper
     side = "both" if design == "failure" else "lower"
@@ -282,7 +283,7 @@ def _exact_interval_coverage(method, ratio, rate, e_before, e_after):
 @pytest.mark.parametrize("method", ["exact", "mid-p"])
 def test_intervention_hpp_interval(method):
     rng = np.random.default_rng(551 if method == "exact" else 556)
-    reps = 6000
+    reps = smoke_reps(6000)
     hits = 0
     for _ in range(reps):
         x, _ = simulate_intervention(rng, 5.0, 1.0, 0.5, [50.0], [100.0])
@@ -301,7 +302,7 @@ def test_intervention_hpp_interval(method):
 
 def test_intervention_per_system_interval_fleet():
     rng = np.random.default_rng(553)
-    reps = 3000
+    reps = smoke_reps(3000)
     scales = 1 / np.array([0.05, 0.1, 0.2, 0.4])
     taus = [20.0, 40.0, 60.0, 80.0]
     T = {q: 100.0 for q in range(4)}
@@ -317,7 +318,7 @@ def test_intervention_per_system_interval_fleet():
 
 def test_intervention_power_law_interval():
     rng = np.random.default_rng(554)
-    reps = 2000
+    reps = smoke_reps(2000)
     scale = 50.0 / 12.0 ** (1 / 1.5)
     taus = [15.0, 20.0, 25.0, 30.0, 35.0]
     T = {q: 50.0 for q in range(5)}

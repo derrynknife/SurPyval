@@ -14,7 +14,11 @@ from surpyval.univariate.information_criteria import (
 )
 from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import event_data
-from surpyval.utils.validation import alpha_ci_error, check_bound_method
+from surpyval.utils.validation import (
+    alpha_ci_error,
+    canonical_bound_method,
+    check_bound_method,
+)
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 
@@ -322,6 +326,17 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         """
         return [(None, None)] * self._mle.size
 
+    def _param_cb_methods(self) -> tuple[str, ...]:
+        """The kinds of bound :meth:`param_cb` offers, the default
+        first; a model with another (an HPP's exact interval) adds it,
+        with :meth:`_exact_param_cb`."""
+        return ("wald",)
+
+    def _exact_param_cb(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        raise NotImplementedError  # (only where _param_cb_methods has it)
+
     def param_cb(
         self,
         name: str,
@@ -349,11 +364,14 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are returned as ``[lower, upper]``.
         method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'exact'``, for an ``HPP``'s rate only, is its exact interval
+            (Garwood's for a time-terminated test, chi-square on ``2N``
+            for a failure-terminated one; see ``iif_cb``). ``'lr'`` (a
+            likelihood-ratio search is not built for it) and
+            ``'bootstrap'`` (a bootstrap is not built for it) are refused,
+            with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -361,8 +379,19 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         numpy array
             The confidence bound(s) on the parameter.
         """
+        offered = self._param_cb_methods()
+        if canonical_bound_method(method, offered) == "exact" and (
+            "exact" in offered
+        ):
+            if name not in self.parameter_names:
+                raise ValueError(
+                    "Unknown parameter {!r}; expected one of {}".format(
+                        name, self.parameter_names
+                    )
+                )
+            return self._exact_param_cb(name, alpha_ci, bound)
         self._check_inference()
-        check_bound_method(self, "param_cb", method)
+        check_bound_method(self, "param_cb", method, offered)
         check_alpha_ci(alpha_ci)
         names = self.parameter_names
         if name not in names:

@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -35,6 +36,12 @@ _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
 
 
+@refuses_fit_bayes(
+    "MultiStateProportionalHazards",
+    NO_FINITE_BASELINE,
+    "Use ParametricMultiStateRegression.fit_bayes, each transition "
+    "a parametric regression.",
+)
 class MultiStateProportionalHazards(SerialisableMixin):
     r"""
     Multi-state proportional-hazards regression: a Cox model for each
@@ -84,8 +91,9 @@ class MultiStateProportionalHazards(SerialisableMixin):
     is a finite sum over the times the state can have been entered at,
     worked out exactly (R ``mstate`` simulates paths for it,
     ``mssample``). Its bounds are by the bootstrap
-    (``cb(..., method="bootstrap")``): there is no closed-form standard
-    error.
+    (``cb(..., method="bootstrap")``): the Aalen-Johansen variance holds
+    only for a Markov model, and no variance estimator of the
+    semi-Markov one is offered.
 
     Call the class method ``MultiStateProportionalHazards.fit`` (or
     ``fit_from_df``); it returns a fitted instance.
@@ -1170,11 +1178,14 @@ class MultiStateProportionalHazards(SerialisableMixin):
         check_option("variance", variance, _VARIANCES)
         if self.clock == "reset":
             raise ValueError(
-                "With clock='reset' the state occupation probabilities "
-                "have no closed-form standard error (they are sums over "
-                "the times each state is entered at, not a product "
-                "integral). Use cb(..., method='bootstrap') for their "
-                "confidence bounds."
+                "With clock='reset' the model is semi-Markov, and the "
+                "Aalen-Johansen variance of the occupation probabilities "
+                "holds only for a Markov model. The semi-Markov "
+                "estimator's limit is derived by Spitoni, Verduijn and "
+                "Putter 2012, who propose resampling for its bands; no "
+                "variance estimator is offered here. Use "
+                "cb(..., method='bootstrap') for confidence bounds on "
+                "the occupation probabilities."
             )
         s = self._start(s)
         b = self.transitions.index(state)
@@ -1248,8 +1259,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
         array([0.8079, 0.8707])
         """
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
-        # (with clock='reset' only the bootstrap: the occupation
-        # probabilities have no closed-form standard error)
+        # (with clock='reset' only the bootstrap: no variance estimator
+        # of the semi-Markov occupation probabilities is offered)
         reset = self.clock == "reset"
         # (None is the default, "wald", which the reset clock refuses: the
         # first value offered would be a bootstrap the caller did not ask
@@ -1260,8 +1271,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
             "wald" if method is None else method,
             ("bootstrap",) if reset else _CB_METHODS,
             wald=(
-                "with clock='reset' the state occupation probabilities "
-                "have no closed-form standard error",
+                "with clock='reset' the model is semi-Markov, and the "
+                "Aalen-Johansen variance of the occupation probabilities "
+                "(Andersen, Borgan, Gill and Keiding 1993) holds only "
+                "for a Markov model. The semi-Markov estimator's limit "
+                "is derived by Spitoni, Verduijn and Putter 2012, who "
+                "propose resampling for its bands; no variance "
+                "estimator is offered here",
                 "method='bootstrap', which refits the model to resamples "
                 "of the units",
             ),
@@ -1326,28 +1342,18 @@ class MultiStateProportionalHazards(SerialisableMixin):
         warning."""
         from dataclasses import replace
 
-        from surpyval.univariate.regression._bootstrap import (
-            check_n_boot,
-            resampled_counts,
-        )
-        from surpyval.utils.no_maximum import warn_bootstrap_refits
-        from surpyval.utils.rng import as_generator
-        from surpyval.utils.warnings import ignoring_warnings
+        from surpyval._bootstrap import Resampling, bootstrap_draws
 
-        n_boot = check_n_boot(n_boot)
-        rng = as_generator(random_state)
         d = self._data
-        counts = np.asarray(d.n, dtype=int)
-        cluster = d.cluster if d.ids_given else None
         # the start of the prediction is the model's, not a resample's
         start = self._start(s)
         if from_state is None:
             p0 = self._p0(start, None)
-        draws, failed = [], 0
-        for _ in range(n_boot):
-            n_new = resampled_counts(counts, cluster, rng)
+
+        def refit(resample: Any) -> Any:
+            n_new = resample.counts
             keep = n_new > 0
-            resample = replace(
+            data = replace(
                 d,
                 x=d.x[keep],
                 tl=d.tl[keep],
@@ -1356,36 +1362,37 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 n=n_new[keep].astype(d.n.dtype),
                 cluster=d.cluster[keep],
             )
-            try:
-                with ignoring_warnings():
-                    refit = self._fit(
-                        resample,
-                        self._Z[keep],
-                        self.covariate_names,
-                        self.shared,
-                        self.tie_method,
-                        self.shared_groups,
-                        self.baseline_groups,
-                        self.clock,
-                    )
-                    refit.start = self.start
-                    if from_state is None:
-                        refit._cache[("p0", start)] = p0
-                    value = refit.occupancy(x, Z, state, start, from_state)
-            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-                failed += 1
-                continue
-            draws.append(np.asarray(value, dtype=float).ravel())
-        if failed:
-            warn_bootstrap_refits(
-                n_boot,
-                failed=failed,
-                advice="the bounds are from the refits that succeeded; "
-                "treat them as rough, or use more data",
+            fit = self._fit(
+                data,
+                self._Z[keep],
+                self.covariate_names,
+                self.shared,
+                self.tie_method,
+                self.shared_groups,
+                self.baseline_groups,
+                self.clock,
             )
-        if not draws:
+            fit.start = self.start
+            if from_state is None:
+                fit._cache[("p0", start)] = p0
+            return fit
+
+        def occupancy(fit: Any) -> npt.NDArray:
+            return np.ravel(fit.occupancy(x, Z, state, start, from_state))
+
+        rs = Resampling(
+            np.asarray(d.n, dtype=int),
+            refit,
+            units=d.cluster if d.ids_given else None,
+        )
+        fits = bootstrap_draws(rs, occupancy, n_boot, random_state)
+        fits.warn(
+            advice="the bounds are from the refits that succeeded; treat "
+            "them as rough, or use more data"
+        )
+        if not fits.values.size:
             return np.full((1, x.size), np.nan)
-        return np.vstack(draws)
+        return fits.values
 
     # -- serialisation ------------------------------------------------------
 

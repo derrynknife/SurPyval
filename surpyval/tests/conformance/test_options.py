@@ -29,9 +29,9 @@ A case whose uncertainty methods are not all declared fails
 ``cb_declared``, so a new model's bounds join the sweep.
 
 Every bound method takes ``method=`` (``cb_method``): each of ``"wald"``,
-``"lr"`` and ``"bootstrap"`` is a ``Bound`` the case sweeps, a kind
-``registry_bound_methods.py`` declares as offered, or refused by a
-``ValueError`` that names ``method=``, says why and what to use instead
+``"lr"``, ``"bootstrap"`` and ``"exact"`` is a ``Bound`` the case sweeps,
+a kind ``registry_bound_methods.py`` declares as offered, or refused by
+a ``ValueError`` that names ``method=``, says why and what to use instead
 (and what it says to use must work) -- never a ``TypeError``, and never
 bounds of a kind that was not asked for. :data:`NO_METHOD` lists the
 exemptions.
@@ -77,18 +77,37 @@ SIDES = ("two-sided", "lower", "upper")
 
 # Public methods taking a level or bound= that are not swept, and why.
 _GROWTH_ANSWERS = (
-    "by inversion or transformation of a swept delta-method bound (iif_cb, "
-    "cif_cb), with arguments that are not the case's times; checked "
-    "against closed forms, the bound it inverts and by coverage in "
+    "with arguments that are not the case's times, declared and swept "
+    "where the case's fixture has the answer (registry_cases.py, "
+    "_GROWTH_ANSWERS, #1823), and here left out of the cases whose "
+    "fixture has none (an intensity that does not fall, no finite number "
+    "of faults); checked against closed forms, the bound it inverts and "
+    "by coverage in "
     "recurrent/test_growth_answers.py and calibration/"
     "test_coverage_growth_answers.py"
 )
 
 NOT_SWEPT = {
+    "bootstrap_cb": "the non-parametric estimates' old name of "
+    "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
+    "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
+    "checked equal in tests/univariate/nonparametric/test_cb_bootstrap.py",
+    "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
+    "coefficient's posterior median and of its param_cri (swept), checked "
+    "against them in tests/bayes/test_cox_bayes.py",
+    "baseline": "a Bayesian Cox fit's posterior of the baseline's "
+    "cumulative hazard at its own cuts (a table, not a function of the "
+    "case's times): checked against the exact posterior by numerical "
+    "integration in tests/bayes/test_cox_bayes.py",
     "cure_cri": "a Bayesian mixture-cure fit's credible interval of the "
     "cured fraction at one covariate row (the posterior's quantiles of "
     "MixtureCureModel.cure_probability, not a function of time); checked "
     "against the draws' own values in tests/bayes/test_mixture_cure_bayes.py",
+    "doa_cri": "a Bayesian zero-inflated fit's credible interval of the "
+    "probability of a failure at time 0 at one covariate row (the "
+    "posterior's quantiles of ZeroInflatedModel.doa_probability, not a "
+    "function of time); checked against the truth and the range in "
+    "tests/bayes/test_distributional_bayes.py",
     "next_failure_cri": "a Bayesian renewal fit's credible interval of "
     "each unit's next-failure survival function (a units-by-times "
     "matrix, from each unit's own history, not a function of the case's "
@@ -104,9 +123,12 @@ NOT_SWEPT = {
     "time_to_reliability_cb": "the testing time to a target reliability, "
     + _GROWTH_ANSWERS,
     "release_time_cb": "the cheapest release time for given costs (its "
-    "arguments are costs, not the case's times); the delta method against "
-    "its closed form and the seeded bootstrap in "
-    "recurrent/test_release_time.py, and coverage in calibration/"
+    "arguments are costs, not the case's times), declared and swept where "
+    "the case's fixture has a release time (registry_cases.py, #1823), and "
+    "here left out of those with none; the delta method against "
+    "its closed form and the seeded bootstraps (parametric, and over "
+    "the systems) in recurrent/test_release_time.py, and coverage in "
+    "calibration/"
     "test_coverage_growth_answers.py",
     "activation_energy": "the life model's parameter's param_cb (swept) "
     "scaled by Boltzmann's constant, refused for a life model that is not "
@@ -143,17 +165,20 @@ NOT_SWEPT = {
     "concluded at (#481), not an interval's",
     "repair_test": "a hypothesis test: alpha_ci is the level its "
     "conclusion about the repair is drawn at, not an interval's",
-    "cumulative_coefficients_cb": "Wald intervals on Aalen's cumulative "
-    "regression functions, B +/- z se, not on a function of time at a "
-    "covariate row; checked against timereg's variance in "
-    "regression/test_aalen_additive.py",
+    "cumulative_coefficients_cb": "intervals on the additive models' "
+    "cumulative regression functions (Wald, B +/- z se, or the case "
+    "bootstrap), one per time and term, not on a function of time at a "
+    "covariate row; checked against timereg's variance and, with its "
+    "method= contract (method_contract_problems), in "
+    "regression/test_aalen_additive.py and regression/test_cox_aalen.py",
     "compare": "a table of a Bayesian fit's prior, posterior (param_cri, "
     "swept) and maximum-likelihood (param_cb, swept) intervals",
     "cb_tvc": "needs a covariate path; checked against cb along a constant "
     "path, for every bound and on=, in conformance/test_tvc.py (#172)",
-    "beta_cb": "Wald intervals on a landmark model's covariate effects at "
-    "landmark times, b(s) +/- z se (robust), not on a function of time; "
-    "checked in univariate/test_landmark.py",
+    "beta_cb": "intervals on a landmark model's covariate effects at "
+    "landmark times (robust Wald, b(s) +/- z se, or the case bootstrap), "
+    "not on a function of time; checked, with its method= contract "
+    "(method_contract_problems), in univariate/test_landmark.py",
     "table": "the dynamic prediction table: cb's bounds (swept) at each "
     "landmark and covariate profile",
     "rmst": "the restricted mean with rmst_cb's Wald interval (swept) in a "
@@ -246,7 +271,11 @@ def _level(spec, alpha):
 
 def _parameters(model):
     """(names, estimates, supports) of the parameters ``param_cb`` takes."""
-    if type(model).__name__ in ("BayesianRegression", "BayesianMixtureCure"):
+    if type(model).__name__ in (
+        "BayesianRegression",
+        "BayesianMixtureCure",
+        "BayesianZeroInflated",
+    ):
         # the posterior medians of the distribution's parameters, then of
         # the coefficients
         names = list(model.parameter_names)
@@ -257,9 +286,11 @@ def _parameters(model):
         "BayesianRecurrence",
         "BayesianProportionalIntensity",
         "BayesianRenewal",
+        "BayesianCox",
     ):
         # the posterior medians of the process's parameters (then of the
-        # coefficients), each in its target's range
+        # coefficients; a Cox fit's coefficients), each in its target's
+        # range
         names = list(model.parameter_names)
         supports = [tuple(b) for b in model.target.bounds]
         return names, np.asarray(model.params, float), supports
@@ -298,6 +329,11 @@ def _parameters(model):
         k = len(model.parameter_names)
         supports = [(0, None)] * k + [(None, None)] * (len(names) - k)
         return names, model._estimates(), supports
+    if type(model).__name__ == "JointModel":
+        # the path, spread, noise and survival parameters (#1637)
+        names = list(model.parameter_names)
+        values = np.asarray(model.params, float)
+        return names, values, list(model.parameter_bounds)
     if hasattr(model, "covariance_names") and hasattr(model, "m"):
         # a mixture (#651); a Parametric fit has covariance_names too
         names = list(model.covariance_names)
@@ -379,6 +415,12 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            rows.append(np.asarray(out, float)[0])
+        elif side != "two-sided" and np.size(out) == 1:
+            # (one side of a param_cb that keeps its array shape, [value])
+            rows.append(np.ravel(np.asarray(out, float))[0])
         else:
             rows.append(out)
     return np.asarray(rows, float)
@@ -461,6 +503,17 @@ def _estimate(case, spec, fname, event):
             out.append(getattr(model, spec.method.removesuffix("_cb"))())
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            out.append(model.next_failure_sf(*args)[0])
+        elif spec.method == "release_time_cb":
+            out.append(model.release_time(*args)["time"])
+        elif spec.method in (
+            "expected_events_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+        ):
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(*args))
         elif spec.method == "mtbf_cri":
             # (a Bayesian fit's instantaneous MTBF, its posterior median:
             # now, at the latest time observed, or at a later time; for
@@ -563,6 +616,14 @@ def _undeclared(case, model):
             # refused by a vine, which has no joint sf or CDF, saying to
             # estimate them from draws
             continue
+        if name == "induced_cb" and _refuses_induced(model):
+            # refused for a path not linear in its parameters (no closed
+            # form), naming induced_life
+            continue
+        if name == "band" and _refuses_band(model):
+            # refused for a Turnbull estimate of interval- or left-censored
+            # rows (no Brownian-bridge limit there, #1682), naming cb
+            continue
         if name == "rmtl" and getattr(model, "estimator", "") == "NPMLE":
             # refused for interval-censored rows (the time lost depends on
             # where in each window the mass lies), saying what to use
@@ -580,6 +641,33 @@ def _undeclared(case, model):
     return missing
 
 
+def _refuses_induced(model):
+    """Whether ``induced_cb`` refuses as documented for a path not linear
+    in its parameters: a ValueError naming the reason and
+    ``induced_life``."""
+    path = getattr(model, "path_model", None)
+    if getattr(path, "linear_in_parameters", True):
+        return False
+    try:
+        model.induced_cb(1.0)
+    except ValueError as error:
+        return "linear in its" in str(error) and "induced_life()" in str(error)
+    return False
+
+
+def _refuses_band(model):
+    """Whether ``band`` refuses as documented for a Turnbull estimate of
+    interval- or left-censored rows (#1682): a ValueError naming the
+    reason and ``cb(x)``."""
+    if getattr(model, "model", None) != "Turnbull":
+        return False
+    try:
+        model.band()
+    except ValueError as error:
+        return "n^(1/3)" in str(error) and "cb(x)" in str(error)
+    return False
+
+
 def _finite_faults(model):
     try:
         model.remaining_faults(1.0)
@@ -590,10 +678,19 @@ def _finite_faults(model):
 
 # ---------------------------------------------------------------------------
 # method= on every bound method (#1602, property cb_method): each of
-# "wald", "lr" and "bootstrap" is offered or refused by name, by a
-# declaration and not by what a call happens to do
+# "wald", "lr", "bootstrap", "exact", "bca" (the BCa bootstrap
+# interval, #1630) and "parametric_bootstrap" (#1730) is offered or
+# refused by name, by a declaration and
+# not by what a call happens to do
 # ---------------------------------------------------------------------------
-BOUND_METHODS = ("wald", "lr", "bootstrap")
+BOUND_METHODS = (
+    "wald",
+    "lr",
+    "bootstrap",
+    "exact",
+    "bca",
+    "parametric_bootstrap",
+)
 
 #: Uncertainty methods that take no ``method=``, and why (a name, or a
 #: pattern of names).
@@ -654,28 +751,103 @@ class _StillComputing(BaseException):
     pass
 
 
-@contextlib.contextmanager
-def _time_limit(seconds):
-    import signal
-    import threading
+class _time_limit:
+    """Stop the block with :class:`_StillComputing` once it has run
+    ``seconds`` (a SIGALRM timer; ``0`` sets none). Where the platform has
+    no alarm, or off the main thread, the block runs to its end.
 
-    if (
-        not hasattr(signal, "SIGALRM")
-        or threading.current_thread() is not threading.main_thread()
-    ):
-        yield
-        return
+    The alarm stops the call at whatever line it has reached, which may
+    be half way through a ``with`` block's ``__enter__`` or ``__exit__``
+    (the package's warning blocks', numpy's errstate's,
+    catch_warnings'): what the call had changed is put back as it was
+    here, or a collecting block left open took every warning the worker
+    raised afterwards, and later tests' ``pytest.warns`` saw none (the
+    0.33 release run's part 7 on Python 3.12, whose coverage made more
+    probes reach the limit).
 
-    def stop(signum, frame):
+    The limit's own edges are safe from its alarm: one that comes once
+    the block has finished (in ``__exit__``, before the timer is
+    cancelled) is too late and does nothing, so a call that finished
+    is never reported as still running; one that comes in ``__enter__``,
+    just after the timer is set, stops the block before it starts and
+    puts everything back first. (Python runs a signal's handler between
+    two bytecodes of whatever frame is running, so the handler, not the
+    code around it, has to tell where it landed.)
+    """
+
+    def __init__(self, seconds):
+        self._seconds = seconds
+        self._signal = None
+        self._armed = False
+        self._fired = False
+
+    def _stop(self, signum, frame):
+        if not self._armed or (
+            frame is not None and frame.f_code is _time_limit.__exit__.__code__
+        ):
+            # too late: the block has finished
+            return
+        self._armed = False
+        self._fired = True
         raise _StillComputing()
 
-    before = signal.signal(signal.SIGALRM, stop)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, before)
+    def __enter__(self):
+        import signal
+        import threading
+
+        if (
+            not hasattr(signal, "SIGALRM")
+            or threading.current_thread() is not threading.main_thread()
+        ):
+            return None
+        from surpyval.utils.warnings import _open_blocks
+
+        self._signal = signal
+        self._blocks = _open_blocks()
+        self._errors = np.geterr()
+        self._shown = (
+            warnings.filters,
+            warnings.showwarning,
+            warnings._showwarnmsg_impl,
+        )
+        self._before = signal.signal(signal.SIGALRM, self._stop)
+        self._armed = True
+        try:
+            signal.setitimer(signal.ITIMER_REAL, self._seconds)
+        except BaseException:
+            # the alarm came before the block began
+            self._end()
+            raise
+        return None
+
+    def __exit__(self, exc_type, exc, tb):
+        self._armed = False
+        if self._signal is not None:
+            self._end()
+        return False
+
+    def _end(self):
+        from surpyval.utils.warnings import _restore_open_blocks
+
+        signal = self._signal
+        self._armed = False
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        # (``signal.signal`` first runs a handler still pending, which
+        # now does nothing)
+        before = self._before
+        signal.signal(
+            signal.SIGALRM, signal.SIG_DFL if before is None else before
+        )
+        self._signal = None
+        if self._fired:
+            _restore_open_blocks(self._blocks)
+            np.seterr(**self._errors)
+            (
+                warnings.filters,
+                warnings.showwarning,
+                warnings._showwarnmsg_impl,
+            ) = self._shown
+            warnings._filters_mutated()
 
 
 def _refusal_problem(message, how):
@@ -903,7 +1075,9 @@ def _probe_spec(spec, how, params):
         kwargs["method"] = how
     # (the bootstrap's arguments for a bootstrap alone: a Wald bound may
     # refuse them)
-    resampled = how == "bootstrap" or (how is None and "n_boot" in spec.kwargs)
+    resampled = how in ("bootstrap", "bca", "parametric_bootstrap") or (
+        how is None and "n_boot" in spec.kwargs
+    )
     if resampled and "n_boot" in params:
         kwargs["n_boot"] = 5
     if resampled and "random_state" in params:
@@ -964,11 +1138,95 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
 
+class _Simulated(BaseException):
+    """Raised by the engine's parametric draw while a case bootstrap is
+    probed (a BaseException, so no refit guard counts it)."""
+
+
+@pytest.mark.parametrize("case, name", _method_probe_params())
+def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
+    """``method='bootstrap'`` always resamples the data, and
+    ``'parametric_bootstrap'`` is the simulation from the fit (the
+    maintainer, 12 Dec 2026, #1730; ``docs/Conventions.rst``, Bootstrap
+    names): every bound that sweeps or declares ``'bootstrap'`` is run
+    with the engine's parametric draw
+    (:meth:`surpyval._bootstrap.Simulation.draw`) made to fail, and must
+    not reach it.
+
+    Its limits: it sees simulation through the engine only, so a bound
+    that draws from its own generator in a ``'bootstrap'`` path passes
+    it (the audit of #1730, in its pull requests, records the bounds
+    checked by hand for that); and a call that is refused, raises or
+    runs past the probe's time limit before any draw passes it too. It
+    probes each bound method once, at its first declared bound."""
+    from surpyval._bootstrap import Simulation
+
+    model = fitted(case)
+    params = inspect.signature(getattr(model, name)).parameters
+    if "method" not in params:
+        pytest.skip("takes no method=")
+    specs = [spec for spec in case.bounds if spec.method == name]
+    if specs[0].kind == "param" and not _parameters(model)[0]:
+        pytest.skip("no parameter to bound (the independence copula)")
+    default = params["method"].default or "wald"
+    swept = {spec.kwargs.get("method", default) for spec in specs}
+    if "bootstrap" not in swept | set(also_offered(case, name)):
+        pytest.skip("offers no method='bootstrap'")
+    drawn = []
+
+    def simulated(self, rng):
+        drawn.append(self)
+        raise _Simulated("a parametric draw under method='bootstrap'")
+
+    monkeypatch.setattr(Simulation, "draw", simulated)
+    base = specs[0]
+    fname = (base.on or (base.point,))[0]
+    event = case.events[0] if base.per_cause else None
+    k = 0 if base.kind == "function" else None
+    spec = _probe_spec(base, "bootstrap", params)
+    try:
+        with _time_limit(_PROBE_SECONDS), _silenced():
+            _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
+    except (_Simulated, _StillComputing, Exception):
+        pass
+    assert not drawn, (
+        f"{case.name}: {name}(method='bootstrap') simulates from the fit: "
+        "that is method='parametric_bootstrap'; 'bootstrap' resamples the "
+        "data (docs/Conventions.rst, Bootstrap names)"
+    )
+
+
+def test_cb_method_bootstrap_check_sees_a_parametric_draw(monkeypatch):
+    # The check is tested itself: the draw it patches is the one a
+    # parametric bootstrap makes, so a 'bootstrap' that simulated through
+    # the engine would be seen.
+    from surpyval._bootstrap import Simulation
+    from surpyval.recurrent import HPP
+
+    drawn = []
+
+    def simulated(self, rng):
+        drawn.append(self)
+        raise _Simulated("seen")
+
+    monkeypatch.setattr(Simulation, "draw", simulated)
+    model = HPP.fit([40, 110, 210, 340, 500, 2000], c=[0] * 5 + [1])
+    with pytest.raises(_Simulated):
+        model.param_cb(
+            model.parameter_names[0],
+            method="parametric_bootstrap",
+            n_boot=5,
+            random_state=0,
+        )
+    assert drawn
+
+
 # The property is a test of declarations, so it is tested itself: a bound
 # method that takes method= and ignores it (the mutation: its
 # check_bound_method line replaced by ``pass``) must fail it.
 def _fake_bounds(kind):
-    return np.array([0.2, 0.8]) + {"wald": 0.0, "lr": 0.01}.get(kind, 0.02)
+    offsets = {"wald": 0.0, "lr": 0.01, "bootstrap": 0.02}
+    return np.array([0.2, 0.8]) + offsets.get(kind, 0.03)
 
 
 def test_cb_method_property_fails_a_method_that_ignores_method():
@@ -978,6 +1236,7 @@ def test_cb_method_property_fails_a_method_that_ignores_method():
     problems = method_contract_problems(ignores, {"wald"}, ())
     assert any("method='lr' returned bounds" in p for p in problems)
     assert any("method='bootstrap' returned bounds" in p for p in problems)
+    assert any("method='exact' returned bounds" in p for p in problems)
     assert any("'no-such-method' returned bounds" in p for p in problems)
 
 
@@ -1054,7 +1313,11 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
     def call(how):
         if how in (None, "wald"):
             return _fake_bounds("wald")
-        use = "bootstrap_cb(x)." if how == "bootstrap" else "from_draws(x)."
+        use = {
+            "bootstrap": "bootstrap_cb(x).",
+            "bca": "bootstrap_cb(x).",
+            "lr": "from_draws(x).",
+        }.get(how, "method='wald' (the default).")
         raise ValueError(
             f"'method' must be 'wald'; got {how!r}. Model.cb has no such "
             "bound: it is a method of its own. Use " + use
@@ -1077,6 +1340,7 @@ BOUND_METHOD_SPELLINGS = {
     "wald": ("WALD", "Wald"),
     "lr": ("LR", "likelihood", "likelihood-ratio", "profile", "Profile"),
     "bootstrap": ("BOOTSTRAP", "Bootstrap"),
+    "exact": ("EXACT", "Exact"),
 }
 
 
@@ -1466,6 +1730,22 @@ def _percentile(spec):
     return "n_boot" in spec.kwargs
 
 
+def _beyond_an_extreme(case, spec):
+    # A Uniform's exact bounds (#1639): the estimates of its ends are the
+    # sample's extremes, which the ends lie beyond with probability 1, so
+    # the exact interval of a (b) is strictly below X(1) (above X(n)),
+    # and so are those of a quantile and of sf near an end. The MLE is
+    # outside the interval by the method's definition (DECISIONS.md, 10
+    # Dec 2026, #1639 part b); the levels, order and range are checked
+    # by the other sweeps.
+    # (Its mean, the midrange's interval, is checked.)
+    return (
+        case.name == "Uniform"
+        and spec.kwargs.get("method") == "exact"
+        and spec.method in ("param_cb", "quantile_cb", "cb")
+    )
+
+
 def _of_a_skewed_mean(case, spec):
     # A Bayesian regression's sf is the predictive, the mean of the
     # draws' sf, and its credible interval's ends are their quantiles: in
@@ -1474,8 +1754,22 @@ def _of_a_skewed_mean(case, spec):
     # against an 80% interval's upper end of 3.8e-6). Its ordering, levels
     # and transforms are checked by the other sweeps.
     # (a mixture-cure regression's Bayesian fit is one too)
+    # The zero-inflated, Royston-Parmar and frailty Bayesian fits are
+    # too: the maintainer's decision of 9 Dec 2026 (DECISIONS.md), a
+    # known property of a posterior mean against posterior quantiles.
+    # As found: WeibullZeroInflated[bayes], predictive sf 5.50e-5
+    # against a one-sided upper 80% bound of 2.65e-5;
+    # RoystonParmar[bayes], 0.99619 against a lower bound of 0.99655,
+    # before the first failure; WeibullFrailty[bayes], 0.00578 against
+    # 0.00501.
     return case.model_class.endswith(
-        ("BayesianRegression", "BayesianMixtureCure")
+        (
+            "BayesianRegression",
+            "BayesianMixtureCure",
+            "BayesianZeroInflated",
+            "BayesianRoystonParmar",
+            "BayesianFrailty",
+        )
     ) and (spec.method == "cri")
 
 
@@ -1486,7 +1780,9 @@ def _of_a_skewed_mean(case, spec):
     "case, spec",
     _bound_params(
         "cb_contains",
-        where=lambda c, s: not _percentile(s) and not _of_a_skewed_mean(c, s),
+        where=lambda c, s: not _percentile(s)
+        and not _of_a_skewed_mean(c, s)
+        and not _beyond_an_extreme(c, s),
     ),
 )
 def test_bounds_contain_the_estimate(case, spec):
@@ -1560,7 +1856,10 @@ def test_bounds_are_ordered_and_in_range(case, spec):
 
 
 @pytest.mark.parametrize(
-    "case, spec", _bound_params("cb_sides", where=lambda c, s: s.sides)
+    "case, spec",
+    _bound_params(
+        "cb_sides", where=lambda c, s: s.sides and not s.simultaneous
+    ),
 )
 def test_one_sided_is_an_end_of_two_sided(case, spec):
     for label, fname, event in _sweep(case, spec):
@@ -1575,6 +1874,44 @@ def test_one_sided_is_an_end_of_two_sided(case, spec):
                     atol=1e-12,
                     err_msg=f"{label}: {side} at {alpha} vs two-sided at "
                     f"{2 * alpha}",
+                )
+
+
+@pytest.mark.parametrize(
+    "case, spec",
+    _bound_params("cb_band_sides", where=lambda c, s: s.simultaneous),
+)
+def test_one_sided_band_lies_between_two_sided_bands(case, spec):
+    # P(sup |B| > c) is between P(sup B > c) and twice it, so the one-sided
+    # band at alpha lies inside the two-sided band at alpha and outside
+    # (or on) the two-sided band at 2 alpha. Near the latter it differs
+    # only by the chance of crossing both sides, which can be below the
+    # critical values' own accuracy (about 1e-8 of c). An end moves with c
+    # by its distance from the estimate over c: hence 1e-6 of that
+    # distance. The second half rests on the bridge's symmetry, so a band
+    # whose value is a bootstrap's (``symmetric=False``) is held to the
+    # first alone, which holds exactly: sup D <= sup |D| on every resample.
+    for label, fname, event in _sweep(case, spec):
+        p = estimate(case, spec, fname, event)
+        for alpha in ALPHAS:
+            wide = bounds(case, spec, "two-sided", alpha, fname, event)
+            narrow = bounds(case, spec, "two-sided", 2 * alpha, fname, event)
+            for k, side, sign in ((0, "lower", 1), (1, "upper", -1)):
+                one = bounds(case, spec, side, alpha, fname, event)
+                w, n = wide[..., k], narrow[..., k]
+                both = ~np.isnan(one) & ~np.isnan(w)
+                with np.errstate(invalid="ignore"):
+                    reach = np.nan_to_num(np.abs(one - p), posinf=0.0)
+                    tol = _tol(spec, one) + 1e-6 * reach
+                    out = (one == w) | (sign * (one - w) >= -tol)
+                    inn = (one == n) | (sign * (n - one) >= -tol)
+                assert out[both].all(), (
+                    f"{label} {side} at {alpha}: {one} outside the "
+                    f"two-sided band {w}"
+                )
+                assert inn[both].all() or not spec.symmetric, (
+                    f"{label} {side} at {alpha}: {one} inside the "
+                    f"two-sided band at {2 * alpha}, {n}"
                 )
 
 
@@ -2316,7 +2653,506 @@ def test_option_convention(key):
             )
             for o, m, ps in sigs
         ]
+        # CoxPH.fit_bayes's (and fit_bayes_from_df's) "method" chooses
+        # the engine ("auto", "grid" or "laplace"), not the ties: the
+        # Bayesian Cox fit takes Breslow's ties only, as its docstring
+        # and the docs say, and refuses tie_method.
+        sigs = [
+            (
+                (o, m, [p for p in ps if p.name != "method"])
+                if m in ("fit_bayes", "fit_bayes_from_df")
+                else (o, m, ps)
+            )
+            for o, m, ps in sigs
+        ]
     if key == "cause":
         sigs = [s for s in sigs if s[1] in _TIME_FUNCTIONS + ("mcf_cb",)]
     offenders = check(sigs)
     assert not offenders, f"{what}; not so in: {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# Refusals name the fitter called, and a model without its data offers only
+# the bounds it can run (#1693)
+# ---------------------------------------------------------------------------
+def _refusal(call):
+    with pytest.raises(ValueError) as error:
+        call()
+    return str(error.value)
+
+
+def _regression_data():
+    import surpyval as sp
+
+    rng = np.random.default_rng(1)
+    x = sp.Weibull.random(60, 10, 2, random_state=rng)
+    Z = rng.standard_normal((60, 1))
+    return x, Z, np.repeat(np.arange(12), 5)
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        "WeibullFrailty",
+        "CoxFrailty",
+        "BuckleyJames",
+        "RankAFT",
+        "QuantileRegression",
+        "ProportionalOdds",
+        "IntervalCoxPH",
+    ],
+)
+def test_issue_1693_a_regression_refusal_names_the_fitter(fitter):
+    import pickle
+
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    kwargs = {"groups": groups} if "Frailty" in fitter else {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, fitter).fit(x=x, Z=Z, **kwargs)
+    for each in (model, pickle.loads(pickle.dumps(model))):
+        assert each._bound_label == fitter
+        if fitter == "QuantileRegression":
+            call = lambda: each.cb(5.0, Z[:1], method="exact")  # noqa: E731
+            name = "cb"
+        else:
+            first = (
+                list(each.parameter_names)[0]
+                if hasattr(each, "parameter_names")
+                else 0
+            )
+            call = lambda: each.param_cb(first, method="exact")  # noqa: E731
+            name = "param_cb"
+        message = _refusal(call)
+        assert f"{fitter}.{name} has no exact bound" in message
+        assert "Model." not in message
+
+
+def _no_data_models():
+    import surpyval as sp
+
+    X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
+    return {
+        "restored MLE": sp.Parametric.from_dict(sp.Weibull.fit(X).to_dict()),
+        "restored MPP": sp.Parametric.from_dict(
+            sp.Weibull.fit(X, how="MPP").to_dict()
+        ),
+        "from_params": sp.Weibull.from_params([100.0, 2.0]),
+    }
+
+
+def test_issue_1693_a_parametric_model_without_data_offers_what_it_runs():
+    models = _no_data_models()
+    restored = models["restored MLE"]
+    # The Wald bound, from the stored covariance, is the one it runs ...
+    for name, args in (
+        ("param_cb", ("beta",)),
+        ("cb", (100.0,)),
+        ("quantile_cb", (0.1,)),
+    ):
+        method = getattr(restored, name)
+        assert np.all(np.isfinite(method(*args, method="wald")))
+        assert _refusal(lambda: method(*args, method="nonsense")).endswith(
+            f"Weibull.{name} offers 'wald'."
+        )
+        # ... and every bound computed from the data is refused, saying so
+        for kind in ("lr", "bootstrap", "bca", "exact"):
+            message = _refusal(lambda: method(*args, method=kind))
+            assert message.startswith(
+                f"'method' must be 'wald'; got {kind!r}."
+            )
+            assert "restored from a dict saved without its data" in message
+            assert message.endswith(
+                "Use method='wald' (the default), from the stored covariance."
+            )
+    # With no covariance either, no method runs, and each call says so
+    # and what to do (fit to the data, or save with the data).
+    for label in ("restored MPP", "from_params"):
+        model = models[label]
+        for method in (None, "wald", "lr", "bootstrap", "nonsense"):
+            message = _refusal(lambda: model.param_cb("beta", method=method))
+            assert "has no bound here" in message
+            assert "Weibull.fit(x)" in message
+            # (saving the data gives a probability-plotting fit its
+            # bounds; a model built from parameters has no data to save)
+            assert ("to_dict(with_data=True)" in message) == (
+                label == "restored MPP"
+            )
+        for name, args in (("cb", (100.0,)), ("quantile_cb", (0.1,))):
+            message = _refusal(lambda: getattr(model, name)(*args))
+            assert "Weibull.fit(x)" in message
+            assert "pivotal" not in message
+
+
+def test_issue_1693_a_regression_without_data_offers_what_it_runs():
+    import surpyval as sp
+
+    x, Z, _ = _regression_data()
+    for fitter in (sp.WeibullPH, sp.WeibullMixtureCure):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(x=x, Z=Z)
+        name = list(model.parameter_names)[-1]
+        label = model._bound_label
+        # with_params: no likelihood or covariance, so every method is
+        # refused by one message naming the fix (it was an AttributeError
+        # for the mixture cure's Wald bound).
+        bare = model.with_params(model.params)
+        for method in ("wald", "lr", "bootstrap", "bca", "nonsense"):
+            message = _refusal(lambda: bare.param_cb(name, method=method))
+            assert "built from parameters" in message
+            assert f"{label}.fit(...)" in message
+        # restored from a dict: the Wald bound from the stored covariance
+        restored = type(model).from_dict(model.to_dict())
+        wald_problem = getattr(restored, "_wald_problem", lambda: None)()
+        for kind in ("lr", "bootstrap", "bca", "nonsense"):
+            message = _refusal(lambda: restored.param_cb(name, method=kind))
+            if wald_problem is not None:
+                # (here the mixture's share that can fail is at its limit:
+                # no bound runs, and it says so, not "use the Wald")
+                assert "has no bound here: its Wald bound is refused" in (
+                    message
+                )
+                assert "refit the model to its data" in message
+            elif kind == "nonsense":
+                assert message.endswith(f"{label}.param_cb offers 'wald'.")
+            else:
+                assert "a model restored from a dict does not keep" in message
+
+
+def test_issue_1693_fitted_models_still_offer_their_bounds():
+    # The data check must not take a fitted model for one without data:
+    # the recurrent frailty models have no ``res``, and keep 'lr'.
+    import surpyval as sp
+    from surpyval.recurrent import JointFrailty
+
+    truth = JointFrailty.from_params((10.0, 1.2), (20.0, 1.5), 0.5, 1.0)
+    joint = JointFrailty.fit(**truth.random(150, end=15.0, random_state=3))
+    assert np.all(np.isfinite(joint.param_cb("alpha", method="lr")))
+    x, Z, _ = _regression_data()
+    model = sp.WeibullPH.fit(x=x, Z=Z)
+    name = list(model.parameter_names)[-1]
+    for kwargs in (
+        dict(method="lr"),
+        dict(method="bootstrap", n_boot=5, random_state=0),
+    ):
+        assert np.all(np.isfinite(model.param_cb(name, **kwargs)))
+
+
+def test_issue_1693_refusals_without_data_name_a_fix_that_works():
+    import surpyval as sp
+
+    X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
+    # A weibayes model is itself the bound: it says so, not "refit".
+    weibayes = sp.weibayes([30.0, 49, 82], [1, 1, 1], beta=2)
+    message = _refusal(lambda: weibayes.param_cb("alpha"))
+    assert "weibayes model is itself the bound" in message
+    # A least-squares fit restored without its data: its case bootstrap
+    # (#1699) needs them, so saving them is a fix, as fitting by maximum
+    # likelihood is; a model built from parameters has no data to save.
+    mse = sp.Parametric.from_dict(sp.Weibull.fit(X, how="MSE").to_dict())
+    for refused in (lambda: mse.param_cb("alpha"), lambda: mse.cb(100.0)):
+        message = _refusal(refused)
+        assert "by maximum likelihood, Weibull.fit(x)" in message
+        assert "to_dict(with_data=True)" in message
+    saved = sp.Parametric.from_dict(
+        sp.Weibull.fit(X, how="MSE").to_dict(with_data=True)
+    )
+    assert np.all(
+        np.isfinite(
+            saved.param_cb(
+                "alpha", method="bootstrap", n_boot=5, random_state=0
+            )
+        )
+    )
+    built = sp.Weibull.from_params([100.0, 2.0])
+    assert "to_dict(with_data=True)" not in _refusal(
+        lambda: built.param_cb("alpha")
+    )
+
+
+def test_issue_1693_frailty_label_is_the_fitter_called():
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Frailty(sp.Weibull, family="lognormal").fit(
+            x=x, Z=Z, groups=groups
+        )
+    assert model._bound_label == "Frailty(Weibull, family='lognormal')"
+    message = _refusal(lambda: model.param_cb("alpha", method="exact"))
+    assert "Frailty(Weibull, family='lognormal').param_cb" in message
+
+
+@pytest.mark.parametrize(
+    "fitter", ["IntervalCoxPH", "ProportionalOdds", "WeibullFrailty"]
+)
+def test_issue_1693_followup_a_restored_model_lists_what_it_runs(fitter):
+    # Follow-up to #1693: a model restored from a dict runs the Wald bound
+    # alone (from its stored covariance), and lists that alone; the
+    # bounds computed from the data are refused for want of them. A
+    # bound it has not even when fitted keeps its own reason.
+    import surpyval as sp
+
+    x, Z, groups = _regression_data()
+    kwargs = {"groups": groups} if "Frailty" in fitter else {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(sp, fitter).fit(x=x, Z=Z, **kwargs)
+    name = list(model.parameter_names)[-1]
+    import pickle
+
+    restored = type(model).from_dict(model.to_dict())
+    # (a pickled restored model is the same)
+    restored = pickle.loads(pickle.dumps(restored))
+    # (it runs; a frailty variance at 0 has the Wald interval [0, inf])
+    assert np.shape(restored.param_cb(name, method="wald")) == (2,)
+    assert _refusal(
+        lambda: restored.param_cb(name, method="nonsense")
+    ).endswith(f"{fitter}.param_cb offers 'wald'.")
+    message = _refusal(lambda: restored.param_cb(name, method="lr"))
+    assert "computed from the data" in message
+    assert message.endswith("from the stored covariance.")
+    message = _refusal(lambda: restored.param_cb(name, method="bootstrap"))
+    # (each has a bootstrap since #1633: computed from the data)
+    assert "computed from the data" in message
+    assert "'method' must be 'wald'" in _refusal(
+        lambda: restored.param_cb(name, method="bca")
+    )
+    # With no covariance either (built with with_params, or restored from
+    # a fit that had none), nothing runs: every call says so, naming only
+    # the bounds the model has.
+    bare = []
+    if hasattr(model, "with_params"):
+        bare.append(model.with_params(model.params))
+    if fitter == "WeibullFrailty":
+        # (a frailty fit restored from a dict that had no covariance)
+        saved = model.to_dict()
+        saved.pop("covariance")
+        bare.append(type(model).from_dict(saved))
+    for each in bare:
+        for method in ("wald", "lr", "nonsense"):
+            message = _refusal(lambda: each.param_cb(name, method=method))
+            assert f"{fitter}.param_cb has no bound here." in message
+            assert "refit the model to its data" in message
+            assert "bootstrap" in message
+
+
+def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():
+    import surpyval as sp
+
+    x, Z, _ = _regression_data()
+    model = sp.WeibullPH.fit(x=x, Z=Z)
+    assert np.all(np.isfinite(model.rmst_cb(5.0, Z[:1], method="lr")))
+    restored = type(model).from_dict(model.to_dict())
+    message = _refusal(lambda: restored.rmst_cb(5.0, Z[:1], method="lr"))
+    assert "computed from the data" in message
+    assert np.all(np.isfinite(restored.rmst_cb(5.0, Z[:1], method="wald")))
+
+
+def _open_now():
+    """This thread's open warning blocks, as :func:`_open_blocks` gives
+    them, without the filters that have none open; and the other warning
+    filters (a block's thread-local filter, once added, stays in the list
+    for good, switched off)."""
+    from surpyval.utils.warnings import _open_blocks, _ThreadSwitch
+
+    logs, switches = _open_blocks()
+    on = {switch: blocks for switch, blocks in switches.items() if blocks}
+    others = [
+        f for f in warnings.filters if not isinstance(f[1], _ThreadSwitch)
+    ]
+    return logs, on, others
+
+
+def _alarm_now():
+    """Deliver the time limit's alarm here and now: Python runs the
+    handler as the call that sent it returns, in this frame."""
+    import signal
+
+    signal.raise_signal(signal.SIGALRM)
+    raise AssertionError("the alarm did not stop the call where it was sent")
+
+
+def _stop_inside(monkeypatch, name, method):
+    """Make the warnings module's ``name`` (one of its functions, or a
+    builtin it calls) deliver the alarm the first time it is called from
+    ``method``, a warning block's ``__enter__`` or ``__exit__`` (directly,
+    or through the helpers it calls)."""
+    import builtins
+
+    from surpyval.utils import warnings as module
+
+    original = module.__dict__.get(name, getattr(builtins, name, None))
+    stopped = []
+
+    def stopping(*args, **kwargs):
+        frame = sys._getframe(1)
+        while frame is not None and not stopped:
+            if frame.f_code is method.__code__:
+                stopped.append(True)
+                _alarm_now()
+            frame = frame.f_back
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, stopping, raising=False)
+
+
+def _blocks_left_open(where, monkeypatch):
+    """The call the alarm stops: it opens the package's warning blocks
+    and numpy's errstate, as the bound methods do, and is stopped at
+    ``where``, a place that leaves something open."""
+    from surpyval.utils.warnings import (
+        _thread_filter,
+        collecting_warnings,
+        ignoring_warnings,
+    )
+
+    places = {
+        # a collecting block's list registered, its filter not yet on
+        "collecting enter, list registered": (
+            "_switch_for",
+            collecting_warnings.__enter__,
+        ),
+        # its list registered and its "always" filter on, the interpreter
+        # not yet told
+        "collecting enter, filter on": (
+            "_filters_changed",
+            collecting_warnings.__enter__,
+        ),
+        # an inner ignoring block's "ignore" filter on
+        "ignoring enter, filter on": (
+            "_filters_changed",
+            _thread_filter.__enter__,
+        ),
+        # an ignoring block's exit, before it switched its filter off
+        "ignoring exit, filter still on": ("range", _thread_filter.__exit__),
+        # a collecting block's exit, before it took its list out
+        "collecting exit, list still registered": (
+            "len",
+            collecting_warnings.__exit__,
+        ),
+    }
+    if where in places:
+        _stop_inside(monkeypatch, *places[where])
+        with collecting_warnings(), np.errstate(all="ignore"):
+            with ignoring_warnings():
+                pass
+    elif where == "catch_warnings enter, hooks swapped":
+        # the standard block, its __enter__ done and its __exit__ not run
+        warnings.catch_warnings(record=True).__enter__()
+        warnings.simplefilter("ignore")
+        _alarm_now()
+    elif where == "errstate enter, numpy's state set":
+        np.errstate(all="ignore").__enter__()
+        _alarm_now()
+    raise AssertionError(f"the call ended without the alarm ({where})")
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("signal"), "SIGALRM"), reason="needs SIGALRM"
+)
+@pytest.mark.parametrize(
+    "where",
+    [
+        "collecting enter, list registered",
+        "collecting enter, filter on",
+        "ignoring enter, filter on",
+        "ignoring exit, filter still on",
+        "collecting exit, list still registered",
+        "catch_warnings enter, hooks swapped",
+        "errstate enter, numpy's state set",
+    ],
+)
+def test_time_limit_puts_back_what_the_stopped_call_left_open(
+    where, monkeypatch
+):
+    """The probes' time limit stops a call at whatever line it has
+    reached, often inside a warning block's ``__enter__`` or ``__exit__``:
+    whatever the alarm left open is put back, so the warnings raised
+    after it are seen (the 0.33 release run's part 7 on Python 3.12).
+    The alarm is delivered at each such place in turn (a timer can land
+    anywhere, so it is not one here), through the handler the limit
+    installs."""
+    import signal
+
+    blocks = _open_now()
+    errors = np.geterr()
+    shown = (warnings.showwarning, warnings._showwarnmsg_impl)
+    handler = signal.getsignal(signal.SIGALRM)
+    with pytest.raises(_StillComputing):
+        with _time_limit(60):
+            _blocks_left_open(where, monkeypatch)
+    monkeypatch.undo()
+    assert _open_now() == blocks
+    assert np.geterr() == errors
+    assert (warnings.showwarning, warnings._showwarnmsg_impl) == shown
+    assert signal.getsignal(signal.SIGALRM) == handler
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+    with pytest.warns(UserWarning, match="still seen"):
+        warnings.warn("still seen", UserWarning)
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("signal"), "SIGALRM"), reason="needs SIGALRM"
+)
+def test_time_limit_alarm_at_its_own_edges(monkeypatch):
+    """The limit's alarm landing on the limit's own edges: in
+    ``__exit__``, once the block has finished, it is too late and does
+    nothing (a finished call is not reported as still running, and the
+    block's result or error stands); in ``__enter__``, just after the
+    timer is set, it stops the block before it starts, and the limit
+    puts its handler back."""
+    import signal
+
+    handler = signal.getsignal(signal.SIGALRM)
+
+    # the handler run as __exit__ begins (where Python first checks for
+    # a signal on entering it), before the limit is told the block ended
+    def tracer(frame, event, arg):
+        if event == "call" and frame.f_code is _time_limit.__exit__.__code__:
+            frame.f_locals["self"]._stop(signal.SIGALRM, frame)
+
+    limit = _time_limit(60)
+    before = sys.gettrace()
+    sys.settrace(tracer)
+    try:
+        with limit:
+            pass
+    finally:
+        sys.settrace(before)
+    assert not limit._fired
+
+    # ... and as the timer is cancelled, the block having raised
+    cancel = signal.setitimer
+
+    def late(which, seconds, *interval):
+        if seconds == 0:
+            signal.raise_signal(signal.SIGALRM)
+        return cancel(which, seconds, *interval)
+
+    monkeypatch.setattr(signal, "setitimer", late)
+    with pytest.raises(ValueError, match="refused"):
+        with _time_limit(60):
+            raise ValueError("refused")
+    monkeypatch.undo()
+
+    # the alarm as the timer is set: the block does not run
+    ran = []
+
+    def early(which, seconds, *interval):
+        cancel(which, seconds, *interval)
+        if seconds:
+            _alarm_now()
+
+    monkeypatch.setattr(signal, "setitimer", early)
+    with pytest.raises(_StillComputing):
+        with _time_limit(60):
+            ran.append(True)
+    monkeypatch.undo()
+    assert not ran
+    assert signal.getsignal(signal.SIGALRM) == handler
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)

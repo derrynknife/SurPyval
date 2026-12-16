@@ -24,24 +24,29 @@ def bracketed_root(
     hi: npt.NDArray,
     d_lo: npt.NDArray,
     d_hi: npt.NDArray,
-    ftol: npt.NDArray,
     x0: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """
-    Roots of ``f`` between ``lo`` and ``hi``, one per row, by the Illinois
-    variant of regula falsi (bisecting where an end is not finite).
+    Roots of ``f`` between finite ``lo`` and ``hi``, one per row, by the
+    Illinois variant of regula falsi.
 
     ``f(x, rows)`` gives the residual at ``x`` for those rows; ``d_lo < 0
-    <= d_hi`` are the residuals at the ends. A row stops on its own when
-    its residual is within ``ftol`` or its bracket is a few ulps wide, so
-    one value never moves another. ``x0``, inside each bracket, is a
-    first guess tried before the first interpolation.
+    <= d_hi`` are the residuals at the ends. With Brent's tolerance,
+    ``tol = 2 eps |x| + tiny`` at the end ``x`` with the smaller residual,
+    each step stays at least ``tol`` inside the bracket (Dekker's minimum
+    step), and a row stops on its own when its residual is 0 or its ends
+    are within ``2 tol``; its root is the end with the smaller residual:
+    solved in ``x`` to rounding, with no tolerance on ``f``. One value
+    never moves another. ``x0``, inside each bracket, is a first guess
+    tried before the first interpolation.
     """
     lo, hi = lo.astype(float).copy(), hi.astype(float).copy()
-    d_lo, d_hi = d_lo.astype(float).copy(), d_hi.astype(float).copy()
-    x = hi.copy()
+    r_lo, r_hi = d_lo.astype(float).copy(), d_hi.astype(float).copy()
+    # The residuals the interpolation uses (Illinois halves a stale one).
+    d_lo, d_hi = r_lo.copy(), r_hi.copy()
     side = np.zeros(lo.shape, dtype=int)
-    active = np.flatnonzero(d_hi > ftol)
+    failed = np.zeros(lo.shape, dtype=bool)
+    active = np.flatnonzero(d_hi > 0)
     guess = None if x0 is None else np.asarray(x0, dtype=float)
     for _ in range(_MAX_ITER):
         if active.size == 0:
@@ -53,10 +58,17 @@ def bracketed_root(
         else:
             with np.errstate(all="ignore"):
                 xn = b - fb * (b - a) / (fb - fa)
+        # Brent's tolerance, from the better end (with the smallest
+        # absolute one, as brentq's xtol): each step stays at least tol
+        # inside the ends (Dekker's minimum step), so a point landing on
+        # the root closes the bracket next pass.
+        best = np.where(np.abs(r_lo[active]) < np.abs(r_hi[active]), a, b)
+        tol = 2 * np.finfo(float).eps * np.abs(best) + np.finfo(float).tiny
+        with np.errstate(invalid="ignore"):
+            xn = np.clip(xn, a + tol, b - tol)
         bad = ~np.isfinite(xn) | (xn <= a) | (xn >= b)
         xn = np.where(bad, 0.5 * (a + b), xn)
         fn = np.asarray(f(xn, active), dtype=float)
-        x[active] = xn
         above = fn >= 0
         # Illinois: halve the stale end's residual when the same end moves
         # twice running.
@@ -65,20 +77,18 @@ def bracketed_root(
         stale_hi = ~above & (s == -1)
         new_lo = np.where(above, a, xn)
         new_hi = np.where(above, xn, b)
-        new_flo = np.where(above, np.where(stale_lo, 0.5 * fa, fa), fn)
-        new_fhi = np.where(above, fn, np.where(stale_hi, 0.5 * fb, fb))
         lo[active], hi[active] = new_lo, new_hi
-        d_lo[active], d_hi[active] = new_flo, new_fhi
+        r_lo[active] = np.where(above, r_lo[active], fn)
+        r_hi[active] = np.where(above, fn, r_hi[active])
+        d_lo[active] = np.where(above, np.where(stale_lo, 0.5 * fa, fa), fn)
+        d_hi[active] = np.where(above, fn, np.where(stale_hi, 0.5 * fb, fb))
         side[active] = np.where(above, 1, -1)
-        width = new_hi - new_lo
-        done = (
-            (np.abs(fn) <= ftol[active])
-            | (width <= 4 * np.finfo(float).eps * np.abs(new_hi))
-            | np.isnan(fn)
-        )
-        x[active[np.isnan(fn)]] = np.nan
+        failed[active] = np.isnan(fn)
+        # Done at a root, or when the ends are within 2 tol.
+        done = (fn == 0) | (new_hi - new_lo <= 2 * tol) | failed[active]
         active = active[~done]
-    return x
+    x = np.where(np.abs(r_lo) < np.abs(r_hi), lo, hi)
+    return np.where(failed, np.nan, x)
 
 
 def inverse_cubic(

@@ -31,6 +31,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 from surpyval.tests.multistate._inspected import NAMES, TRANSITIONS, visits
 
@@ -39,7 +40,9 @@ from surpyval.tests.multistate._inspected import NAMES, TRANSITIONS, visits
 MODULES = ("surpyval/multistate/",)
 
 N = 300
-REPS = 200
+# A reset-clock fit takes over a minute locally: the smoke run is two
+# rounds of the pool of four.
+REPS = smoke_reps(200, smoke=8)
 SEED = 70711
 PARS = {
     ("healthy", "ill"): (6.0, 1.5),

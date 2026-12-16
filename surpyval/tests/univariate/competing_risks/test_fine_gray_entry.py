@@ -577,9 +577,11 @@ def test_the_stratified_variance_is_the_empirical_influence():
         down = FineGray.fit(x, Z, e, event="a", tl=tl, w=w, strata=strata)
         on_beta[i] = (up.beta - down.beta) / (2 * h)
     assert_allclose(model.covariance(), on_beta.T @ on_beta, rtol=2e-5)
-    assert query  # (the stratified Wald bound is not built)
-    with pytest.raises(ValueError, match="method='bootstrap'"):
-        model.cb(*query, method="wald", stratum=0)
+    # The stratified Wald bound is built (#1641; its influence is checked
+    # in test_fine_gray.py): it holds the estimate
+    bounds = model.cb(*query, method="wald", stratum=0)
+    point = model.cif(*query, stratum=0)
+    assert bounds[..., 0] < point < bounds[..., 1]
 
 
 # -- recovery ---------------------------------------------------------------

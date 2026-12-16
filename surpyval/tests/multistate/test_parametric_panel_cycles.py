@@ -315,3 +315,33 @@ def test_issue_1599_units_with_one_history_are_worked_out_once():
     for (what, h, _), times in ev._distinct.items():
         assert times.size == np.unique(times).size
         assert times.size < ev._which[(what, h, 0)].size
+
+
+def test_a_gap_whose_left_out_chance_is_not_a_number_is_named_so(recovery):
+    """#1599: at extreme fitted hazards a gap's left-out chance can be
+    NaN. The warning printed "the most, nan"; it now names the largest
+    share it can compute and says, apart, how many gaps it cannot."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit(
+            transitions=TM, dist=Exponential, clock="reset", max_moves=1,
+            **recovery,
+        )  # fmt: skip
+    real = model._panel_likelihood()
+    omitted = real.omitted(model._models())
+    (row0, v0), (row1, _) = omitted[0], omitted[1]
+
+    class _Lik:
+        cyclic = True
+
+        def omitted(self, models):
+            return [(row0, v0), (row1, float("nan"))] + omitted[2:]
+
+    model._panel_likelihood = lambda: _Lik()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model._check_truncation()
+    text = " ".join(str(w.message) for w in caught)
+    assert "nan" not in text
+    assert "1 of the" in text and "cannot be computed" in text
+    assert np.isnan(model.truncation_error)

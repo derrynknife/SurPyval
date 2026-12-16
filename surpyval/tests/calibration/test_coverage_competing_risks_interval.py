@@ -26,7 +26,11 @@ import warnings
 import numpy as np
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    process_pool,
+    smoke_reps,
+)
 from surpyval.univariate.competing_risks import ParametricCompetingRisks
 
 #: The code this study checks: a change to it re-runs the study in
@@ -38,7 +42,7 @@ MODULES = (
 )
 
 N = 300
-REPS = 200
+REPS = smoke_reps(200)
 SEED = 20261107
 GAP = 2.0
 TIMES = np.array([4.0, 8.0, 15.0])
