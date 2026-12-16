@@ -35,6 +35,10 @@ if TYPE_CHECKING:
         ParametricFitter,
     )
 
+# The most halvings qf_tvc takes to find a bracket's left end inside an
+# additive model's support: enough to close any bracket to adjacent floats.
+_LEFT_END_STEPS = 2200
+
 
 class TVCEvaluationMixin:
     """The time-varying-covariate evaluation of a
@@ -673,7 +677,10 @@ class TVCEvaluationMixin:
                     H_at0 = T
                 H_x_low = np.where(neg, H_at0 - G_x, H_at0)
                 H_g_low = H_at0 - G_g
-            falls |= fell
+            # Before 0 the value held at 0 is replaced by the path's own
+            # integral, so whether it fell there is the path's to say
+            # (and H < 0 is checked on the final value below).
+            falls = np.where(neg, False, falls) | fell
 
         points = xe[xe > 0]
         if g_pos:
@@ -1638,7 +1645,12 @@ class TVCEvaluationMixin:
         defined below 0 without a ``start`` at or after 0 are solved by
         repeated calls to :meth:`Hf_tvc` instead (to the same accuracy,
         more slowly); for additive hazards, whose hazard can be negative,
-        the answer is the first age at which the target is reached.
+        the answer is the first age at which the target is reached. From
+        ``-inf`` on such a baseline an additive model's ``H`` is below 0
+        (outside its support, ``nan``) until it starts to rise from 0,
+        and the answers are found after that, with no warning; one is
+        ``nan``, with the warning, only where ``H`` jumps from ``nan`` to
+        above the target, past a hazard that fell.
 
         Where the hazard along the path dies away, so the survival levels
         off above ``1 - p``, that fraction never fails and the answer is
@@ -1868,12 +1880,16 @@ class TVCEvaluationMixin:
             path = step_path(path)
         scale, _, _ = self._qf_tvc_horizon(path, max(origin, path.start, 0.0))
         steps = scale * 2.0 ** np.arange(-60.0, 201.0)
-        state: dict[str, Any] = {"falls": False, "accuracy": None}
+        state: dict[str, Any] = {"falls": [], "accuracy": None}
 
         def H_at(x: npt.NDArray) -> npt.NDArray:
             H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, g)
-            # One covariate row is asked about: whether it falls at all.
-            state["falls"] |= bool(falls) or bool(outside)
+            # One covariate row is asked about: the ages at which it falls
+            # (all of them when the age given is outside the support).
+            if outside:
+                state["falls"].append(np.asarray(x, dtype=float))
+            elif falls:
+                state["falls"].append(np.asarray(x)[np.isnan(H)])
             if accuracy is not None:
                 state["accuracy"] = accuracy
             return H
@@ -1910,6 +1926,7 @@ class TVCEvaluationMixin:
                 # is nan from there on, so no later age reaches a target.
                 break
         out = np.full(target.shape, np.inf)
+        unfound = 0
         if np.isnan(H_grid).all():
             out[:] = np.nan
         else:
@@ -1932,18 +1949,52 @@ class TVCEvaluationMixin:
                 jf = j[found]
                 tgt = target[found]
                 a, b = grid[jf - 1], grid[jf]
+                H_a, H_b = H_grid[jf - 1], H_grid[jf]
+                # A left end outside the support (H nan: on a real line
+                # from -inf, H is below 0 until it starts to rise): step
+                # left from the first finite age, b, until H is below the
+                # target, halving the step each time it lands outside the
+                # support again. It is not found where H jumps from nan
+                # to above the target (a hazard that fell): nan.
+                outside = np.isnan(H_a)
+                lo = a.copy()
+                for _ in range(_LEFT_END_STEPS):
+                    rows = np.flatnonzero(outside)
+                    mid = 0.5 * (lo[rows] + b[rows])
+                    keep = (mid > lo[rows]) & (mid < b[rows])
+                    rows, mid = rows[keep], mid[keep]
+                    if rows.size == 0:
+                        break
+                    H_mid = H_at(mid)
+                    inside = ~np.isnan(H_mid)
+                    left = inside & (H_mid < tgt[rows])
+                    right = inside & ~left
+                    a[rows[left]], H_a[rows[left]] = mid[left], H_mid[left]
+                    b[rows[right]], H_b[rows[right]] = mid[right], H_mid[right]
+                    lo[rows[~inside]] = mid[~inside]
+                    outside[rows[left]] = False
+                solved = ~np.isnan(H_a)
+                unfound = int(np.sum(~solved))
+                st, ts = np.flatnonzero(solved), tgt[solved]
 
                 def residual(x: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
-                    return H_at(x) - tgt[rows]
+                    return H_at(x) - ts[rows]
 
-                out[found] = bracketed_root(
-                    residual,
-                    a,
-                    b,
-                    H_grid[jf - 1] - tgt,
-                    H_grid[jf] - tgt,
-                )
-        if state["falls"]:
+                ages = np.full(tgt.shape, np.nan)
+                if st.size:
+                    ages[st] = bracketed_root(
+                        residual, a[st], b[st], H_a[st] - ts, H_b[st] - ts
+                    )
+                out[found] = ages
+        fell = np.concatenate([np.zeros(0), *state["falls"]])
+        if g is None and real_line and fell.size:
+            # From -inf, H is nan before it starts to rise from 0: ages
+            # before the first with a finite H are outside the support,
+            # not where a hazard fell.
+            finite = grid[~np.isnan(H_grid)]
+            if finite.size:
+                fell = fell[fell > finite.min()]
+        if fell.size or unfound:
             self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
