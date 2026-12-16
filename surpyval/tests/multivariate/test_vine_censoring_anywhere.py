@@ -1045,6 +1045,279 @@ def test_at_independence_an_h_function_is_its_argument(family):
     np.testing.assert_allclose(got, y.ravel(), rtol=0, atol=1e-9)
 
 
+# -- the third review (17 Dec 2026): every family to the score cap ---------
+
+
+def _gumbel_inner_vine(rotation):
+    gumbel = Gumbel if rotation == 0 else Gumbel.rotated(rotation)
+    return VineCopula(
+        "d",
+        [0, 1, 2, 3],
+        [[Gaussian, gumbel, Gaussian], [Gaussian] * 2, [Gaussian]],
+    )
+
+
+# The rows' log-likelihoods before the scores were carried to 1e6 (when
+# every value was clipped at 37.5, which these rows stay well inside);
+# carrying them made the rows +inf
+GUMBEL_INNER = {
+    (0, 1.5): [-4.90785825, -0.16156524],
+    (0, 5.0): [-3.86995537, -0.09667352],
+    (90, 1.5): [-9.04285167, -0.19124899],
+    (90, 5.0): [-22.79072824, -0.14685738],
+    (180, 1.5): [-5.61960871, -0.13096318],
+    (180, 5.0): [-4.19526014, -0.07023208],
+    (270, 1.5): [-9.00448059, -0.17843442],
+    (270, 5.0): [-22.7349238, -0.14298732],
+}
+
+
+@pytest.mark.parametrize("rotation, theta", sorted(GUMBEL_INNER))
+def test_a_gumbel_edge_between_two_inner_censored_series(rotation, theta):
+    # The Gumbel's density was +inf where both scores pass 38 (its last
+    # term, log1p((theta - 1) / root), divided by a root that underflows),
+    # which the quadrature over two inner right-censored series reaches.
+    # References: the earlier head's values (to its 8 printed digits) and
+    # scipy's nquad of the vine's density.
+    vine = _gumbel_inner_vine(rotation)
+    params = np.array([0.5, theta, 0.4, 0.2, 0.2, 0.1])
+    U = np.array([[0.3, 0.9, 0.9, 0.4], [0.3, 0.1, 0.1, 0.4]])
+    c = np.array([[0, 1, 1, 0]] * 2)
+    got = vine._integrated_log_density(_args(c, U, U, U), params, [1, 2])
+    np.testing.assert_allclose(
+        got, GUMBEL_INNER[(rotation, theta)], rtol=0, atol=1e-8
+    )
+    np.testing.assert_allclose(
+        got, _brute(vine, params, U, c, U, U), rtol=0, atol=1e-8
+    )
+
+
+def test_a_fit_with_a_gumbel_edge_between_two_inner_censored_series():
+    # The reviewer's data (200 rows there): its likelihood was inf and the
+    # fit did not end. A fit of 40 rows, without the standard errors, keeps
+    # the test to about a minute
+    margins = [sp.Weibull.from_params([10.0 * (d + 1), 2.0]) for d in range(4)]
+    families = [[Gaussian, Gumbel, Gaussian], [Gaussian] * 2, [Gaussian]]
+    truth = np.array([0.5, 2.0, 0.4, 0.2, 0.2, 0.1])
+    X = Vine.from_params(truth, margins, families=families).random(
+        40, random_state=5
+    )
+    limit = np.array([np.inf, margins[1].qf(0.8), margins[2].qf(0.8), np.inf])
+    c = (X > limit).astype(int)
+    assert ((c[:, 1] == 1) & (c[:, 2] == 1)).sum() >= 3
+    model = Vine.fit(
+        np.minimum(X, limit),
+        c=c,
+        margins=[sp.Weibull] * 4,
+        order=[0, 1, 2, 3],
+        families=families,
+    )
+    assert np.all(np.isfinite(model.params))
+    assert model.params[1] > 1.0
+    assert np.isfinite(model.neg_ll())
+
+
+def _mp_logs(z):
+    import mpmath as mp
+
+    z = mp.mpf(z)
+    if z <= 0:
+        return mp.log(mp.ncdf(z)), mp.log1p(-mp.ncdf(z))
+    return mp.log1p(-mp.ncdf(-z)), mp.log(mp.ncdf(-z))
+
+
+def _mp_gumbel_log_pdf(z1, z2, theta):
+    # the family's density in -log u, -log v (mpmath, 60 digits)
+    import mpmath as mp
+
+    th = mp.mpf(theta)
+    x, y = -_mp_logs(z1)[0], -_mp_logs(z2)[0]
+    A = x**th + y**th
+    return (
+        -(A ** (1 / th))
+        + x
+        + y
+        + (th - 1) * (mp.log(x) + mp.log(y))
+        + (2 / th - 2) * mp.log(A)
+        + mp.log1p((th - 1) * A ** (-1 / th))
+    )
+
+
+def _mp_joe_log_pdf(z1, z2, theta):
+    import mpmath as mp
+
+    th = mp.mpf(theta)
+    lub, lvb = _mp_logs(z1)[1], _mp_logs(z2)[1]
+    a, b = mp.exp(th * lub), mp.exp(th * lvb)
+    T = a + b - a * b
+    return (
+        (1 / th - 2) * mp.log(T) + (th - 1) * (lub + lvb) + mp.log(th - 1 + T)
+    )
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "Joe"])
+@pytest.mark.parametrize("theta", [1.0, 1.0 + 1e-12, 1.5, 50.0])
+def test_the_gumbel_and_joe_densities_far_in_the_upper_corner(name, theta):
+    # +inf (the Gumbel) and -inf (the Joe at theta = 1, against 0) where
+    # both scores pass 38; the reference is the family's formula in mpmath
+    import mpmath as mp
+
+    from surpyval.multivariate.parametric.copula import _scores
+
+    family, reference = {
+        "Gumbel": (Gumbel, _mp_gumbel_log_pdf),
+        "Joe": (Joe, _mp_joe_log_pdf),
+    }[name]
+    z = np.array([37.0, 38.0, 40.0, 200.0, 1000.0])
+    got = _scores.log_pdf(family, z, z, [theta])
+    with mp.workdps(60):
+        expected = np.array([float(reference(a, a, theta)) for a in z])
+    np.testing.assert_allclose(got, expected, rtol=1e-13, atol=1e-12)
+
+
+def _mp_amh_h(z1, z2, theta):
+    """The normal score of P(V <= v | U = u) of the AMH, from the logs of
+    ``h = v (1 - theta vbar) / D^2`` and of its complement ``vbar n /
+    D^2`` at theta = 1 or -1, each formed without cancelling at 60
+    digits."""
+    import mpmath as mp
+    from scipy.special import ndtri_exp
+
+    (lu, lub), (lv, lvb) = _mp_logs(z1), _mp_logs(z2)
+    u, ub, v, vb = (mp.exp(t) for t in (lu, lub, lv, lvb))
+    # (at theta = 1, D = u + ubar v, 1 - theta vbar = v and the
+    # complement's numerator u (u + 2 v - u v), each without cancelling;
+    # at theta = -1 every term is positive as written)
+    assert theta in (-1.0, 1.0)
+    if theta == 1:
+        D, a, n = u + ub * v, v, u * (u + 2 * v - u * v)
+    else:
+        D, a = 1 + ub * vb, 1 + vb
+        n = 2 * ub + vb + ub * ub * vb
+    log_p = lv + mp.log(a) - 2 * mp.log(D)
+    log_q = lvb + mp.log(n) - 2 * mp.log(D)
+    if log_p <= log_q:
+        return float(ndtri_exp(float(log_p)))
+    return -float(ndtri_exp(float(log_q)))
+
+
+@pytest.mark.parametrize("theta", [-1.0, 1.0])
+def test_the_amh_h_function_at_its_bounds_in_every_corner(theta):
+    # At theta = 1 the complement's numerator cancelled where both scores
+    # are far below 0 (the score was 1e6 against -0.67449 at (-37, -37))
+    import mpmath as mp
+
+    from surpyval.multivariate.parametric.copula import _scores
+
+    corners = [(-37.0, -37.0), (-37.0, 37.0), (37.0, -37.0), (37.0, 37.0)]
+    corners += [(-10.0, -9.0), (-1000.0, -1000.0), (1000.0, 1000.0)]
+    corners += [(-1000.0, 1000.0), (1000.0, -1000.0)]
+    x, y = (np.array(a) for a in zip(*corners))
+    got = _scores.second_given_first(AMH, x, y, [theta])
+    with mp.workdps(60):
+        expected = np.array([_mp_amh_h(a, b, theta) for a, b in corners])
+    # (at scores of 1000, log u is about -5e5, whose last bit is 1.2e-10:
+    # 2.5e-11 was measured at (-1000, -1000))
+    np.testing.assert_allclose(got, expected, rtol=1e-12, atol=1e-10)
+
+
+def test_the_amh_density_far_in_the_lower_tail():
+    # at theta = 1, c = 2 u v / (u + v - u v)^3: 3.3e-5 off at (-37, -10)
+    from surpyval.multivariate.parametric.copula import _scores
+
+    x = np.array([-37.0, -10.0, -200.0, -1000.0])
+    y = np.array([-10.0, -37.0, -3.0, -1000.0])
+    lu, lv = log_ndtr(x), log_ndtr(y)
+    log_d = np.logaddexp(lu, lv + np.log1p(-np.exp(lu)))
+    expected = np.log(2.0) + lu + lv - 3.0 * log_d
+    got = _scores.log_pdf(AMH, x, y, [1.0])
+    np.testing.assert_allclose(got, expected, rtol=1e-13)
+
+
+# The Student-t beyond a normal score of 38, where its tail probability
+# is below the smallest double and the t-quantile was taken from it
+# (mpmath, 60 digits: the t-quantile by a root of the regularised
+# incomplete beta function's log)
+STUDENT_FAR = [
+    ((-0.9, 30.0), -1.0, 37.0, -48.0794374837003, 38.277364963165724),
+    ((0.3, 10000.0), -200.0, 37.0, 54.184806389104572, 35.450548554617065),
+    ((0.3, 10000.0), -200.0, -37.0, 362.1757674844763, 25.315042205058113),
+    ((0.6, 30.0), -1.0, -40.0, -33.108149083877195, -40.81961979951897),
+    ((0.5, 1000.0), 39.0, -1.0, -123.11494394838167, -15.672673169758182),
+]
+
+
+@pytest.mark.parametrize("row", STUDENT_FAR)
+def test_the_student_t_beyond_where_its_tail_underflows(row):
+    from surpyval.multivariate.parametric.copula import _scores
+
+    theta, z1, z2, log_pdf, h = row
+    x, y = np.array([z1]), np.array([z2])
+    got_pdf = _scores.log_pdf(StudentT, x, y, list(theta))[0]
+    got_h = _scores.second_given_first(StudentT, x, y, list(theta))[0]
+    np.testing.assert_allclose(got_pdf, log_pdf, rtol=1e-12, atol=1e-10)
+    np.testing.assert_allclose(got_h, h, rtol=1e-12, atol=1e-10)
+
+
+SCORES_TO_THE_CAP = np.array(
+    [-1e6, -1e4, -1000, -200, -40, -38, -37.5, -37, -10, -1, 0]
+    + [1, 10, 37, 37.5, 38, 40, 200, 1000, 1e4, 1e6],
+    dtype=float,
+)
+# every built-in family, each closed bound of its parameters among them
+# (the Gumbel and Joe at 1, the AMH at -1 and 1, the Frank at 0), the
+# open ones approached
+FAMILY_PARAMETERS = [
+    (Gaussian, [[-(1 - 1e-12)], [-0.5], [0.0], [0.5], [1 - 1e-12]]),
+    (
+        StudentT,
+        [[0.5, 0.3], [-0.9, 1.0], [0.6, 30.0], [0.3, 1e4], [0.999, 2.0]]
+        + [[-(1 - 1e-12), 5.0], [0.0, 1e6]],
+    ),
+    (Frank, [[-4000.0], [-1.0], [0.0], [1e-8], [5.0], [4000.0]]),
+    (Clayton, [[1e-8], [0.5], [5.0], [100.0]]),
+    (Gumbel, [[1.0], [1.0 + 1e-12], [1.5], [50.0]]),
+    (Joe, [[1.0], [1.0 + 1e-12], [1.5], [50.0]]),
+    (AMH, [[-1.0], [-0.5], [0.0], [0.5], [1.0]]),
+]
+
+
+@pytest.mark.parametrize(
+    "family, rotation",
+    [
+        (family, rotation)
+        for family, _ in FAMILY_PARAMETERS
+        for rotation in ([0, 90, 180, 270] if family.rotatable else [0])
+    ],
+    ids=lambda v: getattr(v, "name", str(v)),
+)
+def test_every_family_is_finite_to_the_score_cap(family, rotation):
+    # For scores anywhere to the cap (1e6) and every parameter, the log
+    # density and both h-functions' scores are finite: each family's
+    # density is positive at every finite score, so -inf is never right
+    # (and nan or +inf never is). Their values far in the tails are
+    # checked against mpmath above and in SCORE_REFERENCES.
+    from surpyval.multivariate.parametric.copula import _scores
+
+    fam = family if rotation == 0 else family.rotated(rotation)
+    params = dict(FAMILY_PARAMETERS)[family]
+    x, y = (
+        a.ravel() for a in np.meshgrid(SCORES_TO_THE_CAP, SCORES_TO_THE_CAP)
+    )
+    for theta in params:
+        for what, values in (
+            ("log_pdf", _scores.log_pdf(fam, x, y, theta)),
+            ("h(2|1)", _scores.second_given_first(fam, x, y, theta)),
+            ("h(1|2)", _scores.first_given_second(fam, x, y, theta)),
+        ):
+            bad = ~np.isfinite(values)
+            assert not bad.any(), (
+                what,
+                theta,
+                list(zip(x[bad][:5], y[bad][:5], values[bad][:5])),
+            )
+
+
 def _near_degenerate_case(rho, two_inner):
     """A four-series Gaussian D-vine with rho_1_2 = ``rho`` and data with
     (``two_inner``) or without rows censored in both series 1 and 2."""
