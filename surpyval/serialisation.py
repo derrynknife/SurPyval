@@ -1789,44 +1789,47 @@ def declared_from_dict(cls: Any, model_dict: dict) -> Any:
     return model
 
 
-def _declared_methods(cls: Any) -> None:
-    """Give ``cls``, which declares its ``_fields``, the ``to_dict`` and
-    ``from_dict`` made from them, where it does not write its own; their
-    documentation lists the keys."""
+def _declared_methods(owner: Any) -> None:
+    """Give ``owner``, a class which declares its ``_fields``, the
+    ``to_dict`` and ``from_dict`` made from them, where it does not write
+    its own; their documentation lists the keys."""
     keys = ", ".join(
-        f"``{key}``" for entry in cls._fields for key in entry.keys
+        f"``{key}``" for entry in owner._fields for key in entry.keys
     )
-    notes = cls.__dict__.get("_dict_notes")
+    notes = owner.__dict__.get("_dict_notes")
     notes = "" if not notes else inspect.cleandoc(notes) + "\n\n"
 
     def to_dict(self: Any) -> dict:
         return declared_to_dict(self)
 
-    def from_dict(cls_: Any, model_dict: dict) -> Any:
-        return declared_from_dict(cls_, model_dict)
+    def from_dict(cls: Any, model_dict: dict) -> Any:
+        return declared_from_dict(cls, model_dict)
 
     to_dict.__doc__ = (
         "Serialise the model to a plain, JSON-serialisable dictionary,\n"
         "which :meth:`from_dict` reads back.\n\n"
         + notes
-        + f"Its entries: ``model`` (``{cls._model_tag!r}``), {keys}, and\n"
+        + f"Its entries: ``model`` (``{owner._model_tag!r}``), {keys}, and\n"
         "the ``schema`` version that reads it.\n\n"
         "See Also\n--------\nfrom_dict, to_json, from_json\n"
     )
     from_dict.__doc__ = (
-        f"Rebuild {cls._model_kind} from a :meth:`to_dict` dictionary.\n\n"
+        f"Rebuild {owner._model_kind} from a :meth:`to_dict` dictionary.\n\n"
         "See Also\n--------\nto_dict, to_json, from_json\n"
     )
     # (signed as a hand-written pair would be)
     to_dict.__annotations__ = {"return": "dict"}
-    from_dict.__annotations__ = {"model_dict": "dict", "return": cls.__name__}
+    from_dict.__annotations__ = {
+        "model_dict": "dict",
+        "return": owner.__name__,
+    }
     for method in (to_dict, from_dict):
-        method.__qualname__ = f"{cls.__qualname__}.{method.__name__}"
-        method.__module__ = cls.__module__
-    if "to_dict" not in cls.__dict__:
-        setattr(cls, "to_dict", _writes_unit(to_dict))
-    if "from_dict" not in cls.__dict__:
-        setattr(cls, "from_dict", classmethod(checked_from_dict(from_dict)))
+        method.__qualname__ = f"{owner.__qualname__}.{method.__name__}"
+        method.__module__ = owner.__module__
+    if "to_dict" not in owner.__dict__:
+        setattr(owner, "to_dict", _writes_unit(to_dict))
+    if "from_dict" not in owner.__dict__:
+        setattr(owner, "from_dict", classmethod(checked_from_dict(from_dict)))
 
 
 class SerialisableMixin:
