@@ -346,7 +346,9 @@ def test_buckley_james_wald_bound_refuses_where_the_variance_does_not_exist():
     Z1 = np.where(c == 0, 1.0, np.arange(10.0))[:, None]
     with pytest.raises(ValueError, match="constant nor collinear"):
         BuckleyJames.fit(x, Z1, c=c).param_cb(method="wald")
-    with pytest.raises(ValueError, match="no likelihood to profile"):
+    with pytest.raises(
+        ValueError, match="not a maximum-likelihood estimate.*bootstrap"
+    ):
         model.param_cb(method="lr")
 
 

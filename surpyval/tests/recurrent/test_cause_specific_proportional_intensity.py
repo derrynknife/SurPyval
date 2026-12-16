@@ -1132,10 +1132,6 @@ NOT_AVAILABLE = [
     "mcf",
     "forecast",
     "growth",
-    "mtbf",
-    "mtbf_cb",
-    "total_mtbf",
-    "total_mtbf_cb",
 ]
 
 
@@ -1279,3 +1275,133 @@ def test_time_varying_fit_refusals():
         warnings.simplefilter("error")
         same = fit(e=nan_marks)
     assert same.event_types == ["a", "b"]
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+
+
+def _pumps():
+    from surpyval.recurrent import HPP, CauseSpecificProportionalIntensity
+
+    x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+    i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+    c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+    e = ["a", "b", None, "a", None, "a", "a", "b", "a", None]
+    e += ["a", "a", "b", None]
+    harsh = [0] * 5 + [1] * 9
+    return CauseSpecificProportionalIntensity.fit(
+        x, harsh, i=i, c=c, e=e, baseline=HPP
+    )
+
+
+def test_parametric_bootstrap_counts_are_poisson_by_type_and_pump():
+    # Each type's events at each pump simulated from its own intensity,
+    # lambda_type exp(z beta_type), to the pump's close at 60: its count
+    # is Poisson with that times 60 (DKW at 1e-6; seed and size fixed
+    # first).
+    from scipy import stats
+
+    from surpyval.recurrent.regression import _bounds
+
+    model = _pumps()
+    sim = _bounds.cause_simulation(model.models)
+    rng = np.random.default_rng(20261212)
+    counts: dict = {}
+    for _ in range(4000):
+        drawn = sim.draw(rng)
+        for cause, data in drawn.items():
+            i, c = np.asarray(data.i), np.asarray(data.c)
+            Z = np.asarray(data.Z, dtype=float)[:, 0]
+            for k in np.unique(i):
+                key = (cause, float(Z[i == k][0]), int(k))
+                counts.setdefault(key, []).append(
+                    int(np.sum((i == k) & (c == 0)))
+                )
+    half = np.sqrt(np.log(2.0 / 1e-6) / (2.0 * 4000))
+    for (cause, z, _), seen in counts.items():
+        m = model.models[cause]
+        mean = float(m.params[0]) * np.exp(z * float(m.coeffs[0])) * 60.0
+        grid = np.arange(0, 40)
+        exact = stats.poisson.cdf(grid, mean)
+        ecdf = np.searchsorted(np.sort(seen), grid, side="right") / 4000
+        assert np.max(np.abs(ecdf - exact)) <= half
+
+
+def test_parametric_bootstrap_total_and_cause_bounds():
+    model = _pumps()
+    kw = {"method": "parametric_bootstrap", "n_boot": 60, "random_state": 1}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.total_cif_cb(30.0, [1], **kw)
+        cause = model.cif_cb(30.0, [1], "a", **kw)
+    total = sum(float(model.models[k].cif(30.0, [1])) for k in "ab")
+    assert lo <= total <= hi
+    assert cause[0] <= float(model.models["a"].cif(30.0, [1])) <= cause[1]
+
+
+def test_parametric_bootstrap_refuses_items_observed_to_a_last_failure():
+    from surpyval.recurrent import HPP, CauseSpecificProportionalIntensity
+
+    x = [20, 45, 30, 8, 15, 31, 40, 12, 25, 38]
+    i = [1, 1, 2, 3, 3, 3, 3, 4, 4, 4]
+    e = ["a", "b", "a", "a", "a", "b", "a", "a", "a", "b"]
+    harsh = [0] * 3 + [1] * 7
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CauseSpecificProportionalIntensity.fit(
+            x, harsh, i=i, c=[0] * 10, e=e, baseline=HPP
+        )
+    with pytest.raises(ValueError, match="last failure") as err:
+        model.total_cif_cb(30.0, [1], method="parametric_bootstrap")
+    assert "method='wald'" in str(err.value)
+
+
+@pytest.mark.filterwarnings("ignore:.*bootstrap refits")
+@pytest.mark.parametrize("method", ["wald", "lr", "bootstrap", "bca"])
+def test_mtbf_bounds_are_the_reciprocals_of_the_intensity_bounds(method):
+    # 1 / iif_cb by the same method, the sides swapped (#1823)
+    model = _fit_hand()
+    kw = {"method": method}
+    if method in ("bootstrap", "bca"):
+        kw.update(n_boot=30, random_state=2)
+    x, Z = [10.0, 30.0], [[1.0], [0.0]]
+    np.testing.assert_allclose(
+        model.mtbf(x, Z, "a"), 1.0 / model.iif(x, Z, "a"), rtol=1e-14
+    )
+    np.testing.assert_allclose(
+        model.total_mtbf(x, Z), 1.0 / model.total_iif(x, Z), rtol=1e-14
+    )
+    for bound, side in (("two-sided", "two-sided"), ("lower", "upper")):
+        iif = np.asarray(model.iif_cb(x, Z, "a", bound=side, **kw))
+        want = 1.0 / iif
+        if bound == "two-sided":
+            want = want[..., ::-1]
+        np.testing.assert_allclose(
+            model.mtbf_cb(x, Z, "a", bound=bound, **kw), want, rtol=1e-12
+        )
+        total = 1.0 / np.asarray(model.total_iif_cb(x, Z, bound=side, **kw))
+        if bound == "two-sided":
+            total = total[..., ::-1]
+        np.testing.assert_allclose(
+            model.total_mtbf_cb(x, Z, bound=bound, **kw), total, rtol=1e-12
+        )
+
+
+def test_mtbf_bounds_sides_and_refusal_of_an_unknown_bound():
+    # each one-sided bound at alpha is that end of the two-sided bound at
+    # 2 alpha, the lower below the upper; an unknown bound is refused by
+    # name, as iif_cb refuses it (#1823)
+    model = _fit_hand()
+    x, Z = [10.0, 30.0], [[1.0], [0.0]]
+    for fn, args in (
+        (model.mtbf_cb, (x, Z, "a")),
+        (model.total_mtbf_cb, (x, Z)),
+    ):
+        both = np.asarray(fn(*args, alpha_ci=0.1))
+        lower = np.asarray(fn(*args, alpha_ci=0.05, bound="lower"))
+        upper = np.asarray(fn(*args, alpha_ci=0.05, bound="upper"))
+        np.testing.assert_allclose(lower, both[..., 0], rtol=1e-12)
+        np.testing.assert_allclose(upper, both[..., 1], rtol=1e-12)
+        assert np.all(lower < upper)
+        with pytest.raises(ValueError, match="'bound' must be one of"):
+            fn(*args, bound="both")

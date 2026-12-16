@@ -35,7 +35,7 @@ import numpy as np
 from scipy.stats import norm
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -90,7 +90,7 @@ def _truth():
 
 def test_fine_gray_entry_coefficient_coverage():
     rng = _rng(1)
-    reps = 1000
+    reps = smoke_reps(1000)
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     model_based = np.empty((reps, 2), dtype=bool)
     ignoring = np.empty((reps, 2), dtype=bool)
@@ -118,7 +118,7 @@ def test_fine_gray_entry_coefficient_coverage():
 
 def test_fine_gray_entry_cif_wald_coverage():
     rng = _rng(2)
-    reps = 400
+    reps = smoke_reps(400)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     for r in range(reps):
         x, Z, e, entry = _sample(rng)
@@ -132,7 +132,7 @@ def test_fine_gray_entry_cif_wald_coverage():
 
 def test_fine_gray_entry_cif_bootstrap_coverage():
     rng = _rng(3)
-    reps, n_boot = 200, 99
+    reps, n_boot = smoke_reps(200), 99
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     for r in range(reps):
         x, Z, e, entry = _sample(rng)

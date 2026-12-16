@@ -48,18 +48,21 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = (
+    "surpyval/_likelihood_ratio/",
     "surpyval/forecasting.py",
     "surpyval/recurrent/parametric/",
+    "surpyval/recurrent/shared_frailty.py",
 )
 
 N = 150
-REPS = 300
-REPS_LOGNORMAL = 200
+REPS = smoke_reps(300)
+REPS_LOGNORMAL = smoke_reps(200)
 SEED = 46811
 ALPHA, BETA, THETA = 20.0, 1.3, 0.5
 T_QUERY = 50.0

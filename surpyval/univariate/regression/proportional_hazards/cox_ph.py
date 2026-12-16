@@ -1653,6 +1653,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         model.tl = tl
         model.h0 = h0
         model.H0 = model.h0.cumsum()
+        # The fit's own tol, for the bootstrap's refits
+        model._fit_tol = tol
 
         return model
 
@@ -1851,6 +1853,8 @@ class CoxPH_(FitterRepr, CoxLikelihoodMixin):
         # sets from these.
         model._fit_data = _stratified_fit_data(validated, positions)
         model._fit_center = mean
+        # The fit's own tol, for the bootstrap's refits
+        model._fit_tol = tol
 
         _stratified_baselines(
             self,

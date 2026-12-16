@@ -25,7 +25,7 @@ import pytest
 
 from surpyval import Weibull
 from surpyval import multivariate as mv
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -35,7 +35,7 @@ MODULES = (
 )
 
 N = 200
-REPS = 200
+REPS = smoke_reps(200)
 MARGINS = [
     Weibull.from_params([10.0, 2.0]),
     Weibull.from_params([20.0, 3.0]),

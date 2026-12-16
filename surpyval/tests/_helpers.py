@@ -517,3 +517,40 @@ def ks_distance_bracketed(draws, ff, start=64):
         first = np.searchsorted(cell, cells, side="left")
         last = np.searchsorted(cell, cells, side="right") - 1
         evaluate(todo[(first + last) // 2])
+
+
+# ---------------------------------------------------------------------------
+# Bootstrap resamples given, not drawn
+# ---------------------------------------------------------------------------
+
+
+def script_resamples(monkeypatch, drawn):
+    """Make every case bootstrap draw the resamples ``drawn``, in order
+    (each the row of each drawn unit, or, for a bootstrap of subjects or
+    clusters, the code of each one drawn), instead of random ones: a
+    resample can then leave out a chosen unit for certain. The list is
+    drawn once through: call this again before each bootstrap (a hand
+    refit, then the model's own), so that each sees the same resamples."""
+    from surpyval._bootstrap import Resample, Resampling
+
+    queue = iter([np.asarray(d, dtype=np.int64) for d in drawn])
+
+    def draw(self, rng):
+        d = next(queue)
+        if self.units is not None:
+            times = np.bincount(d, minlength=int(self.units.max()) + 1)
+            return Resample(self.counts * times[self.units], d)
+        return Resample(np.bincount(d, minlength=self.counts.size), d)
+
+    monkeypatch.setattr(Resampling, "draw", draw)
+
+
+def without(unit, n_units, n_with, n_without, other=None):
+    """``n_without`` resamples of ``n_units`` units that leave out
+    ``unit`` (drawing ``other`` in its place: by default unit 0, or 1 if
+    ``unit`` is 0), then ``n_with`` of every unit once: a chosen share of
+    refits that lack whatever only ``unit`` gives."""
+    if other is None:
+        other = 1 if unit == 0 else 0
+    out = [np.where(np.arange(n_units) == unit, other, np.arange(n_units))]
+    return out * n_without + [np.arange(n_units)] * n_with

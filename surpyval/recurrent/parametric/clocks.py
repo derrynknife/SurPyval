@@ -260,6 +260,20 @@ class WeibullEffort:
             ) ** (1.0 / self.m)
         return onp.where(share < 1, t, onp.inf)
 
+    def spent(self, start: Any, end: Any) -> Any:
+        """The effort spent between ``start`` and ``end``: ``W(end) -
+        W(start)``, worked out so that it keeps its digits where the
+        curve has levelled off (a difference of two values near ``N``
+        would lose them)."""
+        start = onp.asarray(start, dtype=float)
+        end = onp.asarray(end, dtype=float)
+        with onp.errstate(over="ignore", invalid="ignore"):
+            return (
+                self.N
+                * onp.exp(-self.beta * start**self.m)
+                * -onp.expm1(-self.beta * (end**self.m - start**self.m))
+            )
+
     def to_spec(self) -> dict:
         return {
             "kind": "WeibullEffort",
@@ -321,6 +335,15 @@ class _ClockFitter(NHPPFitter):
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:
         own, extra = self._split(params)
         return self._unclock(self.base.inv_cif(N, *own), *extra)
+
+    def _clock_span(self, start: Any, x: Any, *extra: Any) -> tuple:
+        """Where the stretch from ``start`` to ``start + x`` starts on the
+        model's clock, and how long it is there: ``(u(start),
+        u(start + x) - u(start))``. The base model's curve is smooth on
+        that clock, where this one's intensity jumps with the clock's
+        speed (at a period's end, at ``tau``)."""
+        u_start = self._clock(start, *extra)[0]
+        return u_start, self._clock(start + x, *extra)[0] - u_start
 
 
 class EffortClock(_ClockFitter):
@@ -411,6 +434,12 @@ class EffortClock(_ClockFitter):
 
     def _unclock(self, u: Any, *extra: Any) -> Any:
         return self.effort.inverse(u)
+
+    def _clock_span(self, start: Any, x: Any, *extra: Any) -> tuple:
+        spent = getattr(self.effort, "spent", None)
+        if spent is None:
+            return super()._clock_span(start, x)
+        return self.effort.cumulative(start), spent(start, start + x)
 
     def to_spec(self) -> dict:
         return {

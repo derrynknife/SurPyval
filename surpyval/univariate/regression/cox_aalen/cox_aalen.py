@@ -104,6 +104,13 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    percentile_interval,
+)
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -123,9 +130,10 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
-    canonical_bound_method,
     check_alpha_ci,
+    check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
 )
 
 from .._aliasing import aliased_columns, constant_columns, warn_aliased
@@ -141,6 +149,12 @@ from .._prediction import (
 )
 from .._summary import coefficient_names, coefficient_table
 from ..additive_hazards.aalen_additive import risk_set_sums
+from ..proportional_hazards._cox_bootstrap import (
+    coefficient_draws,
+    curve_draws,
+    on_scale,
+    warn_unestimated,
+)
 from ..proportional_hazards._curve_variance import survival_bounds
 from ..regression_data import (
     FrameDesign,
@@ -513,6 +527,8 @@ class CoxAalenModel(
     #: singular beyond it), else ``nan``; every prediction beyond it is
     #: ``nan``.
     stopped_at: float = float("nan")
+    #: The fit's ``tol`` and ``max_iter``, which the bootstrap's refits use.
+    _fit_options: tuple = (1e-10, 100)
 
     _NO_LIKELIHOOD_WHY = (
         "the Cox-Aalen model is fitted by estimating equations (the score "
@@ -634,36 +650,48 @@ class CoxAalenModel(
         bound: str = "two-sided",
         method: str = "wald",
         robust: bool = False,
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        Wald confidence bound(s) on a multiplicative coefficient, from
-        :meth:`covariance` (``robust`` for :meth:`robust_covariance`):
-        for ``name``, its ``[lower, upper]`` (or the one bound); for
-        ``None`` (the default), every coefficient's, one row each.
+        Confidence bound(s) on a multiplicative coefficient: for ``name``,
+        its ``[lower, upper]`` (or the one bound); for ``None`` (the
+        default), every coefficient's, one row each.
 
-        Only Wald bounds are available: the model has no likelihood for a
-        likelihood-ratio bound (with the baseline alone additive, fit
-        ``CoxPH`` for one), and no bootstrap is built (refit the model to
-        resampled rows for one).
+        ``method='wald'`` (the default) is ``beta -+ z se`` from
+        :meth:`covariance` (``robust`` for :meth:`robust_covariance`).
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron 1981; Efron and Tibshirani 1993, ch. 13; Davison and
+        Hinkley 1997, sections 5.3.1 and 7.3): the units (a row of count
+        ``n`` is ``n`` units) drawn with replacement ``n_boot`` times (200
+        if left out), the model refitted to each resample with the same
+        additive covariates, ``tol`` and ``max_iter``, and the bounds the
+        ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the refits'
+        coefficient, each the ``(n_boot + 1) p``-th smallest. A
+        coefficient a resample cannot estimate (its covariate does not
+        vary there) is missing in that refit, and counted in one warning;
+        the refit is kept for the others. ``robust`` does not apply to
+        it. A model restored by ``from_dict`` refuses it.
+
+        There is no likelihood-ratio bound: no likelihood-ratio limit is
+        proved for Scheike and Zhang's (2002) estimator (with the baseline
+        alone additive, fit ``CoxPH`` for one).
         """
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("wald",))
-        if method != "wald":
-            raise ValueError(
-                "CoxAalenModel has Wald bounds only (method='wald'): it has "
-                "no likelihood for a likelihood-ratio bound (fit CoxPH for "
-                "one when the additive part is the baseline alone), and no "
-                "bootstrap is built (refit to resampled rows for one); got "
-                f"method={asked!r}."
-            )
+        method = self._check_method("param_cb", method)
         names = self.parameter_names
         if name is not None and name not in names:
             raise ValueError(
                 f"Unknown coefficient {name!r}; this model's multiplicative "
                 f"coefficients are {names}."
             )
+        if method == "bootstrap":
+            out = self._bootstrap_param_cb(
+                alpha_ci, bound, n_boot, random_state
+            )
+            return out if name is None else out[names.index(name)]
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
         b = np.asarray(self.beta, dtype=float)
         se = self.standard_errors(robust)
         if bound == "two-sided":
@@ -740,18 +768,92 @@ class CoxAalenModel(
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         terms: Any = None,
+        method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
-        Pointwise Wald bounds on the cumulative regression functions,
-        ``A_j(t) +/- z se``, the standard error allowing for the
-        estimated ``beta`` (see the module docstring).
+        Pointwise confidence bounds on the cumulative regression functions
+        of the additive part, ``A_j(t)``, one per time and term.
+
+        ``method='wald'`` (the default) is ``A_j(t) +/- z se``, the
+        standard error allowing for the estimated ``beta`` (see the module
+        docstring).
+
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron 1981; Davison and Hinkley 1997, sections 3.5 and 5.2), the
+        units drawn and the model refitted as for :meth:`param_cb`
+        (``n_boot`` resamples, 200 if left out, seeded by
+        ``random_state``): the bounds at each time are the ``alpha_ci /
+        2`` and ``1 - alpha_ci / 2`` levels of the refits' ``A_j`` there,
+        each the ``(n_boot + 1) p``-th smallest. A refit's value is
+        missing, and left out of that time's interval, where it has none,
+        as for :meth:`cb`: past where its fit stopped (its additive design
+        singular after some time, :attr:`stopped_at`), for a term it could
+        not estimate (counted in one warning), or past its own last
+        observed time. A value missing in more than half of the kept
+        refits has its bound refused (``nan``, with a warning). Past the
+        model's last time the bounds are those at it, as ``A`` holds its
+        value. A model restored by ``from_dict`` refuses it.
+
+        There is no likelihood-ratio bound: no likelihood-ratio limit is
+        proved for Scheike and Zhang's (2002) estimator.
+
+        Parameters
+        ----------
+        x : array like, optional
+            The times. Defaults to the event times :attr:`x`.
+        alpha_ci : float, optional
+            The total tail probability. Default 0.05.
+        bound : ('two-sided', 'lower', 'upper'), optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        terms : str, int or list, optional
+            The terms, as :meth:`cumulative_coefficients` takes them.
+        method : ('wald', 'bootstrap'), optional
+            The kind of bound, as above. Default ``'wald'``.
+        n_boot : int, optional
+            The number of bootstrap resamples, with ``method='bootstrap'``
+            (200 if left out); refused with the Wald bound.
+        random_state : int or numpy.random.Generator, optional
+            The seed of the resampling, with ``method='bootstrap'``;
+            refused with the Wald bound.
+
+        Returns
+        -------
+        numpy array
+            ``(len(x), len(terms))``, with a last axis of 2 for two-sided
+            bounds.
+
+        Examples
+        --------
+        >>> from surpyval import CoxAalen
+        >>> from surpyval.datasets import load_rossi_static
+        >>> df = load_rossi_static().iloc[:120]
+        >>> model = CoxAalen.fit(
+        ...     df["week"],
+        ...     df[["fin", "age", "prio"]],
+        ...     c=1 - df["arrest"],
+        ...     additive=[0],
+        ... )
+        >>> model.cumulative_coefficients_cb(52).round(4)
+        array([[[-0.2876,  1.0561],
+                [-0.5458,  0.1991]]])
+        >>> model.cumulative_coefficients_cb(
+        ...     52, method="bootstrap", n_boot=50, random_state=1
+        ... ).shape
+        (1, 2, 2)
         """
         check_option("bound", bound, BOUNDS)
+        method = self._check_method("cumulative_coefficients_cb", method)
         check_alpha_ci(alpha_ci)
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
-        A = self._at(self.A, t)[:, cols]
-        A[np.isnan(t) | self._beyond(t)] = np.nan
+        if method == "bootstrap":
+            return self._bootstrap_cumulative_cb(
+                t, cols, alpha_ci, bound, n_boot, random_state
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
+        A = self._cumulative_at(t)[:, cols]
         var = np.diagonal(self._at(self._A_cov, t), axis1=1, axis2=2)
         with np.errstate(invalid="ignore"):
             se = np.sqrt(np.maximum(var[:, cols], 0.0))
@@ -760,6 +862,58 @@ class CoxAalenModel(
             return np.stack([A - z * se, A + z * se], axis=-1)
         z = norm.isf(alpha_ci)
         return A - z * se if bound == "lower" else A + z * se
+
+    def _cumulative_at(self, t: npt.NDArray) -> npt.NDArray:
+        """``A`` at the times ``t``: ``nan`` at a ``nan`` time and past
+        where the fit stopped (:attr:`stopped_at`)."""
+        A = self._at(self.A, t)
+        A[np.isnan(t) | self._beyond(t)] = np.nan
+        return A
+
+    def _bootstrap_cumulative_cb(
+        self,
+        t: npt.NDArray,
+        cols: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cumulative_coefficients_cb(method='bootstrap')`` (see
+        :meth:`cumulative_coefficients_cb`)."""
+        assert self._fit_data is not None
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        # Past the model's last time A holds its value there.
+        q = np.minimum(t, float(np.max(self._fit_data[0])))
+        # (each term's column of Z: none for the baseline)
+        column = np.r_[-1, np.asarray(self.additive, dtype=int)][cols]
+        names = [self.term_names[j] for j in cols]
+        draws = coefficient_draws(
+            self._resampling(),
+            q,
+            n_boot,
+            random_state,
+            lambda fit: fit._cumulative_at(q)[:, cols],
+            lambda fit: np.isin(column, fit.aliased),
+            lambda fit: float(np.max(fit._fit_data[0])),
+            names,
+            np.isin(column, self.aliased),
+        )
+        estimate = self._cumulative_at(t)[:, cols]
+        out = percentile_interval(
+            draws.reshape(draws.shape[0], -1),
+            alpha_ci,
+            bound,
+            estimate.ravel(),
+            nan_skip=True,
+            instead="method='wald'",
+            names=[f"{n} at {s:g}" for s in t for n in names],
+        )
+        out = out.reshape(estimate.shape + out.shape[1:])
+        nan = np.isnan(estimate)
+        if bound == "two-sided":
+            nan = nan[..., None]
+        return np.where(nan, np.nan, out)
 
     # -- predictions ------------------------------------------------------
 
@@ -887,34 +1041,46 @@ class CoxAalenModel(
         bound: str = "two-sided",
         bound_type: str = "log-log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> npt.NDArray:
         """
         Pointwise confidence bounds on a unit's predicted ``sf``, ``ff`` or
-        ``Hf``: the delta-method standard error of the cumulative hazard
-        (see the module docstring), on the scale ``bound_type`` as for
-        ``CoxPH.cb`` (``"log-log"``, the default, bounds ``log H``;
-        ``"log"`` bounds ``log S``; ``"plain"`` bounds ``S``). With the
-        additive part the baseline alone these are ``CoxPH``'s bounds
-        (Breslow ties).
+        ``Hf``.
 
-        Only Wald bounds are available: there is no likelihood for a
-        likelihood-ratio bound and no bootstrap is built; refit the model
-        to resampled rows for one.
+        ``method='wald'`` (the default): the delta-method standard error
+        of the cumulative hazard (see the module docstring), on the scale
+        ``bound_type`` as for ``CoxPH.cb`` (``"log-log"``, the default,
+        bounds ``log H``; ``"log"`` bounds ``log S``; ``"plain"`` bounds
+        ``S``). With the additive part the baseline alone these are
+        ``CoxPH``'s bounds (Breslow ties).
+
+        ``method='bootstrap'``: the case bootstrap's percentile interval,
+        the units refitted as for :meth:`param_cb` (``n_boot`` resamples,
+        200 if left out, seeded by ``random_state``), the bounds at each
+        time the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels of the
+        refits' ``on`` there. A refit's value is missing, and left out of
+        that time's interval, where it has none: past where its fit
+        stopped (:attr:`stopped_at`), where ``Z`` uses a coefficient it
+        could not estimate (counted in one warning), or past its own last
+        observed time (no unit is at risk there). Past the model's
+        last time the bounds are those at it, as the curve holds its
+        value. ``bound_type`` does not apply to it.
+
+        There is no likelihood-ratio bound: no likelihood-ratio limit is
+        proved for Scheike and Zhang's (2002) estimator.
         """
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_option("bound_type", bound_type, _BOUND_TYPES)
-        asked = method  # (shown as given in a refusal)
-        method = canonical_bound_method(method, ("wald",))
-        if method != "wald":
-            raise ValueError(
-                "The Cox-Aalen model's curves have Wald bounds only "
-                "(method='wald'): there is no likelihood for a "
-                "likelihood-ratio bound and no bootstrap is built; refit "
-                f"the model to resampled rows for one. Got method={asked!r}."
-            )
+        method = self._check_method("cb", method)
         check_alpha_ci(alpha_ci)
+        if method == "bootstrap":
+            return self._bootstrap_cb(
+                x, Z, on, alpha_ci, bound, n_boot, random_state
+            )
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
         x_arr = np.asarray(x, dtype=float)
         shape = x_arr.shape
         t = np.atleast_1d(x_arr).ravel()
@@ -934,6 +1100,146 @@ class CoxAalenModel(
         if bound == "two-sided":
             return np.stack([lo, hi], axis=-1).reshape(shape + (2,))
         return lo.reshape(shape)
+
+    # -- the bootstrap ----------------------------------------------------
+
+    def _check_method(self, name: str, method: Any) -> str:
+        """The ``method`` of ``cb`` and ``param_cb``: ``'wald'``, or
+        ``'bootstrap'`` where the model holds its data."""
+        reason = (
+            None
+            if self._fit_data is not None
+            else (
+                "the bootstrap refits the data the model was fitted to, "
+                "which a model restored by from_dict does not keep",
+                "method='wald' (the default), or refit the model",
+            )
+        )
+        return check_bound_method(
+            self,
+            name,
+            method,
+            ("wald",) if reason else ("wald", "bootstrap"),
+            lr=(
+                "the model is fitted by Scheike and Zhang's (2002) score "
+                "equations, the additive part by least squares, and no "
+                "likelihood-ratio limit is proved for that estimator "
+                "(Martinussen and Scheike 2006, ch. 7, give Wald and "
+                "resampling inference)",
+                "method='wald' (the default); where the additive part is "
+                "the baseline alone, fit CoxPH, whose bounds take "
+                "method='lr'",
+            ),
+            bootstrap=reason,
+        )
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap (:mod:`surpyval._bootstrap`): the units drawn
+        with replacement, each with its time, censoring, entry and
+        covariates, and the model refitted to each resample with the same
+        additive covariates, ``tol`` and ``max_iter``."""
+        assert self._fit_data is not None
+        x, c, n, tl, Z = self._fit_data
+        additive = [int(j) for j in self.additive]
+        tol, max_iter = self._fit_options
+
+        def refit(resample: Resample) -> CoxAalenModel:
+            keep = resample.counts > 0
+            return CoxAalen._fit(
+                x[keep],
+                Z[keep],
+                c[keep],
+                resample.counts[keep].astype(float),
+                tl[keep],
+                additive,
+                tol,
+                max_iter,
+            )
+
+        return Resampling(n, refit)
+
+    def _bootstrap_param_cb(
+        self, alpha_ci: float, bound: str, n_boot: Any, random_state: Any
+    ) -> npt.NDArray:
+        """``param_cb(method='bootstrap')`` of every coefficient, one row
+        each."""
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        fits = bootstrap_draws(
+            self._resampling(),
+            lambda fit: fit.beta,
+            n_boot,
+            random_state,
+        )
+        fits.warn(
+            likelihood=False,
+            advice="the resamples that fail are left out; if many are, use "
+            "method='wald'",
+        )
+        draws = fits.values.reshape(-1, self.beta.size)
+        warn_unestimated(
+            np.sum(np.isnan(draws), axis=0),
+            draws.shape[0],
+            self.parameter_names,
+        )
+        return percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            self.beta,
+            nan_skip=True,
+            instead="method='wald'",
+        )
+
+    def _bootstrap_cb(
+        self,
+        x: npt.ArrayLike,
+        Z: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``cb(method='bootstrap')`` (see :meth:`cb`)."""
+        assert self._fit_data is not None
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        x_arr = np.asarray(x, dtype=float)
+        shape = x_arr.shape
+        t = np.atleast_1d(x_arr).ravel()
+        Zp = prepare_Z(Z, self.feature_names, self._model_spec)
+        check_covariate_width(Zp, self._all_names)
+        width = int(self.additive.size + self.multiplicative.size)
+        rows = np.asarray(covariate_rows(Zp, width), dtype=float)
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        if t.size == 1 and rows.shape[0] > 1:
+            t = np.repeat(t, rows.shape[0])
+            shape = t.shape
+        rows = np.broadcast_to(rows, (t.size, width))
+        # Past the model's last time the curve holds its value there.
+        q = np.minimum(t, float(np.max(self._fit_data[0])))
+        draws = curve_draws(
+            self._resampling(),
+            q,
+            rows != 0,
+            on,
+            n_boot,
+            random_state,
+            lambda fit: fit._cumulative_hazard(q, rows)[0],
+            lambda fit: np.isin(np.arange(width), fit.aliased),
+            lambda fit: float(np.max(fit._fit_data[0])),
+            self._all_names,
+            np.isin(np.arange(width), self.aliased),
+        )
+        estimate = on_scale(self._cumulative_hazard(q, rows)[0], on)
+        out = percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
+        )
+        return out.reshape(shape + out.shape[1:])
 
     # -- concordance ------------------------------------------------------
 
@@ -1243,6 +1549,7 @@ class CoxAalen_(FitterRepr):
         model.n_iter = n_iter
         model.converged = converged
         model._fit_data = (x_a, c_a, n_a, tl_a, Z_a)
+        model._fit_options = (tol, max_iter)
         model.stopped_at = stopped_at
         return model
 

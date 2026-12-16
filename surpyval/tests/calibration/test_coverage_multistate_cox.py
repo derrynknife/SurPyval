@@ -33,6 +33,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -40,7 +41,7 @@ from surpyval.tests.calibration._montecarlo import (
 MODULES = ("surpyval/multistate/",)
 
 N = 300
-REPS = 400
+REPS = smoke_reps(400)
 SEED = 26111
 STATES = ("healthy", "ill", "dead")
 PAIRS = [("healthy", "ill"), ("healthy", "dead"), ("ill", "dead")]

@@ -565,8 +565,8 @@ def test_param_cb_names_and_scales():
     assert 0 < lo < mm.w[0] < hi < 1
     with pytest.raises(ValueError, match="'alpha_0'"):
         mm.param_cb("alpha")
-    with pytest.raises(ValueError, match="Wald"):
-        mm.param_cb("alpha_0", method="lr")
+    with pytest.raises(ValueError, match="no exact bound"):
+        mm.param_cb("alpha_0", method="exact")
 
 
 def test_cb_and_quantile_cb_bracket_the_estimate():

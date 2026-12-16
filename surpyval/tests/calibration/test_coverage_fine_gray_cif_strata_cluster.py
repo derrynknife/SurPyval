@@ -39,6 +39,8 @@ from surpyval.tests.calibration._montecarlo import (
     Z_TOL,
     check_coverage,
     rate_se,
+    smoke_reps,
+    smoke_run,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -52,7 +54,7 @@ MODULES = (
 BETA = np.array([0.7, -0.5])
 TIMES = np.array([0.25, 0.75, 1.5])
 AT = np.array([1.0, 0.5])
-REPS = 400
+REPS = smoke_reps(400)
 P_STRATA = np.array([0.3, 0.5, 0.7])
 PER = 100
 
@@ -114,7 +116,10 @@ def _stratified(study, censoring):
     for s in range(3):
         truth = _truth(P_STRATA[s])
         label = f"FineGray strata ({censoring}) cif wald, stratum {s}"
-        cells = [k for k in range(3) if (censoring, s, k) not in _FOUND]
+        if smoke_run():
+            cells = list(range(3))
+        else:
+            cells = [k for k in range(3) if (censoring, s, k) not in _FOUND]
         check_coverage(
             lo[:, s, cells], hi[:, s, cells], truth[cells], 0.95, label
         )

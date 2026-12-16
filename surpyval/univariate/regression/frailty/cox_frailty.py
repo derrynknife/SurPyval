@@ -209,6 +209,13 @@ class _CoxFrailtyEM:
         # Whether EM is started from Newton's solution (see ``newton``);
         # off where the partial likelihood has no finite maximum.
         self.use_newton = True
+        # A fixed offset in every row's linear predictor: a coefficient
+        # held at a value, for its profile likelihood (#1726)
+        self.fixed = np.zeros(x.shape[0])
+
+    def _lin(self, beta: npt.NDArray) -> npt.NDArray:
+        """Each row's linear predictor ``beta'Z`` and the fixed offset."""
+        return self.Z @ beta + self.fixed
 
     # -- the M-step: CoxPH with offsets -----------------------------------
 
@@ -219,7 +226,11 @@ class _CoxFrailtyEM:
         last covariate whose coefficient is held at 1: its negative, and
         its score and information in ``beta``."""
         neg_ll, jac_hess = self.generator(
-            self.x, np.column_stack([self.Z, offset]), self.c, self.w, self.tl
+            self.x,
+            np.column_stack([self.Z, offset + self.fixed]),
+            self.c,
+            self.w,
+            self.tl,
         )
         p = self.p
 
@@ -262,7 +273,7 @@ class _CoxFrailtyEM:
             self.x,
             self.c,
             self.w,
-            np.column_stack([self.Z, offset]),
+            np.column_stack([self.Z, offset + self.fixed]),
             self.tl,
             self.tie_method,
         )
@@ -286,7 +297,7 @@ class _CoxFrailtyEM:
         logs (:meth:`_log_group_hazard`); elsewhere they are formed
         directly, as here."""
         with np.errstate(over="ignore", invalid="ignore"):
-            lin = self.Z @ beta
+            lin = self._lin(beta)
         if not (sums_directly(lin) and sums_directly(lin + offset)):
             return self._log_group_hazard(lin, offset)
         times, r, d, h0 = self.baseline(beta, offset)
@@ -296,7 +307,7 @@ class _CoxFrailtyEM:
         if self.tie_method == "efron":
             tied = np.flatnonzero(d > 1)
             if tied.size:
-                risk_w = self.w * np.exp(self.Z @ beta + offset)
+                risk_w = self.w * np.exp(lin + offset)
                 r_D = np.zeros_like(times)
                 np.add.at(r_D, k[event], risk_w[event])
                 own = h0.copy()
@@ -305,7 +316,7 @@ class _CoxFrailtyEM:
                     frac = np.arange(m) / m
                     own[t] = np.sum((1.0 - frac) / (r[t] - frac * r_D[t]))
                 H = np.where(event, H - h0[k] + own[k], H)
-        weight = self.w * np.exp(self.Z @ beta) * H
+        weight = self.w * np.exp(lin) * H
         return np.bincount(self.inv, weights=weight, minlength=self.G)
 
     def _log_group_hazard(
@@ -421,7 +432,7 @@ class _CoxFrailtyEM:
                     self.x,
                     self.c,
                     self.w,
-                    self.Z @ beta + offset,
+                    self._lin(beta) + offset,
                     self.tie_method,
                 )
                 penalty = u * nu
@@ -607,7 +618,7 @@ class _CoxFrailtyEM:
         the full information)."""
         offset = log_u[self.inv]
         info = CoxInformation(
-            self.x, self.c, self.w, self.Z @ beta + offset, self.tie_method
+            self.x, self.c, self.w, self._lin(beta) + offset, self.tie_method
         )
         _, jac = self.partial_likelihood(offset)
         A = np.atleast_2d(jac(beta)[1])
@@ -644,13 +655,15 @@ class _CoxFrailtyEM:
         indicators[np.arange(self.x.shape[0]), self.inv] = 1.0
         _, jac_hess = self.generator(
             self.x,
-            np.column_stack([self.Z, indicators]),
+            np.column_stack([self.Z, indicators, self.fixed]),
             self.c,
             self.w,
             self.tl,
         )
         with np.errstate(all="ignore"):
-            info = np.array(jac_hess(np.r_[beta, log_u])[1], dtype=float)
+            info = np.array(jac_hess(np.r_[beta, log_u, 1.0])[1], dtype=float)[
+                : self.p + self.G, : self.p + self.G
+            ]
         idx = np.arange(self.p, self.p + self.G)
         info[idx, idx] += np.exp(log_u) / theta
         try:
@@ -1033,7 +1046,22 @@ class CoxFrailtyFitter(FitterRepr):
         model.n_obs_weighted = float(w.sum())
         model.n_groups = n_groups
         model._data_summary = data_summary(c, w, x=x)
-        model._fit_data = {"x": x, "c": c, "n": w, "Z": Zfull}
+        model._fit_data = {
+            "x": x,
+            "c": c,
+            "n": w,
+            "Z": Zfull,
+            # the groups and the fit's options, for the cluster bootstrap
+            "inv": inv,
+            "theta": theta,
+            "center": center,
+        }
+        # The negative integrated log-likelihood at a theta, beta and the
+        # frailties profiled out (EM), for the likelihood-ratio bound on theta
+        # (not saved, nor pickled)
+        model._theta_profile = lambda t: (
+            em.profile(np.log(t)) if t > 0 else -no_frailty
+        )
         model.maximum = maximum
         return model
 
@@ -1189,6 +1217,10 @@ class CoxFrailtyModel(_SharedFrailty):
     array([0.968, 0.936])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "CoxFrailty"
+
     def __init__(self) -> None:
         super().__init__()
         self.kind = "CoxFrailty"
@@ -1203,6 +1235,109 @@ class CoxFrailtyModel(_SharedFrailty):
         self.log_likelihood_no_frailty: float = float("nan")
         self._data_summary: "str | None" = None
         self._fit_data: "dict | None" = None
+        # The integrated likelihood's profile in theta (``fit``), for the
+        # likelihood-ratio bound; not saved, nor pickled.
+        self._theta_profile: Any = None
+
+    # -- the bounds ---------------------------------------------------------
+
+    def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
+        """``param_cb(method="lr")``. On a coefficient, its profile: the
+        likelihood maximised with the coefficient held at each value (the
+        fit with ``x_j beta_j`` as an offset: ``theta``, the other
+        coefficients and the frailties refitted, ``_coef_profile``). On
+        ``theta``, the profile of the
+        integrated likelihood in ``theta``, the coefficients and the
+        frailties maximised at each value (Therneau & Grambsch 2000,
+        section 9.6), through ``profile_bounds``; ``theta >= 0`` (below 1
+        for the positive stable frailty). The interval inverts the
+        likelihood-ratio test: a value inside the space against
+        ``chi2_1``, ``theta = 0`` against the even mixture of a point mass
+        at 0 and ``chi2_1`` (Self & Liang 1987); the deviance being
+        continuous at 0, the lower end is 0 where the deviance at 0 is at
+        most ``chi2_1(1 - alpha)``, and 0 itself is in the set where it is
+        at most ``chi2_1(1 - 2 alpha)``. A ``theta`` given at fit time is
+        known: its likelihood-ratio and bootstrap intervals are its value
+        (its Wald bound is ``nan``: it has no standard error)."""
+        from .._likelihood_ratio import LikelihoodRegion, profile_bounds
+
+        if name != "theta":
+            # a coefficient: the fit with it held as an offset (#1726)
+            from . import _coef_profile
+
+            data = self.__dict__.get("_fit_data")
+            if data is None or "inv" not in data:
+                raise ValueError(
+                    "Likelihood-ratio bounds need the data the model was "
+                    "fitted to, which a model restored from a dict does not "
+                    "keep: refit it, or use method='wald'."
+                )
+            if self.maximum == "no finite maximum":
+                raise ValueError(
+                    "Likelihood-ratio bounds need a finite maximum of the "
+                    "likelihood, and this fit has none (as it warned): act "
+                    "on the fit's warning and refit."
+                )
+            return _coef_profile.coefficient_lr(
+                self,
+                name,
+                _coef_profile.cox_frailty_profile,
+                alpha_ci,
+                bound,
+            )
+        profile = self.__dict__.get("_theta_profile")
+        if profile is None:
+            raise ValueError(
+                "Likelihood-ratio bounds need the data the model was fitted "
+                "to, which a model restored from a dict or unpickled does "
+                "not keep: refit it, or use method='wald'."
+            )
+        data = self.__dict__.get("_fit_data") or {}
+        if data.get("theta") is not None:
+            return np.full(2 if bound == "two-sided" else 1, self.theta)
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Likelihood-ratio bounds need a finite maximum of the "
+                "likelihood, and this fit has none (as it warned): act on "
+                "the fit's warning and refit."
+            )
+        theta = np.array([float(self.theta)])
+        point = theta.tobytes()
+        search = self.__dict__.get("_lr_search")
+        if search is None or search.point != point:
+            cov = self._covariance
+            var = np.nan if cov is None else float(cov[-1, -1])
+            search = LikelihoodRegion(
+                lambda v: float(profile(float(v[0]))),
+                theta,
+                ["theta"],
+                [(0, 1 if self.family == "positive_stable" else None)],
+                set(),
+                np.array([[var]]) if np.isfinite(var) and var > 0 else None,
+                point,
+            )
+            self.__dict__["_lr_search"] = search
+        return profile_bounds(search, "theta", alpha_ci, bound)
+
+    def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
+        data = self._fit_rows()
+        # The Laplace families' likelihood is Breslow's (a fit with Efron's
+        # ties is one with none, where the two are the same); a resample
+        # drawing a cluster twice has ties.
+        ties = (
+            "breslow" if self.family in LAPLACE_FAMILIES else self.tie_method
+        )
+        return CoxFrailty.fit(
+            data["x"][rows],
+            Z=data["Z"][rows] if data["Z"].shape[1] else None,
+            c=data["c"][rows],
+            n=data["n"][rows],
+            groups=labels,
+            tie_method=ties,
+            theta=data.get("theta"),
+            center=bool(data.get("center", False)),
+            family=self.family,
+        )
 
     # -- the step baseline --------------------------------------------------
 

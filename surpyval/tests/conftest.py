@@ -31,6 +31,40 @@ collect_ignore = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _no_warning_block_left_open():
+    """Fail a test that leaves one of the package's warning blocks open
+    in its thread (``surpyval.utils.warnings``), and close it.
+
+    pytest puts the process-wide filters back after each test, but not
+    these blocks' own per-thread state: a collecting block left open
+    (by an exception raised from a signal handler half way through its
+    ``__enter__`` or ``__exit__``, say) takes every warning the worker
+    raises from then on, and the tests that run after it in the same
+    worker fail with "DID NOT WARN". Here the test that left it is
+    named instead. (An autouse fixture of this conftest: set up before,
+    and torn down after, the fixtures a test asks for.)"""
+    from surpyval.utils.warnings import _open_blocks, _restore_open_blocks
+
+    before = _open_blocks()
+    yield
+    logs, switches = _open_blocks()
+    left = len(logs) - len(before[0])
+    if _restore_open_blocks(before):
+        held = sum(
+            len(blocks) - len(before[1].get(switch, []))
+            for switch, blocks in switches.items()
+        )
+        pytest.fail(
+            "the test left surpyval warning blocks open in its thread "
+            f"({left} collecting, {held} filter switch(es)); every "
+            "warning raised after it in this process would go to them "
+            "(see surpyval/utils/warnings.py, _open_blocks). They are "
+            "closed now.",
+            pytrace=False,
+        )
+
+
 def pytest_configure(config):
     for mark, (flag, description, _path) in OPT_IN.items():
         config.addinivalue_line(
@@ -52,6 +86,36 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(
                     pytest.mark.skip(reason=f"needs {flag} ({description})")
                 )
+    _relax_strict_xfails_in_a_smoke_run(items)
+
+
+def _relax_strict_xfails_in_a_smoke_run(items):
+    """A smoke run of the calibration studies (``_montecarlo.py``) makes
+    their strict xfails (the known shortfalls) non-strict.
+
+    A shortfall is a full study's finding: at a smoke run's few
+    replicates and looser rule it may not show, and a strict xfail that
+    passes fails the run. Non-strict, the study still runs, a gross
+    failure still fails where the mark names what it ``raises``, and a
+    pass is reported as XPASS. Without the switch nothing changes.
+    """
+    if not items:
+        return
+    montecarlo = importlib.import_module(_MONTECARLO)
+    if not montecarlo.smoke_run():
+        return
+    for item in items:
+        if item.get_closest_marker("calibration") is None:
+            continue
+        for mark in list(item.iter_markers(name="xfail")):
+            if not mark.kwargs.get("strict", False):
+                continue
+            kwargs = dict(mark.kwargs, strict=False)
+            kwargs["reason"] = "smoke run, not strict: " + str(
+                kwargs.get("reason", "")
+            )
+            # first, so pytest reads it before the strict mark
+            item.add_marker(pytest.mark.xfail(*mark.args, **kwargs), False)
 
 
 # The pooled coverage of the calibration studies. ``check_coverage``
@@ -112,6 +176,13 @@ def pytest_terminal_summary(terminalreporter):
         for report in terminalreporter.stats.get(outcome, ())
         if getattr(report, "when", None) == "call"
     ]
+    if any("calibration" in report.keywords for report in reports):
+        # (imported here: under xdist the controller imports no study)
+        montecarlo = importlib.import_module(_MONTECARLO)
+        if montecarlo.smoke_run():
+            # A smoke run's lines are not coverage results: say so.
+            terminalreporter.section("calibration smoke run")
+            terminalreporter.write_line(montecarlo.SMOKE_RULE)
     lines = pooled_lines(sorted(reports, key=lambda r: r.nodeid))
     if lines:
         terminalreporter.section("pooled calibration coverage")

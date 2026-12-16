@@ -14,6 +14,7 @@ See ``surpyval.univariate.competing_risks`` for the univariate
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import numpy as np
@@ -82,6 +83,23 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
+    model.origin = _observation_origin(data)
+    # Its bootstrap resamples the items of the whole data, and refits
+    # this cause's curve to each resample.
+    model._bootstrap_source = (data, functools.partial(_cause_curve, cause))
+    return model
+
+
+def _cause_curve(cause: Any, data: Any) -> NonParametricCounting:
+    """The MCF of the events of ``cause`` in ``data``, a resample of the
+    items, without its variance: 0 throughout where the resample has no
+    event of that cause."""
+    if data.e is not None and cause in data.event_types:
+        x, r, d = data.to_cause_specific_xrd(cause)
+    else:
+        x, r, d = data.to_xrd()
+        d = np.zeros_like(d)
+    model = NonParametricCounting.from_xrd(x, r, d)
     model.origin = _observation_origin(data)
     return model
 
@@ -263,13 +281,34 @@ class CauseSpecificMCF(SerialisableMixin):
         """Confidence bounds on the cause-specific MCF for the event type
         ``event``; ``kwargs`` are those of
         ``NonParametricCounting.mcf_cb``, and so is ``method``:
-        ``'wald'`` (the default, and the one offered) is its
-        normal-approximation interval, and ``'lr'`` (the estimate is
-        non-parametric, with no likelihood to profile) and
-        ``'bootstrap'`` (a bootstrap is not built for it) are refused,
-        with a ``ValueError`` that says what to use instead."""
-        check_bound_method(self, "mcf_cb", method, lr=NO_LIKELIHOOD)
-        return self._model(event).mcf_cb(x, method=method, **kwargs)
+        ``'wald'`` (the default) is its normal-approximation interval
+        with the cause's Lawless-Nadeau robust variance; ``'bootstrap'``
+        the case bootstrap's percentile interval, the items (with all
+        their rows, of every cause) drawn with replacement and the
+        cause's MCF refitted to each resample (Cook and Lawless 2007,
+        section 3.7), which a model restored without its data refuses,
+        naming ``'wald'``; ``'lr'`` (the estimate is non-parametric,
+        with no likelihood to profile) is refused, with a
+        ``ValueError`` that says what to use instead."""
+        model = self._model(event)
+        bootstrap = (
+            None
+            if model._bootstrap_source is not None
+            else (
+                "the bootstrap refits the data the model was fitted to, "
+                "which this model does not carry (from_dict)",
+                "method='wald' (the default)",
+            )
+        )
+        method = check_bound_method(
+            self,
+            "mcf_cb",
+            method,
+            ("wald",) if bootstrap else ("wald", "bootstrap"),
+            lr=NO_LIKELIHOOD,
+            bootstrap=bootstrap,
+        )
+        return model.mcf_cb(x, method=method, **kwargs)
 
     def _model(self, event: Any) -> Any:
         # An unknown cause used to escape as a bare KeyError.

@@ -596,6 +596,10 @@ class RankAFTModel(ResidualAFTModel):
     array([0.147 , 0.0154, 0.0194])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "RankAFT"
+
     feature_names: list[str] | None = None
     formula: str | None = None
     _model_spec: Any = None
@@ -812,7 +816,8 @@ class RankAFTModel(ResidualAFTModel):
           ``BuckleyJamesModel``: the observations (rows expanded by their
           counts) are resampled ``n_boot`` times and refitted.
 
-        A likelihood-ratio bound is refused: the model has no likelihood.
+        A likelihood-ratio bound is refused: the rank estimator is not a
+        maximum-likelihood estimate.
 
         Parameters
         ----------
@@ -855,7 +860,10 @@ class RankAFTModel(ResidualAFTModel):
             method,
             CB_METHODS,
             lr=(
-                "the rank estimator has no likelihood",
+                "the rank estimator solves an estimating equation "
+                "(Tsiatis 1990; Jin, Lin, Wei and Ying 2003) and is not a "
+                "maximum-likelihood estimate, so there is no likelihood "
+                "ratio to invert",
                 "method='wald' (the sandwich standard errors) or "
                 "method='bootstrap', or fit a parametric AFT model "
                 "(WeibullAFT, LogNormalAFT, ...) for a profile-likelihood "

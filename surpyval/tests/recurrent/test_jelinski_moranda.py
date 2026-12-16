@@ -18,6 +18,8 @@ rate.
   fixed before the results were seen), saving and loading.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
@@ -266,23 +268,312 @@ def test_no_fault_left():
     assert model.remaining_faults_cb()[0] == 0.0
 
 
-@pytest.mark.parametrize("method", ["wald", "bootstrap"])
-def test_other_bound_methods_are_refused_with_the_reason(method):
+def test_bootstrap_is_refused_one_campaign_is_one_series():
+    # D2 (maintainer, 10 Dec 2026): one campaign has no independent
+    # units to resample; the refusal says so and points to Wald and LR.
     model = JelinskiMoranda.fit(NTDS, gaps=True)
     for call in (
-        lambda: model.param_cb("N", method=method),
-        lambda: model.remaining_faults_cb(method=method),
-        lambda: model.current_rate_cb(method=method),
-        lambda: model.mtbf_cb(method=method),
+        lambda m: model.param_cb("N", method=m),
+        lambda m: model.param_cb("phi", method=m),
+        lambda m: model.remaining_faults_cb(method=m),
+        lambda m: model.current_rate_cb(method=m),
+        lambda m: model.mtbf_cb(method=m),
     ):
-        with pytest.raises(ValueError, match="Use method='lr'"):
-            call()
-    with pytest.raises(ValueError, match="method"):
-        model.param_cb("N", method="exact")
+        with pytest.raises(ValueError, match="one series of failures") as e:
+            call("bootstrap")
+        assert "method='lr'" in str(e.value)
+        assert "method='wald'" in str(e.value)
+        assert "method='parametric_bootstrap'" in str(e.value)
+        with pytest.raises(ValueError, match="method"):
+            call("exact")
     with pytest.raises(ValueError, match="alpha_ci"):
         model.param_cb("N", alpha_ci=1.5)
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.param_cb("N", alpha_ci=1.5, method="wald")
     with pytest.raises(ValueError, match="name"):
         model.param_cb("a")
+
+
+def _exact_covariance(gaps):
+    """The inverse observed information of ``[N, phi]`` at the fit, in
+    exact arithmetic: ``-d2 l`` is ``sum (N - i + 1)**-2`` in ``N``,
+    ``T`` across and ``n / phi**2`` in ``phi``, with ``phi = n / (N T -
+    K)`` (all rational for whole-number gaps)."""
+    from fractions import Fraction
+
+    model = JelinskiMoranda.fit(gaps, gaps=True)
+    n, N = len(gaps), int(model.N)
+    T = Fraction(sum(gaps))
+    K = Fraction(sum((i - 1) * g for i, g in enumerate(gaps, start=1)))
+    phi = Fraction(n) / (N * T - K)
+    a = sum(Fraction(1, (N - i + 1) ** 2) for i in range(1, n + 1))
+    d = Fraction(n) / phi**2
+    det = a * d - T * T
+    return model, phi, [[d / det, -T / det], [-T / det, a / det]]
+
+
+def test_wald_covariance_is_the_inverse_information_exactly():
+    # #1634: the delta method's covariance, against the closed form in
+    # exact arithmetic (fractions), on the NTDS data (N = 31).
+    model, phi, cov = _exact_covariance(NTDS)
+    assert model.N == 31
+    assert model.phi == pytest.approx(float(phi), rel=1e-15)
+    np.testing.assert_allclose(
+        model.covariance(), np.array(cov, dtype=float), rtol=1e-12
+    )
+
+
+def test_wald_bounds_are_the_delta_method():
+    # On the log scales of N - n, phi and the rate now phi (N - n), with
+    # the variances from the exact covariance; N's the whole numbers
+    # inside, the faults left N's less n, the MTBF the rate's
+    # reciprocals.
+    model, phi, cov = _exact_covariance(NTDS)
+    V = np.array(cov, dtype=float)
+    n, N, phi = 26, 31.0, float(phi)
+    z = 1.959963984540054
+    left = N - n
+    ends_N = n + left * np.exp(np.array([-z, z]) * np.sqrt(V[0, 0]) / left)
+    want_N = [np.ceil(ends_N[0]), np.floor(ends_N[1])]
+    np.testing.assert_array_equal(model.param_cb("N", method="wald"), want_N)
+    np.testing.assert_array_equal(
+        model.remaining_faults_cb(method="wald"), np.array(want_N) - n
+    )
+    np.testing.assert_allclose(
+        model.param_cb("phi", method="wald"),
+        phi * np.exp(np.array([-z, z]) * np.sqrt(V[1, 1]) / phi),
+        rtol=1e-12,
+    )
+    g = np.array([phi, left])
+    rate = phi * left
+    want_rate = rate * np.exp(np.array([-z, z]) * np.sqrt(g @ V @ g) / rate)
+    np.testing.assert_allclose(
+        model.current_rate_cb(method="wald"), want_rate, rtol=1e-12
+    )
+    np.testing.assert_allclose(
+        model.mtbf_cb(method="wald"), 1 / want_rate[::-1], rtol=1e-12
+    )
+    # One side is the end of the two-sided bound at twice the level.
+    two = model.param_cb("phi", alpha_ci=0.1, method="wald")
+    assert model.param_cb("phi", 0.05, "lower", "wald") == pytest.approx(
+        two[0], rel=1e-12
+    )
+    assert model.mtbf_cb(0.05, "upper", "wald") == pytest.approx(
+        1 / model.current_rate_cb(0.1, method="wald")[0], rel=1e-12
+    )
+
+
+def test_wald_with_no_fault_left_is_nan_and_says_to_use_lr():
+    # Every fault found (N = n): N - n and the rate now are 0, on the edge
+    # of their ranges, where the likelihood is not regular; the delta
+    # method gives nan with a warning naming method='lr'. phi has its
+    # bound.
+    model = JelinskiMoranda.fit([2, 5, 9, 14, 20, 27, 35, 46, 59, 75, 98, 130])
+    assert model.N == model.n
+    for call in (
+        lambda: model.param_cb("N", method="wald"),
+        lambda: model.remaining_faults_cb(method="wald"),
+        lambda: model.current_rate_cb(method="wald"),
+    ):
+        with pytest.warns(RuntimeWarning, match="method='lr'"):
+            assert np.isnan(call()).all()
+    with pytest.warns(RuntimeWarning, match="method='lr'"):
+        assert np.isnan(model.mtbf_cb(method="wald")).all()
+    phi = model.param_cb("phi", method="wald")
+    assert 0 < phi[0] < model.phi < phi[1]
+
+
+def _rate_deviance(model, rate, since_last=0.0):
+    """Twice the drop from the maximum of the log-likelihood at the rate
+    now ``rate``, maximised by brute force over every whole number of
+    faults left from 1 to 1e5 and the constant rate (the limit of many),
+    from the gaps written out: each gap ``x_i`` exponential with rate
+    ``phi (N - i + 1)``."""
+    gaps = np.diff(np.r_[0.0, model.x])
+    n = gaps.size
+    left = np.arange(1.0, 100001.0)
+    N = n + left
+    phi = rate / left
+    counts = N[:, None] - np.arange(n)  # N - i + 1, i = 1..n
+    ll = (
+        n * np.log(phi)
+        + np.log(counts).sum(axis=1)
+        - phi * ((counts * gaps).sum(axis=1) + (N - n) * since_last)
+    )
+    T = gaps.sum() + since_last
+    best = max(float(np.max(ll)), n * np.log(rate) - rate * T)
+    return 2 * (_direct(gaps, model.N, model.phi, since_last) - best)
+
+
+def _check_hull(model, alpha_ci, lower, upper):
+    """``[lower, upper]`` is the hull of the rate's likelihood-ratio set
+    at ``alpha_ci`` (two-sided): each end is in the set, on its edge, and
+    just beyond each end is out of it."""
+    from scipy.stats import chi2
+
+    crit = chi2.ppf(1 - alpha_ci, 1)
+    for end, out in ((lower, -1), (upper, 1)):
+        assert _rate_deviance(model, end) == pytest.approx(crit, abs=1e-6)
+        assert _rate_deviance(model, end * (1 + out * 1e-4)) > crit
+
+
+def test_rate_bounds_are_the_hull_of_the_union_over_N():
+    # #1634: with N a whole number the rate's likelihood-ratio set is the
+    # union over N of each N's set; the bounds are its hull. Here (N =
+    # 15, n = 12) the walk of one profile read the flat stretches of the
+    # sawtooth as levelled off and gave inf for the upper bound at
+    # alpha_ci = 0.6;
+    # brute force puts it at 0.0710.
+    model = JelinskiMoranda.fit(TIMES)
+    assert (model.N, model.n) == (15, 12)
+    lower, upper = model.current_rate_cb(alpha_ci=0.6)
+    assert upper == pytest.approx(0.0710, abs=1e-4)
+    _check_hull(model, 0.6, lower, upper)
+    # The hull is monotone in the level.
+    levels = [0.7, 0.6, 0.5, 0.45, 0.4, 0.35]
+    ends = np.array([model.current_rate_cb(a) for a in levels])
+    assert np.all(np.diff(ends[:, 0]) <= 0) and np.all(
+        np.diff(ends[:, 1]) >= 0
+    )
+    # mtbf_cb is its reciprocal.
+    np.testing.assert_allclose(model.mtbf_cb(0.6), 1 / ends[1, ::-1])
+
+
+def test_rate_set_with_a_gap_gives_its_hull():
+    # NTDS, one-sided lower at alpha_ci = 0.2 (the two-sided set at
+    # alpha_ci = 0.4): the set is
+    # [0.01621, about 0.019] (from N = 28) and, past a gap, the rates
+    # from about 0.0209 around the estimate. 0.0195 is in the gap. The
+    # lower bound is the hull's, 0.01621.
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    lower = model.current_rate_cb(0.2, "lower")
+    upper = model.current_rate_cb(0.4)[1]
+    _check_hull(model, 0.4, lower, upper)
+    assert lower == pytest.approx(0.01621, abs=1e-5)
+    crit = 0.7083263008007942  # chi-squared(1) at 0.6
+    assert _rate_deviance(model, 0.0195) > crit
+    assert _rate_deviance(model, 0.0185) < crit
+
+
+def test_rate_bounds_where_no_fault_left_is_in_or_out():
+    model = JelinskiMoranda.fit(
+        np.cumsum([2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 10, 12, 15])
+    )
+    assert model.N == model.n + 1
+    # At 60% (crit 0.275) no fault left (0.349 below the maximum) is
+    # outside the set; at 50% (crit 0.455) it is in, and the lower bound
+    # is 0.
+    lower, upper = model.current_rate_cb(alpha_ci=0.6)
+    assert 0 < lower < model.current_rate() < upper
+    _check_hull(model, 0.6, lower, upper)
+    assert model.current_rate_cb(alpha_ci=0.5)[0] == 0.0
+
+
+def test_rate_hull_with_no_upper_end_on_N_and_none_found_inside():
+    # A campaign of 40 failures (simulated, N = 200, phi = 0.0005, seed
+    # 1, fixed for this path): at 95% the limit of many faults is in N's
+    # set (deviance 2.32) and N = n is not (11.7), so the union takes the
+    # whole numbers, the grid and the constant rate, and not 0.
+    rng = np.random.default_rng(1)
+    x = np.cumsum(
+        [rng.exponential(1 / (0.0005 * (200 - i))) for i in range(40)]
+    )
+    model = JelinskiMoranda.fit(x)
+    assert (model.N, model.n) == (70, 40)
+    first, last = model.param_cb("N")
+    assert first > model.n and np.isinf(last)
+    lower, upper = model.current_rate_cb()
+    assert 0 < lower < model.current_rate() < upper
+    _check_hull(model, 0.05, lower, upper)
+
+
+def test_lr_one_sided_bounds_are_the_two_sided_ends():
+    # On every bound: one side at alpha is the end of the two-sided bound
+    # at 2 alpha; above one half it is the other side's at 1 - alpha; at
+    # one half it is the estimate (crit 0, where every N's own maximum is
+    # below the floor but N-hat's, which is on it).
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    calls = {
+        "N": (lambda *a: model.param_cb("N", *a), model.N),
+        "faults": (lambda *a: model.remaining_faults_cb(*a), model.N - 26),
+        "phi": (lambda *a: model.param_cb("phi", *a), model.phi),
+        "rate": (lambda *a: model.current_rate_cb(*a), model.current_rate()),
+        "mtbf": (lambda *a: model.mtbf_cb(*a), model.mtbf()),
+    }
+    for name, (cb, estimate) in calls.items():
+        two = cb(0.2)
+        assert cb(0.1, "lower") == pytest.approx(two[0], rel=1e-12), name
+        assert cb(0.1, "upper") == pytest.approx(two[1], rel=1e-12), name
+        assert cb(0.9, "lower") == pytest.approx(two[1], rel=1e-12), name
+        assert cb(0.9, "upper") == pytest.approx(two[0], rel=1e-12), name
+        for side in ("lower", "upper"):
+            assert cb(0.5, side) == pytest.approx(estimate, rel=1e-6), name
+
+
+def test_lr_bounds_with_n_set_finite_but_far():
+    # Where the limit of many faults is just outside N's set, N's last
+    # whole number is far (1.6e8 here): the union takes 1e5 of them one by
+    # one and a grid beyond (taking them all ran out of memory). The ends
+    # are still on the set's edge.
+    from scipy.stats import chi2
+
+    model = JelinskiMoranda.fit(TIMES)
+    stats = model._stats("test")
+    crit = 2 * (stats.profile(model.N) - stats.limit) * (1 - 1e-7)
+    alpha = float(chi2.sf(crit, 1))
+    first, last = model.param_cb("N", alpha)
+    assert 1e8 < last < np.inf
+    lower, upper = model.current_rate_cb(alpha)
+    # (N = n is in the set: the rate's lower bound is 0)
+    assert lower == 0.0
+    assert _rate_deviance(model, upper) == pytest.approx(crit, abs=1e-6)
+    assert _rate_deviance(model, upper * (1 + 1e-4)) > crit
+    assert 0 < model.param_cb("phi", alpha)[0]
+
+
+def test_phi_bounds_are_the_hull_of_the_union_over_N():
+    # phi's set is the union over N too; with the limit of many faults
+    # inside (N unbounded above) its lower bound is 0.
+    from scipy.stats import chi2
+
+    model = JelinskiMoranda.fit(TIMES)
+    gaps = np.diff(np.r_[0.0, model.x])
+    best = _direct(gaps, model.N, model.phi)
+
+    def deviance(phi):
+        N = np.arange(model.n, model.n + 100001.0)
+        counts = N[:, None] - np.arange(model.n)
+        ll = (
+            model.n * np.log(phi)
+            + np.log(counts).sum(axis=1)
+            - phi * (counts * gaps).sum(axis=1)
+        )
+        return 2 * (best - np.max(ll))
+
+    lower, upper = model.param_cb("phi", alpha_ci=0.5)
+    crit = chi2.ppf(0.5, 1)
+    for end, out in ((lower, -1), (upper, 1)):
+        assert deviance(end) == pytest.approx(crit, abs=1e-6)
+        assert deviance(end * (1 + out * 1e-4)) > crit
+    assert model.param_cb("phi")[0] == 0.0
+    assert np.isinf(model.param_cb("N")[1])
+
+
+def test_rate_set_with_no_fault_left_is_its_hull_or_zero():
+    # With every fault found the maximum is at a rate of exactly 0 (N =
+    # n), and the profile falls to -inf just above 0: the set is 0 and
+    # the rates around the best positive one within the quantile. Its
+    # lower bound is 0 (the hull); where no positive rate is within the
+    # quantile (crit 0.064 at 80%, the best positive rate 0.226 below
+    # the maximum), the set is {0}.
+    model = JelinskiMoranda.fit([2, 5, 9, 14, 20, 27, 35, 46, 59, 75, 98, 130])
+    lower, upper = model.current_rate_cb()
+    assert lower == 0.0
+    assert _rate_deviance(model, upper) == pytest.approx(
+        3.841458820694124, abs=1e-6
+    )
+    np.testing.assert_array_equal(model.current_rate_cb(0.8), [0.0, 0.0])
+    np.testing.assert_array_equal(model.mtbf_cb(0.8), [np.inf, np.inf])
 
 
 #: (N, phi, end of test): seeds fixed before the results were seen
@@ -371,3 +662,143 @@ def test_issue_1602_text_names_x_at_the_fit_and_in_a_query():
     for name in ("cif", "iif"):
         with pytest.raises(ValueError, match="'x' must be numbers"):
             getattr(model, name)(np.array(["a"], dtype=object))
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+#
+# The campaign simulated again under the fit: N faults, each found at the
+# rate phi, so the i-th gap is exponential at phi (N - i + 1) (Jelinski and
+# Moranda 1972) and, by time T, each fault has been found with probability
+# 1 - exp(-phi T), independently: the count found is Binomial(N, that).
+# Checked against those laws by the Dvoretzky-Kiefer-Wolfowitz bound
+# (Massart 1990) at 1e-6, and the bound against the percentile interval of
+# the refits drawn by hand; seed and sizes fixed before the first run.
+
+PB_SEED = 20261212
+PB_DRAWS = 4000
+PB_LEVEL = 1e-6
+
+
+def _dkw(n):
+    return np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * n))
+
+
+def test_parametric_bootstrap_draws_the_gaps_at_their_rates():
+    from scipy import stats
+
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    rates = model.phi * (model.N - np.arange(model.n))
+    scaled = []
+    for _ in range(PB_DRAWS // model.n):
+        times, c = sim.draw(rng)
+        assert c is None and times.size == model.n
+        scaled.append(np.diff(times, prepend=0.0) * rates)
+    u = np.sort(np.concatenate(scaled))
+    ecdf = np.arange(1, u.size + 1) / u.size
+    exact = stats.expon.cdf(u)
+    gap = np.maximum(np.abs(ecdf - exact), np.abs(ecdf - 1 / u.size - exact))
+    assert np.max(gap) <= _dkw(u.size)
+
+
+def test_parametric_bootstrap_time_truncated_count_is_binomial():
+    from scipy import stats
+
+    model = JelinskiMoranda.fit(NTDS + [20], c=[0] * 26 + [1], gaps=True)
+    T = float(np.sum(NTDS) + 20)
+    assert model.T == T
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    counts = []
+    for _ in range(PB_DRAWS):
+        times, c = sim.draw(rng)
+        assert times[-1] == T and c[-1] == 1 and not np.any(c[:-1])
+        counts.append(times.size - 1)
+    k = np.arange(model.N + 1)
+    exact = stats.binom.cdf(k, model.N, -np.expm1(-model.phi * T))
+    ecdf = np.searchsorted(np.sort(counts), k, side="right") / len(counts)
+    assert np.max(np.abs(ecdf - exact)) <= _dkw(len(counts))
+
+
+def test_parametric_bootstrap_is_the_percentile_of_the_refits():
+    from surpyval._bootstrap import percentile_interval
+
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    rng = np.random.default_rng(3)
+    rates = model.phi * (model.N - np.arange(model.n))
+    kept = []
+    for _ in range(60):
+        times = np.cumsum(rng.exponential(size=model.n) / rates)
+        try:
+            kept.append(JelinskiMoranda.fit(times).N)
+        except ValueError:
+            pass
+    want = percentile_interval(np.array(kept, float)[:, None], 0.1)[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.param_cb(
+            "N", 0.1, method="parametric_bootstrap", n_boot=60, random_state=3
+        )
+    np.testing.assert_allclose(got, want, rtol=0, atol=0)
+
+
+def test_parametric_bootstrap_needs_the_failure_times():
+    model = JelinskiMoranda.from_params([30, 0.01], n=10)
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        model.param_cb("N", method="parametric_bootstrap")
+    restored = JelinskiMorandaModel.from_dict(
+        JelinskiMoranda.fit(NTDS, gaps=True).to_dict()
+    )
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        restored.current_rate_cb(method="parametric_bootstrap")
+
+
+def test_parametric_bootstrap_bounds_of_every_quantity_hold_the_estimate():
+    model = JelinskiMoranda.fit(NTDS, gaps=True)
+    kw = {"method": "parametric_bootstrap", "n_boot": 100, "random_state": 5}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        n_lo, n_hi = model.param_cb("N", **kw)
+        left = model.remaining_faults_cb(**kw)
+        rate = model.current_rate_cb(**kw)
+        mtbf = model.mtbf_cb(**kw)
+        upper = model.param_cb("phi", bound="upper", **kw)
+    assert n_lo <= model.N <= n_hi
+    np.testing.assert_array_equal(left, [n_lo - model.n, n_hi - model.n])
+    assert rate[0] <= model.current_rate() <= rate[1]
+    assert mtbf[0] <= model.mtbf() <= mtbf[1]
+    assert isinstance(upper, float) and upper >= model.phi
+
+
+def test_parametric_bootstrap_counts_a_no_growth_refit_as_a_run_off():
+    # A simulated campaign with no growth has no estimate of N (it runs
+    # off): its refit has no value of any quantity, left out of each bound
+    # and counted, and past half the bound is refused (#1684 (b)).
+    from surpyval.recurrent.software.jelinski_moranda import _RunOff
+
+    rng = np.random.default_rng(0)
+    gaps = rng.exponential(size=30) / (0.01 * np.arange(60, 30, -1))
+    model = JelinskiMoranda.fit(gaps, gaps=True)
+    sim = model._simulation()
+    draws = np.random.default_rng(1)
+    refits = [sim.refit(sim.draw(draws)) for _ in range(60)]
+    ran_off = sum(isinstance(r, _RunOff) for r in refits)
+    assert 0 < ran_off < 30
+    with pytest.warns(UserWarning, match="undetermined"):
+        lo, hi = model.param_cb(
+            "N", method="parametric_bootstrap", n_boot=60, random_state=1
+        )
+    assert lo <= model.N <= hi
+    # Past half of the refits running off, the bound is refused.
+    flat = np.ones(21)
+    flat[-1] = 1.001
+    weak = JelinskiMoranda.fit(flat, gaps=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = weak.param_cb(
+            "N", method="parametric_bootstrap", n_boot=40, random_state=2
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert np.isnan(out).all()
+    assert "more than half" in said and "method='lr'" in said

@@ -276,6 +276,20 @@ def test_wald_bound_on_a_joint_probability_is_refused(fits):
         assert "`cb(x, method='bootstrap')`" in str(caught.value)
 
 
+@pytest.mark.parametrize("name", list(FAMILIES))
+def test_cb_refusals_name_the_bound_it_offers(fits, name):
+    # With non-parametric margins cb refuses the Wald bound too, so every
+    # other refusal names the case bootstrap, never the Wald bound.
+    model = fits[name]
+    for kind in ("parametric_bootstrap", "bca", "exact", "lr"):
+        with pytest.raises(ValueError, match=r"\.cb has no") as caught:
+            model.cb([8.0, 18.0], method=kind)
+        note = str(caught.value).split("Use ")[-1]
+        assert note.startswith("method='bootstrap'"), (kind, note)
+        assert "wald" not in note
+    model.cb([8.0, 18.0], method="bootstrap", n_boot=5, random_state=0)
+
+
 def test_bootstrap_needs_data(fits):
     model = fits["Clayton"]
     restored = surv.from_dict(model.to_dict())

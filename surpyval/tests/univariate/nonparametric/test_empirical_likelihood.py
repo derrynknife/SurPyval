@@ -336,10 +336,10 @@ def test_turnbull_current_status_cb():
 
 def test_turnbull_general_interval_censoring_refuses_naming_bootstrap():
     model = sp.Turnbull.fit([[1, 2], [2, 4], [3, 3], [1, 5]], c=[2, 2, 0, 2])
-    with pytest.raises(ValueError, match=r"inconsistent.*bootstrap_cb\(x\)"):
+    with pytest.raises(ValueError, match=r"inconsistent.*method='bootstrap'"):
         model.cb([2], method="lr")
-    # A quantile has no bootstrap: the refusal names the Wald interval.
-    with pytest.raises(ValueError, match=r"current-status.*method='wald'"):
+    # ... as does a quantile's, whose bootstrap is offered too (#1637).
+    with pytest.raises(ValueError, match=r"current-status.*'bootstrap'"):
         model.quantile_cb(0.5, method="lr")
     # So does current-status data with truncation.
     trunc = sp.Turnbull.fit([1, 2, 3, 4], c=[-1, 1, -1, 1], tl=[0, 0.5, 0, 0])
@@ -366,8 +366,10 @@ def test_model_without_counts_refuses_lr():
 
 
 @pytest.mark.parametrize("name", ["mean_cb", "rmst"])
-def test_mean_and_rmst_refuse_lr(name):
-    model = aml()
+def test_mean_and_rmst_lr_is_the_kaplan_meiers_alone(name):
+    # The Kaplan-Meier's empirical likelihood of the mean is built (#1649;
+    # test_empirical_likelihood_mean.py); a Nelson-Aalen estimate refuses.
     args = () if name == "mean_cb" else (30.0,)
-    with pytest.raises(ValueError, match="empirical-likelihood bound is not"):
+    model = sp.NelsonAalen.fit(AML_T, c=1 - np.array(AML_S))
+    with pytest.raises(ValueError, match="not the Nelson-Aalen"):
         getattr(model, name)(*args, method="lr")

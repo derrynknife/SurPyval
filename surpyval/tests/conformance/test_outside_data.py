@@ -381,7 +381,9 @@ def test_set_support(case):
         # (A plain normal bound on Hf can be NaN at the last time.)
         same = np.array_equal(b[3], b[2], equal_nan=True)
         assert same, f"{label} after the last time: {b}"
-    if hasattr(model, "band"):
+    if any(spec.method == "band" for spec in case.bounds):
+        # (A Turnbull estimate of interval-censored rows declares none: it
+        # refuses every band, #1682.)
         assert np.isnan(model.band(x[[0, 1, 3, 4]])).all()
 
     # Infinite bounds take infinite queries.

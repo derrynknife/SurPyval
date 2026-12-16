@@ -19,7 +19,7 @@ import numpy as np
 import surpyval as sp
 from surpyval.diagnostics import distributional
 from surpyval.diagnostics.registry import Context
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -32,8 +32,8 @@ MODULES = (
 
 ALPHA = 0.05
 N = 200
-REPS = 1000
-POWER_REPS = 200
+REPS = smoke_reps(1000)
+POWER_REPS = smoke_reps(200)
 
 
 def _data(rng, log_shape):

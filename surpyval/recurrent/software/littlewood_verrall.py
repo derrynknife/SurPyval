@@ -31,8 +31,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy.optimize import brentq, minimize
-from scipy.stats import chi2
+from scipy.optimize import minimize
 from scipy.stats import gamma as gamma_dist
 from scipy.stats import norm
 
@@ -55,14 +54,54 @@ from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.validation import (
+    BCA_OFFERED,
+    BOUNDS,
+    check_bound_method,
+    check_option,
+)
 
 from .jelinski_moranda import _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
 #: in.
 PSI = {"linear": 1, "quadratic": 2}
+
+#: Why a single campaign has no bootstrap bound (DECISIONS, D2, 10 Dec
+#: 2026).
+_ONE_SERIES = (
+    "one campaign is one series of failures, and the case bootstrap "
+    "resamples independent units, of which a single series has none: "
+    "its failures are one dependent sequence (Efron and Tibshirani 1993, "
+    "ch. 8; Davison and Hinkley 1997, section 8.2)"
+)
+
+#: Why a model without its failure times has no parametric bootstrap.
+_NO_SIMULATION = (
+    "it simulates the campaign again as it was run (to its last failure, "
+    "or to the end of testing), and this model does not hold its failure "
+    "times (it was built from its parameters or restored with from_dict "
+    "/ from_json)",
+    "method='wald' or method='lr', or refit it to the data",
+)
+
+
+class _NoAlpha(ValueError):
+    """A fit's refusal where ``alpha`` has no finite estimate: the
+    likelihood keeps rising toward the limit (exponential gaps with a
+    steadily changing mean)."""
+
+
+class _RunOff:
+    """A parametric bootstrap refit whose ``alpha`` runs off (gaps no
+    more scattered than exponential ones): a run-off of a shape, with
+    ``beta0`` and ``beta1`` moving with it, so the refit has no value of
+    any parameter (``nan``), left out of each bound and counted, and a
+    bound refused past half (DECISIONS, #1684 (b))."""
+
+    def __init__(self) -> None:
+        self.params = np.full(3, np.nan)
+
 
 #: A fit must beat the model's limit (exponential gaps, no scatter in the
 #: rates) by more than this much log-likelihood to have a finite alpha.
@@ -111,6 +150,30 @@ class _Gaps:
             ) - alpha * np.log1p(self.since / after)
         return float(value) if np.isfinite(value) else -np.inf
 
+    def mp_log_likelihood(self, alpha: Any, beta0: Any, beta1: Any) -> Any:
+        """``log_likelihood`` at 50 digits, for the check of a far
+        likelihood-ratio root (``_likelihood_ratio.precision``): ``alpha``
+        and ``psi`` run to infinity together along the valley to the
+        limit (#1690). Minus infinity where ``psi`` is not positive at
+        every gap."""
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        power = self.power
+        total = mpmath.mpf(0)
+        for i, t in enumerate(self.t, start=1):
+            psi = beta0 + beta1 * mpmath.mpf(i) ** power
+            if psi <= 0:
+                return mpmath.ninf
+            total += (
+                mpmath.log(alpha)
+                - alpha * mpmath.log1p(mpmath.mpf(t) / psi)
+                - mpmath.log(psi + mpmath.mpf(t))
+            )
+        after = beta0 + beta1 * mpmath.mpf(self.n + 1) ** power
+        if after <= 0:
+            return mpmath.ninf
+        return total - alpha * mpmath.log1p(mpmath.mpf(self.since) / after)
+
     def limit_log_likelihood(self, first: float, last: float) -> float:
         """The log-likelihood of exponential gaps with means linear from
         ``first`` to ``last``: the model as alpha grows without bound."""
@@ -132,6 +195,12 @@ class _Gaps:
 
     def best_limit(self) -> float:
         """The greatest log-likelihood of the limit."""
+        return self.limit_fit()[0]
+
+    def limit_fit(self) -> tuple[float, float, float]:
+        """The limit's fit: its greatest log-likelihood, and the ends
+        ``(first, last)`` of the mean gaps, linear in ``g``, where it is
+        reached."""
         first, last = self.starts()
 
         def objective(u: np.ndarray) -> float:
@@ -144,7 +213,50 @@ class _Gaps:
             method="Nelder-Mead",
             options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
         )
-        return -float(res.fun)
+        ends = np.exp(res.x)
+        return -float(res.fun), float(ends[0]), float(ends[1])
+
+    def limit_fit_held(self, idx: int) -> float:
+        """The limit's greatest log-likelihood with the coefficient ``idx``
+        of its mean gaps ``m(i) = m0 + m1 i**power`` (1 for ``m0``, 2 for
+        ``m1``) held to the sign opposite the one its fit gives
+        (``limit_fit``): the limit a side of ``beta0 = alpha m0`` or
+        ``beta1 = alpha m1`` runs to where it runs against that sign.
+        Its maximum is on the coefficient's 0 or inside the region the
+        sign leaves, and both are searched: on 0 the means are
+        proportional to known weights, constant (``m1``) or
+        ``i**power`` (``m0``), and their scale has a closed form, the
+        exposure over the failures (the exponential's)."""
+        _, first, last = self.limit_fit()
+        m0, m1 = self.betas(first, last)
+        held = m0 if idx == 1 else m1
+        index = np.arange(1.0, self.n + 2.0) ** self.power
+        w = np.ones(self.n + 1) if idx == 2 else index
+        scale = (np.sum(self.t / w[:-1]) + self.since / w[-1]) / self.n
+        best = self.limit_log_likelihood(scale * w[0], scale * w[-1])
+        top = float(index[-1])
+        sign = -1.0 if held > 0 else 1.0
+
+        def ends(u: np.ndarray) -> tuple[float, float]:
+            # (first, last) with the coefficient of the held sign: m1 <= 0
+            # is last <= first; m0 <= 0 is first <= last / top (and the
+            # reverse for a sign of +1)
+            a, b = float(np.exp(u[0])), float(np.exp(-np.exp(u[1])))
+            if idx == 2:
+                return (a, a * b) if sign < 0 else (a * b, a)
+            return (a * b / top, a) if sign < 0 else (a, a * b * top)
+
+        def objective(u: np.ndarray) -> float:
+            value = -self.limit_log_likelihood(*ends(u))
+            return value if np.isfinite(value) else 1e300
+
+        res = minimize(
+            objective,
+            [np.log(scale * w[-1]), 0.0],
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
+        )
+        return max(best, -float(res.fun))
 
     def search(self, alpha: float | None = None) -> tuple:
         """The maximum of the likelihood (over the two ends of psi only,
@@ -311,7 +423,7 @@ class LittlewoodVerrall(FitterRepr):
         fitted = -float(best.fun)
         limit = data.best_limit()
         if not fitted > limit + LIMIT_MARGIN:
-            raise ValueError(
+            raise _NoAlpha(
                 "The times between failures are no more scattered than "
                 "exponential times with a steadily changing mean would "
                 "be, so the Littlewood-Verrall model's alpha has no "
@@ -320,7 +432,9 @@ class LittlewoodVerrall(FitterRepr):
                 "end, {:.6g} for the limit). Its uncertainty about each "
                 "rate is not needed for these data. Fit a model without "
                 "it and compare with aic(): MusaOkumoto or GoelOkumoto "
-                "(Poisson processes) or JelinskiMoranda.".format(fitted, limit)
+                "(Poisson processes) or JelinskiMoranda.".format(
+                    fitted, limit
+                ),
             )
         res, verified = verify_or_polish(
             objective, best, float(data.n), numerical=True
@@ -466,10 +580,11 @@ class LittlewoodVerrallModel(SerialisableMixin):
     >>> round(model.current_rate(), 4)
     0.007
 
-    Bounds: ``param_cb`` by the likelihood ratio for ``alpha`` (whose
-    likelihood is lopsided, and whose upper bound is ``inf`` where the
-    data do not rule out rates with no scatter) and by the delta method
-    (Wald) for all three. The predictions have no confidence bounds: see
+    Bounds: ``param_cb`` by the likelihood ratio (the default for
+    ``alpha``, whose likelihood is lopsided, and whose upper bound is
+    ``inf`` where the data do not rule out rates with no scatter) and by
+    the delta method (Wald), for all three. A single campaign has no
+    bootstrap bound. The predictions have no confidence bounds: see
     :meth:`next_failure_sf`.
     """
 
@@ -487,6 +602,13 @@ class LittlewoodVerrallModel(SerialisableMixin):
     @property
     def parameter_names(self) -> list[str]:
         return ["alpha", "beta0", "beta1"]
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_region", None)
+        return state
 
     def _parameter_bounds(self) -> list:
         return [(0, None), (None, None), (None, None)]
@@ -714,6 +836,70 @@ class LittlewoodVerrallModel(SerialisableMixin):
         rates = rng.gamma(self.alpha, 1.0 / psi)
         return rng.exponential(1.0 / rates)
 
+    def _simulation(self) -> Any:
+        """The parametric bootstrap's draw: the campaign run again under
+        the fit (each failure's rate from its gamma, its gap from that
+        rate's exponential, as :meth:`random`), to the data's number of
+        failures, or to its end of testing where it tested on past the
+        last failure; refitted by :meth:`LittlewoodVerrall.fit` with the
+        same ``psi``. A refit whose ``alpha`` has no finite estimate runs
+        off: it has no value of any parameter (:class:`_RunOff`), left
+        out of each bound and counted, and past half a bound is refused,
+        as the engine has any other run-off (#1684). A draw that
+        reaches a failure whose ``psi(i) <= 0``, where the fitted model is
+        not defined, has no value either, and is counted and refused past
+        half the same way. One the fit cannot take (fewer than 5
+        failures) is left out and counted."""
+        from surpyval._bootstrap import Simulation
+
+        data, n, form = self._data, int(self.n), self.psi_form
+        alpha = float(self.params[0])
+        T = float(self.x[-1]) + data.since
+        timed = data.since > 0
+
+        def gaps(rng: np.random.Generator, first: int, size: int) -> Any:
+            """The gaps of failures ``first`` on, up to ``size`` of them,
+            stopping before the first whose ``psi`` is not positive (the
+            fitted model is not defined there): fewer than ``size`` says
+            the campaign reached it."""
+            psi = np.asarray(
+                self.psi(np.arange(first, first + size)), dtype=float
+            )
+            bad = np.flatnonzero(psi <= 0)
+            psi = psi[: bad[0]] if bad.size else psi
+            return rng.exponential(1.0 / rng.gamma(alpha, 1.0 / psi))
+
+        def simulate(rng: np.random.Generator) -> Any:
+            # A campaign that needs a failure whose psi(i) <= 0 (before its
+            # end of testing, or within its n failures) has no value of any
+            # parameter, as a run-off has none: None, refitted as such.
+            if not timed:
+                drawn = gaps(rng, 1, n)
+                return None if drawn.size < n else (drawn, None)
+            drawn = np.zeros(0)
+            while drawn.sum() <= T:
+                block = gaps(rng, drawn.size + 1, n)
+                drawn = np.append(drawn, block)
+                if block.size < n and drawn.sum() <= T:
+                    return None
+            times = np.cumsum(drawn)
+            kept = drawn[times <= T]
+            since = T - float(times[times <= T][-1]) if kept.size else T
+            return np.append(kept, since), np.r_[np.zeros(kept.size), 1]
+
+        def refit(draw: Any) -> Any:
+            if draw is None:
+                # (a campaign that would need psi(i) <= 0: no value)
+                return _RunOff()
+            x, c = draw
+            try:
+                return LittlewoodVerrall.fit(x, c=c, gaps=True, psi=form)
+            except _NoAlpha:
+                # (a run-off: no value of any parameter, #1684 (b))
+                return _RunOff()
+
+        return Simulation(simulate, refit)
+
     # -- the likelihood ------------------------------------------------------
 
     def _fitted(self, what: str) -> _Gaps:
@@ -805,6 +991,9 @@ class LittlewoodVerrallModel(SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str | None = None,
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> Any:
         """
         Confidence bounds on a parameter.
@@ -817,19 +1006,50 @@ class LittlewoodVerrallModel(SerialisableMixin):
             The total tail probability of the bound(s). Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``.
-        method : {'lr', 'wald'}, optional
-            ``"lr"``: the likelihood ratio, for ``alpha`` only (its
-            default): the values of ``alpha`` whose profile likelihood
-            is within the chi-squared quantile of the maximum. The upper
-            bound is ``inf`` where the model's limit, rates with no
-            scatter, is inside. For ``beta0`` and ``beta1`` it is
-            refused (not built: use ``"wald"``).
+        method : {'lr', 'wald', 'parametric_bootstrap'}, optional
+            ``"lr"``: the likelihood ratio (the default for ``alpha``):
+            the values of the parameter whose profile likelihood, the
+            likelihood maximised over the other two with it held there,
+            is within the chi-squared(1) quantile of the maximum (Cox and
+            Hinkley 1974, section 9.3; Meeker and Escobar 1998, section
+            8.3). The profiles keep ``psi`` positive at every failure,
+            the edge of the space. As ``alpha`` grows the model tends to
+            one with no scatter in the rates, with ``psi`` growing in
+            proportion: where that limit is within the quantile of the
+            maximum, ``alpha``'s upper bound is ``inf``, and so is the
+            bound on ``beta0`` or ``beta1`` on the side it runs to there.
 
             ``"wald"``: the delta method, from :meth:`covariance`
             (the default for ``beta0`` and ``beta1``): on the log scale
             for ``alpha``, which is positive. For ``alpha`` it is a poor
             bound where the likelihood is lopsided; compare it with
             ``"lr"``.
+
+            ``"parametric_bootstrap"``: the percentile interval of the
+            refits to campaigns simulated from the fit (Efron and
+            Tibshirani 1993, section 6.5; Davison and Hinkley 1997,
+            section 2.2): each failure's rate drawn from its gamma, its
+            gap from that rate's exponential (Littlewood and Verrall
+            1973), to the same number of failures or the same end of
+            testing, and refitted with the same ``psi``. It is
+            conditional on the model. A simulated campaign whose gaps are
+            no more scattered than exponential ones has no finite
+            ``alpha`` (a run-off): its refit has no value of any
+            parameter, and is left out of the bound and counted in one
+            warning; past half of the refits, the bound is refused
+            (``nan``, with that warning), as for any run-off in a
+            bootstrap (#1684). So does a simulated campaign that reaches
+            a failure whose ``psi(i)`` is not positive (before its end of
+            testing), where the fitted model is not defined. One with
+            fewer than 5 failures is left out and counted.
+
+            ``"bootstrap"`` (the case bootstrap) is refused: one campaign
+            is one series of failures, with no independent units to
+            resample.
+        n_boot : int, optional
+            Keyword only: the parametric bootstrap's refits. Default 1000.
+        random_state : int or numpy.random.Generator, optional
+            Keyword only: the parametric bootstrap's seed.
 
         Examples
         --------
@@ -841,34 +1061,74 @@ class LittlewoodVerrallModel(SerialisableMixin):
         array([ 2.38, 17.7 ])
         >>> model.param_cb("alpha", method="wald").round(2)
         array([ 2.01, 10.73])
+        >>> model.param_cb("beta0", method="lr").round(2)
+        array([ 2.4 , 91.85])
         """
         names = self.parameter_names
         check_option("name", name, tuple(names))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         chosen = method or ("lr" if name == "alpha" else "wald")
+        simulates = self.how == "MLE" and hasattr(self, "_data")
         chosen = check_bound_method(
             self,
             "param_cb",
             chosen,
-            ("lr", "wald"),
+            ("lr", "wald") + (("parametric_bootstrap",) if simulates else ()),
             bootstrap=(
-                "a bootstrap is not built for it",
-                "method='wald', or method='lr' for alpha (its default)",
+                _ONE_SERIES,
+                (
+                    "method='parametric_bootstrap' (campaigns simulated "
+                    "from the fit and refitted, conditional on the model), "
+                    "method='wald' or method='lr'"
+                    if simulates
+                    else "method='wald' or method='lr'"
+                ),
+            ),
+            parametric_bootstrap=None if simulates else _NO_SIMULATION,
+            bca=(
+                f"method='bca' is offered by {BCA_OFFERED}",
+                "method='wald' or method='lr'",
             ),
             exact=(
                 "no closed-form (exact) interval is built for it",
-                "method='wald', or method='lr' for alpha (its default)",
+                "method='wald' or method='lr'",
             ),
         )
+        if chosen == "parametric_bootstrap":
+            from surpyval.recurrent.parametric._bounds import interval
+
+            k = names.index(name)
+            out = interval(
+                self._simulation(),
+                lambda m: np.asarray(m.params, dtype=float)[k : k + 1],
+                self,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                False,
+                "method='wald' or method='lr'",
+                why="a simulated campaign whose gaps are no more scattered "
+                "than exponential ones, whose alpha has no finite estimate "
+                "(it runs off), or one that reaches a failure whose psi(i) "
+                "<= 0, where the fitted model is not defined",
+                names=[name],
+            )
+            out = np.asarray(out, dtype=float)[0]
+            return out if bound == "two-sided" else float(out)
         if chosen == "lr":
-            if name != "alpha":
-                raise ValueError(
-                    "param_cb has a likelihood-ratio bound for alpha "
-                    "only: for {} it is not built (psi must stay positive "
-                    "along the profile). Use method='wald'.".format(name)
-                )
-            return self._alpha_lr(alpha_ci, bound)
+            from surpyval._likelihood_ratio.profile import profile_bounds
+
+            from ._likelihood_ratio import littlewood_verrall_region
+
+            self._fitted("A likelihood-ratio bound")
+            region = self.__dict__.get("_lr_region")
+            if region is None:
+                region = littlewood_verrall_region(self)
+                self.__dict__["_lr_region"] = region
+            out = profile_bounds(region, name, alpha_ci, bound)
+            return out if bound == "two-sided" else float(out[0])
         k = names.index(name)
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         z = float(norm.ppf(1.0 - tail))
@@ -884,35 +1144,3 @@ class LittlewoodVerrallModel(SerialisableMixin):
         if bound == "two-sided":
             return np.array(pair)
         return float(pair[0] if bound == "lower" else pair[1])
-
-    def _alpha_lr(self, alpha_ci: float, bound: str) -> Any:
-        data = self._fitted("A likelihood-ratio bound")
-        level = 1.0 - alpha_ci if bound == "two-sided" else 1.0 - 2 * alpha_ci
-        drop = 0.5 * float(chi2.ppf(level, 1)) if level > 0 else 0.0
-        floor = self.log_likelihood - drop
-
-        def gap(log_alpha: float) -> float:
-            with ignoring_warnings():
-                best, _ = data.search(alpha=float(np.exp(log_alpha)))
-            return -float(best.fun) - floor
-
-        at = float(self._u[0])
-        lo = at
-        lower = 0.0
-        for _ in range(60):
-            lo -= 1.0
-            if gap(lo) < 0:
-                lower = float(np.exp(brentq(gap, lo, lo + 1.0, xtol=1e-8)))
-                break
-        if data.best_limit() >= floor:
-            upper = np.inf
-        else:
-            hi = at
-            for _ in range(60):
-                hi += 1.0
-                if gap(hi) < 0:
-                    break
-            upper = float(np.exp(brentq(gap, hi - 1.0, hi, xtol=1e-8)))
-        if bound == "two-sided":
-            return np.array([lower, upper])
-        return lower if bound == "lower" else upper

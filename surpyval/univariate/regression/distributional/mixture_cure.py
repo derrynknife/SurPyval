@@ -642,14 +642,23 @@ class MixtureCureModel(DistributionalRegressionModel):
         why = self._wald_problem()
         if why is None:
             return
+        use = (
+            "Use method='lr' (the likelihood-ratio bounds, which follow the "
+            "likelihood to the limit) or method='bootstrap'"
+        )
+        if getattr(self, "_restored", False):
+            # (both need the data, which a restored model does not keep)
+            use = (
+                "Refit the model to its data for the likelihood-ratio "
+                "(method='lr') or bootstrap bounds, which a model restored "
+                "from a dict cannot compute"
+            )
         raise ValueError(
             f"No Wald bounds for this {self.distribution.name} fit: {why}, "
-            "so its standard errors mean nothing. Use method='lr' (the "
-            "likelihood-ratio bounds, which follow the likelihood to the "
-            "limit) or method='bootstrap'; or fit fewer covariates on "
-            "lfp_p, or a penalised fit, if the data cannot tell the share "
-            "that never fails (follow-up that ends before the survival "
-            "levels off)."
+            f"so its standard errors mean nothing. {use}; or fit fewer "
+            "covariates on lfp_p, or a penalised fit, if the data cannot "
+            "tell the share that never fails (follow-up that ends before "
+            "the survival levels off)."
         )
 
     def _wald_state(
@@ -672,7 +681,7 @@ class MixtureCureModel(DistributionalRegressionModel):
     ) -> npt.NDArray:
         from surpyval.univariate.regression._bootstrap import bound_method
 
-        self._refuse_wald(bound_method(self, "param_cb", method))
+        self._refuse_wald(bound_method(self, "param_cb", method, bca=True))
         return super().param_cb(
             name,
             alpha_ci=alpha_ci,
@@ -999,9 +1008,10 @@ class MixtureCureModel(DistributionalRegressionModel):
         self, params: Any, center: Any, H_target: Any, Z: Any
     ) -> npt.NDArray:
         """The times at which the population's cumulative hazard reaches
-        ``H_target``, row by row of ``Z`` (the parametric bootstrap's
-        draws): the population's quantile function, in closed form,
-        infinite where the target is past the plateau."""
+        ``H_target``, row by row of ``Z`` (a bootstrap refit's
+        quantiles, for ``quantile_cb``): the population's quantile
+        function, in closed form, infinite where the target is past the
+        plateau."""
         rows = onp.asarray(self._centred(Z, center), dtype=float)
         with onp.errstate(all="ignore"):
             u = -onp.expm1(-onp.asarray(H_target, dtype=float))

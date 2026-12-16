@@ -33,15 +33,17 @@ columns, is Cox's model.
 **What it reports.** ``beta`` (with ``summary()``, ``covariance()``,
 ``robust_covariance()``, ``standard_errors()`` and Wald ``param_cb``) for
 the multiplicative covariates; ``cumulative_coefficients(t)`` and its
-Wald bounds ``cumulative_coefficients_cb`` for the additive part, for a
+bounds ``cumulative_coefficients_cb`` for the additive part, for a
 unit with every multiplicative covariate at 0; and the predictions
 ``sf``, ``ff``, ``Hf``, ``qf``, ``random`` with Wald bounds ``cb`` on the
-scales ``CoxPH.cb`` uses. There is no hazard rate ``hf`` (the additive
+scales ``CoxPH.cb`` uses. ``param_cb``, ``cumulative_coefficients_cb``
+and ``cb`` also take ``method="bootstrap"``, the case bootstrap's
+percentile interval (the units drawn with replacement and the model
+refitted to each resample). There is no hazard rate ``hf`` (the additive
 part is a step function; ``AalenAdditive.smoothed_coefficients`` smooths
-one), no likelihood (no AIC, no likelihood-ratio bound; fit ``CoxPH`` for
-one when the additive part is the baseline alone) and no bootstrap (refit
-to resampled rows for one). Only observed and right-censored data, with
-left truncation (``tl``), are taken.
+one) and no likelihood (no AIC, no likelihood-ratio bound; fit ``CoxPH``
+for one when the additive part is the baseline alone). Only observed and
+right-censored data, with left truncation (``tl``), are taken.
 
 **A negative additive hazard.** Nothing keeps the additive part positive:
 a protective additive covariate can make the estimated additive hazard of

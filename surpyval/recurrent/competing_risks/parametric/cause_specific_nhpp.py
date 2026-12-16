@@ -74,7 +74,7 @@ from surpyval.utils.validation import (
     check_option,
     unknown_cause_error,
 )
-from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
 # The parameter of each intensity model that carries its trend, and the
 # value at which the intensity is constant. Above that value the intensity
@@ -888,6 +888,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the cumulative intensity of events of type
@@ -907,12 +909,25 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
-            the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` or ``'exact'``.
+            The kind of bound. ``'wald'`` (the default) is the
+            delta-method (normal-approximation) interval described above.
+            ``'exact'``, for an ``HPP`` cause, is ``x`` times the exact
+            (Garwood or chi-square) interval of its rate, as the cause's
+            own model's ``cif_cb``; it needs the data. ``'lr'``: the extreme
+            over the likelihood-ratio region of the parameters (Cox and Hinkley
+            1974, section 9.3). ``'bootstrap'`` and ``'bca'``: the percentile
+            and BCa intervals over refits to resamples of the systems (Efron
+            and Tibshirani 1993, sections 13.3 and 14.3), set by ``n_boot`` and
+            ``random_state``; refused for one system.
+            ``'parametric_bootstrap'``: the percentile interval over refits
+            to data simulated from the fit, each cause from its own
+            intensity over the data's windows (Efron and Tibshirani 1993,
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Returns
         -------
@@ -932,8 +947,22 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.models["a"].cif_cb(60.0).round(3)
         array([1.041, 6.006])
         """
-        check_bound_method(self, "cif_cb", method)
         self._check_cause(event)
+        hpp = self.models[event].dist.name == "Homogeneous Poisson Process"
+        method = self._kind(
+            "cif_cb",
+            method,
+            ("wald", "exact") if hpp else ("wald",),
+            event,
+            exact="an exact cif_cb is built for an HPP cause (its rate's "
+            "interval times x)",
+        )
+        if method == "exact":
+            return self.models[event].cif_cb(x, alpha_ci, bound, "exact")
+        if method != "wald":
+            return self.models[event].cif_cb(
+                x, alpha_ci, bound, method, n_boot, random_state
+            )
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, alpha_ci, bound)
         check_alpha_ci(alpha_ci)
@@ -957,6 +986,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the instantaneous intensity of events of type
@@ -975,13 +1006,20 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'exact'}, optional
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` or ``'exact'``.
             ``"wald"`` (default): the delta method on the log of the
-            intensity. ``"exact"``: Crow's exact bounds, for a
-            ``CrowAMSAA`` cause at the end of a test of the designs the
-            single-process method takes; it needs the data, so a restored
-            model refuses it. ``"crow"``, its old name, is deprecated and
-            will be removed in v0.34.
+            intensity. ``"lr"``, ``"bootstrap"``, ``"bca"`` and
+            ``"parametric_bootstrap"``: the cause's own model's (see
+            :meth:`cif_cb`); ``n_boot`` and ``random_state`` set the
+            bootstrap. ``"exact"``: Crow's exact
+            bounds, for a ``CrowAMSAA`` cause at the end of a test of the
+            designs the single-process method takes, or an ``HPP`` cause's
+            exact
+            (Garwood or chi-square) bounds at any ``x``; it needs the
+            data, so a restored model refuses it. ``"crow"``, its old
+            name, is deprecated and will be removed in v0.34.
 
         Returns
         -------
@@ -1001,6 +1039,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """
         self._check_cause(event)
         method = self._rate_method("iif_cb", method, event)
+        if method not in ("wald", "exact"):
+            return self.models[event].iif_cb(
+                x, alpha_ci, bound, method, n_boot, random_state
+            )
         if method == "exact" or self._has_likelihood(event):
             return self.models[event].iif_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
@@ -1009,19 +1051,239 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
 
     def _rate_method(self, name: str, method: Any, event: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``) for the
-        cause ``event``, checked: ``"wald"``, or ``"exact"`` (``"crow"``,
-        deprecated) where that cause's model is a ``CrowAMSAA``."""
+        cause ``event``, checked: ``"wald"``, or ``"exact"`` where that
+        cause's model is a ``CrowAMSAA`` (``"crow"``, deprecated) or an
+        ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
         if self.models[event].dist.name == "Crow-AMSAA":
             offered = ("wald", "exact")
             method = exact_from_crow(f"CauseSpecificNHPP.{name}", method)
-        return check_bound_method(
-            self,
+        elif self.models[event].dist.name == "Homogeneous Poisson Process":
+            offered = ("wald", "exact")
+        return self._kind(
             name,
             method,
             offered,
-            exact="Crow's exact bounds are for a CrowAMSAA cause",
+            event,
+            exact="exact bounds are built for a CrowAMSAA cause (Crow's) "
+            "and an HPP cause (chi-square)",
         )
+
+    def _kind(
+        self,
+        name: str,
+        method: Any,
+        base: tuple[str, ...],
+        event: Any = None,
+        exact: str | None = None,
+    ) -> str:
+        """The ``method`` of the bound method ``name`` (of the cause
+        ``event``, or of the total), checked: the kinds of ``base``, the
+        likelihood ratio, the case bootstrap over the systems, which one
+        system refuses (D2), and the parametric bootstrap."""
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            causes_refusal,
+            one_system,
+        )
+
+        model = self.models[
+            event if event is not None else self.event_types[0]
+        ]
+        one = event_data(model) is not None and one_system(model)
+        causes = self.event_types if event is None else [event]
+        simulated = next(
+            (
+                why
+                for why in (
+                    causes_refusal(getattr(self, "data", None)),
+                    *(
+                        self.models[k]._parametric_bootstrap_refusal()
+                        for k in causes
+                    ),
+                )
+                if why is not None
+            ),
+            None,
+        )
+        offered = base + ("lr",) + (() if one else ("bootstrap", "bca"))
+        offered += ("parametric_bootstrap",) if simulated is None else ()
+        refusals: dict[str, Any] = {} if exact is None else {"exact": exact}
+        if one:
+            fix = ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1]
+            refusals.update(bootstrap=(ONE_SYSTEM[0], fix), bca=ONE_SYSTEM_BCA)
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
+        method = check_bound_method(self, name, method, offered, **refusals)
+        if method in ("lr", "bootstrap", "bca", "parametric_bootstrap"):
+            # The likelihood and the data, which a model restored from a
+            # dict does not keep: refused, saying to refit
+            for cause in self.event_types:
+                self.models[cause]._check_fitted()
+        return method
+
+    def _total_other_cb(
+        self,
+        fname: str,
+        x: ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the sum
+        over the causes of ``fname`` (``"cif"`` or ``"iif"``) at the flat
+        ``x``. The likelihood ratio: the extreme of the sum's log over the
+        region of every cause's parameters together (the causes'
+        likelihoods are separate, so it is their sum). The bootstrap: the
+        whole model refitted to resamples of the systems."""
+        from surpyval.recurrent.parametric._bounds import (
+            bootstrap_cb,
+            interval,
+            lr_function_cb,
+        )
+
+        x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+        if method == "lr":
+            region, split = self._joint_region()
+
+            def total(t: np.ndarray, theta: np.ndarray) -> np.ndarray:
+                return sum(
+                    getattr(self.models[k].dist, fname)(t, *part)
+                    for k, part in zip(self.event_types, split(theta))
+                )
+
+            return lr_function_cb(
+                self,
+                total,
+                x,
+                alpha_ci,
+                bound,
+                zero=(
+                    (lambda at: at == 0)
+                    if fname == "cif"
+                    else (lambda at: False)
+                ),
+                region=region,
+            )
+        if method == "parametric_bootstrap":
+            return interval(
+                self._simulation(),
+                lambda fit: self._summed(fit, fname, x),
+                self,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                False,
+            )
+        dist = self.dist
+        cls = type(self)
+        return bootstrap_cb(
+            self,
+            lambda model: model._total(fname, x),
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+            refit=lambda data: cls._fit_from_recurrent_data(data, dist=dist),
+        )
+
+    def _simulation(self) -> Any:
+        """The parametric bootstrap of the whole model: every cause's
+        events simulated again from its own intensity over the data's
+        windows (the causes are independent processes, so each cause's
+        simulation is its own model's), and each cause's model refitted
+        to its own; a cause with no simulated event has the estimate its
+        likelihood is maximised at, an intensity of 0 (``None``), as the
+        case bootstrap of a model of several causes has it."""
+        from surpyval._bootstrap import Simulation
+        from surpyval.recurrent.parametric._bounds import simulation
+
+        sims = {k: simulation(self.models[k]) for k in self.event_types}
+
+        def simulate(rng: np.random.Generator) -> dict:
+            return {k: sims[k].draw(rng) for k in self.event_types}
+
+        def refit(drawn: dict) -> dict:
+            return {
+                k: (
+                    sims[k].refit(drawn[k])
+                    if np.any(np.asarray(drawn[k].c) == 0)
+                    else None
+                )
+                for k in self.event_types
+            }
+
+        return Simulation(simulate, refit)
+
+    def _summed(self, fit: Any, fname: str, x: np.ndarray) -> np.ndarray:
+        """The sum over the causes of ``fname`` at ``x``: of this model,
+        or of a parametric bootstrap refit (a dict of the causes' refits,
+        ``None`` for an intensity of 0)."""
+        if fit is self:
+            return self._total(fname, x)
+        total = np.zeros(np.shape(x))
+        for model in fit.values():
+            if model is not None:
+                total = total + getattr(model.dist, fname)(x, *model.params)
+        return total
+
+    def _joint_region(self) -> tuple[Any, Any]:
+        """The likelihood-ratio searches over every cause's parameters
+        together, ``[cause a's..., cause b's..., ...]``, whose negative
+        log-likelihood is the sum of the causes' (kept); and the function
+        that splits a vector into the causes' parts."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        sizes = [len(self.models[k]._mle) for k in self.event_types]
+        edges = np.cumsum([0, *sizes])
+
+        def split(theta: np.ndarray) -> list[np.ndarray]:
+            return [
+                np.asarray(theta[a:b], dtype=float)
+                for a, b in zip(edges[:-1], edges[1:])
+            ]
+
+        kept = self.__dict__.get("_lr_joint_kept")
+        if kept is None:
+            models = [self.models[k] for k in self.event_types]
+
+            def neg_ll(theta: np.ndarray) -> float:
+                return float(
+                    sum(m._neg_ll(p) for m, p in zip(models, split(theta)))
+                )
+
+            params = np.concatenate([np.asarray(m._mle) for m in models])
+            names = [
+                f"{k}:{name}"
+                for k, m in zip(self.event_types, models)
+                for name in m.parameter_names
+            ]
+            bounds = [b for m in models for b in m._parameter_bounds()]
+            cov = np.full((params.size, params.size), 0.0)
+            for m, a, b in zip(models, edges[:-1], edges[1:]):
+                with ignoring_warnings():
+                    try:
+                        cov[a:b, a:b] = m.covariance()
+                    except ValueError:
+                        cov[a:b, a:b] = np.nan
+            kept = LikelihoodRegion(neg_ll, params, names, bounds, set(), cov)
+            self.__dict__["_lr_joint_kept"] = kept
+        return kept, split
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_joint_kept", None)
+        return state
 
     def mtbf(self, x: ArrayLike, event: Any) -> np.ndarray:
         """
@@ -1050,6 +1312,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the instantaneous MTBF of events of type
@@ -1070,7 +1334,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : {'wald', 'exact'}, optional
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'``,
+            ``'parametric_bootstrap'`` or ``'exact'``.
             As :meth:`iif_cb`.
 
         Returns
@@ -1091,6 +1357,10 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """
         self._check_cause(event)
         method = self._rate_method("mtbf_cb", method, event)
+        if method not in ("wald", "exact"):
+            return self.models[event].mtbf_cb(
+                x, alpha_ci, bound, method, n_boot, random_state
+            )
         if method == "exact" or self._has_likelihood(event):
             return self.models[event].mtbf_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
@@ -1107,6 +1377,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the total cumulative intensity
@@ -1129,12 +1401,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'`` (the whole model simulated from
+            the fit, each cause from its own intensity, and refitted).
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
@@ -1157,9 +1435,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> round(float(lower), 3)
         2.936
         """
-        check_bound_method(self, "total_cif_cb", method)
+        method = self._kind("total_cif_cb", method, ("wald",))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        if method != "wald":
+            return self._total_other_cb(
+                "cif", x, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._wald_cb(
             "cif",
             np.asarray(x, dtype=float),
@@ -1175,6 +1457,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the total instantaneous intensity
@@ -1191,12 +1475,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'`` (the whole model simulated from
+            the fit, each cause from its own intensity, and refitted).
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
@@ -1214,9 +1504,13 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.total_iif_cb(60.0).round(4)
         array([0.0221, 0.1415])
         """
-        check_bound_method(self, "total_iif_cb", method)
+        method = self._kind("total_iif_cb", method, ("wald",))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        if method != "wald":
+            return self._total_other_cb(
+                "iif", x, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._wald_cb(
             "iif",
             np.asarray(x, dtype=float),
@@ -1232,6 +1526,8 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
         method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the instantaneous MTBF of events of any type
@@ -1249,12 +1545,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
-        method : ('wald',), str, optional
-            The kind of bound. ``'wald'`` (the default, and the one offered) is
+        method : str, optional
+            ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` or
+            ``'parametric_bootstrap'`` (the whole model simulated from
+            the fit, each cause from its own intensity, and refitted).
+            The kind of bound. ``'wald'`` (the default) is
             the delta-method (normal-approximation) interval described above.
-            ``'lr'`` (a likelihood-ratio search is not built for it) and
-            ``'bootstrap'`` (a bootstrap is not built for it) are refused, with
-            a ``ValueError`` that says what to use instead.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system.
 
         Returns
         -------
@@ -1272,9 +1574,20 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.total_mtbf_cb(60.0).round(2)
         array([ 7.07, 45.25])
         """
-        check_bound_method(self, "total_mtbf_cb", method)
+        method = self._kind("total_mtbf_cb", method, ("wald",))
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        if method != "wald":
+            cb = self._total_other_cb(
+                "iif",
+                x,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot,
+                random_state,
+            )
+            return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
         cb = self._wald_cb(
             "iif",
             np.asarray(x, dtype=float),

@@ -28,6 +28,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 from surpyval.tests.calibration.test_sbc_bayes import (
     PRIORS,
     _centre,
@@ -50,7 +55,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 400
+REPS = smoke_reps(400)
 LEVEL = 0.90
 TOLERANCE = 0.045
 
@@ -153,5 +158,9 @@ def test_laplace_coverage(label):
         f"{int(np.sum(ks > 0.7))} of {len(ks)}"
     )
     assert not refused, f"{label}: {len(refused)} refused: {refused[:3]}"
+    if smoke_run():
+        for k, v in cover.items():
+            check_rate(v * REPS, REPS, LEVEL, f"{label} {k}", slack=0.0)
+        return
     bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
     assert not bad, f"{label}: 90% coverage {bad}"

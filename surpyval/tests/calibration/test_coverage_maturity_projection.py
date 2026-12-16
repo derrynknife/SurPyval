@@ -30,14 +30,14 @@ from surpyval.recurrent import (
     ampm_projection,
     ampm_stein_projection,
 )
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 from surpyval.tests.recurrent import _maturity_sims as sims
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/recurrent/maturity_projection.py",)
 
-REPS, N_BOOT, NOMINAL = 400, 400, 0.9
+REPS, N_BOOT, NOMINAL = smoke_reps(400), 400, 0.9
 TARGETS = ("realised", "expected")
 
 

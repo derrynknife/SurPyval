@@ -180,6 +180,14 @@ class VirtualAgeLikelihood:
         return layout
 
     def __call__(self, dist: Any, params: Any, age: Any) -> Any:
+        if not np.all(np.isfinite(getval(age))):
+            # An age past the largest double has no likelihood that can be
+            # computed (nan), as ``value_and_grad`` has it: read at an age
+            # of infinity, a hazard falling with age is 0 there, and the
+            # row's term 0. A Kijima-II q of exp(150) ages an item past it
+            # in five failures, and the likelihood seemed to rise: a
+            # profile deviance of 2.55 where it is 5.26 (#1733).
+            return np.nan
         if not (isbox(age) or isbox(params) or any(map(isbox, params))):
             return self._plain(dist, params, age)
         with np.errstate(all="ignore"):

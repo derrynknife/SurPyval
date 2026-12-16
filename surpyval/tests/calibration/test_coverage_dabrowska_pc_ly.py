@@ -24,7 +24,10 @@ import numpy as np
 import pytest
 
 from surpyval import multivariate as mv
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    smoke_reps,
+)
 from surpyval.tests.calibration.test_coverage_dabrowska import (
     LEVELS,
     LIMITS,
@@ -40,7 +43,7 @@ MODULES = (
     "surpyval/univariate/parametric/distributions/weibull.py",
 )
 
-REPS = 400
+REPS = smoke_reps(400)
 COMMON_LIMIT = 45.0
 
 

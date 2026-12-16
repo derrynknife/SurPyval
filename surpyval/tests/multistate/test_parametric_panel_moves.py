@@ -131,7 +131,7 @@ def test_the_warning_names_each_transition_with_few_moves(
         assert f"{names[k]} {counts[k]}" not in text
     # (what happened, why it matters, and what to do)
     assert re.search(r"Wald bounds .*unreliable", text)
-    assert "no likelihood-ratio or bootstrap bound" in text
+    assert "method='lr' or method='bootstrap'" in text
     assert "add units or follow-up" in text
 
 

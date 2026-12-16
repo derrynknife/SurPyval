@@ -1350,8 +1350,8 @@ def test_to_json_with_data(name, models, tmp_path):
     assert "data" in on_disk
     restored = surpyval.from_json(fp)
     if name == "kaplan_meier":
-        expected = model.bootstrap_cb(_T, n_boot=20, random_state=1)
-        got = restored.bootstrap_cb(_T, n_boot=20, random_state=1)
+        expected = model.cb(_T, method="bootstrap", n_boot=20, random_state=1)
+        got = restored.cb(_T, method="bootstrap", n_boot=20, random_state=1)
         np.testing.assert_allclose(expected, got)
     else:
         assert restored.bic() == pytest.approx(model.bic())

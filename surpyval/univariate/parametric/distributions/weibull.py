@@ -452,6 +452,33 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
             x, inside, lambda: power_at_zero(beta - 1, log_scale)[1]
         )
 
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; an offset model's: its
+    # profile runs out to the first failure, #1690).
+    @staticmethod
+    def _mp_log_df(x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        log_r = mpmath.log(x) - mpmath.log(alpha)
+        return (
+            mpmath.log(beta)
+            - mpmath.log(alpha)
+            + (beta - 1) * log_r
+            - mpmath.exp(beta * log_r)
+        )
+
+    @staticmethod
+    def _mp_log_sf(x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return -mpmath.exp(beta * (mpmath.log(x) - mpmath.log(alpha)))
+
+    @classmethod
+    def _mp_log_ff(cls, x: Any, alpha: Any, beta: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(-mpmath.expm1(cls._mp_log_sf(x, alpha, beta)))
+
     def log_sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         return -((x / alpha) ** beta)
 

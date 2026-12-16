@@ -36,7 +36,12 @@ from scipy import stats
 import surpyval as sp
 from surpyval.degradation import GammaProcess
 from surpyval.tests.bayes import kit
-from surpyval.tests.calibration._montecarlo import process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    process_pool,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -47,7 +52,9 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 200
+# A repetition (two grid fits, one with the quantised likelihood) takes
+# about half a minute locally: the smoke run is three rounds of four.
+REPS = smoke_reps(200, smoke=12)
 SEED = 66000
 UNITS, STEP, END, THRESHOLD, GAUGE = 4, 10.0, 60.0, 100.0, 2.0
 PRIORS = {
@@ -129,6 +136,16 @@ def coverage(u, level):
 def test_gauge_intervals_hold_their_level_and_ignoring_it_does_not():
     pits, refused = run()
     assert not refused, refused[:3]
+    if smoke_run():
+        for name, u in pits.items():
+            assert np.isfinite(u).all(), name
+        for name in ("alpha", "b10"):
+            u = pits[name]
+            for level in (0.5, 0.9):
+                hits = coverage(u, level) * len(u)
+                label = f"{name} {level:.0%} coverage"
+                check_rate(hits, len(u), level, label, slack=0.0)
+        return
     problems = []
     for name in ("alpha", "b10"):
         u = pits[name]

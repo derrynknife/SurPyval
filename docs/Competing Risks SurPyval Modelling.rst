@@ -858,7 +858,7 @@ model's, not the cause's. A cause's net ``sf``, ``ff`` and ``Hf`` take
 likelihood: the likelihood-ratio bound profiles every cause's parameters
 (with one cause it is the univariate fit's bound), and the bootstrap is by
 cases -- the units resampled with their windows, the causes fitted together
-again -- since a parametric resample would need the inspection schedule.
+again -- and the bound is the percentile interval of the refits.
 Both need the data the model was fitted to, which ``from_dict`` does not
 restore.
 

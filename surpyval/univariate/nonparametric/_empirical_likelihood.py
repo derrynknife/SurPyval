@@ -395,7 +395,7 @@ def d_quantile(level: float) -> float:
         f"tabled at the levels {sorted(D_QUANTILES)} only; got the level "
         f"{level:g} (1 - alpha_ci two-sided, 1 - 2 alpha_ci one-sided). Use "
         "an alpha_ci that gives one of those, or method='wald' or "
-        "bootstrap_cb(x) for another level."
+        "method='bootstrap' for another level."
     )
 
 
@@ -480,3 +480,217 @@ def current_status_bounds(
             u = _toward_pole(g_up, 1.0 - inner)
             upper[j] = 1.0 - _root(g_up, u, 1.0 - inner)
     return lower, upper
+
+
+# The empirical likelihood of a mean of the distribution, int g dF, from
+# right-censored data (``mean_cb`` and ``rmst`` with ``method='lr'``).
+
+
+def _mean_fit(
+    g: npt.NDArray, d: npt.NDArray, c: npt.NDArray, lam: float, theta: float
+) -> tuple[npt.NDArray, npt.NDArray] | None:
+    """Zhou and Yang's (2015) recursion: the masses of the distribution
+    that maximises the censored-data likelihood subject to ``sum w g =
+    theta``, at the multiplier ``lam``. ``g``, ``d`` are each event
+    time's value of the function and number of events (in time order),
+    and ``c`` the number censored after it and before the next. Each event
+    there has the mass ``1 / (n - lam (g - theta) - k)``, ``n`` the units
+    and ``k`` the sum of ``1 / S`` over the censored before it, ``S`` the
+    survival just after each one's time. Returns each time's ``(mass,
+    survival after it)``, or None where ``lam`` is past the multipliers
+    that give a distribution (a mass or a survival not positive)."""
+    n = float(np.sum(d) + np.sum(c))
+    mass = np.empty(g.size)
+    surv = np.empty(g.size)
+    s, k = 1.0, 0.0
+    for j in range(g.size):
+        den = n - lam * (g[j] - theta) - k
+        if not den > 0:
+            return None
+        mass[j] = d[j] / den
+        s -= mass[j]
+        surv[j] = s
+        if c[j] > 0:
+            if not s > 0:
+                return None
+            k += c[j] / s
+    return mass, surv
+
+
+def _mean_loglik(
+    d: npt.NDArray, c: npt.NDArray, mass: npt.NDArray, surv: npt.NDArray
+) -> float:
+    """``sum d log(mass / d) + sum c log S``: the log likelihood of the
+    distribution, each event's own mass ``mass / d``."""
+    cens = c > 0
+    return float(
+        np.sum(d * np.log(mass / d)) + np.sum(c[cens] * np.log(surv[cens]))
+    )
+
+
+def _mean_multiplier(
+    g: npt.NDArray, d: npt.NDArray, c: npt.NDArray, theta: float
+) -> float | None:
+    """The multiplier of the constrained maximum: the ``lam`` other than 0
+    at which :func:`_mean_fit`'s masses sum to 1. None where no ``lam``
+    that gives a distribution does (``theta`` not attainable).
+
+    The likelihood is concave in the masses and the constraints linear,
+    so the maximum is the one point that meets the stationarity
+    conditions, ``1 / w + k = gamma + lam g``, and both constraints.
+    Multiplying by each ``w`` and summing gives ``sum d + sum_j c_j T_j /
+    S_j = gamma + lam sum w g``, ``T_j`` the mass after the ``j``-th
+    censored time and ``S_j`` one less the mass up to it; where the masses
+    sum to 1, ``T_j = S_j``, so ``gamma = n - lam sum w g``. The recursion
+    takes ``gamma = n - lam theta``, so that a ``lam`` whose masses sum to
+    1 has ``sum w g = theta`` too. (Not conversely: ``sum w (g - theta)``
+    can be 0 with the masses not summing to 1, so its root is not the
+    equation solved.) At ``lam = 0`` the masses are the Kaplan-Meier's,
+    which sum to 1 for every ``theta``; the root sought is on the side
+    toward which ``theta`` moves the mean, where the survival after the
+    last time, one less the masses, is above 0 until it."""
+    fit0 = _mean_fit(g, d, c, 0.0, theta)
+    assert fit0 is not None  # (the Kaplan-Meier)
+    at0 = float(np.sum(fit0[0] * (g - theta)))
+    if at0 == 0.0:
+        return 0.0
+    sign = -1.0 if at0 > 0 else 1.0
+
+    def left(step: float) -> float:
+        # less than 0 between 0 and the root; inf past the multipliers
+        # that give a distribution
+        fit = _mean_fit(g, d, c, sign * step, theta)
+        return np.inf if fit is None else -float(fit[1][-1])
+
+    scale = float(np.sum(d) + np.sum(c)) / float(np.max(np.abs(g - theta)))
+    lo = scale / 1024.0
+    while not left(lo) < 0:
+        lo /= 2.0
+        if lo == 0.0:
+            return None
+    hi = _outward(left, lo)
+    if not np.isfinite(hi):
+        return None
+    if left(hi / 2.0) < 0:
+        lo = max(lo, hi / 2.0)
+    # (the doubling may have passed the end of the multipliers that give a
+    # distribution as well as the root: bisect to a value that has one)
+    while not np.isfinite(left(hi)):
+        mid = 0.5 * (lo + hi)
+        if mid in (lo, hi):
+            return None
+        if left(mid) > 0:
+            hi = mid
+        else:
+            lo = mid
+    return sign * _root(left, lo, hi)
+
+
+def mean_llr(
+    g: npt.ArrayLike, d: npt.ArrayLike, c: npt.ArrayLike, theta: float
+) -> float:
+    """``-2 log R(theta)``, the censored-data empirical likelihood ratio of
+    the mean ``int g dF = theta`` (Zhou, Theorem 1; emplik's
+    ``el.cen.EM2`` and ``el.cen.kmc1d``): the likelihood ``prod dF(t)^d
+    S(t)^c`` maximised over the distributions on the event times with
+    that mean, over its maximum, the Kaplan-Meier. ``inf`` where no such
+    distribution has the mean ``theta``.
+
+    Examples
+    --------
+    With no censoring it is Owen's (1988) empirical likelihood of a mean:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.nonparametric._empirical_likelihood import (
+    ...     mean_llr,
+    ... )
+    >>> round(mean_llr([1.0, 2.0, 3.0, 4.0], np.ones(4), np.zeros(4), 2.5), 12)
+    0.0
+    """
+    g = np.asarray(g, dtype=float)
+    d = np.asarray(d, dtype=float)
+    c = np.asarray(c, dtype=float)
+    if not np.min(g) < theta < np.max(g):
+        return 0.0 if np.min(g) == np.max(g) == theta else np.inf
+    km = _mean_fit(g, d, c, 0.0, theta)
+    lam = _mean_multiplier(g, d, c, theta)
+    if km is None or lam is None:
+        return np.inf
+    fit = _mean_fit(g, d, c, lam, theta)
+    if fit is None:
+        return np.inf
+    return max(0.0, 2.0 * (_mean_loglik(d, c, *km) - _mean_loglik(d, c, *fit)))
+
+
+def mean_bounds(
+    g: npt.ArrayLike, d: npt.ArrayLike, c: npt.ArrayLike, q: float
+) -> tuple[float, float, list[str]]:
+    """The interval of the mean ``int g dF``: the values ``theta`` whose
+    :func:`mean_llr` is at most ``q``, ``(lower, upper, edges)``.
+
+    The values a distribution on the event times can give are between the
+    least and the greatest ``g`` there. Where the statistic stays below
+    ``q`` up to such an end, to the float's precision, the bound is that
+    end, and ``edges`` names it (``'lower'``, ``'upper'``), for the caller
+    to warn.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.nonparametric._empirical_likelihood import (
+    ...     mean_bounds,
+    ... )
+
+    The restricted mean to 6 of eight units, three censored (at 2, 5 and
+    8; the last, past 6, is the mass at ``g = 6`` after the last event):
+
+    >>> lower, upper, edges = mean_bounds(
+    ...     [1.0, 3.0, 4.0, 6.0, 6.0, 6.0],
+    ...     np.ones(6),
+    ...     [1.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+    ...     3.841458820694124,
+    ... )
+    >>> round(lower, 4), round(upper, 4), edges
+    (3.1948, 5.6134, [])
+    """
+    g = np.asarray(g, dtype=float)
+    d = np.asarray(d, dtype=float)
+    c = np.asarray(c, dtype=float)
+    if np.min(g) == np.max(g):
+        # (every distribution gives the one value: a tau at or before
+        # the first event)
+        return float(g[0]), float(g[0]), []
+    km = _mean_fit(g, d, c, 0.0, 0.0)
+    assert km is not None  # (the Kaplan-Meier always is one)
+    estimate = float(np.sum(km[0] * g))
+    edges: list[str] = []
+    ends = []
+    for side, end in (
+        ("lower", float(np.min(g))),
+        ("upper", float(np.max(g))),
+    ):
+        if end == estimate:
+            ends.append(end)
+            continue
+
+        def excess(theta: float) -> float:
+            return mean_llr(g, d, c, theta) - q
+
+        # Out from the estimate to the end, halving the distance left,
+        # until the statistic passes q; then the crossing, by Brent.
+        inner, outer = estimate, end
+        while True:
+            step = inner + 0.5 * (outer - inner)
+            if step in (inner, outer):
+                ends.append(end)
+                edges.append(side)
+                break
+            value = excess(step)
+            if value > 0 and np.isfinite(value):
+                ends.append(_root(excess, *sorted((inner, step))))
+                break
+            if value > 0:
+                outer = step
+            else:
+                inner = step
+    return ends[0], ends[1], edges

@@ -38,7 +38,7 @@ Some details differ between families:
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
-  ``bootstrap_cb`` (non-parametric) work after restoring;
+  ``cb(method='bootstrap')`` (non-parametric) work after restoring;
   ``to_json(path, with_data=True)`` writes the same to a file (any
   other model's ``to_json`` refuses ``with_data=True`` with a
   ``TypeError``). The information criteria need no data: a fitted
@@ -304,7 +304,7 @@ with its own ``schema``.
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
-     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``
+     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``

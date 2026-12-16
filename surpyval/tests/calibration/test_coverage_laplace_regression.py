@@ -57,6 +57,11 @@ import pytest
 from scipy import stats
 
 import surpyval as sp
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -78,7 +83,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 300
+REPS = smoke_reps(300)
 LEVEL = 0.90
 TOLERANCE = 0.05
 N = 40
@@ -168,6 +173,10 @@ def test_laplace_regression_coverage(name):
         + f"; Pareto k median {np.median(ks):.2f}"
     )
     assert not refused, f"{name}: {len(refused)} refused: {refused[:3]}"
+    if smoke_run():
+        for k, v in cover.items():
+            check_rate(v * REPS, REPS, LEVEL, f"{name} {k}", slack=0.0)
+        return
     bad = {k: v for k, v in cover.items() if abs(v - LEVEL) > TOLERANCE}
     assert not bad, f"{name}: 90% coverage {bad}"
 
@@ -217,6 +226,15 @@ def test_additive_hazards_near_the_edge():
         "sf(100) at z = "
         + ", ".join(f"{z:g}: {v:.3f}" for z, v in zip(EDGE_Z, cover))
     )
+    if smoke_run():
+        label = "ExponentialAH near the edge"
+        check_rate(
+            len(refused), REPS, EDGE_REFUSED, label + " refused", 0.0, "upper"
+        )
+        assert outside == 0, f"{outside} fits with an interval outside [0, 1]"
+        for z, v in zip(EDGE_Z, cover):
+            check_rate(v * fitted, fitted, LEVEL, f"{label} z={z:g}", 0.0)
+        return
     assert (
         len(refused) <= EDGE_REFUSED * REPS
     ), f"{len(refused)} of {REPS} refused: {refused[:3]}"

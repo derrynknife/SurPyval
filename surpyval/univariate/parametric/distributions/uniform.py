@@ -57,7 +57,16 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
          restricted mean held. Use ``method="lr"``, which covers about 85% at a
          nominal 95% (above).
 
-       An exact interval, from the order statistics, is planned (#1639).
+       ``method="exact"``, on complete data, is the exact interval from the
+       order statistics, which holds its level at every sample size: on
+       ``param_cb``, ``cb`` (``sf``, ``ff``, ``Hf``), ``quantile_cb`` and
+       ``mean_cb``. The spacings of a uniform sample are Dirichlet, so
+       ``(q_p - p X(n) - (1 - p) X(1)) / R`` is a pivot with a closed-form
+       distribution for every ``p``, at ``p = 0`` and 1 the ends' Beta(1,
+       ``n - 1``) pivots (Lehmann and Romano 2005, §3.5; David and
+       Nagaraja 2003, §6.4); the bounds on ``sf`` and ``ff`` invert the
+       quantiles'. A Uniform has no Wald bound: it is not regular, and has
+       no Fisher information at its ends (Cox and Hinkley 1974, §9.2).
 
     Examples
     --------

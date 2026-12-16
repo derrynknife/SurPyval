@@ -20,7 +20,10 @@ name: Publish to PyPI
 # the commit must be the merge of a pull request into ``main`` every job of
 # whose run passed on the code released -- at its head, or at an earlier
 # head whose tree differs from it only in .github/ -- or nothing is
-# published.
+# published. Those jobs include the calibration studies' smoke run (every
+# study at a few replicates, failing only on a grossly wrong result); the
+# full studies run weekly on dev and report, gating nothing (the
+# maintainer's decision of 15 December 2026; DECISIONS.md).
 #
 # Authentication uses PyPI Trusted Publishing (OIDC) -- no API token is stored
 # in the repository. The trusted publisher is configured on PyPI for the
@@ -159,6 +162,9 @@ jobs:
               sys.exit(f"pull request #{pr} has no run at its head")
           if not any(n.startswith("surpyval_ci") for n in required):
               sys.exit(f"pull request #{pr} has no test-suite run")
+          if not any(n.startswith("calibration / calibration (smoke-")
+                     for n in required):
+              sys.exit(f"pull request #{pr} has no calibration smoke run")
           bad = []
           for name in required:
               results = [r for r in rows if r[0] == name

@@ -281,3 +281,120 @@ def test_jeffreys_is_inside_exact():
 def test_unknown_method_names_the_options():
     with pytest.raises(ValueError, match="jeffreys"):
         _bernoulli(3, 10).param_cb("p", method="agresti")
+
+
+def _binomial_law(k, n):
+    """The exact law of the bootstrap refit k* / n of the probability
+    from k events in n trials: k* is Binomial(n, k / n), each term in
+    exact arithmetic, as {k*: probability}."""
+    from fractions import Fraction
+    from math import comb
+
+    p = Fraction(k, n)
+    return {j: comb(n, j) * p**j * (1 - p) ** (n - j) for j in range(n + 1)}
+
+
+def _quantile_with_margin(law, level, n_boot):
+    """The ``level`` quantile of ``law``, asserting ``level`` is at least
+    5 standard errors of a proportion at ``n_boot`` from both ends of the
+    quantile's jump, so the percentile interval of ``n_boot`` refits reads
+    that value."""
+    below = 0
+    for value in sorted(law):
+        if below + law[value] >= level:
+            break
+        below += law[value]
+    se = np.sqrt(level * (1 - level) / n_boot)
+    assert level - float(below) > 5 * se
+    assert float(below + law[value]) - level > 5 * se
+    return value
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: sp.Bernoulli.fit([1] * 3 + [0] * 7),
+        lambda: sp.FixedEventProbability.fit([1] * 3 + [0] * 7),
+        lambda: sp.Binomial.fit([1, 2, 0], n_trials=[3, 4, 3]),
+    ],
+)
+def test_1632_the_bootstrap_of_p_is_the_exact_bootstrap_quantile(build):
+    # Resampling the 10 trials, 3 of them events, gives refits k* / 10
+    # with k* ~ Binomial(10, 3/10) (Efron & Tibshirani 1993, ch. 6):
+    # the percentile interval (section 13.3) at alpha 0.2 is that law's
+    # 0.1 and 0.9 quantiles, 1/10 and 5/10, with n_boot 4000 refits. A
+    # Binomial's rows of trials pool the same way.
+    law = _binomial_law(3, 10)
+    lo, hi = (_quantile_with_margin(law, q, 4000) for q in (0.1, 0.9))
+    assert (lo, hi) == (1, 5)
+    model = build()
+    got = model.param_cb(
+        "p", alpha_ci=0.2, method="bootstrap", n_boot=4000, random_state=3
+    )
+    np.testing.assert_array_equal(got, [lo / 10, hi / 10])
+    lower = model.param_cb(
+        "p",
+        alpha_ci=0.1,
+        bound="lower",
+        method="bootstrap",
+        n_boot=4000,
+        random_state=3,
+    )
+    np.testing.assert_array_equal(lower, [lo / 10])
+
+
+def test_1632_the_bca_of_p_has_the_jackknife_acceleration_of_a_mean():
+    # The jackknife on the trials of a proportion gives the acceleration
+    # sum d^3 / (6 (sum d^2)^(3/2)) of a mean of 0/1 values (Efron &
+    # Tibshirani 1993, eq. 14.15): (1 - 2 p) / (6 sqrt(N p (1 - p))).
+    from surpyval._bootstrap import (
+        Resampling,
+        bca_interval,
+        bootstrap_draws,
+        jackknife_acceleration,
+        jackknife_draws,
+    )
+
+    k, n = 3, 10
+    rs = Resampling([n - k, k], lambda r: r.counts[1] / n)
+    jack, weights = jackknife_draws(rs, lambda p: [p])
+    a = jackknife_acceleration(jack, weights)
+    p = k / n
+    np.testing.assert_allclose(
+        a, [(1 - 2 * p) / (6 * np.sqrt(n * p * (1 - p)))], rtol=1e-12
+    )
+    model = _bernoulli(k, n)
+    got = model.param_cb("p", method="bca", n_boot=500, random_state=4)
+    draws = bootstrap_draws(rs, lambda q: [q], 500, 4).values.reshape(-1, 1)
+    np.testing.assert_array_equal(got, bca_interval(draws, [p], a, 0.05)[0])
+
+
+@pytest.mark.parametrize("k", [0, 10])
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_1632_the_bootstrap_of_p_at_the_edge_is_the_point_with_a_warning(
+    k, method
+):
+    # No events (or all): every resample is the sample, so the bootstrap
+    # interval is the point p-hat; it says so and names the exact interval.
+    model = _bernoulli(k, 10)
+    with pytest.warns(UserWarning, match="method='exact'") as caught:
+        got = model.param_cb("p", method=method, n_boot=50, random_state=1)
+    assert "All 10 trials" in str(caught[0].message)
+    np.testing.assert_array_equal(got, [k / 10, k / 10])
+
+
+def test_1632_the_bootstrap_of_p_is_seeded_and_checks_its_arguments():
+    model = _bernoulli(4, 12)
+    kw = dict(method="bootstrap", n_boot=100, random_state=9)
+    np.testing.assert_array_equal(
+        model.param_cb("p", **kw), model.param_cb("p", **kw)
+    )
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.param_cb("p", alpha_ci=1.5, **kw)
+    with pytest.raises(ValueError, match="bound"):
+        model.param_cb("p", bound="both", **kw)
+    with pytest.raises(ValueError, match="n_boot"):
+        model.param_cb("p", method="bootstrap", n_boot=1)
+    # A Binomial's known number of trials is its value
+    b = sp.Binomial.fit([1, 2, 0], n_trials=3)
+    np.testing.assert_array_equal(b.param_cb("n", **kw), [3.0, 3.0])

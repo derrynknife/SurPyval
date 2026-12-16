@@ -236,6 +236,10 @@ class BuckleyJamesModel(ResidualAFTModel):
     array([0.9444, 0.8113])
     """
 
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "BuckleyJames"
+
     feature_names: list[str] | None = None
     formula: str | None = None
     _model_spec: Any = None
@@ -470,9 +474,9 @@ class BuckleyJamesModel(ResidualAFTModel):
             numpy's global generator, so ``np.random.seed`` reproduces it.
         method : ('bootstrap', 'wald'), str, optional
             The kind of bound, both described above; ``'bootstrap'`` is
-            the default. ``'lr'`` (the estimator has no likelihood to
-            profile) is refused, with a ``ValueError`` that says what to
-            use instead.
+            the default. ``'lr'`` (the estimator is not a
+            maximum-likelihood estimate) is refused, with a ``ValueError``
+            that says what to use instead.
 
         Returns
         -------
@@ -486,7 +490,14 @@ class BuckleyJamesModel(ResidualAFTModel):
             "param_cb",
             method,
             ("bootstrap", "wald"),
-            lr="the estimator has no likelihood to profile",
+            lr=(
+                "the estimator solves Buckley and James's (1979) "
+                "estimating equation and is not a maximum-likelihood "
+                "estimate, so there is no likelihood ratio to invert",
+                "method='bootstrap' (the default), or fit a parametric AFT "
+                "model (WeibullAFT, LogNormalAFT, ...) for a "
+                "profile-likelihood interval",
+            ),
         )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -516,7 +527,7 @@ class BuckleyJamesModel(ResidualAFTModel):
         cov = bj_covariance(Y, delta, Z[:, kept], w, -self.beta[kept])
         if cov is None:
             raise ValueError(
-                "BuckleyJamesModel.param_cb has no Wald bound for this fit: "
+                "BuckleyJames.param_cb has no Wald bound for this fit: "
                 "Buckley and James's variance needs at least two more "
                 "observed (uncensored) rows than coefficients, and "
                 "covariates that are neither constant nor collinear among "

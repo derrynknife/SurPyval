@@ -206,6 +206,7 @@ class MixedCoxEngine:
         strata: "npt.NDArray | None",
         terms: "list[TermDesign]",
         tie_method: str,
+        offset: "npt.NDArray | None" = None,
     ) -> None:
         self.p = X.shape[1]
         self.terms = terms
@@ -217,6 +218,11 @@ class MixedCoxEngine:
             else np.zeros((x.size, 0))
         )
         D = np.column_stack([X, Zr])
+        if offset is not None:
+            # a fixed offset (a coefficient held at a value, for its
+            # profile likelihood, #1726): a last column whose coefficient
+            # is held at 1
+            D = np.column_stack([D, offset])
         generator = CoxPH._resolve_func_generator(tie_method)
         if strata is None:
             args = [(x, D, c, n, tl)]
@@ -226,6 +232,18 @@ class MixedCoxEngine:
                 for m in (strata == s for s in np.unique(strata))
             ]
         self.neg_pl, self.jac_hess = combined_generators(generator, args)
+        if offset is not None:
+            neg_pl, jac_hess = self.neg_pl, self.jac_hess
+            m = D.shape[1] - 1
+
+            def held_neg_pl(v: npt.NDArray) -> Any:
+                return neg_pl(np.r_[v, 1.0])
+
+            def held_jac_hess(v: npt.NDArray) -> tuple:
+                jac, hess = jac_hess(np.r_[v, 1.0])
+                return np.asarray(jac)[:m], np.asarray(hess)[:m, :m]
+
+            self.neg_pl, self.jac_hess = held_neg_pl, held_jac_hess
         self.last: "Solution | None" = None
         self.not_converged = 0
         self.evaluations: dict[tuple, Solution] = {}

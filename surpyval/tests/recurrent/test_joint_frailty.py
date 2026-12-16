@@ -123,6 +123,452 @@ def test_integral_matches_adaptive_quadrature(D, A, B, alpha, theta):
     assert got == pytest.approx(want, abs=1e-10)
 
 
+def _mp_log_integral(D, A, B, alpha, theta, family):
+    """``log int exp(h(w)) dw`` at 50 digits, split about the peak out to
+    where the integrand has fallen by ``e^-80`` (the adaptive quadrature
+    above starts at -1000 and is 6e-9 off for a peak only 0.009 wide)."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(50):
+        D, A, B = mpmath.mpf(D), mpmath.mpf(A), mpmath.mpf(B)
+        alpha, theta = mpmath.mpf(alpha), mpmath.mpf(theta)
+        k = 1 / theta if family == "gamma" else 0
+
+        if family == "gamma":
+
+            def h(w):
+                return (
+                    (D + k) * w
+                    - (A + k) * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    + k * mpmath.log(k)
+                    - mpmath.loggamma(k)
+                )
+
+        else:
+
+            def h(w):
+                return (
+                    D * w
+                    - A * mpmath.exp(w)
+                    - B * mpmath.exp(alpha * w)
+                    - w**2 / (2 * theta)
+                    - mpmath.log(2 * mpmath.pi * theta) / 2
+                )
+
+        def slope(w):
+            if family == "gamma":
+                return (
+                    D
+                    + k
+                    - (A + k) * mpmath.exp(w)
+                    - alpha * B * mpmath.exp(alpha * w)
+                )
+            return (
+                D
+                - A * mpmath.exp(w)
+                - alpha * B * mpmath.exp(alpha * w)
+                - w / theta
+            )
+
+        # (the slope falls strictly: its root by bisection)
+        lo, hi = mpmath.mpf(-40), mpmath.mpf(40)
+        for _ in range(220):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if slope(mid) > 0 else (lo, mid)
+        peak = (lo + hi) / 2
+        top = h(peak)
+
+        # (h is concave: out on each side to where it has fallen by 80,
+        # by doubling then bisection, with cuts at the peak's widths)
+        def end(sign):
+            near, far = mpmath.mpf(0), mpmath.mpf("1e-3")
+            while h(peak + sign * far) > top - 80:
+                near, far = far, 2 * far
+            for _ in range(100):
+                mid = (near + far) / 2
+                near, far = (
+                    (mid, far)
+                    if h(peak + sign * mid) > top - 80
+                    else (near, mid)
+                )
+            return far
+
+        left, right = end(-1), end(1)
+        cuts = [peak - left, peak, peak + right]
+        for f in (1e-3, 1e-2, 0.1, 0.3, 0.6):
+            cuts += [peak - f * left, peak + f * right]
+        value = mpmath.quad(lambda w: mpmath.exp(h(w) - top), sorted(cuts))
+        return float(top + mpmath.log(value))
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize(
+    "alpha", [100.0, 108.0, 109.0, 109.5, 110.0, 115.0, 120.0, 130.0, 217.0]
+)
+def test_integral_of_a_unit_with_a_large_count_and_a_small_hazard(
+    alpha, family
+):
+    # #1798: a unit with D = 113 and B = 4.8e-8 (the conformance fit's, at
+    # a terminal shape of 16), whose integrand's peak is narrow and far
+    # from the old Newton start for the mode: 200 steps of about 1 / alpha
+    # fell short from alpha near 109, the nodes missed the peak, and the
+    # gamma log-integral was 11.9603 at 109, -5578 at 110 and -3.3e20 at
+    # 125, where it is 11.9618, 11.80 and 9.74 (the log-normal's, from
+    # 115). Against the integral at 50 digits.
+    D, A, B, theta = 113.0, 0.8960384143886208, 4.788646417085572e-08, 0.068856
+    got = log_frailty_integral(D, A, B, alpha, theta, family)
+    want = _mp_log_integral(D, A, B, alpha, theta, family)
+    assert got == pytest.approx(want, abs=1e-10)
+
+
+# (D, A, B, alpha, theta, family): a large negative alpha, whose
+# curvature overflows at the old start and made Newton's step zero; a
+# log-normal at alpha of 500 and 1000, whose steps of about 1 / alpha
+# need bisection; a log-normal with no events and a tiny alpha, where
+# the terminal term's bound on the mode does not hold
+_HARD_UNITS = [
+    # (D + 1 / theta below 0: a terminal event and alpha far below 0)
+    (-3.0, 1.0, 0.5, -3.0, 0.5, "gamma"),
+    (-100.0, 3.0, 0.2, -100.0, 1.0, "gamma"),
+    (0.0, 7744.556906384349, 5.463847826622987, -100.0, 1.0, "gamma"),
+    (1.0, 9356.992453187118, 1.920851120283252, -1000.0, 0.07, "gamma"),
+    (3.0, 2.0, 1.0, -300.0, 0.5, "lognormal"),
+    (
+        113.0,
+        0.8960384143886208,
+        4.788646417085572e-08,
+        500.0,
+        0.07,
+        "lognormal",
+    ),
+    (5.0, 1.0, 1e-3, 1000.0, 0.01, "lognormal"),
+    (0.0, 0.0, 5.0, 1e-30, 1.0, "lognormal"),
+    (0.0, 2.0, 50.0, 1e-6, 2.0, "lognormal"),
+]
+
+
+@pytest.mark.parametrize("unit", _HARD_UNITS)
+def test_integral_where_the_mode_is_hard_to_find(unit):
+    # #1798's review: each against the integral at 50 digits
+    *args, family = unit
+    got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, abs=1e-9, rel=1e-12)
+
+
+def test_integral_of_units_together_is_each_alone():
+    # Units of every kind in one array, each its own value: one unit's
+    # mode found late (or not at all) does not change another's
+    for alpha in (-100.0, 110.0):
+        D = np.array([2.0, 0.0, 113.0, 3.0])
+        A = np.array([1.0, 7744.556906384349, 0.8960384143886208, 0.5])
+        B = np.array([0.5, 5.463847826622987, 4.788646417085572e-08, 0.2])
+        together = log_frailty_integral(D, A, B, alpha, 1.0)
+        alone = [
+            log_frailty_integral(d, a, b, alpha, 1.0)
+            for d, a, b in zip(D, A, B)
+        ]
+        np.testing.assert_allclose(together, alone, rtol=1e-14, atol=0)
+
+
+def test_integral_of_units_with_d_plus_k_below_zero_beside_others():
+    # #1798's review: a unit with D + 1 / theta below 0 made every unit
+    # in its array nan. Each against the integral at 50 digits
+    D, A, B = [2.0, -3.0, 1.0], [1.0, 1.0, 0.3], [0.5, 0.5, 0.2]
+    got = log_frailty_integral(
+        np.array(D), np.array(A), np.array(B), -3.0, 0.5
+    )
+    want = [
+        _mp_log_integral(d, a, b, -3.0, 0.5, "gamma")
+        for d, a, b in zip(D, A, B)
+    ]
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-10)
+
+
+# (D, A, B, alpha, theta, family): integrands the uniform rule needs more
+# than its 4000 nodes for (#1800), where it was off by up to 4e-3: the
+# fuzz of #1799's review (alpha of -470 to 490, theta to 27), a log-normal
+# at alpha 1000, and one that was nan before #1798 (alpha 1000, B 50)
+_WIDE_UNITS = [
+    (
+        1.0,
+        0.0,
+        2.434937280572968e-07,
+        -231.11921066648418,
+        2.063259238971474,
+        "lognormal",
+    ),
+    (
+        0.0,
+        7.945318073732046e-07,
+        5.80780637397094e-06,
+        -472.51679313770705,
+        9.593756068002714,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        0.38661071449041123,
+        367.82549023413935,
+        1.3720137478446108,
+        "gamma",
+    ),
+    (
+        1.0,
+        0.0,
+        0.0003853940397052828,
+        155.82697899482812,
+        7.548406002295406,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        0.21608600965604477,
+        171.55348308845916,
+        3.9889133768918192,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        17.516418821086734,
+        489.89067975331216,
+        0.39736954484515924,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        1.1072074022932592e-10,
+        7.964619564621354,
+        12.688543010256756,
+        "gamma",
+    ),
+    (
+        0.0,
+        1.028349194066947,
+        1.9012177982000653,
+        268.2891638936836,
+        27.0585043337483,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        5.8807216399723186e-12,
+        174.47235850899713,
+        27.74644170281503,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.0,
+        3.4177341983979777e-06,
+        162.78284189029128,
+        11.61505426392571,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        0.00018750995916252977,
+        48.245044862397265,
+        1.2382065630188184,
+        "gamma",
+    ),
+    (
+        2.0,
+        0.0,
+        0.7218254602897782,
+        490.07926367786206,
+        12.927978142720441,
+        "lognormal",
+    ),
+    (
+        0.0,
+        0.0,
+        4.855711661851454e-09,
+        235.79437327993102,
+        21.265964020828,
+        "lognormal",
+    ),
+    (
+        2.0,
+        0.0,
+        0.012794233437852843,
+        466.36926401645474,
+        14.074225301429644,
+        "lognormal",
+    ),
+    (
+        2.0,
+        0.0,
+        106.16506128046069,
+        294.9489753941226,
+        1.586842630668224,
+        "lognormal",
+    ),
+    (5.0, 1.0, 1e-3, 1000.0, 1.0, "lognormal"),
+    (1.0, 1e-8, 50.0, 1000.0, 1.0, "gamma"),
+]
+
+
+@pytest.mark.parametrize("unit", _WIDE_UNITS)
+def test_integral_the_uniform_rule_cannot_resolve(unit):
+    # #1800: the adaptive rule's stated tolerance, a relative error of
+    # 1e-13 (``_QUAD_TOL``), met with room against the integral at 50
+    # digits, and said by no warning
+    *args, family = unit
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+# Integrands with the terminal term's cliff between a panel's edge and its
+# first node: every node past it, an integral and an error of 0, the
+# panel accepted and the sliver before the cliff lost (#1801's review: by
+# up to 6e-3)
+_CLIFF_UNITS = [
+    (
+        0.0,
+        0.0,
+        3.5372244900555357e-08,
+        -606.9767310441232,
+        182.89335379170529,
+        "gamma",
+    ),
+    (
+        0.0,
+        0.062747182043006,
+        0.015168096304639118,
+        4285.7559634815179,
+        0.22064843301957388,
+        "gamma",
+    ),
+    (
+        1.0,
+        0.13164412113657809,
+        8.68122924217498e-06,
+        -622.07962745913881,
+        122.31834875447963,
+        "gamma",
+    ),
+    (0.0, 0.004202065260719074, 1e-08, 10000.0, 1000.0, "lognormal"),
+]
+
+
+@pytest.mark.parametrize("unit", _CLIFF_UNITS)
+def test_integral_of_a_panel_beside_the_cliff(unit):
+    *args, family = unit
+    got = log_frailty_integral(*args, family=family)
+    want = _mp_log_integral(*args, family)
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+def test_integral_at_alpha_near_ten_thousand():
+    # The cliff 1e-4 wide in a range of tens: units at alpha of 9800 to
+    # 10200, either sign, against the integral at 50 digits
+    rng = np.random.default_rng(1801)
+    for k in range(16):
+        family = ("gamma", "lognormal")[k % 2]
+        D = float(rng.choice([0.0, 1.0, 2.0, 5.0]))
+        A = float(rng.choice([0.0, 10 ** rng.uniform(-4, 1)]))
+        B = float(10 ** rng.uniform(-10, 1))
+        alpha = float(rng.choice([1.0, -1.0]) * rng.uniform(9800, 10200))
+        theta = float(10 ** rng.uniform(-1.5, 3))
+        got = log_frailty_integral(D, A, B, alpha, theta, family)
+        want = _mp_log_integral(D, A, B, alpha, theta, family)
+        assert got == pytest.approx(want, rel=1e-12, abs=1e-12), (
+            D,
+            A,
+            B,
+            alpha,
+            theta,
+            family,
+        )
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        # Long gamma tails, the e^w term's onset in a panel's corner where
+        # no node reached (#1801's review: 3.5e-10 and 7.4e-11 off)
+        (
+            0.0,
+            2.6714242844850534e-07,
+            7.0904288105940128e-08,
+            2.8221156927856419,
+            818.79963664323009,
+        ),
+        (
+            0.0,
+            0.004449358974548632,
+            2.1413899754054197e-05,
+            2.6144860879223892,
+            1000.0,
+        ),
+    ],
+)
+def test_integral_of_a_long_gamma_tail(unit):
+    got = log_frailty_integral(*unit)
+    want = _mp_log_integral(*unit, "gamma")
+    assert got == pytest.approx(want, rel=1e-12, abs=1e-14)
+
+
+def test_integral_whose_range_has_no_width():
+    # #1801's review: a peak narrower than the doubles at its mode (B of
+    # 1e234) left the adaptive rule no panel: an error alone, -inf in an
+    # array. It is the Laplace value, -2.2858991807547342e48 at 60 digits
+    # (the reviewer's), alone and beside units of the uniform kind
+    alpha, theta = -3.643479114650241, 769.52114932984523
+    big = 1.0460558095027779e234
+    alone = log_frailty_integral(0.0, 0.0, big, alpha, theta)
+    assert alone == pytest.approx(-2.2858991807547342e48, rel=1e-14)
+    D, A, B = [0.0, 1.0, 2.0], [0.0, 0.5, 0.3], [big, 1.0, 2.0]
+    got = log_frailty_integral(
+        np.array(D), np.array(A), np.array(B), alpha, theta
+    )
+    assert got[0] == pytest.approx(-2.2858991807547342e48, rel=1e-14)
+    for k in (1, 2):
+        want = _mp_log_integral(D[k], A[k], B[k], alpha, theta, "gamma")
+        assert got[k] == pytest.approx(want, rel=1e-12, abs=1e-12)
+
+
+def test_an_integral_not_resolved_is_said(monkeypatch):
+    # #1800: where the adaptive rule meets its most panels the value is
+    # computed, and said to be short of the tolerance, with what to do
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MAX_PANELS", 3)
+    with pytest.warns(
+        jf.FrailtyIntegralWarning, match="could not be resolved"
+    ):
+        got = log_frailty_integral(5.0, 1.0, 1e-3, 1000.0, 1.0, "lognormal")
+    assert np.isfinite(got)
+
+
+def test_gradient_where_the_uniform_rule_cannot_resolve():
+    # The adaptive rule's nodes are held, as the uniform rule's: autograd's
+    # derivative is the rule's, against finite differences
+    D, A, B, family = 2.0, 0.0, 0.7218254602897782, "lognormal"
+
+    def f(v):
+        return log_frailty_integral(D, A * v[2], B * v[2], v[1], v[0], family)
+
+    v = np.array([12.927978142720441, 490.07926367786206, 1.0])
+    g = grad(f)(v)
+    h = 1e-5 * np.abs(v)
+    fd = [
+        (f(v + h[i] * e) - f(v - h[i] * e)) / (2 * h[i])
+        for i, e in enumerate(np.eye(3))
+    ]
+    np.testing.assert_allclose(g, fd, rtol=1e-5, atol=1e-8)
+
+
 @pytest.mark.parametrize("theta", [1e-9, 0.3, 4.0])
 def test_gamma_integral_closed_form_at_alpha_one(theta):
     # E[u^D e^{-c u}] for a gamma frailty of mean 1, variance theta:
@@ -165,9 +611,15 @@ def test_integral_gradient_matches_finite_differences():
 # ---------------------------------------------------------------------------
 # The likelihood
 # ---------------------------------------------------------------------------
-def test_likelihood_by_direct_integration(fitted):
+@pytest.mark.parametrize("at", [None, -1.9, -2.5])
+def test_likelihood_by_direct_integration(fitted, at):
+    # At the fit, and at alpha of -1.9 and -2.5, where units with a
+    # terminal event have D + 1 / theta below 0 and the mode's old start
+    # was nan (#1798's review: every unit nan, with no warning)
     rows = _rows()
-    params = fitted.params
+    params = np.array(fitted.params, dtype=float)
+    if at is not None:
+        params[5] = at
     rs, rk, ts, tk, theta, alpha, b, g = params
     total = 0.0
     for unit in np.unique(rows["i"]):
@@ -189,7 +641,8 @@ def test_likelihood_by_direct_integration(fitted):
 
         value, _ = quad(integrand, 0, 60, epsabs=0, epsrel=1e-12, limit=500)
         total += np.log(value)
-    assert fitted.log_likelihood == pytest.approx(total, abs=1e-7)
+    got = fitted.log_likelihood if at is None else -fitted._neg_ll(params)
+    assert got == pytest.approx(total, abs=1e-7)
 
 
 def test_left_truncation_conditions_on_survival_to_entry():
@@ -573,11 +1026,15 @@ def test_bounds_contain_estimates(fitted):
 
 
 def test_well_identified_lr_bounds_are_unchanged(fitted):
-    # The probe four Wald half-widths out finds the profile above the
-    # critical value, and the searches give the bounds they gave in 0.27
+    # The bounds the searches gave in 0.27, each the first crossing of
+    # the profile
     want = {
         ("theta", 0.05): [0.264095475012, 0.911073995334],
-        ("theta", 0.01): [0.196886866437, 1.056309291055],
+        # (the upper end from the one side search, the walk, #1629: the
+        # reference profile, scripts/refactor/lr_reference.py, is 5.7e-9
+        # above the critical value there and 2.6e-8 below it at the
+        # region search's 1.056309291055, both within _LR_NOISE, 1e-6)
+        ("theta", 0.01): [0.196886866437, 1.0563092925958149],
         ("alpha", 0.05): [0.732155138087, 3.92024961485],
         ("alpha", 0.01): [0.518119690297, 5.547221426304],
     }
@@ -599,34 +1056,51 @@ def flat_alpha():
     )
 
 
-def test_flat_profile_gives_open_ends(flat_alpha):
+def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     # Until 0.28 the search reported finite ends far out where the
     # likelihood could no longer be solved, which moved with the platform
     # and the interpreter (-1.6e31 and 9.3e6 at 95%; -4e12 or 1.6e31 at
     # 99% on x86-64 Linux, the 99% interval not containing the 95% one),
     # after a minute or more each. Where the critical value is above the
-    # plateau both ends are open, with a warning saying so; where it is
+    # plateau both ends are open; where it is
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
-    import time
+    from surpyval._likelihood_ratio import engine
 
-    start = time.perf_counter()
+    # The work, counted: profile solves on each side of alpha's estimate
+    solves = {-1: 0, 1: 0}
+    profile = engine.LikelihoodRatioSearches._profile_neg_ll
+    names = list(flat_alpha.parameter_names)
+    a, estimate = names.index("alpha"), flat_alpha.alpha
+
+    def counted(self, idx, value, path=None, only=None):
+        if idx == a:
+            solves[int(np.sign(value - estimate))] += 1
+        return profile(self, idx, value, path=path, only=only)
+
+    monkeypatch.setattr(
+        engine.LikelihoodRatioSearches, "_profile_neg_ll", counted
+    )
+    # (Since #1629 the plateau is the walk's levelling off, which shows
+    # the deviance stays below the critical value to the edge: the edge
+    # of the space, without a warning, as for every model.)
     for alpha_ci in (0.01, 0.05):
-        with pytest.warns(RuntimeWarning) as rec:
-            got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
-        messages = [str(w.message) for w in rec]
-        assert any("has no lower end" in m for m in messages)
-        assert any("has no upper end" in m for m in messages)
+        got = flat_alpha.param_cb("alpha", alpha_ci=alpha_ci, method="lr")
         assert got[0] == -np.inf and got[1] == np.inf
     for bound, want in (("lower", -np.inf), ("upper", np.inf)):
-        with pytest.warns(RuntimeWarning, match="has no"):
-            got = flat_alpha.param_cb(
-                "alpha", alpha_ci=0.01, bound=bound, method="lr"
-            )
+        got = flat_alpha.param_cb(
+            "alpha", alpha_ci=0.01, bound=bound, method="lr"
+        )
         assert got.tolist() == [want]
-    # The runtime is bounded: the probes find the profile below the
-    # critical value at a few Wald half-widths and the walks stop on its
-    # plateau (about 3 s on an M1; one to twenty minutes per call before)
-    assert time.perf_counter() - start < 60.0
+    # The work is bounded (#1690): each side's walk stops where a crossing
+    # could no longer be shown in double precision (alpha 1e8 times its
+    # estimate's scale, 39 solves), the deviance at the end of the
+    # coordinate is solved once (1 more), and the other levels reuse both;
+    # without the stop the walks took 80 solves a side and the side search
+    # 63 more a side at every level (389 s). The count is the check, the
+    # same on every machine: a time limit here (60 s, once a backstop)
+    # measured the runner, and the same work took 52 to 73 s on hosted
+    # x86-64 runners in one run.
+    assert solves == {-1: 40, 1: 40}
     lower = flat_alpha.param_cb("alpha", bound="lower", method="lr")[0]
     upper = flat_alpha.param_cb("alpha", bound="upper", method="lr")[0]
     assert -1.0 < lower < flat_alpha.alpha < 9.0 < upper < 10.0
@@ -736,3 +1210,220 @@ def test_lr_bound_of_a_model_with_no_distribution_family():
     np.testing.assert_allclose(
         model.param_cb("alpha", method="lr"), [0.06, 2.57], atol=0.005
     )
+
+
+# A crossing the frailty integral cannot resolve is not kept (#1690). The
+# conformance fit's terminal_shape profile is level at about 5.1 out to a
+# shape of 50, with alpha growing with it (34.5 at 5, 71.6 at 10, 108 at
+# 15). Until #1798 the integral's mode was wrong past alpha near 109, the
+# profile jumped (D 5.23 to 894) and the walk read a crossing of 40.47
+# (1e-10) at 49.514 on a branch of that error. The references are an
+# independent profile: scipy's trust-exact on autograd's exact gradient
+# and Hessian of the likelihood, by continuation from the estimate.
+
+# The engine's point at its old crossing: terminal_shape 49.5137 and the
+# other parameters there
+_CROSSING = np.array(
+    [
+        5.1811,
+        1.3204,
+        8.0075,
+        49.513704676785444,
+        1.4683,
+        64.373,
+        -0.013533,
+        -12.930,
+    ]
+)
+
+
+@pytest.fixture(scope="module")
+def conformance_fit():
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    return fresh_conformance_fit("JointFrailty")
+
+
+def test_the_frailty_integral_reports_where_it_cannot_resolve(
+    conformance_fit, monkeypatch
+):
+    # The guard binds where a mode is not found (here, with one step
+    # allowed), and not at the fit, nor at the old crossing, which the
+    # integral now resolves
+    from surpyval.recurrent import joint_frailty as jf
+
+    lik = conformance_fit._neg_ll
+    hits = jf.guard_hits()
+    lik(np.asarray(conformance_fit._p(), dtype=float))
+    lik(_CROSSING)
+    assert jf.guard_hits() == hits
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lik(_CROSSING)
+    assert jf.guard_hits() > hits
+
+
+@pytest.mark.parametrize(
+    "shape, deviance",
+    [
+        (5.0, 5.019286),
+        (10.0, 5.090562),
+        (17.8512, 5.102594),
+        (21.166, 5.103996),
+        (30.0, 5.105645),
+        (49.513704676785444, 5.106617),
+    ],
+)
+def test_the_terminal_shape_profile_is_level(conformance_fit, shape, deviance):
+    # Out to the old crossing at 49.514, below 40.47 (1e-10) and 6.63
+    # (99%): those bounds open
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(3, shape)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(deviance, abs=1e-4)
+
+
+def test_the_terminal_scale_lower_bound_at_1e10_is_a_crossing(
+    conformance_fit,
+):
+    # The engine's one-sided 1e-10 lower bound on terminal_scale,
+    # 1.2223740069640614 (dev read 1.2637, on #1798's error; the record at
+    # 7bc24db3 read 0): the profile, solved there from the estimate (as
+    # along a path from 20, to 1e-6), is 40.466658, the critical value
+    # chi2.isf(2e-10, 1), and rises through it (40.02 at 1.2637, 40.71 at
+    # 1.2)
+    from scipy.stats import chi2
+
+    region = conformance_fit._region()
+    nll = region._profile_neg_ll(2, 1.2223740069640614)
+    got = 2.0 * (nll - region._lr_reference_nll())
+    assert got == pytest.approx(chi2.isf(2e-10, 1), abs=1e-4)
+
+
+def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
+    conformance_fit, monkeypatch
+):
+    # Where the root's own search meets the guard (here every mode not
+    # found, with one step allowed), its check says so, and no crossing
+    from surpyval._likelihood_ratio.search import _LRPath
+    from surpyval.recurrent import joint_frailty as jf
+
+    region = conformance_fit._region()
+    coords, _ = region._lr_coords()
+    free = [j for j in range(8) if j != 3]
+    w = coords[3].to_u(_CROSSING[3])
+    path = _LRPath()
+    path.add(w, np.array([coords[j].to_u(_CROSSING[j]) for j in free]))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        outcome, d, low = region._lr_confirm_root(
+            3, coords[3], path, w, 40.4655
+        )
+    assert outcome == "guard" and np.isnan(d) and low is None
+
+
+def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
+    # #1798's review: a fit's searches silence RuntimeWarnings, and each
+    # trial step that meets an unfound mode would warn for itself. The
+    # fit says it once, at its end, outside them, with the count
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 2)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        JointFrailty.fit(**_rows(size=40))
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert "evaluations" in message and "alpha from" in message
+    assert "init=" in message and "method='wald'" in message
+
+
+def test_a_divergent_unit_is_nan_alone():
+    # #1799's review: a unit with D + 1 / theta below 0 and no terminal
+    # term (B of 0) has a divergent integral, nan, silently; the others in
+    # its array keep their values, against the integral at 50 digits
+    D, A, B = [2.0, -3.0, 1.0], [1.0, 1.0, 0.3], [0.5, 0.0, 0.2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = log_frailty_integral(
+            np.array(D), np.array(A), np.array(B), -3.0, 0.5
+        )
+    assert np.isnan(got[1])
+    want = [
+        _mp_log_integral(D[k], A[k], B[k], -3.0, 0.5, "gamma") for k in (0, 2)
+    ]
+    np.testing.assert_allclose(got[[0, 2]], want, rtol=0, atol=1e-10)
+
+
+def test_the_cumulative_hazard_says_a_mode_not_found_once(monkeypatch):
+    # #1799's review: Hf evaluates the integral more than once, and said it
+    # for each; once per call, as the other predictions
+    from surpyval.recurrent import joint_frailty as jf
+
+    model = JointFrailty.from_params((10.0, 1.2), (20.0, 1.0), 0.5, 1.0)
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.Hf(np.array([5.0, 20.0]))
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+
+
+def test_a_call_in_another_thread_keeps_its_own_warning(monkeypatch):
+    # #1799's review: the collection of a public call is the call's own
+    # (a context variable): an integral in another thread, while it runs,
+    # says its warning itself, not into the call's
+    import threading
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    inside, release = threading.Event(), threading.Event()
+
+    @jf._summarising_not_found
+    def held():
+        inside.set()
+        release.wait(30)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        other = threading.Thread(target=held)
+        other.start()
+        inside.wait(30)
+        log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
+        said_here = len(caught)
+        release.set()
+        other.join(30)
+    assert said_here == 1
+
+
+def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
+    # #1798: where the mode's search stops short the integral has no
+    # value (nan), with a warning naming the unit, alpha and what to do,
+    # never a value from a mode it did not find
+    from surpyval.recurrent import joint_frailty as jf
+
+    monkeypatch.setattr(jf, "_MODE_STEPS", 1)
+    with pytest.warns(
+        jf.FrailtyIntegralWarning, match="could not find"
+    ) as caught:
+        got = log_frailty_integral(113.0, 0.896, 4.79e-8, 109.5, 0.069)
+    assert np.isnan(got)
+    message = str(caught[0].message)
+    assert "alpha = 109.5" in message and "D = 113" in message
+    assert "init=" in message and "method='wald'" in message
+    # and only that unit has none: an easy unit beside it keeps its value
+    monkeypatch.setattr(jf, "_MODE_STEPS", 4)
+    D, A, B = np.array([0.0, 113.0]), np.array([1.0, 0.896]), 4.79e-8
+    with pytest.warns(jf.FrailtyIntegralWarning, match="could not find"):
+        both = log_frailty_integral(D, A, B, 109.5, 0.069)
+    assert np.isnan(both[1])
+    want = _mp_log_integral(0.0, 1.0, 4.79e-8, 109.5, 0.069, "gamma")
+    assert both[0] == pytest.approx(want, abs=1e-10)

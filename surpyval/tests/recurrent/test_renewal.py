@@ -332,6 +332,49 @@ def test_630_kijima_ii_likelihood_keeps_the_gaps_of_aged_items():
         assert ll == pytest.approx(exact + density, rel=1e-12)
 
 
+def test_1733_an_age_past_the_largest_double_has_no_likelihood():
+    # Kijima-II at q = exp(150) ages the third item past the largest
+    # double in five failures. Read at an age of infinity, the hazard
+    # (falling with age, beta < 1) was 0 and the row's term 0: the
+    # likelihood seemed to rise, and alpha's 95% one-sided lower profile
+    # bound (the 90% interval's), whose hair check met a deviance of 2.55
+    # where it is 5.26 (q = 8.8e76), was not found. Such an age has no
+    # likelihood (nan); the bound is the profile's first crossing,
+    # 11.2462352.
+    from surpyval import Weibull
+    from surpyval.recurrent.renewal.generalized_renewal import (
+        virtual_age_log_likelihood,
+    )
+
+    x = [3.0, 9, 20, 35, 56, 60, 4, 11, 25, 44, 60, 5, 18, 30, 50, 60]
+    i = [1] * 6 + [2] * 5 + [3] * 5
+    c = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    data = handle_xicn(np.array(x), np.array(i), np.array(c))
+    neg_ll = GeneralizedRenewal.create_negll_func(data, Weibull, kijima="ii")
+    q = np.exp(150.0)
+    assert not np.all(np.isfinite(neg_ll.virtual_ages(q)))
+    assert np.isnan(neg_ll(np.array([q, 11.246262, 1.0 - 0.5 / 150.0])))
+    for c_one in (0, 1):
+        ll = virtual_age_log_likelihood(
+            Weibull,
+            (11.0, 0.999),
+            np.array([np.inf]),
+            np.array([10.0]),
+            np.array([c_one]),
+            np.array([False]),
+        )
+        assert np.isnan(ll)
+    model = GeneralizedRenewal.fit(x, i, c, kijima="ii")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = model.param_cb(
+            "alpha", alpha_ci=0.05, bound="lower", method="lr"
+        )
+        both = model.param_cb("alpha", alpha_ci=0.1, method="lr")
+    assert lower == pytest.approx(11.2462352, rel=1e-7)
+    assert both[0] == pytest.approx(11.2462352, rel=1e-7)
+
+
 def _fleet_data(seed=0):
     rng = np.random.default_rng(seed)
     x, i, c = [], [], []

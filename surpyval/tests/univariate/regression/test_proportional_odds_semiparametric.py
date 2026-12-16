@@ -440,7 +440,7 @@ def test_617_param_cb_lr_options_restored_and_aliased():
     lower = model.param_cb("coef_1", alpha_ci=0.1, bound="lower", method="lr")
     assert lower.shape == (1,) and lower[0] == two[0]
     with pytest.raises(ValueError, match="method"):
-        model.param_cb("coef_1", method="bootstrap")
+        model.param_cb("coef_1", method="exact")
     restored = ProportionalOddsModel.from_dict(model.to_dict())
     with pytest.raises(ValueError, match="data"):
         restored.param_cb("coef_1", method="lr")

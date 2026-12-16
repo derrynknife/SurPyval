@@ -566,7 +566,7 @@ def test_617_frailty_param_cb_lr_options_and_the_edge_of_theta():
     upper = m.param_cb("theta", alpha_ci=0.1, bound="upper", method="lr")
     assert upper.shape == (1,) and upper[0] == two[1]
     with pytest.raises(ValueError, match="method"):
-        m.param_cb("theta", method="bootstrap")
+        m.param_cb("theta", method="exact")
     with pytest.raises(ValueError, match="Unknown parameter"):
         m.param_cb("gamma", method="lr")
     # A model restored from a dict keeps no data.

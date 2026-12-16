@@ -282,14 +282,22 @@ class ParametricRegressionModel(
     #: have found, kept while the parameters and data stay as they are;
     #: not pickled (``__getstate__``).
     _lr_searches: list | None = None
-    #: The parametric bootstrap refits of the bounds with
-    #: ``method="bootstrap"`` (``_bootstrap.refits``), by ``(n_boot,
+    #: The case bootstrap refits of the bounds with ``method="bootstrap"``
+    #: and ``method="bca"`` (``_bootstrap.refits``), by ``(n_boot,
     #: random_state)`` for an integer seed, kept while the parameters and
     #: data stay as they are; not pickled (``__getstate__``).
     _bootstrap_refits: dict | None = None
+    #: The parameters a maximum-likelihood fit with no finite maximum
+    #: found running off, by index in ``_eval_params``: under separation
+    #: each coefficient at its sign's infinity (#1683) and the parameter
+    #: the origin moves ``nan``; where any other parameter runs off,
+    #: every one ``nan`` (missing); which a bootstrap's ``param_cb``
+    #: reads (#1684); empty otherwise.
+    _runaway: dict = {}
     #: Whether the model was fitted with weights ``w``: its covariance is
-    #: the robust (sandwich) one, and the likelihood-ratio and bootstrap
-    #: bounds and the information criteria refuse.
+    #: the robust (sandwich) one, its bootstrap bounds resample the units
+    #: with their weights, and the likelihood-ratio bounds and the
+    #: information criteria refuse.
     weighted: bool = False
     #: The effective sample size of the weights of a weighted fit.
     effective_n: float | None = None
@@ -1101,6 +1109,24 @@ class ParametricRegressionModel(
         if t is None or t.ndim != 2 or len(t) != len(np.asarray(c)):
             return data_summary(c, n, x=x)
         return data_summary(c, n, t[:, 0], t[:, 1], lower, upper, x=x)
+
+    @property
+    def _bound_label(self) -> str:
+        """The name a refusal of a bound gives this model: the fitter it
+        was fitted by (``WeibullPH``, ``LogNormalAFT``), as its ``repr``
+        prints it (#1657), else the class's name.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import surpyval as sp
+        >>> x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        >>> Z = np.array([0.0, 1.0, 0.0, 1.0, 0.0, 1.0])
+        >>> sp.WeibullPH.fit(x=x, Z=Z)._bound_label
+        'WeibullPH'
+        """
+        name = getattr(getattr(self, "model", None), "_repr_name", None)
+        return name() if callable(name) else type(self).__name__
 
     def __repr__(self) -> str:
         if not hasattr(self, "params"):

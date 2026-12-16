@@ -51,7 +51,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.stats import norm
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    percentile_interval,
+)
 from surpyval.multivariate.nonparametric.lin_ying import (
     _LinYingGrid,
     check_common_censoring,
@@ -69,6 +74,14 @@ __all__ = ["Dabrowska", "BivariateNonParametric"]
 
 # Elements of a (units x query points) influence matrix built at once.
 _CHUNK = 2_000_000
+# Why kendall_tau_cb has no Wald bound, and what to use (#1657): the
+# variances of Oakes (1982) and Wang and Wells (2000) are of other
+# estimators of tau, not of this plug-in integral of the surface.
+_NO_TAU_VARIANCE = (
+    "no closed-form variance exists for Kendall's tau of the Dabrowska "
+    "estimate",
+    "method='bootstrap' (the case bootstrap, and the default)",
+)
 
 
 def _inv(a: npt.NDArray) -> npt.NDArray:
@@ -799,7 +812,8 @@ class BivariateNonParametric(SerialisableMixin):
                 return S if on == "sf" else 1 - S1 - S2 + S
 
             draws = self._bootstrap(grid, stat, n_boot, random_state)
-            out = np.quantile(draws, sides, axis=0).T
+            out = percentile_interval(draws, alpha_ci, bound, value)
+            out = out.reshape(len(flat), len(sides))
         if bound != "two-sided":
             out = out[:, 0]
             return out[0] if single else out.reshape(shape)
@@ -935,10 +949,14 @@ class BivariateNonParametric(SerialisableMixin):
         resampled together), over the same region in every resample.
 
         ``method`` is the kind of bound. ``'bootstrap'`` (the default, and the
-        one offered) is the percentile bootstrap described above. ``'wald'`` (a
-        variance of the estimate is not built for it) and ``'lr'`` (the
-        estimate is non-parametric, with no likelihood to profile) are refused,
-        with a ``ValueError`` that says what to use instead.
+        one offered) is the percentile bootstrap described above. ``'wald'``
+        and ``'lr'`` are refused, with a ``ValueError`` that says why and what
+        to use instead. There is no Wald bound because no closed-form variance
+        exists for this tau, a plug-in integral of the Dabrowska surface over
+        a region; the variances of Oakes (1982) and Wang and Wells (2000)
+        belong to other estimators of tau. There is no likelihood-ratio bound
+        because the estimate is non-parametric, with no likelihood to
+        profile.
 
         Returns
         -------
@@ -946,7 +964,12 @@ class BivariateNonParametric(SerialisableMixin):
             ``[lower, upper]`` for a two-sided bound, else the one bound.
         """
         check_bound_method(
-            self, "kendall_tau_cb", method, ("bootstrap",), lr=NO_LIKELIHOOD
+            self,
+            "kendall_tau_cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_TAU_VARIANCE,
+            lr=NO_LIKELIHOOD,
         )
         check_alpha_ci(alpha_ci)
         if bound not in ("two-sided", "upper", "lower"):
@@ -959,17 +982,22 @@ class BivariateNonParametric(SerialisableMixin):
         draws = self._bootstrap(
             grid, lambda e: self._tau(grid, e, a, b), n_boot, random_state
         )
-        draws = draws[np.isfinite(draws)]
-        if not len(draws):
-            return (
-                np.array([np.nan, np.nan])
-                if bound == "two-sided"
-                else float("nan")
+        undefined = int(np.sum(np.isnan(draws)))
+        if undefined:
+            warnings.warn(
+                f"In {undefined} of the {draws.size} bootstrap refits "
+                "Kendall's tau is undefined (the resample puts no mass, or "
+                "at most one unit's, in the region), so they are left out "
+                f"and the bounds are from the other {draws.size - undefined}. "
+                "Use a region the data fill (t1_max, t2_max), or more pairs.",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
             )
-        if bound == "two-sided":
-            return np.quantile(draws, [alpha_ci / 2, 1 - alpha_ci / 2])
-        q = alpha_ci if bound == "lower" else 1 - alpha_ci
-        return float(np.quantile(draws, q))
+        draws = draws[~np.isnan(draws)]
+        out = percentile_interval(
+            draws, alpha_ci, bound, self.kendall_tau(a, b)
+        )
+        return out if bound == "two-sided" else float(out)
 
     # ------------------------------------------------------------------
     # Plotting and saving
