@@ -6607,6 +6607,10 @@ def _bounds(case):
                 **_LR_ONLY,
             ),
             _PARAM_CB,
+            # Weekly only (nightly: the calibration mark; the plan's
+            # WEEKLY_ONLY, the maintainer's decision of 16 Dec 2026): its
+            # 72 bound calls take over 40 minutes on a runner since the
+            # search makes full profile solves (#1837).
             Bound(
                 "param_cb",
                 kind="param",
@@ -6616,6 +6620,7 @@ def _bounds(case):
                 nan_ok=True,
                 rtol=1e-3,
                 slow=True,
+                nightly=True,
             ),
         ),
         # Wald bounds over every parameter, k included; the profile

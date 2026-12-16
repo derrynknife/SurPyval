@@ -56,6 +56,8 @@ ELSEWHERE_REPLICATES = (
 )
 ELSEWHERE_NO_REPLICATES = (
     "bayes/test_accuracy.py",
+    # (one test, weekly only: the plan's WEEKLY_ONLY)
+    "univariate/joint/test_joint_bounds.py",
     "univariate/joint/test_joint_integration.py",
     "univariate/joint/test_joint_laplace.py",
     "univariate/joint/test_joint_spline.py",

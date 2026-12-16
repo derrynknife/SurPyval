@@ -40,6 +40,8 @@ this summary, and fix them, not this file, when they are wrong.
   `python .github/calibration_plan.py since BASE HEAD` lists the studies a
   change touches; run those in full locally. A study no hosted runner can
   run in full is in `BY_HAND` (run by hand; in the smoke run all the same).
+  A calibration-marked test too long for a release job (not a study) is
+  in `WEEKLY_ONLY`: the weekly run only, never a smoke job.
 
 ## Running things
 

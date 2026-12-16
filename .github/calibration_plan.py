@@ -25,6 +25,12 @@ sweeps and the scenario cards as in the full run. Every study runs in
 every release run; there is no selection by change. The studies run by
 hand in full (``BY_HAND``) are in the smoke run too.
 
+A few calibration-marked tests elsewhere run in the weekly run only
+(``WEEKLY_ONLY``, groups with ``weekly_only=True``): tests that take
+longer than a release job allows and are not studies, so a smoke run
+cannot shorten them. Every smoke job whose entry holds one deselects
+it, and so does every full group but its own.
+
 A study's code is
 
 - its own file and the test modules it imports (``surpyval.tests...``);
@@ -41,7 +47,7 @@ locally, in full, before the weekly run does).
 declares its modules, that what it uses of the package (the classes and
 functions it names, and their base classes) is inside them, and that
 every calibration test runs in exactly one full group and in exactly one
-smoke job.
+smoke job, unless it is in ``WEEKLY_ONLY`` (no smoke job).
 
 The full groups are chosen by the studies' measured times on the
 runners, so that no job takes much over an hour where a study allows it;
@@ -144,6 +150,9 @@ class Group:
     modules: tuple[str, ...] = ()
     #: True: in every selection, whatever changed (not a study).
     always: bool = False
+    #: True: in the weekly run's full groups only, never in the release
+    #: run's smoke jobs (its tests are ``WEEKLY_ONLY``).
+    weekly_only: bool = False
 
 
 #: The calibration-marked tests outside ``surpyval/tests/calibration``:
@@ -191,7 +200,55 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
         "surpyval/univariate/joint/",
         "surpyval/univariate/parametric/distributions/weibull.py",
     ),
+    # One test, weekly only (WEEKLY_ONLY): the file's other tests are not
+    # marked and run in every run.
+    "surpyval/tests/univariate/joint/test_joint_bounds.py": (
+        "surpyval/degradation/",
+        "surpyval/univariate/joint/",
+        "surpyval/univariate/parametric/distributions/weibull.py",
+        "surpyval/univariate/regression/",
+    ),
 }
+
+#: The calibration-marked tests that run in the weekly run only: no smoke
+#: job runs them (each smoke job whose entry holds one deselects it) and
+#: a group of their own (``weekly_only=True``) runs them in the full run.
+#: They are not studies, so a smoke run cannot shorten them, and they run
+#: past the release run's 40-minute limit a test on the hosted runners
+#: (the maintainer's decision of 16 Dec 2026, DECISIONS.md). The reason
+#: is #1837: since v0.33 the likelihood-ratio search makes full profile
+#: solves at every step of its walk, which on these fits take minutes
+#: each. The speed fix stays open after v0.33; when it lands they go back
+#: to the release run.
+#:
+#: - The JointFrailty registry case's likelihood-ratio ``param_cb``
+#:   (``Bound.nightly`` in conformance/registry_cases.py): the option
+#:   sweep's five properties of that one (case, bound) pair share the
+#:   same 72 bound calls (8 parameters, 3 levels, 3 sides; cached in the
+#:   process, test_options.py), at least 1,906 s in all on one local
+#:   thread, two calls over 300 s; never finished inside 40 minutes on a
+#:   runner.
+#: - A joint model's correlation held on its edge (``test_joint_bounds``):
+#:   402 s, 499 s and over 2,400 s on three runners of one release run.
+_JF_LR = "[JointFrailty-param_cb[lr]]"
+WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
+    f"surpyval/tests/conformance/test_options.py::{name}{_JF_LR}"
+    for name in (
+        "test_bounds_contain_the_estimate",
+        "test_bounds_are_ordered_and_in_range",
+        "test_one_sided_is_an_end_of_two_sided",
+        "test_smaller_alpha_is_wider",
+        "test_bound_and_on_values",
+    )
+)
+WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
+    "surpyval/tests/univariate/joint/test_joint_bounds.py::"
+    "test_a_parameter_held_on_its_edge_has_lr_bounds",
+)
+WEEKLY_ONLY: tuple[str, ...] = (
+    *WEEKLY_ONLY_JOINT_FRAILTY,
+    *WEEKLY_ONLY_JOINT_EDGE,
+)
 
 #: The likelihood-ratio option sweeps of the slow conformance families
 #: (``Bound.nightly`` in the registry): the families they sweep, and the
@@ -834,6 +891,28 @@ _NAMED: tuple[Group, ...] = (
         job_timeout=180,
         test_timeout=7200,
     ),
+    # The weekly-only tests (WEEKLY_ONLY), each set in a group of its own
+    # without xdist, so that the JointFrailty bound's five tests share
+    # one process's cache (the first computes the 72 bounds). Not yet
+    # timed on a runner: neither has finished there inside 40 minutes
+    # (#1837), so the limits are near GitHub's six hours.
+    Group(
+        "weekly-joint-frailty-lr",
+        WEEKLY_ONLY_JOINT_FRAILTY,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        modules=(*SWEEP_MODULES, "surpyval/recurrent/"),
+        weekly_only=True,
+    ),
+    Group(
+        "weekly-joint-edge-lr",
+        WEEKLY_ONLY_JOINT_EDGE,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        weekly_only=True,
+    ),
     # The likelihood-ratio sweeps of the slow conformance families, in
     # three groups of about equal time: 11, 10 and 19 minutes.
     Group(
@@ -899,6 +978,13 @@ def study_files(root: Path = ROOT) -> list[str]:
 
 def _file(test: str) -> str:
     return test.split("::")[0]
+
+
+def _holds(entry: str, test: str) -> bool:
+    """Whether a file or directory entry holds a node id's test."""
+    if "::" in entry:
+        return False
+    return _file(test) == entry or _file(test).startswith(entry + "/")
 
 
 #: Studies no hosted runner can run, or a failed design kept as it was
@@ -1027,10 +1113,8 @@ def code_of(group: Group, test: str, root: Path = ROOT) -> tuple[str, ...]:
 
 
 def _deselected(group: Group, test: str) -> list[str]:
-    """The node ids of a file entry that other groups, or no group
-    (``BY_HAND``), run."""
-    if "::" in test:
-        return []
+    """The node ids under a file or directory entry that other groups, or
+    no group (``BY_HAND``), run."""
     return [
         other_test
         for other_test in (
@@ -1042,7 +1126,7 @@ def _deselected(group: Group, test: str) -> list[str]:
             ),
             *BY_HAND,
         )
-        if "::" in other_test and _file(other_test) == test
+        if "::" in other_test and _holds(test, other_test)
     ]
 
 
@@ -1268,7 +1352,7 @@ def smoke_groups() -> tuple[Group, ...]:
     """The smoke run's jobs, as groups: every study file whole (nothing
     deselected, the studies run by hand included), and the tests
     elsewhere, the sweeps and the scenario cards as their full groups
-    run them."""
+    run them, without the weekly-only groups (``WEEKLY_ONLY``)."""
     own = {_file(t) for g in SMOKE_OWN for t in g.tests}
     pooled: list[str] = []
     xdist: list[str] = []
@@ -1296,6 +1380,8 @@ def smoke_groups() -> tuple[Group, ...]:
             )
     # The tests outside the studies' folder: as in the full run.
     for g in GROUPS:
+        if g.weekly_only:
+            continue
         if any(t.startswith(CALIBRATION + "/") for t in g.tests):
             continue
         out.append(
@@ -1315,10 +1401,17 @@ def smoke_groups() -> tuple[Group, ...]:
 
 
 def smoke_jobs() -> list[dict[str, str | int]]:
-    """The smoke run's matrix entries (``smoke_groups``)."""
+    """The smoke run's matrix entries (``smoke_groups``). An entry that
+    holds a weekly-only test deselects it."""
     out: list[dict[str, str | int]] = []
     for group in smoke_groups():
         args = [_quote(t) for t in group.tests]
+        for test in group.tests:
+            args += [
+                f"--deselect {_quote(w)}"
+                for w in WEEKLY_ONLY
+                if _holds(test, w)
+            ]
         if group.options:
             args.append(group.options)
         out.append(
