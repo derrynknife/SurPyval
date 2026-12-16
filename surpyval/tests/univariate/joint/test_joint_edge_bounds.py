@@ -1,0 +1,366 @@
+"""The joint model's likelihood-ratio bounds on and near an edge of the
+spread (#1746, #1772): a spread of 0 (``spreads_at_zero``), or a
+correlation of +-1 (``perfect_correlations``).
+
+The region is the joint likelihood with every reported parameter free in
+its range (a spread on [0, inf), a correlation on [-1, 1]), each item's
+integral by adaptive Gauss-Hermite quadrature with its nodes placed at
+the parameters asked for: at a point on an edge the integral is the
+model's on it (the spread's dimension dropped, or one parameter a
+multiple of the other), which the whole model's is there. So:
+
+- at the fit, the region's likelihood is the fit's, and it is continuous
+  off the edge;
+- at the edge (a spread of 0) the profile is the public fit of the model
+  with that parameter common to all items, so the deviance there is twice
+  the gap between the two fits' log-likelihoods, which the interval
+  inverts by the chi-bar-squared rule (Self and Liang 1987; Stram and Lee
+  1994): the lower end is the edge exactly where that deviance is at most
+  ``chi2_1(1 - alpha)``;
+- at each end of an interval, the deviance of an independent
+  maximisation (L-BFGS-B over the other parameters) is the critical
+  value, and, with 11 nodes in place of 7, within ``REPLACED_TOL`` of it:
+  a bound fixed before the first run, as for the fits off an edge
+  (test_joint_bounds.py).
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+from scipy.stats import chi2
+
+from surpyval import JointPH, Weibull
+from surpyval.degradation import LinearPath
+from surpyval.tests.univariate.joint._fleet import simulate_path
+from surpyval.univariate.joint import _bounds
+from surpyval.univariate.joint import _likelihood as lk
+from surpyval.univariate.joint.joint_model import internal_theta
+
+CRIT = float(chi2.ppf(0.95, 1))
+#: How far from the critical value the deviance with the nodes placed
+#: again (and with more nodes) may be at an end: fixed before the first
+#: run, as test_joint_bounds.py's.
+REPLACED_TOL = 0.05
+
+
+def _quiet(f, *args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return f(*args, **kwargs)
+
+
+def _fit(sds, random_effects, seed=0, varying=("a", "b")):
+    data = simulate_path(
+        LinearPath, [3.0, 1 / 365], sds, 0.4, n=150, seed=seed
+    )
+    fitter = JointPH(
+        Weibull, LinearPath, varying=varying, random_effects=random_effects
+    )
+    return _quiet(fitter.fit, data), data
+
+
+@pytest.fixture(scope="module")
+def spread_at_zero():
+    """The slope's spread held at 0 (no slope spread in the data)."""
+    model, data = _fit([0.5, 0.0], "diagonal")
+    assert model.spreads_at_zero == ["b"]
+    return model, data
+
+
+@pytest.fixture(scope="module")
+def correlation_at_edge():
+    """A correlation of -1 held on its edge (test_joint_edges)."""
+    model, data = _fit([0.5, 0.0], "full")
+    assert model.perfect_correlations == ["corr_a_b"]
+    return model, data
+
+
+def _profile(model, k, value):
+    """``(neg_ll, theta)``: the region's likelihood maximised over the
+    other free parameters with parameter ``k`` at ``value``, by L-BFGS-B
+    within their ranges, from the estimate (independently of the bounds'
+    searches)."""
+    region = _bounds.region(model)
+    free = [
+        j
+        for j in range(region.params.size)
+        if j != k and not np.isnan(model.params[j])
+    ]
+    lows, highs = zip(*model.parameter_bounds)
+    box = [
+        (
+            None if lows[j] is None else lows[j],
+            None if highs[j] is None else highs[j],
+        )
+        for j in free
+    ]
+    start = np.array(region.params, dtype=float)
+    start[k] = value
+    scale = np.maximum(np.abs(start[free]), 1e-3)
+
+    def at(v):
+        theta = start.copy()
+        theta[free] = v * scale
+        return theta
+
+    res = minimize(
+        lambda v: region.neg_ll(at(v)),
+        start[free] / scale,
+        method="L-BFGS-B",
+        bounds=[
+            (
+                None if lo is None else lo / s,
+                None if hi is None else hi / s,
+            )
+            for (lo, hi), s in zip(box, scale)
+        ],
+        # (the nodes are placed at each point, by a search whose
+        # round-off a forward difference of 1e-8 would magnify)
+        options={"ftol": 1e-14, "gtol": 1e-9, "maxiter": 2000, "eps": 1e-6},
+    )
+    return float(res.fun), at(res.x)
+
+
+def _placed_again(model, theta, points):
+    """The likelihood at the reported ``theta`` with every item's nodes
+    placed there by ``points`` per dimension (the model at ``theta``: on
+    the edges it is on)."""
+    theta = np.asarray(theta, dtype=float)
+    lik, mask = model._model_at(theta)
+    arrays = model._fit_data.arrays
+    th = internal_theta(theta[mask], lik.layout, model._refs)
+    u = lik.layout.pack({k: np.asarray(v, float) for k, v in th.items()})
+    kept = lk.GH_FIT
+    lk.GH_FIT = points
+    try:
+        placed, _ = lk.place(u, lik, arrays, (None, None))
+    finally:
+        lk.GH_FIT = kept
+    return float(lk.neg_ll_at(th, lik, arrays, placed))
+
+
+def _fit_placed_again(model, points):
+    """The fit's own likelihood (the model on the edge) by ``points``
+    per dimension, its nodes placed at the estimate."""
+    lik = model._likelihood_model()
+    arrays = model._fit_data.arrays
+    th = model._theta()
+    u = lik.layout.pack({k: np.asarray(v, float) for k, v in th.items()})
+    kept = lk.GH_FIT
+    lk.GH_FIT = points
+    try:
+        placed, _ = lk.place(u, lik, arrays, (None, None))
+    finally:
+        lk.GH_FIT = kept
+    return float(lk.neg_ll_at(th, lik, arrays, placed))
+
+
+# -- the region -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("which", ["spread_at_zero", "correlation_at_edge"])
+def test_the_region_is_the_fit_at_the_edge_and_continuous_off_it(
+    which, request
+):
+    model, _ = request.getfixturevalue(which)
+    region = _bounds.region(model)
+    at = region.neg_ll(region.params)
+    assert at == pytest.approx(model.neg_ll(), abs=1e-9)
+    name = "sd_b" if which == "spread_at_zero" else "corr_a_b"
+    k = model.parameter_names.index(name)
+    # a step off the edge, small against the parameter's own scale
+    # (sd_b's interval reaches about 2e-4): into its range
+    theta = np.array(region.params, dtype=float)
+    theta[k] = theta[k] + 1e-9
+    off = region.neg_ll(theta)
+    assert np.isfinite(off)
+    assert abs(off - at) < 1e-6
+    # every reported parameter is free but the aliased ones
+    assert not region._user_fixed_idx()
+
+
+@pytest.mark.parametrize("spread", [1e-30, 1e-19, 1e-13])
+def test_a_spread_too_small_to_resolve_is_the_edge(spread, spread_at_zero):
+    # below 1e-9 of the mean (b is about 1/365) a spread is 0, by the
+    # fit's rule (JointModel._check_resolved): its nodes would sit within
+    # rounding of each other, and the integral be wrong (by about 100 in
+    # the log-likelihood at 1e-19)
+    model, _ = spread_at_zero
+    region = _bounds.region(model)
+    theta = np.array(region.params, dtype=float)
+    k = model.parameter_names.index("sd_b")
+    assert theta[k] == 0.0
+    at = region.neg_ll(theta)
+    theta[k] = spread
+    assert model._edges_at(theta)[0] == ("b",)
+    assert region.neg_ll(theta) == at
+
+
+def test_a_correlation_on_its_edge_needs_a_valid_spread():
+    # at corr_a_b = 1, b is a; a correlation matrix is then positive
+    # semi-definite only with corr_b_c = corr_a_c: any other point is
+    # outside the parameter space (the region is inf there)
+    from types import SimpleNamespace
+
+    from surpyval.univariate.joint.joint_model import JointModel
+
+    names = ["sd_a", "sd_b", "sd_c", "corr_a_b", "corr_a_c", "corr_b_c"]
+    fake = SimpleNamespace(
+        parameter_names=names,
+        varying=("a", "b", "c"),
+        random_effects_structure="full",
+    )
+
+    def valid(ab, ac, bc):
+        return JointModel._valid_spread(fake, np.array([1, 1, 1, ab, ac, bc]))
+
+    assert valid(1.0, 0.3, 0.3)
+    assert valid(-1.0, 0.3, -0.3)
+    assert not valid(1.0, 0.3, -0.9)
+    assert not valid(1.0, 0.3, 0.9)
+    assert not valid(-1.0, 0.3, 0.3)
+    assert valid(0.2, 0.3, 0.4)
+    # in diagonal blocks no correlation is read
+    fake.random_effects_structure = "diagonal"
+    assert valid(1.0, 0.3, -0.9)
+
+
+def test_laplace_integration_on_an_edge_has_its_region():
+    # Laplace's approximation placed at each point: at the fit, the fit's
+    data = simulate_path(
+        LinearPath, [3.0, 1 / 365], [0.5, 0.0], 0.4, n=150, seed=0
+    )
+    model = _quiet(
+        JointPH(
+            Weibull, LinearPath, varying=("a", "b"), random_effects="diagonal"
+        ).fit,
+        data,
+        integration="laplace",
+    )
+    assert model.spreads_at_zero == ["b"]
+    region = _bounds.region(model)
+    assert region.neg_ll(region.params) == pytest.approx(
+        model.neg_ll(), abs=1e-8
+    )
+
+
+# -- the edge parameter's own interval ------------------------------------
+
+
+@pytest.mark.slow
+def test_a_spread_held_at_zero_has_its_interval_from_the_edge(
+    spread_at_zero,
+):
+    model, _ = spread_at_zero
+    k = model.parameter_names.index("sd_b")
+    lo, hi = _quiet(model.param_cb, "sd_b", method="lr")
+    # the deviance at the edge is 0 (the fit is there): the edge is in
+    assert lo == 0.0
+    top = model.neg_ll()
+    value, theta = _profile(model, k, hi)
+    assert 2 * (value - top) == pytest.approx(CRIT, abs=1e-4)
+    # with 11 nodes in place of 7
+    again = 2 * (
+        _placed_again(model, theta, 11) - _fit_placed_again(model, 11)
+    )
+    assert abs(again - CRIT) < REPLACED_TOL, again
+
+
+@pytest.mark.slow
+def test_the_chi_bar_edge_by_the_deviance_at_zero():
+    """Off the edge, at three levels against one fit's deviance at 0, d:
+    ``d`` below ``chi2_1(1 - 2 alpha)`` (the edge in the set), between it
+    and ``chi2_1(1 - alpha)`` (the edge the interval's end, the test of 0
+    rejected: Self and Liang's mixture), and above (an end inside)."""
+    model, data = _fit([0.5, 0.0002], "diagonal", seed=3)
+    assert not model.spreads_at_zero
+    common, _ = _fit([0.5, 0.0002], "diagonal", seed=3, varying=("a",))
+    d = 2 * (common.neg_ll() - model.neg_ll())
+    assert d > 0
+    # d is between chi2_1(0.90) and chi2_1(0.95): at the levels 0.025,
+    # 0.05 and 0.10 it is in each band
+    levels = {"edge in": 0.025, "edge the end": 0.05, "end inside": 0.10}
+    a = levels["edge in"]
+    assert d < chi2.ppf(1 - 2 * a, 1)
+    a = levels["edge the end"]
+    assert chi2.ppf(1 - 2 * a, 1) < d < chi2.ppf(1 - a, 1)
+    a = levels["end inside"]
+    assert d > chi2.ppf(1 - a, 1)
+    for what, a in levels.items():
+        # (the two-sided interval: its critical value is chi2_1(1 - a))
+        lo = float(_quiet(model.param_cb, "sd_b", alpha_ci=a, method="lr")[0])
+        if what == "end inside":
+            assert lo > 0
+            k = model.parameter_names.index("sd_b")
+            value, _ = _profile(model, k, lo)
+            assert 2 * (value - model.neg_ll()) == pytest.approx(
+                chi2.ppf(1 - a, 1), abs=1e-4
+            )
+        else:
+            assert lo == 0.0
+
+
+# -- the other parameters --------------------------------------------------
+
+
+@pytest.mark.slow
+def test_a_parameter_s_profile_ranges_over_the_edge(spread_at_zero):
+    model, _ = spread_at_zero
+    k = model.parameter_names.index("marker_effect")
+    lo, hi = _quiet(model.param_cb, "marker_effect", method="lr")
+    assert lo < model.params[k] < hi
+    top = model.neg_ll()
+    for end in (lo, hi):
+        value, theta = _profile(model, k, end)
+        assert 2 * (value - top) == pytest.approx(CRIT, abs=1e-4)
+
+
+@pytest.mark.slow
+def test_a_correlation_held_at_minus_one(correlation_at_edge):
+    """The slope's spread is ~1e-5 sd: the data hardly inform the
+    correlation, and its interval is its range."""
+    model, _ = correlation_at_edge
+    lo, hi = _quiet(model.param_cb, "corr_a_b", method="lr")
+    assert (lo, hi) == (-1.0, 1.0)
+    k = model.parameter_names.index("corr_a_b")
+    value, _ = _profile(model, k, 1.0)
+    assert 2 * (value - model.neg_ll()) < CRIT
+
+
+@pytest.mark.slow
+def test_cb_is_over_the_same_region(spread_at_zero):
+    """``cb(method='lr')`` is the extreme of the log cumulative hazard over
+    the region (the engine's search, checked on the fits off an edge in
+    test_joint_bounds.py), of the item's prediction by the model at each
+    point: at the estimate the model's own, and off the edge that of the
+    model fitted with those parameters (its spread above 0)."""
+    model, _ = spread_at_zero
+    item = {"markers": {0.0: 3.0}, "given": 100.0}
+    x = np.array([600.0])
+    lo, hi = _quiet(model.cb, x, method="lr", **item)[0]
+    est = float(model.sf(x, **item)[0])
+    assert lo < est < hi
+
+    def log_sf(th):
+        th = np.asarray(th, dtype=float)
+        g, _, _ = model._log_sf_function(
+            x, None, item["markers"], item["given"], th
+        )
+        return float(g(th[model._model_at(th)[1]])[0])
+
+    region = _bounds.region(model)
+    assert log_sf(region.params) == pytest.approx(np.log(est), abs=1e-10)
+    names = list(model.parameter_names)
+    theta = np.array(region.params, dtype=float)
+    theta[names.index("sd_b")] = 1e-4
+    theta[names.index("marker_effect")] += 0.1
+    other = type(model).__new__(type(model))
+    other.__dict__.update(
+        {k: v for k, v in model.__dict__.items() if not k.startswith("_lr")}
+    )
+    other.params = theta
+    assert other.spreads_at_zero == []
+    expected = float(np.log(other.sf(x, **item)[0]))
+    assert log_sf(theta) == pytest.approx(expected, abs=1e-10)

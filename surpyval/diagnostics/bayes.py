@@ -218,7 +218,7 @@ def posterior_predictive(
     >>> bool(out["p"]["AD"] > 0.05)
     True
     """
-    from surpyval.univariate.regression._bootstrap import check_n_boot
+    from surpyval._bootstrap import check_n_boot
     from surpyval.utils.rng import as_generator
 
     n_draws = check_n_boot(n_draws)

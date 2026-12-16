@@ -207,6 +207,85 @@ def test_alpha_bound_by_the_likelihood_ratio(gaps, fitted):
     assert fitted.param_cb("alpha", bound="upper") == np.inf
 
 
+def _held_profile(gaps, k, value):
+    """The greatest log-likelihood with parameter ``k`` of ``[alpha,
+    beta0, beta1]`` held at ``value``, ``psi`` kept positive at every
+    failure: a search of the test's own over the other two (the log of
+    alpha; the other beta), from several starts."""
+    n = len(gaps)
+
+    def neg(u, a_start):
+        theta = np.empty(3)
+        theta[k] = value
+        free = [j for j in range(3) if j != k]
+        theta[free] = [np.exp(u[0]), u[1]] if k != 0 else np.exp(u)
+        alpha, beta0, beta1 = theta
+        if min(beta0 + beta1, beta0 + beta1 * (n + 1)) <= 0:
+            return 1e300
+        v = -_direct(gaps, alpha, beta0, beta1)
+        return v if np.isfinite(v) else 1e300
+
+    best = np.inf
+    for a in (1.5, 3.0, 10.0, 100.0):
+        # psi near the mean gap's scale times (alpha - 1)
+        scale = max(a - 1.0, 0.5) * float(np.mean(gaps))
+        if k == 0:
+            starts = [np.log([scale / 2, scale / (2 * n)])]
+        elif k == 1:
+            starts = [[np.log(a), (scale - value) / n], [np.log(a), 0.0]]
+        else:
+            starts = [[np.log(a), scale / 2], [np.log(a), 1.0 - value]]
+        for start in starts:
+            res = minimize(
+                neg,
+                start,
+                args=(a,),
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 8000},
+            )
+            best = min(best, res.fun)
+    return -best
+
+
+@pytest.mark.parametrize("name, k", [("beta0", 1), ("beta1", 2)])
+def test_beta_bounds_by_the_likelihood_ratio(gaps, fitted, name, k):
+    # #1634: beta0 and beta1 have the profile-likelihood interval too.
+    # At 50% each end is where the likelihood maximised over the other
+    # two with it held there, found by a search of the test's own, has
+    # dropped by half the chi-squared(1) quantile.
+    lower, upper = fitted.param_cb(name, alpha_ci=0.5, method="lr")
+    assert lower < fitted.params[k] < upper
+    drop = 0.5 * 0.454936423119572  # chi-squared(1) at 0.5
+    best = fitted.log_likelihood
+    for end in (lower, upper):
+        assert best - _held_profile(gaps, k, end) == pytest.approx(
+            drop, abs=1e-4
+        )
+    one = fitted.param_cb(name, alpha_ci=0.25, bound="upper", method="lr")
+    assert one == pytest.approx(upper, rel=1e-6)
+
+
+def test_beta_bounds_run_to_the_limit_of_no_scatter(gaps, fitted):
+    # At 95% the limit of no scatter (alpha growing without bound, psi
+    # growing with it) is inside: psi = alpha m(i), so beta0 and beta1
+    # run to infinity with the signs of the limit's mean line m0 + m1 i.
+    # Along that side the profile levels off at the limit's deviance.
+    ll, first, last = fitted._data.limit_fit()
+    deviance = 2 * (fitted.log_likelihood - ll)
+    assert deviance < 3.841458820694124
+    m = fitted._data.betas(first, last)
+    for name, k, slope in (("beta0", 1, m[0]), ("beta1", 2, m[1])):
+        bounds = fitted.param_cb(name, method="lr")
+        side = 1 if slope > 0 else 0
+        assert bounds[side] == np.sign(slope) * np.inf
+        assert np.isfinite(bounds[1 - side])
+        far = 2 * (
+            fitted.log_likelihood
+            - _held_profile(gaps, k, np.sign(slope) * 1e6)
+        )
+        assert far == pytest.approx(deviance, abs=1e-3)
+
+
 def test_wald_bounds_and_refusals(fitted):
     se = fitted.standard_errors()
     z = 1.959963984540054
@@ -221,10 +300,10 @@ def test_wald_bounds_and_refusals(fitted):
         rtol=1e-12,
     )
     assert fitted.covariance().shape == (3, 3)
-    with pytest.raises(ValueError, match="for alpha only"):
-        fitted.param_cb("beta0", method="lr")
-    with pytest.raises(ValueError, match="method"):
-        fitted.param_cb("alpha", method="bootstrap")
+    # One campaign is one series: no independent units to resample (D2)
+    for name in fitted.parameter_names:
+        with pytest.raises(ValueError, match="one series of failures"):
+            fitted.param_cb(name, method="bootstrap")
     with pytest.raises(ValueError, match="name"):
         fitted.param_cb("psi")
     given = LittlewoodVerrall.from_params(TRUTH, n=20)
@@ -329,3 +408,260 @@ def test_it_takes_part_in_compare_predictions(gaps):
         - (model.alpha + 1) * np.log(psi + result.gaps[k]),
         rel=1e-10,
     )
+
+
+@pytest.mark.parametrize("name", ["alpha", "beta0", "beta1"])
+def test_one_sided_lr_at_one_half_is_the_estimate(fitted, name):
+    # (#1698) The signed root of the deviance is 0 at the estimate alone: the
+    # one-sided bound at alpha_ci = 0.5 is the estimate.
+    k = fitted.parameter_names.index(name)
+    for bound in ("lower", "upper"):
+        got = fitted.param_cb(name, 0.5, bound, method="lr")
+        assert got == pytest.approx(fitted.params[k], rel=1e-6)
+
+
+def test_beta_sides_against_the_limits_signs_run_to_it_held():
+    # psi must stay positive at the first gap and the last, so beta0 runs
+    # to -inf only with beta1 and alpha to +inf: exponential gaps with
+    # means m0 + m1 i, m0 = beta0 / alpha held to 0 or below. Where the
+    # limit's own fit has m0 > 0, its best there is on m0 = 0, means
+    # m1 i, whose scale is the exposure over the failures; for beta1
+    # against m1 > 0, constant means. Dev's walk read the beta0 profile
+    # level at that deviance as the edge, and a side search without the
+    # limit read the arithmetic giving way (alpha near 1e36) as a
+    # crossing at -1e23.
+    gaps = np.array(
+        [2, 1, 9, 3, 1, 4, 22, 2, 6, 3, 38, 5, 2, 11, 7, 61, 4, 9, 3, 15]
+        + [88, 6, 13, 40],
+        dtype=float,
+    )
+    since = 400.0 - gaps.sum()
+    x = np.append(np.cumsum(gaps), 400.0)
+    c = np.zeros(x.size, int)
+    c[-1] = 1
+    model = LittlewoodVerrall.fit(x, c)
+    _, first, last = model._data.limit_fit()
+    m0, m1 = model._data.betas(first, last)
+    assert m0 > 0 and m1 > 0
+    n = gaps.size
+    i = np.arange(1.0, n + 2.0)
+    held = {}
+    for k, w in ((1, i), (2, np.ones(n + 1))):
+        scale = (np.sum(gaps / w[:-1]) + since / w[-1]) / n
+        mean = scale * w
+        ll = np.sum(-np.log(mean[:-1]) - gaps / mean[:-1]) - since / mean[-1]
+        held[k] = 2 * (model.log_likelihood - ll)
+    assert held[1] == pytest.approx(0.2942069, abs=1e-6)
+    assert held[2] == pytest.approx(13.94355, abs=1e-4)
+
+    # The profile far along beta0's lower side is on that limit: alpha
+    # and beta1 = -beta0 (1 + r) free, a search of the test's own (on the
+    # likelihood written to keep its digits as alpha grows, which
+    # test_likelihood_is_the_sum_of_pareto_densities checks; the sum
+    # written out loses them at alpha near 1e16)
+    data = model._data
+
+    def neg(u, beta0):
+        alpha, beta1 = np.exp(u[0]), -beta0 * (1 + np.exp(u[1]))
+        v = -data.log_likelihood(alpha, *data.ends(beta0, beta1))
+        return v if np.isfinite(v) else 1e300
+
+    best = min(
+        minimize(
+            neg,
+            [np.log(1e4) + a, r],
+            args=(-1e4,),
+            method="Nelder-Mead",
+            options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 6000},
+        ).fun
+        for a in (-2.0, 0.0, 2.0)
+        for r in (-8.0, -4.0, 0.0)
+    )
+    far = 2 * (model.log_likelihood + best)
+    assert far == pytest.approx(held[1], abs=1e-5)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # below crit at every level: the edge, without a warning
+        assert model.param_cb("beta0", 0.01, "lower", "lr") == -np.inf
+        # 13.94 is below 1e-10's 41.82, above 0.01's 6.63: the edge, and
+        # a crossing short of the limit
+        assert model.param_cb("beta1", 1e-10, "lower", "lr") == -np.inf
+        assert np.isfinite(model.param_cb("beta1", 0.01, "lower", "lr"))
+
+
+# -- the parametric bootstrap (#1730) -------------------------------------
+#
+# The campaign simulated again under the fit: failure i's rate is gamma
+# (alpha, psi(i)) and its gap exponential at that rate, so the gap is
+# Pareto, P(gap > t) = (psi(i) / (psi(i) + t))**alpha (Littlewood and
+# Verrall 1973), and 1 - that is uniform. Checked by the Dvoretzky-Kiefer-
+# Wolfowitz bound (Massart 1990) at 1e-6; seed and sizes fixed first.
+
+PB_SEED = 20261212
+PB_DRAWS = 4000
+PB_LEVEL = 1e-6
+
+
+def test_parametric_bootstrap_gaps_are_pareto_at_each_psi(fitted):
+    sim = fitted._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    psi = fitted.psi(np.arange(1, fitted.n + 1))
+    u = []
+    for _ in range(PB_DRAWS // fitted.n + 1):
+        x, c = sim.draw(rng)
+        assert c is None and x.size == fitted.n
+        u.append(1.0 - (psi / (psi + x)) ** fitted.alpha)
+    u = np.sort(np.concatenate(u))
+    ecdf = np.arange(1, u.size + 1) / u.size
+    gap = np.maximum(np.abs(ecdf - u), np.abs(ecdf - 1 / u.size - u))
+    assert np.max(gap) <= np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * u.size))
+
+
+def test_parametric_bootstrap_runs_to_the_same_end_of_testing(gaps):
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 30.0), c=[0] * len(gaps) + [1], gaps=True
+    )
+    T = float(np.sum(gaps) + 30.0)
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    for _ in range(50):
+        x, c = sim.draw(rng)
+        assert c[-1] == 1 and not np.any(c[:-1])
+        np.testing.assert_allclose(x.sum(), T, rtol=1e-12)
+        assert np.all(x[:-1] > 0) and x[-1] >= 0
+
+
+def test_parametric_bootstrap_leaves_a_runaway_alpha_out(gaps):
+    # A refit with no finite alpha is a run-off of a shape, beta0 and
+    # beta1 moving with it: it has no value of any parameter, so it is
+    # left out of each bound and counted (DECISIONS, #1684 (b)).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
+
+    model = LittlewoodVerrall.fit(gaps[:60], gaps=True)
+    sim = model._simulation()
+    rng = np.random.default_rng(1)
+    refits = []
+    for _ in range(40):
+        try:
+            refits.append(sim.refit(sim.draw(rng)))
+        except ValueError:
+            pass
+    ran_off = sum(isinstance(r, _RunOff) for r in refits)
+    assert 0 < ran_off < len(refits) / 2
+    assert all(
+        np.isnan(r.params).all() for r in refits if isinstance(r, _RunOff)
+    )
+    with pytest.warns(UserWarning, match="undetermined"):
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=40, random_state=1
+        )
+    assert np.isfinite(lo) and np.isfinite(hi) and lo <= model.alpha <= hi
+
+
+def test_parametric_bootstrap_refusals(fitted):
+    with pytest.raises(ValueError, match="one series") as e:
+        fitted.param_cb("beta0", method="bootstrap")
+    assert "method='parametric_bootstrap'" in str(e.value)
+    given = LittlewoodVerrall.from_params(TRUTH, n=20)
+    with pytest.raises(ValueError, match="does not hold its failure times"):
+        given.param_cb("alpha", method="parametric_bootstrap")
+
+
+def test_parametric_bootstrap_psi_not_positive_past_the_data(gaps):
+    # A campaign tested on past its last failure whose fitted psi falls
+    # to 0 just past the data: a simulated campaign that would need psi(i)
+    # <= 0 there has no value of any parameter, counted in the one warning,
+    # and past half of the refits the bound is refused (nan), the engine's
+    # rule (DECISIONS, #1684).
+    from surpyval.recurrent.software.littlewood_verrall import _RunOff
+
+    model = LittlewoodVerrall.fit(
+        np.append(gaps, 1e4), c=[0] * len(gaps) + [1], gaps=True
+    )
+    n = model.n
+    # psi(i) = beta0 + beta1 i, positive at every failure, 0 at n + 1
+    model.params = np.array([model.alpha, float(n + 1), -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(3)
+    assert isinstance(sim.refit(sim.draw(rng)), _RunOff)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    said = " ".join(str(w.message) for w in caught)
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in said and "more than half" in said
+
+
+def test_parametric_bootstrap_flags_only_campaigns_that_reach_psi_zero():
+    # psi falls to 0 well past the data, so most simulated campaigns pass
+    # their end of testing first: only those that reach a failure whose
+    # psi(i) <= 0 before it have no value. Their share is checked against
+    # an independent simulation gap by gap, each share within the
+    # Hoeffding half-width at 1e-6 of the truth (so the two within twice
+    # it); seed and sizes fixed first. The bound stays finite.
+    truth = LittlewoodVerrall.from_params([3, 100, -2])
+    g = truth.random(40, random_state=2)
+    end = 0.5 * np.median(g[-10:])
+    model = LittlewoodVerrall.fit(
+        np.append(g, end), c=[0] * 40 + [1], gaps=True
+    )
+    T = float(np.sum(g) + end)
+    alpha = model.alpha
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    draws = 4000
+    flagged = sum(sim.draw(rng) is None for _ in range(draws)) / draws
+    other = np.random.default_rng(PB_SEED + 1)
+    reached = 0
+    for _ in range(draws):
+        total, i = 0.0, 1
+        while total <= T:
+            psi = float(model.psi(i))
+            if psi <= 0:
+                reached += 1
+                break
+            total += other.exponential(1.0 / other.gamma(alpha, 1.0 / psi))
+            i += 1
+    half = np.sqrt(np.log(2.0 / PB_LEVEL) / (2.0 * draws))
+    assert 0 < flagged < 0.5
+    assert abs(flagged - reached / draws) <= 2 * half
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=200, random_state=1
+        )
+    assert np.isfinite(lo) and np.isfinite(hi)
+
+
+def test_parametric_bootstrap_untimed_psi_not_positive_has_no_value():
+    # The same for a campaign run to its n failures, with psi hand-set to
+    # 0 at the last of them: every draw reaches it, so the bound is nan.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 40.0, -1.0])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb(
+            "alpha", method="parametric_bootstrap", n_boot=20, random_state=1
+        )
+    assert np.isnan(out).all()
+    assert "psi(i) <= 0" in " ".join(str(w.message) for w in caught)
+
+
+def test_parametric_bootstrap_untimed_psi_zero_past_n_is_not_reached():
+    # psi(n) > 0 and psi(n + 1) = 0: a campaign run to its n failures never
+    # reaches the failure where the model is not defined, so no draw is
+    # flagged.
+    model = LittlewoodVerrall.fit(
+        LittlewoodVerrall.from_params(TRUTH).random(40, random_state=4),
+        gaps=True,
+    )
+    model.params = np.array([model.alpha, 41.0, -1.0])
+    sim = model._simulation()
+    rng = np.random.default_rng(PB_SEED)
+    assert all(sim.draw(rng) is not None for _ in range(200))

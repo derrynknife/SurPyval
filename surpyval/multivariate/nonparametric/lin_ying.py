@@ -142,4 +142,4 @@ class _LinYingGrid:
         J = H * inv_total * _inv(G[self.g + 1])
         S1 = H1 * inv_total * _inv(G[self.g1 + 1])
         S2 = H2 * inv_total * _inv(G[self.g2 + 1])
-        return dict(J=J, S1=S1, S2=S2, G=G)
+        return dict(J=J, S1=S1, S2=S2, G=G, R=R, D=D)

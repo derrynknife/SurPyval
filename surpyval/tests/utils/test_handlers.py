@@ -461,3 +461,45 @@ def test_fractional_counts_say_they_are_estimates_not_observations():
     assert "fractional" in message
     assert "estimates, not observations" in message
     assert "Fit the original data instead" in message
+
+
+@pytest.mark.parametrize(
+    "kwargs, name",
+    [
+        (dict(n=[0, 1, 1, 1]), "'n'"),
+        (dict(n=[-1, 1, 1, 1]), "'n'"),
+        (dict(c=[7, 0, 0, 0]), "'c' has 7"),
+        (dict(tl=[1.0, 0, 0, 0]), "'tl'"),
+        (dict(tr=[0.5, 9, 9, 9]), "'tr'"),
+        (dict(tl=[3.0, 0, 0, 0], tr=[2.0, 9, 9, 9]), "'tl'.*'tr'"),
+    ],
+)
+def test_issue_1602_xcnt_refusals_name_the_argument(kwargs, name):
+    # "count array can't be 0 or less", "All left truncated values must
+    # be ..." and the unknown censoring code named no argument.
+    from surpyval.utils import xcnt_handler
+
+    with pytest.raises(ValueError, match=name):
+        xcnt_handler(x=[1.0, 2.0, 3.0, 4.0], **kwargs)
+
+
+def test_issue_1602_interval_refusals_name_the_argument():
+    from surpyval.utils import xcnt_handler
+
+    with pytest.raises(ValueError, match="'c' has 7"):
+        xcnt_handler(x=[[1.0, 1.0], [2.0, 2.0]], c=[7, 0])
+    with pytest.raises(ValueError, match="'x'.*c=2 in 'c'"):
+        xcnt_handler(x=[[1.0, 2.0], [2.0, 2.0]], c=[0, 0])
+    with pytest.raises(ValueError, match="entry of 'x' has no info"):
+        xcnt_handler(x=[[-np.inf, np.inf], [2.0, 2.0]], c=[2, 0])
+
+
+def test_issue_1602_short_causes_are_refused_as_e_not_c():
+    # c is derived from e where it is not given: a short e was refused as
+    # "'c' must be the same length as 'x'", an argument never passed.
+    from surpyval.utils.data_formats import resolve_cr_censoring
+
+    with pytest.raises(ValueError, match="'e' must be the same length"):
+        resolve_cr_censoring(["a", None], None, [1.0, 2.0, 3.0])
+    e, c = resolve_cr_censoring(["a", None, "b"], None, [1.0, 2.0, 3.0])
+    assert c.tolist() == [0, 1, 0]

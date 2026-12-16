@@ -164,7 +164,7 @@ def _event_status(
         )
     scored = label_mask(e_arr, cause)
     if not scored.any():
-        raise unknown_cause_error(cause, labels)
+        raise unknown_cause_error(cause, labels, "cause")
     status = np.where(c_arr == 1, 0, np.where(scored, 1, 2))
     return x_arr, c_arr, status
 

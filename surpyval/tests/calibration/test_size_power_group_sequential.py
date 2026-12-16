@@ -23,7 +23,12 @@ import numpy as np
 
 import surpyval as sp
 from surpyval.test_planning import logrank_group_sequential
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import (
+    check_bias,
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -63,7 +68,7 @@ def _study(design, hazard_ratio, n, reps, seed):
 
 def test_obrien_fleming_spending_size():
     design = logrank_group_sequential(0.7, 3)
-    looks, _ = _study(design, 1.0, 300, 20000, 601)
+    looks, _ = _study(design, 1.0, 300, smoke_reps(20000), 601)
     check_rate(
         np.sum((looks >= 1) & (looks <= 2)),
         looks.size,
@@ -81,7 +86,7 @@ def test_obrien_fleming_spending_size():
 
 def test_obrien_fleming_spending_power():
     design = logrank_group_sequential(0.7, 3)
-    looks, events = _study(design, 0.7, 300, 10000, 602)
+    looks, events = _study(design, 0.7, 300, smoke_reps(10000), 602)
     check_rate(
         np.sum(looks > 0),
         looks.size,
@@ -92,12 +97,15 @@ def test_obrien_fleming_spending_power():
     expected = design.expected_information["alternative"] * design.max_events
     mean = float(events.mean())
     print(f"expected events at the stop: {mean:.1f} (design {expected:.1f})")
+    if smoke_run():
+        check_bias(events, expected, "events at the stop", slack=0.0)
+        return
     assert abs(mean - expected) <= 0.02 * expected
 
 
 def test_pocock_size():
     design = logrank_group_sequential(0.7, 4, efficacy="pocock")
-    looks, _ = _study(design, 1.0, 300, 20000, 603)
+    looks, _ = _study(design, 1.0, 300, smoke_reps(20000), 603)
     check_rate(
         np.sum(looks > 0),
         looks.size,

@@ -655,6 +655,27 @@ def fit_from_df(
 ) -> Any:
     """``fit_bayes`` on the columns of a DataFrame, named as
     ``fit_from_df`` names them."""
+    arrays = columns_from_df(
+        df, options, x_col, c_col, n_col, xl_col, xr_col, tl_col, tr_col
+    )
+    return fit(dist, **arrays, **options)
+
+
+def columns_from_df(
+    df: Any,
+    options: dict,
+    x_col: str | None = None,
+    c_col: str | None = None,
+    n_col: str | None = None,
+    xl_col: str | None = None,
+    xr_col: str | None = None,
+    tl_col: Any = None,
+    tr_col: Any = None,
+) -> dict[str, Any]:
+    """The arrays ``x``, ``c``, ``n`` and ``t`` a univariate
+    ``fit_bayes`` takes, read from the named columns of a DataFrame as
+    ``fit_from_df`` reads them; an array given among ``options`` under
+    a column's name is refused."""
     from surpyval.utils.dataframe import (
         exact_or_range_frame,
         frame_column,
@@ -712,7 +733,7 @@ def fit_from_df(
                 ),
             ]
         )
-    return fit(dist, **arrays, **options)
+    return arrays
 
 
 # Temporary aliases for the names these helpers had before they became

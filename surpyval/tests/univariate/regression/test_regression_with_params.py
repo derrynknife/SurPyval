@@ -87,9 +87,9 @@ def test_rebuilt_model_refuses_what_needs_the_fit(rossi):
     x, Z, c = _arrays(rossi)
     model = sp.WeibullPH.fit(x, Z, c=c)
     other = model.with_params(model._estimates() * 1.01)
-    with pytest.raises(ValueError, match="from_params models carry"):
+    with pytest.raises(ValueError, match="built from parameters"):
         other.covariance()
-    with pytest.raises(ValueError, match="from_params models carry"):
+    with pytest.raises(ValueError, match="built from parameters"):
         other.cb(T, Z[0])
     with pytest.raises(ValueError, match="with_params"):
         other.plot()

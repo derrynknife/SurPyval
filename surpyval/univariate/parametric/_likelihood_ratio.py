@@ -118,6 +118,27 @@ class ParametricProblem(LikelihoodProblem):
             return []
         return list(find(m))
 
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The distribution's likelihood of the model's data at 50 digits
+        (``precision.parametric_neg_ll``), at the model's offset, where
+        the family gives its functions at 50 digits and the model has no
+        zero inflation, limited failure proportion or hazard ratio (whose
+        fitted parameters' own searches are ``ExtendedProblem``'s)."""
+        from surpyval._likelihood_ratio.precision import parametric_neg_ll
+
+        m = self.model
+        if (
+            np.any(np.asarray(getattr(m, "hr", 1.0)) != 1.0)
+            or float(m.f0) != 0.0
+            or float(m.lfp_p) != 1.0
+        ):
+            return None
+        base = parametric_neg_ll(m.dist, m.surv_data)
+        if base is None:
+            return None
+        shift = float(m.gamma)
+        return lambda params: base(params, shift)
+
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at ``theta`` where there is no lean
         one (``_lr_lean_data``): the distribution's own. (A regression
@@ -416,6 +437,8 @@ class LikelihoodRatioMixin:
         if kept is None or kept[0] != key:
             kept = (key, ExtendedLikelihoodRatio(self))
             self.__dict__["_lr_extended_search"] = kept
+        # An offset fit with no maximum (#1689) has no likelihood region
+        kept[1]._refuse_unbounded_fit()
         return kept[1]
 
     def _param_cb_lr(

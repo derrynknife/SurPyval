@@ -39,6 +39,10 @@ from surpyval.recurrent.competing_risks.parametric.cause_specific_nhpp import (
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric import HPP, Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
+from surpyval.recurrent.parametric.parametric_recurrence import (
+    OPPOSITE_BOUND,
+    ParametricRecurrenceModel,
+)
 from surpyval.recurrent.regression.hpp_proportional_intensity import (
     ProportionalIntensityHPP,
 )
@@ -100,6 +104,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    check_bound_method,
     check_option,
     unknown_cause_error,
 )
@@ -151,14 +156,6 @@ _NOT_AVAILABLE = {
     "read each type's trend parameter (beta of CrowAMSAA and CoxLewis, "
     "alpha of Duane) and its interval from summary(), and each type's "
     "intensity at a covariate row from iif(x, Z, event) and iif_cb.",
-    "mtbf": "It is the reciprocal of the intensity: 1 / iif(x, Z, event).",
-    "mtbf_cb": "It is the reciprocal of the bounds on the intensity: "
-    "1 / iif_cb(x, Z, event), with the lower and upper bounds swapped.",
-    "total_mtbf": "It is the reciprocal of the total intensity: "
-    "1 / total_iif(x, Z).",
-    "total_mtbf_cb": "It is the reciprocal of the bounds on the total "
-    "intensity: 1 / total_iif_cb(x, Z), with the lower and upper bounds "
-    "swapped.",
 }
 
 
@@ -1536,6 +1533,213 @@ class CauseSpecificProportionalIntensity(
 
     # -- inference ---------------------------------------------------------
 
+    def _kind(self, name: str, method: Any) -> str:
+        """The ``method`` of the bound method ``name``, checked: the delta
+        method, the likelihood ratio, the case bootstrap over the
+        systems, which one system refuses (D2), and the parametric
+        bootstrap."""
+        from surpyval.recurrent.parametric._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            causes_refusal,
+        )
+        from surpyval.recurrent.regression._bounds import (
+            one_system,
+            parametric_refusal,
+        )
+        from surpyval.utils.model_data import event_data
+
+        model = self.models[self.event_types[0]]
+        has_data = event_data(model) is not None or getattr(
+            model, "is_tvc", False
+        )
+        one = has_data and one_system(model)
+        simulated = next(
+            (
+                why
+                for why in (
+                    causes_refusal(getattr(self, "data", None)),
+                    *(
+                        parametric_refusal(self.models[k])
+                        for k in self.event_types
+                    ),
+                )
+                if why is not None
+            ),
+            None,
+        )
+        offered = ("wald", "lr") + (() if one else ("bootstrap", "bca"))
+        offered += ("parametric_bootstrap",) if simulated is None else ()
+        fix = ONE_SYSTEM_FIX if simulated is None else ONE_SYSTEM[1]
+        refusals: dict[str, Any] = (
+            {"bootstrap": (ONE_SYSTEM[0], fix), "bca": ONE_SYSTEM_BCA}
+            if one
+            else {}
+        )
+        if simulated is not None:
+            refusals["parametric_bootstrap"] = simulated
+        method = check_bound_method(self, name, method, offered, **refusals)
+        if method != "wald":
+            # The likelihood and the data, which a model restored from a
+            # dict does not keep: refused, saying to refit
+            for cause in self.event_types:
+                self.models[cause]._check_fitted()
+        return method
+
+    def _total_other_cb(
+        self,
+        fname: str,
+        x: ArrayLike,
+        Z: ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        n_boot: int,
+        random_state: Any,
+    ) -> np.ndarray:
+        """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the sum
+        over the types of ``fname`` (``"cif"`` or ``"iif"``) at ``x`` for
+        covariates ``Z``. The likelihood ratio: the extreme of the sum's
+        log over the region of every type's parameters together (an
+        aliased coefficient held at 0), whose likelihood is the sum of the
+        types'. The bootstrap: every type's model refitted to its rows of
+        the same resamples of the systems."""
+        from surpyval.recurrent.parametric._bounds import interval
+        from surpyval.recurrent.regression._bounds import (
+            cause_resampling,
+            cause_simulation,
+            defined,
+            lr_paired_cb,
+        )
+        from surpyval.univariate.regression.regression_data import (
+            named_covariates,
+        )
+
+        check_alpha_ci(alpha_ci)
+        check_option("bound", bound, BOUNDS)
+        x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
+        Z = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        if method == "lr":
+            region, split = self._joint_region()
+
+            def total(
+                t: np.ndarray, theta: np.ndarray, z: np.ndarray
+            ) -> np.ndarray:
+                out = np.zeros(t.shape)
+                for cause, part in zip(self.event_types, split(theta)):
+                    model = self.models[cause]
+                    k = len(model.params)
+                    out = out + getattr(model.dist, fname)(
+                        t, *part[:k]
+                    ) * np.exp(z @ part[k:])
+                return out
+
+            first = self.models[self.event_types[0]]
+            return lr_paired_cb(
+                self,
+                total,
+                x,
+                first._query_rows(x, Z),
+                np.size(first.coeffs),
+                alpha_ci,
+                bound,
+                zero=(
+                    (lambda at: at == 0)
+                    if fname == "cif"
+                    else (lambda at: False)
+                ),
+                region=region,
+            )
+        return interval(
+            (
+                cause_simulation(self.models)
+                if method == "parametric_bootstrap"
+                else cause_resampling(self.models)
+            ),
+            lambda fits: np.sum(
+                [
+                    (
+                        np.zeros(x.size)
+                        if fits[c] is None
+                        else defined(
+                            self.models[c],
+                            fits[c],
+                            getattr(fits[c], fname)(x, Z),
+                            Z,
+                        )
+                    )
+                    for c in self.event_types
+                ],
+                axis=0,
+            ),
+            self.models,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method == "bca",
+        )
+
+    def _joint_region(self) -> tuple[Any, Any]:
+        """The likelihood-ratio searches over every type's parameters
+        together, ``[type a's..., type b's..., ...]`` (each type's aliased
+        coefficients held at 0), whose negative log-likelihood is the sum
+        of the types' (kept); and the function that splits a vector into
+        the types' parts."""
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+        from surpyval.utils.warnings import ignoring_warnings
+
+        models = [self.models[c] for c in self.event_types]
+        sizes = [len(m._mle) for m in models]
+        edges = np.cumsum([0, *sizes])
+
+        def split(theta: np.ndarray) -> list[np.ndarray]:
+            return [
+                np.asarray(theta[a:b], dtype=float)
+                for a, b in zip(edges[:-1], edges[1:])
+            ]
+
+        kept = self.__dict__.get("_lr_joint_kept")
+        if kept is None:
+
+            def neg_ll(theta: np.ndarray) -> float:
+                return float(
+                    sum(m._neg_ll(p) for m, p in zip(models, split(theta)))
+                )
+
+            params = np.concatenate([m._mle_values() for m in models])
+            names = [
+                f"{c}:{name}"
+                for c, m in zip(self.event_types, models)
+                for name in m.parameter_names
+            ]
+            bounds = [b for m in models for b in m._parameter_bounds()]
+            held = {
+                int(a + j)
+                for m, a in zip(models, edges[:-1])
+                for j in np.flatnonzero(~m._estimated())
+            }
+            cov = np.zeros((params.size, params.size))
+            for m, a, b in zip(models, edges[:-1], edges[1:]):
+                with ignoring_warnings():
+                    try:
+                        cov[a:b, a:b] = m.covariance()
+                    except ValueError:
+                        cov[a:b, a:b] = np.nan
+            kept = LikelihoodRegion(neg_ll, params, names, bounds, held, cov)
+            self.__dict__["_lr_joint_kept"] = kept
+        return kept, split
+
+    def __getstate__(self) -> dict:
+        """The state to pickle, without the likelihood-ratio searches,
+        which are rebuilt when needed."""
+        state = dict(vars(self))
+        state.pop("_lr_joint_kept", None)
+        return state
+
     def _has_likelihood(self, cause: Any) -> bool:
         return hasattr(self.models[cause], "_neg_ll")
 
@@ -1710,6 +1914,9 @@ class CauseSpecificProportionalIntensity(
         event: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of type
@@ -1730,6 +1937,20 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : str, optional
+            The kind of bound. ``'wald'`` (the default) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system. ``'parametric_bootstrap'``: the percentile interval over
+            refits to data simulated from the fit, each type from its own
+            intensities over the data's windows (Efron and Tibshirani 1993,
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------
@@ -1750,7 +1971,12 @@ class CauseSpecificProportionalIntensity(
         >>> model.models["a"].cif_cb(60.0, [1]).round(2)
         array([1.04, 6.01])
         """
+        method = self._kind("cif_cb", method)
         self._check_cause(event)
+        if method != "wald":
+            return self.models[event].cif_cb(
+                x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "cif", Z, event, alpha_ci, bound)
@@ -1762,11 +1988,22 @@ class CauseSpecificProportionalIntensity(
         event: Any,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of type ``event``
         (:meth:`iif`): that type's model's ``iif_cb(x, Z)``. The
         arguments are those of :meth:`cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default) is the
+        delta-method (normal-approximation) interval described
+        above. ``'lr'``: the extreme over the likelihood-ratio region of the
+        parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+        ``'bca'``: the percentile and BCa intervals over refits to resamples of
+        the systems (Efron and Tibshirani 1993, sections 13.3 and 14.3), set by
+        ``n_boot`` and ``random_state``; refused for one system.
 
         Examples
         --------
@@ -1785,7 +2022,12 @@ class CauseSpecificProportionalIntensity(
         >>> model.iif_cb(30.0, [1], "a").round(4)
         array([0.0173, 0.1001])
         """
+        method = self._kind("iif_cb", method)
         self._check_cause(event)
+        if method != "wald":
+            return self.models[event].iif_cb(
+                x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         if self._has_likelihood(event):
             return self.models[event].iif_cb(x, Z, alpha_ci, bound)
         return self._saved_fixed_cb(x, "iif", Z, event, alpha_ci, bound)
@@ -1865,6 +2107,9 @@ class CauseSpecificProportionalIntensity(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the expected number of events of any type
@@ -1890,6 +2135,20 @@ class CauseSpecificProportionalIntensity(
             Two-sided bounds are returned as an ``(len(x), 2)`` array with
             columns ``[lower, upper]``; one-sided bounds have the shape of
             ``x``.
+        method : str, optional
+            The kind of bound. ``'wald'`` (the default) is
+            the delta-method (normal-approximation) interval described above.
+            ``'lr'``: the extreme over the likelihood-ratio region of the
+            parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+            ``'bca'``: the percentile and BCa intervals over refits to
+            resamples of the systems (Efron and Tibshirani 1993, sections 13.3
+            and 14.3), set by ``n_boot`` and ``random_state``; refused for one
+            system. ``'parametric_bootstrap'``: the percentile interval over
+            refits to data simulated from the fit, each type from its own
+            intensities over the data's windows (Efron and Tibshirani 1993,
+            section 6.5); conditional on the model, so one system has it;
+            an item observed to its last failure (no ``c=1`` row) refuses
+            it.
 
         Examples
         --------
@@ -1910,6 +2169,11 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_cif_cb(60.0, [1]).round(2)
         array([1.67, 7.34])
         """
+        method = self._kind("total_cif_cb", method)
+        if method != "wald":
+            return self._total_other_cb(
+                "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._fixed_cb("cif", x, Z, self.event_types, alpha_ci, bound)
 
     @keeps_query_shape
@@ -1919,12 +2183,23 @@ class CauseSpecificProportionalIntensity(
         Z: ArrayLike,
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
     ) -> np.ndarray:
         """
         Confidence bounds on the intensity of events of any type
         (:meth:`total_iif`) for an item with covariates ``Z``: the types'
         delta-method variances added, and the bounds formed on the log
         scale, as :meth:`total_cif_cb`.
+
+        ``method`` is the kind of bound. ``'wald'`` (the default) is the
+        delta-method (normal-approximation) interval described
+        above. ``'lr'``: the extreme over the likelihood-ratio region of the
+        parameters (Cox and Hinkley 1974, section 9.3). ``'bootstrap'`` and
+        ``'bca'``: the percentile and BCa intervals over refits to resamples of
+        the systems (Efron and Tibshirani 1993, sections 13.3 and 14.3), set by
+        ``n_boot`` and ``random_state``; refused for one system.
 
         Examples
         --------
@@ -1943,7 +2218,167 @@ class CauseSpecificProportionalIntensity(
         >>> model.total_iif_cb(30.0, [1]).round(4)
         array([0.0278, 0.1224])
         """
+        method = self._kind("total_iif_cb", method)
+        if method != "wald":
+            return self._total_other_cb(
+                "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
+            )
         return self._fixed_cb("iif", x, Z, self.event_types, alpha_ci, bound)
+
+    def mtbf(self, x: ArrayLike, Z: ArrayLike, event: Any) -> np.ndarray:
+        """
+        The instantaneous mean time between events of type ``event`` at
+        ``x`` for an item with covariates ``Z``: the reciprocal of the
+        intensity, ``1 / iif(x, Z, event)``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> round(float(model.mtbf(30.0, [1], "a")), 2)
+        24.0
+        """
+        with np.errstate(divide="ignore"):
+            return 1.0 / np.asarray(self.iif(x, Z, event), dtype=float)
+
+    def mtbf_cb(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        event: Any,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the instantaneous MTBF of events of type
+        ``event`` (:meth:`mtbf`): the reciprocals of the bounds on the
+        intensity (:meth:`iif_cb`) by the same ``method``, with the
+        sides swapped, so ``bound="lower"`` is a lower bound on the MTBF.
+        Each kind of bound is unchanged by this monotone map: the
+        likelihood-ratio bound is the extreme of the MTBF over the region
+        and a bootstrap interval that of the refits' MTBFs. The arguments
+        are those of :meth:`iif_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> model.mtbf_cb(30.0, [1], "a").round(2)
+        array([ 9.99, 57.66])
+        """
+        check_option("bound", bound, BOUNDS)
+        return ParametricRecurrenceModel._reciprocal_cb(
+            self.iif_cb(
+                x,
+                Z,
+                event,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot,
+                random_state,
+            ),
+            bound,
+        )
+
+    @keeps_query_shape
+    def total_mtbf(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
+        """
+        The instantaneous mean time between events of any type at ``x``
+        for an item with covariates ``Z``: the reciprocal of the total
+        intensity, ``1 / total_iif(x, Z)``.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> round(float(model.total_mtbf(30.0, [1])), 2)
+        17.14
+        """
+        with np.errstate(divide="ignore"):
+            return 1.0 / np.asarray(self.total_iif(x, Z), dtype=float)
+
+    @keeps_query_shape
+    def total_mtbf_cb(
+        self,
+        x: ArrayLike,
+        Z: ArrayLike,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> np.ndarray:
+        """
+        Confidence bounds on the instantaneous MTBF of events of any type
+        (:meth:`total_mtbf`): the reciprocals of the bounds on the total
+        intensity (:meth:`total_iif_cb`) by the same ``method``, with the
+        sides swapped, so ``bound="lower"`` is a lower bound on the MTBF.
+        The arguments are those of :meth:`total_iif_cb`.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import (
+        ...     HPP, CauseSpecificProportionalIntensity,
+        ... )
+        >>> x = [20, 45, 60, 30, 60, 8, 15, 31, 40, 60, 12, 25, 38, 60]
+        >>> i = [1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4]
+        >>> c = [0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1]
+        >>> e = ["a", "b", None, "a", None, "a", "a", "b", "a", None,
+        ...      "a", "a", "b", None]
+        >>> harsh = [0] * 5 + [1] * 9
+        >>> model = CauseSpecificProportionalIntensity.fit(
+        ...     x, harsh, i=i, c=c, e=e, baseline=HPP
+        ... )
+        >>> model.total_mtbf_cb(30.0, [1]).round(2)
+        array([ 8.17, 35.97])
+        """
+        check_option("bound", bound, BOUNDS)
+        return ParametricRecurrenceModel._reciprocal_cb(
+            self.total_iif_cb(
+                x,
+                Z,
+                alpha_ci,
+                OPPOSITE_BOUND[bound],
+                method,
+                n_boot,
+                random_state,
+            ),
+            bound,
+        )
 
     @keeps_query_shape
     def total_cb_tvc(
@@ -2161,7 +2596,3 @@ class CauseSpecificProportionalIntensity(
     mcf = _not_available("mcf")
     forecast = _not_available("forecast")
     growth = _not_available("growth")
-    mtbf = _not_available("mtbf")
-    mtbf_cb = _not_available("mtbf_cb")
-    total_mtbf = _not_available("total_mtbf")
-    total_mtbf_cb = _not_available("total_mtbf_cb")

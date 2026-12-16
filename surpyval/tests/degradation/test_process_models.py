@@ -783,3 +783,77 @@ def test_wiener_positive_drift_mean_unchanged():
     model = WienerProcessModel(mu=0.5, sigma=1.0, threshold=100.0)
     assert model.mean() == 200.0
     assert model.mean(y0=10.0) == 180.0
+
+
+def _gamma_band_by_hand(alpha, beta, w, cov, t, z):
+    """The Wald band on the logit of a gamma process's first-passage
+    ``ff``, worked in 50-digit arithmetic: ``ff = Q(alpha t, beta w)``
+    (the regularised upper incomplete gamma), its gradient in ``(alpha,
+    beta)`` by mpmath's differentiation, ``se = sqrt(g' cov g)``, and
+    ``expit(logit(ff) +- z se / (ff (1 - ff)))``; and ``1`` less the
+    upper one, the lower bound on ``sf``."""
+    mpmath = pytest.importorskip("mpmath")
+    mpmath.mp.dps = 50
+
+    def F(a, b):
+        return mpmath.gammainc(a * t, b * w, mpmath.inf, regularized=True)
+
+    a, b = mpmath.mpf(alpha), mpmath.mpf(beta)
+    f = F(a, b)
+    g = [mpmath.diff(lambda v: F(v, b), a), mpmath.diff(lambda v: F(a, v), b)]
+    var = sum(g[i] * g[j] * cov[i][j] for i in range(2) for j in range(2))
+    se_u = mpmath.sqrt(var) / (f * (1 - f))
+    u = mpmath.log(f / (1 - f))
+
+    def expit(v):
+        return 1 / (1 + mpmath.exp(-v))
+
+    up = expit(u + z * se_u)
+    return float(f), float(expit(u - z * se_u)), float(up), float(1 - up)
+
+
+def test_a_wear_process_band_holds_its_digits_where_ff_is_tiny_or_near_1():
+    # A gamma process (alpha 2, beta 4, limit 100: mean passage 200) given
+    # a covariance. Its ff runs from 1e-16 at t = 125 to 1 - 1e-8 at 260;
+    # the band, differenced on sf near 1, read 1 at isolated times where
+    # ff was below about 1e-9. It now matches the band worked by hand in
+    # 50 digits, at both ends.
+    from scipy.stats import norm
+
+    from surpyval.degradation import GammaProcessModel
+
+    cov = [[0.01, 0.002], [0.002, 0.04]]
+    model = GammaProcessModel(alpha=2.0, beta=4.0, threshold=100)
+    model._covariance = np.array(cov)
+    t = np.array([125.0, 130.0, 135.0, 140.0, 160.0, 200.0, 250.0, 260.0])
+    z = norm.ppf(0.90)  # one-sided 90%: 10% in the tail
+    hand = np.array(
+        [_gamma_band_by_hand(2.0, 4.0, 100.0, cov, x, z) for x in t]
+    )
+    np.testing.assert_allclose(model.ff(t), hand[:, 0], rtol=1e-9)
+    upper = model.cb(t, on="ff", alpha_ci=0.10, bound="upper")
+    lower = model.cb(t, on="ff", alpha_ci=0.10, bound="lower")
+    np.testing.assert_allclose(upper, hand[:, 2], rtol=1e-6)
+    np.testing.assert_allclose(lower, hand[:, 1], rtol=1e-6)
+    two = model.cb(t, on="sf", alpha_ci=0.20)
+    np.testing.assert_allclose(two[:, 0], hand[:, 3], rtol=1e-6)
+
+
+def test_a_fitted_wear_process_band_never_jumps_to_1_at_small_ff():
+    # Fitted gamma and Wiener processes on a fine grid from 0 to their
+    # 99.5% passage time: the upper bound on ff rises with time and stays
+    # below 1e-3 wherever ff itself is below 1e-9.
+    from surpyval.degradation import GammaProcess, WienerProcess
+
+    rng = np.random.default_rng(1)
+    t = np.tile(np.arange(0, 101, 10.0), 12)
+    i = np.repeat(np.arange(12), 11)
+    steps = rng.gamma(5.0, 0.5, size=(12, 10))
+    y = np.hstack([np.r_[0.0, np.cumsum(s)] for s in steps])
+    for process in (GammaProcess, WienerProcess):
+        model = process.fit(t, y, i, threshold=60.0, y0=0.0)
+        fine = np.linspace(0.0, float(model.qf(0.995)), 2000)
+        ff = np.ravel(model.ff(fine))
+        upper = np.ravel(model.cb(fine, on="ff", alpha_ci=0.1, bound="upper"))
+        assert np.all(np.diff(upper) >= -1e-12), process.__name__
+        assert np.all(upper[ff < 1e-9] < 1e-3), process.__name__

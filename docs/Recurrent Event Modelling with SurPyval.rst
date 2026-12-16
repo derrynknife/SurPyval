@@ -397,7 +397,10 @@ estimate :math:`\pm` *z* standard errors instead); ``bound="lower"`` or
 ``"upper"`` gives a one-sided bound and ``alpha_ci`` sets the level
 (the default 0.05 gives 95% bounds). The
 variance behind them is the Lawless-Nadeau robust variance, which allows for
-items differing in their rates (see :doc:`Recurrent Event Analysis`). ``mcf`` and ``mcf_cb`` also accept
+items differing in their rates (see :doc:`Recurrent Event Analysis`).
+``mcf_cb(..., method="bootstrap", n_boot=..., random_state=...)`` gives the case bootstrap's
+percentile bounds instead: the items are drawn with replacement, each with all its events, and the
+MCF refitted to each resample (Cook and Lawless, 2007, section 3.7). ``mcf`` and ``mcf_cb`` also accept
 ``interp="linear"`` to join the steps with straight lines instead (the
 estimate and its bounds both rising from 0 at time 0 to the first event):
 
@@ -1279,9 +1282,10 @@ Units that share a frailty (the pumps of one site) are named with
 ``cluster``: ``{unit: cluster}``, or one label per row. The fit needs at
 least two clusters and the time of every failure (counts between inspections
 are fitted by ``PanelCountRegression``), without right truncation, by maximum
-likelihood. Bounds are the delta method's (``cif_cb``, ``iif_cb``,
-``mcf_cb``) and, for a parameter, Wald or profile likelihood
-(``param_cb(name, method="lr")``). The plain fits' residual diagnostics and
+likelihood. ``cif_cb``, ``iif_cb``, ``mcf_cb`` and ``param_cb`` give the
+delta method's bounds, the likelihood ratio's (``method="lr"``) and the
+cluster bootstrap's (``method="bootstrap"`` or ``"bca"``: the clusters
+resampled, each copy with a frailty of its own). The plain fits' residual diagnostics and
 ``diagnose()`` assume Poisson counts and are not offered on the frailty fit;
 compare the two fits with ``frailty_test()`` and ``aic()``. The forecast
 interval takes the fitted parameters as exact, as the Poisson one does. See
@@ -1477,7 +1481,7 @@ Reliability growth: the demonstrated MTBF
 In a test-fix-test growth programme the question at the end of the test is
 whether the *demonstrated* MTBF -- the instantaneous MTBF at the end of the
 test, :math:`T` -- has reached the requirement, at some confidence. For a
-Crow-AMSAA fit, ``mtbf_cb(T, method="crow")`` gives Crow's (1982) exact
+Crow-AMSAA fit, ``mtbf_cb(T, method="exact")`` gives Crow's (1982) exact
 bounds, the ones MIL-HDBK-189C tabulates: the estimate times coefficients
 that depend only on the number of failures. They apply to a time-terminated
 test (every system observed from 0 to the same :math:`T`) or a
@@ -1501,7 +1505,7 @@ any time. Here three prototypes are each tested to 2000 hours:
     print("beta              :", growth.params[1].round(3))
     print("demonstrated MTBF :", growth.mtbf(T).round(1))
     print("80% lower (Crow)  :", growth.mtbf_cb(T, alpha_ci=0.2, bound="lower",
-                                              method="crow").round(1))
+                                              method="exact").round(1))
     print("80% lower (Wald)  :", growth.mtbf_cb(T, alpha_ci=0.2,
                                               bound="lower").round(1))
 
@@ -1517,7 +1521,7 @@ approximate. The MTBF is that of one prototype.
 
     assert (np.asarray(c) == 0).sum() == 46
     assert round(float(growth.mtbf(T))) == 309
-    _crow = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="crow")
+    _crow = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower", method="exact")
     _wald = growth.mtbf_cb(T, alpha_ci=0.2, bound="lower")
     assert round(float(_crow)) == 257 and abs(float(_wald) - 259.5) < 0.1, (_crow, _wald)
 
@@ -2571,7 +2575,7 @@ and their covariance and the end of observation, so the restored model gives
 the same bounds, the same ``growth()`` table and ``summary()``, and the same
 forecasts for the ages it is given. It keeps no data, so what needs the data
 is refused, as on a restored single-process model: a forecast with ``age``
-left out, Crow's exact bounds (``method="crow"``), ``plot`` and the
+left out, Crow's exact bounds (``method="exact"``), ``plot`` and the
 likelihood (``aic()``).
 
 .. jupyter-execute::
@@ -2625,7 +2629,7 @@ A saved Poisson-process fit keeps its parameter covariance as well, so the
 restored model gives the same standard errors, ``summary()`` and Wald bounds
 as the fit, as the cause-specific models do. It keeps no data: the
 likelihood (``aic()``), the diagnostics, ``plot`` and Crow's exact bounds
-(``method="crow"``) need a refit, and say so.
+(``method="exact"``) need a refit, and say so.
 
 .. jupyter-execute::
 
@@ -2678,7 +2682,8 @@ the information criteria, profile-likelihood intervals, diagnostics, the
 repair test and ``plot`` -- needs a re-fit. What needs only the estimates and
 their covariance works on a reloaded model: the Wald bounds of the
 Poisson-process, renewal and proportional-intensity models, a non-parametric
-MCF's ``mcf_cb`` (it keeps its variance), and a ``CauseSpecificNHPP``'s Wald
+MCF's Wald ``mcf_cb`` (it keeps its variance; its bootstrap refits the
+data, and needs a re-fit), and a ``CauseSpecificNHPP``'s Wald
 bounds, ``growth()`` and ``summary()``.
 
 References

@@ -49,6 +49,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
 
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -64,6 +65,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import call_fit, frame_column, require_frame
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     quiet_maximum_warnings,
@@ -76,12 +78,12 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import ignoring_warnings
 
-from ._maximum import RefitTally, verified_search
+from ._maximum import verified_search
 from ._measurements import validate_xy
 
 
@@ -245,6 +247,16 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         # without it (#564).
         self.maximum = "not applicable"
 
+    def __getstate__(self) -> dict:
+        # The kept likelihood-ratio search holds a closure over the data;
+        # it is rebuilt where asked for.
+        state = dict(self.__dict__)
+        state.pop("_lr_search", None)
+        return state
+
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+
     # -- degradation distribution over time -------------------------------
 
     def _loc(self, t: npt.ArrayLike) -> npt.NDArray:
@@ -294,14 +306,33 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
-        """Reliability of the induced lifetime distribution."""
-        return 1.0 - self.ff(x)
+        """Reliability of the induced lifetime distribution, from the
+        distribution's own survival (or failure, for increasing
+        degradation), exact where ``ff`` rounds to 1."""
+        loc = self._loc(x)
+        fn = (
+            self.distribution.sf
+            if self.direction == "decreasing"
+            else self.distribution.ff
+        )
+        return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
-        """Cumulative hazard of the induced lifetime distribution."""
+        """Cumulative hazard of the induced lifetime distribution, ``-log
+        sf`` from the distribution's own log survival (or log failure, for
+        increasing degradation), so it stays exact far into the tail,
+        where ``sf`` underflows."""
+        loc = self._loc(x)
+        log_sf = (
+            self.distribution.log_sf
+            if self.direction == "decreasing"
+            else self.distribution.log_ff
+        )
+        with np.errstate(divide="ignore"):
+            out = np.asarray(log_sf(self.threshold, loc, self.sigma), float)
         # 0.0 - log, not -log: where sf is 1, -log(1) is -0.0 (#746).
-        return 0.0 - np.log(np.maximum(self.sf(x), np.finfo(float).tiny))
+        return 0.0 - out
 
     @keeps_query_shape
     def df(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -497,7 +528,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         """
         return float(super().bic())
 
-    # -- confidence bounds (bootstrap) ------------------------------------
+    # -- confidence bounds ------------------------------------------------
 
     @keeps_query_shape
     def cb(
@@ -508,13 +539,25 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: int | None = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
-        Bootstrap confidence bounds on the induced lifetime function ``on``.
+        Confidence bounds on the induced lifetime function ``on``.
 
-        Units are resampled with replacement (each carrying its own
-        ``(x, y, c)``) and the whole fit is rerun, folding the estimation
-        uncertainty into the band. Percentile bounds are returned.
+        ``method="bootstrap"`` (the default): units are resampled with
+        replacement (each carrying its own ``(x, y, c)``) and the whole fit
+        is rerun, folding the estimation uncertainty into the band.
+        Percentile bounds are returned.
+
+        ``method="wald"`` and ``method="lr"``: with a location-scale
+        degradation distribution the failure probability depends on the
+        parameters only through the standardised distance to the threshold,
+        ``z(t) = (h(D_f) - beta0 - beta1 phi(t)) / sigma`` (``h`` the log for
+        a ``LogNormal`` response), so each is a bound on ``z(t)`` mapped
+        through the distribution (Meeker & Escobar 1998, sections 21.3 and
+        21.5): the Wald bound from the inverse observed information by the
+        delta method, the likelihood-ratio bound the extreme of ``z(t)``
+        over the likelihood-ratio region (section 8.3.2).
 
         Parameters
         ----------
@@ -533,15 +576,23 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
+        method : {'bootstrap', 'wald', 'lr'}, optional
+            The kind of bound, as above. Default ``'bootstrap'``.
         """
         # 'R' and 'F' are the aliases every other ``cb`` takes; they
         # were refused here (#416).
+        method = check_bound_method(
+            self, "cb", method, ("bootstrap", "wald", "lr")
+        )
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        rng = as_generator(random_state)
+        if method != "bootstrap":
+            from . import _destructive_bounds
+
+            return _destructive_bounds.cb(self, x, on, method, alpha_ci, bound)
         if self.data is None:
             raise ValueError(
                 "Bootstrap bounds need the fit data, which this model "
@@ -552,10 +603,11 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         xd, yd, cd = self.data["x"], self.data["y"], self.data["c"]
         n = xd.shape[0]
 
-        def refit(idx: npt.NDArray) -> DestructiveDegradationModel:
+        def refit(resample: Resample) -> DestructiveDegradationModel:
+            idx = resample.drawn
             # Each refit's own warnings (a run-off sigma, say) are counted
-            # by the tally and said once, not once per refit.
-            with ignoring_warnings(), quiet_maximum_warnings():
+            # here and said once, not once per refit.
+            with quiet_maximum_warnings():
                 return DestructiveDegradation.fit(
                     xd[idx],
                     yd[idx],
@@ -566,22 +618,18 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
                     direction=self.direction,
                 )
 
-        draws = []
-        tally = RefitTally()
-        for _ in range(n_boot):
-            m = tally.refit(refit, rng.integers(0, n, size=n))
-            if m is None:
-                continue
-            tally.keep(m.maximum)
-            draws.append(getattr(m, on)(x))
-        if not draws:
+        rs = Resampling(np.ones(n), refit, errors=(Exception,))
+        fits = bootstrap_draws(
+            rs, lambda m: getattr(m, on)(x), n_boot, random_state
+        )
+        draws = fits.values
+        if not len(draws):
             raise RuntimeError("every bootstrap resample failed to fit")
-        tally.warn(
-            n_boot,
+        fits.warn(
             advice="treat the bounds as rough; more specimens, or more of "
             "them failing within the test, would settle them",
         )
-        return percentile_bounds(np.vstack(draws), alpha_ci, bound)
+        return percentile_bounds(draws, alpha_ci, bound)
 
     # -- serialisation ----------------------------------------------------
 
@@ -691,6 +739,16 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         )
 
 
+@refuses_fit_bayes(
+    "DestructiveDegradation",
+    (
+        "no Bayesian target is written for it (each unit is measured once, "
+        "so the path and the unit-to-unit spread are confounded but for the "
+        "model's form, which the Laplace engine has not been checked on)"
+    ),
+    "Use fit and its bounds; for units measured repeatedly, "
+    "WienerProcess.fit_bayes or GammaProcess.fit_bayes.",
+)
 class DestructiveDegradation_(FitterRepr):
     """
     Fitter for destructive degradation data (one destructive measurement per

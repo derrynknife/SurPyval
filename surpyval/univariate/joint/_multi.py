@@ -431,7 +431,11 @@ def checked_readings(record: Any, row: dict, names: list) -> list:
             try:
                 checked = record.clone(markers=readings).markers or {}
             except ValueError as error:
-                raise ValueError(f"Marker {name!r}: {error}") from None
+                # (in the record's words: say which arguments they are)
+                raise ValueError(
+                    f"Marker {name!r}: {error} (The item's age is its row "
+                    "of 'x'; its readings are its entry of 'markers'.)"
+                ) from None
         else:
             checked = {}
         out.append(

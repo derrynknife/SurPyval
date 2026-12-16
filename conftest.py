@@ -23,14 +23,17 @@ SurPyval does not install:
     The simulation studies under ``surpyval/tests/calibration``: coverage
     of confidence intervals, test size and power, estimator bias. They
     check that the answers are statistically right rather than that the
-    code runs, take hours, and run in the release pull request's run
-    (every study on its first run, then those whose code a fix changed;
-    see ``.github/calibration_plan.py``) and when asked for with
+    code runs, and take hours. They run in full weekly on ``dev``, as a
+    smoke run (``--calibration-smoke``: a few replicates each, failing
+    only on a grossly wrong result) in the release pull request's run
+    (see ``.github/calibration_plan.py`` and
+    ``surpyval/tests/calibration/README.md``), and when asked for with
     ``--run-calibration``. A test
     elsewhere joins them by carrying the ``calibration`` mark: the
     likelihood-ratio option sweeps of the slow families
     (conformance/registry.py, ``Bound.nightly``), and the files listed in
-    the plan's ``ELSEWHERE``.
+    the plan's ``ELSEWHERE``. Those in the plan's ``WEEKLY_ONLY`` run in
+    the weekly run only, not in the release run's smoke jobs.
 
 ``scenarios``
     The practitioner scenario cards under ``surpyval/tests/scenarios``:
@@ -74,10 +77,12 @@ the run dies on "unrecognized arguments".
 """
 
 import doctest
+import faulthandler
 import json
 import os
 import statistics
 import sys
+import threading
 import zlib
 from pathlib import Path
 
@@ -175,6 +180,30 @@ def pytest_addoption(parser):
         ),
     )
     parser.addoption(
+        "--calibration-smoke",
+        action="store_true",
+        default=False,
+        help=(
+            "run the calibration studies as smoke runs: a few replicates "
+            "each, failing only on a grossly wrong result (sets "
+            "SURPYVAL_CALIBRATION_SMOKE=1; see "
+            "surpyval/tests/calibration/_montecarlo.py)"
+        ),
+    )
+    parser.addoption(
+        "--hang-limit",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "stop the process when one test (setup, call and teardown) "
+            "runs this long, after writing the test's id and every "
+            "thread's stack to stderr; works when the test holds the GIL "
+            "and under xdist (see _watch_for_a_hang). Replaces "
+            "faulthandler_timeout, which it cannot be given with"
+        ),
+    )
+    parser.addoption(
         "--doctest-force-numeric",
         action="store_true",
         default=False,
@@ -221,9 +250,71 @@ def _pin_blas_in_xdist_worker(config):
 
 
 def pytest_configure(config):
+    if config.getoption("--calibration-smoke"):
+        # Before collection: the studies read it when they are imported.
+        # Set in every process (xdist workers configure too), and
+        # inherited by the studies' own process pools.
+        from surpyval.tests.calibration._montecarlo import SMOKE_ENV
+
+        os.environ[SMOKE_ENV] = "1"
     if config.getoption("--doctest-force-numeric"):
         doctest.OutputChecker.check_output = _forced_check_output
     _pin_blas_in_xdist_worker(config)
+    _open_hang_stream(config)
+
+
+# ``--hang-limit``: a test stuck past the limit names itself and stops its
+# process. pytest-timeout's thread method cannot do this alone: its
+# timer thread needs the GIL, so a test stuck in C code that holds it
+# (scipy's expm on a huge matrix, #1836) is never stopped, and under
+# xdist its report goes to the worker's stdout, which execnet sends to
+# /dev/null, so even a test it does stop is not named in the log (the
+# 0.33 release run's part 6 lost two tests that way). faulthandler's
+# watchdog is a C thread that needs no GIL; it writes every thread's
+# stack to a copy of stderr taken here (before a test's output capture
+# redirects fd 2; a worker's stderr is the run's) and exits. A Python
+# timer writes the test's id first when it can get the GIL; xdist then
+# reports the crashed worker's test as failed and replaces the worker.
+_HANG_GRACE = 5.0
+_hang_stream = None
+
+
+def _open_hang_stream(config):
+    global _hang_stream
+    if not config.getoption("--hang-limit"):
+        return
+    if config.getini("faulthandler_timeout"):
+        # (one faulthandler timer per process: pytest's would replace it)
+        raise pytest.UsageError(
+            "--hang-limit replaces faulthandler_timeout: give one of them"
+        )
+    _hang_stream = os.fdopen(os.dup(sys.__stderr__.fileno()), "w")
+
+
+def _name_the_stuck_test(nodeid, limit):
+    _hang_stream.write(
+        f"\n+++ {nodeid} has run for {limit:g} s (--hang-limit); every "
+        f"thread's stack follows and the process stops +++\n"
+    )
+    _hang_stream.flush()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    limit = item.config.getoption("--hang-limit")
+    if not limit or _hang_stream is None:
+        return (yield)
+    name = threading.Timer(limit, _name_the_stuck_test, (item.nodeid, limit))
+    name.daemon = True
+    name.start()
+    faulthandler.dump_traceback_later(
+        limit + _HANG_GRACE, exit=True, file=_hang_stream
+    )
+    try:
+        return (yield)
+    finally:
+        faulthandler.cancel_dump_traceback_later()
+        name.cancel()
 
 
 def _read_durations(path):
@@ -240,6 +331,54 @@ def _read_durations(path):
     return {k: float(v) for k, v in durations.items()}
 
 
+def _unit_seconds(nodeids, durations, units):
+    """Each unit's recorded time: the sum of its tests' times.
+
+    A test with no recorded time (one added since the file was recorded)
+    counts as the mean recorded time. (The median, used before, is a few
+    milliseconds, as most tests are quick, so new tests counted as
+    nothing: on the 0.33 release run a part given thousands of new tests,
+    among them slow likelihood-ratio bounds, ran past its job's limit.)
+    """
+    default = statistics.fmean(durations.values()) if durations else 1.0
+    seconds: dict = {}
+    # (in a fixed order: a sum's last bit, and so the placing, would
+    # otherwise depend on the process's string hashing)
+    for i in sorted(set(nodeids)):
+        u = units.get(i, i)
+        seconds[u] = seconds.get(u, 0.0) + durations.get(i, default)
+    return seconds
+
+
+#: A unit recorded at this many seconds or more runs at the start of its
+#: part (``_slowest_first``).
+FIRST_SECONDS = 60.0
+
+
+def _slowest_first(nodeids, durations, units):
+    """``nodeids`` in the order a part runs them: the units recorded at
+    :data:`FIRST_SECONDS` or more first, longest first (ties by unit),
+    then the rest in their collected order.
+
+    A test of many minutes that starts near the end of a part holds the
+    whole part (one ran for 40 minutes after the rest of its part had
+    finished); started first, it runs while the other workers take the
+    quick tests. Only the slow units move, so a module's quick tests keep
+    their order (and their module's fixtures are set up once)."""
+    seconds = _unit_seconds(nodeids, durations, units)
+    slow = sorted(
+        (u for u, t in seconds.items() if t >= FIRST_SECONDS),
+        key=lambda u: (-seconds[u], u),
+    )
+    rank = {u: r for r, u in enumerate(slow)}
+    last = len(slow)
+    order = {i: k for k, i in enumerate(nodeids)}
+    return sorted(
+        nodeids,
+        key=lambda i: (rank.get(units.get(i, i), last), order[i]),
+    )
+
+
 def _balanced_parts(nodeids, durations, n, units=None):
     """Each test's part (0-based) out of ``n``, balanced by time.
 
@@ -248,17 +387,11 @@ def _balanced_parts(nodeids, durations, n, units=None):
     sum of theirs. A test not in ``units`` is a unit of its own. The
     longest units are placed first, each in the part with the least time
     so far (ties to the lower part). A test with no recorded time (a new
-    one) counts as the median recorded time. The order depends only on
-    the ids and the times, so every xdist worker and the controller agree
-    on the parts."""
+    one) counts as the mean recorded time (``_unit_seconds``). The order
+    depends only on the ids and the times, so every xdist worker and the
+    controller agree on the parts."""
     units = units or {}
-    default = statistics.median(durations.values()) if durations else 1.0
-    seconds: dict = {}
-    # (in a fixed order: a sum's last bit, and so the placing, would
-    # otherwise depend on the process's string hashing)
-    for i in sorted(set(nodeids)):
-        u = units.get(i, i)
-        seconds[u] = seconds.get(u, 0.0) + durations.get(i, default)
+    seconds = _unit_seconds(nodeids, durations, units)
     timed = sorted(
         ((t, u) for u, t in seconds.items()), key=lambda t: (-t[0], t[1])
     )
@@ -299,6 +432,12 @@ def pytest_xdist_make_scheduler(config, log):
     here is read from the test id.)"""
     if config.getvalue("dist") != "loadgroup":
         return None
+    if config.getoption("--shard") and _read_durations(
+        config.getoption("--shard-durations")
+    ):
+        # The part's order is chosen (``_slowest_first``); xdist would
+        # otherwise put the units of most tests first, not the longest.
+        config.option.loadscopereorder = False
     from xdist.scheduler import LoadGroupScheduling
 
     class SharedUnits(LoadGroupScheduling):
@@ -307,6 +446,28 @@ def pytest_xdist_make_scheduler(config, log):
             if unit != nodeid:
                 return unit
             return super()._split_scope(nodeid)
+
+        def remove_node(self, node):
+            # xdist 3.9's scope scheduling puts a crashed worker's
+            # unfinished units back at the end of the queue with the test
+            # that crashed it still unfinished, so that test runs again:
+            # one that hangs until --hang-limit (or pytest-timeout) stops
+            # its worker ran again at the end of the 0.33 release run's
+            # part 6, and the run stalled there until its job was
+            # cancelled. xdist reports the test as failed; mark it done so
+            # only the tests queued behind it run again.
+            workload = self.assigned_work.get(node, {})
+            pending = (
+                i
+                for unit in workload.values()
+                for i, d in unit.items()
+                if not d
+            )
+            crashitem = next(pending, None)
+            if crashitem is not None:
+                workload[self._split_scope(crashitem)][crashitem] = True
+            super().remove_node(node)
+            return crashitem
 
     return SharedUnits(config, log)
 
@@ -322,7 +483,10 @@ def pytest_collection_modifyitems(config, items):
     agree on the part, and every test falls in exactly one part.
     Parametrised cases of one test land in different parts, which spreads
     the heavy families of cases; the tests of one ``_shared_unit`` land
-    in one part, so what they share is computed once."""
+    in one part, so what they share is computed once. With recorded
+    times the part's slowest units run first (``_slowest_first``); the
+    order depends only on the ids and the times, so every process has
+    the same collection."""
     shard = config.getoption("--shard")
     if not shard:
         return
@@ -344,7 +508,11 @@ def pytest_collection_modifyitems(config, items):
         (keep if parts[item.nodeid] == k - 1 else drop).append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
-        items[:] = keep
+    if durations is not None:
+        by_id = {item.nodeid: item for item in keep}
+        order = _slowest_first(list(by_id), durations, units)
+        keep = [by_id[i] for i in order]
+    items[:] = keep
 
 
 # ``--store-durations``: each test's time, summed over its setup, call and

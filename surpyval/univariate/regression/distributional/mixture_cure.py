@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as np
 import numpy as onp
@@ -47,6 +47,9 @@ from surpyval.utils.warnings import caller_stacklevel
 from . import _links
 from .fitter import DistributionalFitter, uniform_draws
 from .model import DistributionalRegressionModel
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 #: The latency distributions a mixture-cure regression takes (lifetimes
 #: on the positive half-line), each with the parameter that sets how long
@@ -65,6 +68,36 @@ INCIDENCE = "lfp_p"
 
 #: The largest and smallest starting value of ``lfp_p``.
 _START = (0.02, 0.98)
+
+
+#: How near 0 or 1 the susceptible probability at ``Z = 0`` is taken to
+#: be at its limit, where the Wald bounds mean nothing.
+_SHARE_LIMIT = 1e-6
+
+
+def _smallest_eigenvalue(
+    cov: Any, held: Any, names: list
+) -> tuple[float, float] | None:
+    """``(relative, absolute)`` smallest eigenvalue of the covariance's
+    block of free, estimated parameters (``relative`` to the largest in
+    size, so that ``<= 0`` means not positive definite to rounding); None
+    for no such block, ``(nan, nan)`` where it is not finite."""
+    cov = onp.asarray(cov, dtype=float)
+    keep = [
+        i
+        for i, n in enumerate(names)
+        if n not in held and onp.isfinite(cov[i, i]) and cov[i, i] != 0.0
+    ]
+    if cov.ndim != 2 or not keep:
+        return None
+    block = cov[onp.ix_(keep, keep)]
+    if not onp.all(onp.isfinite(block)):
+        return float("nan"), float("nan")
+    values = onp.linalg.eigvalsh(0.5 * (block + block.T))
+    top = float(onp.max(onp.abs(values)))
+    smallest = float(values[0])
+    relative = smallest / top - 1e-12 if top > 0 else -1.0
+    return relative, smallest
 
 
 class CuredDistribution:
@@ -360,10 +393,7 @@ class MixtureCureFitter(DistributionalFitter):
         >>> model.default_priors["lfp_p"]
         'Uniform(0, 1)'
         """
-        from surpyval.bayes.regression import fit as _fit
-
-        return _fit(
-            self,
+        return super().fit_bayes(
             x,
             Z,
             c,
@@ -400,29 +430,19 @@ class MixtureCureFitter(DistributionalFitter):
         ``n_col``, ``tl_col``, ``tr_col``, ``xl_col``, ``xr_col``); a
         coefficient is then named by its parameter and its covariate's
         column."""
-        from surpyval.bayes.regression import fit_from_df as _fit_from_df
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        return _fit_from_df(
-            self,
-            _as_pandas(df),
-            priors=priors,
-            importance=importance,
-            method=method,
+        return super().fit_bayes_from_df(
+            df,
             x_col=x_col,
             Z_cols=Z_cols,
             c_col=c_col,
             n_col=n_col,
-            **{
-                k: v
-                for k, v in (
-                    ("xl_col", xl_col),
-                    ("xr_col", xr_col),
-                    ("tl_col", tl_col),
-                    ("tr_col", tr_col),
-                )
-                if v is not None
-            },
+            xl_col=xl_col,
+            xr_col=xr_col,
+            tl_col=tl_col,
+            tr_col=tr_col,
+            priors=priors,
+            importance=importance,
+            method=method,
             **columns,
         )
 
@@ -574,6 +594,129 @@ class MixtureCureModel(DistributionalRegressionModel):
         """The link of the susceptible probability: ``"logit"``,
         ``"probit"`` or ``"cloglog"``."""
         return str(self.links[-1])
+
+    # -- when the Wald bounds mean nothing (the incidence at its limit) -----
+
+    def _wald_problem(self) -> str | None:
+        """Why the Wald bounds of this fit mean nothing, or None: the fit
+        has no finite maximum (the susceptible probability at 0 or 1, or a
+        coefficient running off, as its fit warned), or the covariance of
+        its parameters is not positive definite."""
+        names = list(self.parameter_names)
+        share = float(self.params[names.index(INCIDENCE)])
+        at_limit = min(share, 1.0 - share) < _SHARE_LIMIT
+        if at_limit:
+            where = (
+                "the share that can ever fail (lfp_p) with every covariate "
+                f"at 0 is at its limit ({share:.6g})"
+            )
+        else:
+            where = None
+        if getattr(self, "maximum", None) == "no finite maximum":
+            return where or (
+                "the fit's likelihood has no finite maximum (as its fit "
+                "warned)"
+            )
+        try:
+            _, _, cov = self._inference_state()
+        except ValueError:
+            return None
+        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        if smallest is None:
+            return None
+        if not onp.isfinite(smallest[1]):
+            return "the parameters' covariance is not finite"
+        if where is not None or smallest[0] <= 0.0:
+            return (where + ", and " if where else "") + (
+                "the parameters' covariance is not positive definite "
+                f"(its smallest eigenvalue is {smallest[1]:.3g})"
+            )
+        return None
+
+    def _refuse_wald(self, method: str) -> None:
+        """Refuse the Wald bounds where :meth:`_wald_problem` says they
+        mean nothing, naming the bounds that take the limit into
+        account."""
+        if method != "wald":
+            return
+        why = self._wald_problem()
+        if why is None:
+            return
+        use = (
+            "Use method='lr' (the likelihood-ratio bounds, which follow the "
+            "likelihood to the limit) or method='bootstrap'"
+        )
+        if getattr(self, "_restored", False):
+            # (both need the data, which a restored model does not keep)
+            use = (
+                "Refit the model to its data for the likelihood-ratio "
+                "(method='lr') or bootstrap bounds, which a model restored "
+                "from a dict cannot compute"
+            )
+        raise ValueError(
+            f"No Wald bounds for this {self.distribution.name} fit: {why}, "
+            f"so its standard errors mean nothing. {use}; or fit fewer "
+            "covariates on lfp_p, or a penalised fit, if the data cannot "
+            "tell the share that never fails (follow-up that ends before "
+            "the survival levels off)."
+        )
+
+    def _wald_state(
+        self, robust: bool, cluster: npt.ArrayLike | None, method: str
+    ) -> tuple[npt.NDArray, npt.NDArray | None, npt.NDArray]:
+        self._refuse_wald("wald")
+        return super()._wald_state(robust, cluster, method)
+
+    def param_cb(
+        self,
+        name: str,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        n_boot: int = 200,
+        random_state: Any = None,
+        robust: bool = False,
+        cluster: npt.ArrayLike | None = None,
+        Z: npt.ArrayLike | pd.DataFrame | None = None,
+    ) -> npt.NDArray:
+        from surpyval.univariate.regression._bootstrap import bound_method
+
+        self._refuse_wald(bound_method(self, "param_cb", method, bca=True))
+        return super().param_cb(
+            name,
+            alpha_ci=alpha_ci,
+            bound=bound,
+            method=method,
+            n_boot=n_boot,
+            random_state=random_state,
+            robust=robust,
+            cluster=cluster,
+            Z=Z,
+        )
+
+    param_cb.__doc__ = DistributionalRegressionModel.param_cb.__doc__
+
+    def covariance(self) -> npt.NDArray:
+        cov = super().covariance()
+        names = list(self.parameter_names)
+        smallest = _smallest_eigenvalue(cov, self._held(), names)
+        if smallest is not None and (
+            not onp.isfinite(smallest[1]) or smallest[0] <= 0.0
+        ):
+            warnings.warn(
+                "The covariance of this mixture-cure fit is not positive "
+                f"definite (its smallest eigenvalue is {smallest[1]:.3g}): "
+                "the likelihood is not at a maximum it can be read at "
+                "(the share that can ever fail at its limit, or a "
+                "coefficient running off), so the standard errors mean "
+                "nothing. Use the likelihood-ratio or bootstrap bounds "
+                "(method='lr' or 'bootstrap').",
+                UserWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return cov
+
+    covariance.__doc__ = DistributionalRegressionModel.covariance.__doc__
 
     # -- the two parts ------------------------------------------------------
 
@@ -865,9 +1008,10 @@ class MixtureCureModel(DistributionalRegressionModel):
         self, params: Any, center: Any, H_target: Any, Z: Any
     ) -> npt.NDArray:
         """The times at which the population's cumulative hazard reaches
-        ``H_target``, row by row of ``Z`` (the parametric bootstrap's
-        draws): the population's quantile function, in closed form,
-        infinite where the target is past the plateau."""
+        ``H_target``, row by row of ``Z`` (a bootstrap refit's
+        quantiles, for ``quantile_cb``): the population's quantile
+        function, in closed form, infinite where the target is past the
+        plateau."""
         rows = onp.asarray(self._centred(Z, center), dtype=float)
         with onp.errstate(all="ignore"):
             u = -onp.expm1(-onp.asarray(H_target, dtype=float))

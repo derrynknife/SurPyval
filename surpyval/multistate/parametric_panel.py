@@ -6,12 +6,16 @@ time in the state (a semi-Markov model)."""
 from __future__ import annotations
 
 import warnings
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate._entry import refuses_surpyval_data
+from surpyval.multistate._entry import (
+    refuses_misclassification,
+    refuses_surpyval_data,
+)
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -31,6 +35,15 @@ PANEL_TOL = 1e-9
 #: out of it without a warning.
 MAX_MOVES = 3
 TRUNCATION_TOL = 1e-8
+#: The fewest observed moves of a transition (a unit seen in its first
+#: state at one visit and in its second at the next) without a warning
+#: that its Wald bounds are unreliable. Set from the study
+#: ``scripts/studies/panel_multistate_wald_moves.py`` (DECISIONS.md,
+#: 10 Dec 2026): on both clocks, the 95% Wald bounds on the log of a
+#: transition's parameters covered as little as 0.74 below 15 observed
+#: moves (the bins of 0 to 15 moves, 0.74 to 0.91; one at 0.88 and one
+#: at 0.896 in 10 to 15) and 0.92 to 0.96 in every bin from 15 up.
+FEW_MOVES = 15
 
 
 def _check_truncation_options(max_moves: Any, truncation_tol: Any) -> None:
@@ -49,6 +62,27 @@ def _check_truncation_options(max_moves: Any, truncation_tol: Any) -> None:
             "'truncation_tol' must be a positive number (a share of a "
             f"gap's chance, such as 1e-8); got {truncation_tol!r}."
         )
+
+
+def observed_moves(pdata: Any) -> npt.NDArray:
+    """The observed moves of each transition (in the order of
+    ``pdata.tm.transitions``): the gaps between two visits of a unit seen
+    in the transition's first state at one and in its second at the
+    next (R ``msm``'s ``statetable.msm``). A visit whose state is a
+    censoring code (one of several states) is not counted."""
+    tm = pdata.tm
+    one = pdata.obs.sum(axis=1) == 1
+    seen = np.argmax(pdata.obs, axis=1)
+    r = pdata.intervals()
+    r = r[one[r] & one[r - 1]]
+    a, b = seen[r - 1], seen[r]
+    return np.array(
+        [
+            np.sum((a == f) & (b == t))
+            for f, t in zip(tm.from_index(), tm.to_index())
+        ],
+        dtype=int,
+    )
 
 
 def _exponential_starts(pdata: Any, fitters: list) -> list:
@@ -199,6 +233,101 @@ def _coarsen(Z: npt.NDArray, names: list, coarsen: Any) -> tuple:
         Z[:, j] = new
         out[names[j]] = (before, int(np.unique(new).size))
     return Z, out
+
+
+class _AtZero:
+    """A transition's hazard at its limit 0, the model without that
+    transition, as the panel likelihood reads a model (``hf`` and ``Hf``,
+    with or without covariates)."""
+
+    @staticmethod
+    def hf(t: Any, *_: Any) -> npt.NDArray:
+        return np.zeros(np.shape(t))
+
+    Hf = hf
+
+
+def flag_run_off(joint: Any, neg_ll: Any, tm: Any, what: str) -> Any:
+    """The joint fit, with each transition whose hazard runs to 0 flagged:
+    a warning that there is no finite maximum, naming it, ``maximum =
+    "no finite maximum"``, its positions in ``run_off``, and ``nan`` for
+    its parameters' variances and covariances (the others' conditional on
+    it, as ``_truncation.flag_boundary`` gives them; where their Hessian
+    is not positive definite either, the fit's warning that it is not, for
+    ``what``).
+
+    A hazard runs to 0 where the likelihood with it at 0 (the model
+    without that transition, the others at the fit) is at least the
+    fit's. The maximum of the likelihood over the closed set of hazards
+    (``>= 0``) is then at that edge, which no finite value of the
+    parameters reaches: the first-order (Karush-Kuhn-Tucker) condition of
+    a maximum on the boundary of the parameter space (Self and Liang
+    1987, *JASA* 82, 605-610; Nocedal and Wright 2006, *Numerical
+    Optimization*, Theorem 12.1). At an interior maximum the edge is
+    strictly lower, so a well-posed fit is not touched. With panel data
+    a transition with no move seen is not at 0 by itself (a unit can make
+    it unseen between visits), and this decides from the likelihood.
+
+    The comparison has no tolerance. A search that stops with the hazard
+    at about 1e-13 leaves the likelihood 1e-12 below its value at 0, some
+    ten units in the last place, and it is read as it is; one stopped so
+    much closer that the two agree to rounding is not flagged, and keeps
+    the fit's own verdict. A fit with no finite likelihood (its search
+    failed) is not judged."""
+    from surpyval.multistate._joint import _BAD, warn_not_definite
+    from surpyval.multistate._truncation import _conditional_cov
+    from surpyval.utils.no_maximum import warn_no_maximum
+    from surpyval.utils.warnings import ignoring_warnings
+
+    if not (np.isfinite(joint.neg_ll) and joint.neg_ll < _BAD):
+        return joint
+    flagged, at_zero = [], []
+    for h in range(len(joint.models)):
+        models = list(joint.models)
+        models[h] = _AtZero()
+        try:
+            with np.errstate(all="ignore"), ignoring_warnings():
+                value = float(neg_ll(models))
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            continue
+        if value <= joint.neg_ll:
+            flagged.append(h)
+            at_zero.append(value)
+    if not flagged:
+        return joint
+    sizes = [len(m.covariance_names) for m in joint.models]
+    edges = np.r_[0, np.cumsum(sizes)]
+    boundary = np.zeros(int(edges[-1]), dtype=bool)
+    for h in flagged:
+        lo, hi = edges[h], edges[h + 1]
+        boundary[lo:hi] = True
+    cov = _conditional_cov(joint, boundary, neg_ll)
+    names = tm.transition_names()
+    listed = ", ".join(
+        f"{names[h]} (the negative log-likelihood {joint.neg_ll - v:.2g} "
+        "lower at 0 than at the fit)"
+        for h, v in zip(flagged, at_zero)
+    )
+    one = len(flagged) == 1
+    warn_no_maximum(
+        f"the hazard of {len(flagged)} of the {len(names)} transitions "
+        f"{'runs' if one else 'run'} to 0, {listed}: the likelihood is "
+        f"no lower with {'it' if one else 'each'} at 0, the model without "
+        f"{'that transition' if one else 'it'}",
+        f"{'That transition' if one else 'Those transitions'}' estimates, "
+        "standard errors (nan) and bounds mean nothing; the other "
+        "transitions' standard errors are conditional on "
+        f"{'that hazard' if one else 'those hazards'} held at "
+        f"{'its estimate' if one else 'their estimates'}",
+        f"leave {'the transition' if one else 'them'} out of "
+        "'transitions', or add units or follow-up that show the move",
+    )
+    others = ~boundary
+    if np.any(others) and not np.all(np.isfinite(cov[np.ix_(others, others)])):
+        warn_not_definite(what)
+    return replace(
+        joint, cov=cov, maximum="no finite maximum", run_off=tuple(flagged)
+    )
 
 
 class _PanelFit:
@@ -368,8 +497,37 @@ class _PanelFit:
                     central=True,
                     units=units,
                 ).models
-        return _joint.fit(
-            models, lik.neg_ll, what, polish=True, central=True, units=units
+        joint = _joint.fit(
+            models,
+            lik.neg_ll,
+            what,
+            polish=True,
+            central=True,
+            units=units,
+            warn=False,
+        )
+        joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
+        if joint.maximum == "unverified":
+            _joint.warn_not_definite(what)
+        return joint
+
+    def _refit_panel(self, pdata: Any) -> Any:
+        """The model fitted again, as it was, to the visits ``pdata``
+        (for the bootstrap; their covariates coarsened again as ``fit``
+        did, from the values before coarsening)."""
+        names: tuple = ()
+        if self._regression:
+            names = (list(self.covariate_names),)  # type: ignore
+            rule = getattr(self, "_coarsen", None)
+            if rule is not None:
+                pdata = replace(pdata, Z=_coarsen(pdata.Z, *names, rule)[0])
+        return type(self)._fit_panel(  # type: ignore[attr-defined]
+            pdata,
+            self._fitters,  # type: ignore[attr-defined]
+            self.clock,  # type: ignore[attr-defined]
+            *names,
+            self.max_moves,
+            self.truncation_tol,
         )
 
     def _panel_likelihood(self) -> Any:
@@ -401,26 +559,78 @@ class _PanelFit:
         if not self._omitted:
             return
         values = np.array([v for _, v in self._omitted])
+        # NaN where a gap's left-out chance cannot be computed (fitted
+        # hazards so extreme that the count of moves is not a number):
+        # the error is then unknown, NaN, and the warning says so
         self.truncation_error = float(np.max(values))
-        over = values > self.truncation_tol
-        if np.any(over):
+        unknown = ~np.isfinite(values)
+        over = (values > self.truncation_tol) & ~unknown
+        if np.any(over) or np.any(unknown):
             from surpyval.utils.warnings import caller_stacklevel
 
             p = self._panel
-            row, worst = self._omitted[int(np.argmax(values))]
+            if np.any(over):
+                row, worst = self._omitted[
+                    int(np.argmax(np.where(over, values, -np.inf)))
+                ]
+                most = (
+                    f"leaves out more than {self.truncation_tol:g} of the "
+                    f"chance of {int(over.sum())} of the {values.size} "
+                    f"gaps: the most, {worst:.3g}, for unit "
+                    f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
+                    f"{p.x[row]:g}. Those gaps' factors may be short by up "
+                    "to that"
+                )
+            else:
+                most = (
+                    f"leaves out at most {self.truncation_tol:g} of the "
+                    "chance of each gap whose share it can compute"
+                )
+            if np.any(unknown):
+                row = self._omitted[int(np.flatnonzero(unknown)[0])][0]
+                most += (
+                    f"; for {int(unknown.sum())} of the {values.size} gaps "
+                    "(the first for unit "
+                    f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
+                    f"{p.x[row]:g}) the share left out cannot be computed, "
+                    "as the fitted hazards are extreme there (check that "
+                    "the fit reached its maximum)"
+                )
             warnings.warn(
                 f"Counting at most {self.max_moves} moves between two "
-                f"visits leaves out more than {self.truncation_tol:g} of "
-                f"the chance of {int(over.sum())} of the "
-                f"{values.size} gaps: the most, {worst:.3g}, for unit "
-                f"{p.ids[p.unit[row]]!r} between {p.x[row - 1]:g} and "
-                f"{p.x[row]:g}. Those gaps' factors may be short by up to "
-                "that: refit with a larger max_moves (such as "
+                f"visits {most}: refit with a larger max_moves (such as "
                 f"{self.max_moves + 1}); model.truncation_errors lists "
                 "every gap.",
                 UserWarning,
                 stacklevel=caller_stacklevel(),
             )
+
+    def _check_moves(self) -> None:
+        """A warning where a transition has fewer than ``FEW_MOVES``
+        observed moves (:func:`observed_moves`): its Wald bounds are then
+        unreliable."""
+        tm = self._panel.tm
+        counts = observed_moves(self._panel)
+        few = np.flatnonzero(counts < FEW_MOVES)
+        if few.size == 0:
+            return
+        from surpyval.utils.warnings import caller_stacklevel
+
+        names = tm.transition_names()
+        listed = ", ".join(f"{names[k]} {counts[k]}" for k in few)
+        warnings.warn(
+            f"{few.size} of the {counts.size} transitions had fewer than "
+            f"{FEW_MOVES} observed moves (a unit seen in the first state "
+            f"at one visit and in the second at the next): {listed}. "
+            "Their parameters' standard errors and the Wald bounds built "
+            "on them (cb, length_of_stay_cb) are unreliable with so few; "
+            f"in simulation 95% bounds on a transition's parameters covered "
+            f"as little as 74% below {FEW_MOVES}, and at least 92% from "
+            f"{FEW_MOVES} up. Use method='lr' or method='bootstrap' for "
+            "cb and length_of_stay_cb, or add units or follow-up.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     @property
     def truncation_errors(self) -> Any:
@@ -560,10 +770,24 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     would add checked gap by gap at the estimate (``truncation_errors``)
     with a warning where it is above ``truncation_tol``.
 
+    A transition with fewer than 15 observed moves (a unit seen in its
+    first state at one visit and in its second at the next) is named in
+    a warning: in simulation the 95% Wald bounds on a transition's
+    parameters covered as little as 74% of the time below that, and at
+    least 92% from 15 up. ``cb`` and ``length_of_stay_cb`` also take
+    ``method='lr'``, the profile likelihood of the visits over every
+    transition's parameters, and ``method='bootstrap'``, the percentile
+    interval over refits to the subjects resampled with all their
+    visits.
+
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a
     time-homogeneous fit), with the covariance from the whole
-    likelihood's Hessian.
+    likelihood's Hessian. A transition whose hazard runs to 0 (the
+    likelihood with it at 0 at least the fit's, the maximum then on that
+    edge) makes the fit's ``maximum`` ``"no finite maximum"``, with a
+    warning naming it; a transition with no move seen is not at 0 by
+    itself, as a unit can make it unseen between visits.
 
     Call the class method ``ParametricPanelMultiState.fit`` (or
     ``fit_from_df``); it returns a fitted instance.
@@ -582,6 +806,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit(
         cls,
         x: npt.ArrayLike,
@@ -671,6 +896,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit_from_df(
         cls,
         df: Any,
@@ -762,10 +988,14 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         out._Z = np.zeros((spells.x.size, 0))
         out._joint = joint
         out._panel = pdata
+        # (how each transition was fitted, for the bootstrap's refits; not
+        # saved by to_dict)
+        out._fitters = list(fitters)
         out.max_moves = max_moves
         out.truncation_tol = truncation_tol
         out._setup()
         out._check_truncation()
+        out._check_moves()
         return out
 
     # -- serialisation ------------------------------------------------------
@@ -856,6 +1086,9 @@ class ParametricPanelMultiStateRegression(
     hazards those of its covariates. With ``ExponentialPH`` regressions
     both are ``PanelMultiStateRegression``'s fit.
 
+    A transition with fewer than 15 observed moves is named in a warning,
+    as for :class:`ParametricPanelMultiState`.
+
     Every transition is fitted at once (BFGS on central differences, each
     coefficient searched in its covariate's units, and a Newton step at
     the end), from regressions fitted to the exponentials of a
@@ -881,9 +1114,14 @@ class ParametricPanelMultiStateRegression(
     #: ``{name: (distinct values before, after)}`` for each covariate
     #: that ``coarsen`` grouped (empty when nothing was grouped).
     coarsened: dict = {}
+    #: The visits before coarsening, and ``coarsen``, for the bootstrap's
+    #: refits (``None`` for a model restored with ``from_dict``).
+    _raw_panel: Any = None
+    _coarsen: Any = None
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     @refuses_surpyval_data
     def fit(
         cls,
@@ -1001,7 +1239,8 @@ class ParametricPanelMultiStateRegression(
             x, s, i, Z, obstype, transitions, censored, exact_entry, None
         )
         _, names = _covariates(Z, pdata.x.size)
-        pdata.Z, coarsened = _coarsen(pdata.Z, names, coarsen)
+        raw = pdata.Z
+        pdata.Z, coarsened = _coarsen(raw, names, coarsen)
         fitters = _fitters(
             WeibullPH if model is None else model, pdata.tm, True
         )
@@ -1015,10 +1254,15 @@ class ParametricPanelMultiStateRegression(
             float(truncation_tol),
         )
         out.coarsened = coarsened
+        # (the visits before coarsening and the rule, for the bootstrap,
+        # which coarsens each resample again as fit did)
+        out._raw_panel = replace(pdata, Z=raw)
+        out._coarsen = coarsen
         return out
 
     @classmethod
     @takes_unit
+    @refuses_misclassification
     def fit_from_df(
         cls,
         df: Any,
@@ -1119,10 +1363,14 @@ class ParametricPanelMultiStateRegression(
         out._Z = np.zeros((spells.x.size, len(names)))
         out._joint = joint
         out._panel = pdata
+        # (how each transition was fitted, for the bootstrap's refits; not
+        # saved by to_dict)
+        out._fitters = list(fitters)
         out.max_moves = max_moves
         out.truncation_tol = truncation_tol
         out._setup()
         out._check_truncation()
+        out._check_moves()
         return out
 
     # -- serialisation ------------------------------------------------------

@@ -1717,6 +1717,101 @@ def multistate_panel(seed):
     }
 
 
+def multistate_panel_misclassified(seed):
+    """A four-state progressive Markov model whose visits can record the
+    wrong state (1 well, 2 mild, 3 severe, 4 dead; the transitions and
+    the misclassification structure of R msm's ``cav`` example): 400
+    units, 70% starting well, 20% mild and 10% severe, visited at time 0
+    and then every uniform (0.5, 1.5) time units until a uniform (4, 10)
+    end of follow-up. Base intensities 1->2 0.15, 1->4 0.04, 2->3 0.25,
+    2->4 0.06, 3->4 0.30; a unit with male = 1 has every intensity times
+    exp(0.4). A visit of a unit truly in state 1 records 2 with
+    probability 0.05, of one in state 2 records 1 with 0.15 and 3 with
+    0.08, and of one in state 3 records 2 with 0.12; a first visit with
+    known = 1 (30% of the units) records the true state for certain. A
+    death is recorded at its exact time (state 4, obstype 3); a unit
+    alive at the end of follow-up has a last row there, a reading
+    (obstype 1) or, for a third of them, 99, "alive, state not seen".
+    truth is the true state of each row. Times are rounded to three
+    decimals."""
+    rng = np.random.default_rng(seed)
+    base = {
+        (1, 2): 0.15,
+        (1, 4): 0.04,
+        (2, 3): 0.25,
+        (2, 4): 0.06,
+        (3, 4): 0.30,
+    }
+    misread = {
+        1: ((1, 2), (0.95, 0.05)),
+        2: ((1, 2, 3), (0.15, 0.77, 0.08)),
+        3: ((2, 3), (0.12, 0.88)),
+    }
+    rows = []
+    for unit in range(1, 401):
+        male = int(rng.uniform() < 0.4)
+        mult = math.exp(0.4 * male)
+        state = int(rng.choice([1, 2, 3], p=[0.7, 0.2, 0.1]))
+        end = round(float(rng.uniform(4, 10)), 3)
+        visits = [0.0]
+        while True:
+            nxt = round(visits[-1] + float(rng.uniform(0.5, 1.5)), 3)
+            if nxt >= end:
+                break
+            visits.append(nxt)
+        visits.append(end)
+        t, path = 0.0, [(0.0, state)]
+        while state != 4:
+            out = [(b, r * mult) for (a, b), r in base.items() if a == state]
+            total = sum(r for _, r in out)
+            t += float(rng.exponential(1 / total))
+            if t >= end:
+                break
+            k = rng.choice(len(out), p=[r / total for _, r in out])
+            state = out[k][0]
+            path.append((t, state))
+        death = path[-1][0] if path[-1][1] == 4 else None
+
+        def at(time):
+            return [s for u, s in path if u <= time][-1]
+
+        known = rng.uniform() < 0.3
+        hidden = rng.uniform() < 1 / 3
+        for k, v in enumerate(visits):
+            if death is not None and v >= death:
+                rows.append((unit, round(death, 3), 4, 3, male, 0, 4))
+                break
+            true = at(v)
+            seen, p = misread[true]
+            code = int(rng.choice(seen, p=p))
+            sure = int(k == 0 and known)
+            if sure:
+                code = true
+            if k == len(visits) - 1 and hidden:
+                code = 99
+            rows.append((unit, v, code, 1, male, sure, true))
+    columns = list(zip(*rows))
+    return {
+        "source": "seeded synthetic, make_fixtures."
+        "multistate_panel_misclassified (rng {}): a four-state progressive "
+        "Markov model whose visits can record the wrong state (state: the "
+        "state recorded, 1 well, 2 mild, 3 severe, 4 dead, 99 alive in an "
+        "unseen state; obstype 1 a visit, 3 an exactly timed death; known "
+        "1 on a first visit that records the true state for certain; "
+        "truth the true state; male multiplies every intensity by "
+        "exp(0.4))".format(seed),
+        "columns": {
+            "id": _native(columns[0]),
+            "time": _native(columns[1]),
+            "state": _native(columns[2]),
+            "obstype": _native(columns[3]),
+            "male": _native(columns[4]),
+            "known": _native(columns[5]),
+            "truth": _native(columns[6]),
+        },
+    }
+
+
 def multistate_inspected(seed):
     """A progressive illness-death model (1 healthy, 2 ill, 3 dead; the
     moves 1->2, 1->3 and 2->3) seen at visits, with Weibull hazards on the
@@ -1938,6 +2033,7 @@ def build():
         "clustered": clustered(3851),
         "rank_regression": rank_regression(),
         "multistate_panel": multistate_panel(3801),
+        "multistate_panel_misclassified": multistate_panel_misclassified(3830),
         "multistate_inspected": multistate_inspected(3802),
         "multistate_inspected_covariates": multistate_inspected_covariates(
             3803
@@ -1945,6 +2041,15 @@ def build():
         "no_data": {
             "source": "none: a design calculation (a sample size or a "
             "power) from the arguments in its call alone",
+            "columns": {},
+        },
+        "msm_cav": {
+            "source": "R msm::cav (Sharples et al. 2003), which is not "
+            "copied here: the licence of data distributed in a GPL "
+            "package from a hospital registry is unclear (DECISIONS.md, "
+            "13 Nov 2026). The references on it are for a local check: "
+            "export it with write.csv(msm::cav, 'cav.csv', row.names = "
+            "FALSE) and set SURPYVAL_MSM_CAV to the file",
             "columns": {},
         },
         "ic_current_status": ic_current_status(),

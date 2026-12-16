@@ -31,7 +31,7 @@ import numpy as np
 import pytest
 
 from surpyval import pooled_rate
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -72,14 +72,14 @@ def _replicates(
 
 @pytest.mark.calibration
 def test_pooled_rate_bayes_coverage() -> None:
-    pred, avg = _replicates("Bayes", 300)
+    pred, avg = _replicates("Bayes", smoke_reps(300))
     check_rate(pred.sum(), pred.size, NOMINAL, "Bayes predictive", slack=0.03)
     check_rate(avg.sum(), avg.size, NOMINAL, "Bayes average", slack=0.03)
 
 
 @pytest.mark.calibration
 def test_pooled_rate_mle_coverage_reported() -> None:
-    pred, avg = _replicates("MLE", 100)
+    pred, avg = _replicates("MLE", smoke_reps(100))
     print(
         "MLE predictive coverage {:.3f}, average coverage {:.3f} "
         "(nominal 0.9, {} replicates; reported, not checked)".format(

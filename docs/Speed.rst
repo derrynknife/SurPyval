@@ -203,15 +203,12 @@ What the time goes on
   several constrained re-fits. Its cost grows with ``n`` like a fit's,
   times a few dozen.
 - **The bootstrap** re-fits the model ``n_boot`` times, so it costs
-  ``n_boot`` fits of a simulated data set the size of the data, plus a
-  set-up step that estimates the censoring distribution (so that each
-  resample is censored as the data were). The set-up is one sort, 0.2 s
-  at a million rows; the re-fits are the rest. Each simulated unit gets its
-  own failure time, so grouping the data with ``n`` does not shorten the
-  re-fits of the (unweighted) parametric bootstrap. A fit with sampling
-  weights is resampled by cases instead, and grouped weighted data are
-  resampled by row (each row drawn a multinomial number of times), so
-  there each re-fit is only as big as the grouped data.
+  ``n_boot`` fits of a resample of the units. The bootstrap bounds of the
+  parametric distributions and regressions are the case bootstrap: each
+  resample draws the units with replacement and keeps them grouped by
+  row (a row of count ``n`` is ``n`` units, and a resample is a new count
+  for each row), so grouping the data with ``n`` shortens each re-fit to
+  the size of the grouped data.
 - **The random survival forest** grows each tree by searching every
   candidate split of every chosen covariate at every node, and with
   ``kind="weibull"`` fits a Weibull in each leaf. It runs in pure Python
@@ -230,14 +227,14 @@ What the time goes on
   0.17 s at 10,000 rows and 1.5 s at 100,000). So there is no cut being
   scored twice, and nothing left to remove that keeps the trees exactly
   as they are; what is left is the number of passes.
-- **The limited-failure and zero-inflated bootstrap** (``lfp=True`` or
-  ``zi=True`` with ``method="bootstrap"``) gives the bias-corrected and
-  accelerated (BCa) interval, whose acceleration comes from the jackknife:
-  the model is refitted once without each distinct row (a grouped row of
-  ``n`` units counts once, weighted by ``n``). That is one extra fit per
-  distinct row, on top of the ``n_boot`` refits, and a limited-failure
-  fit is a slow one (it tries several starts). For a Weibull with
-  ``lfp=True`` and 50 bootstrap samples, the jackknife took 7.5 s of
+- **The BCa interval** (``method="bca"``) takes its acceleration from the
+  jackknife: the model is refitted once without each distinct row (a
+  grouped row of ``n`` units counts once, weighted by ``n``). That is one
+  extra fit per distinct row, on top of the ``n_boot`` refits, and a
+  limited-failure fit is a slow one (it tries several starts). For a
+  Weibull with ``lfp=True`` and 50 bootstrap samples (timed when the
+  limited-failure bootstrap was the parametric one, with a BCa interval),
+  the jackknife took 7.5 s of
   14 s at 91 distinct rows, 44 s of 51 s at 270 and 91 s of 98 s at 892:
   past about a hundred distinct rows it is most of the time, and it grows
   in proportion to them. Grouping identical rows with ``n`` shortens it
@@ -324,18 +321,19 @@ Said plainly:
   cut. For a forest on that much data, subsample, or use a
   dedicated gradient-boosting or forest library and SurPyval to check the
   predictions (``surpyval.metrics``).
-- **The limited-failure or zero-inflated bootstrap on many distinct
-  rows** adds one refit per distinct row for its jackknife (see above);
-  group the data, or use the likelihood-ratio bound.
+- **The BCa interval on many distinct rows** adds one refit per distinct
+  row for its jackknife (see above); group the data, use
+  ``method="bootstrap"`` (the percentile interval, with no jackknife), or
+  use the likelihood-ratio bound.
 - **Turnbull on data where every unit has its own inspection times** grows
   faster than ``n``: 2.3 s at 100,000 rows, 42 s at a million.
 - **The bootstrap on large data sets** costs ``n_boot`` re-fits of the
-  whole data set: 200 samples take 40 s at 100,000 rows and about nine
-  minutes at a million (50 samples, two minutes). Grouping does not
-  shorten the parametric bootstrap. At that size use the Wald bound, or
-  the likelihood-ratio bound on grouped data (half a second at any size).
-  (Before 25 November a set-up step made it far slower: 50 samples took
-  22 minutes at a million rows.)
+  whole data set. Measured for the parametric bootstrap that the case
+  bootstrap replaced, 200 samples took 40 s at 100,000 rows and about
+  nine minutes at a million (50 samples, two minutes); the case bootstrap
+  has not been timed here. Grouping identical rows with ``n`` shortens
+  each re-fit. At that size use the Wald bound, or the likelihood-ratio
+  bound on grouped data (half a second at any size).
 - **Likelihood-ratio bounds on a million ungrouped rows** take about a
   minute; grouped, half a second.
 

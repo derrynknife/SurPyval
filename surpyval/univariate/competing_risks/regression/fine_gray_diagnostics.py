@@ -106,6 +106,17 @@ def fine_gray_data(model: Any) -> FineGrayData:
     data = getattr(model, "_fit_data", None)
     if data is None:
         raise _restored()
+    if data.get("tl") is not None:
+        raise ValueError(
+            "The diagnostics of a Fine-Gray model (the proportional "
+            "subdistribution hazards test, the added-covariate test and "
+            "the martingale residuals) are not built for a fit with "
+            "delayed entry (`tl`): their risk sets take every item from "
+            "time 0. Use the robust Wald tests of summary() on this fit, "
+            "or check proportionality on the cause-specific Cox model, "
+            "CompetingRisksProportionalHazards.fit(x, Z, e, tl=tl)"
+            ".diagnose()."
+        )
     beta = np.asarray(model.beta, dtype=float)
     aliased = np.flatnonzero(np.isnan(beta))
     if aliased.size:

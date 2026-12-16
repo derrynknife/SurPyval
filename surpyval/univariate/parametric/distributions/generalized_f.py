@@ -404,7 +404,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "Q_sides": sides,
         }
 
-    def _lr_limit_nlls(self, neg_ll: Any, params: Any) -> dict:
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
         r"""The family's limit as P runs to infinity, for the
         likelihood-ratio searches (``_lr_family_limits``): the best
         member of it, as a negative log-likelihood (``neg_ll`` of the
@@ -427,17 +429,45 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         :math:`a \ge b`) for Q's upper (lower) side, which, where the
         best limit has the other sign, is the symmetric one, ``a = b``.
         """
+        limits = self._gg_limit(neg_ll, params, data)
         found = self._ridge_limits(neg_ll, params)
         if found is None:
-            return {}
+            return limits
         full = found["best"][0]
         q_up, q_down = found["Q_sides"]
         return {
+            **limits,
             (1, -1.0): full,
             (3, 1.0): full,
             (2, 1.0): q_up,
             (2, -1.0): q_down,
         }
+
+    def _gg_limit(self, neg_ll: Any, params: Any, data: Any) -> dict:
+        """The family's limit as P falls to 0, the generalised gamma with
+        the same mu, sigma and Q (``_warn_if_at_limit``), fitted to
+        ``data``, under P's lower side, which runs to it: where the fit
+        is at that edge the profile is level to it down to 0, and the walk
+        read noise as a crossing at 7e-155 (#1690). None where the
+        searches' likelihood is not the distribution's own
+        (``plain_likelihood``)."""
+        from surpyval.univariate.parametric import GeneralizedGamma
+
+        from ._limits import plain_likelihood
+
+        if onp.size(params) != 4 or not plain_likelihood(
+            self, neg_ll, params, data
+        ):
+            return {}
+        try:
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                limit = GeneralizedGamma._fit_from_surpyval_data(
+                    data, how="MLE"
+                )
+        except (ValueError, RuntimeError, ArithmeticError):
+            return {}
+        nll = float(getattr(limit, "_neg_ll", onp.nan))
+        return {(3, -1.0): nll} if onp.isfinite(nll) else {}
 
     #: Above this P a fit is on the ridge to the limit as P runs to
     #: infinity (``_lr_limit_nlls``), where, as at the generalised gamma
@@ -593,6 +623,54 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             log_f = np.where(low, tail_f, np.where(high, near_f, log_f))
             log_s = np.where(high, tail_s, np.where(low, near_s, log_s))
         return log_s, log_f
+
+    # The functions at 50 digits for the check of a far likelihood-ratio
+    # root (``_likelihood_ratio.precision``; P's sides run to the
+    # generalised gamma, sigma to 0, #1690). The shapes as ``_shapes``
+    # takes them, the larger from their product; the survival function
+    # I_c(s2, s1), c = s2 / (s2 + s1 e^z).
+    @staticmethod
+    def _mp_parts(x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> tuple:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        tmp = Q * Q + 2 * P
+        delta = mpmath.sqrt(tmp)
+        s_small = 2 / (tmp + abs(Q) * delta)
+        s_large = 2 / (P * tmp) / s_small
+        s1, s2 = (s_small, s_large) if Q >= 0 else (s_large, s_small)
+        z = delta * (mpmath.log(x) - mu) / sigma
+        return delta, s1, s2, z
+
+    @classmethod
+    def _mp_log_df(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        delta, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        v = z + mpmath.log(s1) - mpmath.log(s2)
+        return (
+            mpmath.log(delta)
+            - mpmath.log(sigma)
+            - mpmath.log(x)
+            + s1 * v
+            - (s1 + s2) * mpmath.log1p(mpmath.exp(v))
+            - mpmath.log(mpmath.beta(s1, s2))
+        )
+
+    @classmethod
+    def _mp_log_sf(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        c = s2 / (s2 + s1 * mpmath.exp(z))
+        return mpmath.log(mpmath.betainc(s2, s1, 0, c, regularized=True))
+
+    @classmethod
+    def _mp_log_ff(cls, x: Any, mu: Any, sigma: Any, Q: Any, P: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        _, s1, s2, z = cls._mp_parts(x, mu, sigma, Q, P)
+        c = s2 / (s2 + s1 * mpmath.exp(z))
+        return mpmath.log(mpmath.betainc(s2, s1, c, 1, regularized=True))
 
     def log_sf(
         self, x: Numeric, mu: Boxable, sigma: Boxable, Q: Boxable, P: Boxable

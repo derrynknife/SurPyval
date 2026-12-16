@@ -6,7 +6,7 @@ band).
 
 The bound at level ``p`` of ``n`` resamples is the ``(n + 1) p``-th
 smallest, interpolated (Davison and Hinkley 1997, section 5.2.2), the same
-rule as the BC/BCa bounds of the parametric models (``bca_bounds``). The
+rule as the BCa interval (``surpyval._bootstrap.bca_interval``). The
 old rule, ``np.quantile``'s default ``(n - 1) p``, read every tail level
 nearer the middle; the first two tests fail on it.
 """
@@ -14,7 +14,7 @@ nearer the middle; the first two tests fail on it.
 import numpy as np
 import pytest
 
-from surpyval.univariate.regression._bootstrap import bca_bounds
+from surpyval._bootstrap import bca_interval
 from surpyval.utils.linalg import (
     bootstrap_position,
     bootstrap_quantile,
@@ -48,7 +48,7 @@ def test_bounds_sit_at_their_levels_on_average():
 
 def test_position_and_quantile_are_one_rule():
     # Indexing the sorted resamples at ``bootstrap_position`` (as
-    # ``bca_bounds`` does) gives ``bootstrap_quantile``, ends included.
+    # ``bca_interval`` does) gives ``bootstrap_quantile``, ends included.
     rng = np.random.default_rng(3)
     n = 57
     draws = np.sort(rng.normal(size=n))
@@ -67,7 +67,7 @@ def test_percentile_and_bca_bounds_agree_with_no_correction():
     draws = np.arange(1, 200)[:, None] / 200.0
     est = np.array([0.5])
     for alpha_ci in (0.05, 0.1, 0.2):
-        bca = bca_bounds(draws, est, np.zeros(1), alpha_ci, "two-sided")
+        bca = bca_interval(draws, est, np.zeros(1), alpha_ci)
         pct = percentile_bounds(draws, alpha_ci)
         assert np.allclose(bca, pct, atol=1e-12)
 

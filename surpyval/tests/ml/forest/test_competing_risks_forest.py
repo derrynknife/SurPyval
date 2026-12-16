@@ -309,3 +309,13 @@ def test_refusals_say_what_to_do():
         RandomSurvivalForest.fit(x, Z, e=e, n_trees=2, selection="ctree")
     with pytest.raises(ValueError, match="name it with event"):
         RandomSurvivalForest.fit(x, Z, e=e, n_trees=2, split="gray")
+
+
+def test_issue_1602_short_causes_are_refused_as_e():
+    from surpyval.ml import RandomSurvivalForest
+
+    x = np.arange(1.0, 13.0)
+    Z = np.linspace(-1.0, 1.0, 12)[:, None]
+    e = np.array(["a", "b", None] * 4, dtype=object)
+    with pytest.raises(ValueError, match="'e' must be the same length"):
+        RandomSurvivalForest.fit(x, Z, e=e[:-1], n_trees=2)

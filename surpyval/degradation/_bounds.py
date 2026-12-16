@@ -12,7 +12,8 @@ narrow.
 
 Two ways to fix this are provided:
 
-* **analytic** (default) -- a delta-method / generated-regressor correction.
+* **wald** (default; ``'analytic'`` before v0.33) -- a delta-method /
+  generated-regressor correction.
   Each pseudo failure time ``t_i`` carries a variance ``v_i`` propagated from
   the per-unit path-fit covariance through ``inv_path``. Perturbing ``t_i``
   moves the life-model MLE by ``dphi/dt_i = H^{-1} d(score)/dt_i`` (implicit
@@ -27,15 +28,17 @@ Two ways to fix this are provided:
 
 * **bootstrap** -- resample units with replacement, rerun the whole pipeline,
   and take percentiles. Slower but assumption-light; a good robustness check on
-  the analytic bounds, especially with few units or heavy extrapolation where
+  the Wald bounds, especially with few units or heavy extrapolation where
   the first-order approximation is weakest.
 """
 
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._bootstrap import Refits, Resample, Resampling, bootstrap_draws
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -46,9 +49,7 @@ from surpyval.utils.linalg import (
     scale_free_hessian,
     sf_link_bound,
 )
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import covariate_rows
-from surpyval.utils.warnings import ignoring_warnings
 
 from ._clock import StressClock, stress_row
 from .step_stress import path_time_derivative
@@ -185,7 +186,8 @@ def _generated_regressor_term(
 def _check_plain_life_model(lm: Any) -> None:
     if getattr(lm, "lfp_p", 1.0) != 1.0 or getattr(lm, "f0", 0.0) != 0.0:
         raise ValueError(
-            "The analytic correction is implemented for a plain life model "
+            "The Wald (two-stage) correction is implemented for a plain life "
+            "model "
             "(no limited-failure-population or zero-inflation component); use "
             "method='bootstrap'."
         )
@@ -200,13 +202,30 @@ def _plain_information_inverse(model: Any, phi: npt.NDArray) -> npt.NDArray:
     return safe_inv(H)
 
 
-def life_parameter_covariance(
-    model: Any, method: str = "analytic"
-) -> npt.NDArray:
+def wald_method(where: str, method: Any) -> Any:
+    """``method`` with ``'analytic'``, the delta-method bound's name before
+    v0.33, read as ``'wald'``, with a FutureWarning that names it (D3, 10
+    Dec 2026; the package's renamed values warn so, by the parent's ruling
+    of 11 Dec 2026); any other value as it is."""
+    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
+
+    if isinstance(method, str):
+        method = method.lower() if method.lower() == "analytic" else method
+    return renamed_value(
+        where,
+        "method",
+        method,
+        {"analytic": "wald"},
+        removed_in=REMOVED_IN,
+        same="the same bound",
+    )
+
+
+def life_parameter_covariance(model: Any, method: str = "wald") -> npt.NDArray:
     """
     Covariance of the fitted life-model parameters.
 
-    ``method='analytic'`` returns the two-stage-corrected covariance
+    ``method='wald'`` returns the two-stage-corrected covariance
     ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``; the first term alone is the
     ordinary MLE covariance that treats the pseudo failure times as exact.
     An accelerated (covariate) model gets the same correction on its
@@ -214,9 +233,11 @@ def life_parameter_covariance(
     step-stress model the joint one of its life parameters and its clock
     (:func:`clock_parameter_covariance`).
     """
-    if method != "analytic":
+    method = wald_method("life_parameter_covariance", method)
+    if method != "wald":
         raise ValueError(
-            "life_parameter_covariance supports method='analytic'"
+            "life_parameter_covariance supports method='wald' (the "
+            f"two-stage-corrected delta method); got {method!r}"
         )
     if getattr(model, "acceleration", None) == "clock":
         return clock_parameter_covariance(model)
@@ -303,7 +324,7 @@ def _regression_free_covariance(
     if not np.isfinite(Hinv).all():
         raise ValueError(
             "The regression life fit has no usable covariance (its "
-            "information matrix could not be inverted), so the analytic "
+            "information matrix could not be inverted), so the Wald "
             "two-stage bound cannot be formed; use method='bootstrap'."
         )
     t = np.asarray(model.pseudo_failure_times, dtype=float)
@@ -426,7 +447,7 @@ def clock_first_stage(
     """
     if model.population_method != "moments":
         raise NotImplementedError(
-            "The analytic two-stage bound of a step-stress "
+            "The Wald two-stage bound of a step-stress "
             "(acceleration='clock') model is derived for the clock "
             "estimated by profile least squares "
             "(population_method='moments'); this model's clock is the "
@@ -565,7 +586,7 @@ def analytic_cb(
     elif model.is_accelerated:
         sf_hat, se, link = _regression_curve(model, x, Z)
     else:
-        cov = life_parameter_covariance(model, method="analytic")
+        cov = life_parameter_covariance(model, method="wald")
         lm = model.life_model
         phi = np.asarray(lm.params, dtype=float)
         offset = float(getattr(lm, "gamma", 0.0) or 0.0)
@@ -630,15 +651,13 @@ def bootstrap_cb(
     Refits whose life fit has no finite maximum are kept at the estimate
     they reached and counted, and resamples whose life fit has no
     maximum at all are left out and counted, in one warning
-    (``warn_bootstrap_refits``), as the parametric bootstrap does.
+    (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
+    do.
     """
     from surpyval.univariate.parametric.parametric import Parametric
     from surpyval.utils.refits import DEGRADATION_REFIT
 
-    from ._maximum import RefitTally
-
     x = np.atleast_1d(np.asarray(x, dtype=float))
-    rng = as_generator(random_state)
     method_name = _on_method(on)
     # A missing time or stress makes the model's own curve nan there: the
     # bound is nan at those points, and only the others must be finite
@@ -676,21 +695,20 @@ def bootstrap_cb(
         ),
     }
     token = DEGRADATION_REFIT.set(refit)
-    tally = RefitTally()
     try:
-        curves = _bootstrap_curves(
+        fits = _bootstrap_curves(
             model,
             x,
             Z,
             method_name,
             missing,
             n_boot,
-            rng,
+            random_state,
             clock_kwargs,
-            tally,
         )
     finally:
         DEGRADATION_REFIT.reset(token)
+    curves = fits.values
     if len(curves) < 2:
         detail = (
             " (a resample may not span enough stress levels to identify "
@@ -707,8 +725,7 @@ def bootstrap_cb(
             "The degradation bootstrap produced too few successful refits "
             "to form a confidence bound" + detail + "."
         )
-    tally.warn(
-        n_boot,
+    fits.warn(
         advice="treat the bounds as rough; more units, or units followed "
         "closer to the threshold, would settle them",
     )
@@ -722,36 +739,47 @@ def _bootstrap_curves(
     method_name: str,
     missing: npt.NDArray,
     n_boot: int,
-    rng: Any,
+    random_state: Any,
     clock_kwargs: dict,
-    tally: Any,
-) -> list:
-    """The curves of ``bootstrap_cb``'s refits: ``n_boot`` resamples of
-    ``model``'s units, each refitted and its ``method_name`` curve taken at
-    ``x`` (and ``Z``), those not finite where the model's own is dropped.
-    ``tally`` (a ``RefitTally``, updated in place) counts the refits
-    kept, by the maximum their life fit reached, and the resamples whose
-    life fit has no maximum at all (left out)."""
+) -> Refits:
+    """The refits of ``bootstrap_cb``: ``n_boot`` resamples of ``model``'s
+    units, each refitted and its ``method_name`` curve taken at ``x`` (and
+    ``Z``); one not finite where the model's own is is left out, and one
+    whose life fit has no finite maximum is kept and counted (the life
+    fit's ``maximum``)."""
     from .degradation_analysis import DegradationAnalysis
 
-    def refit(
-        xs: npt.NDArray,
-        ys: npt.NDArray,
-        ids: npt.NDArray,
-        Zs: Any,
-        censored: dict,
-    ) -> "tuple[npt.NDArray, Any] | None":
-        # The resample's curve and what its life fit reached, or None
-        # where the curve is not finite where the model's own is.
+    n_units = len(model.units)
+    clock = bool(clock_kwargs)
+    # a unit given as censored stays so in every resample it is drawn in,
+    # at the time it was given as running at (None: its last reading)
+    marked = set(model.censored_units or ())
+    running_at = model.censored_at or {}
+
+    def refit(resample: Resample) -> SimpleNamespace:
+        xs, ys, ids, Zs = [], [], [], []
+        censored: dict = {}
+        for new_id, idx in enumerate(resample.drawn):
+            if model.units[idx] in marked:
+                censored[new_id] = running_at.get(model.units[idx])
+            mask = model.i == model.units[idx]
+            n_meas = int(mask.sum())
+            xs.append(model.x[mask])
+            ys.append(model.y[mask])
+            ids.append(np.full(n_meas, new_id))
+            if clock:
+                Zs.append(model.Z[mask])
+            elif Z is not None:
+                Zs.append(np.tile(model.Z[idx], (n_meas, 1)))
         m = DegradationAnalysis.fit(
-            xs,
-            ys,
-            ids,
+            np.concatenate(xs),
+            np.concatenate(ys),
+            np.concatenate(ids),
             threshold=model.threshold,
             path=model.path_model,
             distribution=model._distribution,
             how=model._how,
-            Z=Zs,
+            Z=None if Z is None else np.concatenate(Zs),
             running=model.running,
             censored_units=censored or None,
             **clock_kwargs,
@@ -761,49 +789,17 @@ def _bootstrap_curves(
             curve_fn(x) if Z is None else curve_fn(x, Z), dtype=float
         )
         if not np.isfinite(curve[~missing]).all():
-            return None
-        reached = getattr(m.life_model, "maximum", None)
-        return np.where(missing, np.nan, curve), reached
+            raise ValueError("the refit's curve is not finite")
+        return SimpleNamespace(
+            curve=np.where(missing, np.nan, curve),
+            maximum=getattr(m.life_model, "maximum", None),
+        )
 
-    n_units = len(model.units)
-    clock = bool(clock_kwargs)
-    # a unit given as censored stays so in every resample it is drawn in,
-    # at the time it was given as running at (None: its last reading)
-    marked = set(model.censored_units or ())
-    running_at = model.censored_at or {}
-    curves = []
-    # Each resampled fit may emit the usual small-sample path-covariance
-    # warnings; silence them here so a single bootstrap call does not surface
-    # hundreds of duplicates.
-    with ignoring_warnings():
-        for _ in range(n_boot):
-            picks = rng.choice(n_units, size=n_units)
-            xs, ys, ids, Zs = [], [], [], []
-            censored: dict = {}
-            for new_id, idx in enumerate(picks):
-                if model.units[idx] in marked:
-                    censored[new_id] = running_at.get(model.units[idx])
-                mask = model.i == model.units[idx]
-                n_meas = int(mask.sum())
-                xs.append(model.x[mask])
-                ys.append(model.y[mask])
-                ids.append(np.full(n_meas, new_id))
-                if clock:
-                    Zs.append(model.Z[mask])
-                elif Z is not None:
-                    Zs.append(np.tile(model.Z[idx], (n_meas, 1)))
-            found = tally.refit(
-                refit,
-                np.concatenate(xs),
-                np.concatenate(ys),
-                np.concatenate(ids),
-                None if Z is None else np.concatenate(Zs),
-                censored,
-            )
-            if found is not None:
-                curves.append(found[0])
-                tally.keep(found[1])
-    return curves
+    # Any failure of the two-stage pipeline leaves the resample out.
+    rs = Resampling(
+        np.ones(n_units), refit, units=np.arange(n_units), errors=(Exception,)
+    )
+    return bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
 
 
 def _on_method(on: str) -> str:

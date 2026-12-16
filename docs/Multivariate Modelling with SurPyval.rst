@@ -1213,6 +1213,33 @@ keeps the covariance of its fit and how it was worked out
 (``"covariance_method"`` in its dictionary), but no data, so it has no
 bootstrap.
 
+**Profile-likelihood bounds.** ``method="lr"`` on ``param_cb``, ``cb``,
+``kendall_tau_cb`` and ``spearman_rho_cb`` gives the likelihood-ratio
+interval: the values of the quantity whose profile deviance, with every
+other parameter of the joint likelihood maximised out -- the copula's and
+the margins' together (Joe 2014, ch. 5) -- stays below the chi-squared
+critical value. A bound on a parameter walks its profile out to that
+value; a bound on a joint probability or a rank correlation is the
+quantity's extreme over the likelihood region (Meeker and Escobar 1998,
+§8.3). A parameter whose deviance stays below it up to the edge of its
+space (an AMH ``theta`` of 1) has that edge as its bound. The bound needs
+a fit that maximised the joint likelihood: ``how="MLE"``, an ``IFM`` fit
+whose margins were all given already fitted (they are then known) or the
+independence copula. An ``IFM`` fit that estimated a margin refuses it,
+saying why (the two-stage estimate is not the joint maximum, so the
+statistic about it is not chi-squared, Joe 2005) and to use its Wald
+bound or refit with ``how="MLE"``; so does a fit with a non-parametric
+margin (a pseudo-likelihood of the ranks, [GenestGhoudiRivest1995mv]_),
+naming the bootstrap.
+
+.. jupyter-execute::
+
+    joint = Clayton.fit([x1[:300], x2[:300]],
+                        margins=[surv.Weibull, surv.LogNormal], how="MLE")
+    print("theta 95%, Wald:", joint.param_cb("theta").round(3))
+    print("theta 95%, LR  :", joint.param_cb("theta", method="lr").round(3))
+    print("joint sf 95%, LR:", joint.cb([5.0, 12.0], method="lr").round(4))
+
 .. jupyter-execute::
     :hide-code:
     :hide-output:
@@ -1479,7 +1506,7 @@ stays between 0 and 1; ``cb(pts, method="bootstrap")`` resamples the pairs
 instead. Both cover as they say: in a simulation study (pairs from a
 Clayton copula with Weibull margins, each series about 30% censored, 100
 and 400 pairs), the 95% bounds on the joint survival covered the truth in
-94% to 96% of data sets and the 90% bounds in 86.5% to 92%
+94% to 96% of data sets and the 90% bounds in 88% to 92.5%
 (``surpyval/tests/calibration/test_coverage_dabrowska.py``). ``sf_grid(t1, t2)`` gives the estimate on a grid, and ``plot()`` a
 contour map of it:
 
@@ -1515,9 +1542,9 @@ when nothing is censored, and all three agree closely in large samples; they
 differ in how they fill in what censoring hides.
 
 ``estimator="prentice-cai"`` (Prentice and Cai, 1992; R's ``mhazard`` calls
-it "prentice-cai" too, and agrees to 2e-15; ``estimator="volterra"`` is a
-deprecated alias here, removed in v0.32, as ``mhazard``'s "volterra" is a
-different estimate). In plain
+it "prentice-cai" too, and agrees to 2e-15; the alias ``estimator="volterra"``
+was removed in v0.32, as ``mhazard``'s "volterra" is a different
+estimate). In plain
 words: it also starts from the two Kaplan-Meier
 curves, but corrects their product by how the two series' failures *co-vary*
 over time, step by step from the origin, each step using the estimate built
@@ -1578,9 +1605,16 @@ Kaplan-Meier's up to the first censoring and close to it after.
         print(f"{estimator:13s}", est.sf(pts).round(3))
     print("truth        ", truth.sf(pts).round(3))
 
-The bounds of the two are the case bootstrap (``cb`` uses it by default for
-them); the influence-function (Wald) bound is worked out only for Dabrowska's
-and is refused for the others, naming the bootstrap. Like Dabrowska's, both
+The bounds of the two are the case bootstrap by default; ``cb(pts,
+method="wald")`` gives the influence-function (Wald) bound of each, as for
+Dabrowska's: Prentice and Cai's (1992) influence by differentiating its
+recursion, Lin and Ying's (1993) from its ratio form. In a seeded study (the
+Clayton design below, 400 data sets) their 95% bounds covered 93% to 96% of
+the time at 100 and 400 pairs. Prentice and Cai's costs time that grows
+with the cube of the sample (about a second at 400 pairs, 17 at 1000), so
+the bootstrap is the quicker of the two there. Where Prentice and Cai's
+estimate is negative the Wald bound is ``nan``, with a warning. Like
+Dabrowska's, both
 can put a little negative probability on some rectangles in small or heavily
 censored samples;
 it is a known property of the estimators, left as it is, and fades as the

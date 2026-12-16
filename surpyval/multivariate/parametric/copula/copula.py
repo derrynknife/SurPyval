@@ -46,6 +46,7 @@ from surpyval.utils.dataframe import (
     frame_columns,
     require_frame,
 )
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     warn_no_maximum,
@@ -157,6 +158,18 @@ def _domain_checked(method: Callable[..., Any]) -> Callable[..., Any]:
     return checked
 
 
+@refuses_fit_bayes(
+    "A copula",
+    (
+        "no Bayesian target is written for a copula: its parameters are the "
+        "dependence's and every margin's, the margins are fitted first and "
+        "held by default (how='IFM', a two-stage pseudo-likelihood whose "
+        "posterior would leave their uncertainty out), and its censored "
+        "likelihood is not one the Bayesian engines have been checked on"
+    ),
+    "Use fit and its bounds; each margin alone has a Bayesian fit "
+    "(Weibull.fit_bayes).",
+)
 class Copula:
     """Bivariate copula family.
 
@@ -877,7 +890,18 @@ class Copula:
             The fitted model: the copula parameter(s) ``params`` and the
             fitted ``margins``, with the joint ``sf``/``cdf``/``pdf``,
             sampling, dependence measures and the likelihood-based
-            ``log_likelihood``/``neg_ll``/``aic``/``bic``.
+            ``log_likelihood``/``neg_ll``/``aic``/``bic``. Its
+            ``maximum`` is ``"verified"`` when the search's answer passes
+            the package's check of a maximum (principle 13): the
+            gradient of the negative log-likelihood in the check's scale
+            (each parameter as the log of its distance from a one-sided
+            bound, the logit between two, or as it is), each component
+            times ``max(|u|, 1)`` and divided by the number of rows,
+            below ``OPTIMUM_GTOL = 1e-4``, and a positive-definite
+            Hessian. That puts the log-likelihood within about ``n *
+            1e-8 / (2h)`` of the maximum, ``h`` the curvature per row in
+            those scaled units, not every digit of the parameters on it
+            (#1702).
 
         Warns
         -----
@@ -1315,12 +1339,44 @@ class Copula:
         # A parameter on a bound of the family where the likelihood is
         # highest (the AMH's theta = 1, a Clayton at its independence end)
         # is checked there (``verified_maximum``).
+        theta = self._onto_closed_bounds(theta, natural)
         if verified_maximum(natural, theta, self.bounds, n_obs):
             return theta, True
         with onp.errstate(all="ignore"):
             res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
-        theta = onp.asarray(to_bounded(res.x), dtype=float)
+        theta = self._onto_closed_bounds(
+            onp.asarray(to_bounded(res.x), dtype=float), natural
+        )
         return theta, verified_maximum(natural, theta, self.bounds, n_obs)
+
+    def _onto_closed_bounds(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> npt.NDArray:
+        """``theta`` with each parameter that has a closed bound
+        (``closed_bounds``) and lies within a few units in the last place
+        of it moved onto it, where the likelihood there is no lower. The
+        search's map reaches a finite bound only where its ``tanh``
+        rounds to 1, so whether a fit at the bound returned the bound
+        itself or a value a few ulps inside it depended on where
+        Nelder-Mead stopped (the AMH's ``theta = 1`` was
+        ``0.9999999999999996`` with scipy 1.18, #1812)."""
+        out = onp.array(theta, dtype=float)
+        for i, (name, (low, high)) in enumerate(
+            zip(self.parameter_names, self.bounds)
+        ):
+            if name not in self.closed_bounds:
+                continue
+            for bound in (low, high):
+                if bound is None or out[i] == bound:
+                    continue
+                if abs(out[i] - bound) > 8 * onp.spacing(abs(float(bound))):
+                    continue
+                moved = out.copy()
+                moved[i] = bound
+                with onp.errstate(all="ignore"):
+                    if natural(moved) <= natural(out):
+                        out = moved
+        return out
 
     def _fit_joint(
         self,
@@ -1383,6 +1439,15 @@ class Copula:
                     obj, res, float(onp.sum(data.n)), numerical=True
                 )
         theta, models = unpack(res.x)
+        if all(m is not None for m in models):
+            dims = [
+                self._prepare_dim(models[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            theta = self._onto_closed_bounds(
+                onp.asarray(theta, dtype=float),
+                lambda t: float(self.neg_ll(t, dims, data.n)),
+            )
         return onp.asarray(theta, dtype=float), models, verified
 
     def _just_inside(self, theta: npt.NDArray) -> npt.NDArray:

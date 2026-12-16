@@ -1,21 +1,37 @@
 #!/usr/bin/env python3
-"""The calibration studies' groups in the release run (``actions.yml``'s
-``calibration`` jobs), and which studies a change touches.
+"""The calibration studies' jobs: the full studies' groups (the weekly
+run on ``dev``, ``calibration-weekly.yml``), the smoke run's jobs (the
+release run, ``actions.yml``'s ``calibration`` job), and which studies a
+change touches.
 
-Every calibration study runs in the release run, before each version is
-published (the maintainer's decision of 2 December 2026; DECISIONS.md):
-the studies under ``surpyval/tests/calibration``, the tests elsewhere
-that carry the ``calibration`` mark (``ELSEWHERE``, and the conformance
-suite's likelihood-ratio sweeps), and the scenario cards.
+Calibration reports; it does not gate releases (the maintainer's
+decision of 15 December 2026; DECISIONS.md). The full studies run weekly
+on ``dev``, in ``GROUPS``: the studies under
+``surpyval/tests/calibration``, the tests elsewhere that carry the
+``calibration`` mark (``ELSEWHERE``, and the conformance suite's
+likelihood-ratio sweeps), and the scenario cards. A red weekly run is a
+finding to investigate, not a blocked release.
 
-The first run of a release pull request runs every study. A later run
-(a fix pushed to ``dev``) re-runs only the studies whose code changed
-since the anchor, the latest commit of the same pull request at which
-every study passed (a run whose calibration jobs all passed records it
-as the artifact ``calibration-covered-<sha>``); a change to shared code
-or to a package file no study declares runs every study, as does an
-anchor that cannot be found or is not in the history tested. A study's
-code is
+The release pull request runs every study as a smoke run
+(``SURPYVAL_CALIBRATION_SMOKE=1``; ``surpyval/tests/calibration/
+_montecarlo.py`` and its README): a few replicates each, failing only on
+a grossly wrong result (an implementation bug), never on a statistical
+shortfall. Its jobs (``smoke_jobs``) are fewer and larger than the full
+groups: the studies that run their replicates on every core
+(``workers="0"`` in a group) in a few jobs one study at a time, the
+others in a few xdist jobs, the memory-heavy and slow-replicate studies
+(``SMOKE_OWN``) in jobs of their own, and the tests elsewhere, the
+sweeps and the scenario cards as in the full run. Every study runs in
+every release run; there is no selection by change. The studies run by
+hand in full (``BY_HAND``) are in the smoke run too.
+
+A few calibration-marked tests elsewhere run in the weekly run only
+(``WEEKLY_ONLY``, groups with ``weekly_only=True``): tests that take
+longer than a release job allows and are not studies, so a smoke run
+cannot shorten them. Every smoke job whose entry holds one deselects
+it, and so does every full group but its own.
+
+A study's code is
 
 - its own file and the test modules it imports (``surpyval.tests...``);
 - what it declares in ``MODULES``, a tuple of paths in the repository:
@@ -25,33 +41,36 @@ code is
   any other is one file;
 - what every study rests on (``SHARED``): a change there touches them all.
 
+``since`` uses it to list the studies a change touches (to run those
+locally, in full, before the weekly run does).
 ``surpyval/tests/test_calibration_plan.py`` checks that every study
 declares its modules, that what it uses of the package (the classes and
 functions it names, and their base classes) is inside them, and that
-every calibration test runs in exactly one group.
+every calibration test runs in exactly one full group and in exactly one
+smoke job, unless it is in ``WEEKLY_ONLY`` (no smoke job).
 
-The groups are chosen by the studies' measured times on the runners, so
-that no job takes much over an hour where a study allows it; each
-group's ``job_timeout`` (minutes) is about twice its time, and
+The full groups are chosen by the studies' measured times on the
+runners, so that no job takes much over an hour where a study allows it;
+each group's ``job_timeout`` (minutes) is about twice its time, and
 ``test_timeout`` (seconds, per test, pytest-timeout) about twice its
 longest test's, at least 45 minutes. A group with ``workers="0"`` runs
 without xdist: its studies run their replicates on every core themselves
 (``process_pool``). Which group a test runs in changes no result: every
-seed is per study.
+seed is per study. A study that cannot fit GitHub's six hours in one job
+is to be sharded in the weekly run (the same seeds and design, its
+replicates split over jobs and combined): a follow-up.
 
 This file is CI configuration (it lives in ``.github/``): it uses only
-the standard library, so the plan job needs no installation. It is in
-``SHARED``: a change to it, or to the workflows, re-runs every study.
+the standard library, so the plan job needs no installation.
 
     python .github/calibration_plan.py all
+    python .github/calibration_plan.py smoke
     python .github/calibration_plan.py since BASE HEAD
-    python .github/calibration_plan.py release PR HEAD REPO RUN_ID
 
-``all`` prints every group, ``since`` the groups of the studies whose code
-changed between the commits ``BASE`` and ``HEAD``, and ``release`` the
-release run's plan (``since`` the anchor, or ``all``), each as a GitHub
-Actions matrix (JSON) on stdout, with the reasons and what was skipped on
-stderr.
+``all`` prints every full group, ``smoke`` the smoke run's jobs, and
+``since`` the full groups of the studies whose code changed between the
+commits ``BASE`` and ``HEAD``, each as a GitHub Actions matrix (JSON) on
+stdout, with the reasons on stderr.
 """
 
 from __future__ import annotations
@@ -62,7 +81,6 @@ import functools
 import json
 import subprocess
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -77,6 +95,7 @@ CALIBRATION = "surpyval/tests/calibration"
 SHARED: tuple[str, ...] = (
     "surpyval/__init__.py",
     "surpyval/_autograd_special.py",
+    "surpyval/_bootstrap.py",
     "surpyval/_parameter_bounds.py",
     "surpyval/distribution.py",
     "surpyval/serialisation.py",
@@ -97,6 +116,7 @@ SHARED: tuple[str, ...] = (
     ".github/calibration_plan.py",
     ".github/workflows/actions.yml",
     ".github/workflows/calibration.yml",
+    ".github/workflows/calibration-weekly.yml",
     "conftest.py",
     "pyproject.toml",
     "requirements_dev.txt",
@@ -130,6 +150,9 @@ class Group:
     modules: tuple[str, ...] = ()
     #: True: in every selection, whatever changed (not a study).
     always: bool = False
+    #: True: in the weekly run's full groups only, never in the release
+    #: run's smoke jobs (its tests are ``WEEKLY_ONLY``).
+    weekly_only: bool = False
 
 
 #: The calibration-marked tests outside ``surpyval/tests/calibration``:
@@ -177,7 +200,55 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
         "surpyval/univariate/joint/",
         "surpyval/univariate/parametric/distributions/weibull.py",
     ),
+    # One test, weekly only (WEEKLY_ONLY): the file's other tests are not
+    # marked and run in every run.
+    "surpyval/tests/univariate/joint/test_joint_bounds.py": (
+        "surpyval/degradation/",
+        "surpyval/univariate/joint/",
+        "surpyval/univariate/parametric/distributions/weibull.py",
+        "surpyval/univariate/regression/",
+    ),
 }
+
+#: The calibration-marked tests that run in the weekly run only: no smoke
+#: job runs them (each smoke job whose entry holds one deselects it) and
+#: a group of their own (``weekly_only=True``) runs them in the full run.
+#: They are not studies, so a smoke run cannot shorten them, and they run
+#: past the release run's 40-minute limit a test on the hosted runners
+#: (the maintainer's decision of 16 Dec 2026, DECISIONS.md). The reason
+#: is #1837: since v0.33 the likelihood-ratio search makes full profile
+#: solves at every step of its walk, which on these fits take minutes
+#: each. The speed fix stays open after v0.33; when it lands they go back
+#: to the release run.
+#:
+#: - The JointFrailty registry case's likelihood-ratio ``param_cb``
+#:   (``Bound.nightly`` in conformance/registry_cases.py): the option
+#:   sweep's five properties of that one (case, bound) pair share the
+#:   same 72 bound calls (8 parameters, 3 levels, 3 sides; cached in the
+#:   process, test_options.py), at least 1,906 s in all on one local
+#:   thread, two calls over 300 s; never finished inside 40 minutes on a
+#:   runner.
+#: - A joint model's correlation held on its edge (``test_joint_bounds``):
+#:   402 s, 499 s and over 2,400 s on three runners of one release run.
+_JF_LR = "[JointFrailty-param_cb[lr]]"
+WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
+    f"surpyval/tests/conformance/test_options.py::{name}{_JF_LR}"
+    for name in (
+        "test_bounds_contain_the_estimate",
+        "test_bounds_are_ordered_and_in_range",
+        "test_one_sided_is_an_end_of_two_sided",
+        "test_smaller_alpha_is_wider",
+        "test_bound_and_on_values",
+    )
+)
+WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
+    "surpyval/tests/univariate/joint/test_joint_bounds.py::"
+    "test_a_parameter_held_on_its_edge_has_lr_bounds",
+)
+WEEKLY_ONLY: tuple[str, ...] = (
+    *WEEKLY_ONLY_JOINT_FRAILTY,
+    *WEEKLY_ONLY_JOINT_EDGE,
+)
 
 #: The likelihood-ratio option sweeps of the slow conformance families
 #: (``Bound.nightly`` in the registry): the families they sweep, and the
@@ -316,6 +387,40 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=3900,
         job_timeout=70,
     ),
+    # The BCa interval (#1630): 1000 bootstrap refits a replicate and the
+    # jackknife (n more), each design a group of its own.
+    *(
+        Group(
+            f"plain-bca-{case.lower()}",
+            (_c(f"test_coverage_bootstrap.py::test_bca_coverage[{case}]"),),
+            workers="1",
+            test_timeout=19800,
+            job_timeout=355,
+        )
+        for case in (
+            "Weibull-30",
+            "Weibull-100",
+            "Weibull-300",
+            "LogNormal-30",
+            "LogNormal-100",
+            "LogNormal-300",
+        )
+    ),
+    *(
+        Group(
+            f"extra-parameters-bca-{name.replace('_', '-')}",
+            (
+                _c(
+                    "test_coverage_extra_parameters.py::"
+                    f"test_bca_coverage[{name}]"
+                ),
+            ),
+            workers="0",
+            test_timeout=19800,
+            job_timeout=355,
+        )
+        for name in ("lfp_edge", "lognormal_lfp")
+    ),
     # 8 minutes.
     Group(
         "long-studies",
@@ -387,6 +492,13 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
     ),
+    # The hidden Markov (misclassification) panel model: 400 fits of 500
+    # units on every core.
+    Group(
+        "panel-multistate-misclassification",
+        (_c("test_coverage_multistate_panel_misclassification.py"),),
+        workers="0",
+    ),
     Group(
         "pool-cox",
         (
@@ -404,6 +516,13 @@ _NAMED: tuple[Group, ...] = (
         ),
         workers="0",
     ),
+    # The reset-clock Cox model's bootstrap bounds: 200 replicates of
+    # 400 refits each, on every core (26 minutes on four, locally).
+    Group(
+        "multistate-cox-reset",
+        (_c("test_coverage_multistate_cox_reset.py"),),
+        workers="0",
+    ),
     Group(
         "pool-cure-zi",
         (
@@ -416,13 +535,15 @@ _NAMED: tuple[Group, ...] = (
     ),
     # 51 minutes in one group: the recovery study 29.5 minutes, the two
     # size studies 15 and 6. Its pool takes every core, one study at a
-    # time, so the recovery study has a group of its own.
+    # time, so the recovery study has a group of its own. It has since
+    # taken 59.7 minutes (6 Dec 2026) and passed 60 on the 0.32 release
+    # run, so its budget is twice that.
     Group(
         "pool-joint-frailty",
         (_c("test_coverage_joint_frailty.py::" "test_recovery_and_coverage"),),
         workers="0",
-        test_timeout=3600,
-        job_timeout=65,
+        test_timeout=7200,
+        job_timeout=130,
     ),
     Group(
         "pool-joint-frailty-size",
@@ -637,6 +758,102 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=50,
     ),
+    # Every bound of the plain parametric families, by every method
+    # (test_coverage_plain_families.py): each study runs its replicates
+    # on every core, so without xdist. Not yet timed on a runner: on
+    # three local cores (5 December 2026) the Wald studies and the
+    # probability models took 48 minutes (the longest study 5), the
+    # likelihood-ratio studies 95 (the longest 10) and the bootstrap
+    # studies 62 (the Uniform's 33, the Normal's 13).
+    Group(
+        "plain-families-wald",
+        (_c("test_coverage_plain_families.py"),),
+        workers="0",
+        job_timeout=100,
+    ),
+    Group(
+        "plain-families-lr",
+        (
+            _c(
+                "test_coverage_plain_families.py::"
+                "test_likelihood_ratio_coverage"
+            ),
+        ),
+        workers="0",
+        job_timeout=190,
+    ),
+    Group(
+        "plain-families-bootstrap",
+        (_c("test_coverage_plain_families.py::test_bootstrap_coverage"),),
+        workers="0",
+        test_timeout=4200,
+        job_timeout=125,
+    ),
+    # The BCa interval of the designs above whose percentile interval is
+    # outside the rule (#1630): 1000 refits a replicate and the jackknife.
+    Group(
+        "plain-families-bca",
+        (_c("test_coverage_plain_families.py::test_bca_coverage"),),
+        workers="0",
+        test_timeout=19800,
+        job_timeout=355,
+    ),
+    # The Gamma's and LogNormal's bounds the study above leaves out
+    # (test_coverage_gamma_lognormal.py), a family and method a group;
+    # each study runs its replicates on every core. Not yet timed on a
+    # runner: on three local cores (6 December 2026) the groups took
+    # 116 minutes (the longest study 40), 49 (18), 115 (55) and 65 (34).
+    Group(
+        "gamma-lognormal-lr-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        test_timeout=4900,
+        job_timeout=230,
+    ),
+    Group(
+        "gamma-lognormal-lr-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_likelihood_ratio_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "interval", "truncated")
+        ),
+        workers="0",
+        job_timeout=100,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-gamma",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[Gamma-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=6600,
+        job_timeout=230,
+    ),
+    Group(
+        "gamma-lognormal-bootstrap-lognormal",
+        tuple(
+            _c(
+                "test_coverage_gamma_lognormal.py::"
+                f"test_bootstrap_coverage[LogNormal-{data}]"
+            )
+            for data in ("complete", "right", "truncated")
+        ),
+        workers="0",
+        test_timeout=4200,
+        job_timeout=140,
+    ),
     # The two longest studies, which ran weekly from 28 November to
     # 2 December 2026 and are back in the release run (the maintainer's
     # decision of 2 December 2026), each with the most a job can have.
@@ -651,15 +868,15 @@ _NAMED: tuple[Group, ...] = (
         test_timeout=20700,
         job_timeout=355,
     ),
-    # The panel multi-state model with a way back (bound 3): each fit
-    # takes minutes and over 5 GB, so four at once stopped the runner
-    # (16 GB) on the 0.30 release run; here two at once (the replicates'
-    # results do not depend on it). Not yet timed on a runner.
+    # The panel multi-state model with a way back, in a design that fits
+    # a runner (#1599): 60 fits of 600 units, four at a time, each about
+    # 10 minutes and under 2 GB measured locally: about 2.5 hours. Not
+    # yet timed on a runner, so the limits are near GitHub's six hours.
     Group(
-        "multistate-panel-cycles",
-        (_c("test_coverage_multistate_panel_cycles.py"),),
+        "panel-multistate-cycles",
+        (_c("test_coverage_multistate_panel_cycles_identified.py"),),
         workers="0",
-        pool="2",
+        pool="4",
         test_timeout=20700,
         job_timeout=355,
     ),
@@ -673,6 +890,28 @@ _NAMED: tuple[Group, ...] = (
         options="-m calibration",
         job_timeout=180,
         test_timeout=7200,
+    ),
+    # The weekly-only tests (WEEKLY_ONLY), each set in a group of its own
+    # without xdist, so that the JointFrailty bound's five tests share
+    # one process's cache (the first computes the 72 bounds). Not yet
+    # timed on a runner: neither has finished there inside 40 minutes
+    # (#1837), so the limits are near GitHub's six hours.
+    Group(
+        "weekly-joint-frailty-lr",
+        WEEKLY_ONLY_JOINT_FRAILTY,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        modules=(*SWEEP_MODULES, "surpyval/recurrent/"),
+        weekly_only=True,
+    ),
+    Group(
+        "weekly-joint-edge-lr",
+        WEEKLY_ONLY_JOINT_EDGE,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        weekly_only=True,
     ),
     # The likelihood-ratio sweeps of the slow conformance families, in
     # three groups of about equal time: 11, 10 and 19 minutes.
@@ -697,6 +936,32 @@ _NAMED: tuple[Group, ...] = (
         ),
         modules=SWEEP_MODULES,
     ),
+    # The simultaneous bands of the non-parametric estimates (#1640), out
+    # of "rest" since the equal precision value's precision fix: the
+    # two-sided equal precision coverage 55 minutes, the one-sided
+    # Hall-Wellner coverage 6, the critical-value cells 13 s to 2 minutes
+    # each (10 Dec 2026, on four workers of a shared four-core machine,
+    # not a runner). The one-sided equal precision coverage is BY_HAND.
+    # The bootstrap band's coverage (#1640 part 3): about 6 minutes for
+    # each of its two sample sizes, estimated from 0.15 s a band.
+    Group(
+        "nonparametric-bands",
+        (
+            _c("test_coverage_nonparametric.py::test_band_coverage"),
+            _c("test_coverage_nonparametric.py::test_band_critical_value"),
+            _c(
+                "test_coverage_nonparametric.py::"
+                "test_one_sided_band_critical_value"
+            ),
+            _c(
+                "test_coverage_nonparametric.py::"
+                "test_one_sided_band_coverage[hall-wellner]"
+            ),
+            _c("test_coverage_nonparametric.py::test_bootstrap_band_coverage"),
+        ),
+        test_timeout=6600,
+        job_timeout=120,
+    ),
     # The practitioner scenario cards: not studies, seconds in all; in
     # every selection.
     Group("scenarios", ("surpyval/tests/scenarios",), always=True),
@@ -715,6 +980,38 @@ def _file(test: str) -> str:
     return test.split("::")[0]
 
 
+def _holds(entry: str, test: str) -> bool:
+    """Whether a file or directory entry holds a node id's test."""
+    if "::" in entry:
+        return False
+    return _file(test) == entry or _file(test).startswith(entry + "/")
+
+
+#: Studies no hosted runner can run, or a failed design kept as it was
+#: beside the one that replaced it, so in no group: they are run by hand
+#: (``python -m pytest --run-calibration <file>`` on a machine large
+#: enough) and are a known gap of the release run (DECISIONS.md, 7 Dec
+#: 2026). The panel multi-state model with a way back (bound 3), its
+#: first design (``N = 150``): it did not fit a runner (each fit took over
+#: 25 minutes and 5 to 7 GB then; 383 s and 2.6 GB on one thread on 9
+#: Dec 2026, DECISIONS.md) and it fails (ill -> dead not identified),
+#: so it is kept as it was and run by hand only (DECISIONS.md, 10 Dec
+#: 2026). The design that
+#: replaces it in the release run is the ``panel-multistate-cycles`` group.
+#: The coverage of the one-sided equal precision band (#1640): each of its
+#: 500 samples finds its own range's critical value (8 to 11 evaluations
+#: of the one-sided probability, and 19 to 21 of the two-sided for the
+#: bracket), so the study took 4 h 51 min by hand (10 Dec 2026, one
+#: worker of a shared four-core machine; coverage 0.9160, passed). A job
+#: of about twice that is past GitHub's six hours. Back in a group when
+#: the speed-up of #1677 lands. A node id here is deselected from its
+#: file's group.
+BY_HAND: tuple[str, ...] = (
+    _c("test_coverage_multistate_panel_cycles.py"),
+    _c("test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]"),
+)
+
+
 #: Every study not named above (14 minutes on the 0.31 release run), with
 #: the files above that are split by test.
 REST = Group(
@@ -723,10 +1020,12 @@ REST = Group(
         _c("test_coverage_regression.py"),
         _c("test_coverage_parametric.py"),
         _c("test_coverage_degradation.py"),
+        _c("test_coverage_nonparametric.py"),
         *(
             f
             for f in study_files()
             if f not in {_file(t) for g in _NAMED for t in g.tests}
+            and f not in BY_HAND
         ),
     ),
     job_timeout=50,
@@ -814,15 +1113,20 @@ def code_of(group: Group, test: str, root: Path = ROOT) -> tuple[str, ...]:
 
 
 def _deselected(group: Group, test: str) -> list[str]:
-    """The node ids of a file entry that other groups run."""
-    if "::" in test:
-        return []
+    """The node ids under a file or directory entry that other groups, or
+    no group (``BY_HAND``), run."""
     return [
         other_test
-        for other in GROUPS
-        if other is not group
-        for other_test in other.tests
-        if "::" in other_test and _file(other_test) == test
+        for other_test in (
+            *(
+                t
+                for other in GROUPS
+                if other is not group
+                for t in other.tests
+            ),
+            *BY_HAND,
+        )
+        if "::" in other_test and _holds(test, other_test)
     ]
 
 
@@ -932,135 +1236,207 @@ def plan(
     return jobs, reasons
 
 
-def skipped(jobs: list[dict[str, str | int]]) -> list[str]:
-    """The entries of every group that ``jobs`` do not run."""
-    ran = {
-        (j["group"], t)
-        for j in jobs
+# -- the smoke run (the release run) -----------------------------------------
+
+#: The smoke run's studies with a job of their own: the memory-heavy
+#: (their full groups' worker limits) and those whose single replicate
+#: takes minutes, so that their smoke run is at least one replicate's
+#: time on a runner. Limits about twice the expected time.
+SMOKE_OWN: tuple[Group, ...] = (
+    # 4 fits (smoke=4) of about 6 minutes each on a runner's core (200
+    # in 4.5 hours on four cores, 7 Dec 2026), one round of the pool.
+    Group(
+        "smoke-joint-marker-causes",
+        (_c("test_coverage_joint_marker_causes.py"),),
+        workers="0",
+        job_timeout=60,
+        test_timeout=3000,
+    ),
+    # Fits of about 12 minutes on a runner (60 in 3 hours, four at a
+    # time, 14 Dec 2026), four at a time: about 30 minutes with the
+    # pool's start-up, estimated.
+    Group(
+        "smoke-panel-multistate-cycles-identified",
+        (_c("test_coverage_multistate_panel_cycles_identified.py"),),
+        workers="0",
+        pool="4",
+        job_timeout=90,
+        test_timeout=4800,
+    ),
+    # Run by hand in full (BY_HAND): fits of about 6.5 minutes and
+    # 2.6 GB locally on one thread (9 Dec 2026); not yet timed on a
+    # runner.
+    Group(
+        "smoke-panel-multistate-cycles",
+        (_c("test_coverage_multistate_panel_cycles.py"),),
+        workers="0",
+        pool="4",
+        job_timeout=90,
+        test_timeout=4800,
+    ),
+    # The refit registry: every registered model refitted (about 13
+    # minutes in a smoke run, estimated).
+    Group(
+        "smoke-refit",
+        (_c("test_refit_registry.py"),),
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # The bootstrap and BCa coverage of the plain Weibull and LogNormal:
+    # 1000 refits and a jackknife a BCa replicate (about 12 minutes,
+    # estimated).
+    Group(
+        "smoke-bootstrap",
+        (_c("test_coverage_bootstrap.py"),),
+        workers="3",
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # The link selection of the joint model: two fits a replicate, on
+    # every core.
+    Group(
+        "smoke-joint-links",
+        (_c("test_link_selection_joint.py"),),
+        workers="0",
+        job_timeout=40,
+        test_timeout=1800,
+    ),
+    # Memory: their full groups run them on two workers and one.
+    Group(
+        "smoke-memory",
+        (_c("test_coverage_copula_nd.py"), _c("test_coverage_cox_npmle.py")),
+        workers="1",
+        job_timeout=60,
+        test_timeout=2400,
+    ),
+)
+
+#: The studies that run their replicates on every core themselves are
+#: spread over this many jobs, one study at a time; the others over
+#: ``SMOKE_XDIST_JOBS`` jobs on xdist workers.
+SMOKE_POOL_JOBS = 4
+SMOKE_XDIST_JOBS = 2
+#: The limits of those jobs (minutes; seconds a test). Generous until the
+#: first release run on the runners gives the smoke times; then about
+#: twice those.
+SMOKE_JOB_TIMEOUT = 60
+SMOKE_TEST_TIMEOUT = 2400
+
+
+def _weight(path: str) -> float:
+    """A study file's share of the full run's time, estimated from its
+    groups' limits (each about twice the group's time) split over their
+    entries: a smoke run's time is roughly in proportion."""
+    return sum(
+        g.job_timeout / len(g.tests)
         for g in GROUPS
-        if g.name == j["group"]
         for t in g.tests
-        if _quote(t) in str(j["args"]).split(" ")
-    }
-    return [
-        f"{g.name}: {t}"
-        for g in GROUPS
-        for t in g.tests
-        if (g.name, t) not in ran
-    ]
+        if _file(t) == path
+    ) or float(REST.job_timeout)
 
 
-#: The artifact a release run uploads when every calibration job of it
-#: passed: every study passed at that commit (those it ran, and those it
-#: did not, through its own anchor).
-COVERED = "calibration-covered-"
+def _balanced(files: list[str], count: int) -> list[list[str]]:
+    """``files`` in ``count`` buckets of about equal estimated time: the
+    heaviest first, each into the lightest bucket so far (ties to the
+    first), each bucket in file order."""
+    buckets: list[list[str]] = [[] for _ in range(count)]
+    load = [0.0] * count
+    for f in sorted(files, key=lambda f: (-_weight(f), f)):
+        k = load.index(min(load))
+        buckets[k].append(f)
+        load[k] += _weight(f)
+    return [sorted(b) for b in buckets]
 
 
-def find_anchor(
-    pr: dict,
-    runs: list[dict],
-    artifacts: Callable[[int], list[str]],
-    is_ancestor: Callable[[str], bool],
-) -> tuple[str | None, str]:
-    """The latest commit of a release pull request at which every
-    calibration study passed, and why; ``None`` (run every study) when
-    there is none, or when it cannot be verified.
-
-    ``pr`` is the pull request (``number``, ``head`` branch, ``opened``
-    time). ``runs`` are the release workflow's earlier runs on pull
-    requests, newest first, each with ``id``, ``head_branch`` and
-    ``created_at``: a run of this pull request is one on its branch since
-    it opened (GitHub leaves a run's pull requests empty once the pull
-    request is merged, so a run is matched as publish.yml matches it).
-    ``artifacts(id)`` names a run's artifacts; ``is_ancestor(sha)`` says
-    whether a commit is in the history being tested.
-    """
-    for run in runs:
-        if (
-            run["head_branch"] != pr["head"]
-            or run["created_at"] < pr["opened"]
-        ):
+def smoke_groups() -> tuple[Group, ...]:
+    """The smoke run's jobs, as groups: every study file whole (nothing
+    deselected, the studies run by hand included), and the tests
+    elsewhere, the sweeps and the scenario cards as their full groups
+    run them, without the weekly-only groups (``WEEKLY_ONLY``)."""
+    own = {_file(t) for g in SMOKE_OWN for t in g.tests}
+    pooled: list[str] = []
+    xdist: list[str] = []
+    for f in (*study_files(), *(_file(t) for t in BY_HAND)):
+        if f in own or f in pooled or f in xdist:
             continue
-        names = [n for n in artifacts(run["id"]) if n.startswith(COVERED)]
-        if not names:
-            continue
-        sha = names[0][len(COVERED) :]
-        if not is_ancestor(sha):
-            return None, (
-                f"run {run['id']} passed every study at {sha}, which is "
-                "not in this history: every study runs"
-            )
-        return sha, f"run {run['id']} passed every study at {sha}"
-    return None, (
-        f"no earlier run of pull request #{pr['number']} passed every "
-        "study: every study runs"
-    )
-
-
-def _gh(path: str) -> dict:
-    out = subprocess.run(
-        ["gh", "api", path], check=True, capture_output=True, text=True
-    ).stdout
-    return json.loads(out)
-
-
-def release(pr: int, head: str, repo: str, run_id: int) -> None:
-    """The release run's plan: the studies whose code changed since the
-    latest commit of this pull request at which every study passed."""
-    found = _gh(f"repos/{repo}/pulls/{pr}")
-    request = {
-        "number": pr,
-        "head": found["head"]["ref"],
-        "opened": found["created_at"],
-    }
-    data = _gh(
-        f"repos/{repo}/actions/workflows/actions.yml/runs"
-        f"?event=pull_request&branch={request['head']}&per_page=100"
-    )
-    runs = [
-        {k: r[k] for k in ("id", "head_branch", "created_at")}
-        for r in data["workflow_runs"]
-        if r["id"] != run_id
-    ]
-
-    def artifacts(run: int) -> list[str]:
-        found = _gh(f"repos/{repo}/actions/runs/{run}/artifacts")
-        return [a["name"] for a in found["artifacts"] if not a["expired"]]
-
-    def is_ancestor(sha: str) -> bool:
-        return (
-            subprocess.run(
-                ["git", "merge-base", "--is-ancestor", sha, head], cwd=ROOT
-            ).returncode
-            == 0
+        on_every_core = any(
+            g.workers == "0" and _file(t) == f for g in GROUPS for t in g.tests
         )
+        (pooled if on_every_core else xdist).append(f)
+    out = list(SMOKE_OWN)
+    for name, files, count, workers in (
+        ("smoke-pool", pooled, SMOKE_POOL_JOBS, "0"),
+        ("smoke-xdist", xdist, SMOKE_XDIST_JOBS, "auto"),
+    ):
+        for k, bucket in enumerate(_balanced(files, count)):
+            out.append(
+                Group(
+                    f"{name}-{k + 1}",
+                    tuple(bucket),
+                    workers=workers,
+                    job_timeout=SMOKE_JOB_TIMEOUT,
+                    test_timeout=SMOKE_TEST_TIMEOUT,
+                )
+            )
+    # The tests outside the studies' folder: as in the full run.
+    for g in GROUPS:
+        if g.weekly_only:
+            continue
+        if any(t.startswith(CALIBRATION + "/") for t in g.tests):
+            continue
+        out.append(
+            Group(
+                g.name,
+                g.tests,
+                workers=g.workers,
+                job_timeout=min(g.job_timeout, 60),
+                test_timeout=min(g.test_timeout, 2400),
+                pool=g.pool,
+                options=g.options,
+                modules=g.modules,
+                always=g.always,
+            )
+        )
+    return tuple(out)
 
-    anchor, why = find_anchor(request, runs, artifacts, is_ancestor)
-    print(why, file=sys.stderr)
-    jobs, reasons = plan(
-        None if anchor is None else changed_files(anchor, head)
-    )
-    for reason in reasons:
-        print("runs: " + reason, file=sys.stderr)
-    for entry in skipped(jobs):
-        print(f"skipped (passed at {anchor}): {entry}", file=sys.stderr)
-    print(json.dumps({"include": jobs}))
+
+def smoke_jobs() -> list[dict[str, str | int]]:
+    """The smoke run's matrix entries (``smoke_groups``). An entry that
+    holds a weekly-only test deselects it."""
+    out: list[dict[str, str | int]] = []
+    for group in smoke_groups():
+        args = [_quote(t) for t in group.tests]
+        for test in group.tests:
+            args += [
+                f"--deselect {_quote(w)}"
+                for w in WEEKLY_ONLY
+                if _holds(test, w)
+            ]
+        if group.options:
+            args.append(group.options)
+        out.append(
+            {
+                "group": group.name,
+                "workers": group.workers,
+                "args": " ".join(args),
+                "test_timeout": group.test_timeout,
+                "job_timeout": group.job_timeout,
+                "pool": group.pool,
+            }
+        )
+    return out
 
 
 def main(argv: list[str]) -> None:
-    if argv[:1] == ["all"] and len(argv) == 1:
-        changed = None
+    if argv == ["all"]:
+        jobs, reasons = plan(None)
+    elif argv == ["smoke"]:
+        jobs = smoke_jobs()
+        reasons = [f"every study, as a smoke run: {len(jobs)} jobs"]
     elif argv[:1] == ["since"] and len(argv) == 3:
-        changed = changed_files(argv[1], argv[2])
-    elif argv[:1] == ["release"] and len(argv) == 5:
-        release(int(argv[1]), argv[2], argv[3], int(argv[4]))
-        return
+        jobs, reasons = plan(changed_files(argv[1], argv[2]))
     else:
-        sys.exit(
-            "usage: calibration_plan.py all | since BASE HEAD"
-            " | release PR HEAD REPO RUN_ID"
-        )
-    jobs, reasons = plan(changed)
+        sys.exit("usage: calibration_plan.py all | smoke | since BASE HEAD")
     for reason in reasons:
         print(reason, file=sys.stderr)
     print(json.dumps({"include": jobs}))

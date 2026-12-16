@@ -29,7 +29,7 @@ import pytest
 import surpyval as sp
 from surpyval.recurrent import ARA, GeneralizedOneRenewal
 from surpyval.tests._helpers import random_right_censoring
-from surpyval.tests.calibration._montecarlo import check_bias
+from surpyval.tests.calibration._montecarlo import check_bias, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -127,7 +127,7 @@ UNIVARIATE = {
 def test_univariate_mle_recovery(name):
     dist, simulate, options, truth, n, seed = UNIVARIATE[name]
     rng = np.random.default_rng(seed)
-    reps = 500
+    reps = smoke_reps(500)
     k = len(truth)
     est, se = np.full((reps, k), np.nan), np.full((reps, k), np.nan)
     naive = np.full((reps, k), np.nan)
@@ -172,7 +172,7 @@ def test_cox_recovery_with_delayed_entry():
     # Left truncation: a unit enters the risk set at its entry time.
     rng = np.random.default_rng(811)
     beta = np.array([0.7, -0.5])
-    reps, n = 500, 200
+    reps, n = smoke_reps(500), 200
     est, se = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         xs, Zs, cs, tls = [], [], [], []
@@ -198,7 +198,7 @@ def test_buckley_james_recovery():
     # standard errors: Buckley-James has only a bootstrap.
     rng = np.random.default_rng(812)
     beta = np.array([0.7, -0.5])
-    reps, n = 500, 200
+    reps, n = smoke_reps(500), 200
     est = np.empty((reps, 2))
     for r in range(reps):
         Z = _design(rng, n)
@@ -214,7 +214,7 @@ def test_lin_ying_recovery():
     # h(t | Z) = 0.1 + 0.05 z1 + 0.03 |z2|, a constant baseline.
     rng = np.random.default_rng(813)
     beta = np.array([0.05, 0.03])
-    reps, n = 500, 300
+    reps, n = smoke_reps(500), 300
     est, se = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         Z = _design(rng, n)
@@ -233,7 +233,7 @@ def test_frailty_recovery():
     rng = np.random.default_rng(814)
     groups = np.repeat(np.arange(60), 5)
     truth = np.array([10.0, 1.5, 0.6, 0.5])
-    reps = 300
+    reps = smoke_reps(300)
     est, se = np.empty((reps, 4)), np.empty((reps, 4))
     for r in range(reps):
         u = rng.gamma(2.0, 0.5, 60)[groups]
@@ -256,7 +256,7 @@ def test_lognormal_frailty_recovery():
     groups = np.repeat(np.arange(60), 5)
     truth = np.array([10.0, 1.5, 0.6, 0.5])
     fitter = sp.Frailty(sp.Weibull, family="lognormal")
-    reps = 300
+    reps = smoke_reps(300)
     est, se = np.empty((reps, 4)), np.empty((reps, 4))
     for r in range(reps):
         u = np.exp(rng.normal(0.0, np.sqrt(0.5), 60))[groups]
@@ -279,7 +279,7 @@ def test_cox_frailty_recovery():
     rng = np.random.default_rng(342)
     groups = np.repeat(np.arange(60), 5)
     truth = np.array([0.6, 0.5])
-    reps = 200
+    reps = smoke_reps(200)
     est, se = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         u = rng.gamma(2.0, 0.5, 60)[groups]
@@ -360,7 +360,7 @@ RENEWAL = {
 def test_renewal_recovery(name):
     fit, next_failure, truth, seed = RENEWAL[name]
     rng = np.random.default_rng(seed)
-    reps = 200
+    reps = smoke_reps(200)
     names = list(truth)
     est, se = np.full((reps, 3), np.nan), np.full((reps, 3), np.nan)
     for r in range(reps):

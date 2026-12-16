@@ -234,3 +234,181 @@ def check_reference(
             problems.append(lines[-1])
     assert not problems, "; ".join(problems)
     return lines
+
+
+# ---------------------------------------------------------------------------
+# The same posterior in another unit (the always-reweighted families)
+# ---------------------------------------------------------------------------
+#: The tolerance of a credible interval's end between the same fit in
+#: two units, for the families whose draws are always reweighted: 1e-5,
+#: as everything else compared. Restored 9 Dec 2026 (the maintainer's
+#: decision, DECISIONS.md). The history: 1e-5 was the rule written before
+#: the first run; on 7 Dec 2026 it was restated as 1e-4 after one end (a
+#: weighted quantile of the draws, whose smoothed weights are set by
+#: rank) was 3.85e-5 off, and that restatement is withdrawn. That end, of
+#: the Royston-Parmar regression on the hazard scale, is compared to the
+#: resolution of a weighted quantile instead (``same_weighted_quantile``;
+#: the maintainer's decision of 16 Dec 2026).
+ENDS = 1e-5
+
+
+def same_reweighting(got: Any, ref: Any) -> None:
+    """The reweighting itself is the same in both fits: the same number
+    of draws outside the model (where the family counts them), the same
+    weights once sorted (two nearly tied draws may have swapped theirs),
+    each to 1e-5 of itself or of the mean weight, whichever is larger
+    (``|a - b| <= 1e-5 * max(|b|, mean weight)``), and the same Pareto k
+    to 1e-5.
+
+    The weight rule is the maintainer's decision of 16 Dec 2026
+    (``DECISIONS.md``), replacing "each to 1e-5 of itself" (9 Dec 2026),
+    which failed on one weight of 1,022 of the univariate Royston-Parmar
+    fit, the smallest (about 4e-9, a draw with 4e-6 of the mean weight):
+    3.980327e-09 on arm64 and 3.980527e-09 on Linux 3.13 against
+    3.980694e-09 on the failing run, 4e-5 of itself either way, on one
+    side or the other depending on platform and library build. Every
+    other weight agrees to 2e-6 of itself or better and Pareto k to
+    3e-6. A relative error on a weight that counts for nothing measures
+    rounding, not the reweighting; held to the mean weight, the
+    smallest weights are compared at the scale where they would matter.
+    The history: on 7 Dec 2026 the coordinating session restated the
+    measure after results (1e-5 of the mean weight alone, then the total
+    variation of the sorted weights to 1e-6); those were withdrawn on 9
+    Dec 2026."""
+    assert got.diagnostics.get("outside_model") == ref.diagnostics.get(
+        "outside_model"
+    )
+    a = np.sort(got.posterior.weights)
+    b = np.sort(ref.posterior.weights)
+    assert a.shape == b.shape
+    allowed = 1e-5 * np.maximum(np.abs(b), b.mean())
+    off = np.abs(a - b)
+    worst = int(np.argmax(off / allowed))
+    assert np.all(off <= allowed), (
+        f"{int(np.sum(off > allowed))} of {b.size} sorted weights differ "
+        f"by more than 1e-5 of themselves or of the mean weight; the "
+        f"worst {a[worst]:.6e} against {b[worst]:.6e} (mean {b.mean():.6e})"
+    )
+    assert (
+        abs(
+            float(got.diagnostics["pareto_k"])
+            - float(ref.diagnostics["pareto_k"])
+        )
+        <= 1e-5
+    )
+
+
+def same_weighted_quantile(
+    got: tuple[Any, Any],
+    ref: tuple[Any, Any],
+    have: float,
+    want: float,
+    level: float,
+) -> None:
+    """Two fits' weighted quantiles at ``level`` (``have`` of ``got``,
+    ``want`` of ``ref``; ``got`` and ``ref`` are each ``(values,
+    weights)`` of the draws, the weights summing to 1) are the same to
+    the resolution of a weighted quantile: each end lies, in the other
+    fit's weighted distribution of the draws, within the weight of one
+    draw at ``level``.
+
+    A weighted quantile (``weighted_quantile``: linear between the sorted
+    values at their mid-weights) cannot resolve its level more finely
+    than the mass of the draws it falls between; and the comparison is
+    made in that probability, not in the value, so it does not depend on
+    which of two nearly tied draws ranks first (a swap of two weights
+    moves the level by their difference, a small share of either)."""
+    from surpyval.bayes.engines.grid import weighted_quantile
+
+    def position(values: Any, weights: Any, v: float) -> tuple:
+        values = np.asarray(values, dtype=float)
+        weights = np.asarray(weights, dtype=float)
+        order = np.argsort(values, kind="stable")
+        vs, ws = values[order], weights[order]
+        mid = np.cumsum(ws) - 0.5 * ws
+        j = int(np.clip(np.searchsorted(mid, level), 1, len(mid) - 1))
+        return float(np.interp(v, vs, mid)), float(max(ws[j - 1], ws[j]))
+
+    # (each end is its own fit's weighted quantile, so this reads them
+    # as the fits computed them)
+    for (values, weights), end in ((got, have), (ref, want)):
+        assert np.isclose(
+            weighted_quantile(values, weights, level), end, rtol=1e-12, atol=0
+        )
+    at_got, mass_got = position(*got, want)
+    at_ref, mass_ref = position(*ref, have)
+    mass = max(mass_got, mass_ref)
+    assert abs(at_got - level) <= mass and abs(at_ref - level) <= mass, (
+        f"the ends {have!r} and {want!r} are at the levels {at_got:.6g} "
+        f"and {at_ref:.6g} of each other's draws, not within one draw's "
+        f"weight ({mass:.3g}) of {level:g}"
+    )
+
+
+def same_working_normal(
+    got: Any, ref: Any, scale: Any = None, shift: Any = None
+) -> None:
+    """The normal the engine laid in its working coordinates is the same
+    in both fits: the mean within 1e-5 of a standard deviation, the
+    covariance within 1e-5 of the standard deviations' products.
+    ``scale`` and ``shift`` carry each coordinate of ``got`` to
+    ``ref``'s unit (``ref = got * scale + shift``: a coefficient per
+    unit of a rescaled covariate, the log of a scale in another unit of
+    time)."""
+    a, b = got.diagnostics["working_normal"], ref.diagnostics["working_normal"]
+    d = len(b["mean"])
+    scale = np.ones(d) if scale is None else np.asarray(scale, dtype=float)
+    shift = np.zeros(d) if shift is None else np.asarray(shift, dtype=float)
+    mean = np.asarray(a["mean"]) * scale + shift
+    cov = np.asarray(a["cov"]) * np.outer(scale, scale)
+    sd = np.sqrt(np.diag(np.asarray(b["cov"])))
+    assert np.all(np.abs(mean - np.asarray(b["mean"])) <= 1e-5 * sd)
+    assert np.all(
+        np.abs(cov - np.asarray(b["cov"])) <= 1e-5 * np.outer(sd, sd)
+    )
+
+
+# ---------------------------------------------------------------------------
+# A recorded failure of one comparison (the maintainer's decision of
+# 9 Dec 2026: restored rules that fail are strict expected failures)
+# ---------------------------------------------------------------------------
+class Recorded:
+    """The comparisons of one test case recorded as failing their rule:
+    ``{label: reason}``. :meth:`check` runs a comparison; one whose
+    label is recorded and that fails is noted, not raised, so that the
+    rest of the case still runs and must pass. :meth:`finish` then
+    reports the case as an expected failure with the measured values,
+    and fails it where a recorded comparison passed (the record is out
+    of date). A comparison not recorded fails as usual."""
+
+    def __init__(self, recorded: dict | None = None) -> None:
+        self.recorded = dict(recorded or {})
+        self.seen: dict[str, str] = {}
+
+    def check(self, label: str, compare: Any) -> None:
+        if label not in self.recorded:
+            compare()
+            return
+        try:
+            compare()
+        except AssertionError as err:
+            said = " ".join(str(err).split())
+            self.seen[label] = said[:300]
+
+    def finish(self) -> None:
+        import pytest
+
+        stale = [k for k in self.recorded if k not in self.seen]
+        assert not stale, (
+            "recorded as failing its rule, but now passes (the record is "
+            "out of date): " + "; ".join(stale)
+        )
+        if self.seen:
+            said, reasons = [], []
+            for k in self.seen:
+                said.append(f"{k}: {self.seen[k]}")
+                if self.recorded[k] not in reasons:
+                    reasons.append(self.recorded[k])
+            pytest.xfail(
+                "Measured: " + "; ".join(said) + ". " + " ".join(reasons)
+            )

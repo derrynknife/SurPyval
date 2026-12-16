@@ -29,6 +29,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -37,7 +38,7 @@ MODULES = ("surpyval/univariate/regression/frailty/",)
 
 G, PER = 40, 5
 BETA, SD = 0.6, 0.7
-REPS, REPS_SIZE = 400, 1000
+REPS, REPS_SIZE = smoke_reps(400), smoke_reps(1000)
 SEED, SEED_SIZE = 31151, 31152
 
 

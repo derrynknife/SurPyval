@@ -97,7 +97,7 @@ def test_demonstrated_mtbf_lower_bound():
     by_hand = np.exp(log_mtbf(alpha, beta) - norm.ppf(0.8) * se)
     assert lower == pytest.approx(by_hand, rel=1e-6)
 
-    exact = model.mtbf_cb(T_END, alpha_ci=0.2, bound="lower", method="crow")
+    exact = model.mtbf_cb(T_END, alpha_ci=0.2, bound="lower", method="exact")
     assert float(np.squeeze(exact)) < float(np.squeeze(model.mtbf(T_END)))
     truth = _inst_mtbf(ALPHA, BETA, T_END)
-    assert contains(model.mtbf_cb(T_END, alpha_ci=0.1, method="crow"), truth)
+    assert contains(model.mtbf_cb(T_END, alpha_ci=0.1, method="exact"), truth)

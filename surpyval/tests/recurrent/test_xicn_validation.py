@@ -399,3 +399,33 @@ def test_658_item_entering_at_an_event_time_is_not_at_risk_for_it():
     assert data.c.tolist() == [0, 1, 0, 1]
     with pytest.raises(ValueError, match=r"\(start, end\] holds"):
         handle_xicn([5.0, 20.0], [1, 1], windows={1: [(0, 4), (5, 20)]})
+
+
+def test_issue_1602_item_window_refusals_name_tl_tr_and_x():
+    import numpy as np
+    import pytest
+
+    from surpyval.recurrent import HPP
+
+    x = np.array([1.0, 2.0, 3.0, 1.5, 2.5, 4.0])
+    i = np.array([1, 1, 1, 2, 2, 2])
+    c = np.array([0, 0, 1, 0, 0, 1])
+    with pytest.raises(ValueError, match="the same 'tl' and the same 'tr'"):
+        HPP.fit(x, i=i, c=c, tl=[0.5, 0, 0, 0, 0, 0])
+    with pytest.raises(ValueError, match=r"events \(in 'x'\) before"):
+        HPP.fit(np.r_[-1.0, x[1:]], i=i, c=c)
+
+
+def test_issue_1602_short_c_with_event_types_is_refused_naming_c():
+    # numpy's "operands could not be broadcast together"
+    import numpy as np
+    import pytest
+
+    from surpyval.recurrent import CauseSpecificMCF
+
+    x = np.array([1.0, 2.0, 3.0, 1.5, 2.5, 4.0])
+    i = np.array([1, 1, 1, 2, 2, 2])
+    c = np.array([0, 0, 1, 0, 0, 1])
+    e = np.array(["a", "b", None, "a", "b", None], dtype=object)
+    with pytest.raises(ValueError, match="'c' must be the same length"):
+        CauseSpecificMCF.fit(x, i=i, c=c[:-1], e=e)

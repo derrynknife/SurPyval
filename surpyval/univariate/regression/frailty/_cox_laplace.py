@@ -102,7 +102,7 @@ def _em_class() -> Any:
             event = self.c == 0
             with np.errstate(divide="ignore"):
                 jumps = float(np.sum(d[d > 0] * np.log(h0[d > 0])))
-            linear = float(np.sum((self.w * (self.Z @ beta))[event]))
+            linear = float(np.sum((self.w * self._lin(beta))[event]))
             groups = laplace_log_integral(self.family, self.D, A, theta)
             return jumps + linear + float(np.sum(groups))
 
@@ -179,7 +179,7 @@ def _information(
     K = t.size
     kidx = np.searchsorted(t, x, side="right") - 1
     ok = kidx >= 0
-    risk = w * np.exp(Z @ beta)
+    risk = w * np.exp(em._lin(beta))
     H0x = np.where(ok, np.cumsum(h)[np.maximum(kidx, 0)], 0.0)
     A = np.bincount(inv, weights=risk * H0x, minlength=G)
     psi_a, psi_aa, psi_at, psi_tt = _psi_derivatives(family, em.D, A, theta)
@@ -418,6 +418,21 @@ def laplace_cox_frailty(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._data_summary = data_summary(c, w, x=x)
-    model._fit_data = {"x": x, "c": c, "n": w, "Z": Zfull}
+    model._fit_data = {
+        "x": x,
+        "c": c,
+        "n": w,
+        "Z": Zfull,
+        # the groups and the fit's options, for the cluster bootstrap
+        "inv": inv,
+        "theta": theta,
+        "center": center,
+    }
+    # The negative marginal log-likelihood at a theta, beta and the
+    # frailties profiled out (EM), for the likelihood-ratio bound on theta
+    # (not saved, nor pickled)
+    model._theta_profile = lambda t: (
+        em.profile(np.log(t)) if t > 0 else -no_frailty
+    )
     model.maximum = maximum
     return model

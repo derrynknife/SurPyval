@@ -65,8 +65,11 @@ where PyTorch is installed: it is not a dependency nor in
 and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
-cores now, so run a study, not all of them), which all run in the
-release run (see "Calibration studies in the release run" below). Each coverage check prints one line per cell (``-rP`` shows them for
+cores now, so run a study, not all of them), which run in full weekly
+on ``dev`` and as a smoke run in the release run (see "Calibration
+studies: weekly in full, a smoke run in the release" below;
+``--calibration-smoke`` runs them as the release does). Each coverage
+check prints one line per cell (``-rP`` shows them for
 passing tests), and the run ends with a "pooled calibration coverage"
 section: for every study and level, the mean coverage over its cells, the
 gap from nominal in points and how many cells fall below. A shortfall of a
@@ -156,6 +159,15 @@ through each property that applies to it:
   ``warn_no_maximum`` where it is not a verified maximum, and pass this
   property (a family's likelihood goes in ``SEARCHES`` there; a fit that
   is not a likelihood maximisation is excluded with the reason);
+- that invalid input is refused with a ``ValueError`` naming the
+  argument (``test_invalid_input.py``, principle 2): the fixture refitted
+  with one argument made invalid at a time, and the fitted model called
+  with a bad level, query, covariate shape or cause. The inputs are
+  derived from the case (its fixture, its fitter's ``fit`` signature and
+  ``support``, its ``estimators`` and ``bounds``), so a new model needs
+  nothing but its registration; an input that is valid for it goes in
+  that module's ``EXEMPT`` with the reason, and a refusal it does not
+  make yet in ``KNOWN``;
 - that no raw numpy, scipy or autograd warning escapes the package, and
   each deliberate warning appears once (``test_warnings.py``);
 - that every model spells the model-comparison values alike
@@ -483,12 +495,14 @@ in that release run (or locally when the maintainer asks for it).
      - none
    * - Pull request into ``main`` (the release)
      - lint, the conformance suite, the test suite across three
-       interpreters (each split into six parts that run at once, with
-       the docstring examples; 3.12 measures coverage), every
-       calibration study and the scenario cards (on 3.12, in groups that
-       run at once, chosen by the studies' measured times; on a later run
-       of the same pull request, the studies a fix touched), the wheel
-       check and the documentation build
+       interpreters (each split into eight parts that run at once; 3.12
+       measures coverage), the docstring examples on each interpreter, every
+       calibration study as a smoke run and the scenario cards (on 3.12,
+       in jobs that run at once), the wheel check and the documentation
+       build
+   * - Weekly (Saturdays, 14:00 UTC), and by hand
+     - ``.github/workflows/calibration-weekly.yml``: every calibration
+       study in full on ``dev``. It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -527,19 +541,28 @@ Every job in both workflows has a time limit (``timeout-minutes``, about
 twice its usual time), and the test suite, the conformance suite and the
 calibration studies have a per-test limit too (pytest-timeout), so a test
 that hangs fails with its name and stack instead of holding the release.
-The suite's six parts per interpreter are balanced by recorded test times
+The suite's eight parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
-share a part.
+share a part. With recorded times, a part runs its tests recorded at a
+minute or more first, longest first, so a long test does not start near the
+part's end. A part's job limit is its time plus the per-test limit (40
+minutes) plus a margin, so a test that hangs fails by its own name first.
+A test stuck in C code that holds the GIL (which the per-test limit's thread
+cannot interrupt) is named in the log by ``faulthandler_timeout``, a minute
+after the per-test limit.
 Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job) and commit it as
 ``.github/test_durations.json`` to refresh the balance. A test added since
-counts as the median time, so the file only needs refreshing when the
-parts drift apart. Locally:
+counts as the mean recorded time. Refresh the file whenever a release run's
+slowest part comes near an hour, and after a change that makes many tests
+slower or adds many slow ones: on the 0.33 release run a third of the
+suite's time was in tests the file did not have, and one part ran into its
+job's limit. Locally:
 
 .. code-block:: bash
 
-    python -m pytest -n auto --dist loadgroup --shard=2/4 \
+    python -m pytest -n auto --dist loadgroup --shard=2/8 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
@@ -564,29 +587,43 @@ pushed:
       python scripts/check_all_pythons.py 3.11   # create .venvs/py3.11 once
       .venvs/py3.11/bin/python -m pytest surpyval/tests/univariate/parametric
 
-Calibration studies in the release run
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Calibration studies: weekly in full, a smoke run in the release
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Every calibration study runs in the release run, before each version is
-published (the maintainer's decisions of 2 December 2026,
-``DECISIONS.md``): about 20 runner-hours, the longest study over five
-hours, so a release run takes most of a day. There is no weekly run.
+Calibration reports; it does not gate releases (the maintainer's
+decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
+20 runner-hours, run weekly on ``dev``
+(``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
+by hand from the Actions tab), in the groups of
+``.github/calibration_plan.py`` (``all``). Each job's summary lists every
+check's line and the pooled coverage, and its log is kept for 90 days. A
+red weekly job is a finding: report it with its numbers and investigate
+it on ``dev``; it blocks no release. Coverage is documented per method
+from the latest full results.
 
-The first run of a release pull request runs every study. When a fix is
-pushed to ``dev`` during the release, the next run re-runs only the
-studies whose code changed since the anchor: the latest commit of the
-same pull request at which every calibration study passed (a run whose
-calibration jobs all pass records its commit as the artifact
-``calibration-covered-<sha>``). A change to the shared code (``SHARED``
-in ``.github/calibration_plan.py``: the data model and utilities, the
-parametric fitting machinery, ``_montecarlo.py``, the conftests, the plan,
-the calibration workflows, the requirements) or to a package file no study
-declares runs every study, as does an anchor that cannot be found or is
-not in the history tested. The ``calibration / plan`` job's log lists the
-studies it skipped and the commit whose pass covers them. ``publish.yml``
-needs every job of the run green, the plan job included.
-``python .github/calibration_plan.py since BASE HEAD`` prints what a
-change between two commits would re-run, and why.
+The release pull request runs every study as a **smoke run**
+(``SURPYVAL_CALIBRATION_SMOKE=1``, or ``--calibration-smoke`` locally): the
+same study, seeds and code at a few replicates (20, or fewer where a
+replicate takes minutes), in about eighteen jobs of minutes each
+(``calibration_plan.py smoke``). It shows that every study runs and that
+nothing is grossly wrong -- an implementation bug, never a statistical
+shortfall: a rate or coverage fails only if it is further from its target
+than max(0.15, 5 Monte Carlo standard errors) plus the study's slack, a
+standardised bias only beyond max(1, t / sqrt(reps)) plus slack, the
+standard errors only outside their chi-square band (at least 0.5 to 2
+times the spread), and a study that raises fails. Its lines start with
+``SMOKE`` and are not coverage results. The rule in full is in
+``surpyval/tests/calibration/README.md``. ``publish.yml`` needs every job
+of the release run green, the smoke run included.
+
+A study routes every replicate count through ``smoke_reps`` (and a
+study's own assertions get a smoke check before them);
+``surpyval/tests/test_calibration_smoke.py`` checks it and that without
+the switch nothing changes. The studies run by hand in full
+(``BY_HAND``) are in the smoke run too.
+``python .github/calibration_plan.py since BASE HEAD`` lists the full
+groups of the studies a change between two commits touches: run those
+locally, in full, before the weekly run does.
 
 A study's code is its own file, the test modules it imports, the shared
 code, and what it declares in ``MODULES`` near its top, a tuple of paths:
@@ -595,7 +632,7 @@ new study declares the packages of the models it checks;
 ``surpyval/tests/test_calibration_plan.py`` fails when it declares
 nothing, when a class or function it uses (or a base class of one) is
 defined outside what it declares, and when one of its tests runs in no
-group or in two. A study not named in a group runs in ``rest``; one that
+group or in two, or in no smoke job or in two. A study not named in a group runs in ``rest``; one that
 takes long gets a group of its own, with its measured time and limits
 (``job_timeout`` about twice the group's time, ``test_timeout`` about
 twice its longest test's). A calibration-marked test outside

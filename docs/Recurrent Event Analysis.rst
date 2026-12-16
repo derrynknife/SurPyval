@@ -800,6 +800,8 @@ onto it); with any other life (a custom distribution, say) it is Nelder-Mead. Th
 Uncertainty: standard errors and confidence bounds
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+.. seealso:: The coverage of these bounds measured in the calibration studies: :doc:`coverage/recurrent-events-and-reliability-growth` (and :doc:`Coverage` for how to read it).
+
 Every model fitted by maximum likelihood carries the usual large-sample
 machinery. The covariance of the estimates is approximated by the inverse of
 the observed information (the Hessian of the negative log-likelihood at the

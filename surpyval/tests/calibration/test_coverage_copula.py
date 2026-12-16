@@ -34,7 +34,10 @@ import pytest
 
 from surpyval import KaplanMeier, Weibull
 from surpyval import multivariate as mv
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import (
+    check_coverage,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -47,7 +50,7 @@ MODULES = (
 )
 
 N = 200
-REPS = 200
+REPS = smoke_reps(200)
 MARGINS = [Weibull.from_params([10.0, 2.0]), Weibull.from_params([20.0, 3.0])]
 # A point near the joint median: sf about 0.4 to 0.5
 POINT = np.array([[8.0, 18.0]])
@@ -106,7 +109,7 @@ def test_copula_bound_coverage_censored(how):
 
 
 # -- non-parametric margins -----------------------------------------------
-RANK_REPS = 500
+RANK_REPS = smoke_reps(500)
 # family, true parameter, seed (the sample size is added to it)
 RANK_FAMILIES = {
     "Clayton": (2.0, 5200),
@@ -142,6 +145,9 @@ def test_rank_based_bound_coverage(family, n):
 
 
 def test_case_bootstrap_coverage_censored():
+    # The module's REPS (200); a replicate is a case bootstrap, about 8 s
+    # locally (25 on a runner's core): eight in a smoke run.
+    REPS = smoke_reps(200, smoke=8)
     n, n_boot, truth = 100, 200, 2.0
     true_model = mv.Clayton.from_params([truth], MARGINS)
     rng = np.random.default_rng(5500)

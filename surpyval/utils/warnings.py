@@ -353,6 +353,52 @@ class collecting_warnings(_thread_filter):
         super().__exit__(exc_type, exc, tb)
 
 
+# -- blocks an exception left open -------------------------------------------
+#
+# A block's ``__enter__`` and ``__exit__`` are Python code, so an
+# exception raised in them from outside (a signal handler's, such as a
+# SIGALRM time limit stopping a long call) can stop one half way: a
+# collecting block's list stays in the thread's ``logs`` and takes every
+# warning the thread raises from then on, ``catch_warnings(record=True)``
+# and ``pytest.warns`` included, which then see none. The two functions
+# below let whatever raises such an exception put the thread's blocks
+# back as they were, and let a test suite check that none is left open.
+
+
+def _open_blocks() -> tuple[list[Any], dict[_ThreadSwitch, list[Any]]]:
+    """This thread's open blocks: its collecting blocks' lists, and the
+    open blocks of each thread-local filter in ``warnings.filters``."""
+    logs = list(_collectors.__dict__.get("logs", ()))
+    switches: dict[_ThreadSwitch, list[Any]] = {}
+    for item in list(_warnings.filters):
+        found = item[1] if isinstance(item, tuple) and len(item) == 5 else 0
+        if isinstance(found, _ThreadSwitch):
+            switches[found] = list(found.__dict__.get("open_blocks", ()))
+    return logs, switches
+
+
+def _restore_open_blocks(
+    state: tuple[list[Any], dict[_ThreadSwitch, list[Any]]],
+) -> bool:
+    """Put this thread's blocks back as :func:`_open_blocks` found them
+    (a filter it did not see has none open); whether any had changed."""
+    logs, switches = state
+    changed = False
+    if list(_collectors.__dict__.get("logs", ())) != logs:
+        _collectors.__dict__["logs"] = list(logs)
+        changed = True
+    for item in list(_warnings.filters):
+        found = item[1] if isinstance(item, tuple) and len(item) == 5 else 0
+        if not isinstance(found, _ThreadSwitch):
+            continue
+        before = switches.get(found, [])
+        if list(found.__dict__.get("open_blocks", ())) != before:
+            found.__dict__["open_blocks"] = list(before)
+            _thread_filter._set(found, found.__dict__["open_blocks"])
+            changed = True
+    return changed
+
+
 def caller_stacklevel() -> int:
     """The ``stacklevel`` that attributes a warning to the first frame
     outside surpyval: the fit and ``fit_from_df`` paths reach the warning

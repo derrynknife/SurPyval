@@ -517,11 +517,17 @@ class _Evaluator:
         return self._ask("h", h, np.asarray(d, dtype=float))
 
     def _layout(self) -> None:
-        """Once: every transition's requested times (by pattern) in one
-        array each, and where each request's values sit in them."""
+        """Once: every transition's requested times (by pattern) as its
+        distinct times and, for each time asked for, which of them it
+        is; and where each request's values sit among those asked for.
+        The same times in a state recur gap after gap and unit after
+        unit (the nodes of visits a fixed time apart), so the distinct
+        ones are a small share of those asked for, and a hazard is
+        worked out once at each."""
         parts: dict = {}
         where: list = []  # per request: [(kind, h, p, start, stop), ...]
         size: dict = {}
+        shapes = []
         for what, key, p, d in self.requests:
             flat = d.ravel()
             hs = self.out_of[key].tolist() if what == "H" else [key]
@@ -532,28 +538,51 @@ class _Evaluator:
                 size[(what, h, p)] = at + flat.size
                 spots.append((what, h, p, at, at + flat.size))
             where.append(spots)
-        self._times = {k: np.concatenate(v) for k, v in parts.items()}
+            shapes.append(d.shape)
+        # (the times asked for are held as the distinct ones from here)
+        self.requests = [(w, k, p, None) for w, k, p, _ in self.requests]
+        self._distinct = {}
+        self._which = {}
+        # The cumulative hazards out of one state are asked for at the
+        # same times for each of its transitions: found once for all.
+        same: dict = {}
+        for k in list(parts):
+            v = parts.pop(k)
+            # (the very arrays: a state's transitions were each given
+            # the same ones above; not their bases, which two different
+            # requests could share)
+            asked = tuple(id(a) for a in v)
+            if asked not in same:
+                times, which = np.unique(
+                    np.concatenate(v), return_inverse=True
+                )
+                small = times.size <= np.iinfo(np.int32).max
+                which = np.ravel(which).astype(np.int32 if small else np.intp)
+                # (v is kept, so that no other array can take its ids)
+                same[asked] = (times, which, v)
+            self._distinct[k], self._which[k] = same[asked][:2]
         self._where = where
+        self._shapes = shapes
 
     def evaluate(self, models: list, hazard: Any, batched: Any = None) -> None:
         """Every request's value at ``models``; ``hazard(model, t, rate,
         p)``, ``p`` the covariate pattern, or ``batched(model, t, p,
         rate)``, ``p`` an array (one per time): one call per transition
-        over every pattern."""
+        over every pattern. Each is called at the distinct times only."""
         if not hasattr(self, "_where"):
             self._layout()
         if batched is None:
             got = {
                 (what, h, p): np.ravel(hazard(models[h], t, what == "h", p))
-                for (what, h, p), t in self._times.items()
+                for (what, h, p), t in self._distinct.items()
             }
         else:
             got = {}
             groups: dict = {}
-            for key in self._times:
+            for key in self._distinct:
                 groups.setdefault(key[:2], []).append(key)
             for (what, h), keys in groups.items():
-                ts = [self._times[k] for k in keys]
+                ts = [self._distinct[k] for k in keys]
                 pats = [
                     np.full(t.size, k[2], dtype=np.intp)
                     for k, t in zip(keys, ts)
@@ -571,14 +600,44 @@ class _Evaluator:
                     got[k] = v[at : at + t.size]
                     at += t.size
         values = []
-        for (_, _, _, d), spots in zip(self.requests, self._where):
+        for shape, spots in zip(self._shapes, self._where):
             what, h, p, lo, hi = spots[0]
-            v = got[(what, h, p)][lo:hi]
+            v = got[(what, h, p)][self._which[(what, h, p)][lo:hi]]
             for what, h, p, lo, hi in spots[1:]:
-                v = v + got[(what, h, p)][lo:hi]
-            values.append(v.reshape(d.shape))
+                v = v + got[(what, h, p)][self._which[(what, h, p)][lo:hi]]
+            values.append(v.reshape(shape))
         self.values = values
         self.counter = 0
+
+
+class _Direct:
+    """The hazards a likelihood asks for, worked out as they are asked
+    for: for a likelihood evaluated once (the truncation audit), where
+    recording every request to find the distinct times would hold them
+    all at once for no saving."""
+
+    def __init__(
+        self, frm: npt.NDArray, n_states: int, models: list, hazard: Any
+    ) -> None:
+        self.out_of = [np.flatnonzero(frm == a) for a in range(n_states)]
+        self.models = models
+        self.hazard = hazard
+        #: (not None: values are known as they are asked for)
+        self.values = ()
+        self.p = 0
+
+    def Hout(self, a: int, d: npt.NDArray) -> npt.NDArray:
+        """The cumulative hazard of leaving ``a`` after ``d`` in it."""
+        d = np.asarray(d, dtype=float)
+        out = np.zeros(d.shape)
+        for h in self.out_of[a]:
+            out = out + self.hazard(self.models[h], d, False, self.p)
+        return out
+
+    def rate(self, h: int, d: npt.NDArray) -> npt.NDArray:
+        """The hazard of the transition ``h`` after ``d`` in its state."""
+        d = np.asarray(d, dtype=float)
+        return self.hazard(self.models[h], d, True, self.p)
 
 
 def _merged(parts: list) -> list:
@@ -650,13 +709,29 @@ class ResetPanelLikelihood:
         first = np.r_[True, unit[1:] != unit[:-1]]
         starts = np.flatnonzero(first)
         self.units = list(zip(starts.tolist(), np.r_[starts[1:], unit.size]))
+        #: The units with histories of their own, each with the number
+        #: of units that share it (the same visits, what was seen at
+        #: them and the same covariate patterns): their likelihoods are
+        #: equal, so one is worked out for all of them.
+        seen: dict = {}
+        for lo, hi in self.units:
+            key = (
+                pdata.x[lo:hi].tobytes(),
+                np.ascontiguousarray(pdata.obs[lo:hi]).tobytes(),
+                np.ascontiguousarray(pdata.kind[lo:hi]).tobytes(),
+                self.pattern[lo:hi].tobytes(),
+            )
+            seen.setdefault(key, (lo, hi, []))[2].append(lo)
+        #: ``(lo, hi, starts)``: the first unit's rows, and the first row
+        #: of every unit with its history (itself included).
+        self.histories = list(seen.values())
 
     # Times are carried as distances, so that a node next to an end of
     # its gap keeps its distance from it (a node can be within 1e-18 of
     # the end, closer than a time can be told from it).
     def _path(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         path: tuple,
         dE: npt.NDArray,
         dU: npt.NDArray,
@@ -683,7 +758,7 @@ class ResetPanelLikelihood:
 
     def _first_move(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         parts: list,
         a: int,
         h: int,
@@ -708,7 +783,7 @@ class ResetPanelLikelihood:
 
     def _cyclic_stays(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         dist: dict,
         t_prev: float,
         t: float,
@@ -745,7 +820,7 @@ class ResetPanelLikelihood:
 
     def _cyclic_gap(
         self,
-        ev: _Evaluator,
+        ev: _Evaluator | _Direct,
         dist: dict,
         t_prev: float,
         t: float,
@@ -824,7 +899,11 @@ class ResetPanelLikelihood:
         return new, kept
 
     def _unit(
-        self, ev: _Evaluator, lo: int, hi: int, audit: list | None = None
+        self,
+        ev: _Evaluator | _Direct,
+        lo: int,
+        hi: int,
+        audit: list | None = None,
     ) -> float:
         """The log-likelihood of one unit's visits. Its state is a dict
         ``{state: [(anchor, off, w), ...]}``: entry times ``anchor -
@@ -921,15 +1000,18 @@ class ResetPanelLikelihood:
         without cycles, whose paths are all counted."""
         if not self.cyclic:
             return []
-        ev = _Evaluator(self.frm, self.K)
-        for lo, hi in self.units:
-            self._unit(ev, lo, hi, [])
-        out: list = []
+        # (evaluated once: each hazard as it is asked for)
+        ev = _Direct(self.frm, self.K, models, self.hazard)
+        found: dict = {}
         with np.errstate(all="ignore"):
-            ev.evaluate(models, self.hazard, self.batched)
-            for lo, hi in self.units:
-                self._unit(ev, lo, hi, out)
-        return out
+            for lo, hi, starts in self.histories:
+                gaps: list = []
+                self._unit(ev, lo, hi, gaps)
+                # (the same for every unit with this history, row for row)
+                for start in starts:
+                    for row, left_out in gaps:
+                        found[start + row - lo] = left_out
+        return sorted(found.items())
 
     def neg_ll(self, models: list) -> float:
         ev = getattr(self, "_ev", None)
@@ -937,15 +1019,15 @@ class ResetPanelLikelihood:
             # (the hazards asked for do not depend on the parameters:
             # recorded once)
             ev = _Evaluator(self.frm, self.K)
-            for lo, hi in self.units:
+            for lo, hi, _ in self.histories:
                 self._unit(ev, lo, hi)
             self._ev = ev
         with np.errstate(all="ignore"):
             ev.evaluate(models, self.hazard, self.batched)
             total = 0.0
-            for lo, hi in self.units:
+            for lo, hi, starts in self.histories:
                 value = self._unit(ev, lo, hi)
                 if not np.isfinite(value):
                     return np.inf
-                total += value
+                total += len(starts) * value
         return -total

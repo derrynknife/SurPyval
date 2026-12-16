@@ -1,0 +1,42 @@
+name: calibration-weekly
+
+# The full calibration studies, weekly, on ``dev``: every study at its
+# full size (.github/calibration_plan.py's ``all`` groups, their
+# timeouts unchanged), through calibration.yml with ``mode: full``.
+# Calibration reports; it does not gate releases (the maintainer's
+# decision of 15 December 2026; DECISIONS.md). This run gates nothing:
+# each job's summary holds every check's line and the pooled coverage,
+# its log is kept for 90 days, and a red job is a finding to report and
+# investigate on dev. The release pull request runs the studies as a
+# smoke run instead (actions.yml). The tests in the plan's WEEKLY_ONLY
+# (too long for a release job, #1837) run here only.
+#
+# GitHub runs a scheduled workflow from the default branch's copy of
+# this file, whichever branch that is; the run checks out ``dev``
+# explicitly, so the studies tested are dev's either way.
+#
+# A study that cannot fit GitHub's six hours in one job is to be sharded
+# here (the same seeds and design, its replicates split over jobs and
+# combined in a final step): a follow-up, not done yet. Until then such a
+# study stops at its job's limit, and the summary says so.
+on:
+  schedule:
+    # Saturdays at 14:00 UTC (Sunday 00:00 in eastern Australia)
+    - cron: '0 14 * * 6'
+  workflow_dispatch:
+
+# One weekly run at a time; a run by hand while one is going waits.
+concurrency:
+  group: calibration-weekly
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  calibration:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/calibration.yml
+    with:
+      mode: full
+      ref: dev

@@ -46,11 +46,19 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     import pandas as pd
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+    refuse_past_half,
+)
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -60,8 +68,8 @@ from surpyval.utils.data_summary import data_summary
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName
-from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -78,7 +86,6 @@ from .._aliasing import (
     dataframe_covariates,
     warn_aliased,
 )
-from .._bootstrap import check_n_boot
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
 from ..regression_data import (
@@ -98,6 +105,18 @@ _CB_ON = ("sf", "R", "ff", "F", "Hf")
 _ON_ALIASES = {"R": "sf", "F": "ff"}
 #: How close a level must be to a grid level to be read as it.
 _TAU_TOL = 1e-9
+#: Why the estimators have no Wald bound.
+_NO_WALD = (
+    "the coefficients' asymptotic covariance involves the conditional "
+    "density of the life at the quantile, and neither Peng and Huang (2008) "
+    "nor Portnoy (2003) estimate it: both use resampling"
+)
+#: Why they have no likelihood-ratio bound.
+_NO_LR = (
+    "both estimators solve estimating equations (Peng and Huang 2008; "
+    "Portnoy 2003): neither is a maximum-likelihood estimate, so there is "
+    "no likelihood ratio to invert"
+)
 #: The names of the estimators in a printout.
 _METHOD_NAMES = {"peng-huang": "Peng-Huang", "portnoy": "Portnoy"}
 
@@ -145,18 +164,48 @@ def _merged_rows(
     return Y[new], delta[new], Z[new], np.add.reduceat(n, starts)
 
 
-def _percentile(draws: npt.NDArray, alpha_ci: float, bound: str) -> Any:
+#: What a quantile regression's bound refused past half points to: it has
+#: no bound but the bootstrap.
+_LEVEL = "a lower level, which more of the refits reach, or more data"
+_TIME = "an earlier time, which more of the refits reach, or more data"
+
+
+def _percentile(
+    draws: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+    kept: npt.NDArray | None = None,
+    rule: npt.NDArray | None = None,
+    instead: str = _LEVEL,
+    names: Any = None,
+) -> Any:
     """The percentile bootstrap bound of each column of ``draws`` (one
-    resample a row), leaving out the ``nan`` resamples."""
+    resample a row) from the ``kept`` refits (rows; by default all),
+    leaving out their ``nan`` values; where more than half of the kept
+    refits have no value, the bound is refused, ``nan`` with a warning
+    (the engine's rule, :func:`surpyval._bootstrap.past_half`). ``rule``
+    marks the columns it applies to (by default all): not those no refit
+    is asked for (an aliased coefficient, a missing ``p`` or covariate).
+    ``names`` name the columns in the warning (by default their index),
+    which points to ``instead``."""
+    if kept is not None:
+        draws = draws[kept]
     with ignoring_warnings(RuntimeWarning):
         # (a column with no resample left is nan, said by the caller)
         if bound == "lower":
-            return bootstrap_quantile(draws, alpha_ci, nan_skip=True)
-        if bound == "upper":
-            return bootstrap_quantile(draws, 1.0 - alpha_ci, nan_skip=True)
-        lo = bootstrap_quantile(draws, alpha_ci / 2.0, nan_skip=True)
-        hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0, nan_skip=True)
-    return np.stack([lo, hi], axis=-1)
+            out = bootstrap_quantile(draws, alpha_ci, nan_skip=True)
+        elif bound == "upper":
+            out = bootstrap_quantile(draws, 1.0 - alpha_ci, nan_skip=True)
+        else:
+            lo = bootstrap_quantile(draws, alpha_ci / 2.0, nan_skip=True)
+            hi = bootstrap_quantile(draws, 1.0 - alpha_ci / 2.0, nan_skip=True)
+            out = np.stack([lo, hi], axis=-1)
+    out = np.array(out, dtype=float)
+    if draws.shape[0] == 0:
+        return out
+    # (a column no refit is asked for has no estimate: the rule leaves it)
+    estimate = None if rule is None else np.where(rule, 0.0, np.nan)
+    return refuse_past_half(draws, out, bound, instead, estimate, names)
 
 
 class _Process:
@@ -241,6 +290,10 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
     >>> model.qf(0.1, [[0, 25, 3], [1, 25, 3]]).round(1)
     array([21.4, 29.5])
     """
+
+    #: The name a refusal of a bound gives this model: the fitter that
+    #: returns it (#1693), as ``KaplanMeier`` for a ``NonParametric``.
+    _bound_label = "QuantileRegression"
 
     feature_names: list[str] | None = None
     formula: str | None = None
@@ -488,24 +541,26 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
         grid = _grid(self.step)
         grid = grid[grid <= upto + _TAU_TOL]
-        units = np.repeat(np.arange(Y.size), np.round(n).astype(int))
-        rng = as_generator(random_state)
-        out: list[_Process | None] = []
-        for _ in range(n_boot):
-            idx = units[rng.integers(0, units.size, size=units.size)]
+
+        def refit(resample: Resample) -> _Process:
+            idx = resample.drawn
             Yb, db, Zb, nb = _merged_rows(
                 Y[idx], delta[idx], Z[idx][:, kept], np.ones(idx.size)
             )
             if not np.any(db == 1) or _aliased(Zb, nb).size:
-                out.append(None)
-                continue
+                raise ValueError("the resample cannot determine the fit")
             taus, a, b = fit_process(Yb, db, Zb, nb, grid, self.method)
             if taus.size == 0:
-                out.append(None)
-                continue
+                raise ValueError("the resample reaches no level")
             coefs = np.zeros((taus.size, p))
             coefs[:, kept] = b
-            out.append(_Process(taus, a, coefs))
+            return _Process(taus, a, coefs)
+
+        rs = Resampling(np.round(n), refit)
+        fits = bootstrap_draws(rs, None, n_boot, random_state)
+        out: list[_Process | None] = [None] * n_boot
+        for k, fit in zip(fits.index, fits.fits):
+            out[k] = fit
         if key is not None:
             self._boot = (key, upto, out)
         return out
@@ -533,6 +588,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         random_state: Any = None,
         *,
         tau: float,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap confidence bounds on the intercept and the
@@ -563,6 +619,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             numpy's global generator, so ``np.random.seed`` reproduces it.
         tau : float
             The level, at most :attr:`tau_max`. Keyword only.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -587,6 +651,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         array([[0.92, 1.05],
                [0.45, 0.57]])
         """
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_WALD,
+            lr=_NO_LR,
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = ["Intercept"] + self._names()
@@ -606,7 +678,23 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         self._warn_left_out(
             int(n_boot - ok.sum()), n_boot, f"the coefficients at {tau:g}"
         )
-        out = np.asarray(_percentile(draws[ok], alpha_ci, bound), dtype=float)
+        # A refit that does not reach tau has no value of any coefficient
+        # there: missing, under the engine's past-half rule; one that
+        # failed is not kept.
+        estimated = np.r_[
+            True, ~np.isin(np.arange(draws.shape[1] - 1), self.aliased)
+        ]
+        out = np.asarray(
+            _percentile(
+                draws,
+                alpha_ci,
+                bound,
+                kept=np.array([fit is not None for fit in refits]),
+                rule=estimated,
+                names=names,
+            ),
+            dtype=float,
+        )
         if bound == "two-sided":
             out = out.reshape(-1, 2)
         else:
@@ -629,6 +717,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on the quantile ``qf(p, Z)``: on the
@@ -658,6 +747,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The number of resamples. Default 200.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -680,6 +777,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         ...                   n_boot=50, random_state=1).round(2)
         np.float64(3.03)
         """
+        check_bound_method(
+            self,
+            "quantile_cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_WALD,
+            lr=_NO_LR,
+        )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         rows = self._prepare_Z(Z)
@@ -697,7 +802,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             self._warn_left_out(
                 int(missing.sum()), n_boot, "every quantile asked for"
             )
-        out = _percentile(draws, alpha_ci, bound)
+        kept = (
+            np.array([fit is not None for fit in refits])
+            if wanted.any()
+            else None
+        )
+        out = _percentile(draws, alpha_ci, bound, kept, wanted)
         if bound == "two-sided":
             return np.asarray(out, dtype=float).reshape(u.size, 2)
         return np.asarray(out, dtype=float).reshape(u.size)
@@ -712,6 +822,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         bound: str = "two-sided",
         n_boot: int = 200,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Percentile bootstrap bounds on ``sf``, ``ff`` or ``Hf`` at ``x``
@@ -741,6 +852,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             The number of resamples. Default 200.
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (the asymptotic covariance involves the conditional density,
+            which neither Peng and Huang 2008 nor Portnoy 2003 estimate)
+            and ``'lr'`` (neither estimator is a maximum-likelihood
+            estimate) are refused, with a ``ValueError`` that says what to
+            use instead.
 
         Returns
         -------
@@ -762,6 +881,14 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         >>> model.cb(4.0, [1.0], n_boot=50, random_state=1).round(3)
         array([0.633, 0.752])
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald=_NO_WALD,
+            lr=_NO_LR,
+        )
         check_option("on", on, _CB_ON)
         on = _ON_ALIASES.get(on, on)
         check_alpha_ci(alpha_ci)
@@ -775,13 +902,15 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         self._warn_left_out(
             sum(fit is None for fit in refits), n_boot, "the process"
         )
+        kept = np.array([fit is not None for fit in refits])
+        asked = ~np.isnan(x) & ~np.isnan(rows).any(axis=1)
         if on == "sf":
-            out = _percentile(draws, alpha_ci, bound)
+            out = _percentile(draws, alpha_ci, bound, kept, asked, _TIME)
         else:
             # ff and Hf fall as sf rises: the lower bound on either is
             # the upper bound on sf, transformed.
             side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
-            out = _percentile(draws, alpha_ci, side)
+            out = _percentile(draws, alpha_ci, side, kept, asked, _TIME)
             if bound == "two-sided":
                 out = out[..., ::-1]
             with np.errstate(divide="ignore"):
@@ -965,6 +1094,17 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         return "\n".join(lines)
 
 
+@refuses_fit_bayes(
+    "QuantileRegression",
+    (
+        "it minimises a check loss for one quantile, an estimating equation "
+        "and not the likelihood of a model of the data, so there is nothing "
+        "for a prior to multiply"
+    ),
+    "Use WeibullAFT.fit_bayes or LogNormalAFT.fit_bayes, an accelerated "
+    "failure time fit, whose quantile_cri(p, Z) is a credible interval "
+    "for the p quantile of life at covariates.",
+)
 class QuantileRegression_(FitterRepr):
     r"""
     Censored quantile regression: the quantiles of the time to an event,

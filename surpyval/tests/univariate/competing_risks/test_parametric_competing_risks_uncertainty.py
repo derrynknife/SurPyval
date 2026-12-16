@@ -337,10 +337,8 @@ def test_net_bounds_are_the_causes_own(model):
 def test_cb_refusals(model):
     with pytest.raises(ValueError, match="pass `event`"):
         model.cb(TIMES)
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(TIMES, 1, method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(TIMES, on="sf", method="bootstrap")
+    with pytest.raises(ValueError, match="'method'.*'bootstrap'"):
+        model.cb(TIMES, 1, method="bca")
     with pytest.raises(ValueError, match="'on'"):
         model.cb(TIMES, 1, on="hf")
     with pytest.raises(ValueError, match="'method'"):
@@ -491,3 +489,15 @@ def test_bounds_near_flexsurv_simulated_intervals(model):
         np.testing.assert_allclose(model.cb(t, 1), ci1, atol=0.03)
         np.testing.assert_allclose(model.cb(t, 2), ci2, atol=0.03)
         np.testing.assert_allclose(model.cb(t, on="sf"), ci_sf, atol=0.03)
+
+
+def test_cb_method_none_is_the_default(model):
+    # None is the default, "wald" (it was read as the string "none" and
+    # refused); any case; a value it does not take shows what was given.
+    wald = model.cb(TIMES, event=1)
+    for method in (None, "Wald", "WALD"):
+        np.testing.assert_array_equal(
+            model.cb(TIMES, event=1, method=method), wald
+        )
+    with pytest.raises(ValueError, match="got 'EXACT'"):
+        model.cb(TIMES, event=1, method="EXACT")

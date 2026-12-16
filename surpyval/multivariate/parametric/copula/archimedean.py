@@ -21,6 +21,7 @@ from scipy.optimize import brentq
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
+from surpyval.utils.validation import check_option
 
 
 class IndependenceCopula(Copula):
@@ -96,9 +97,11 @@ class IndependenceCopula(Copula):
     ) -> Any:
         """
         Fit the margins only (the independence copula has no parameter);
-        arguments as for :meth:`Copula.fit`, with ``how`` ignored (``init``,
-        if given, must be empty; the copula is not rotated).
+        arguments as for :meth:`Copula.fit`, with ``how`` checked and
+        otherwise ignored (``init``, if given, must be empty; the copula is
+        not rotated).
         """
+        check_option("how", how, ("IFM", "MLE"))
         # No parameter to estimate; only the margins are fitted.
         return super().fit(
             x,

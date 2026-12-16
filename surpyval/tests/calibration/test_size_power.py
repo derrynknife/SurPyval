@@ -34,6 +34,8 @@ from surpyval.tests.calibration._montecarlo import (
     check_rate,
     simulate_intervention,
     simulate_nhpp,
+    smoke_reps,
+    smoke_run,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -56,7 +58,7 @@ Z_CRIT = norm.ppf(1 - ALPHA / 2)
 
 def test_logrank_size_unequal_censoring():
     rng = np.random.default_rng(501)
-    reps, n = 20000, 100
+    reps, n = smoke_reps(20000), 100
     group = np.repeat([0, 1], n)
     c_max = np.repeat([15.0, 40.0], n)  # group 1 censored much later
     rejected = 0
@@ -73,7 +75,7 @@ def test_stratified_logrank_size():
     # (25% versus 75% in group 1), so it confounds an unstratified test;
     # the stratified test compares within strata and holds its size.
     rng = np.random.default_rng(502)
-    reps, n = 10000, 200
+    reps, n = smoke_reps(10000), 200
     strat_rej = plain_rej = 0
     for _ in range(reps):
         stratum = rng.binomial(1, 0.5, n)
@@ -88,6 +90,10 @@ def test_stratified_logrank_size():
     # Design check: the confounding is real, so ignoring the strata rejects
     # far more often than 5%.
     print(f"unstratified rejection rate: {plain_rej / reps:.4f}")
+    if smoke_run():
+        label = "unstratified rejection rate"
+        check_rate(plain_rej, reps, 0.3, label, 0.0, side="lower")
+        return
     assert plain_rej / reps > 0.3
 
 
@@ -95,7 +101,7 @@ def test_logrank_power():
     # Hazard ratio 1.5, exponential times, uniform censoring. Schoenfeld:
     # power = Phi(sqrt(d p (1 - p)) |log HR| - z_{alpha/2}), d the events.
     rng = np.random.default_rng(503)
-    reps, n, hr = 10000, 150, 1.5
+    reps, n, hr = smoke_reps(10000), 150, 1.5
     group = np.repeat([0, 1], n)
     rejected, events = 0, 0.0
     for _ in range(reps):
@@ -126,7 +132,7 @@ def test_gray_size_unequal_censoring():
     # Same cause-specific hazards in both groups, so the same cumulative
     # incidence of cause "a"; group 0 is censored far earlier than group 1.
     rng = np.random.default_rng(511)
-    reps, n = 20000, 150
+    reps, n = smoke_reps(20000), 150
     group = np.repeat([0, 1], n)
     rejected = 0
     for _ in range(reps):
@@ -143,7 +149,7 @@ def test_gray_power():
     # F_a(t | g) = 1 - (1 - p (1 - e^{-t}))^{exp(b g)}. The analogue of
     # Schoenfeld's formula counts the cause-"a" events.
     rng = np.random.default_rng(512)
-    reps, n, p, b = 10000, 150, 0.4, np.log(1.6)
+    reps, n, p, b = smoke_reps(10000), 150, 0.4, np.log(1.6)
     group = np.repeat([0, 1], n)
     rejected, events = 0, 0.0
     for _ in range(reps):
@@ -187,7 +193,7 @@ def test_trend_test_size(test, slack, truncation):
     # (#575), so the windows (s_q, s_q + 20] do not start at 0.
     seeds = {"time": 521, "failure": 522, "delayed": 524}
     rng = np.random.default_rng(seeds[truncation])
-    reps = 30000
+    reps = smoke_reps(30000)
     rejected = 0
     for _ in range(reps):
         if truncation in ("time", "delayed"):
@@ -224,7 +230,7 @@ def test_trend_test_power():
     # t / T has mean 1.5 / 2.5 and variance 1.5 / (2.5^2 3.5) per event and
     # is compared with its normal approximation.
     rng = np.random.default_rng(523)
-    reps, shape, T, systems = 20000, 1.5, 20.0, 3
+    reps, shape, T, systems = smoke_reps(20000), 1.5, 20.0, 3
     scale = T / 20.0 ** (1 / shape)  # 20 expected events a system
     rej_mil = rej_lap = 0
     pow_mil = pow_lap = 0.0
@@ -261,7 +267,7 @@ def test_cramer_von_mises_size():
     # p <= 0.05 and p <= 0.25 have exact size 0.05 and 0.25 for a valid
     # bootstrap, so the rejection rates are compared with both.
     rng = np.random.default_rng(531)
-    reps = 300
+    reps = smoke_reps(300)
     p_values = np.empty(reps)
     for r in range(reps):
         x, i, c = simulate_nhpp(
@@ -312,7 +318,7 @@ def test_intervention_hpp_size(method):
     # test of a discrete count is conservative), the mid-p test's near 5%
     # (4.6%), and the simulation must match the exact sums.
     rng = np.random.default_rng(541 if method == "exact" else 542)
-    reps = 8000
+    reps = smoke_reps(8000)
     rejected = 0
     for _ in range(reps):
         x, _ = simulate_intervention(rng, 5.0, 1.0, 1.0, [50.0], [100.0])
@@ -332,7 +338,7 @@ def test_intervention_hpp_power(method):
     # The rate halves at the intervention: the share of tests finding a
     # decrease is the exact power of ``rate_ratio_power``.
     rng = np.random.default_rng(543 if method == "exact" else 544)
-    reps = 8000
+    reps = smoke_reps(8000)
     found = 0
     for _ in range(reps):
         x, _ = simulate_intervention(rng, 5.0, 1.0, 0.5, [50.0], [100.0])
@@ -355,7 +361,7 @@ def test_intervention_per_system_size_fleet():
     # per-system (stratified) exact test holds its size; pooling the
     # systems, as baseline="common" does, finds a "decrease" far too often.
     rng = np.random.default_rng(545)
-    reps = 4000
+    reps = smoke_reps(4000)
     scales = 1 / np.array([0.05, 0.1, 0.2, 0.4])
     taus = [20.0, 40.0, 60.0, 80.0]
     T, tau = _fleet(4, 100.0), dict(enumerate(taus))
@@ -370,6 +376,10 @@ def test_intervention_per_system_size_fleet():
         pooled += result.p_value < ALPHA
     check_rate(per, reps, ALPHA, "per-system size, fleet", 0.0, side="upper")
     print(f"pooled size, fleet: {pooled / reps:.4f}")
+    if smoke_run():
+        label = "pooled size, fleet"
+        check_rate(pooled, reps, 0.3, label, 0.0, side="lower")
+        return
     assert pooled / reps > 0.3
 
 
@@ -379,7 +389,7 @@ def test_intervention_power_law_size():
     # ratio test holds its size; the HPP comparison takes the wear-out for
     # a worsening.
     rng = np.random.default_rng(546)
-    reps = 3000
+    reps = smoke_reps(3000)
     scale = 50.0 / 12.0 ** (1 / 1.5)
     taus = [15.0, 20.0, 25.0, 30.0, 35.0]
     T, tau = _fleet(5, 50.0), dict(enumerate(taus))
@@ -393,4 +403,8 @@ def test_intervention_power_law_size():
         hpp += intervention_test(x, i, T=T, intervention=tau).p_value < ALPHA
     check_rate(power_law, reps, ALPHA, "power-law LR size", 0.015)
     print(f"HPP size under wear-out: {hpp / reps:.4f}")
+    if smoke_run():
+        label = "HPP size under wear-out"
+        check_rate(hpp, reps, 0.15, label, 0.0, side="lower")
+        return
     assert hpp / reps > 0.15

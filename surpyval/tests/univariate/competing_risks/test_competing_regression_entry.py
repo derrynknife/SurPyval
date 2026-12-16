@@ -1,7 +1,8 @@
 """Delayed entry (left truncation, ``tl``) in the competing-risks
 regressions: the cause-specific Cox model takes it, each cause's ``CoxPH``
-fit with the entry-adjusted risk sets; Fine-Gray and Gray's test refuse
-it, naming what to use instead. The R references are in
+fit with the entry-adjusted risk sets; Fine-Gray takes it with the
+weights of Geskus (``test_fine_gray_entry.py``); Gray's test refuses it,
+naming what to use instead. The R references are in
 ``surpyval/tests/reference/test_competing_entry.py``."""
 
 import numpy as np
@@ -156,41 +157,32 @@ def test_right_truncation_is_refused_with_what_to_pass():
         CRPH.fit(x, Z, e, tl=np.column_stack([tl, x + 1]))
 
 
-def _refused(call, who):
-    with pytest.raises(ValueError, match="takes no delayed entry") as info:
-        call()
-    message = str(info.value)
-    assert message.startswith(who)
-    for name in ("CompetingRisks.fit", "tl=tl"):
-        assert name in message
-    return message
-
-
-def test_fine_gray_refuses_entry_naming_the_alternatives():
+def test_fine_gray_takes_entry_every_way_in():
+    # (the fit itself is checked in test_fine_gray_entry.py)
     x, Z, e, tl = _data()
-    message = _refused(
-        lambda: FineGray.fit(x, Z, e, event="a", tl=tl), "FineGray"
+    model = FineGray.fit(x, Z, e, event="a", tl=tl)
+    assert model.delayed_entry
+    assert not np.allclose(
+        model.beta, FineGray.fit(x, Z, e, event="a").beta, rtol=1e-3
     )
-    assert "CompetingRisksProportionalHazards.fit" in message
-    _refused(
-        lambda: CRPH.fit(x, Z, e, tl=tl, model="Fine-Gray"),
-        "The Fine-Gray model",
-    )
+    both = CRPH.fit(x, Z, e, tl=tl, model="Fine-Gray")
+    assert_array_equal(both.betas[0], model.beta)
     df = pd.DataFrame({"x": x, "e": e, "z0": Z[:, 0], "entry": tl})
-    _refused(
-        lambda: CRPH.fit_from_df(
+    one = FineGray.fit(x, Z[:, :1], e, event="a", tl=tl)
+    assert_array_equal(
+        CRPH.fit_from_df(
             df, "x", "e", Z_cols="z0", tl_col="entry", model="Fine-Gray"
-        ),
-        "The Fine-Gray model",
+        ).betas[0],
+        one.beta,
     )
-    _refused(
-        lambda: FineGray.fit_from_df(
+    assert_array_equal(
+        FineGray.fit_from_df(
             df, "x", "e", Z_cols="z0", tl_col="entry", event="a"
-        ),
-        "FineGray",
+        ).beta,
+        one.beta,
     )
     data = sp.SurpyvalData(x, c=_censored(e), tl=tl, Z=Z, e=e)
-    _refused(lambda: FineGray.fit(data, event="a"), "FineGray")
+    assert_array_equal(FineGray.fit(data, event="a").beta, model.beta)
 
 
 def test_fine_gray_takes_entries_before_the_first_time():
@@ -210,9 +202,11 @@ def test_fine_gray_takes_entries_before_the_first_time():
 def test_gray_test_refuses_entry_naming_the_alternatives():
     x, Z, e, tl = _data()
     group = (Z[:, 0] > 0).astype(int)
-    message = _refused(
-        lambda: gray_test(x, e, group, "a", tl=tl), "Gray's test"
-    )
-    assert "logrank(" in message
+    with pytest.raises(ValueError, match="takes no delayed entry") as info:
+        gray_test(x, e, group, "a", tl=tl)
+    message = str(info.value)
+    assert message.startswith("Gray's test")
+    for name in ("FineGray.fit(", "logrank(", "tl=tl"):
+        assert name in message
     base = gray_test(x, e, group, "a")
     assert gray_test(x, e, group, "a", tl=0.0) == base

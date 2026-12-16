@@ -39,6 +39,7 @@ from surpyval.univariate.regression.parametric_regression_model import (
 from surpyval.utils.dataframe import refuse_column_names
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import psd_project, safe_inv
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.readings_entry import readings_column, takes_readings
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option, option_error
@@ -116,6 +117,19 @@ class _Population(NamedTuple):
     was_clipped: bool
 
 
+@refuses_fit_bayes(
+    "DegradationAnalysis",
+    (
+        "it fits a path to each unit and then a life distribution to the "
+        "times the paths cross the threshold (two stages, the second on "
+        "extrapolated times), which is not one likelihood for a prior to "
+        "multiply"
+    ),
+    "Use WienerProcess.fit_bayes or GammaProcess.fit_bayes, the "
+    "degradation processes with a Bayesian fit; or, for the life "
+    "distribution of failure times that were observed, the "
+    "distribution's own fit_bayes (Weibull.fit_bayes).",
+)
 class DegradationAnalysis_(FitterRepr):
     """
     Pseudo-failure-time degradation analysis.
