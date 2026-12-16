@@ -743,11 +743,19 @@ correlations to 0.95, within ``1.1e-12``; vines of the other families
 against ``scipy.integrate``, within ``3.4e-13`` (three-series vines of
 every built-in family and rotation, Kendall's tau to 0.95). The accuracy
 stated is the quadrature's tolerance, ``1e-8`` of a row's integral.
-Near a degenerate pair-copula in a later tree (a correlation within
-about ``1e-6`` of 1), a row with two censored series away from the ends
-is a narrow ridge the quadrature finds only by halving: it is finite,
-but can be off by more (``6.3e-6`` at a correlation of ``1 - 7.3e-7``,
-up to 0.8 at ``1 - 1e-9``).
+Where a row's peak is narrower than the panels, or lies outside them (two
+censored series next to a nearly degenerate pair-copula make a ridge
+``sqrt(1 - rho^2)`` wide; a row far in a tail has its mass far out, or
+in a thin layer at the end of its range), the first pass of the
+quadrature shows it, and the row is integrated again with panels about
+its peak: Gaussian vines with a partial correlation within ``1e-3`` to
+``1e-9`` of 1 next to two censored series are within ``2e-8`` of the
+exact. Beyond a Kendall's tau of 0.995 on a pair-copula, rows with two
+censored series away from the ends can lose that accuracy (the two
+orders of nesting differed by up to 0.2 at a tau of 0.999), and
+``Vine.fit`` warns where the fitted vine has such a pair-copula and the
+data such rows; putting those series at the ends of ``order`` puts
+their integral in closed form.
 
 What it costs: a row with one censored series away from the ends takes
 a few hundred evaluations of the density where a row censored only at

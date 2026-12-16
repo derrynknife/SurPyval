@@ -23,10 +23,19 @@ v0.34 (unreleased)
   log-likelihood: Gaussian vines against the exact Gaussian copula,
   censored at an end, away from the ends or both, with the censored
   range's chance from ``1e-3`` to ``1e-12`` and correlations to 0.95,
-  within ``1.1e-12``; vines of the other families against
-  ``scipy.integrate``, within ``3.4e-13`` (three-series vines of every built-in family and
-  rotation, Kendall's tau to 0.95); the stated accuracy is the
-  quadrature's tolerance, ``1e-8``. A row may have up to two censored series away from the
+  within ``1.1e-12``, and with two censored series next to a partial
+  correlation within ``1e-3`` to ``1e-9`` of 1, within ``2e-8`` (the
+  quadrature finds a row's peak where it is narrower than its panels,
+  or outside them, and integrates the row again about it); vines of the
+  other families against ``scipy.integrate``, within ``3.4e-13``
+  (three-series vines of every built-in family and rotation, Kendall's
+  tau to 0.95); the stated accuracy is the quadrature's tolerance,
+  ``1e-8``. Rows with two censored series away from the ends next to a
+  pair-copula whose Kendall's tau is beyond 0.995 can lose it (the two
+  orders of nesting differed by up to 0.2 at 0.999), and ``Vine.fit``
+  warns where the fitted vine has such a pair-copula and the data such
+  rows. A row's log-likelihood stays finite however unlikely the row
+  is. A row may have up to two censored series away from the
   ends (four with both ends); more is refused, counting the rows over
   the limit by their pattern of censored series and naming the pair of
   series to put at the ends of ``order`` where one brings every row
@@ -82,7 +91,6 @@ v0.34 (unreleased)
   rows and ``Independence`` among the candidates (the default) can
   choose other families than it did, with a higher likelihood; fits of
   complete data, and fits with ``families=`` given, are unchanged.
-**Fixed.**
 
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
