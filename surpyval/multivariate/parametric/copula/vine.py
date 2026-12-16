@@ -26,59 +26,68 @@ edges, and a draw inverts the same recursion one series at a time (the
 inverse Rosenblatt transform).
 
 A censored row's likelihood is the density integrated over the row's
-censored series, each over its range. At the vine's *ends* (a D-vine's
-first and last series, a C-vine's last two) the integral is in closed
-form, through the h-functions (``VineCopula._censored_log_density``).
-A censored series anywhere else is integrated by quadrature
-(``VineCopula._integrated_log_density``): an adaptive Gauss-Kronrod
-rule on the series' normal score, nested for two such series in a row,
-which is the most a row may have (``MAX_INNER_CENSORED``). The
-quadrature's error in a row's log-likelihood is below 1e-8 (measured
-against ``scipy.integrate`` and the Gaussian and Student-t copulas, to
-a Kendall's tau of 0.95 on a pair), the integral being of the vine's
-density as computed, whose h-functions are clipped at 1e-10 from 0 and
-1.
+censored series, each over its range (to 0 or 1 where it is left- or
+right-censored). At the vine's *ends* (a D-vine's first and last
+series, a C-vine's last two) the integral is in closed form, through the
+h-functions (``VineCopula._censored_log_density``). A censored series
+anywhere else is integrated by quadrature
+(``VineCopula._integrated_log_density``): an adaptive Gauss-Kronrod rule
+on the series' normal score, nested for two such series in a row, which
+is the most a row may have (``MAX_INNER_CENSORED``).
 
-The closed form at an end carries the end's range through those clipped
-h-functions, so far in the tail (where the end's probability given the
-rest is near or under 1e-10) it floors that probability: it was off by
-30 to 400 in a row's log-likelihood at a Kendall's tau of 0.9, and,
-through the nodes of the quadrature over another series, a row with
-series away from the ends by 3.6e-6 to 113. Where a value carried for a
-censored end, or its probability, is within ``_TAIL`` of 0 or 1, or the
-other argument of an edge on its way is at the clip, the end is
-integrated by the quadrature instead
-(``VineCopula._closed_log_density``); inside the quadrature over another
-series a row is computed that way only where those nodes may hold more
-than ``_SHARE`` of its integral, and then only at the nodes that may.
-Such rows are checked to 1e-8 (an end alone, against
-``scipy.integrate.quad``) and 1e-6 (a series away from the ends with a
-censored end, against a reference good to about 1e-7); a row with two
-series away from the ends at strong dependence, to 1e-7 (the two orders
-of nesting differ by up to 5.8e-8 at a Kendall's tau of 0.9). They cost
-what a row with one more series away from the ends costs: a row with two
-such series and a censored end in the far tail, at a Kendall's tau of
-0.9, about a minute of one core per evaluation.
-Truncation is not taken.
+Every value the likelihood carries through the h-functions is a normal
+score (``u = Phi(z)``), and each built-in family's density and
+h-functions are evaluated on that scale (``_scores``), which keeps the
+relative accuracy of ``u`` and of ``1 - u`` however near 0 or 1 a value,
+or a conditional probability carried through the trees, is. (On the
+probability scale they were clipped at ``1e-10``: far in the tail an
+end's closed form floored its probability, rows were off by up to
+hundreds in the log-likelihood, and a value censored below the clip gave
+``-inf`` at every parameter.) A family that is not built in is evaluated
+on the probability scale, clipped as before. Measured on 16 Dec 2026,
+in a row's log-likelihood: Gaussian vines against the exact Gaussian
+copula, 384 rows censored at an end, away from the ends or both (left,
+right and interval, the chance of the censored range from 1e-3 to
+1e-12, correlations to 0.95), within 1.1e-12; 192 rows with values from
+1e-9 to 1 - 1e-9, within 1.0e-11; vines of the other families against
+``scipy.integrate``, within 3.4e-13 (36 rows of three-series vines of
+every built-in family and rotation, Kendall's tau to 0.95, one or two
+censored series). The quadrature's own tolerance, 1e-8 of a row's
+integral on each panel, is the accuracy stated. A row with two
+censored series away from the ends near a degenerate pair-copula in a
+later tree is a narrow ridge in two dimensions that the panels find
+only by halving: at a correlation of
+1 - 7.3e-7 it was within 6.3e-6, at 1 - 1e-9 off by up to 0.8 (always
+finite). Truncation is not taken.
 """
 
 from __future__ import annotations
 
 import itertools
+import warnings
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import minimize
-from scipy.special import ndtr, ndtri
+from scipy.special import log_ndtr, ndtr, ndtri
 
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import caller_stacklevel
 
-from .copula import _U_CLIP, Copula, _check_margins, _perfect_dependence
+from . import _scores
+from .archimedean import _log_one_minus_exp
+from .copula import (
+    _U_CLIP,
+    Copula,
+    _check_margins,
+    _is_nonparametric,
+    _perfect_dependence,
+)
 
 #: The shapes of vine.
 STRUCTURES = ("d", "c")
@@ -89,40 +98,35 @@ _EXHAUSTIVE_ORDER = 8
 #: have: each is a dimension of the row's quadrature
 #: (``VineCopula._integrated_log_density``).
 MAX_INNER_CENSORED = 2
-# The quadrature over a censored series away from the ends: the 15-point
-# Gauss-Kronrod rule on each panel, the panels' ends at the normal
-# scores ``_BASE`` and at the quantiles of the levels ``Phi(_LEVELS)``
-# of the series' conditional distributions given known series, read off
-# the grid ``_GRID`` of its normal scores; a panel whose rule differs
-# from the 7-point Gauss rule it contains by more than ``_RTOL`` of the
-# row's integral is halved, up to ``_DEPTH`` times.
-_Z_END = 6.4  # (Phi(-6.4) is the 1e-10 the probabilities are clipped at)
-_BASE = onp.linspace(-_Z_END, _Z_END, 5)
+# The quadrature over a censored series away from the ends, on its normal
+# score: the 15-point Gauss-Kronrod rule on each panel, the panels' ends at
+# the normal scores ``_BASE`` and at the quantiles of the levels
+# ``Phi(_LEVELS)`` of the series' conditional distributions given known
+# series, read off the grid ``_GRID`` of its normal scores, and an
+# unbounded end of the range a panel of its own (``_quad_log``); a panel
+# whose rule differs from the 7-point Gauss rule it contains by more than
+# ``_RTOL`` of the row's integral is halved, up to ``_DEPTH`` times.
+# (nine fixed ends, 1.6 apart: with five, 3.2 apart, a peak 0.01 wide far
+# in the tail sat inside one panel whose two rules agreed while missing
+# part of it, 3e-8 off in the log; 16 Dec 2026)
+_BASE = onp.linspace(-6.4, 6.4, 9)
 _LEVELS = onp.array([-4.0, -1.5, 0.0, 1.5, 4.0])
-_GRID = onp.linspace(-_Z_END, _Z_END, 33)
+_GRID = onp.linspace(-10.0, 10.0, 41)
 _RTOL = 1e-8
 _DEPTH = 10
 # The most points of the vine's density evaluated at once
 _CHUNK = 200_000
-# A censored end's closed form is used only where every value carried for
-# it, and its probability, is at least this far from 0 and 1; elsewhere
-# the end is integrated by the quadrature (``_closed_log_density``)
-_TAIL = 1e-8
-# ... and where the other argument of an edge on its way is not clipped
-# (the h-functions' values are clipped at 1e-10 from 0 and 1)
-_AT_CLIP = 1e-9
-# A row's quadrature is computed again with the ends of the nodes whose
-# closed form is not trusted integrated, where those nodes' upper bound
-# is above this fraction of the row's integral, and then only at the
-# nodes whose bound times weight is over that fraction shared by
-# ``_NODES`` nodes (``VineCopula._integrated_log_density``): together
-# the nodes left in closed form change the row's log-likelihood by at
-# most ``_SHARE`` (up to the bound)
-_SHARE = 1e-8
-_NODES = 1e7
-# The most a censored end's probability is taken to be above its closed
-# form where that is not trusted, in those nodes' bound
-_SLACK = 1e4
+# The top pair-copula's mass over a rectangle (two censored ends) is the
+# family's closed form (its quadrants) where every finite end of the
+# rectangle is within this normal score of 0 (a probability at least 3e-5
+# from 0 and 1, which the probability scale holds to 4e-12) and the mass
+# is at least ``_RECT_SHARE`` of the largest quadrant it is a difference
+# of (the quadrants are good to about 1e-16, so it keeps about 12
+# digits); elsewhere it is integrated (``VineCopula._rectangle``). The
+# Gaussian copula's quadrants (scipy's bivariate normal) put a rectangle
+# whose mass was 1e-6 of its largest quadrant 2.5e-9 off in the log.
+_RECT_Z = 4.0
+_RECT_SHARE = 1e-3
 
 
 def _kronrod() -> tuple:
@@ -313,25 +317,6 @@ def _arg(c: Any, u: Any, lo: Any, hi: Any, known: Any = None) -> dict:
     }
 
 
-def _edge_tail(a: dict, b: dict, tree: int) -> tuple:
-    """``(flags, clipped)``: the rows where the closed form of the
-    censored end whose argument ``a`` meets ``b`` at an edge of the tree
-    ``tree`` is not trusted, and those of them where that is because
-    ``b`` is an h-function's value at the clip. Its own values are
-    looked at on the side of its range that makes its probability small
-    (a left-censored value or an interval's upper end near 0, a
-    right-censored value or an interval's lower end near 1); ``b`` only
-    after the first tree, where it is a value of the row's own."""
-    c = a["c"]
-    low = onp.where(c == 2, a["uhi"], a["u"]) < _TAIL
-    high = onp.where(c == 2, a["ulo"], a["u"]) > 1 - _TAIL
-    flags = ((c == -1) | (c == 2)) & low | ((c == 1) | (c == 2)) & high
-    clipped = onp.zeros(c.shape, dtype=bool)
-    if tree > 1 and not b["censored"]:
-        clipped = (c != 0) & ((b["u"] < _AT_CLIP) | (b["u"] > 1 - _AT_CLIP))
-    return flags | clipped, clipped
-
-
 def _rows_of(arg: dict, rows: Any) -> dict:
     """The rows ``rows`` of an argument (:func:`_arg`)."""
     out = {
@@ -340,6 +325,279 @@ def _rows_of(arg: dict, rows: Any) -> dict:
     }
     out["censored"] = bool(onp.any(out["c"] != 0))
     return out
+
+
+def _zarg(c: Any, z: Any, lo: Any, hi: Any, known: Any = True) -> dict:
+    """An argument of a pair-copula on the normal-score scale (for the
+    likelihood): each row's score ``z`` where it is observed (``c`` of
+    0), or the range ``[lo, hi]`` of scores it is known to lie in (an
+    end at ``-inf`` or ``inf`` where the range reaches 0 or 1).
+    ``known`` is ``False`` where the argument is conditioned on a
+    censored series, and so has no value (the closed form never uses
+    such an argument)."""
+    c = onp.asarray(c, dtype=int)
+    return {
+        "c": c,
+        "z": onp.asarray(z, dtype=float),
+        "lo": onp.asarray(lo, dtype=float),
+        "hi": onp.asarray(hi, dtype=float),
+        "known": onp.broadcast_to(onp.asarray(known, dtype=bool), c.shape),
+        "censored": bool(onp.any(c != 0)),
+    }
+
+
+def _zrows(arg: dict, rows: Any) -> dict:
+    """The rows ``rows`` of an argument (:func:`_zarg`)."""
+    return _zarg(
+        arg["c"][rows],
+        arg["z"][rows],
+        arg["lo"][rows],
+        arg["hi"][rows],
+        arg["known"][rows],
+    )
+
+
+def _zargs(c: Any, U: Any, lo: Any = None, hi: Any = None) -> list:
+    """The arguments (:func:`_zarg`, one per series) of the rows ``U``
+    (probabilities, not clipped) with censoring codes ``c``: a value
+    left-censored at ``u`` lies in ``(0, u]``, right-censored in ``[u,
+    1)`` and interval-censored in ``[lo, hi]``."""
+    U = onp.asarray(U, dtype=float)
+    lo = U if lo is None else onp.asarray(lo, dtype=float)
+    hi = U if hi is None else onp.asarray(hi, dtype=float)
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        z, zlo, zhi = (
+            onp.clip(ndtri(a), -_scores.Z_MAX, _scores.Z_MAX)
+            for a in (U, lo, hi)
+        )
+    return _zargs_of(onp.asarray(c, dtype=int), z, zlo, zhi)
+
+
+def _zargs_of(c: Any, z: Any, zlo: Any, zhi: Any) -> list:
+    """:func:`_zargs` from the scores of each row's value (or censoring
+    point) and its interval's ends."""
+    out = []
+    for d in range(c.shape[1]):
+        cd = c[:, d]
+        lo = onp.where(
+            cd == -1, -onp.inf, onp.where(cd == 2, zlo[:, d], z[:, d])
+        )
+        hi = onp.where(
+            cd == 1, onp.inf, onp.where(cd == 2, zhi[:, d], z[:, d])
+        )
+        out.append(_zarg(cd, z[:, d], lo, hi))
+    return out
+
+
+def _margin_scores(margin: Any, x: Any) -> Any:
+    """The normal scores of a margin's distribution function at ``x``,
+    from its survival function where that is the smaller (so that a value
+    far in the upper tail keeps its accuracy): what ``Copula._prepare_dim``
+    clips at ``1e-10`` from 0 and 1, unclipped (up to ``Z_MAX``)."""
+    x = onp.asarray(x, dtype=float)
+    with onp.errstate(all="ignore"):
+        if _is_nonparametric(margin):
+            # (the semi-parametric pseudo-likelihood's rescaled step CDF,
+            # as ``Copula._prepare_dim``)
+            n_units = float(onp.max(getattr(margin, "r", [x.size])))
+            F = (
+                n_units
+                / (n_units + 1.0)
+                * onp.asarray(margin.ff(x), dtype=float)
+            )
+            S = 1.0 - F
+        else:
+            F = onp.asarray(margin.ff(x), dtype=float)
+            sf = getattr(margin, "sf", None)
+            S = 1.0 - F if sf is None else onp.asarray(sf(x), dtype=float)
+        z = onp.where(F <= 0.5, ndtri(F), -ndtri(S))
+    return onp.clip(z, -_scores.Z_MAX, _scores.Z_MAX)
+
+
+def _log_diff_ndtr(a: Any, b: Any) -> Any:
+    """``log(Phi(b) - Phi(a))`` for ``a <= b`` (either may be infinite),
+    from the side of 0 where the two are smaller, so that it keeps its
+    relative accuracy however far in a tail the range is; ``-inf`` where
+    ``b <= a``."""
+    a, b = onp.broadcast_arrays(
+        onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
+    )
+    upper = a > 0
+    # (in the upper half, Phi(b) - Phi(a) = Phi(-a) - Phi(-b))
+    near, far = onp.where(upper, -a, b), onp.where(upper, -b, a)
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        log_near = log_ndtr(near)
+        out = log_near + _log_one_minus_exp(
+            onp.minimum(log_ndtr(far) - log_near, 0.0)
+        )
+    return onp.where(b > a, out, -onp.inf)
+
+
+def _quad_log(evaluate: Any, lo: Any, hi: Any, breaks: Any) -> Any:
+    """The log of each row's integral of ``exp(evaluate(rows, z))`` over
+    ``z`` in ``[lo, hi]`` (either end may be infinite), by the 15-point
+    Gauss-Kronrod rule on panels with ends at ``breaks`` (rows by
+    points, clipped to the range); ``evaluate`` takes the rows (indices)
+    and normal scores of the nodes, flat, and returns the log of the
+    integrand there.
+
+    A panel whose Kronrod value differs from its 7-point Gauss value by
+    more than ``_RTOL`` of the row's integral is halved, up to ``_DEPTH``
+    times. An unbounded end of the range is a panel ``(-inf, e]`` (or
+    ``[e, inf)``) of its own, integrated on ``s = (e - z) / L`` mapped to
+    ``t = s / (1 + s)`` in ``[0, 1)``; it is split into ``[e - L, e]`` and
+    ``(-inf, e - L]`` with ``L`` doubled. The integrand is scaled by each
+    row's largest value so far, and rescaled when a later node is larger,
+    so that a sharp peak found only by halving neither overflows nor
+    loses the rest."""
+    lo = onp.asarray(lo, dtype=float)
+    hi = onp.asarray(hi, dtype=float)
+    size = lo.size
+    if size == 0:
+        return onp.zeros(0)
+    nodes, wk, wg = _KRONROD
+    edges = onp.sort(
+        onp.concatenate(
+            [
+                lo[:, None],
+                onp.clip(breaks, lo[:, None], hi[:, None]),
+                hi[:, None],
+            ],
+            axis=1,
+        ),
+        axis=1,
+    )
+    count = edges.shape[1] - 1
+    row = onp.repeat(onp.arange(size), count)
+    left, right = edges[:, :-1].ravel(), edges[:, 1:].ravel()
+    keep = (right > left) & (onp.isfinite(left) | onp.isfinite(right))
+    row, left, right = row[keep], left[keep], right[keep]
+    # kind: 0 a finite panel [left, right]; -1 (-inf, right], +1
+    # [left, inf), each with its scale L
+    kind = onp.where(
+        ~onp.isfinite(left), -1, onp.where(~onp.isfinite(right), 1, 0)
+    )
+    scale = onp.ones(row.size)
+    total = onp.zeros(size)
+    shift = onp.full(size, -onp.inf)
+    s = nodes / (1.0 - nodes)
+    log_jac_tail = -2.0 * onp.log1p(-nodes)
+    for depth in range(_DEPTH + 1):
+        if row.size == 0:
+            break
+        tail = kind != 0
+        width = onp.where(tail, 1.0, right - left)
+        end = onp.where(kind == -1, right, left)
+        z = onp.where(
+            tail[:, None],
+            end[:, None] + (kind * scale)[:, None] * s[None, :],
+            left[:, None] + width[:, None] * nodes[None, :],
+        )
+        log_w = onp.where(
+            tail[:, None],
+            onp.log(scale)[:, None] + log_jac_tail[None, :],
+            onp.log(width)[:, None],
+        )
+        value = onp.asarray(
+            evaluate(onp.repeat(row, nodes.size), z.ravel()), dtype=float
+        ).reshape(z.shape)
+        value = onp.where(onp.isnan(value), -onp.inf, value) + log_w
+        top = onp.full(size, -onp.inf)
+        onp.maximum.at(top, row, value.max(axis=1))
+        new = onp.maximum(shift, top)
+        with onp.errstate(invalid="ignore", over="ignore"):
+            factor = onp.where(onp.isfinite(shift), onp.exp(shift - new), 1.0)
+        total = total * factor
+        shift = new
+        base = onp.where(onp.isfinite(shift), shift, 0.0)
+        f = onp.exp(value - base[row][:, None])
+        kronrod = f @ wk
+        error = onp.abs(kronrod - f @ wg)
+        estimate = total + onp.bincount(row, kronrod, size)
+        done = error <= _RTOL * estimate[row]
+        if depth == _DEPTH:
+            done[:] = True
+        total = total + onp.bincount(row[done], kronrod[done], size)
+        row, left, right = row[~done], left[~done], right[~done]
+        kind, scale = kind[~done], scale[~done]
+        # halve each panel left: a finite one in two; an unbounded one
+        # into [e - L, e] (or [e, e + L]) and the rest with L doubled
+        mid = onp.where(
+            kind == 0,
+            0.5 * (left + right),
+            onp.where(kind == -1, right - scale, left + scale),
+        )
+        first = (
+            row,
+            left,
+            mid,
+            onp.where(kind == -1, -1, 0),
+            onp.where(kind == -1, 2.0 * scale, 1.0),
+        )
+        second = (
+            row,
+            mid,
+            right,
+            onp.where(kind == 1, 1, 0),
+            onp.where(kind == 1, 2.0 * scale, 1.0),
+        )
+        row, left, right, kind, scale = (
+            onp.concatenate([p, q]) for p, q in zip(first, second)
+        )
+    with onp.errstate(divide="ignore"):
+        return onp.log(total) + onp.where(onp.isfinite(shift), shift, 0.0)
+
+
+def _one_sided(lo: Any, hi: Any) -> tuple:
+    """A range ``[lo, hi]`` of normal scores as a signed sum of at most
+    two one-sided events, ``(point, upper, sign)`` each (``sign`` 0 where
+    a row has one): below ``hi`` (less below ``lo``) where the range is
+    in the lower half, above ``lo`` (less above ``hi``) otherwise."""
+    low_start = ~onp.isfinite(lo)
+    high_end = ~onp.isfinite(hi)
+    below = low_start | (~high_end & (hi <= 0))
+    first = (
+        onp.where(below, hi, lo),
+        ~below,
+        onp.ones(lo.shape),
+    )
+    second = (
+        onp.where(below, lo, hi),
+        ~below,
+        onp.where(low_start | high_end, 0.0, -1.0),
+    )
+    return first, second
+
+
+def _rectangle_closed(
+    family: Any, theta: Any, xlo: Any, xhi: Any, ylo: Any, yhi: Any
+) -> tuple:
+    """``(mass, largest)``: a pair-copula's mass over the rectangle
+    ``[xlo, xhi] x [ylo, yhi]`` of normal scores as the signed sum of its
+    quadrants at the corners (``Copula._quadrant``), and the largest
+    quadrant in the sum."""
+    mass = onp.zeros(xlo.shape)
+    largest = onp.zeros(xlo.shape)
+    for px, ux, sx in _one_sided(xlo, xhi):
+        for py, uy, sy in _one_sided(ylo, yhi):
+            sign = sx * sy
+            for flags in itertools.product((False, True), repeat=2):
+                rows = (sign != 0) & (ux == flags[0]) & (uy == flags[1])
+                if not rows.any():
+                    continue
+                q = onp.asarray(
+                    family._quadrant(
+                        ndtr(onp.where(onp.isfinite(px), px, 0.0)[rows]),
+                        ndtr(onp.where(onp.isfinite(py), py, 0.0)[rows]),
+                        flags[0],
+                        flags[1],
+                        tuple(theta),
+                    ),
+                    dtype=float,
+                )
+                mass[rows] += sign[rows] * q
+                largest[rows] = onp.maximum(largest[rows], onp.abs(q))
+    return mass, largest
 
 
 def _fit_pair(family: Any, x: Any, y: Any, weights: Any) -> tuple | None:
@@ -450,6 +708,54 @@ class _Edge:
         if self.independent:
             return w
         return _clip(self.family._invert_du(x, w, params[self.slice]))
+
+    # -- on the normal-score scale (the likelihood; ``_scores``) ----------
+    def log_pdf_z(self, x: Any, y: Any, params: Any) -> Any:
+        """The log of the pair-copula's density at the normal scores
+        ``x``, ``y``."""
+        if self.independent:
+            return onp.zeros(onp.broadcast_shapes(onp.shape(x), onp.shape(y)))
+        return _scores.log_pdf(self.family, x, y, params[self.slice])
+
+    def first_z(self, x: Any, y: Any, params: Any) -> Any:
+        """The normal score of the first argument given the second."""
+        if self.independent:
+            return onp.broadcast_to(
+                onp.asarray(x, dtype=float),
+                onp.broadcast_shapes(onp.shape(x), onp.shape(y)),
+            )
+        return _scores.first_given_second(
+            self.family, x, y, params[self.slice]
+        )
+
+    def second_z(self, x: Any, y: Any, params: Any) -> Any:
+        """The normal score of the second argument given the first."""
+        if self.independent:
+            return onp.broadcast_to(
+                onp.asarray(y, dtype=float),
+                onp.broadcast_shapes(onp.shape(x), onp.shape(y)),
+            )
+        return _scores.second_given_first(
+            self.family, x, y, params[self.slice]
+        )
+
+    def next_z(self, x: dict, y: dict, params: Any, first: bool) -> dict:
+        """:meth:`next_arg` on the normal-score scale (:func:`_zarg`): a
+        censored argument's range is carried through the h-function,
+        which increases in it, ends at 0 or 1 staying there."""
+        target, other = (x, y) if first else (y, x)
+        known = target["known"] & other["known"] & (other["c"] == 0)
+        h = self.first_z if first else self.second_z
+
+        def at(v: Any) -> Any:
+            return (
+                h(v, other["z"], params) if first else h(other["z"], v, params)
+            )
+
+        z = at(target["z"])
+        if not target["censored"]:
+            return _zarg(target["c"], z, z, z, known)
+        return _zarg(target["c"], z, at(target["lo"]), at(target["hi"]), known)
 
 
 def _edge_pairs(kind: str, D: int) -> list:
@@ -582,18 +888,26 @@ class VineCopula(Copula):
 
     # -- the density -------------------------------------------------------
     def _log_density(self, U: Any, params: Any) -> Any:
+        """The log of the vine's density at the points ``U``
+        (probabilities, clipped at ``1e-10`` from 0 and 1 as every
+        copula's are), through :meth:`_zlog_density`."""
+        with onp.errstate(divide="ignore"):
+            return self._zlog_density(ndtri(_clip(U)), params)
+
+    def _zlog_density(self, Z: Any, params: Any) -> Any:
+        """The log of the vine's density at the points with normal scores
+        ``Z`` (one row per point, a column per series), each pair-copula
+        and h-function evaluated on that scale without clipping
+        (``_scores``)."""
         params = onp.asarray(params, dtype=float)
-        V = _clip(U)[:, self.order]
+        V = onp.asarray(Z, dtype=float)[:, self.order]
         D = self.n_axes
         total = onp.zeros(V.shape[0])
 
         def add(edge: _Edge, x: Any, y: Any) -> None:
             nonlocal total
             if not edge.independent:
-                with onp.errstate(divide="ignore"):
-                    total = total + onp.log(
-                        onp.asarray(edge.pdf(x, y, params), dtype=float)
-                    )
+                total = total + edge.log_pdf_z(x, y, params)
 
         if self.kind == "d":
             # low[i]: v_i given the tree's window above it; high[i]: the
@@ -607,8 +921,8 @@ class VineCopula(Copula):
                     x, y = low[i], high[i + 1]
                     add(edge, x, y)
                     if tree < D - 1:
-                        new_low.append(edge.first_given_second(x, y, params))
-                        new_high.append(edge.second_given_first(x, y, params))
+                        new_low.append(edge.first_z(x, y, params))
+                        new_high.append(edge.second_z(x, y, params))
                 low, high = new_low, new_high
         else:
             # w[k]: v_k given the roots so far
@@ -619,7 +933,7 @@ class VineCopula(Copula):
                     y = w[k]
                     add(edge, w[root], y)
                     if root < D - 2:
-                        w[k] = edge.second_given_first(w[root], y, params)
+                        w[k] = edge.second_z(w[root], y, params)
         return total
 
     def pdf(self, U: Any, *params: Any) -> Any:
@@ -778,23 +1092,54 @@ class VineCopula(Copula):
         integrated by quadrature (:meth:`_integrated_log_density`)."""
         return _ends(self.kind, self.order)
 
+    def _prepare_dim(
+        self,
+        margin: Any,
+        x: Any,
+        c: Any,
+        xl: Any,
+        xr: Any,
+        tl: Any,
+        tr: Any,
+    ) -> dict:
+        """``Copula._prepare_dim``, with the normal scores of the values
+        and of the intervals' ends unclipped (``z``, ``zlo``, ``zhi``;
+        :func:`_margin_scores`), which the vine's likelihood uses."""
+        out = Copula._prepare_dim(self, margin, x, c, xl, xr, tl, tr)
+        out["z"] = _margin_scores(margin, x)
+        out["zlo"] = _margin_scores(margin, xl)
+        out["zhi"] = _margin_scores(margin, xr)
+        return out
+
     def _rows_loglik(self, params: Any, dims: list) -> Any:
         codes = onp.column_stack([d["c"] for d in dims])
-        U = onp.column_stack([d["u"] for d in dims])
         logf = onp.column_stack([d["logf"] for d in dims])
         observed = codes == 0
         ll = onp.sum(onp.where(observed, logf, 0.0), axis=1)
-        if observed.all():
-            return ll + self._log_density(U, params)
         params = onp.asarray(params, dtype=float)
-        lower = onp.column_stack([d["ulo"] for d in dims])
-        upper = onp.column_stack([d["uhi"] for d in dims])
+        if "z" in dims[0]:
+            Z, Zlo, Zhi = (
+                onp.column_stack([d[k] for d in dims])
+                for k in ("z", "zlo", "zhi")
+            )
+            args = _zargs_of(codes, Z, Zlo, Zhi)
+        else:
+            # (dimensions prepared elsewhere: their probabilities)
+            args = _zargs(
+                codes,
+                onp.column_stack([d["u"] for d in dims]),
+                onp.column_stack([d["ulo"] for d in dims]),
+                onp.column_stack([d["uhi"] for d in dims]),
+            )
+            Z = onp.column_stack([a["z"] for a in args])
+        if observed.all():
+            return ll + self._zlog_density(Z, params)
         patterns, which = onp.unique(observed, axis=0, return_inverse=True)
         which = onp.ravel(which)
         for p, pattern in enumerate(patterns):
             rows = onp.flatnonzero(which == p)
             if pattern.all():
-                ll[rows] += self._log_density(U[rows], params)
+                ll[rows] += self._zlog_density(Z[rows], params)
                 continue
             censored = set(onp.flatnonzero(~pattern).tolist())
             inner = sorted(censored - set(self.ends))
@@ -802,67 +1147,24 @@ class VineCopula(Copula):
                 raise ValueError(
                     _too_many_inner(self.kind, self.order, codes[rows])
                 )
-            args = [
-                _arg(
-                    codes[rows, d], U[rows, d], lower[rows, d], upper[rows, d]
-                )
-                for d in range(self.n_axes)
-            ]
+            picked = [_zrows(a, rows) for a in args]
             if inner:
-                ll[rows] += self._integrated_log_density(args, params, inner)
+                ll[rows] += self._integrated_log_density(picked, params, inner)
             else:
-                ll[rows] += self._closed_log_density(args, params)
+                ll[rows] += self._censored_log_density(picked, params)
         return ll
-
-    def _closed_log_density(
-        self, args: list, params: Any, skip: Any = None
-    ) -> Any:
-        """:meth:`_censored_log_density`, with each censored end
-        integrated by the quadrature (:meth:`_integrated_log_density`)
-        instead in the rows where its closed form is not trusted (a value
-        carried for it within ``_TAIL`` of 0 or 1). The closed form
-        clips the h-functions at ``1e-10``, which in the far tail floors
-        the end's probability; the quadrature integrates the vine's
-        density, which has no such floor.
-
-        ``skip``, if given, is a function of the rows' upper bounds on
-        their values (``bound`` of :meth:`_censored_log_density`) that
-        is ``True`` where a row is negligible, so is left in closed form
-        (:meth:`_integrate` passes it for its nodes)."""
-        total, bound, tail = self._censored_log_density(
-            args, params, tails=True
-        )
-        if not tail:
-            return total
-        ends = list(tail)
-        flags = onp.column_stack([tail[e] for e in ends])
-        redo = flags.any(axis=1)
-        if skip is not None and redo.any():
-            redo = redo & ~skip(bound)
-        if not redo.any():
-            return total
-        total = onp.array(total, dtype=float)
-        combos, which = onp.unique(flags[redo], axis=0, return_inverse=True)
-        rows = onp.flatnonzero(redo)
-        which = onp.ravel(which)
-        for k, combo in enumerate(combos):
-            picked = rows[which == k]
-            over = [e for e, on in zip(ends, combo) if on]
-            total[picked] = self._integrated_log_density(
-                [_rows_of(a, picked) for a in args], params, over
-            )
-        return total
 
     def _conditionals(
         self, pos: int, known: dict, v: Any, params: Any
     ) -> list:
-        """The conditional distribution functions of the series at the
-        position ``pos`` of the order that the vine has in closed form
-        given series of ``known`` (position: values, one per row), at
-        the values ``v`` (rows by points): in a D-vine, given the run of
-        known series before it and given the run after it; in a C-vine,
-        given the known roots before it and, where all of those are
-        known, given them and each known later series."""
+        """The normal scores of the conditional distribution functions of
+        the series at the position ``pos`` of the order that the vine has
+        in closed form given series of ``known`` (position: normal
+        scores, one per row), at the normal scores ``v`` (rows by
+        points): in a D-vine, given the run of known series before it and
+        given the run after it; in a C-vine, given the known roots before
+        it and, where all of those are known, given them and each known
+        later series."""
         D = self.n_axes
         shape = v.shape
 
@@ -890,8 +1192,8 @@ class VineCopula(Copula):
                     for i in range(stop - start + 1 - tree):
                         edge = self._at[(start + i, start + i + tree)]
                         x, y = low[i], high[i + 1]
-                        new_low.append(edge.first_given_second(x, y, params))
-                        new_high.append(edge.second_given_first(x, y, params))
+                        new_low.append(edge.first_z(x, y, params))
+                        new_high.append(edge.second_z(x, y, params))
                     low, high = new_low, new_high
                 out.append(high[0] if stop == pos else low[0])
             return out
@@ -906,62 +1208,56 @@ class VineCopula(Copula):
         for root in range(m):
             for k in w:
                 if k > root:
-                    w[k] = self._at[(root, k)].second_given_first(
-                        w[root], w[k], params
-                    )
+                    w[k] = self._at[(root, k)].second_z(w[root], w[k], params)
         if m:
             out.append(w[pos])
         for k in later:
-            out.append(
-                self._at[(pos, k)].first_given_second(w[pos], w[k], params)
-            )
+            out.append(self._at[(pos, k)].first_z(w[pos], w[k], params))
         return out
 
     def _integrated_log_density(
         self, args: list, params: Any, over: Any, turn: Any = None
     ) -> Any:
         """The log of the vine's density integrated over the censored
-        series of the rows ``args`` (as :meth:`_censored_log_density`),
-        the series ``over`` by quadrature and the others (ends of the
-        vine) in closed form.
+        series of the rows ``args`` (one :func:`_zarg` per series, in the
+        data's axes), the series ``over`` by quadrature and the others
+        (ends of the vine) in closed form (:meth:`_censored_log_density`).
 
         Each series of ``over`` is integrated in turn over its censoring
-        range on its normal score ``z`` (``u = Phi(z)``), inside the
-        integrals of the ones before it, by the 15-point Gauss-Kronrod
-        rule on panels. The panels' ends are a fixed set of normal
+        range on its normal score ``z``, inside the integrals of the ones
+        before it, by the 15-point Gauss-Kronrod rule on panels
+        (:func:`_quad_log`). The panels' ends are a fixed set of normal
         scores and, so that the panels are narrow where the density's
         mass is, quantiles of the series' conditional distributions
         given the series known so far (:meth:`_conditionals`: the
         observed ones and the ones integrated before it, at their
-        nodes); these move smoothly with the parameters. A panel whose
-        rule differs from the 7-point Gauss rule on the same nodes by
-        more than ``_RTOL`` of the row's integral is halved, and its
-        halves again (up to ``_DEPTH`` times), so the result is the
-        integral to much less than that whichever panels were halved. At
-        each node the series is a known value, and the rest of the row
-        is :meth:`_censored_log_density`'s closed form. Rows with the
-        same values are computed once. ``turn``, if given, is the order
-        in which the series of ``over`` are integrated, the first
-        outermost (by default the one with the most conditionals first)."""
+        nodes); these move smoothly with the parameters. An end of the
+        range at 0 or 1 is integrated to it, on a panel of its own. A
+        panel whose rule differs from the 7-point Gauss rule on the same
+        nodes by more than ``_RTOL`` of the row's integral is halved, and
+        its halves again (up to ``_DEPTH`` times). At each node the
+        series is a known value, and the rest of the row is the closed
+        form. Rows with the same values are computed once. ``turn``, if
+        given, is the order in which the series of ``over`` are
+        integrated, the first outermost (by default the one with the most
+        conditionals first)."""
         params = onp.asarray(params, dtype=float)
         D = self.n_axes
         place = {d: i for i, d in enumerate(self.order)}
         table = onp.column_stack(
-            [args[d][k] for d in range(D) for k in ("c", "u", "ulo", "uhi")]
+            [args[d][k] for d in range(D) for k in ("c", "z", "lo", "hi")]
         )
         _, first, inverse = onp.unique(
             table, axis=0, return_index=True, return_inverse=True
         )
         inverse = onp.ravel(inverse)
-        args = [_rows_of(a, first) for a in args]
+        args = [_zrows(a, first) for a in args]
         # the series in turn: the one with the most conditionals first
         left = [] if turn is not None else [int(d) for d in over]
         turn = [int(d) for d in turn] if turn is not None else []
-        probe = onp.full((1, 1), 0.5)
+        probe = onp.zeros((1, 1))
         have = {
-            place[d]: onp.full(1, 0.5)
-            for d in range(D)
-            if not args[d]["censored"]
+            place[d]: onp.zeros(1) for d in range(D) if not args[d]["censored"]
         }
         while left:
             counts = [
@@ -970,190 +1266,65 @@ class VineCopula(Copula):
             ]
             d = left.pop(int(onp.argmax(counts)))
             turn.append(d)
-            have[place[d]] = onp.full(1, 0.5)
-        total, flagged = self._integrate(args, turn, params)
-        # (rows where the nodes whose end is not trusted in closed form
-        # may hold more than _SHARE of the integral: those nodes' ends by
-        # the quadrature too)
-        rows = onp.flatnonzero(flagged > total + onp.log(_SHARE))
-        # (the nodes left in closed form are those under a share of the
-        # row's integral; the first pass's integral holds the floored
-        # closed form, so it can be far too large, and the row is computed
-        # again against the new integral until that holds it to _SHARE)
-        while rows.size:
-            reference = total[rows]
-            total[rows] = self._integrate(
-                [_rows_of(a, rows) for a in args],
-                turn,
-                params,
-                reference + onp.log(_SHARE / _NODES),
-            )[0]
-            rows = rows[total[rows] < reference + onp.log1p(-_SHARE)]
-        return total[inverse]
+            have[place[d]] = onp.zeros(1)
+        return self._integrate(args, turn, params)[inverse]
 
-    def _integrate(
-        self, point: list, turn: list, params: Any, cap: Any = None
-    ) -> tuple:
+    def _integrate(self, point: list, turn: list, params: Any) -> Any:
         """The log of the integral over the series ``turn`` (the first
         outermost) of the vine's density at the rows ``point``, whose
-        other censored series are in closed form; and the log of an upper
-        bound on the part of it from the nodes where a censored end's
-        closed form is not trusted (``_censored_log_density``'s
-        ``tail``), -inf where there are none.
-
-        With ``cap`` (each row's log of the most a node may add to it
-        and be left so), such a node has its ends integrated by the
-        quadrature (:meth:`_closed_log_density`) unless its bound times
-        its weight is under the cap, and the bound is -inf; the cap of a
-        row of the series inside is the row's less the log of the node's
-        weight."""
+        other censored series are in closed form."""
         D = self.n_axes
         d = turn[0]
-        size = point[d]["u"].shape[0]
+        size = point[d]["z"].shape[0]
         if size == 0:
-            return onp.zeros(0), onp.zeros(0)
+            return onp.zeros(0)
         place = {e: i for i, e in enumerate(self.order)}
-        nodes, wk, wg = _KRONROD
+        nodes = _KRONROD[0]
         known = [e for e in range(D) if not point[e]["censored"]]
-        grid_u = ndtr(_GRID)[None, :]
         panels = 1 + _BASE.size + 2 * _LEVELS.size
         step = max(1, _CHUNK // (panels * nodes.size))
         if size > step:
-            parts = [
-                self._integrate(
-                    [_rows_of(a, slice(start, start + step)) for a in point],
-                    turn,
-                    params,
-                    None if cap is None else cap[start : start + step],
-                )
-                for start in range(0, size, step)
-            ]
-            return (
-                onp.concatenate([p[0] for p in parts]),
-                onp.concatenate([p[1] for p in parts]),
+            return onp.concatenate(
+                [
+                    self._integrate(
+                        [_zrows(a, slice(start, start + step)) for a in point],
+                        turn,
+                        params,
+                    )
+                    for start in range(0, size, step)
+                ]
             )
         a = point[d]
-        lo = onp.where(a["c"] == 2, a["ulo"], a["u"])
-        hi = onp.where(a["c"] == 2, a["uhi"], a["u"])
-        lo = onp.where(a["c"] == -1, _U_CLIP, lo)
-        hi = onp.where(a["c"] == 1, 1 - _U_CLIP, hi)
-        zlo = ndtri(lo)[:, None]
-        zhi = onp.maximum(ndtri(hi)[:, None], zlo)
         breaks = [onp.broadcast_to(_BASE, (size, _BASE.size))]
-        v = onp.broadcast_to(grid_u, (size, _GRID.size))
+        grid = onp.broadcast_to(_GRID, (size, _GRID.size))
         for W in self._conditionals(
-            place[d], {place[e]: point[e]["u"] for e in known}, v, params
+            place[d], {place[e]: point[e]["z"] for e in known}, grid, params
         ):
-            breaks.append(_quantiles(W))
-        edges = onp.sort(
-            onp.concatenate(
-                [
-                    zlo,
-                    onp.clip(onp.concatenate(breaks, axis=1), zlo, zhi),
-                    zhi,
-                ],
-                axis=1,
-            ),
-            axis=1,
-        )
-        count = edges.shape[1] - 1
-        row = onp.repeat(onp.arange(size), count)
-        left, right = edges[:, :-1].ravel(), edges[:, 1:].ravel()
-        keep = right > left
-        row, left, right = row[keep], left[keep], right[keep]
+            breaks.append(_quantiles(ndtr(W)))
         rest = [e for e in range(D) if e != d]
         closed = len(turn) == 1 and any(point[e]["censored"] for e in rest)
-        total = onp.zeros(size)
-        flagged = onp.zeros(size)
-        shift: Any = None
-        for depth in range(_DEPTH + 1):
-            if row.size == 0:
-                break
-            width = right - left
-            z = left[:, None] + width[:, None] * nodes[None, :]
-            at = onp.repeat(row, nodes.size)
-            here = [_rows_of(e, at) for e in point]
-            u = ndtr(z).ravel()
-            here[d] = _arg(onp.zeros(u.shape, dtype=int), u, u, u)
-            bound = onp.full(z.size, -onp.inf)
-            # (the log of the weight of a node's value in the row's)
-            weight = (
-                onp.log(width)[:, None]
-                + onp.log(wk)[None, :]
-                - 0.5 * z**2
-                - 0.5 * onp.log(2 * onp.pi)
-            )
+
+        def evaluate(rows: Any, z: Any) -> Any:
+            here = [_zrows(e, rows) for e in point]
+            zeros = onp.zeros(z.shape, dtype=int)
+            here[d] = _zarg(zeros, z, z, z)
             if len(turn) > 1:
-                value, bound = self._integrate(
-                    here,
-                    turn[1:],
-                    params,
-                    (
-                        None
-                        if cap is None
-                        else (cap[row][:, None] - weight).ravel()
-                    ),
-                )
+                value = self._integrate(here, turn[1:], params)
             elif closed:
-                value, top, tail = self._censored_log_density(
-                    here, params, tails=True
-                )
-                bad = (
-                    onp.any(list(tail.values()), axis=0)
-                    if tail
-                    else onp.zeros(z.size, dtype=bool)
-                )
-                if bad.any() and cap is not None:
-                    least = cap[row][:, None] - weight
-
-                    def skip(b: Any) -> Any:
-                        return (b.reshape(z.shape) < least).ravel()
-
-                    value = self._closed_log_density(here, params, skip)
-                elif bad.any():
-                    bound = onp.where(bad, top, -onp.inf)
+                value = self._censored_log_density(here, params)
             else:
-                value = self._log_density(
-                    onp.column_stack([e["u"] for e in here]), params
+                value = self._zlog_density(
+                    onp.column_stack([e["z"] for e in here]), params
                 )
-            value = value.reshape(z.shape) - 0.5 * z**2
-            value = onp.where(onp.isnan(value), -onp.inf, value)
-            bound = bound.reshape(z.shape) - 0.5 * z**2
-            bound = onp.where(onp.isnan(bound), onp.inf, bound)
-            if shift is None:
-                shift = onp.full(size, -onp.inf)
-                onp.maximum.at(shift, row, value.max(axis=1))
-                shift = onp.where(onp.isfinite(shift), shift, 0.0)
-            f = onp.exp(value - shift[row][:, None])
-            kronrod = width * (f @ wk)
-            error = onp.abs(kronrod - width * (f @ wg))
-            estimate = total + onp.bincount(row, kronrod, size)
-            done = error <= _RTOL * estimate[row]
-            if depth == _DEPTH:
-                done[:] = True
-            total = total + onp.bincount(row[done], kronrod[done], size)
-            with onp.errstate(over="ignore"):
-                # (the bound's own rule: Kronrod weights are positive)
-                g = width * (onp.exp(bound - shift[row][:, None]) @ wk)
-            flagged = flagged + onp.bincount(row[done], g[done], size)
-            row, left, right = row[~done], left[~done], right[~done]
-            middle = 0.5 * (left + right)
-            row = onp.concatenate([row, row])
-            left, right = (
-                onp.concatenate([left, middle]),
-                onp.concatenate([middle, right]),
-            )
-        if shift is None:  # (no row has a range of positive length)
-            return onp.full(size, -onp.inf), onp.full(size, -onp.inf)
-        with onp.errstate(divide="ignore"):
-            constant = shift - 0.5 * onp.log(2 * onp.pi)
-            return onp.log(total) + constant, onp.log(flagged) + constant
+            return value - 0.5 * z**2 - 0.5 * onp.log(2 * onp.pi)
 
-    def _censored_log_density(
-        self, args: list, params: Any, tails: bool = False
-    ) -> Any:
+        return _quad_log(
+            evaluate, a["lo"], a["hi"], onp.concatenate(breaks, axis=1)
+        )
+
+    def _censored_log_density(self, args: list, params: Any) -> Any:
         """The log of the vine's density integrated over the censored
-        series of the rows ``args`` (an argument per series, in the
+        series of the rows ``args`` (one :func:`_zarg` per series, in the
         data's axes), all censored in the same series, each an end
         (:attr:`ends`).
 
@@ -1164,42 +1335,31 @@ class VineCopula(Copula):
         conditional distributions given the series between as margins.
         So a censored end's edges in the earlier trees integrate out,
         and the last edge's term is the pair-copula's own censored
-        likelihood (an h-function's difference, or a rectangle's mass),
-        on the end's range carried through the h-functions of the trees
-        before.
-
-        With ``tails``, it returns ``(total, bound, tail)`` instead:
-        ``bound`` is an upper bound on the log of each row's integral
-        (:meth:`_tail_bound`); and ``tail`` maps each censored end (a
-        series) to the rows where its closed form is not to be trusted:
-        where a value carried for it (or the last edge's probability) is
-        within ``_TAIL`` of 0 or 1, or an h-function's value it meets
-        after the first tree is within ``_AT_CLIP`` of them
-        (:func:`_edge_tail`). The h-functions' values are clipped at
-        ``1e-10`` from 0 and 1, so in those rows the closed form can be
-        off by far more than the quadrature's error
-        (``_closed_log_density`` integrates the end by quadrature there
-        instead)."""
+        likelihood (an h-function's difference, or a rectangle's mass,
+        :meth:`_top_log`), on the end's range carried through the
+        h-functions of the trees before. Every value is carried as its
+        normal score, so the closed form keeps its accuracy however far
+        in a tail the end's range is."""
+        params = onp.asarray(params, dtype=float)
         D = self.n_axes
+        flags = onp.column_stack([a["c"] != 0 for a in args])
+        if flags.shape[0] and not (flags == flags[:1]).all():
+            # (rows censored in different series: each set on its own)
+            total = onp.empty(flags.shape[0])
+            patterns, which = onp.unique(flags, axis=0, return_inverse=True)
+            which = onp.ravel(which)
+            for k in range(len(patterns)):
+                rows = onp.flatnonzero(which == k)
+                total[rows] = self._censored_log_density(
+                    [_zrows(a, rows) for a in args], params
+                )
+            return total
         V = [args[d] for d in self.order]
         top = self.edges[-1]
-        total = onp.zeros(V[0]["u"].shape)
-        last = onp.zeros(V[0]["u"].shape)
-        loose = onp.zeros(V[0]["u"].shape, dtype=bool)
-        tail = {
-            d: onp.zeros(V[0]["u"].shape, dtype=bool)
-            for d in self.ends
-            if args[d]["censored"]
-        }
+        total = onp.zeros(V[0]["z"].shape)
 
-        def add(edge: _Edge, x: dict, y: dict, ox: int, oy: int) -> None:
-            nonlocal total, last
-            if tails:
-                for a, b, o in ((x, y, ox), (y, x, oy)):
-                    if a["censored"]:
-                        flags, clipped = _edge_tail(a, b, edge.tree)
-                        loose[:] = loose | clipped
-                        tail[self.order[o]] |= flags
+        def add(edge: _Edge, x: dict, y: dict) -> None:
+            nonlocal total
             if not (x["known"].all() and y["known"].all()):
                 raise RuntimeError(
                     "a vine edge was given an argument conditioned on a "
@@ -1207,22 +1367,9 @@ class VineCopula(Copula):
                     "closed form"
                 )
             if not (x["censored"] or y["censored"]):
-                if not edge.independent:
-                    with onp.errstate(divide="ignore"):
-                        total = total + onp.log(
-                            onp.asarray(
-                                edge.pdf(x["u"], y["u"], params), dtype=float
-                            )
-                        )
+                total = total + edge.log_pdf_z(x["z"], y["z"], params)
             elif edge is top:
-                last = edge.family._pair_loglik(params[edge.slice], x, y)
-                total = total + last
-                if tails:
-                    for a, o in ((x, ox), (y, oy)):
-                        if a["censored"]:
-                            tail[self.order[o]] |= (a["c"] != 0) & (
-                                last < onp.log(_TAIL)
-                            )
+                total = total + self._top_log(edge, x, y, params)
 
         if self.kind == "d":
             low = list(V)
@@ -1232,77 +1379,105 @@ class VineCopula(Copula):
                 for i in range(D - tree):
                     edge = self._at[(i, i + tree)]
                     x, y = low[i], high[i + 1]
-                    add(edge, x, y, i, i + tree)
+                    add(edge, x, y)
                     if tree < D - 1:
-                        new_low.append(edge.next_arg(x, y, params, first=True))
-                        new_high.append(
-                            edge.next_arg(x, y, params, first=False)
-                        )
+                        new_low.append(edge.next_z(x, y, params, first=True))
+                        new_high.append(edge.next_z(x, y, params, first=False))
                 low, high = new_low, new_high
         else:
             w = list(V)
             for root in range(D - 1):
                 for k in range(root + 1, D):
                     edge = self._at[(root, k)]
-                    add(edge, w[root], w[k], root, k)
+                    add(edge, w[root], w[k])
                     if root < D - 2:
-                        w[k] = edge.next_arg(
-                            w[root], w[k], params, first=False
-                        )
-        if tails:
-            bound = self._tail_bound(args, params, total, last, tail, loose)
-            return total, bound, tail
+                        w[k] = edge.next_z(w[root], w[k], params, first=False)
         return total
 
-    def _tail_bound(
-        self,
-        args: list,
-        params: Any,
-        total: Any,
-        last: Any,
-        tail: dict,
-        loose: Any,
+    def _top_log(self, edge: _Edge, x: dict, y: dict, params: Any) -> Any:
+        """The log-likelihood term of the vine's last pair-copula with one
+        or both arguments censored: the h-function's difference over the
+        censored one's range, given the other, or the pair-copula's mass
+        over the rectangle of both ranges (:meth:`_rectangle`)."""
+        if x["censored"] and y["censored"]:
+            return self._rectangle(edge, x, y, params)
+        if x["censored"]:
+            return _log_diff_ndtr(
+                edge.first_z(x["lo"], y["z"], params),
+                edge.first_z(x["hi"], y["z"], params),
+            )
+        return _log_diff_ndtr(
+            edge.second_z(x["z"], y["lo"], params),
+            edge.second_z(x["z"], y["hi"], params),
+        )
+
+    def _rectangle(self, edge: _Edge, x: dict, y: dict, params: Any) -> Any:
+        """The log of a pair-copula's mass over the rectangle of the
+        ranges of ``x`` and ``y`` (normal scores).
+
+        Where every finite end is within ``_RECT_Z`` of 0 it is the
+        family's closed form, a signed sum of its quadrants at the
+        rectangle's corners (each quadrant, which the family evaluates
+        directly however small it is; #619), unless it is under
+        ``_RECT_SHARE`` of the largest of them (where their difference
+        cancels). Elsewhere, and for the independence copula's rows that
+        are not, it is the integral over ``x``'s range of the density of
+        ``x`` times the h-function's difference over ``y``'s range
+        (:func:`_quad_log`), which needs only the h-functions on the
+        normal-score scale."""
+        theta = params[edge.slice]
+        xlo, xhi, ylo, yhi = x["lo"], x["hi"], y["lo"], y["hi"]
+        out = onp.full(xlo.shape, onp.nan)
+        if edge.independent:
+            return _log_diff_ndtr(xlo, xhi) + _log_diff_ndtr(ylo, yhi)
+        ends = onp.stack([xlo, xhi, ylo, yhi])
+        safe = onp.all(
+            ~onp.isfinite(ends) | (onp.abs(ends) <= _RECT_Z), axis=0
+        )
+        if safe.any():
+            mass, largest = _rectangle_closed(
+                edge.family,
+                theta,
+                *(e[safe] for e in (xlo, xhi, ylo, yhi)),
+            )
+            good = (mass > 0) & (mass >= _RECT_SHARE * largest)
+            with onp.errstate(divide="ignore", invalid="ignore"):
+                out[onp.flatnonzero(safe)[good]] = onp.log(mass[good])
+        rest = onp.flatnonzero(onp.isnan(out))
+        if rest.size:
+            out[rest] = self._rectangle_by_quadrature(
+                edge, params, _zrows(x, rest), _zrows(y, rest)
+            )
+        return out
+
+    def _rectangle_by_quadrature(
+        self, edge: _Edge, params: Any, x: dict, y: dict
     ) -> Any:
-        """The ``bound`` of :meth:`_censored_log_density` with ``tails``:
-        an upper bound on the log of each row's integral, given its
-        closed form ``total``, the last edge's term ``last``, the ends'
-        ``tail`` rows and the rows ``loose`` where an h-function value an
-        end met was at the clip."""
-        # (the end's probability is at most 1, so the integral is at most
-        # the closed form without the last edge's term; and at most
-        # _SLACK times the closed form, or the closed form itself, below)
-        interval = onp.zeros(total.shape, dtype=bool)
-        for d in tail:
-            interval |= args[d]["c"] == 2
-        # (where only an end's own carried values are near 0 or 1, and
-        # it is right or left censored, the clipping can only raise
-        # its probability, so the closed form is itself a bound)
-        slack = onp.where(interval | loose, onp.log(_SLACK), 0.0)
-        near_value = total
-        if interval.any():
-            # (an interval's probability is at most that of the values
-            # under its upper end, and of those over its lower end,
-            # neither of which a clip can make 0)
-            for side in (-1, 1):
-                one = list(args)
-                for d in tail:
-                    a = dict(args[d])
-                    on = a["c"] == 2
-                    a["c"] = onp.where(on, side, a["c"])
-                    a["u"] = onp.where(
-                        on, a["uhi"] if side == -1 else a["ulo"], a["u"]
-                    )
-                    one[d] = a
-                near_value = onp.where(
-                    interval,
-                    onp.minimum(
-                        near_value if side == 1 else onp.inf,
-                        self._censored_log_density(one, params),
-                    ),
-                    near_value,
+        """:meth:`_rectangle` as the integral over ``x``'s range of
+        ``phi(z) P(y's range | x = z)``, the panels' ends at ``_BASE`` and
+        at the quantiles of ``x`` given ``y`` at each end of its range."""
+        size = x["lo"].size
+        grid = onp.broadcast_to(_GRID, (size, _GRID.size))
+        breaks = [onp.broadcast_to(_BASE, (size, _BASE.size))]
+        for end in (y["lo"], y["hi"]):
+            finite = onp.clip(end, -_scores.Z_MAX, _scores.Z_MAX)
+            W = edge.first_z(grid, finite[:, None], params)
+            breaks.append(_quantiles(ndtr(W)))
+        ylo, yhi = y["lo"], y["hi"]
+
+        def evaluate(rows: Any, z: Any) -> Any:
+            return (
+                _log_diff_ndtr(
+                    edge.second_z(z, ylo[rows], params),
+                    edge.second_z(z, yhi[rows], params),
                 )
-        bound = onp.minimum(total - last, near_value + slack)
-        return bound
+                - 0.5 * z**2
+                - 0.5 * onp.log(2 * onp.pi)
+            )
+
+        return _quad_log(
+            evaluate, x["lo"], x["hi"], onp.concatenate(breaks, axis=1)
+        )
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
         params = onp.asarray(params, dtype=float)
@@ -1460,7 +1635,9 @@ def _best_ends(c: Any, n: Any = None) -> tuple:
     c = onp.asarray(c)
     D = c.shape[1]
     n = onp.ones(c.shape[0]) if n is None else onp.asarray(n, dtype=float)
-    points = float((1 + _BASE.size + _LEVELS.size) * _KRONROD[0].size)
+    # (the points of one series with one conditional distribution: 144,
+    # with the five fixed panel ends the cost model was written for)
+    points = float((1 + 5 + _LEVELS.size) * _KRONROD[0].size)
     best: tuple | None = None
     for pair in itertools.combinations(range(D), 2):
         away = [d for d in range(D) if d not in pair]
@@ -1737,6 +1914,53 @@ def _default_order(
     return line
 
 
+def _warn_if_order_for_censoring(
+    kind: str, order: list, data: Any, dims: list, chosen: list
+) -> None:
+    """Warn, once, where the order a fit chose itself is not the one it
+    would choose without the censoring, and that changes the model: more
+    than two series are censored (so the ends were picked by the cost of
+    integrating, :func:`_best_ends`), some fitted pair-copula is not a
+    Gaussian (a vine of Gaussian pair-copulas is the Gaussian copula in
+    every order), and the order differs from that of the strongest
+    dependence alone (:func:`_default_order` without ends)."""
+    from .elliptical import GaussianCopula
+
+    censored = _censored_axes(data)
+    if len(censored) <= 2:
+        return
+    if all(isinstance(f, GaussianCopula) for f in chosen):
+        return
+    plain = _default_order(
+        kind,
+        onp.column_stack([d["u"] for d in dims]),
+        onp.column_stack([d["c"] == 0 for d in dims]),
+    )
+    if _same_vine(kind, plain, order):
+        return
+    ends = _ends(kind, order)
+    warnings.warn(
+        f"Vine.fit chose the order {list(order)}, with series {ends[0]} "
+        f"and {ends[1]} at its ends, to reduce the integration over the "
+        f"{len(censored)} censored series ({censored}); by the strength "
+        f"of dependence alone it would be {list(plain)}. With pair-copulas "
+        "other than the Gaussian the order changes the model: pass "
+        f"order={list(order)} to fix it, and give the same order to "
+        "compare fits of data with other censoring, or none.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _same_vine(kind: str, a: list, b: list) -> bool:
+    """Whether two orders give the same vine: a D-vine's path read either
+    way; a C-vine's roots in order, its last two in either order."""
+    a, b = list(a), list(b)
+    if kind == "d":
+        return a == b or a == b[::-1]
+    return a[:-2] == b[:-2] and set(a[-2:]) == set(b[-2:])
+
+
 def _check_order(order: Any, D: int) -> list:
     try:
         out = [int(d) for d in order]
@@ -1913,18 +2137,17 @@ class VineFitter:
             censored series: in closed form for the series at the ends
             of the vine's order (a D-vine's first and last series, a
             C-vine's last two), and by a quadrature of one dimension for
-            each other censored series (to 1e-8 in the row's
-            log-likelihood; an end far in the tail, where the closed
-            form's clipping would floor its probability, is integrated
-            by the quadrature too, at a higher cost, see the module's
-            description). A row may have up to two censored series
-            away from the ends (four censored series with both ends);
-            more is refused, saying to put the series censored together
-            at the ends or to fit a Gaussian or Student-t copula. A row
-            with one costs a few hundred evaluations of the density and
-            a row with two tens of thousands (rows with the same values
-            are computed once), so a fit with many rows of two is slow.
-            Truncation is refused.
+            each other censored series, over the whole censoring range,
+            every value carried as its normal score so that the
+            likelihood keeps its accuracy far in the tails (see the
+            module's description for what was measured). A row may have
+            up to two censored series away from the ends (four censored
+            series with both ends); more is refused, saying to put the
+            series censored together at the ends or to fit a Gaussian or
+            Student-t copula. A row with one costs a few hundred
+            evaluations of the density and a row with two tens of
+            thousands (rows with the same values are computed once), so
+            a fit with many rows of two is slow. Truncation is refused.
         margins : sequence of length D
             A distribution to fit, or a fitted model, per series.
         how : {"IFM", "MLE"}
@@ -1945,11 +2168,20 @@ class VineFitter:
             C-vine's roots, tree by tree). By default the order of
             strongest absolute Kendall's tau: the D-vine path with the
             largest sum between neighbours, or C-vine roots each with
-            the largest sum with the series left; with censored
-            series, the best such order with them at the ends (with
-            more than two censored series, the two at the ends are the
-            pair that leaves the fewest rows with more than two
-            censored series elsewhere, then the least to integrate).
+            the largest sum with the series left. With censored series
+            the default depends on the censoring: the best such order
+            with the censored series at the ends, where their integral
+            is in closed form (with more than two censored series, the
+            two at the ends are the pair that leaves the fewest rows
+            with more than two censored series elsewhere, then the least
+            to integrate). For a vine of pair-copulas other than the
+            Gaussian, a different order is a different model, so the
+            same data with other censoring, or none, can give another
+            model by default; give ``order`` to compare such fits.
+            Where more than two series are censored, some pair-copula
+            is not a Gaussian and the order chosen is not the one the
+            strength of dependence alone gives, the fit warns, naming
+            both orders.
         truncate : int, optional
             Keep the pair-copulas of the first ``truncate`` trees and
             make the later ones independence copulas (the series are
@@ -2021,6 +2253,7 @@ class VineFitter:
         else:
             data = MultivariateSurpyvalData(x, c=c, n=n, t=t, xl=xl, xr=xr)
         D = data.D
+        given_order = order is not None
         if order is not None:
             order = _check_order(order, D)
         _check_data(data, order, structure)
@@ -2067,6 +2300,8 @@ class VineFitter:
             choices,
         )
         vine = VineCopula(structure, order, _as_trees(chosen, D))
+        if not given_order:
+            _warn_if_order_for_censoring(structure, order, data, dims, chosen)
         init = vine._just_inside(theta) if theta.size else None
         return Copula.fit(vine, data, margins=margins, how=how, init=init)
 
