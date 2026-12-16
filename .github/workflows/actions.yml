@@ -529,8 +529,13 @@ jobs:
   # the package installed with its own ``docs`` extra.
   docs:
     runs-on: ubuntu-latest
-    # 7 minutes on the 0.26 release run, installation included.
-    timeout-minutes: 20
+    # 7 minutes on the 0.26 release run, installation included; 16
+    # minutes on two runs of the 0.33 release pull request (the coverage
+    # tables' pages added in 0.33 are large), and a third was stopped at
+    # the old 20-minute limit (16 December 2026). A full build took 33
+    # minutes on a loaded laptop. 45 is about twice a slow runner's time,
+    # as docs-publish.yml's job has.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
