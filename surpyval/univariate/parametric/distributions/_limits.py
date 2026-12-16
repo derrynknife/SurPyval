@@ -1,15 +1,13 @@
-"""The data of a distribution's fit, carried to a limit of its family that
-is another family of the package's on a transformed time, for the
-likelihood-ratio searches (``dist._lr_limit_nlls``).
+"""Helpers for the limits of a family the likelihood-ratio searches
+declare (``dist._lr_limit_nlls``, ``dist._lr_limit_fits``).
 
-A limit known this way is fitted to the same data, changed in time by a
-monotone map: the shifted Poisson a NegativeBinomial tends to as ``r``
-grows is a Poisson on ``x - 1``; the Frechet law an ExpoWeibull tends to
-as ``mu`` grows is a largest extreme value law of ``log x``. The limit's
-negative log-likelihood on the times is its fit's on the mapped times
-plus the log of the map's derivative at each exact time (the density's
-change of variable); a censored or truncated time has a probability,
-which the map keeps.
+``plain_likelihood`` says whether the searches' likelihood is the
+distribution's own of the data, the only case where a limit fitted to the
+data is the limit of that likelihood. ``mapped`` carries the data through
+a monotone map of the time, keeping each censored or truncated time's
+probability: the ExpoWeibull's limit as ``mu`` grows, the Frechet law
+(``_Frechet``), is a largest extreme value law of ``log x``, and its fit
+starts from that law's fit to the mapped data.
 """
 
 from __future__ import annotations
@@ -55,15 +53,3 @@ def mapped(data: Any, g: Any, increasing: bool) -> Any:
             x = x[:, ::-1]
         t = t[:, ::-1]
     return SurpyvalData(x, c, n, t)
-
-
-def exact_log_jacobian(data: Any, log_dg: Any) -> float:
-    """The sum over the exact times of the log of the map's derivative,
-    ``log_dg`` (``log |g'(x)|``), each weighted by its count: what a
-    density on the mapped times gains on the times themselves."""
-    x = np.asarray(data.x, dtype=float)
-    if x.ndim == 2:
-        x = x[:, 0]
-    exact = np.asarray(data.c) == 0
-    with np.errstate(all="ignore"):
-        return float(np.sum(np.asarray(data.n)[exact] * log_dg(x[exact])))

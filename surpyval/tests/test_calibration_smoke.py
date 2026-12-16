@@ -6,7 +6,11 @@ weekly on ``dev`` (the maintainer's decision of 15 December 2026,
 DECISIONS.md). These tests hold the switch to two promises:
 
 - without it, nothing changes: ``smoke_reps(n) == n`` and every check
-  passes, fails and prints exactly as before;
+  passes, fails and prints exactly as the full rule does. For
+  ``check_bias``'s ``se / sd`` that rule is the one decided on 16 December
+  2026 (#1668): the rms and the sd over the same replicates, those with a
+  finite standard error; where every replicate reports one, its lines and
+  verdicts are the old ones;
 - with it, the checks apply the smoke rule, which is never stricter than
   the full rule at the same replicate count, and say they are smoke.
 
@@ -56,8 +60,9 @@ ELSEWHERE_REPLICATES = (
 )
 ELSEWHERE_NO_REPLICATES = (
     "bayes/test_accuracy.py",
-    # (one test, weekly only: the plan's WEEKLY_ONLY)
+    # (one test each, weekly only: the plan's WEEKLY_ONLY)
     "univariate/joint/test_joint_bounds.py",
+    "univariate/joint/test_joint_edge_bounds.py",
     "univariate/joint/test_joint_integration.py",
     "univariate/joint/test_joint_laplace.py",
     "univariate/joint/test_joint_spline.py",
@@ -167,6 +172,23 @@ def test_check_bias_without_the_switch(full):
     se = np.full_like(est, 1.3)
     with pytest.raises(AssertionError, match="se / sd"):
         mc.check_bias(est, 0.0, "b", standard_errors=se)
+    # the rule of 16 December 2026 (#1668), not the one before it: a
+    # replicate with an estimate and no standard error is left out of the
+    # rms and the sd alike, and counted. Before, a runaway estimate whose
+    # error was nan entered the sd alone and the ratio fell to about 0.
+    se = np.ones_like(est)
+    runaway = np.vstack([est, [[1e4]]])
+    se = np.vstack([se, [[np.nan]]])
+    lines = _printed(
+        mc.check_bias, runaway, 0.0, "b", slack=1e9, standard_errors=se
+    ).splitlines()
+    assert lines[1:] == [
+        "b se / sd [0]: 1.0000 (target 1.0000, tolerance +/- {:.4f})".format(
+            3 / math.sqrt(2 * 400) + 0.1
+        ),
+        "b se / sd [0]: 1 of 401 replicates with no standard error, "
+        "left out of the rms and the sd",
+    ]
     est[:5] = np.nan
     with pytest.raises(AssertionError, match="5 of 400 fits failed"):
         mc.check_bias(est, 0.0, "b")
