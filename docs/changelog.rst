@@ -5,7 +5,7 @@ v0.34 (unreleased)
 
 **Changed.**
 
-- Thirty-eight ``fit_from_df`` and ``fit_bayes_from_df`` methods read
+- Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
   reliability, panel-count, multi-state, panel multi-state, cause-specific
