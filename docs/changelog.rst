@@ -3,6 +3,22 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Fixed.**
+
+- ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
+  ``OverflowError`` for a query time of ``inf`` (and lose the finite times
+  asked with it). The hazard, or for accelerated failure time and life
+  the rate of ageing, is integrated along the path from the last finite
+  time to infinity: ``Hf_tvc`` gives ``inf`` and ``sf_tvc`` 0 where the
+  integral diverges, as it does for any path whose hazard does not die
+  away, and the limits ``H(inf)`` and ``exp(-H(inf))`` where it
+  converges (a covariate that shuts the hazard off). A periodic path is
+  integrated through its average over a period. Where it cannot be told
+  whether the integral converges (a hazard still falling, too slowly, by
+  about ``2**64`` time scales), or along a periodic path whose hazard
+  dies away, ``x = inf`` is refused with a ``ValueError`` saying why.
+  No value at a finite time changes (#1652).
+
 **Maintenance.**
 
 - The calibration studies' check of the reported standard errors
