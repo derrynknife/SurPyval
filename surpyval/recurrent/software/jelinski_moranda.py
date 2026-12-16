@@ -43,6 +43,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -454,17 +455,7 @@ class JelinskiMoranda(FitterRepr):
         >>> JelinskiMoranda.fit_from_df(df, x_col="day").N
         14
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        for name, col in (("x_col", x_col), ("c_col", c_col)):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    "{}={!r} is not a column of the DataFrame; its "
-                    "columns are {}".format(name, col, list(df.columns))
-                )
-        c = None if c_col is None else df[c_col].to_numpy()
-        return self.fit(df[x_col].to_numpy(), c, gaps=gaps)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def from_params(

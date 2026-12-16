@@ -723,6 +723,208 @@ def read_columns(
     }
 
 
+# The ``fit_from_df`` arguments that are neither columns nor options of
+# ``fit``: the fitter, the frame and (where a method calls ``super()``) the
+# class cell.
+_NOT_OPTIONS = frozenset({"self", "cls", "__class__", "df"})
+# The name of a ``fit_from_df``'s ``**`` options, passed on to ``fit``.
+_PASSED_ON = "fit_options"
+
+ColumnReader = Callable[["pd.DataFrame", Any, str], Any]
+
+
+def fit_argument(name: str) -> str:
+    """The ``fit`` argument a ``fit_from_df`` column argument fills: its
+    name less the ``_col`` (or ``_cols``) suffix (principle 21).
+
+    Examples
+    --------
+    >>> from surpyval.utils.dataframe import fit_argument
+    >>> fit_argument("x_col"), fit_argument("Z_cols")
+    ('x', 'Z')
+    """
+    for suffix in ("_cols", "_col"):
+        if name.endswith(suffix):
+            return name[: -len(suffix)]
+    raise ValueError(f"{name!r} is not a column argument (*_col, *_cols)")
+
+
+def is_column_argument(name: str) -> bool:
+    return name.endswith(("_col", "_cols"))
+
+
+def read_column(df: pd.DataFrame, name: Any, arg: str) -> Any:
+    """The column (or, for a ``*_cols`` argument, the columns) ``arg``
+    names, as :func:`fit_from_columns` reads it by default: a time (``x``,
+    ``xl``, ``xr``, ``tl``, ``tr``) refuses durations and dates, and
+    covariates (``Z_cols``) are read as floats."""
+    key = fit_argument(arg)
+    time = key in _TIME_ARGS
+    if arg.endswith("_cols"):
+        values = frame_columns(df, name, arg, time)
+        return values.astype(float) if key == "Z" else values
+    return frame_column(df, name, arg, time)
+
+
+def named_columns(df: pd.DataFrame, names: Any, arg: str) -> pd.DataFrame:
+    """The columns ``names`` (one name or a list) as a frame of their
+    own, each under its name: a reader for :func:`fit_from_columns`, for
+    a ``fit`` that names its covariates by the frame's columns."""
+    import pandas as pd
+
+    listed = [names] if isinstance(names, str) else list(names)
+    return pd.DataFrame({k: frame_column(df, k, arg) for k in listed})
+
+
+def float_columns(df: pd.DataFrame, names: Any, arg: str) -> npt.NDArray:
+    """The columns ``names`` as a 2-D float array: a reader for
+    :func:`fit_from_columns` (a multivariate fit's times, one column per
+    series)."""
+    time = fit_argument(arg) in _TIME_ARGS
+    return frame_columns(df, names, arg, time).astype(float)
+
+
+def _is_scalar_window(name: str, value: Any) -> bool:
+    """Whether ``value`` is a number given for a truncation column
+    (``tl_col=0``): every row's, passed to ``fit`` as it is."""
+    return name in ("tl_col", "tr_col") and not isinstance(value, str)
+
+
+def fit_from_columns(
+    fitter: Any,
+    arguments: Mapping[str, Any],
+    method: str = "fit",
+    *,
+    read: Mapping[str, ColumnReader] | None = None,
+    to: Mapping[str, str] | None = None,
+    design: bool = False,
+    drop_missing: bool = False,
+    optional: bool = False,
+) -> Any:
+    """
+    The fit a ``fit_from_df`` makes: ``fitter.fit`` (or ``method``) on
+    the columns its arguments name.
+
+    ``arguments`` are the ``fit_from_df``'s own (its ``locals()``,
+    called first thing): ``df``, the frame (a Polars or Arrow table is
+    converted, :func:`as_pandas`); each ``<name>_col`` (``<name>_cols``
+    for several) names the column(s) read for ``fit``'s argument
+    ``<name>``, and is skipped when it is ``None`` (a number for a
+    truncation, ``tl_col`` or ``tr_col``, is every row's, passed on as
+    it is); the ``fit_options``
+    mapping (its ``**fit_options``) and every other argument are passed to
+    ``fit`` as they are. So a ``fit_from_df`` declares only its
+    signature, and what is particular to it:
+
+    read
+        A reader ``(df, value, argument) -> array`` for a column argument
+        not read as :func:`read_column` reads it (a cause column, a
+        scalar truncation, a pair of columns).
+    to
+        The ``fit`` argument of a column argument not named after it
+        (``{"state_col": "s"}``).
+    design
+        Read the covariates through a design (``Z_cols`` or a
+        ``formula``, which is then not passed to ``fit``), as the
+        univariate regressions do: the model is given the covariates'
+        ``feature_names``, its ``formula`` and the design it predicts
+        from a frame by; ``drop_missing`` leaves out the rows with a
+        missing covariate, and ``optional`` lets a model without
+        covariates (a frailty model's) be fitted with neither.
+
+    Every named column is checked first (:func:`check_columns`), so a
+    name that is not a column is refused naming its argument, whichever
+    it is; ``fit`` then refuses a column it has no argument for, and an
+    option that is also a column (:func:`call_fit`). A covariate
+    column's name names its coefficient in an aliasing warning.
+
+    Examples
+    --------
+    >>> import pandas as pd
+    >>> from surpyval.utils.dataframe import fit_from_columns
+    >>> class Fitter:
+    ...     def fit(self, x, c=None, how="MLE"):
+    ...         return x.tolist(), None if c is None else c.tolist(), how
+    ...     def fit_from_df(self, df, x_col, c_col=None, how="MLE"):
+    ...         return fit_from_columns(self, locals())
+    >>> frame = pd.DataFrame({"t": [1.0, 2.0], "flag": [0, 1]})
+    >>> Fitter().fit_from_df(frame, "t", c_col="flag")
+    ([1.0, 2.0], [0, 1], 'MLE')
+    >>> Fitter().fit_from_df(frame, "time")  # doctest: +NORMALIZE_WHITESPACE
+    Traceback (most recent call last):
+    ...
+    ValueError: x_col='time' is not a column of the DataFrame; its columns
+    are ['t', 'flag']
+    """
+    arguments = dict(arguments)
+    df = require_frame(arguments["df"])
+    readers = dict(read or {})
+    renames = dict(to or {})
+    columns: dict[str, Any] = {}
+    options: dict[str, Any] = {}
+    for name, value in arguments.items():
+        if name in _NOT_OPTIONS:
+            continue
+        if name == _PASSED_ON:
+            options.update(value)
+        elif is_column_argument(name):
+            if value is not None:
+                columns[name] = value
+        else:
+            options[name] = value
+    check_columns(
+        df,
+        **{
+            name: value
+            for name, value in columns.items()
+            if name not in readers and not _is_scalar_window(name, value)
+            # (a design names its own missing covariates)
+            and not (design and name == "Z_cols")
+        },
+    )
+    frame_design = None
+    if design:
+        # Local import: the regression package imports this module.
+        from surpyval.univariate.regression.regression_data import (
+            FrameDesign,
+        )
+
+        frame_design = FrameDesign(
+            df,
+            columns.pop("Z_cols", None),
+            options.pop("formula", None),
+            drop_missing=drop_missing,
+            optional=optional,
+        )
+        df = frame_design.rows
+    arrays: dict[str, Any] = {}
+    names: dict[str, str] = {}
+    for name, value in columns.items():
+        key = renames.get(name) or fit_argument(name)
+        if _is_scalar_window(name, value):
+            arrays[key] = value
+        else:
+            arrays[key] = readers.get(name, read_column)(df, value, name)
+        names[key] = name
+    if frame_design is not None:
+        if frame_design.Z is not None:
+            arrays["Z"] = frame_design.Z
+            names["Z"] = "Z_cols"
+        return frame_design.fit(
+            lambda **kwargs: call_fit(fitter, kwargs, names, options, method),
+            **arrays,
+        )
+    covariates = columns.get("Z_cols")
+    if covariates is None or "Z_cols" in readers:
+        return call_fit(fitter, arrays, names, options, method)
+    # Local import, as above.
+    from surpyval.univariate.regression._aliasing import covariate_columns
+
+    listed = [covariates] if isinstance(covariates, str) else list(covariates)
+    with covariate_columns(listed):
+        return call_fit(fitter, arrays, names, options, method)
+
+
 def regression_fit_from_df(
     fitter: Any,
     df: pd.DataFrame,

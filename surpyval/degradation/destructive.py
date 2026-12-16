@@ -62,7 +62,7 @@ from surpyval.univariate.information_criteria import (
 from surpyval.univariate.parametric import LogNormal
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.dataframe import call_fit, frame_column, require_frame
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -823,7 +823,7 @@ class DestructiveDegradation_(FitterRepr):
         x_col: str = "x",
         y_col: str = "y",
         c_col: str | None = None,
-        **fit_kwargs: Any,
+        **fit_options: Any,
     ) -> DestructiveDegradationModel:
         """
         Fit a destructive degradation model from the columns of a
@@ -841,7 +841,7 @@ class DestructiveDegradation_(FitterRepr):
         c_col : str, optional
             Column of the measurements' censoring flags. Default all
             observed.
-        **fit_kwargs
+        **fit_options
             Remaining arguments passed to :meth:`fit`: ``threshold``
             (required), and optionally ``distribution``, ``transform`` and
             ``direction``.
@@ -868,15 +868,7 @@ class DestructiveDegradation_(FitterRepr):
         >>> model.sf([50, 80]).round(4)
         array([0.4956, 0.    ])
         """
-        df = require_frame(df)
-        arrays = {
-            "x": frame_column(df, x_col, "x_col", time=True),
-            "y": frame_column(df, y_col, "y_col"),
-        }
-        if c_col is not None:
-            arrays["c"] = frame_column(df, c_col, "c_col")
-        names = {"x": "x_col", "y": "y_col", "c": "c_col"}
-        return call_fit(self, arrays, names, fit_kwargs)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def fit(

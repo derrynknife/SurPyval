@@ -42,6 +42,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.parametric.fitters import verify_or_polish
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
@@ -471,17 +472,7 @@ class LittlewoodVerrall(FitterRepr):
         failures, with ``gaps=True``), ``c_col`` that of 0 (a failure)
         and 1 (the end of testing), if there is one. See :meth:`fit`.
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        for name, col in (("x_col", x_col), ("c_col", c_col)):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    "{}={!r} is not a column of the DataFrame; its "
-                    "columns are {}".format(name, col, list(df.columns))
-                )
-        c = None if c_col is None else df[c_col].to_numpy()
-        return self.fit(df[x_col].to_numpy(), c, gaps=gaps, psi=psi)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def from_params(

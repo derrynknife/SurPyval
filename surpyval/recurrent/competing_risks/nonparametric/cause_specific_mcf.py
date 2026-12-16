@@ -42,7 +42,7 @@ from surpyval.univariate.nonparametric._support import (
     check_support,
     support_from_dict,
 )
-from surpyval.utils import optional_column
+from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
     accepts_event_history_data,
@@ -506,18 +506,6 @@ class CauseSpecificMCF(SerialisableMixin):
         -------
         CauseSpecificMCF
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-
-        model = cls.fit(
-            x=df[x_col].to_numpy(),
-            i=optional_column(df, i_col),
-            c=optional_column(df, c_col),
-            n=optional_column(df, n_col),
-            e=optional_column(df, e_col),
-            tl=optional_column(df, tl_col),
-            tr=optional_column(df, tr_col),
-        )
-        model.df = df
+        model = fit_from_columns(cls, locals())
+        model.df = as_pandas(df)
         return model
