@@ -9,6 +9,7 @@ methods they replaced), and the older layouts they still read.
 """
 
 import json
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -22,6 +23,7 @@ from surpyval.serialisation import (
     FLOAT,
     INT,
     NAN,
+    Entry,
     Field,
     Maximum,
     SerialisableMixin,
@@ -34,7 +36,7 @@ class Toy(SerialisableMixin):
     _model_tag = "Toy"
     _model_kind = "a toy model"
     _dict_notes = "The toy's notes."
-    _fields = (
+    _fields: ClassVar[tuple[Entry, ...]] = (
         Field("params", ARRAY),
         Field("n", INT, default=0),
         Field("rate", FLOAT, attr="_rate", old_keys=("old_rate",)),
