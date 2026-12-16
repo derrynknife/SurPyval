@@ -51,7 +51,7 @@ from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bound_signs, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -66,7 +66,6 @@ from .._residual_aft import ResidualAFTModel
 from .._residual_aft import residual_km as _residual_km
 from .._summary import coefficient_table
 from ..regression_data import (
-    FrameDesign,
     canonical_rows,
     restore_covariate_meta,
     semi_parametric_inputs,
@@ -806,20 +805,7 @@ class BuckleyJames_(FitterRepr):
             The fitted model, which keeps the covariate names (or formula)
             so it predicts from DataFrame rows.
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tol=tol,
-            max_iter=max_iter,
-        )
+        return fit_from_columns(self, locals(), design=True, drop_missing=True)
 
 
 BuckleyJames = BuckleyJames_()

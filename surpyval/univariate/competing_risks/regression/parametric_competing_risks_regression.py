@@ -84,11 +84,11 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.regression_data import (
     DataFrameRegressionMixin,
-    FrameDesign,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.rng import as_generator
@@ -1599,20 +1599,12 @@ class ParametricCompetingRisksRegression(
         >>> model.cif(np.full(3, 5.0), new, "wear").round(4)
         array([0.2844, 0.5163, 0.1903])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            init=init,
+        return fit_from_columns(
+            cls,
+            locals(),
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
     @classmethod
@@ -1662,22 +1654,13 @@ class ParametricCompetingRisksRegression(
         >>> model.models["a"].parameter_names
         ['alpha', 'beta', 'load']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit_bayes,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            priors=priors,
-            method=method,
-            importance=importance,
+        return fit_from_columns(
+            cls,
+            locals(),
+            "fit_bayes",
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
 

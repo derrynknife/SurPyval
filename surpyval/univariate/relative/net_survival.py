@@ -93,6 +93,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -365,34 +366,7 @@ class RelativeSurvival(SerialisableMixin):
         >>> model.sf(3).round(4)
         np.float64(0.6819)
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import check_columns, frame_column
-
-        check_columns(
-            df,
-            x_col=x_col,
-            age_col=age_col,
-            c_col=c_col,
-            n_col=n_col,
-            year_col=year_col,
-            stratum_col=stratum_col,
-        )
-
-        def column(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col", time=True),
-            c=column(c_col, "c_col"),
-            n=column(n_col, "n_col"),
-            rate_table=rate_table,
-            age=column(age_col, "age_col"),
-            year=column(year_col, "year_col"),
-            stratum=column(stratum_col, "stratum_col"),
-            method=method,
-        )
+        return fit_from_columns(cls, locals())
 
     # -- the estimate ----------
     def _parts(

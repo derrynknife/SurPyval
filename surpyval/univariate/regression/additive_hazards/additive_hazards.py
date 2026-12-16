@@ -61,7 +61,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -91,7 +91,6 @@ from ..life_at import (
     rebuilt,
 )
 from ..regression_data import (
-    FrameDesign,
     LinearPredictorMixin,
     NoLikelihoodMixin,
     prepare_Z,
@@ -1224,18 +1223,7 @@ class AdditiveHazards_(FitterRepr):
         Fit the additive hazards model from a pandas DataFrame, retaining the
         covariate names for prediction (see :meth:`fit` for the model).
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 AdditiveHazards = AdditiveHazards_()

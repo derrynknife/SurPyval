@@ -59,7 +59,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName, removed_arguments
@@ -102,7 +102,6 @@ from ..proportional_hazards._cox_bootstrap import (
     on_scale,
 )
 from ..regression_data import (
-    FrameDesign,
     NoLikelihoodMixin,
     check_covariate_width,
     prepare_Z,
@@ -1798,28 +1797,7 @@ class AalenAdditive_(FitterRepr):
         entry times, if any, as ``tl_col``, and sampling weights, if any,
         as ``w_col`` (the ``w`` of :meth:`fit`).
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(
-            df,
-            x_col=x_col,
-            c_col=c_col,
-            n_col=n_col,
-            tl_col=tl_col,
-            w_col=w_col,
-        )
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            penalizer=penalizer,
-            w=design.column(w_col),
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 AalenAdditive = AalenAdditive_()

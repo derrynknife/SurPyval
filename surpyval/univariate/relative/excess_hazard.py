@@ -68,12 +68,12 @@ from surpyval.univariate.parametric.fitters.runaway import (
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
-    covariate_columns,
     dataframe_covariates,
     fit_columns,
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -649,44 +649,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         >>> model.parameter_names
         ['rate_0', 'treated']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import (
-            check_columns,
-            frame_column,
-            frame_columns,
-        )
-
-        names = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        check_columns(
-            df,
-            x_col=x_col,
-            Z_cols=names,
-            age_col=age_col,
-            c_col=c_col,
-            n_col=n_col,
-            year_col=year_col,
-            stratum_col=stratum_col,
-        )
-
-        def column(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        Z = frame_columns(df, names, "Z_cols").astype(float)
-        with covariate_columns(names, Z):
-            return cls.fit(
-                frame_column(df, x_col, "x_col", time=True),
-                Z,
-                c=column(c_col, "c_col"),
-                n=column(n_col, "n_col"),
-                rate_table=rate_table,
-                age=column(age_col, "age_col"),
-                year=column(year_col, "year_col"),
-                stratum=column(stratum_col, "stratum_col"),
-                breaks=breaks,
-                init=init,
-            )
+        return fit_from_columns(cls, locals())
 
     # -- what it is ----------
     @property

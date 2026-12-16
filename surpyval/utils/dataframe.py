@@ -603,19 +603,8 @@ class RecurrentDataFrameMixin:
         >>> model.params.round(4)
         array([260.1738,   1.1522])
         """
-        df = require_frame(df)
         refuse_recurrent_column_names(fit_options)
-        columns = {
-            "x": x_col,
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        arrays = read_columns(df, columns)
-        names = {k: f"{k}_col" for k in columns}
-        return call_fit(self, arrays, names, fit_options)
+        return fit_from_columns(self, locals())
 
 
 class RecurrentBayesDataFrameMixin:
@@ -694,19 +683,8 @@ class RecurrentBayesDataFrameMixin:
         >>> model.method
         'grid'
         """
-        df = require_frame(df)
         refuse_recurrent_column_names(fit_options)
-        columns = {
-            "x": x_col,
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        arrays = read_columns(df, columns)
-        names = {k: f"{k}_col" for k in columns}
-        return call_fit(self, arrays, names, fit_options, "fit_bayes")
+        return fit_from_columns(self, locals(), "fit_bayes")
 
 
 _TIME_ARGS = frozenset({"x", "xl", "xr", "tl", "tr"})
@@ -925,27 +903,6 @@ def fit_from_columns(
         return call_fit(fitter, arrays, names, options, method)
 
 
-def regression_fit_from_df(
-    fitter: Any,
-    df: pd.DataFrame,
-    x_col: str,
-    Z_cols: str | list[str],
-    columns: dict[str, str | None],
-    fit_options: dict[str, Any],
-    method: str = "fit",
-) -> Any:
-    df = require_frame(df)
-    arrays = read_columns(df, {"x": x_col, **columns})
-    arrays["Z"] = frame_columns(df, Z_cols, "Z_cols").astype(float)
-    names = {k: f"{k}_col" for k in arrays} | {"Z": "Z_cols"}
-    # An aliasing warning names the columns (#502).
-    from surpyval.univariate.regression._aliasing import covariate_columns
-
-    columns_named = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-    with covariate_columns(columns_named):
-        return call_fit(fitter, arrays, names, fit_options, method)
-
-
 class RecurrentRegressionDataFrameMixin:
     """``fit_from_df`` for a recurrent-event regression: an event log with
     a column of unit ids and covariate columns."""
@@ -1038,20 +995,8 @@ class RecurrentRegressionDataFrameMixin:
         >>> model.coeffs.round(4)
         array([0.5849])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
         refuse_recurrent_column_names(fit_options, "Z")
-        columns = {
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        return regression_fit_from_df(
-            self, df, x_col, Z_cols, columns, fit_options
-        )
+        return fit_from_columns(self, locals())
 
     @fitter_method
     @ambiguous_item_ids(
@@ -1132,20 +1077,8 @@ class RecurrentRegressionDataFrameMixin:
         >>> model.method
         'grid'
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
         refuse_recurrent_column_names(fit_options, "Z")
-        columns = {
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        return regression_fit_from_df(
-            self, df, x_col, Z_cols, columns, fit_options, "fit_bayes"
-        )
+        return fit_from_columns(self, locals(), "fit_bayes")
 
 
 class RegressionDataFrameMixin:
@@ -1303,10 +1236,12 @@ class RegressionDataFrameMixin:
         return model
 
 
-def cause_column(df: pd.DataFrame, e_col: str) -> npt.NDArray:
+def cause_column(
+    df: pd.DataFrame, e_col: str, arg: str = "e_col"
+) -> npt.NDArray:
     """The column of causes, a blank / NaN cell read as ``None`` (a
     censored row), as ``CompetingRisksProportionalHazards.fit_from_df``
-    reads it."""
-    e = frame_column(df, e_col, "e_col").astype(object).copy()
+    reads it (a reader for :func:`fit_from_columns`)."""
+    e = frame_column(df, e_col, arg).astype(object).copy()
     e[[is_missing_event(v) for v in e]] = None
     return e

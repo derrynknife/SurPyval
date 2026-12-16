@@ -57,7 +57,7 @@ from surpyval.utils.covariates import (
     loaded_coefficient_names,
 )
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -84,7 +84,6 @@ from ..proportional_hazards.cox_likelihood import (
 )
 from ..proportional_hazards.cox_ph import CoxPH
 from ..regression_data import (
-    FrameDesign,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
@@ -1123,28 +1122,12 @@ class CoxFrailtyFitter(FitterRepr):
         >>> model.feature_names
         ['age', 'C(sex)[T.2]']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(
-            df, x_col=x_col, c_col=c_col, n_col=n_col, group_col=group_col
-        )
-        x = df[x_col].values
-        c = None if c_col is None else df[c_col].values
-        n = None if n_col is None else df[n_col].values
-        groups = df[group_col].values
-        design = FrameDesign(df, Z_cols, formula, optional=True)
-        return design.fit(
-            self.fit,
-            x,
-            Z=design.Z,
-            c=c,
-            n=n,
-            groups=groups,
-            tie_method=tie_method,
-            theta=theta,
-            center=center,
-            family=family,
+        return fit_from_columns(
+            self,
+            locals(),
+            to={"group_col": "groups"},
+            design=True,
+            optional=True,
         )
 
 
