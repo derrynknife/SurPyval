@@ -295,3 +295,37 @@ def test_issue_1664_cb_tvc_along_a_fast_flat_path_is_cb():
     np.testing.assert_allclose(
         m.cb_tvc(TIMES, flat), m.cb(TIMES, [1.0]), rtol=1e-6
     )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "NormalPH",
+        "GumbelPH",
+        "LogisticPH",
+        "NormalPO",
+        "GumbelPO",
+        "LogisticPO",
+    ],
+)
+def test_issue_1664_a_fast_step_path_matches_its_closed_form(name):
+    # Steps every 0.001 on a baseline that dies away over tens of time
+    # units going back from 0. Along a step path H(0) from -inf is a sum of
+    # exact increments of H(u | z) at the constant covariate, one per
+    # piece, over every period that counts (no quadrature). Before #1664
+    # the breakpoints were left out of the tail integral here and H(0) was
+    # off by 1e-6 to 2.5e-6 (relative) in every family.
+    m = _fit(name)
+    period, at = 1e-3, 3e-4
+    steps = _fast_steps(period, at)
+
+    def H(u, z):
+        return np.ravel(m.Hf(u, [z]))
+
+    starts = -(np.arange(2 * 10**5, dtype=float) + 1) * period
+    assert H(starts[-1:], 1.0)[0] < 1e-17 * H(np.zeros(1), 1.0)[0]
+    ref = H(np.zeros(1), 1.0)[0] + np.sum(
+        (H(starts + at, 0.0) - H(starts, 0.0))
+        - (H(starts + at, 1.0) - H(starts, 1.0))
+    )
+    np.testing.assert_allclose(m.Hf_tvc([0.0], steps), [ref], rtol=1e-11)

@@ -21,10 +21,14 @@ v0.34 (unreleased)
   target. Memory and work follow the breakpoints in one period, not the
   number of periods, and nothing is refused for having many periods.
   Answers that were computed correctly before move by no more than that
-  accuracy target; along a fast path with kinks, where the quadrature
-  could not place the breakpoints and some answers were off by up to
-  about 4e-5 (relative), they now agree with the quadrature of every
-  period to about 1e-14 (#1664).
+  accuracy target. Intentional change: along a fast path with kinks or
+  steps, where the old route could not place the breakpoints, the
+  cumulative hazard from ``-inf`` was off, with no warning, by up to
+  about 1e-6 (relative) on a baseline of about 100 time units with a
+  period of 0.001, and up to about 3e-3 on a baseline of a million hours
+  with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
+  with an independent high-precision sum over the periods to about
+  1e-12 (#1664).
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
   asked with it). The hazard, or for accelerated failure time and life
