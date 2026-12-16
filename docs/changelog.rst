@@ -15,6 +15,23 @@ v0.34 (unreleased)
   begins and visits the path's knots, so it finds the rise and returns
   the age the probability is reached at. Other answers are the same to
   the solver's accuracy.
+- ``qf_tvc`` of an additive hazards model on a baseline defined below 0
+  (``NormalAH``, ``GumbelAH``, ``LogisticAH``), from ``-inf`` along a
+  ``CovariatePath``, gave ``nan`` for the smallest probabilities, those
+  whose ages are just after the cumulative hazard starts to rise from 0,
+  with a negative-hazard warning though the hazard was positive
+  throughout. The bracket's left end fell where the cumulative hazard is
+  below 0 (``nan``); it is now found by stepping left from the first age
+  with a finite value until the cumulative hazard is below the target,
+  so each age is finite and ``sf_tvc`` there is ``1 - p``. The warning
+  is kept for a hazard that falls past that first age, and for a target
+  the cumulative hazard jumps over, which stays ``nan`` (#1661).
+- ``Hf_tvc`` and ``sf_tvc`` of the same models before 0, along a
+  ``CovariatePath`` whose value at 0 is above 0, gave ``nan`` with a
+  negative-hazard warning wherever the cumulative hazard with the
+  covariate held at its value at 0 would be below 0, though the value
+  along the path, which is what is returned, is above 0 there. Only the
+  value along the path is now checked (#1661).
 
 **Maintenance.**
 

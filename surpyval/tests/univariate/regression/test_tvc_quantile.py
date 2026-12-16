@@ -300,14 +300,101 @@ def test_issue_1627_real_line_qf_tvc_along_a_periodic_path(name):
 
 
 def test_issue_1627_real_line_additive_qf_tvc_along_a_periodic_path():
-    # NormalAH from -inf. The two smallest probabilities are left out: their
-    # ages, just above where H starts to rise (about t = -2.29), come back
-    # nan, as they do on a non-periodic path on origin/dev; a separate bug.
+    # NormalAH from -inf, the smallest probabilities included (#1661).
     m = _fit("NormalAH")
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        q = m.qf_tvc(P[2:], PERIODIC)
-    np.testing.assert_allclose(m.sf_tvc(q, PERIODIC), 1 - P[2:], rtol=1e-8)
+        warnings.simplefilter("error")
+        q = m.qf_tvc(P, PERIODIC)
+        sf = m.sf_tvc(q, PERIODIC)
+    np.testing.assert_allclose(sf, 1 - P, rtol=1e-8)
+    assert np.all(np.diff(q) > 0)
+
+
+SINE = CovariatePath.from_callable(lambda t: 0.5 + 0.5 * np.sin(t))
+
+
+def _normal_ah_H(m, path):
+    """NormalAH's cumulative hazard from -inf before 0, in closed form:
+    H(t) = -log Phi(-(t - mu) / sigma) + beta int_0^t z(s) ds, the
+    covariate's effect measured from 0. Before 0 the periodic path is
+    -s / 5 on [-5, 0] (int_0^t z = -t^2 / 10); the sine path
+    0.5 + 0.5 sin(s) (int_0^t z = (t + 1 - cos t) / 2)."""
+    from scipy.special import log_ndtr
+
+    mu, sigma, beta = m.params
+
+    def H(t):
+        t = np.asarray(t, dtype=float)
+        if path is PERIODIC:
+            assert np.all((t >= -5) & (t <= 0))
+            area = -(t**2) / 10
+        else:
+            area = 0.5 * (t + 1 - np.cos(t))
+        return -log_ndtr(-(t - mu) / sigma) + beta * area
+
+    return H
+
+
+@pytest.mark.parametrize("path", [PERIODIC, SINE], ids=["periodic", "sine"])
+def test_issue_1661_normal_ah_small_quantiles_from_minus_inf(path):
+    # Just above where H starts to rise from 0 (H is below 0, so nan,
+    # before), the bracket's left end was nan and so was the answer, with
+    # a negative-hazard warning though the hazard is positive throughout.
+    # The ages against the closed-form H solved by Brent's method.
+    from scipy.optimize import brentq
+
+    m = _fit("NormalAH")
+    H = _normal_ah_H(m, path)
+    p = np.array([1e-6, 1e-3])
+    target = -np.log1p(-p)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(p, path)
+        sf = m.sf_tvc(q, path)
+    exact = np.array(
+        [
+            brentq(lambda t: H(t) - tg, -5.0, -1.0, xtol=1e-15, rtol=1e-15)
+            for tg in target
+        ]
+    )
+    if path is PERIODIC:
+        np.testing.assert_allclose(exact, [-2.287376, -2.091619], atol=1e-6)
+    np.testing.assert_allclose(q, exact, rtol=1e-9, atol=0)
+    np.testing.assert_allclose(H(q), target, rtol=1e-10, atol=0)
+    np.testing.assert_allclose(sf, 1 - p, rtol=1e-12)
+
+
+def test_issue_1661_hf_tvc_before_0_along_a_path_from_minus_inf():
+    # Before 0 an additive model's H along a path is the path's own
+    # integral; the value held at 0 (0.5 on the sine path) is not, and
+    # its H < 0 made H nan, with a warning, where H is above 0.
+    m = _fit("NormalAH")
+    t = np.array([-2.5, -2.2, -1.5, -1.0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        H = m.Hf_tvc(t, SINE)
+    np.testing.assert_allclose(H, _normal_ah_H(m, SINE)(t), rtol=1e-8)
+
+
+def test_issue_1661_a_hazard_that_fell_before_0_still_warns():
+    # The hazard is negative on [-5, -4], so H is nan before -4 and jumps
+    # to about 0.005 there: a smaller target is never reached (nan, with
+    # the warning); a larger one is solved as usual.
+    from scipy.special import log_ndtr
+
+    m = _fit("NormalAH")
+    mu, sigma, _ = m.params
+
+    def z(t):
+        t = np.asarray(t, dtype=float)
+        return np.where((t >= -5) & (t <= -4), -30.0, 0.0).reshape(-1, 1)
+
+    path = CovariatePath.from_callable(z, p=1, breakpoints=[-5.0, -4.0])
+    with pytest.warns(RuntimeWarning, match="additive hazard"):
+        q = m.qf_tvc([1e-6, 0.01], path)
+    assert np.isnan(q[0])
+    H = -log_ndtr(-(q[1] - mu) / sigma)
+    np.testing.assert_allclose(H, -np.log1p(-0.01), rtol=1e-9)
 
 
 def test_issue_1627_a_negative_additive_hazard_on_a_periodic_path():
