@@ -997,6 +997,46 @@ _TAIL_STEP = 4
 #: Breakpoints of the path within a stretch of the outer integral are
 #: panel edges there, up to this many (a fast cycle is left to refinement).
 _TAIL_KNOTS = 10_000
+#: The first stretch of the integral to infinity ends at ``scale *
+#: 2**_TAIL_FIRST``.
+_TAIL_FIRST = 6
+#: Gregory's end correction, from the left end of his formula: for a
+#: smooth ``f`` that falls to 0, :math:`\sum_{j \ge 0} f(j) = \int_0^\infty f
+#: + \sum_k G_k \Delta^k f(0)`, with these ``G_k`` and the forward
+#: differences :math:`\Delta^k f(0)`.
+_GREGORY = (0.5, -1 / 12, 1 / 24, -19 / 720, 3 / 160, -863 / 60480)
+
+
+def gregory_sum(values: npt.ArrayLike, integral: float) -> tuple[float, float]:
+    r"""
+    :math:`\sum_{j \ge 0} f(j)` for a smooth ``f`` that falls to 0, from
+    :math:`\int_0^\infty f` (``integral``) and its first values ``f(0)``,
+    ..., ``f(5)`` (``values``), by Gregory's formula: the integral and the
+    end corrections of :data:`_GREGORY`. Returns the sum and the size of
+    the last correction, as an estimate of the error: each difference is
+    smaller than the one before by about the ratio of the spacing to the
+    scale on which ``f`` changes.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> a = 0.01
+    >>> total, err = gregory_sum(np.exp(-a * np.arange(6)), 1 / a)
+    >>> bool(abs(total - 1 / -np.expm1(-a)) < 1e-13 * total)
+    True
+    >>> bool(err < 1e-13 * total)
+    True
+    """
+    d = np.asarray(values, dtype=float)
+    if d.shape != (len(_GREGORY),):
+        raise ValueError(f"gregory_sum needs {len(_GREGORY)} values")
+    total = float(integral)
+    term = 0.0
+    for coefficient in _GREGORY:
+        term = coefficient * float(d[0])
+        total += term
+        d = np.diff(d)
+    return total, abs(term)
 
 
 def integrate_to_infinity(
@@ -1058,7 +1098,10 @@ def integrate_to_infinity(
         return np.unique(edges)
 
     edges = stretch(
-        0.0, np.concatenate([[0.0], scale * 2.0 ** np.arange(-30, 7)])
+        0.0,
+        np.concatenate(
+            [[0.0], scale * 2.0 ** np.arange(-30, _TAIL_FIRST + 1)]
+        ),
     )
     seen[0] = edges
     total = 0.0
