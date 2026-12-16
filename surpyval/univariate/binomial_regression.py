@@ -44,6 +44,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1217,27 +1218,9 @@ class BinomialRegression_:
             from surpyval.utils.weights import refuse_unsupported_weights
 
             raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
-        for name, col in (
-            ("failures_col", failures_col),
-            ("demands_col", demands_col),
-        ):
-            if col not in df.columns:
-                raise ValueError(
-                    f"{name} names the column {col!r}, which df does not "
-                    f"have; its columns are {list(df.columns)}."
-                )
-        if isinstance(Z_cols, str):
-            Z_cols = [Z_cols]
-        Z = None
-        if Z_cols:
-            missing = [c for c in Z_cols if c not in df.columns]
-            if missing:
-                raise ValueError(
-                    f"Z_cols names column(s) {missing} that df does not have;"
-                    f" its columns are {list(df.columns)}."
-                )
-            Z = df[list(Z_cols)]
-        return self.fit(df[failures_col], df[demands_col], Z, link=link)
+        if not Z_cols:
+            Z_cols = None
+        return fit_from_columns(self, locals(), read={"Z_cols": named_columns})
 
 
 def _fit(

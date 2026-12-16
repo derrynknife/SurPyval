@@ -95,7 +95,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -143,7 +143,6 @@ from ..life_at import (
     rebuilt,
 )
 from ..regression_data import (
-    FrameDesign,
     LinearPredictorMixin,
     canonical_rows,
     restore_covariate_meta,
@@ -1904,21 +1903,7 @@ class ProportionalOdds_(FitterRepr):
         >>> model.beta.round(4)
         array([ 0.4275, -0.1206])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col, tl_col=tl_col)
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            tol=tol,
-            center=center,
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 def _placed_baseline(

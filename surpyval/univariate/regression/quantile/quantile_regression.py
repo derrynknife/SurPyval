@@ -65,7 +65,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -89,7 +89,6 @@ from .._aliasing import (
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
 from ..regression_data import (
-    FrameDesign,
     NoLikelihoodMixin,
     canonical_rows,
     check_covariate_width,
@@ -1301,20 +1300,7 @@ class QuantileRegression_(FitterRepr):
         prio        -0.071
         Name: coef, dtype: float64
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            method=method,
-            step=step,
-        )
+        return fit_from_columns(self, locals(), design=True, drop_missing=True)
 
 
 QuantileRegression = QuantileRegression_()
