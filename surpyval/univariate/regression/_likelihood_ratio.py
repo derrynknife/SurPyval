@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
+    from .additive_hazards._ridge import Ridge
     from .parametric_regression_model import ParametricRegressionModel
 
 # The ends of the scales the searches move a function on (as the
@@ -521,6 +522,45 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     def _regression_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.fitted.model.neg_ll(self.surv_data, *theta))
 
+    def _lr_ridge(self) -> Ridge | None:
+        """The ridge along which an additive hazards model's likelihood
+        is unbounded, the baseline concentrating at the last failure
+        (``additive_hazards._ridge``), followed from the fit in these
+        searches' parameterisation; ``None`` for any other model, or
+        where there is none. Kept."""
+        kept = self.__dict__.get("_lr_ridge_kept")
+        if kept is None:
+            ridge = None
+            if self.fitted._is_additive():
+                from .additive_hazards._ridge import find_ridge
+
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    ridge = find_ridge(
+                        self.fitted.model,
+                        self.surv_data,
+                        np.asarray(self.params, dtype=float),
+                        self._held_idx,
+                    )
+            kept = (ridge,)
+            self.__dict__["_lr_ridge_kept"] = kept
+        return kept[0]
+
+    def _lr_unbounded_note(self) -> str | None:
+        """Why a profile can rise above the fitted maximum, for the
+        warning of a side that does (``_lr_side_warnings``): the ridge,
+        where there is one."""
+        ridge = self._lr_ridge()
+        if ridge is None:
+            return None
+        return (
+            "The fit is a local maximum: "
+            + ridge.describe()
+            + ", as an offset model's is as its offset approaches the "
+            "first failure (Smith 1985), and the profile ran along it; "
+            + ridge.remedy()
+            + "."
+        )
+
     def band(
         self,
         x: npt.NDArray,
@@ -569,6 +609,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 ends, value = (-_FLOAT_MAX, _FLOAT_MAX), lambda v: v
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
+        # Past the ridge's x*: a survival to 0 (the scale's -H to -inf), a
+        # hazard to infinity, a density to 0
+        end = {"hf": (None, np.inf), "df": (0.0, None)}.get(
+            on, (-np.inf, None)
+        )
         return self._side_by_side(
             psi_of,
             x,
@@ -579,6 +624,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             value,
             want,
             falling=on in ("ff", "Hf"),
+            edges=self._past_the_ridge(x, end),
         )
 
     def path_band(
@@ -616,6 +662,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 value,
                 want,
                 falling=on in ("ff", "Hf"),
+                edges=self._past_the_ridge(x, (-np.inf, None)),
             )
         finally:
             # This call's bounds, which no later call can ask for again
@@ -626,13 +673,78 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 unsure.discard(key)
 
     def _lr_band_rows(
-        self, *args: Any
+        self,
+        *args: Any,
+        edges: Callable[[Any], tuple[Any, Any]] | None = None,
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """``_lr_band``, with the positions whose search did not converge
         on either side (a regression model has no family limits, so each
-        is warned of as it is)."""
+        is warned of as it is), and each side that runs to the edge of
+        the function's range along the ridge (``_lr_ridge_edges``) at
+        that edge."""
         lower, upper, failed, unsettled = self._lr_band(*args)
+        if edges is not None:
+            queries, value, want = args[0], args[8], args[9]
+            self._lr_ridge_edges(queries, edges, value, want, lower, upper)
         return lower, upper, failed, sorted({i for i, _ in unsettled})
+
+    def _lr_ridge_edges(
+        self,
+        queries: Any,
+        edges: Callable[[Any], tuple[Any, Any]],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+        lower: npt.NDArray,
+        upper: npt.NDArray,
+    ) -> None:
+        """Each side (``lower``, ``upper``, in place) of each of
+        ``queries`` that runs to the edge of the function's range along
+        the ridge, at that edge, with one warning: ``edges(query)`` is
+        the pair of ends ``(lower, upper)`` on the scale searched that
+        the function runs to along the ridge (``None`` for a side it does
+        not), carried by ``value``.
+
+        A function of the time past the last failure, x*, runs to an edge
+        along the ridge whatever the coefficients: the baseline's
+        cumulative hazard there grows without bound as it concentrates
+        at x* (a survival, or a conditional survival over a window that
+        ends past x*, to 0; a cumulative hazard or a hazard to infinity;
+        a density to 0), while the likelihood rises above the fit's
+        without limit, so that every point far enough along the ridge is
+        in the region at any level. The bound is the extreme over the
+        region: no value out to the edge is excluded (the wall's rule, as
+        for an offset model's profile that rises above the fit). A side
+        not found (``nan``) stays so. The searches from the fit stay
+        behind the rise of the likelihood on the way to the ridge, and
+        whether they got past it depended on where they stopped: a
+        WeibullAH's conditional survival from 20 to 22 (x* = 16.977) had
+        the 95% lower bound 2.2e-75, and 1.6e-166 or 0 at 99% one-sided
+        as the BLAS threads went; it is 0."""
+        ridge = self._lr_ridge()
+        if ridge is None:
+            return
+        n_at = 0
+        for i, q in enumerate(queries):
+            moved = False
+            for w, end, out in zip(want, edges(q), (lower, upper)):
+                if w and end is not None and not np.isnan(out[i]):
+                    out[i] = value(end)
+                    moved = True
+            n_at += int(moved)
+        if n_at:
+            _warn_ridge_band(ridge, n_at, len(queries))
+
+    def _past_the_ridge(
+        self, t: npt.NDArray, end: tuple[Any, Any]
+    ) -> Callable[[Any], tuple[Any, Any]] | None:
+        """``edges`` for ``_lr_band_rows``: ``end`` at each query whose
+        time ``t`` is past the ridge's x* (``_lr_ridge_edges``), none
+        before it; ``None`` where there is no ridge."""
+        ridge = self._lr_ridge()
+        if ridge is None:
+            return None
+        past = np.asarray(t, dtype=float) > ridge.x_star
+        return lambda i: end if past[i] else (None, None)
 
     def _side_by_side(
         self,
@@ -645,11 +757,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         value: Callable[[Any], Any],
         want: tuple[bool, bool],
         falling: bool,
+        edges: Callable[[Any], tuple[Any, Any]] | None = None,
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """``_lr_band`` over the times ``x`` (searched in their order),
         with ``(lower, upper)`` on a ``falling`` function (``ff``, ``Hf``:
         their lower bound is sf's upper) swapped, and the estimate where
-        every parameter was held."""
+        every parameter was held; ``edges`` as ``_lr_band_rows``'s."""
         if falling:
             want = (want[1], want[0])
         n = len(x)
@@ -668,6 +781,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             ends,
             value,
             want,
+            edges=edges,
         )
         if falling:
             lower, upper = upper, lower
@@ -769,6 +883,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
+        # A window that ends past the ridge's x*: its hazard to infinity
+        ending = np.where(xs > 0, gs + xs, -np.inf)
         return self._lr_band_rows(
             np.arange(n),
             np.arange(n),
@@ -780,6 +896,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             ends,
             value,
             want,
+            edges=self._past_the_ridge(ending, (None, np.inf)),
         )
 
     def means(
@@ -1179,6 +1296,26 @@ def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
     return search
 
 
+def _warn_ridge_band(ridge: Ridge, n_at: int, n: int) -> None:
+    """The warning of a band whose bounds at ``n_at`` of its ``n``
+    values are the edge of the function's range along the ridge
+    (``RegressionLikelihoodRatio._lr_ridge_edges``)."""
+    warnings.warn(
+        f"The likelihood-ratio bound at {n_at} of the {n} values asked for "
+        "is the edge of the function's range: "
+        + ridge.describe()
+        + ", and past x* the function runs to that edge along it (a "
+        "survival to 0, a cumulative hazard or a hazard to infinity, a "
+        "density to 0) while the likelihood rises above the fit's without "
+        "limit, so no value out to the edge is excluded. The fit is a "
+        "local maximum (as an offset model's is as its offset approaches "
+        "the first failure, Smith 1985). method='wald' gives the bound of "
+        "the local maximum alone; " + ridge.remedy() + ".",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def param_cb_lr(
     model: Any,
     name: str,
@@ -1188,9 +1325,91 @@ def param_cb_lr(
     """``param_cb(method="lr")``: the profile-likelihood interval on the
     parameter ``name`` of ``model`` (already checked to be one it
     estimated or held), as the univariate ``param_cb(method="lr")``
-    defines it (``profile_bounds``)."""
+    defines it (``profile_bounds``), with the side of a baseline
+    parameter that runs to its edge along the ridge of an additive
+    hazards likelihood (``_ridge_side``) at that edge."""
     search = lr_search(model, reported=True)
-    return profile_bounds(search, name, alpha_ci, bound, model.fixed)
+    out = profile_bounds(search, name, alpha_ci, bound, model.fixed)
+    return _ridge_side(search, name, out, alpha_ci, bound)
+
+
+def _ridge_side(
+    search: RegressionLikelihoodRatio,
+    name: str,
+    out: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """``out``, the profile interval on ``name`` at ``alpha_ci`` and
+    ``bound``, with its side towards the ridge (``_lr_ridge``) at the
+    edge of the parameter's space, with a warning, where the profile
+    from that side's value on runs along the ridge inside the region.
+
+    Only a parameter that runs to an edge along the ridge has such a
+    side (a Weibull's ``beta`` upper, a LogNormal's ``sigma`` lower, a
+    Gamma's ``alpha`` and ``beta`` upper). Its profile at a value is at
+    most the deviance of the ridge's point with that value (the
+    location at x*, the coefficients refitted): where that point and
+    every point followed beyond it are inside the region, the value is
+    no crossing of the profile, and no value out to the edge is
+    excluded, so the side is the edge (the wall's rule, as for an
+    offset's profile that rises above the fit). A side whose value is
+    short of the ridge's entry into the region is the first crossing on
+    the estimate's side, as ``profile_bounds`` defines it; so are the
+    other parameters' sides (the location's spike at x* and the
+    coefficients' values along the ridge lie beyond a rise of the
+    profile above the critical value)."""
+    ridge = search._lr_ridge()
+    idx = search.names.index(name)
+    if ridge is None or idx in search._held_idx:
+        return out
+    direction = ridge.path.edges.get(idx)
+    alpha_ci, bound = signed_side(alpha_ci, bound)
+    if direction is None or bound == ("lower" if direction > 0 else "upper"):
+        return out
+    crit = critical_value(alpha_ci, bound)
+    pos = out.size - 1 if direction > 0 else 0
+    value = float(out[pos])
+    coords, _ = search._lr_coords()
+    edge = float(coords[idx].edge(direction))
+    if np.isnan(value):
+        return out
+    if value == edge:
+        # The walk went out to the edge: along the ridge, where its far
+        # points are in the region
+        if not ridge.far_deviance <= crit:
+            return out
+    else:
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            eps = float(
+                ridge.path.spread(value, idx, ridge.x_star, ridge.scale)
+            )
+            beyond = [d for e, _, d in ridge.points if e < eps]
+            if not (beyond and all(d <= crit for d in beyond)):
+                return out
+            _, d_at = ridge.point(eps, ridge.nearest_start(eps))
+            if not d_at <= crit:
+                return out
+    out = np.array(out, dtype=float)
+    out[pos] = edge
+    key = search._lr_key(idx, crit, direction)
+    if key not in search.__dict__.get("_lr_above", {}):
+        side = "upper" if direction > 0 else "lower"
+        warnings.warn(
+            f"The likelihood-ratio {side} bound on '{name}' is the edge of "
+            f"its space, {edge}: "
+            + ridge.describe()
+            + ", and the profile "
+            + ("" if value == edge else f"from {name} = {value:.6g} ")
+            + "runs out along it inside the region at this level, so no "
+            "value out to the edge is excluded. The fit is a local maximum "
+            "(as an offset model's is as its offset approaches the first "
+            "failure, Smith 1985); method='wald' gives the bound of the "
+            "local maximum alone; " + ridge.remedy() + ".",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return out
 
 
 def cb_lr(

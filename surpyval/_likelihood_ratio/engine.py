@@ -1041,6 +1041,13 @@ class LikelihoodRatioSearches:
         else:
             return np.array([solve_side(1)])
 
+    def _lr_unbounded_note(self) -> str | None:
+        """Why a profile can rise above the fitted maximum where the
+        likelihood is unbounded along a path the model knows of (an
+        additive hazards model's ridge to its last failure), for the
+        warning of a side that does; ``None`` where it knows of none."""
+        return None
+
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
     ) -> None:
@@ -1056,6 +1063,7 @@ class LikelihoodRatioSearches:
         rose = self.__dict__.get("_lr_above", {}).get(key)
         if rose is not None:
             offset = getattr(self, "_gamma_idx", None) is not None
+            unbounded = self._lr_unbounded_note()
             warnings.warn(
                 f"The likelihood-ratio {side} bound on '{name}' is the edge "
                 f"of its space, {value}: on that side its profile rose "
@@ -1068,7 +1076,8 @@ class LikelihoodRatioSearches:
                     "offset with fixed={'gamma': value} for a bound from "
                     "a maximum."
                     if offset
-                    else "The fit is not the maximum of the likelihood; "
+                    else unbounded
+                    or "The fit is not the maximum of the likelihood; "
                     "refit from another start (init=...)."
                 ),
                 RuntimeWarning,

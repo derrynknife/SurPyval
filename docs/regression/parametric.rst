@@ -123,6 +123,30 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+**An unbounded likelihood.** With a baseline that has a shape or a scale
+(every pre-built instance but ``ExponentialAH``), the likelihood can have
+no maximum at all. Where the largest observation is a failure, ``x*``, and
+the additive term alone can carry every earlier failure, concentrating the
+baseline at ``x*`` (a Weibull's ``alpha`` at ``x*`` and ``beta``
+growing, a LogNormal's or a Normal's ``sigma`` falling to 0, a Gamma's
+shape growing about a mean of ``x*``), with the coefficients refitted,
+raises the log-likelihood as the log of the baseline's hazard at ``x*``,
+without limit. The fit is then a local maximum, as an offset model's is
+as its offset approaches the first failure (Smith 1985), and it warns.
+The estimate, its standard errors and its Wald bounds are those of the
+local maximum. A likelihood-ratio bound that runs along that ridge goes
+to its edge, with a warning: past ``x*`` a survival (and a conditional
+survival over a window that ends past it) runs to 0, a cumulative hazard
+and a hazard to infinity, whatever the coefficients, while the
+likelihood rises without limit, so those sides are the edges of their
+ranges; and the side of the concentrating parameter whose profile runs
+along the ridge inside the region is the edge of its space. Bounds before
+``x*``, on the quantiles and on the means are not moved. Holding
+that parameter (``fixed={'beta': value}`` for the Weibull,
+``{'sigma': value}`` for the LogNormal, Normal, Gumbel and Logistic,
+``{'alpha': value}`` for the Gamma) removes the ridge, as does a
+proportional hazards model.
+
 Pre-built instances: ``ExponentialAH``, ``NormalAH``, ``WeibullAH``,
 ``GumbelAH``, ``LogisticAH``, ``LogNormalAH``, ``GammaAH``.
 
