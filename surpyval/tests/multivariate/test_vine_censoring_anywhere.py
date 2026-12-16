@@ -27,7 +27,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy import integrate
-from scipy.special import ndtr, ndtri
+from scipy.special import log_ndtr, ndtri
 
 import surpyval as sp
 from surpyval.multivariate import (
@@ -53,7 +53,6 @@ R4 = np.array(
         [0.2, 0.1, 0.4, 1.0],
     ]
 )
-U_CLIP = 1e-10
 
 
 def _margins(D):
@@ -121,12 +120,10 @@ def _dims(copula, margins, data):
 
 def _args(c, U, lo=None, hi=None):
     """The arguments of ``_integrated_log_density`` for the rows ``U``
-    with censoring codes ``c`` (and interval ends ``lo``, ``hi``)."""
-    lo = U if lo is None else lo
-    hi = U if hi is None else hi
-    return [
-        _arg(c[:, d], U[:, d], lo[:, d], hi[:, d]) for d in range(U.shape[1])
-    ]
+    with censoring codes ``c`` (and interval ends ``lo``, ``hi``): each
+    range on the normal-score scale, a left- or right-censored one to 0
+    or 1."""
+    return vine_module._zargs(c, U, lo, hi)
 
 
 VINES = [("d", [0, 1, 2, 3]), ("d", [2, 0, 3, 1]), ("c", [1, 3, 0, 2])]
@@ -200,11 +197,9 @@ def test_the_ends_by_quadrature_are_the_closed_form(kind, D):
     assert np.sum(np.all(data.c[:, list(vine.ends)] != 0, axis=1)) > 5
     dims = _dims(vine, margins, data)
     codes = np.column_stack([d["c"] for d in dims])
-    args = _args(
+    args = vine_module._zargs_of(
         codes,
-        np.column_stack([d["u"] for d in dims]),
-        np.column_stack([d["ulo"] for d in dims]),
-        np.column_stack([d["uhi"] for d in dims]),
+        *(np.column_stack([d[k] for d in dims]) for k in ("z", "zlo", "zhi")),
     )
     for a, b in ((1, 0), (0, 1), (1, 1)):
         ends = [e for e, on in zip(vine.ends, (a, b)) if on]
@@ -212,7 +207,7 @@ def test_the_ends_by_quadrature_are_the_closed_form(kind, D):
             np.delete(codes, ends, axis=1) == 0, axis=1
         )
         assert rows.sum() >= 3
-        picked = [vine_module._rows_of(arg, rows) for arg in args]
+        picked = [vine_module._zrows(arg, rows) for arg in args]
         closed = vine._censored_log_density(picked, params)
         for over in ([ends[0]], ends):
             # (one end by quadrature and the other in closed form, then
@@ -240,36 +235,47 @@ def test_a_censored_series_with_independence_pair_copulas_factorises(kind):
     lo[:, 1] = np.where(c[:, 1] == 2, 0.4 * U[:, 1], U[:, 1])
     hi[:, 1] = np.where(c[:, 1] == 2, 0.4 * U[:, 1] + 0.5, U[:, 1])
     length = np.where(
-        c[:, 1] == 1,
-        1 - U_CLIP - U[:, 1],
-        np.where(c[:, 1] == -1, U[:, 1] - U_CLIP, 0.5),
+        c[:, 1] == 1, 1 - U[:, 1], np.where(c[:, 1] == -1, U[:, 1], 0.5)
     )
     expected = np.log(Clayton.pdf(U[:, 0], U[:, 2], 2.5)) + np.log(length)
     got = vine._integrated_log_density(_args(c, U, lo, hi), params, [1])
     np.testing.assert_allclose(got, expected, rtol=0, atol=1e-10)
 
 
+def _ranges(U, c, lo, hi, r, over):
+    """The normal scores of row ``r``'s censoring ranges in ``over``, a
+    left- or right-censored one to -inf or inf."""
+    ends = []
+    for d in over:
+        a = lo[r, d] if c[r, d] == 2 else U[r, d]
+        b = hi[r, d] if c[r, d] == 2 else U[r, d]
+        a = -np.inf if c[r, d] == -1 else ndtri(a)
+        b = np.inf if c[r, d] == 1 else ndtri(b)
+        ends.append((a, b))
+    return ends
+
+
 def _brute(vine, params, U, c, lo, hi):
     """Each row's log density integrated over its censored series by
     ``scipy.integrate`` (``quad`` for one, ``dblquad`` for two), on the
-    normal scores of the censoring ranges."""
+    normal scores of the censoring ranges (the vine's density from
+    ``_zlog_density``, on that scale). A range to 0 or 1 is cut at a
+    normal score of 8, beyond which these rows' integrands are below
+    1e-17 of their peaks (measured on a grid)."""
     out = np.empty(U.shape[0])
     for r in range(U.shape[0]):
         over = np.flatnonzero(c[r])
-        ends = []
-        for d in over:
-            a = lo[r, d] if c[r, d] == 2 else U[r, d]
-            b = hi[r, d] if c[r, d] == 2 else U[r, d]
-            a = U_CLIP if c[r, d] == -1 else a
-            b = 1 - U_CLIP if c[r, d] == 1 else b
-            ends.append((ndtri(a), ndtri(b)))
+        ends = [
+            (max(a, -8.0), min(b, 8.0))
+            for a, b in _ranges(U, c, lo, hi, r, over)
+        ]
 
         def f(*z):
-            row = U[r : r + 1].copy()
-            row[0, over] = ndtr(z)
-            weight = np.exp(-0.5 * np.sum(np.square(z)))
-            weight /= (2 * np.pi) ** (len(z) / 2)
-            return float(np.exp(vine._log_density(row, params)[0]) * weight)
+            row = ndtri(U[r : r + 1])
+            row[0, over] = z
+            log = vine._zlog_density(row, params)[0]
+            log -= 0.5 * np.sum(np.square(z)) + len(z) / 2 * np.log(2 * np.pi)
+            return float(np.exp(log))
 
         options = {"epsabs": 0, "epsrel": 1e-10, "limit": 200}
         if len(over) == 1:
@@ -384,87 +390,95 @@ TAIL_ROWS = [
 ]
 
 
+def _tail_quad(log_f, za, zb, size=4001):
+    """``log`` of the integral of ``exp(log_f)`` over ``[za, zb]`` (normal
+    scores; an infinite end is cut at the largest score carried, 37.5)
+    by ``scipy.integrate.quad``, scaled by the integrand's largest value
+    on a grid, as these densities are as small as exp(-900)."""
+    za, zb = max(za, -37.5), min(zb, 37.5)
+    grid = np.linspace(za, zb, size)
+    values = log_f(grid)
+    shift = values.max()
+    peak = grid[int(np.argmax(values))]
+    pieces = [za] + [p for p in (peak - 1, peak, peak + 1) if za < p < zb]
+    pieces += [zb]
+    value = sum(
+        integrate.quad(
+            lambda z: float(np.exp(log_f(np.array([z]))[0] - shift)),
+            p,
+            q,
+            epsabs=0,
+            epsrel=1e-11,
+            limit=400,
+        )[0]
+        for p, q in zip(pieces[:-1], pieces[1:])
+    )
+    return np.log(value) + shift
+
+
 def test_a_censored_end_far_in_the_tail_is_its_density_integrated():
     # The closed form at an end carries the end's range through the
-    # h-functions, whose values are clipped at 1e-10: in these rows it
-    # was off by 30 to 400 in the log-likelihood. Where a value carried
-    # for the end is that near 0 or 1 the end is integrated by the
-    # quadrature instead.
+    # h-functions. On the probability scale they were clipped at 1e-10,
+    # and in these rows (an end's probability given the rest far under
+    # that) it was off by 30 to 400 in the log-likelihood; on the
+    # normal-score scale it is the density integrated over the end's
+    # range, by ``scipy.integrate.quad`` and by the package's own
+    # quadrature over the end (both to 1e-8; measured 3e-11).
     vine, params = _tail_vine()
     U = np.array([r[0] for r in TAIL_ROWS])
     c = np.array([r[1] for r in TAIL_ROWS])
     lo, hi = 0.5 * U, U.copy()
     args = _args(c, U, lo, hi)
-    got = vine._closed_log_density(args, params)
-    # (``_brute``'s ``quad``, scaled by the integrand's largest value on a
-    # grid, as these densities are as small as exp(-900))
+    got = vine._censored_log_density(args, params)
     expected = np.empty(len(U))
     for r in range(len(U)):
         d = int(np.flatnonzero(c[r])[0])
-        a = lo[r, d] if c[r, d] == 2 else U[r, d]
-        b = hi[r, d] if c[r, d] == 2 else U[r, d]
-        a = U_CLIP if c[r, d] == -1 else a
-        b = 1 - U_CLIP if c[r, d] == 1 else b
-        za, zb = ndtri(a), ndtri(b)
+        ((za, zb),) = _ranges(U, c, lo, hi, r, [d])
 
         def log_f(z):
-            rows = np.tile(U[r], (np.size(z), 1))
-            rows[:, d] = ndtr(z)
+            rows = np.tile(ndtri(U[r]), (np.size(z), 1))
+            rows[:, d] = z
             z = np.asarray(z, dtype=float)
-            return vine._log_density(rows, params) - 0.5 * z**2
+            return vine._zlog_density(rows, params) - 0.5 * z**2
 
-        shift = log_f(np.linspace(za, zb, 2001)).max()
-        value = integrate.quad(
-            lambda z: float(np.exp(log_f(np.array([z]))[0] - shift)),
-            za,
-            zb,
-            epsabs=0,
-            epsrel=1e-10,
-            limit=200,
-        )[0]
-        expected[r] = np.log(value) + shift - 0.5 * np.log(2 * np.pi)
+        expected[r] = _tail_quad(log_f, za, zb) - 0.5 * np.log(2 * np.pi)
     np.testing.assert_allclose(got, expected, rtol=0, atol=1e-8)
-    closed = vine._censored_log_density(args, params)
-    assert np.all(np.abs(closed - expected) > 30)
+    for r in range(len(U)):
+        d = int(np.flatnonzero(c[r])[0])
+        one = [vine_module._zrows(a, [r]) for a in args]
+        by_quadrature = vine._integrated_log_density(one, params, [d])
+        np.testing.assert_allclose(
+            by_quadrature, expected[r], rtol=0, atol=1e-8
+        )
 
 
 def test_a_censored_series_and_a_censored_end_far_in_the_tail():
     # Series 2 (inner) right-censored and series 3 (an end) left-censored
     # against the dependence: the end's closed form at each node of the
     # quadrature over series 2 was floored by the clipping (the row was
-    # -37.35). The reference integrates series 2 by scipy's adaptive
-    # quad and, inside, series 3 by Gauss-Legendre on 40 panels of 32
-    # nodes; at 120 panels it moves by 4e-8, so it is good to about
-    # 1e-7, and the tolerance is 1e-6.
+    # -37.35). The reference integrates series 2 by
+    # ``scipy.integrate.quad`` (to 1e-11) of the row with series 2 known
+    # and end 3 in closed form, which the test above holds to the density
+    # integrated by ``quad``; the tolerance is 1e-8.
     vine, params = _tail_vine()
     u = np.array([0.8, 0.5, 0.7, 0.05])
     c = np.array([[0, 0, 1, -1]])
     got = vine._integrated_log_density(_args(c, u[None, :]), params, [2])
+    base = ndtri(u)
 
-    x, w = np.polynomial.legendre.leggauss(32)
-    cut = np.linspace(ndtri(U_CLIP), ndtri(u[3]), 41)
-    z3 = (cut[:-1, None] + np.diff(cut)[:, None] * (x + 1) / 2).ravel()
-    w3 = (np.diff(cut)[:, None] / 2 * w).ravel()
-    shift = 150.0
+    def log_f(z2):
+        z2 = np.atleast_1d(np.asarray(z2, dtype=float))
+        rows = np.tile(base, (z2.size, 1))
+        rows[:, 2] = z2
+        codes = np.tile([0, 0, 0, -1], (z2.size, 1))
+        args = vine_module._zargs_of(codes, rows, rows, rows)
+        closed = vine._censored_log_density(args, params)
+        return closed - 0.5 * z2**2
 
-    def inner(z2):
-        rows = np.tile(u, (z3.size, 1))
-        rows[:, 2] = ndtr(z2)
-        rows[:, 3] = ndtr(z3)
-        log = vine._log_density(rows, params) - 0.5 * (z2**2 + z3**2)
-        return np.sum(w3 * np.exp(log - np.log(2 * np.pi) + shift))
-
-    z2lo, z2hi = ndtri(u[2]), ndtri(1 - U_CLIP)
-    value = integrate.quad(
-        inner,
-        z2lo,
-        z2hi,
-        limit=400,
-        epsabs=0,
-        epsrel=1e-12,
-        points=np.linspace(z2lo, z2hi, 12)[1:-1],
-    )[0]
-    np.testing.assert_allclose(got, np.log(value) - shift, rtol=0, atol=1e-6)
+    value = _tail_quad(log_f, base[2], np.inf)
+    np.testing.assert_allclose(
+        got, value - 0.5 * np.log(2 * np.pi), rtol=0, atol=1e-8
+    )
 
 
 def test_two_nested_series_far_in_the_tail_agree_in_either_order():
@@ -481,6 +495,285 @@ def test_two_nested_series_far_in_the_tail_agree_in_either_order():
     a = vine._integrated_log_density(args, params, [0, 2], turn=[0, 2])
     b = vine._integrated_log_density(args, params, [0, 2], turn=[2, 0])
     np.testing.assert_allclose(a, b, rtol=0, atol=1e-7)
+
+
+# -- 5. Gaussian vines in the tail, against exact conditional normals ---------
+# A vine of Gaussian pair-copulas on the partial correlations of R is the
+# Gaussian copula of R, whose censored likelihood is the density of the
+# observed series times the conditional normal probability of the
+# censored ones' box: in closed form for one censored series, and a
+# one-dimensional integral of a closed form for two. The references below
+# use only scipy's ``log_ndtr`` and ``quad`` in double precision, so they
+# do not depend on the platform.
+R_MODERATE = R4
+R_STRONG = np.array(
+    [
+        [1.0, 0.95, 0.9, 0.85],
+        [0.95, 1.0, 0.95, 0.9],
+        [0.9, 0.95, 1.0, 0.95],
+        [0.85, 0.9, 0.95, 1.0],
+    ]
+)
+
+
+def _log_box(m, s, a, b):
+    """``log P(a < m + s Z <= b)``, from the tail where it is small."""
+    lo, hi = (a - m) / s, (b - m) / s
+    if lo > 0:
+        lo, hi = -hi, -lo
+    return log_ndtr(hi) + np.log1p(-np.exp(log_ndtr(lo) - log_ndtr(hi)))
+
+
+def _gaussian_exact(R, c, z, zlo, zhi):
+    """The log-likelihood of one row (normal scores ``z``, censored
+    ranges ``[zlo, zhi]`` where ``c`` is not 0) under the Gaussian copula
+    of ``R``, with one or two censored series."""
+    O = [d for d in range(len(c)) if c[d] == 0]
+    C = [d for d in range(len(c)) if c[d] != 0]
+    zO = z[O]
+    ROO = R[np.ix_(O, O)]
+    out = (
+        -0.5 * zO @ np.linalg.solve(ROO, zO)
+        - 0.5 * np.linalg.slogdet(ROO)[1]
+        + 0.5 * zO @ zO
+    )
+    RCO = R[np.ix_(C, O)]
+    m = RCO @ np.linalg.solve(ROO, zO)
+    S = R[np.ix_(C, C)] - RCO @ np.linalg.solve(ROO, RCO.T)
+    a, b = zlo[C], zhi[C]
+    if len(C) == 1:
+        return out + _log_box(m[0], np.sqrt(S[0, 0]), a[0], b[0])
+    # the first over its range, of the second's conditional box
+    s0 = np.sqrt(S[0, 0])
+    beta = S[1, 0] / S[0, 0]
+    s1 = np.sqrt(S[1, 1] - S[1, 0] ** 2 / S[0, 0])
+    lo = max((a[0] - m[0]) / s0, -40.0)
+    hi = min((b[0] - m[0]) / s0, 40.0)
+
+    def log_f(t):
+        box = _log_box(m[1] + beta * s0 * t, s1, a[1], b[1])
+        return -0.5 * t * t + box
+
+    grid = np.linspace(lo, hi, 2001)
+    values = np.array([log_f(t) for t in grid])
+    shift, peak = values.max(), grid[values.argmax()]
+    cuts = [lo, hi] + [
+        p
+        for p in (peak - 1, peak - 0.1, peak, peak + 0.1, peak + 1)
+        if lo < p < hi
+    ]
+    cuts = sorted(set(cuts))
+    value = sum(
+        integrate.quad(
+            lambda t: np.exp(log_f(t) - shift),
+            p,
+            q,
+            epsabs=0,
+            epsrel=1e-12,
+            limit=400,
+        )[0]
+        for p, q in zip(cuts[:-1], cuts[1:])
+    )
+    return out + np.log(value) + shift - 0.5 * np.log(2 * np.pi)
+
+
+def _censored_value(kind, p):
+    """``(code, u, lo, hi)`` of a value censored with ``p`` the chance of
+    its range: left at ``p``, right at ``1 - p``, or an interval ``[p / 2,
+    p]`` or ``[1 - p, 1 - p / 2]``."""
+    return {
+        "left": (-1, p, p, p),
+        "right": (1, 1 - p, 1 - p, 1 - p),
+        "low interval": (2, p, p / 2, p),
+        "high interval": (2, 1 - p, 1 - p, 1 - p / 2),
+    }[kind]
+
+
+def _gaussian_tail_rows(R, D, censored):
+    """Rows of ``D`` series with ``censored`` censored every way, each
+    with ``p`` from 1e-3 to 1e-12, and the exact log-likelihoods."""
+    rows = []
+    for kind in ("left", "right", "low interval", "high interval"):
+        for p in (1e-3, 1e-6, 1e-9, 1e-12):
+            for observed in (0.5, 0.2):
+                u = np.full(D, observed)
+                u[0] = 0.3
+                c = np.zeros(D, int)
+                lo, hi = u.copy(), u.copy()
+                for d in censored:
+                    c[d], u[d], lo[d], hi[d] = _censored_value(kind, p)
+                rows.append((c, u, lo, hi))
+    c, u, lo, hi = (np.array(x) for x in zip(*rows))
+    z = ndtri(u)
+    zlo = np.where(c == -1, -np.inf, np.where(c == 2, ndtri(lo), z))
+    zhi = np.where(c == 1, np.inf, np.where(c == 2, ndtri(hi), z))
+    exact = np.array([_gaussian_exact(R, *row) for row in zip(c, z, zlo, zhi)])
+    return c, u, lo, hi, exact
+
+
+def _dims_of(c, u, lo, hi):
+    """Prepared dimensions of rows given as probabilities (as another
+    copula would prepare them, without the vine's own normal scores)."""
+    return [
+        {
+            "c": c[:, d],
+            "u": u[:, d],
+            "ulo": lo[:, d],
+            "uhi": hi[:, d],
+            "logf": np.zeros(len(c)),
+            "ul": np.zeros(len(c)),
+            "ur": np.ones(len(c)),
+            "has_trunc": False,
+        }
+        for d in range(c.shape[1])
+    ]
+
+
+@pytest.mark.parametrize("D", [3, 4])
+@pytest.mark.parametrize("strength", ["moderate", "strong"])
+@pytest.mark.parametrize("where", ["end", "middle", "end and middle"])
+def test_a_gaussian_vine_in_the_tail_is_the_exact_gaussian_copula(
+    D, strength, where
+):
+    # Left, right and interval censoring with the censored range's chance
+    # from 1e-3 down to 1e-12, at an end (closed form), in the middle
+    # (quadrature) and both, at correlations to 0.95. The h-functions
+    # used to be clipped at 1e-10, and these rows were off by up to 6 in
+    # the median (strong dependence, in the middle), and -inf at 1e-12;
+    # measured now: 1.1e-12 at worst (16 Dec 2026). The tolerance, 1e-10,
+    # is the quadrature's own (1e-8 of a row's integral per panel; these
+    # rows' errors are far under it) with the references' error (1e-12)
+    # well inside it.
+    R = (R_MODERATE if strength == "moderate" else R_STRONG)[:D, :D]
+    vine, params = _elliptical_vine("d", list(range(D)), Gaussian, R=R)
+    censored = {"end": [D - 1], "middle": [1], "end and middle": [1, D - 1]}
+    c, u, lo, hi, exact = _gaussian_tail_rows(R, D, censored[where])
+    got = vine._rows_loglik(params, _dims_of(c, u, lo, hi))
+    assert np.all(np.isfinite(got))
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-10)
+
+
+def test_a_complete_row_in_the_tail_is_the_exact_gaussian_copula():
+    # A complete row's density carried its h-functions' values clipped at
+    # 1e-10 too: for this vine at (0.5, 0.5, u) it was -18.2054, -29.6143
+    # and -47.0307 at u = 1e-4, 1e-6 and 1e-9, against the exact
+    # -18.5262, -31.0161 and -50.0824 (an intentional change, v0.34).
+    R = np.array([[1, 0.8, 0.6], [0.8, 1, 0.85], [0.6, 0.85, 1.0]])
+    vine, params = _elliptical_vine("d", [0, 1, 2], Gaussian, R=R)
+    u = np.array([1e-4, 1e-6, 1e-9, 1e-12, 1 - 1e-9])
+    U = np.column_stack([np.full(5, 0.5), np.full(5, 0.5), u])
+    z = ndtri(U)
+    exact = (
+        -0.5 * np.einsum("ij,ij->i", z, np.linalg.solve(R, z.T).T)
+        - 0.5 * np.linalg.slogdet(R)[1]
+        + 0.5 * np.sum(z**2, axis=1)
+    )
+    c = np.zeros(U.shape, int)
+    got = vine._rows_loglik(params, _dims_of(c, U, U, U))
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(
+        exact[:3], [-18.5262463112, -31.0160595964, -50.0824192051], atol=1e-9
+    )
+
+
+def _sweep(R, c, U, lo=None, hi=None):
+    """The package's and the exact log-likelihoods of the rows ``U``."""
+    lo = U if lo is None else lo
+    hi = U if hi is None else hi
+    D = R.shape[0]
+    vine, params = _elliptical_vine("d", list(range(D)), Gaussian, R=R)
+    got = vine._rows_loglik(params, _dims_of(c, U, lo, hi))
+    z = ndtri(U)
+    zlo = np.where(c == -1, -np.inf, np.where(c == 2, ndtri(lo), z))
+    zhi = np.where(c == 1, np.inf, np.where(c == 2, ndtri(hi), z))
+    exact = np.array([_gaussian_exact(R, *row) for row in zip(c, z, zlo, zhi)])
+    return got, exact
+
+
+def test_the_log_likelihood_is_continuous_where_the_method_changes():
+    # The reviewer's rows (16 Dec 2026): a censored end used to switch
+    # from its closed form to the quadrature where a value it carried
+    # came within 1e-8 of 0, and the error against the exact jumped
+    # there (from 1e-14 to 3e-4 at u = 1.8e-3, and to 1.9e-4 in a sweep of
+    # rho_1_2 at 0.864). The closed form is now right everywhere, so no
+    # switch is left on this path: sweeps of the censoring point and of
+    # the parameter stay within 1e-10 of the exact.
+    R = np.array([[1, 0.8, 0.6], [0.8, 1, 0.85], [0.6, 0.85, 1.0]])
+    c = np.tile([0, 0, -1], (91, 1))
+    U = np.column_stack(
+        [np.full(91, 0.5), np.full(91, 0.5), np.logspace(-2, -11, 91)]
+    )
+    got, exact = _sweep(R, c, U)
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-10)
+    for r12 in np.linspace(0.85, 0.88, 13):
+        Rr = R.copy()
+        Rr[1, 2] = Rr[2, 1] = r12
+        # (the partial correlation of 0 and 2 given 1 held where it was)
+        r02_1 = _partial(R, 0, 2, [1])
+        Rr[0, 2] = Rr[2, 0] = 0.8 * r12 + r02_1 * np.sqrt(
+            (1 - 0.64) * (1 - r12**2)
+        )
+        got, exact = _sweep(Rr, c[:1], np.array([[0.5, 0.5, 3e-3]]))
+        np.testing.assert_allclose(got, exact, rtol=0, atol=1e-10)
+    # The one switch left: two censored ends' rectangle is the family's
+    # closed form near the middle and the quadrature beyond a normal score
+    # of 4 or where the mass is under 1e-3 of its largest quadrant. Across
+    # both, successive values in fine sweeps move by no more than the
+    # exact does, to 1e-9 (measured: 3e-13 and 8e-11).
+    p = np.logspace(-3, -6, 61)  # (crosses the normal score 4)
+    c = np.tile([1, 0, 1], (61, 1))
+    U = np.column_stack([1 - p, np.full(61, 0.6), np.full(61, 0.9)])
+    got, exact = _sweep(R, c, U)
+    assert np.abs(np.diff(got - exact)).max() < 1e-9
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-9)
+    width = np.logspace(-1, -6, 61)  # (crosses the mass's share 1e-3)
+    c = np.tile([2, 0, 2], (61, 1))
+    U = np.tile([0.4, 0.6, 0.55], (61, 1))
+    hi = U.copy()
+    hi[:, 0] += width
+    hi[:, 2] += width
+    got, exact = _sweep(R, c, U, U, hi)
+    assert np.abs(np.diff(got - exact)).max() < 1e-9
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-9)
+
+
+def test_a_row_near_a_degenerate_pair_copula_is_finite_and_right():
+    # Rows censored in both series away from the ends of a four-series
+    # vine whose last pair-copula is nearly degenerate (rho_0_3|12 =
+    # 1 - 7.3e-7, where the fit's check of its maximum probes the bound):
+    # the quadrature scaled each row by its largest value at the first
+    # nodes, so a sharper peak found by halving overflowed to +inf (the
+    # review's case), and other rows came out -inf or 0.15 off. Each row
+    # is now scaled by its largest value so far. Exact: the Gaussian
+    # copula of the correlations the partial correlations give. The
+    # integrand is a ridge 1e-3 wide that the panels find only by
+    # halving: measured on these rows (16 Dec 2026), 6.3e-6 at worst, so
+    # the tolerance, 1e-5, is that measurement's, not the quadrature's
+    # 1e-8 (DECISIONS.md: the ridge near a degenerate pair-copula).
+    r01, r12, r23, r02_1, r13_2 = 0.5, 0.6, 0.4, 0.05, -0.2
+    r03_12 = 1 - 7.3e-7
+    r02 = r01 * r12 + r02_1 * np.sqrt((1 - r01**2) * (1 - r12**2))
+    r13 = r12 * r23 + r13_2 * np.sqrt((1 - r12**2) * (1 - r23**2))
+    r23_1 = (r23 - r12 * r13) / np.sqrt((1 - r12**2) * (1 - r13**2))
+    r03_1 = r03_12 * np.sqrt((1 - r02_1**2) * (1 - r23_1**2)) + r02_1 * r23_1
+    r03 = r03_1 * np.sqrt((1 - r01**2) * (1 - r13**2)) + r01 * r13
+    R = np.array(
+        [
+            [1, r01, r02, r03],
+            [r01, 1, r12, r13],
+            [r02, r12, 1, r23],
+            [r03, r13, r23, 1.0],
+        ]
+    )
+    vine, params = _elliptical_vine("d", [0, 1, 2, 3], Gaussian, R=R)
+    np.testing.assert_allclose(
+        params, [r01, r12, r23, r02_1, r13_2, r03_12], rtol=0, atol=1e-9
+    )
+    U = np.random.default_rng(4830).uniform(0.05, 0.95, (8, 4))
+    c = np.tile([0, 1, 1, 0], (8, 1))
+    got, exact = _sweep(R, c, U)
+    assert np.all(np.isfinite(got))
+    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-5)
 
 
 # -- fitting ------------------------------------------------------------------
@@ -626,6 +919,82 @@ def test_an_edge_given_a_series_censored_in_every_row_starts_without_data():
     given = Vine.fit(X, families=[[Clayton, Gaussian], [Frank]], **options)
     assert np.all(np.isfinite(given.params))
     assert given.log_likelihood >= chosen.log_likelihood - 5.0
+
+
+def test_a_left_censored_value_below_the_old_clip_is_fitted():
+    # (the review of 16 Dec 2026) One unit's series 2 below a detection
+    # limit at a time whose margin probability is 6e-11, under the 1e-10
+    # every value used to be clipped at: its range had no width, the
+    # log-likelihood was -inf at every parameter, and the fit returned
+    # its start with standard errors of nan. Now the row is the vine's
+    # density integrated over (0, F(1e-3)], and the fit is finite.
+    margins = [
+        sp.Weibull.from_params([10.0, 1.5]),
+        sp.Weibull.from_params([20.0, 2.0]),
+        sp.Weibull.from_params([30.0, 2.5]),
+    ]
+    families = [[Clayton, Gaussian], [Frank]]
+    truth = Vine.from_params([2.0, 0.5, 3.0], margins, families=families)
+    X = truth.random(200, random_state=11)
+    c = np.zeros(X.shape, int)
+    X[0, 2] = 1e-3
+    c[0, 2] = -1
+    model = Vine.fit(
+        X, c=c, margins=[sp.Weibull] * 3, order=[0, 1, 2], families=families
+    )
+    assert model.margins[2].ff(1e-3) < 1e-10
+    se = model.standard_errors()
+    assert np.all(np.isfinite(model.params)) and np.all(np.isfinite(se))
+    assert np.all(np.abs(model.params - [2.0, 0.5, 3.0]) < 3 * se)
+    # the row's log-likelihood is its end integrated by the quadrature too
+    data = MultivariateSurpyvalData(X[:1], c=c[:1])
+    cop = model.copula
+    dims = [
+        cop._prepare_dim(model.margins[d], *data.dimension(d))
+        for d in range(3)
+    ]
+    args = vine_module._zargs_of(
+        c[:1],
+        *(np.column_stack([d[k] for d in dims]) for k in ("z", "zlo", "zhi")),
+    )
+    closed = cop._censored_log_density(args, model.params)
+    by_quadrature = cop._integrated_log_density(args, model.params, [2])
+    assert np.isfinite(closed[0])
+    np.testing.assert_allclose(closed, by_quadrature, rtol=0, atol=1e-8)
+
+
+def _order_draws():
+    # series 0 and 1 censored together in many rows and series 2 in a
+    # few: the ends are 0 and 1, the order [0, 2, 1]; by the strength of
+    # dependence alone it would be [1, 0, 2]
+    X, c = _draws(4811, 200, [14.0, 22.0, 45.0])
+    return X, c
+
+
+def test_the_default_order_chosen_for_the_censoring_is_reported():
+    X, c = _order_draws()
+    with pytest.warns(UserWarning, match="Vine.fit chose the order") as got:
+        model = Vine.fit(X, c=c, margins=[sp.Weibull] * 3, families=Clayton)
+    ours = [w for w in got if "Vine.fit chose the order" in str(w.message)]
+    assert len(ours) == 1
+    message = str(ours[0].message)
+    assert list(model.copula.order) in ([0, 2, 1], [1, 2, 0])
+    assert "by the strength of dependence alone it would be [1, 0, 2]" in (
+        message
+    )
+    assert f"order={list(model.copula.order)}" in message
+    assert "3 censored series ([0, 1, 2])" in message
+
+
+def test_no_order_warning_where_the_order_is_given_or_every_family_gaussian():
+    X, c = _order_draws()
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="Vine.fit chose the order")
+        Vine.fit(
+            X, c=c, margins=[sp.Weibull] * 3, families=Clayton, order=[0, 2, 1]
+        )
+        Vine.fit(X, c=c, margins=[sp.Weibull] * 3, families=Gaussian)
+        Vine.fit(X, c=c, margins=[sp.Weibull] * 3, candidates=[Gaussian])
 
 
 # -- refusals -----------------------------------------------------------------
