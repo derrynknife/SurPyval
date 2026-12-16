@@ -759,8 +759,7 @@ class _PsiBoundSearch:
     in turn, cheapest first, until an answer checks out:
 
     1. ``from_trace``: from the traced point of a two-parameter region
-       where psi is most extreme (``_lr_trace``), or from where the
-       neighbouring time's bound was found (``hints``);
+       where psi is most extreme (``_lr_trace``);
     2. ``ladder`` then ``direct`` from the estimate and the walks' tips:
        the extreme sought directly (SLSQP), checked against every point
        of the region known;
@@ -820,10 +819,6 @@ class _PsiBoundSearch:
         # The searches' scale (``_wald_sd``): ``solve`` and the search
         # from the trace run in z, u = u_hat + scale z.
         self.scale = _wald_sd(model, self.coords, free)
-        # Where each side's bound was found at the neighbouring time of a
-        # band (``from_trace``), and where it is found here.
-        self.hints: dict[float, npt.NDArray] = {}
-        self.answers: dict[float, npt.NDArray] = {}
         self.last_status = 0
         # A point of the region beyond the answer ``checks_out`` found.
         self.beyond: npt.NDArray | None = None
@@ -988,9 +983,56 @@ class _PsiBoundSearch:
             if all(np.isfinite(k[0]) for k in traced):
                 self.traced = traced
 
-        lower = self.solve_side(-1.0) if want_lower else np.nan
-        upper = self.solve_side(1.0) if want_upper else np.nan
+        # Each side is searched from the state the setup leaves, never from
+        # what the other side's search found, so that a side's bound is the
+        # same whether the other side was asked for or not. (The upper side
+        # took a point of the region the lower side's search had evaluated,
+        # beyond the upper side's own first crossing, as its bound: a
+        # LogNormalAH's 1e-10 upper bound on hf(13.81) was 2.1602 two-sided
+        # and 1.2109, the crossing, one-sided.)
+        setup = self._side_state()
+        lower = upper = np.nan
+        if want_lower:
+            lower = self.solve_side(-1.0)
+        if want_upper:
+            if want_lower:
+                self._restore_side_state(setup)
+            upper = self.solve_side(1.0)
         return lower, upper
+
+    def _side_state(self) -> dict[str, Any]:
+        """What one side's search changes: the points known and
+        evaluated, the answers checked, and the state of the last
+        search. (``unsettled_sides`` is not: it reports each side.)"""
+        return {
+            "known": list(self.known),
+            "reached": list(self.reached),
+            "walks": [list(walk) for walk in self.walks],
+            "ladder_ids": set(self.ladder_ids),
+            "psi_kept": dict(self.psi_kept),
+            "nll_seen": dict(self.nll_seen),
+            "unsettled": set(self.unsettled),
+            "checked": dict(self.checked),
+            "beyond": self.beyond,
+            "converged": self.converged,
+            "fd_step": self.fd_step,
+            "last_status": self.last_status,
+            "settled_at": self.settled_at,
+        }
+
+    def _restore_side_state(self, state: dict[str, Any]) -> None:
+        """``state`` (``_side_state``) as the search's, copied again."""
+        fresh = dict(state)
+        fresh["known"] = list(state["known"])
+        fresh["reached"] = list(state["reached"])
+        fresh["walks"] = [list(walk) for walk in state["walks"]]
+        fresh["ladder_ids"] = set(state["ladder_ids"])
+        fresh["psi_kept"] = dict(state["psi_kept"])
+        fresh["nll_seen"] = dict(state["nll_seen"])
+        fresh["unsettled"] = set(state["unsettled"])
+        fresh["checked"] = dict(state["checked"])
+        for name, value in fresh.items():
+            setattr(self, name, value)
 
     def _wald_scale(self) -> None:
         """The first step (the Wald standard error on the psi scale) and
@@ -1437,24 +1479,16 @@ class _PsiBoundSearch:
         most extreme, taken when it is at least as far out as every
         traced point and every point known (see ``_lr_trace``).
 
-        In a band, it starts instead from where the bound was found at
-        the neighbouring time (``hints``) when psi is at least as far out
-        there: the extreme moves little from one time to the next, and
-        the search from it takes fewer steps. The answer is the same
-        extreme, and is taken on the same terms.
+        The search starts from the level's own points alone, never from
+        another query's answer, so a bound depends only on its function,
+        query, level and side, not on what was asked before it.
         """
         if self.traced is None:
             return None
         u_hat, crit = self.u_hat, self.crit
         top_psi, top_u = max(self.traced, key=lambda k: direction * k[0])
-        start = top_u
-        hint = self.hints.get(direction)
-        if hint is not None:
-            psi_hint = self.psi_u(hint)
-            if np.isfinite(psi_hint) and direction * (psi_hint - top_psi) >= 0:
-                start = hint
         quick = self.direct(
-            direction, self.model._lr_start(start, self.box), scaled=True
+            direction, self.model._lr_start(top_u, self.box), scaled=True
         )
         if quick is None:
             return None
@@ -1490,7 +1524,6 @@ class _PsiBoundSearch:
         far = max(direction * k[0] for k in self.known)
         slack = 1e-9 * max(1.0, abs(top_psi))
         if direction * quick >= max(far, direction * top_psi - slack):
-            self.answers[direction] = self.known[-1][1]
             return quick
         return None
 
@@ -1774,10 +1807,6 @@ class _PsiBoundSearch:
         # settled at log 5.11569, passed one at 5.11576, and settling from
         # that one passed another further out. Those are not taken.)
         at = u if self.settled_at is None else self.settled_at
-        # (``answers``, where later times' searches start, keeps the
-        # searches' own answer: started from this bound, a WeibullAH's
-        # 1e-10 lower band on ``hf`` at its second time moved in, 0.0232
-        # to 0.0299)
         if not self.dev_u(at) >= self.crit - _LR_SHORT:
             self.unsettled_sides.add(direction)
         return from_inside
