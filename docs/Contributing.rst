@@ -213,6 +213,75 @@ model keeps, each listed with the tests that check it. Review a change against
 that list, and when a bug breaks a principle its check missed, extend the
 check.
 
+A model's DataFrame entry point and its saved dictionary
+--------------------------------------------------------
+
+Two methods most models have are written from declarations rather than
+by hand.
+
+**fit_from_df.** A ``fit_from_df`` names the columns of a frame in place
+of the arrays ``fit`` takes, each column argument named after the ``fit``
+argument it fills with a ``_col`` suffix (``_cols`` for several;
+principle 21). Write its signature and docstring, and one line:
+
+.. code-block:: python
+
+    @takes_unit
+    def fit_from_df(self, df, x_col, c_col=None, n_col=None, *, gaps=False):
+        """..."""
+        return fit_from_columns(self, locals())
+
+``fit_from_columns`` (``surpyval.utils.dataframe``) takes the method's
+own arguments, ``locals()`` called first thing: each ``<name>_col``
+(``<name>_cols``) is the column (columns) read for ``fit``'s
+``<name>``, one left at ``None`` is skipped, and every other argument,
+and the ``**fit_options``, are passed to ``fit`` as they are. Every named
+column is checked before any is read, a time column (``x``, ``xl``,
+``xr``, ``tl``, ``tr``) refuses durations and dates, covariate columns
+(``Z_cols``) are read as floats and name their coefficients in an
+aliasing warning, and ``fit`` refuses a column it has no argument for.
+The call declares only what differs: ``read=`` a reader for a column
+read otherwise (``cause_column``, ``named_columns``), ``to=`` the
+``fit`` argument of a column not named after it, ``design=True``
+(with ``drop_missing`` or ``optional``) for covariates given as
+``Z_cols`` or a ``formula``, and the method to call in place of
+``fit`` (``"fit_bayes"``).
+
+**to_dict and from_dict.** A model class that saves itself declares its
+dictionary on ``SerialisableMixin`` and gets both methods from it:
+
+.. code-block:: python
+
+    class BuckleyJamesModel(SerialisableMixin):
+        _model_tag = "BuckleyJamesModel"
+        _model_kind = "a Buckley-James model"
+        _fields = (
+            Field("beta", ARRAY),
+            Field("resid", ARRAY, attr="_resid"),
+            Field("n_iter", INT),
+            Field("data", rows_codec("Y", "delta", "Z", "w"),
+                  attr="_data", optional=True, default=None),
+            COVARIATE_META,
+        )
+
+The keys are written in the order declared. A ``Field`` is one
+attribute under one key, written and read by its ``Codec`` (``ARRAY``,
+``FLOAT``, ``INT``, ``TOLIST`` ...); a block written together is an
+``Entry`` of its own (``Maximum()``, ``Weighted()``, ``SUPPORT``,
+``PENALTY``, ``COVARIATE_META``). A key added later gets a ``default``
+(the value a dictionary saved before it is read with), a renamed one its
+``old_keys``, and, where an older release would misread a dictionary
+holding it, ``since=`` the schema version that introduced it
+(``_schema_version`` is the least for the whole class). A model built
+by its constructor or ``from_params`` overrides ``_from_fields``,
+taking from the values read what it is built from. Where the
+``to_dict`` or ``from_dict`` documentation has an example, keep the
+method, documented, as ``return declared_to_dict(self)``
+(``declared_from_dict(cls, model_dict)``), so its example stays a
+doctest. A change to a declaration must not change a saved file: the
+refactor snapshot (below) records every registry case's ``to_dict``,
+and a dictionary the previous release wrote must still read.
+
 Practitioner scenario cards
 ---------------------------
 
