@@ -261,8 +261,9 @@ WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
 #: - The censored-anywhere vine's one fit of four series
 #:   (``test_coverage_vine_censored_anywhere.py``, not a study): 898 s on
 #:   one local core (16 Dec 2026; 157 s to the maximum, the rest the
-#:   Godambe standard errors), so about 37 to 60 minutes on a runner,
-#:   past the release run's limit a test.
+#:   Godambe standard errors), and about 1.3 times that since the
+#:   quadrature locates each row's peak (17 Dec 2026): about 50 to 80
+#:   minutes on a runner, past the release run's limit a test.
 WEEKLY_ONLY_VINE_FIT: tuple[str, ...] = (
     "surpyval/tests/calibration/test_coverage_vine_censored_anywhere.py::"
     "test_the_fit_takes_rows_censored_in_two_series_away_from_the_ends",
