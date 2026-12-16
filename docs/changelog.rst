@@ -3,6 +3,56 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Changed.**
+
+- **Parametric additive hazards models whose likelihood has no maximum.**
+  With a baseline that has a shape or a scale (``WeibullAH``,
+  ``LogNormalAH``, ``NormalAH``, ``GumbelAH``, ``LogisticAH``,
+  ``GammaAH``; not ``ExponentialAH``), the likelihood is unbounded
+  where the largest observation is a failure, x*, and the additive term
+  alone can carry every earlier failure: concentrating the baseline at x*,
+  with the coefficients refitted, raises the log-likelihood as the log of
+  the baseline's hazard there, without limit. The fit was reported as if
+  it were the maximum; it is a local maximum, as an offset model's is as
+  its offset approaches the first failure (Smith 1985). Its estimate,
+  standard errors and Wald bounds are unchanged, and ``maximum`` is still
+  ``"verified"`` (a verified local maximum). What changes:
+
+  - the fit warns that it is a local maximum, naming x*, the path along
+    which the likelihood rises and how far it rises there, and what
+    removes the ridge (holding the baseline's shape, ``fixed={'beta':
+    value}`` and so on, or a proportional hazards model);
+  - likelihood-ratio bounds on a function past x* run to the edge of its
+    range, with a warning: ``cb`` on ``sf`` (lower 0), ``ff`` (upper 1),
+    ``Hf`` and ``hf`` (upper ``inf``) and ``df`` (lower 0) at a time
+    past x*, and ``cs_cb`` over a window that ends past x* (lower 0),
+    and ``cb_tvc`` likewise. Along the ridge these functions run to
+    that edge whatever the coefficients while the likelihood rises above
+    the fit's, so no value out to the edge is excluded. The searches from
+    the fit had stopped behind a rise of the likelihood on the way, and
+    where they stopped depended on the build: on the conformance
+    fixture's ``WeibullAH`` (x* = 16.977), ``cs_cb(20.0, 2.0, [[0,
+    1.8]], method='lr')`` was ``[2.2e-75, 0.0843]`` and is ``[0,
+    0.0843]``; its 99% one-sided lower bound was 1.6e-166 and is 0, on
+    any BLAS thread count; the 95% bounds on ``sf(18)`` at the same
+    covariates were ``[0.00147, 0.1816]`` and are ``[0, 0.1816]``;
+  - the likelihood-ratio side of the concentrating parameter (a Weibull's
+    ``beta`` upper, a LogNormal's, Normal's, Gumbel's or Logistic's
+    ``sigma`` lower, a Gamma's ``alpha`` and ``beta`` upper) is the
+    edge of its space where its profile runs along the ridge inside the
+    region, with a warning. On the fixture the ``WeibullAH`` ``beta``
+    upper bound is 14.4268 at 95%, unchanged (the profile crosses the
+    critical value long before the ridge enters the region), and
+    ``inf`` at ``alpha_ci=1e-10``, as before, now with the warning. Where
+    a profile rises above the fitted maximum, its warning names the
+    ridge in place of "refit from another start".
+
+  Bounds on functions before x*, the quantiles, the means and restricted
+  means, and the other parameters' bounds are unchanged. Restricting the
+  parameter space so that the baseline cannot concentrate (a bound on the
+  shape) would remove the ridge but change the model's definition; it is
+  left for a later decision (``DECISIONS.md``, 16 Dec 2026).
+
 **Fixed.**
 
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise

@@ -239,9 +239,16 @@ def test_an_additive_hazards_fit_with_no_event_level_says_so():
     assert np.isfinite(model.params).all()
 
 
-def test_an_additive_hazards_fit_at_its_maximum_is_silent():
-    # (on its own fixture, inside its support: see ah_data)
-    model = no_warnings(sp.WeibullAH.fit, **ah_data())
+def test_an_additive_hazards_fit_at_its_maximum_says_only_it_is_local():
+    # (on its own fixture, inside its support: see ah_data). Its
+    # likelihood is unbounded along the ridge to the last failure, so the
+    # one warning is that the fit is a local maximum; the search is silent.
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        model = sp.WeibullAH.fit(**ah_data())
+    said = [str(w.message) for w in record]
+    assert len(said) == 1, said
+    assert said[0].startswith("The additive hazards fit is a local maximum")
     assert np.isfinite(model.params).all()
 
 

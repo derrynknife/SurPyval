@@ -86,6 +86,7 @@ from .._fit_skeleton import (
     assemble_regression_model,
     free_baseline,
     free_coefficients,
+    free_parameters,
     judge_search,
     keep_information,
     make_objective,
@@ -98,6 +99,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from ._ridge import fit_ridge
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -303,6 +305,51 @@ class AdditiveHazardsFitter(
             "standard errors and Wald bounds are approximate. A "
             "proportional hazards model (e.g. {}PH) has no such "
             "boundary.".format(worst[1], self.dist.name),
+            stacklevel=caller_stacklevel(),
+        )
+        return True
+
+    def _warn_if_on_ridge(
+        self, data: SurpyvalData, params: npt.NDArray, held: set[int]
+    ) -> bool:
+        """Warn when the likelihood is unbounded along the ridge to the
+        last failure (``_ridge``), so that the fit is a local maximum,
+        and say whether it did.
+
+        With a baseline that has a shape or a scale, concentrating it at
+        the largest exact failure, with the coefficients refitted, raises
+        the log-likelihood as the log of the baseline's hazard there,
+        without limit, wherever the units before it can be fitted by the
+        additive term alone. The warning is given where the ridge's last
+        point (the baseline's spread 1e-100 of that failure; 1e-14 for
+        the Gamma) is above the fit: the textbook situation of an offset
+        model at its first failure (Smith 1985), whose local maximum is
+        the estimate. The fit is kept, as the local maximum it is.
+        """
+        ridge = fit_ridge(self, data, params, held)
+        if ridge is None:
+            return False
+        eps = ridge.points[-1][0]
+        warnings.warn(
+            "The additive hazards fit is a local maximum: "
+            + ridge.describe()
+            + ". With the baseline's spread {:.0e} of x* the "
+            "log-likelihood is {:.4g} above the fit's, and it rises "
+            "without limit as the spread falls, as an offset model's does "
+            "as its offset approaches the first failure (Smith 1985). The "
+            "estimate, its standard errors and its Wald bounds are those "
+            "of the local maximum; a likelihood-ratio bound that runs along "
+            "the ridge (a function past x*, the baseline's {} on the side "
+            "the ridge takes it) goes to its edge, and says so. Fixing the "
+            "baseline's {} (fixed={{'{}': value}}) removes "
+            "the ridge, as does a proportional hazards model ({}PH).".format(
+                eps,
+                -0.5 * ridge.far_deviance,
+                ridge.path.shape,
+                ridge.path.shape,
+                ridge.path.shape,
+                self.dist.name,
+            ),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -806,6 +853,13 @@ class AdditiveHazardsFitter(
             maximum = "unverified"
         elif not converged:
             warn_unverified("The additive hazards fit")
+        if not no_maximum:
+            # A maximum of the likelihood is a local one where the
+            # likelihood is unbounded along the ridge to the last failure
+            held = set(range(len(params))) - set(
+                free_parameters(self, fixed, pmap)
+            )
+            self._warn_if_on_ridge(data, params, held)
 
         # beta'Z is added to the hazard: the link has no multiplier phi.
         reg_model = CovariateLink("Additive [beta'Z]", pmap)
