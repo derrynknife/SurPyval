@@ -44,21 +44,38 @@ probability scale they were clipped at ``1e-10``: far in the tail an
 end's closed form floored its probability, rows were off by up to
 hundreds in the log-likelihood, and a value censored below the clip gave
 ``-inf`` at every parameter.) A family that is not built in is evaluated
-on the probability scale, clipped as before. Measured on 16 Dec 2026,
-in a row's log-likelihood: Gaussian vines against the exact Gaussian
-copula, 384 rows censored at an end, away from the ends or both (left,
-right and interval, the chance of the censored range from 1e-3 to
-1e-12, correlations to 0.95), within 1.1e-12; 192 rows with values from
-1e-9 to 1 - 1e-9, within 1.0e-11; vines of the other families against
+on the probability scale, clipped as before. Scores are carried to
+``Z_CAP`` (1e6), so a row as unlikely as ``exp(-4e8)`` keeps a finite
+log-likelihood; the quadrature keeps its sums in logs.
+
+The quadrature's panels are placed at the series' conditional
+quantiles given the known series on one side of it at a time; where a
+row's peak is narrower than they are, or elsewhere (two censored series
+next to a nearly degenerate pair-copula make a ridge ``sqrt(1 - rho^2)``
+wide; a row far in a tail has its mass beyond the fixed ends, or in a
+layer at the end of its range), the first pass's nodes show it, and the
+row is integrated again with panels about its peak (``_peaks``); a
+panel whose integrand rises steeply past its outermost node towards an
+end is split near that end.
+
+Measured, in a row's log-likelihood (16 and 17 Dec 2026): Gaussian
+vines against the exact Gaussian copula, 384 rows censored at an end,
+away from the ends or both (left, right and interval, the chance of the
+censored range from 1e-3 to 1e-12, correlations to 0.95), within
+1.1e-12; 192 rows with values from 1e-9 to 1 - 1e-9, within 1.0e-11;
+two censored series away from the ends next to a partial correlation
+within 1e-3 to 1e-9 of 1, within 2e-8 (1e-13 relative on rows as
+unlikely as -9e5); vines of the other families against
 ``scipy.integrate``, within 3.4e-13 (36 rows of three-series vines of
 every built-in family and rotation, Kendall's tau to 0.95, one or two
 censored series). The quadrature's own tolerance, 1e-8 of a row's
-integral on each panel, is the accuracy stated. A row with two
-censored series away from the ends near a degenerate pair-copula in a
-later tree is a narrow ridge in two dimensions that the panels find
-only by halving: at a correlation of
-1 - 7.3e-7 it was within 6.3e-6, at 1 - 1e-9 off by up to 0.8 (always
-finite). Truncation is not taken.
+integral on each panel, is the accuracy stated. It is not reached by a
+row with two censored series away from the ends next to a pair-copula
+whose Kendall's tau is beyond 0.995 (the two orders of nesting differed
+by up to 0.2 at 0.999, for a Clayton and a Gaussian pair-copula in the
+last tree with an interval-censored series): ``Vine.fit`` warns where
+the fitted vine has such a pair-copula and the data such rows.
+Truncation is not taken.
 """
 
 from __future__ import annotations
@@ -367,7 +384,7 @@ def _zargs(c: Any, U: Any, lo: Any = None, hi: Any = None) -> list:
     hi = U if hi is None else onp.asarray(hi, dtype=float)
     with onp.errstate(divide="ignore", invalid="ignore"):
         z, zlo, zhi = (
-            onp.clip(ndtri(a), -_scores.Z_MAX, _scores.Z_MAX)
+            onp.clip(ndtri(a), -_scores.Z_CAP, _scores.Z_CAP)
             for a in (U, lo, hi)
         )
     return _zargs_of(onp.asarray(c, dtype=int), z, zlo, zhi)
@@ -393,7 +410,7 @@ def _margin_scores(margin: Any, x: Any) -> Any:
     """The normal scores of a margin's distribution function at ``x``,
     from its survival function where that is the smaller (so that a value
     far in the upper tail keeps its accuracy): what ``Copula._prepare_dim``
-    clips at ``1e-10`` from 0 and 1, unclipped (up to ``Z_MAX``)."""
+    clips at ``1e-10`` from 0 and 1, unclipped (up to ``Z_CAP``)."""
     x = onp.asarray(x, dtype=float)
     with onp.errstate(all="ignore"):
         if _is_nonparametric(margin):
@@ -411,7 +428,7 @@ def _margin_scores(margin: Any, x: Any) -> Any:
             sf = getattr(margin, "sf", None)
             S = 1.0 - F if sf is None else onp.asarray(sf(x), dtype=float)
         z = onp.where(F <= 0.5, ndtri(F), -ndtri(S))
-    return onp.clip(z, -_scores.Z_MAX, _scores.Z_MAX)
+    return onp.clip(z, -_scores.Z_CAP, _scores.Z_CAP)
 
 
 def _log_diff_ndtr(a: Any, b: Any) -> Any:
@@ -433,7 +450,9 @@ def _log_diff_ndtr(a: Any, b: Any) -> Any:
     return onp.where(b > a, out, -onp.inf)
 
 
-def _quad_log(evaluate: Any, lo: Any, hi: Any, breaks: Any) -> Any:
+def _quad_log(
+    evaluate: Any, lo: Any, hi: Any, breaks: Any, peaks: bool = True
+) -> Any:
     """The log of each row's integral of ``exp(evaluate(rows, z))`` over
     ``z`` in ``[lo, hi]`` (either end may be infinite), by the 15-point
     Gauss-Kronrod rule on panels with ends at ``breaks`` (rows by
@@ -446,10 +465,11 @@ def _quad_log(evaluate: Any, lo: Any, hi: Any, breaks: Any) -> Any:
     times. An unbounded end of the range is a panel ``(-inf, e]`` (or
     ``[e, inf)``) of its own, integrated on ``s = (e - z) / L`` mapped to
     ``t = s / (1 + s)`` in ``[0, 1)``; it is split into ``[e - L, e]`` and
-    ``(-inf, e - L]`` with ``L`` doubled. The integrand is scaled by each
-    row's largest value so far, and rescaled when a later node is larger,
-    so that a sharp peak found only by halving neither overflows nor
-    loses the rest."""
+    ``(-inf, e - L]`` with ``L`` doubled. The sums are kept as logs, each
+    pass scaled by the larger of the row's sum so far and its largest new
+    node, so that a sharp peak found only by halving neither overflows nor
+    loses the rest, and a row whose integral is below the smallest double
+    keeps a finite log."""
     lo = onp.asarray(lo, dtype=float)
     hi = onp.asarray(hi, dtype=float)
     size = lo.size
@@ -478,8 +498,9 @@ def _quad_log(evaluate: Any, lo: Any, hi: Any, breaks: Any) -> Any:
         ~onp.isfinite(left), -1, onp.where(~onp.isfinite(right), 1, 0)
     )
     scale = onp.ones(row.size)
-    total = onp.zeros(size)
-    shift = onp.full(size, -onp.inf)
+    # the log of each row's sum of its panels accepted so far
+    log_total = onp.full(size, -onp.inf)
+    result_again: Any = None
     s = nodes / (1.0 - nodes)
     log_jac_tail = -2.0 * onp.log1p(-nodes)
     for depth in range(_DEPTH + 1):
@@ -501,51 +522,336 @@ def _quad_log(evaluate: Any, lo: Any, hi: Any, breaks: Any) -> Any:
         value = onp.asarray(
             evaluate(onp.repeat(row, nodes.size), z.ravel()), dtype=float
         ).reshape(z.shape)
-        value = onp.where(onp.isnan(value), -onp.inf, value) + log_w
+        value = onp.where(onp.isnan(value), -onp.inf, value)
+        if depth == 0 and peaks:
+            # (rows whose peak the first pass's nodes show to need panels
+            # of their own are integrated again with them: _peaks)
+            # (with the range's finite ends: a layer at an end thinner
+            # than the first node's distance from it is missed by both
+            # rules alike)
+            ends = onp.flatnonzero(onp.isfinite(lo) | onp.isfinite(hi))
+            end_z = onp.where(onp.isfinite(lo), lo, hi)[ends]
+            other = onp.flatnonzero(onp.isfinite(lo) & onp.isfinite(hi))
+            end_row = onp.concatenate([ends, other])
+            end_z = onp.concatenate([end_z, hi[other]])
+            end_value = onp.asarray(evaluate(end_row, end_z), dtype=float)
+            end_value = onp.where(onp.isnan(end_value), -onp.inf, end_value)
+            need, extra = _peaks_of_pass(
+                evaluate,
+                lo,
+                hi,
+                onp.concatenate([onp.repeat(row, z.shape[1]), end_row]),
+                onp.concatenate([z.ravel(), end_z]),
+                onp.concatenate([value.ravel(), end_value]),
+                size,
+            )
+            if need is not None:
+                pick = onp.flatnonzero(need)
+                again = _quad_log(
+                    lambda r, x: evaluate(pick[r], x),
+                    lo[pick],
+                    hi[pick],
+                    onp.concatenate([breaks[pick], extra], axis=1),
+                    peaks=False,
+                )
+                keep = ~need[row]
+                row, left, right = row[keep], left[keep], right[keep]
+                kind, scale = kind[keep], scale[keep]
+                z, value, log_w = z[keep], value[keep], log_w[keep]
+                log_total = onp.where(need, -onp.inf, log_total)
+                result_again = (pick, again)
+        raw = value
+        value = value + log_w
+        # (each pass in units of the larger of the row's sum so far and
+        # its largest new node: neither overflows, and a node larger, or
+        # far smaller, than the ones before loses nothing)
         top = onp.full(size, -onp.inf)
         onp.maximum.at(top, row, value.max(axis=1))
-        new = onp.maximum(shift, top)
-        with onp.errstate(invalid="ignore", over="ignore"):
-            factor = onp.where(onp.isfinite(shift), onp.exp(shift - new), 1.0)
-        total = total * factor
-        shift = new
-        base = onp.where(onp.isfinite(shift), shift, 0.0)
-        f = onp.exp(value - base[row][:, None])
+        base = onp.maximum(top, log_total)
+        base = onp.where(onp.isfinite(base), base, 0.0)
+        with onp.errstate(under="ignore"):
+            f = onp.exp(value - base[row][:, None])
+            accepted = onp.exp(log_total - base)
         kronrod = f @ wk
         error = onp.abs(kronrod - f @ wg)
-        estimate = total + onp.bincount(row, kronrod, size)
+        estimate = accepted + onp.bincount(row, kronrod, size)
         done = error <= _RTOL * estimate[row]
+        # (a panel whose integrand rises towards an end, past its
+        # outermost node, by more than 1 in the log holds a layer thinner
+        # than that node's distance from the end, which both rules miss
+        # alike: it is split close to that end)
+        # (only the panels the rules would accept are looked at)
+        # (and only where what such a layer can hold, the end's value
+        # times its nearest node's distance, is over _RTOL of the row)
+        near = onp.where(kind == 0, (right - left) * nodes[0], scale * s[0])
+        with onp.errstate(divide="ignore", invalid="ignore"):
+            floor = (
+                onp.log(_RTOL * estimate[row])
+                + base[row]
+                - onp.log(onp.where(onp.isfinite(near), near, 1.0))
+            )
+        steep = _steep_at_ends(
+            evaluate, row, left, right, kind, raw, done, floor
+        )
+        done &= steep == 0
         if depth == _DEPTH:
             done[:] = True
-        total = total + onp.bincount(row[done], kronrod[done], size)
+        with onp.errstate(divide="ignore"):
+            log_total = base + onp.log(
+                accepted + onp.bincount(row[done], kronrod[done], size)
+            )
         row, left, right = row[~done], left[~done], right[~done]
-        kind, scale = kind[~done], scale[~done]
+        kind, scale, steep = kind[~done], scale[~done], steep[~done]
         # halve each panel left: a finite one in two; an unbounded one
-        # into [e - L, e] (or [e, e + L]) and the rest with L doubled
+        # into [e - L, e] (or [e, e + L]) and the rest with L doubled;
+        # one with a layer at an end, at 1/50 of its width (or of L) from
+        # that end, and the rest of an unbounded one with L as it was
+        with onp.errstate(invalid="ignore"):
+            width = onp.where(kind == 0, right - left, 0.0)
         mid = onp.where(
             kind == 0,
-            0.5 * (left + right),
-            onp.where(kind == -1, right - scale, left + scale),
+            onp.where(
+                steep == -1,
+                left + _LAYER * width,
+                onp.where(
+                    steep == 1, right - _LAYER * width, 0.5 * (left + right)
+                ),
+            ),
+            onp.where(
+                kind == -1,
+                right - onp.where(steep != 0, _LAYER, 1.0) * scale,
+                left + onp.where(steep != 0, _LAYER, 1.0) * scale,
+            ),
         )
+        grow = onp.where(steep != 0, 1.0, 2.0)
         first = (
             row,
             left,
             mid,
             onp.where(kind == -1, -1, 0),
-            onp.where(kind == -1, 2.0 * scale, 1.0),
+            onp.where(kind == -1, grow * scale, 1.0),
         )
         second = (
             row,
             mid,
             right,
             onp.where(kind == 1, 1, 0),
-            onp.where(kind == 1, 2.0 * scale, 1.0),
+            onp.where(kind == 1, grow * scale, 1.0),
         )
         row, left, right, kind, scale = (
             onp.concatenate([p, q]) for p, q in zip(first, second)
         )
-    with onp.errstate(divide="ignore"):
-        return onp.log(total) + onp.where(onp.isfinite(shift), shift, 0.0)
+    if result_again is not None:
+        log_total[result_again[0]] = result_again[1]
+    return log_total
+
+
+# A panel with a layer at an end is split this share of its width from it;
+# an end is looked at where the integrand's log falls by more than _RISE
+# from the nearest node to the next
+_LAYER = 0.02
+_RISE = 0.5
+
+
+def _steep_at_ends(
+    evaluate: Any,
+    row: Any,
+    left: Any,
+    right: Any,
+    kind: Any,
+    value: Any,
+    look: Any,
+    floor: Any,
+) -> Any:
+    """Each panel's end at which the integrand is more than 1 above the
+    panel's largest node (``value``, its log, weights not included): -1
+    its left (lower) end, 1 its right, 0 neither. Only the ends whose
+    nearest node is the panel's largest are evaluated (the integrand
+    rising towards them), of the panels ``look``, and only where the
+    end's value is over ``floor`` (the log below which what a layer there
+    could hold is negligible)."""
+    best = onp.argmax(value, axis=1)
+    top = value[onp.arange(row.size), best]
+    last = value.shape[1] - 1
+    out = onp.zeros(row.size, dtype=int)
+    # (the node nearest a tail panel's finite end is its first)
+    rows = onp.arange(row.size)
+    # (and only where the integrand falls by more than _RISE from the
+    # nearest node to the next: a layer's tail; a panel merely sloping
+    # towards an end is left as the rules found it)
+    first = onp.where(kind == -1, 0, last)
+    second = onp.where(kind == -1, 1, last - 1)
+    with onp.errstate(invalid="ignore"):
+        rise_left = value[:, 0] - value[:, 1] > _RISE
+        rise_right = value[rows, first] - value[rows, second] > _RISE
+    near_left = look & (best == 0) & (kind != -1) & rise_left
+    near_right = look & onp.where(kind == -1, best == 0, best == last)
+    near_right &= (kind != 1) & rise_right
+    for end, side, pick in ((left, -1, near_left), (right, 1, near_right)):
+        pick = onp.flatnonzero(pick & onp.isfinite(top))
+        if pick.size == 0:
+            continue
+        at = onp.asarray(evaluate(row[pick], end[pick]), dtype=float)
+        at = onp.where(onp.isnan(at), -onp.inf, at)
+        with onp.errstate(invalid="ignore"):
+            hit = (at > top[pick] + 1.0) & (at > floor[pick])
+        out[pick[hit]] = side
+    return out
+
+
+# Locating a row's peak (``_peaks``): the zoom's points a step and its
+# steps, the distances at which the peak's width is read, and the panel
+# ends put about it (in units of that width)
+_ZOOM_POINTS = 8
+_ZOOM_STEPS = 6
+_LADDER = 10.0 ** onp.arange(-8.0, 2.0)
+_AROUND = onp.array([0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0])
+# A peak gets panels of its own where it falls by more than this (in the
+# log) to a neighbouring node of the first pass, or lies beyond the fixed
+# panel ends
+_STEEP = 2.0
+
+
+def _fall_width(dist: Any, drop: Any) -> Any:
+    """Each row's distance at which the log of the integrand falls by 1
+    from its peak, from its falls ``drop`` at the distances ``dist``
+    (rows by ladder points, increasing; ``nan`` where a point was not
+    moved off the peak): between the last point under 1 and the first
+    at 1 or more, as a power of the distance; 10 where it never falls
+    by 1."""
+    size = dist.shape[0]
+    rows = onp.arange(size)
+    usable = onp.isfinite(dist) & ~onp.isnan(drop) & (dist > 0)
+    over = usable & (drop >= 1.0)
+    first = onp.argmax(over, axis=1)
+    found = over.any(axis=1)
+    d1, f1 = dist[rows, first], drop[rows, first]
+    prev = onp.maximum(first - 1, 0)
+    d0, f0 = dist[rows, prev], drop[rows, prev]
+    ok0 = (first > 0) & usable[rows, prev] & (f0 > 1e-12) & (f0 < 1.0)
+    with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        power = onp.log(f1 / f0) / onp.log(d1 / d0)
+        inter = d0 * (1.0 / f0) ** (1.0 / power)
+        # (from the first point alone: as the distance itself, the
+        # narrower guess where the fall is already 1 or more there)
+        alone = d1 / onp.where(onp.isfinite(f1), f1, onp.inf)
+    width = onp.where(ok0 & (power > 0), inter, alone)
+    width = onp.where(found & (width > 0), width, 10.0)
+    return onp.minimum(width, 10.0)
+
+
+def _peaks_of_pass(
+    evaluate: Any,
+    lo: Any,
+    hi: Any,
+    row: Any,
+    z: Any,
+    value: Any,
+    size: int,
+) -> tuple:
+    """:func:`_peaks` from a pass of :func:`_quad_log`: the rows ``row``
+    and points ``z`` (flat) it evaluated, with the integrand's ``value``
+    there, put in a row by row table (padded with ``inf`` points of value
+    ``-inf``)."""
+    zf, vf, rf = z, value, row
+    order = onp.lexsort((zf, rf))
+    zf, vf, rf = zf[order], vf[order], rf[order]
+    counts = onp.bincount(rf, minlength=size)
+    width = max(int(counts.max()) if counts.size else 0, 1)
+    start = onp.concatenate([[0], onp.cumsum(counts)[:-1]])
+    col = onp.arange(rf.size) - start[rf]
+    table_z = onp.full((size, width), onp.inf)
+    table_v = onp.full((size, width), -onp.inf)
+    table_z[rf, col] = zf
+    table_v[rf, col] = vf
+    need, extra = _peaks(evaluate, lo, hi, table_z, table_v)
+    if extra is None:
+        return None, None
+    return need, extra
+
+
+def _peaks(evaluate: Any, lo: Any, hi: Any, z: Any, value: Any) -> tuple:
+    """``(need, extra)``: the rows whose peak needs panels of its own, and
+    the panel ends to put about it, from the integrand's values ``value``
+    at the first pass's nodes ``z`` (rows by nodes).
+
+    The panels' ends come from the series' conditional distributions
+    given the series known on one side of it at a time, which do not
+    place a peak that the series' conditional given all of them has
+    elsewhere or far narrower: two censored series next to a nearly
+    degenerate pair-copula make a ridge ``sqrt(1 - rho^2)`` wide, and a
+    row far in a tail a peak beyond the fixed ends. A row needs panels
+    of its own where its best node is more than ``_STEEP`` above a
+    neighbouring node (in the log), or beyond the fixed ends. Its peak is
+    then located by zooming (``_ZOOM_STEPS`` steps of ``_ZOOM_POINTS``
+    points between the best node's neighbours), its width on each side
+    read off the fall of the log at distances ``_LADDER``
+    (:func:`_fall_width`: where it falls by 1, a normal peak's standard
+    deviation, or a boundary's decay length), and panel ends put at the
+    peak and at ``_AROUND`` widths either side of it."""
+    size = lo.size
+    rows = onp.arange(size)
+    order = onp.argsort(z, axis=1)
+    z = onp.take_along_axis(z, order, axis=1)
+    value = onp.take_along_axis(value, order, axis=1)
+    k = onp.argmax(value, axis=1)
+    best = value[rows, k]
+    m = z[rows, k]
+    count = onp.sum(onp.isfinite(z), axis=1)
+    left = onp.maximum(k - 1, 0)
+    right = onp.minimum(k + 1, count - 1)
+    with onp.errstate(invalid="ignore"):
+        fall = onp.maximum(best - value[rows, left], best - value[rows, right])
+    beyond = (m < _BASE[0]) | (m > _BASE[-1])
+    need = onp.isfinite(best) & ((fall > _STEEP) | beyond)
+    if not need.any():
+        return need, None
+    pick = onp.flatnonzero(need)
+    lo, hi, m, fm = lo[pick], hi[pick], m[pick], best[pick]
+    a = onp.where(k[pick] > 0, z[pick, left[pick]], lo)
+    b = onp.where(k[pick] < count[pick] - 1, z[pick, right[pick]], hi)
+    a = onp.where(onp.isfinite(a), a, m - 1.0)
+    b = onp.where(onp.isfinite(b), b, m + 1.0)
+    sub = onp.arange(pick.size)
+
+    def at(points: Any) -> Any:
+        n = points.shape[1]
+        out = onp.asarray(
+            evaluate(onp.repeat(pick, n), points.ravel()), dtype=float
+        ).reshape(points.shape)
+        return onp.where(onp.isnan(out), -onp.inf, out)
+
+    for _ in range(_ZOOM_STEPS):
+        step = (b - a) / (_ZOOM_POINTS + 1)
+        points = a[:, None] + step[:, None] * onp.arange(1, _ZOOM_POINTS + 1)
+        vals = at(points)
+        j = onp.argmax(vals, axis=1)
+        better = vals[sub, j] > fm
+        m = onp.where(better, points[sub, j], m)
+        fm = onp.where(better, vals[sub, j], fm)
+        a = onp.maximum(m - step, lo)
+        b = onp.minimum(m + step, hi)
+    # its width on each side: the distance at which the log falls by 1,
+    # interpolated on the ladder as a power of the distance (a peak's fall
+    # grows as its square, a boundary's as the distance itself)
+    sides = []
+    for sign in (-1.0, 1.0):
+        points = onp.clip(
+            m[:, None] + sign * _LADDER[None, :], lo[:, None], hi[:, None]
+        )
+        dist = onp.abs(points - m[:, None])
+        with onp.errstate(invalid="ignore"):
+            drop = onp.where(dist > 0, fm[:, None] - at(points), onp.nan)
+        sides.append(_fall_width(dist, drop))
+    extra = onp.concatenate(
+        [
+            m[:, None] - sides[0][:, None] * _AROUND[None, ::-1],
+            m[:, None],
+            m[:, None] + sides[1][:, None] * _AROUND[None, :],
+        ],
+        axis=1,
+    )
+    return need, extra
 
 
 def _one_sided(lo: Any, hi: Any) -> tuple:
@@ -1460,7 +1766,7 @@ class VineCopula(Copula):
         grid = onp.broadcast_to(_GRID, (size, _GRID.size))
         breaks = [onp.broadcast_to(_BASE, (size, _BASE.size))]
         for end in (y["lo"], y["hi"]):
-            finite = onp.clip(end, -_scores.Z_MAX, _scores.Z_MAX)
+            finite = onp.clip(end, -_scores.Z_CAP, _scores.Z_CAP)
             W = edge.first_z(grid, finite[:, None], params)
             breaks.append(_quantiles(ndtr(W)))
         ylo, yhi = y["lo"], y["hi"]
@@ -1597,7 +1903,9 @@ class VineCopula(Copula):
             )
             args, kwargs = (), given
         _check_data(data, self.order, self.kind)
-        return Copula.fit(self, data, *args, **kwargs)
+        model = Copula.fit(self, data, *args, **kwargs)
+        _warn_if_near_degenerate(self, model.params, data)
+        return model
 
 
 def _censored_axes(data: Any) -> list:
@@ -1914,6 +2222,53 @@ def _default_order(
     return line
 
 
+#: Kendall's tau beyond which a fitted pair-copula is reported as near
+#: degenerate where rows have two censored series away from the ends
+#: (``_warn_if_near_degenerate``)
+_TAU_NEAR = 0.995
+
+
+def _warn_if_near_degenerate(vine: VineCopula, params: Any, data: Any) -> None:
+    """Warn, once, where the fitted vine has a pair-copula whose Kendall's
+    tau is beyond ``_TAU_NEAR`` in size and the data have rows with two
+    censored series away from the ends: such a row's likelihood is a
+    quadrature in two dimensions, and next to a nearly degenerate
+    pair-copula its integrand is a narrow ridge that the quadrature
+    resolves less accurately (DECISIONS.md). Only the fitted model is
+    checked, not the optimiser's trial points."""
+    rows = int(onp.sum(_inner(vine.kind, vine.order, data.c) == 2))
+    if not rows:
+        return
+    strong = [
+        e for e in vine.describe(params) if abs(e["kendall_tau"]) > _TAU_NEAR
+    ]
+    if not strong:
+        return
+    top = max(strong, key=lambda e: abs(e["kendall_tau"]))
+    pair = f"{top['pair'][0]} and {top['pair'][1]}"
+    if top["given"]:
+        pair += " given " + ", ".join(str(g) for g in top["given"])
+    others = (
+        f" ({len(strong)} pair-copulas in all are beyond it)"
+        if len(strong) > 1
+        else ""
+    )
+    warnings.warn(
+        f"The fitted pair-copula of series {pair} ({top['family']}) has a "
+        f"Kendall's tau of {top['kendall_tau']:.5f}, beyond "
+        f"{_TAU_NEAR}{others}, and {rows} row(s) have two censored "
+        "series away from the ends of the vine's order, whose likelihood "
+        "is a quadrature in two dimensions. Next to a nearly degenerate "
+        "pair-copula those rows' log-likelihood loses the accuracy stated "
+        "for the quadrature, 1e-8 (measured: within it to a Kendall's tau "
+        "of 0.995, off by up to 0.2 at 0.999). Put the series censored "
+        "together at the ends of `order`, where their integral is in "
+        "closed form, or model the pair as a deterministic relation.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def _warn_if_order_for_censoring(
     kind: str, order: list, data: Any, dims: list, chosen: list
 ) -> None:
@@ -2140,7 +2495,11 @@ class VineFitter:
             each other censored series, over the whole censoring range,
             every value carried as its normal score so that the
             likelihood keeps its accuracy far in the tails (see the
-            module's description for what was measured). A row may have
+            module's description for what was measured). Where the
+            fitted vine has a pair-copula whose Kendall's tau is beyond
+            0.995 and rows have two censored series away from the ends,
+            the fit warns: those rows' likelihood loses the stated
+            accuracy there. A row may have
             up to two censored series away from the ends (four censored
             series with both ends); more is refused, saying to put the
             series censored together at the ends or to fit a Gaussian or
@@ -2303,7 +2662,9 @@ class VineFitter:
         if not given_order:
             _warn_if_order_for_censoring(structure, order, data, dims, chosen)
         init = vine._just_inside(theta) if theta.size else None
-        return Copula.fit(vine, data, margins=margins, how=how, init=init)
+        model = Copula.fit(vine, data, margins=margins, how=how, init=init)
+        _warn_if_near_degenerate(vine, model.params, data)
+        return model
 
     @takes_unit
     def fit_from_df(

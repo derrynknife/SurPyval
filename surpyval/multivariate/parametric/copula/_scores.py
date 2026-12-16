@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as onp
-from scipy.special import log_ndtr, ndtr, ndtri_exp, stdtr
+from scipy.special import gammaln, log_ndtr, ndtr, ndtri_exp, stdtr, stdtrit
 
 from .archimedean import (
     AMHCopula,
@@ -42,6 +42,9 @@ from .archimedean import (
     IndependenceCopula,
     JoeCopula,
     _frank_log_du,
+    _frank_log_s,
+    _frank_log_t,
+    _log1mexp,
     _log_one_minus_exp,
     _logexpm1,
 )
@@ -54,9 +57,15 @@ from .elliptical import (
     _toward,
 )
 
-#: The largest normal score carried: ``Phi(-37.5)`` is about 5e-308, the
-#: smallest normal double; a value beyond it is that value.
+#: The largest normal score a family evaluated from probabilities takes
+#: (the Frank and AMH, and a family that is not built in): ``Phi(-37.5)``
+#: is about 5e-308, the smallest normal double; a score beyond it is
+#: taken as it.
 Z_MAX = 37.5
+#: The largest normal score carried at all (``Phi(-1e4)`` is about
+#: ``exp(-5e7)``): the other families are written in logs that hold to
+#: it, so a row far in a tail keeps a finite, accurate log-likelihood.
+Z_CAP = 1e6
 
 
 def _score(log_p: Any, log_q: Any) -> Any:
@@ -72,7 +81,7 @@ def _score(log_p: Any, log_q: Any) -> Any:
             ndtri_exp(onp.where(low, log_p, -1.0)),
             -ndtri_exp(onp.where(low, -1.0, log_q)),
         )
-    return onp.clip(out, -Z_MAX, Z_MAX)
+    return onp.clip(out, -Z_CAP, Z_CAP)
 
 
 def _from_log(log_p: Any) -> Any:
@@ -84,6 +93,81 @@ def _from_log(log_p: Any) -> Any:
 
 def _softplus(x: Any) -> Any:
     return onp.logaddexp(0.0, x)
+
+
+def _log_neg_log_ndtr(z: Any) -> Any:
+    """``log(-log Phi(z))``, accurate for any ``z``: for ``z`` above 5,
+    ``-log Phi(z) = -log1p(-Phi(-z))`` is formed from ``log Phi(-z)``,
+    which holds where ``Phi(-z)`` underflows."""
+    z = onp.asarray(z, dtype=float)
+    upper = z > 5.0
+    with onp.errstate(divide="ignore", invalid="ignore", under="ignore"):
+        lb = log_ndtr(-z)
+        small = onp.exp(onp.where(upper, lb, -1.0))
+        ratio = onp.where(small > 0, -onp.log1p(-small) / small, 1.0)
+        up = lb + onp.log(ratio)
+        down = onp.log(-log_ndtr(onp.where(upper, 0.0, z)))
+    return onp.where(upper, up, down)
+
+
+def _log1mexp_exp(s: Any) -> Any:
+    """``log(1 - exp(-exp(s)))``: its relative accuracy where ``exp(s)``
+    is tiny (``s - exp(s) / 2``) or large."""
+    s = onp.asarray(s, dtype=float)
+    with onp.errstate(over="ignore", divide="ignore", under="ignore"):
+        x = onp.exp(onp.minimum(s, 700.0))
+        # (log(-expm1(-x)) where 1 - exp(-x) is small, log1p(-exp(-x))
+        # where it is near 1)
+        mid = onp.where(
+            x < onp.log(2.0),
+            onp.log(-onp.expm1(-x)),
+            onp.log1p(-onp.exp(-x)),
+        )
+    return onp.where(s < -20.0, s - 0.5 * onp.exp(onp.minimum(s, -20)), mid)
+
+
+def _logexpm1_exp(s: Any) -> Any:
+    """``log(exp(exp(s)) - 1)``, for any ``s``."""
+    s = onp.asarray(s, dtype=float)
+    with onp.errstate(over="ignore", divide="ignore", under="ignore"):
+        x = onp.exp(onp.minimum(s, 700.0))
+        mid = onp.log(onp.expm1(onp.minimum(x, 30.0)))
+        big = x + onp.log1p(-onp.exp(-onp.maximum(x, 30.0)))
+    return onp.where(
+        s < -20.0,
+        s + 0.5 * onp.exp(onp.minimum(s, -20)),
+        onp.where(x > 30.0, big, mid),
+    )
+
+
+def _log_softplus(x: Any) -> Any:
+    """``log(log(1 + exp(x)))``, holding where ``x`` is far below 0."""
+    x = onp.asarray(x, dtype=float)
+    with onp.errstate(divide="ignore", under="ignore"):
+        return onp.where(
+            x < -30.0,
+            x - 0.5 * onp.exp(onp.minimum(x, -30.0)),
+            onp.log(_softplus(onp.maximum(x, -30.0))),
+        )
+
+
+def _log_neg_log1mexp_exp(s: Any) -> Any:
+    """``log(-log(1 - exp(-exp(s))))``: where ``exp(s)`` is large the log
+    of ``1 - exp(-exp(s))`` is about ``-exp(-exp(s))``, below the
+    smallest double."""
+    s = onp.asarray(s, dtype=float)
+    with onp.errstate(over="ignore", divide="ignore", under="ignore"):
+        x = onp.exp(onp.minimum(s, 700.0))
+        near = onp.log(-_log1mexp_exp(onp.minimum(s, onp.log(30.0))))
+    return onp.where(x > 30.0, -x - 0.5 * onp.exp(-onp.minimum(x, 700)), near)
+
+
+def _from_neglog(log_neg: Any) -> Any:
+    """The normal score of a probability ``p`` given ``log(-log p)``,
+    which holds where ``p`` is so near 1 that ``log p`` underflows."""
+    return _score(
+        -onp.exp(onp.minimum(log_neg, 700.0)), _log1mexp_exp(log_neg)
+    )
 
 
 # -- the families, each in its own orientation: ``x`` the conditioning
@@ -101,46 +185,102 @@ def _gaussian_log_pdf(x: Any, y: Any, rho: float) -> Any:
 def _gaussian_h(x: Any, y: Any, rho: float) -> Any:
     s = _toward(rho)
     num = (y - s * x) + s * (1.0 - abs(rho)) * x
-    return num / onp.sqrt(_one_minus_rho2(rho))
+    return onp.clip(num / onp.sqrt(_one_minus_rho2(rho)), -Z_CAP, Z_CAP)
 
 
-def _t_scores(z: Any, nu: float) -> Any:
-    return StudentTCopula._quantile(nu, ndtr(z), ndtr(-z))
+def _log_t_tail_constant(nu: float) -> float:
+    """``log C`` with ``T_nu(-t) ~ C t^-nu`` as ``t`` grows: ``C = k
+    nu^((nu - 1) / 2)``, ``k`` the t density's constant."""
+    return float(
+        gammaln((nu + 1.0) / 2.0)
+        - gammaln(nu / 2.0)
+        - 0.5 * onp.log(nu * onp.pi)
+        + (nu - 1.0) / 2.0 * onp.log(nu)
+    )
+
+
+# Beyond |t| = exp(40) the t distribution's tail is its leading term
+# C |t|^-nu to a relative 1e-34 (the next is of order nu^2 / t^2)
+_T_LOG_FAR = 40.0
+
+
+def _log_t_tail(nu: float, log_t: Any) -> Any:
+    """``log T_nu(-|t|)`` from ``log |t|``, for any ``|t|``."""
+    log_t = onp.asarray(log_t, dtype=float)
+    far = log_t > _T_LOG_FAR
+    with onp.errstate(divide="ignore", over="ignore", under="ignore"):
+        near = onp.log(stdtr(nu, -onp.exp(onp.where(far, 0.0, log_t))))
+    return onp.where(far, _log_t_tail_constant(nu) - nu * log_t, near)
+
+
+def _t_scores(z: Any, nu: float) -> tuple:
+    """``(sign, log |t|)`` of the t-quantiles (``nu`` degrees of freedom)
+    of ``Phi(z)``: from the smaller tail, ``log Phi(-|z|)``, by
+    ``stdtrit`` where ``|t|`` is below ``exp(40)`` and by the tail's
+    leading term beyond, so that no ``|t|`` overflows (it reaches 1e308
+    for ``nu`` under 1)."""
+    z = onp.asarray(z, dtype=float)
+    log_p = log_ndtr(-onp.abs(z))
+    far = (_log_t_tail_constant(nu) - log_p) / nu
+    with onp.errstate(divide="ignore", over="ignore", under="ignore"):
+        t = stdtrit(nu, onp.exp(onp.where(far > _T_LOG_FAR, -1.0, log_p)))
+        near = onp.log(-onp.minimum(t, 0.0))
+    return onp.sign(z), onp.where(far > _T_LOG_FAR, far, near)
+
+
+def _scaled(sa: Any, la: Any, sb: Any, lb: Any) -> tuple:
+    """Two t-scores ``sa exp(la)``, ``sb exp(lb)`` divided by ``exp(M)``,
+    ``M = max(la, lb, 0)``, and ``M``: each at most 1 in size."""
+    M = onp.maximum(onp.maximum(la, lb), 0.0)
+    with onp.errstate(under="ignore"):
+        return sa * onp.exp(la - M), sb * onp.exp(lb - M), M
 
 
 def _student_log_pdf(x: Any, y: Any, rho: float, nu: float) -> Any:
-    a, b = _t_scores(x, nu), _t_scores(y, nu)
+    # the bivariate t density over its margins' densities, in t-scores
+    # scaled by exp(M) so that none of their squares overflows
+    (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
+    a, b, M = _scaled(sa, la, sb, lb)
     one_m = _one_minus_rho2(rho)
     s = _toward(rho)
     quad = ((a - s * b) ** 2 + 2.0 * s * (1.0 - abs(rho)) * a * b) / (
         nu * one_m
     )
+    with onp.errstate(divide="ignore"):
+        log1p_quad = onp.logaddexp(0.0, 2.0 * M + onp.log(quad))
+    log1p_a = onp.logaddexp(0.0, 2.0 * la - onp.log(nu))
+    log1p_b = onp.logaddexp(0.0, 2.0 * lb - onp.log(nu))
     return (
         _log_t_constant(nu)
         - 0.5 * onp.log(one_m)
-        - (nu + 2.0) / 2.0 * onp.log1p(quad)
-        + (nu + 1.0) / 2.0 * (onp.log1p(a**2 / nu) + onp.log1p(b**2 / nu))
+        - (nu + 2.0) / 2.0 * log1p_quad
+        + (nu + 1.0) / 2.0 * (log1p_a + log1p_b)
     )
 
 
 def _student_h(x: Any, y: Any, rho: float, nu: float) -> Any:
-    a, b = _t_scores(x, nu), _t_scores(y, nu)
-    scale = onp.hypot(a, onp.sqrt(nu)) * onp.sqrt(
+    # T_{nu+1}((b - rho a) / sqrt((nu + a^2)(1 - rho^2) / (nu + 1))), its
+    # argument as a sign and a log
+    (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
+    a, b, M = _scaled(sa, la, sb, lb)
+    s = _toward(rho)
+    num = (b - s * a) + s * (1.0 - abs(rho)) * a
+    log_den = 0.5 * onp.logaddexp(onp.log(nu), 2.0 * la) + 0.5 * onp.log(
         _one_minus_rho2(rho) / (nu + 1.0)
     )
-    s = _toward(rho)
-    t = ((b - s * a) + s * (1.0 - abs(rho)) * a) / scale
     with onp.errstate(divide="ignore"):
-        return _score(
-            onp.log(stdtr(nu + 1.0, t)), onp.log(stdtr(nu + 1.0, -t))
-        )
+        log_t = M + onp.log(onp.abs(num)) - log_den
+    tail = _log_t_tail(nu + 1.0, log_t)
+    other = _log_one_minus_exp(onp.minimum(tail, 0.0))
+    negative = num < 0
+    return _score(
+        onp.where(negative, tail, other), onp.where(negative, other, tail)
+    )
 
 
-def _clayton_log_base(lu: Any, lv: Any, theta: float) -> Any:
-    """``log(u^-theta + v^-theta - 1)`` from ``log u`` and ``log v``
-    (as ``ClaytonCopula._log_base``)."""
-    a = -theta * lu
-    b = -theta * lv
+def _clayton_log_base(a: Any, b: Any) -> Any:
+    """``log(e^a + e^b - 1)`` for ``a, b >= 0`` (``a = -theta log u``; as
+    ``ClaytonCopula._log_base``)."""
     m = onp.maximum(a, b)
     cap = ClaytonCopula._LOG_BASE_SPLIT
     with onp.errstate(over="ignore", invalid="ignore"):
@@ -153,39 +293,39 @@ def _clayton_log_base(lu: Any, lv: Any, theta: float) -> Any:
 
 def _clayton_log_pdf(x: Any, y: Any, theta: float) -> Any:
     lu, lv = log_ndtr(x), log_ndtr(y)
+    a = theta * onp.exp(_log_neg_log_ndtr(x))
+    b = theta * onp.exp(_log_neg_log_ndtr(y))
     return (
         onp.log1p(theta)
         - (theta + 1.0) * (lu + lv)
-        - (1.0 / theta + 2.0) * _clayton_log_base(lu, lv, theta)
+        - (1.0 / theta + 2.0) * _clayton_log_base(a, b)
     )
 
 
 def _clayton_h(x: Any, y: Any, theta: float) -> Any:
     # dC/du = (1 + w)^(-1 - 1/theta), w = u^theta (v^-theta - 1): its log
-    # is exact however near 0 it is (h near 1)
-    lu, lv = log_ndtr(x), log_ndtr(y)
+    # is exact however near 0 it is (h near 1), v^-theta - 1 from
+    # log(-log v)
+    lu = log_ndtr(x)
     with onp.errstate(divide="ignore"):
-        log_w = theta * lu + _logexpm1(-theta * lv)
-    return _from_log(-(1.0 + 1.0 / theta) * _softplus(log_w))
-
-
-def _gumbel_logs(x: Any, y: Any, theta: float) -> tuple:
-    gx, gy = -log_ndtr(x), -log_ndtr(y)  # -log u, -log v
-    with onp.errstate(divide="ignore"):
-        return gx, gy, onp.log(gx), onp.log(gy)
+        log_w = theta * lu + _logexpm1_exp(
+            onp.log(theta) + _log_neg_log_ndtr(y)
+        )
+    return _from_neglog(onp.log1p(1.0 / theta) + _log_softplus(log_w))
 
 
 def _gumbel_log_pdf(x: Any, y: Any, theta: float) -> Any:
     # c = C (x y)^(theta - 1) A^(2 / theta - 2) (1 + (theta - 1) A^(-1 /
-    # theta)) / (u v), A = x^theta + y^theta, in -log u and -log v
-    gx, gy, lx, ly = _gumbel_logs(x, y, theta)
+    # theta)) / (u v), A = x^theta + y^theta, in -log u and -log v (their
+    # logs from log(-log Phi))
+    lx, ly = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
     hi, lo = onp.maximum(lx, ly), onp.minimum(lx, ly)
     log_a = theta * hi + _softplus(theta * (lo - hi))
     root = onp.exp(log_a / theta)
     return (
         -root
-        + gx
-        + gy
+        + onp.exp(lx)
+        + onp.exp(ly)
         + (theta - 1.0) * (lx + ly)
         + (2.0 / theta - 2.0) * log_a
         + onp.log1p((theta - 1.0) / root)
@@ -195,19 +335,30 @@ def _gumbel_log_pdf(x: Any, y: Any, theta: float) -> Any:
 def _gumbel_h(x: Any, y: Any, theta: float) -> Any:
     # log dC/du = -x expm1(L / theta) + (1 / theta - 1) L, L = log(1 +
     # (y / x)^theta): two non-positive terms, exact near 0
-    gx, _, lx, ly = _gumbel_logs(x, y, theta)
-    L = _softplus(theta * (ly - lx))
-    return _from_log(-gx * onp.expm1(L / theta) + (1.0 / theta - 1.0) * L)
+    lx, ly = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
+    log_l = _log_softplus(theta * (ly - lx))
+    with onp.errstate(divide="ignore", under="ignore"):
+        log_neg = onp.logaddexp(
+            lx + _logexpm1_exp(log_l - onp.log(theta)),
+            onp.log(1.0 - 1.0 / theta) + log_l,
+        )
+    return _from_neglog(log_neg)
+
+
+def _joe_logs(z: Any, theta: float) -> tuple:
+    """``log(1 - u)`` and ``log(1 - (1 - u)^theta)`` at ``u = Phi(z)``,
+    the second from ``log(-log(1 - u))`` so that it holds where ``u`` is
+    far below rounding."""
+    lub = log_ndtr(-z)
+    return lub, _log1mexp_exp(onp.log(theta) + _log_neg_log_ndtr(-z))
 
 
 def _joe_log_pdf(x: Any, y: Any, theta: float) -> Any:
     # c = T^(1/theta - 2) ubar^(theta - 1) vbar^(theta - 1) (theta - 1 + T),
     # T = ubar^theta + vbar^theta (1 - ubar^theta)
-    lub, lvb = log_ndtr(-x), log_ndtr(-y)
-    with onp.errstate(divide="ignore"):
-        log_t = onp.logaddexp(
-            theta * lub, theta * lvb + _log_one_minus_exp(theta * lub)
-        )
+    lub, l1mu = _joe_logs(x, theta)
+    lvb, _ = _joe_logs(y, theta)
+    log_t = onp.logaddexp(theta * lub, theta * lvb + l1mu)
     return (
         (1.0 / theta - 2.0) * log_t
         + (theta - 1.0) * (lub + lvb)
@@ -218,25 +369,49 @@ def _joe_log_pdf(x: Any, y: Any, theta: float) -> Any:
 def _joe_h(x: Any, y: Any, theta: float) -> Any:
     # dC/du = (1 + r)^(1/theta - 1) (1 - vbar^theta), r = vbar^theta (1 -
     # ubar^theta) / ubar^theta: two non-positive logs, exact near 0
-    lub, lvb = log_ndtr(-x), log_ndtr(-y)
-    with onp.errstate(divide="ignore"):
-        log_r = theta * lvb + _log_one_minus_exp(theta * lub) - theta * lub
-        return _from_log(
-            (1.0 / theta - 1.0) * _softplus(log_r)
-            + _log_one_minus_exp(theta * lvb)
+    lub, l1mu = _joe_logs(x, theta)
+    lvb, _ = _joe_logs(y, theta)
+    log_r = theta * lvb + l1mu - theta * lub
+    # -log h = (1 - 1/theta) log(1 + r) - log(1 - vbar^theta), its log
+    # from each term's
+    with onp.errstate(divide="ignore", under="ignore"):
+        log_neg = onp.logaddexp(
+            onp.log(1.0 - 1.0 / theta) + _log_softplus(log_r),
+            _log_neg_log1mexp_exp(
+                onp.log(theta) + _log_neg_log_ndtr(-onp.asarray(y))
+            ),
         )
+    return _from_neglog(log_neg)
 
 
 def _frank_log_pdf(x: Any, y: Any, theta: float) -> Any:
     if theta == 0.0:
         return onp.zeros(onp.broadcast_shapes(onp.shape(x), onp.shape(y)))
-    with onp.errstate(divide="ignore"):
-        return onp.log(FrankCopula().pdf(ndtr(x), ndtr(y), theta))
+    x, y = onp.clip(x, -Z_MAX, Z_MAX), onp.clip(y, -Z_MAX, Z_MAX)
+    u, v = ndtr(x), ndtr(y)
+    # (the family's density in logs, as FrankCopula.pdf forms it before
+    # its exp, which underflows far from the diagonal at large theta)
+    with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        if theta > 0:
+            return (
+                onp.log(theta)
+                + _log1mexp(theta)
+                - theta * (u + v)
+                - 2.0 * _frank_log_s(u, v, theta)
+            )
+        eta = -theta
+        return (
+            onp.log(eta)
+            + _logexpm1(eta)
+            + eta * (u + v)
+            - 2.0 * _frank_log_t(u, v, eta)
+        )
 
 
 def _frank_h(x: Any, y: Any, theta: float) -> Any:
     if theta == 0.0:
         return onp.broadcast_to(y, onp.broadcast_shapes(x.shape, y.shape))
+    x, y = onp.clip(x, -Z_MAX, Z_MAX), onp.clip(y, -Z_MAX, Z_MAX)
     # radially symmetric: 1 - h(v | u) = h(1 - v | 1 - u)
     with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
         return _score(
@@ -245,23 +420,60 @@ def _frank_h(x: Any, y: Any, theta: float) -> Any:
         )
 
 
+def _amh_d(u: Any, ub: Any, v: Any, vb: Any, theta: float) -> Any:
+    """``1 - theta (1 - u)(1 - v)`` without cancelling: as written for
+    ``theta < 0`` (every term positive), else as ``(1 - theta) + theta
+    (u + (1 - u) v)``."""
+    if theta < 0:
+        return 1.0 - theta * ub * vb
+    return (1.0 - theta) + theta * (u + ub * v)
+
+
 def _amh_log_pdf(x: Any, y: Any, theta: float) -> Any:
+    # c = n / D^3; the numerator as (1 - theta)(1 - theta + theta (u + v))
+    # + theta (1 + theta) u v for theta >= 0 (the family's: 2 u v at
+    # theta = 1), and for theta < 0 as (1 + theta)(1 - theta (ubar + u
+    # vbar)) - (1 - theta) theta (ubar + vbar), two non-negative terms that
+    # do not cancel near (1, 1) (at theta = -1 it is 2 (ubar + vbar),
+    # which the other form lost)
+    x, y = onp.clip(x, -Z_MAX, Z_MAX), onp.clip(y, -Z_MAX, Z_MAX)
+    u, ub, v, vb = ndtr(x), ndtr(-x), ndtr(y), ndtr(-y)
+    if theta < 0:
+        # (1 - theta^2) + theta (1 + theta) u v = (1 + theta)(1 - theta (1
+        # - u v)), 1 - u v = ubar + u vbar: both terms non-negative
+        num = (1.0 + theta) * (1.0 - theta * (ub + u * vb)) - (
+            1.0 - theta
+        ) * theta * (ub + vb)
+    else:
+        num = (1.0 - theta) * (1.0 - theta + theta * (u + v)) + theta * (
+            1.0 + theta
+        ) * (u * v)
     with onp.errstate(divide="ignore"):
-        return onp.log(AMHCopula().pdf(ndtr(x), ndtr(y), theta))
+        return onp.log(num) - 3.0 * onp.log(_amh_d(u, ub, v, vb, theta))
 
 
 def _amh_h(x: Any, y: Any, theta: float) -> Any:
-    # h = v (1 - theta vbar) / D^2 and 1 - h = vbar ((1 - theta)(1 - theta
-    # vbar) + theta u (2 - theta vbar (1 + ubar))) / D^2, D = 1 - theta
-    # ubar vbar = (1 - theta) + theta (u + ubar v)
+    # h = v (1 - theta vbar) / D^2 and 1 - h = vbar n / D^2, n = (1 +
+    # theta) - theta (vbar + 2 ubar) + theta^2 ubar^2 vbar (every term
+    # non-negative for theta < 0: 2 ubar + vbar (1 + ubar^2) at theta =
+    # -1) or (1 - theta)(1 - theta vbar) + theta u (2 - theta vbar (1 +
+    # ubar)) for theta >= 0
+    x, y = onp.clip(x, -Z_MAX, Z_MAX), onp.clip(y, -Z_MAX, Z_MAX)
     u, ub, v, vb = ndtr(x), ndtr(-x), ndtr(y), ndtr(-y)
     one_m_vb = (1.0 - theta) + theta * v
-    log_d = onp.log((1.0 - theta) + theta * (u + ub * v))
-    with onp.errstate(divide="ignore", invalid="ignore"):
-        log_p = log_ndtr(y) + onp.log(one_m_vb) - 2.0 * log_d
+    log_d = onp.log(_amh_d(u, ub, v, vb, theta))
+    if theta < 0:
+        rest = (
+            (1.0 + theta)
+            - theta * (vb + 2.0 * ub)
+            + theta * theta * ub * ub * vb
+        )
+    else:
         rest = (1.0 - theta) * one_m_vb + theta * u * (
             2.0 - theta * vb * (1.0 + ub)
         )
+    with onp.errstate(divide="ignore", invalid="ignore"):
+        log_p = log_ndtr(y) + onp.log(one_m_vb) - 2.0 * log_d
         log_q = log_ndtr(-y) + onp.log(onp.maximum(rest, 0.0)) - 2.0 * log_d
     return _score(log_p, log_q)
 
@@ -299,14 +511,14 @@ def exact(family: Any) -> bool:
 
 
 def _clipped_u(z: Any) -> Any:
-    return onp.clip(ndtr(z), _U_CLIP, 1 - _U_CLIP)
+    return onp.clip(ndtr(onp.clip(z, -Z_MAX, Z_MAX)), _U_CLIP, 1 - _U_CLIP)
 
 
 def log_pdf(family: Any, x: Any, y: Any, theta: Any) -> Any:
     """The log of the pair-copula's density at the normal scores ``x``,
     ``y``."""
-    x = onp.clip(onp.asarray(x, dtype=float), -Z_MAX, Z_MAX)
-    y = onp.clip(onp.asarray(y, dtype=float), -Z_MAX, Z_MAX)
+    x = onp.clip(onp.asarray(x, dtype=float), -Z_CAP, Z_CAP)
+    y = onp.clip(onp.asarray(y, dtype=float), -Z_CAP, Z_CAP)
     if isinstance(family, IndependenceCopula):
         return onp.zeros(onp.broadcast_shapes(x.shape, y.shape))
     base, f0, f1, functions = _unclipped(family)
@@ -332,8 +544,8 @@ def _conditional(
     if isinstance(family, IndependenceCopula):
         return target.copy()
     edge = ~onp.isfinite(target)
-    t = onp.clip(onp.where(edge, 0.0, target), -Z_MAX, Z_MAX)
-    c = onp.clip(cond, -Z_MAX, Z_MAX)
+    t = onp.clip(onp.where(edge, 0.0, target), -Z_CAP, Z_CAP)
+    c = onp.clip(cond, -Z_CAP, Z_CAP)
     base, f0, f1, functions = _unclipped(family)
     if functions is None:
         u, v = (t, c) if target_first else (c, t)
