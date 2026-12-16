@@ -431,3 +431,52 @@ def test_issue_1627_qf_tvc_on_a_short_period_near_the_origin():
     q = m.qf_tvc(p, path)
     H = np.array([_H_by_quad(m, path, t) for t in q])
     np.testing.assert_allclose(H, -np.log1p(-p), rtol=1e-8, atol=0)
+
+
+def test_qf_tvc_before_the_baseline_starts_finds_a_rise_before_a_fall():
+    # An additive hazard from an age before the baseline starts (0): H is
+    # flat up to 0, rises, and the path's fall from 1 to -30 over (0, 5]
+    # takes the hazard below 0 within a fraction of an age. The search
+    # from the start alone stepped from -14 to 2, over the whole rise, so
+    # both answers came back inf. Here they are checked against the
+    # closed form, piece by piece of the path: Weibull H_0(x) = (x/a)^b
+    # plus c times the integral of Z from 0 (the covariate's effect is
+    # measured from 0, so the stretch before 0 adds nothing).
+    from scipy.optimize import brentq
+
+    m = _fit("WeibullAH")
+    a, b, c = m.params
+    path = CovariatePath.from_points([-50, 0, 5, 40], [1, 1, -30, -30])
+
+    def H_closed(x):
+        if x <= 0:
+            return 0.0
+        if x <= 5:
+            return (x / a) ** b + c * (x - 3.1 * x**2)
+        return (x / a) ** b + c * (5 - 3.1 * 25 - 30 * (x - 5))
+
+    # The hazard is positive up to where the fall overtakes the baseline,
+    # well inside (0, 5]; H rises to its peak there.
+    peak = brentq(
+        lambda x: b / a * (x / a) ** (b - 1) + c * (1 - 6.2 * x),
+        1e-6,
+        5.0,
+        xtol=1e-15,
+    )
+    p = np.array([1e-6, 1e-4])
+    target = -np.log1p(-p)
+    assert np.all(target < H_closed(peak))
+    exact = np.array(
+        [
+            brentq(lambda x: H_closed(x) - t, 0.0, peak, xtol=1e-18)
+            for t in target
+        ]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        q = m.qf_tvc(p, path, start=-30.0)
+    np.testing.assert_allclose(q, exact, rtol=1e-9)
+    np.testing.assert_allclose(
+        [H_closed(x) for x in q], target, rtol=1e-9, atol=0
+    )
+    np.testing.assert_allclose(q, [1.2273e-4, 0.012775], rtol=1e-3)

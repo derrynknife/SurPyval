@@ -5,6 +5,16 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``qf_tvc`` with a ``start`` before the baseline's support begins
+  (for example ``start=-30`` on a Weibull additive hazards model, whose
+  baseline starts at 0) gave ``inf`` where a finite answer exists when
+  the path falls soon after 0: the cumulative hazard is flat up to 0,
+  rises, and stops when the hazard goes below 0, and the search for a
+  bracket, stepping out geometrically from ``start``, could step over
+  the whole rise. The search now also steps out from where the support
+  begins and visits the path's knots, so it finds the rise and returns
+  the age the probability is reached at. Other answers are the same to
+  the solver's accuracy.
 - ``qf_tvc`` of an additive hazards model on a baseline defined below 0
   (``NormalAH``, ``GumbelAH``, ``LogisticAH``), from ``-inf`` along a
   ``CovariatePath``, gave ``nan`` for the smallest probabilities, those
