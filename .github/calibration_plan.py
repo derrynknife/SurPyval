@@ -1310,6 +1310,17 @@ SMOKE_OWN: tuple[Group, ...] = (
         job_timeout=40,
         test_timeout=1800,
     ),
+    # A vine censored in any series: its second test is one fit of a
+    # four-series vine with rows integrated in two dimensions, which a
+    # smoke run cannot shorten (over 30 minutes on one local core, 16 Dec
+    # 2026; not yet timed on a runner), so its full group's limits.
+    Group(
+        "smoke-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="2",
+        job_timeout=90,
+        test_timeout=4200,
+    ),
     # Memory: their full groups run them on two workers and one.
     Group(
         "smoke-memory",
