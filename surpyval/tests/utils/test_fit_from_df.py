@@ -16,6 +16,7 @@ import surpyval as sp
 from surpyval import multivariate as mv
 from surpyval import recurrent as rc
 from surpyval.univariate.competing_risks import FineGray
+from surpyval.utils.dataframe import fit_from_columns
 
 LOG = pd.DataFrame(
     {
@@ -245,3 +246,121 @@ def test_destructive_degradation_and_copula_use_col_names():
     np.testing.assert_allclose(got.sf([50.0]), ref.sf([50.0]))
     with pytest.raises(TypeError, match="x_cols"):
         mv.Clayton.fit_from_df(df, x=["age", "strength"])
+
+
+# -- fit_from_columns: the shared reading of a fit_from_df's arguments ------
+
+
+class _Fitter:
+    """A fitter whose fit returns what it was given."""
+
+    def fit(self, x, c=None, Z=None, s=None, tl=None, how="MLE", **extra):
+        return {
+            "x": None if x is None else np.asarray(x).tolist(),
+            "c": None if c is None else np.asarray(c).tolist(),
+            "Z": None if Z is None else np.asarray(Z).tolist(),
+            "s": None if s is None else np.asarray(s).tolist(),
+            "tl": tl,
+            "how": how,
+            **extra,
+        }
+
+    def fit_from_df(
+        self, df, x_col, c_col=None, Z_cols=None, tl_col=None, how="MLE"
+    ):
+        return fit_from_columns(self, locals())
+
+    def with_options(self, df, x_col, **fit_options):
+        return fit_from_columns(self, locals())
+
+    def renamed(self, df, x_col, state_col):
+        return fit_from_columns(self, locals(), to={"state_col": "s"})
+
+    def read_twice(self, df, x_col):
+        return fit_from_columns(
+            self, locals(), read={"x_col": lambda d, name, arg: d[name] * 2}
+        )
+
+
+FRAME = pd.DataFrame(
+    {
+        "t": [1.0, 2.0, 3.0],
+        "f": [0, 1, 0],
+        "z": [0.5, 1.5, 2.5],
+        "w": [1, 1, 2],
+    }
+)
+
+
+def test_fit_from_columns_maps_each_column_onto_its_fit_argument():
+    got = _Fitter().fit_from_df(FRAME, "t", c_col="f", Z_cols=["z", "w"])
+    assert got["x"] == [1.0, 2.0, 3.0]
+    assert got["c"] == [0, 1, 0]
+    # several columns, as floats, one row per row
+    assert got["Z"] == [[0.5, 1.0], [1.5, 1.0], [2.5, 2.0]]
+    # an option is passed on as it is, a column left at None is not read
+    assert got["how"] == "MLE" and got["s"] is None
+
+
+def test_fit_from_columns_passes_the_fit_options_on():
+    got = _Fitter().with_options(FRAME, "t", how="MPP", extra=1)
+    assert got["how"] == "MPP" and got["extra"] == 1
+
+
+def test_fit_from_columns_takes_a_number_for_a_truncation():
+    assert _Fitter().fit_from_df(FRAME, "t", tl_col=0.5)["tl"] == 0.5
+
+
+def test_fit_from_columns_renames_and_reads_as_declared():
+    assert _Fitter().renamed(FRAME, "t", "f")["s"] == [0, 1, 0]
+    assert _Fitter().read_twice(FRAME, "t")["x"] == [2.0, 4.0, 6.0]
+
+
+def test_fit_from_columns_checks_every_column_first():
+    with pytest.raises(ValueError, match="c_col='flag' is not a column"):
+        _Fitter().fit_from_df(FRAME, "t", c_col="flag")
+    with pytest.raises(ValueError, match="Z_cols entry 'q' is not a column"):
+        _Fitter().fit_from_df(FRAME, "t", Z_cols=["z", "q"])
+
+
+def test_fit_from_columns_refuses_durations_in_a_time_column():
+    df = FRAME.assign(t=pd.to_timedelta(FRAME["t"], unit="D"))
+    with pytest.raises(ValueError, match="durations"):
+        _Fitter().fit_from_df(df, "t")
+
+
+def test_fit_from_columns_refuses_an_option_that_is_a_column():
+    with pytest.raises(ValueError, match="read from the DataFrame"):
+        _Fitter().with_options(FRAME, "t", x=[1.0])
+
+
+@pytest.mark.parametrize(
+    "fit_from_df",
+    [
+        lambda df: rc.JelinskiMoranda.fit_from_df(df, x_col="day", c_col="c"),
+        lambda df: rc.CauseSpecificMCF.fit_from_df(
+            df, x_col="day", e_col="mode"
+        ),
+        lambda df: rc.PanelCountMCF.fit_from_df(df, "day", "found"),
+    ],
+)
+def test_the_fitters_name_a_missing_column_alike(fit_from_df):
+    df = pd.DataFrame({"day": [3.0, 8.0, 12.0]})
+    with pytest.raises(ValueError, match="_col='[a-z]+' is not a column"):
+        fit_from_df(df)
+
+
+def test_a_design_fit_keeps_the_covariate_names():
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame(
+        {
+            "x": rng.weibull(1.5, 40) * 10,
+            "age": rng.normal(50, 5, 40),
+            "arm": rng.integers(0, 2, 40),
+        }
+    )
+    by_columns = sp.AdditiveHazards.fit_from_df(df, "x", Z_cols=["age", "arm"])
+    by_formula = sp.AdditiveHazards.fit_from_df(df, "x", formula="age + arm")
+    assert by_columns.feature_names == ["age", "arm"]
+    assert by_formula.formula == "age + arm"
+    np.testing.assert_allclose(by_columns.beta, by_formula.beta)

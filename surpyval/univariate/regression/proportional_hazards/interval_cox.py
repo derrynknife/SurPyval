@@ -438,7 +438,7 @@ def _check_maximum(
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
-def _covariance(model: Any) -> npt.NDArray:
+def _covariance_or_nan(model: Any) -> npt.NDArray:
     """The covariance a dictionary stores: ``nan`` where there is none."""
     if model._covariance is None:
         return np.full((model.beta.size, model.beta.size), np.nan)
@@ -1376,7 +1376,7 @@ class IntervalCoxPHModel(
         Field("beta", ARRAY),
         Field("params", ARRAY),
         Field("se", ARRAY, attr="_se"),
-        Field("covariance", ARRAY, attr="_covariance", get=_covariance),
+        Field("covariance", ARRAY, attr="_covariance", get=_covariance_or_nan),
         Field("p_values", ARRAY),
         Field("x", ARRAY),
         # The finite cumulative hazards, and where it is infinite

@@ -301,7 +301,7 @@ def _minimise(problem: _Problem, starts: list[npt.NDArray]) -> Any:
 # ---------------------------------------------------------------------------
 # The model
 # ---------------------------------------------------------------------------
-def _names(names: list) -> list[str]:
+def _name_strings(names: list) -> list[str]:
     return [str(name) for name in names]
 
 
@@ -1282,7 +1282,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     _model_kind = "an excess hazard model"
     _fields = (
         Field("params", TOLIST),
-        Field("parameter_names", Codec(list, _names), attr="_names"),
+        Field("parameter_names", Codec(list, _name_strings), attr="_names"),
         Field("breaks", Codec(TOLIST.dump, _flat)),
         Field(
             "aliased",
