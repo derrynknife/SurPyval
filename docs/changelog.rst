@@ -14,27 +14,19 @@ v0.34 (unreleased)
   over the series' censoring range, by an adaptive Gauss-Kronrod
   quadrature on the series' normal score, on panels placed at quantiles
   of its conditional distributions given the series the row observes,
-  nested where a row has two such series. The quadrature's error in a
-  row's log-likelihood is below ``1e-8`` (measured against
-  ``scipy.integrate`` on vines of every built-in family to a Kendall's
-  tau of 0.95 on a pair, and against the Gaussian and Student-t
-  copulas, which a vine of Gaussian or Student-t pair-copulas is). The
-  ends stay in closed form, except far in the tail: the closed form
-  carries an end's range through h-functions clipped at ``1e-10``, which
-  floored the end's probability given the rest (rows off by 30 to 400 in
-  the log-likelihood at a Kendall's tau of 0.9, and rows with a censored
-  series away from the ends by 3.6e-6 to 113 through the quadrature's
-  nodes).
-  Where a value carried for a censored end, or its probability, is
-  within ``1e-8`` of 0 or 1, the end is integrated by the quadrature
-  instead: such rows are checked to ``1e-8`` (an end alone) and
-  ``1e-6`` (with a series away from the ends, against a reference good
-  to about ``1e-7``), and the two orders of nesting two series away
-  from the ends to ``1e-7`` (the accuracy stated for such rows at strong
-  dependence); they cost what a row with one more censored series
-  away from the ends costs (a minute per evaluation for a row with two
-  and a censored end in the far tail). Fits of data censored only at the
-  ends and away from the far tail are unchanged. A row may have up to two censored series away from the
+  nested where a row has two such series, over the whole censoring
+  range (to 0 or 1 for a left- or right-censored value). Every value
+  the likelihood carries through the pair-copulas' h-functions is now a
+  normal score, and each built-in family is evaluated on that scale, so
+  the likelihood keeps its accuracy however far in a tail a value or a
+  conditional probability is (see **Changed**). Measured in a row's
+  log-likelihood: Gaussian vines against the exact Gaussian copula,
+  censored at an end, away from the ends or both, with the censored
+  range's chance from ``1e-3`` to ``1e-12`` and correlations to 0.95,
+  within ``1.1e-12``; vines of the other families against
+  ``scipy.integrate``, within ``3.4e-13`` (three-series vines of every built-in family and
+  rotation, Kendall's tau to 0.95); the stated accuracy is the
+  quadrature's tolerance, ``1e-8``. A row may have up to two censored series away from the
   ends (four with both ends); more is refused, counting the rows over
   the limit by their pattern of censored series and naming the pair of
   series to put at the ends of ``order`` where one brings every row
@@ -48,6 +40,35 @@ v0.34 (unreleased)
   ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
   any vine; truncation is still refused. See "Vines" in the
   multivariate guide.
+
+**Changed.**
+
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
 
 **Fixed.**
 

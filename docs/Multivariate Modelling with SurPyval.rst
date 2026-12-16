@@ -731,26 +731,41 @@ The quadrature is on the series' normal score: Gauss-Kronrod rules on
 panels placed at quantiles of the series' conditional distributions
 given the series the row does observe (so that they are narrow where the
 density's mass is), each panel halved until its two embedded rules
-agree. Its error in a row's log-likelihood is below ``1e-8``, measured
-against ``scipy.integrate`` on vines of every built-in family with a
-Kendall's tau of up to 0.95 on a pair, and against the Gaussian and
-Student-t copulas, which a vine of Gaussian (or Student-t) pair-copulas
-on the partial correlations is. Far in the tail the ends' closed form is
-not used: it carries an end's range through h-functions clipped at
-``1e-10``, which would floor the end's probability given the rest, so
-where a value carried for a censored end (or its probability) is within
-``1e-8`` of 0 or 1 the end is integrated by the quadrature too. Such
-rows are checked to ``1e-8`` (an end alone) and ``1e-6`` (with a series
-away from the ends); a row with two censored series away from the ends
-at strong dependence is accurate to ``1e-7``. Far-tail rows cost as much as a row with one more censored
-series away from the ends. What it costs: a row with one censored
-series away from the ends takes a few hundred evaluations of the density
-where a row censored only at the ends takes one, and a row with two
-takes tens of thousands (rows with the same values, as under one
-censoring time, are computed once). So keep the series that are censored
-most, or censored together, at the ends: the default order does, and with
-more than two censored series it takes as ends the pair that leaves the
-least to integrate.
+agree, over the whole censoring range (to 0 or 1 where a value is left-
+or right-censored). Every value the likelihood carries through the
+pair-copulas is a normal score too, and each built-in family is
+evaluated on that scale, so a value or a conditional probability far in
+a tail keeps its accuracy (on the probability scale ``1 - 1e-20`` is
+1). Measured in a row's log-likelihood: Gaussian vines against the exact
+Gaussian copula, censored at an end, away from the ends or both, with
+the chance of the censored range from ``1e-3`` down to ``1e-12`` and
+correlations to 0.95, within ``1.1e-12``; vines of the other families
+against ``scipy.integrate``, within ``3.4e-13`` (three-series vines of
+every built-in family and rotation, Kendall's tau to 0.95). The accuracy
+stated is the quadrature's tolerance, ``1e-8`` of a row's integral.
+Near a degenerate pair-copula in a later tree (a correlation within
+about ``1e-6`` of 1), a row with two censored series away from the ends
+is a narrow ridge the quadrature finds only by halving: it is finite,
+but can be off by more (``6.3e-6`` at a correlation of ``1 - 7.3e-7``,
+up to 0.8 at ``1 - 1e-9``).
+
+What it costs: a row with one censored series away from the ends takes
+a few hundred evaluations of the density where a row censored only at
+the ends takes one, and a row with two takes tens of thousands (rows
+with the same values, as under one censoring time, are computed once).
+So keep the series that are censored most, or censored together, at the
+ends: the default order does, and with more than two censored series it
+takes as ends the pair that leaves the least to integrate.
+
+The default order therefore depends on the censoring. For a vine of
+Gaussian pair-copulas that does not matter (in any order it is the
+Gaussian copula), but for other families a different order is a
+different model: the same data censored differently, or not at all, can
+be fitted to a different vine by default, and their fits are comparable
+only with ``order`` given. Where more than two series are censored, some
+pair-copula is not a Gaussian and the order chosen is not the one the
+strength of dependence alone gives, ``Vine.fit`` warns, naming both
+orders; pass ``order`` to fix it.
 
 What a vine does not have:
 
