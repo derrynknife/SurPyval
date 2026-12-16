@@ -669,16 +669,10 @@ def test_issue_1652_finite_age_to_infinity_matches_quad():
     # ageing without limit; H(inf) is the baseline at that age.
     alpha, shape, beta = 10.0, 1.5, 0.8
     model = _model(sp.WeibullAFT, [alpha, shape, beta])
-    z = _shut_off()
-    path = CovariatePath.from_callable(z, breakpoints=[5])
-
-    def rate(u):
-        return float(model._tvc_rate(np.array([[z(u)]]), model.params)[0])
-
-    psi = sum(
-        quad(rate, a, b, epsabs=0, epsrel=1e-13, limit=500)[0]
-        for a, b in [(0.0, 5.0), (5.0, np.inf)]
-    )
+    path = CovariatePath.from_callable(_shut_off(), breakpoints=[5])
+    # The rate of ageing is exp(beta z): exp(beta u / 5) up to 5, then
+    # exp(beta (6 - u)), so the age reached is, in closed form,
+    psi = 5 * np.expm1(beta) / beta + np.exp(beta) / beta
     ref = (psi / alpha) ** shape
     assert abs(model.Hf_tvc(np.inf, path) / ref - 1) < 1e-9
 
