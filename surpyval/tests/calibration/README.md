@@ -50,7 +50,10 @@ never a statistical shortfall. In a smoke run
 - the reported standard errors fail only if their ratio to the
   estimates' spread is outside the spread's own chi-square band at 1e-4,
   and at least **0.5 to 2**, plus the study's `se_slack`: a standard
-  error that is a variance, or off by sqrt(n), fails;
+  error that is a variance, or off by sqrt(n), fails. As in the full
+  run, the ratio's rms and sd are taken over the same replicates, those
+  with a finite standard error (`se_over_sd`), and the others are
+  counted;
 - a mean curve (or any mean of the replicates against its truth) fails
   only beyond **max(5, t) standard errors plus slack** (t as above: 4.9
   at 20 replicates, 14 at four; `smoke_mean_tolerance`);

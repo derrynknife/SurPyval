@@ -1,5 +1,21 @@
 Changelog
 ==
+v0.34 (unreleased)
+------------------
+
+**Maintenance.**
+
+- The calibration studies' check of the reported standard errors
+  (``check_bias`` with ``standard_errors``) takes ``rms(se) / sd`` over
+  the same replicates: those with a finite estimate and a finite
+  standard error, in the full run and the smoke run alike. A fit that
+  gave an estimate but no standard error was counted in the spread and
+  not in the root mean square, so one runaway fit could push the ratio
+  towards 0; it is now left out of both and counted on a line of its
+  own, and fewer than two replicates with a standard error fail the
+  check. Where every fit reports its standard error the ratio, its
+  tolerance and the verdict are unchanged (#1668).
+
 v0.33 (14 December 2026)
 ------------------------
 

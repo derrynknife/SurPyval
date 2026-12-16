@@ -66,7 +66,13 @@ rejects, against its nominal size), **power**, and **standardised bias**
 (the mean error of an estimate over the replicates divided by its
 standard deviation over them, against 0), and **reported / observed
 standard error** (the root mean square of the standard errors a model
-reported, divided by the spread of its estimates, against 1).
+reported, divided by the spread of its estimates, against 1). Since the
+maintainer's decision of 16 December 2026 both are taken over the same
+replicates, those whose fit reported a finite standard error; before it,
+a fit with an estimate and no standard error counted in the spread but
+not in the root mean square. The ratios on these pages are as that run
+recorded them; later runs use the same-replicates rule, which gives the
+same ratio wherever every fit reported its standard error.
 
 A cell that is not on these pages has no result recorded from this run:
 nothing on them is estimated or interpolated.
