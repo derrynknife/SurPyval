@@ -4,7 +4,10 @@ black
 flake8
 isort
 flake8-pyproject
-mypy
+# mypy 2.5.0 (16 December 2026) reports errors in untouched modules and its
+# run in the lint job did not finish in 14 minutes, where 2.4.1 takes two;
+# held below it until the code and the settings are checked against 2.5.
+mypy<2.5
 coverage
 pytest-cov
 pytest-xdist

@@ -29,6 +29,48 @@ v0.34 (unreleased)
   with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
   with an independent high-precision sum over the periods to about
   1e-12 (#1664).
+- A likelihood-ratio band no longer depends on what was asked before it,
+  or on whether the other side was asked for. Each point's search started
+  from where the previous point of the same call found its bound, and a
+  side's search from the points the other side's search had evaluated.
+  The same bound could differ between a band, the point alone, or after
+  earlier calls: in its last digits (up to 1.7e-14 measured; 6.8e-10 on
+  a LogNormalAFT's 99% bands) where the search converges, and by more
+  where it does not and warns that the bound may fall short. A
+  WeibullAH's ``alpha_ci=1e-10`` two-sided ``qf(0.95)`` lower bound was
+  8.2886 on one machine and 8.6042 on another after the same other
+  bounds, against the region's extreme, 7.6717; it is now the same in
+  any order on a machine, but where its search does not converge (it
+  warns) it can still differ between machines and BLAS thread counts
+  (#1780). A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
+  region the lower side's search had found beyond the profile's first
+  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
+  ways (another piece of the region reaches 3.119: the bound is the piece
+  that holds the estimate). Each side of each point is now searched from
+  its level's region alone, so a bound is the same to the bit in any call
+  order, the other side asked for or not (#1771).
+- An offset model's likelihood-ratio band no longer depends on where the
+  walk along a parameter's valley to the family's limit happened to
+  stop. Where the walk read the profile as level short of the limit (an
+  offset LogNormal's ``mu`` upper side on macOS arm64, which reaches the
+  Normal on Linux), the band's searches walked on down the valley to an
+  offset of about -e^42, where the times lose their digits: the 90% lower
+  bound on ``sf(18)`` of an offset LogNormal close to a Normal was 0.5 on
+  that platform, against the Normal's 0.7745 (and 0.7745 on Linux). Such a
+  side is now treated as reaching the limit, which the band takes as a
+  candidate of its own; no band in the likelihood-ratio snapshot moves on
+  Linux-like paths (#1771).
+- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
+  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
+  at 99% and beyond, as a candidate of their own, as the power-law limit
+  already was. Bounds that stopped short of those members now reach them:
+  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
+  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
+  ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
+  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
+  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
+  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
   asked with it). The hazard, or for accelerated failure time and life
@@ -84,6 +126,14 @@ v0.34 (unreleased)
   own, and fewer than two replicates with a standard error fail the
   check. Where every fit reports its standard error the ratio, its
   tolerance and the verdict are unchanged (#1668).
+- A joint model's bounds with a correlation held at -1
+  (``test_joint_edge_bounds.py::test_a_correlation_held_at_minus_one``)
+  run in the weekly run, not the release run, with the other slow
+  joint-model likelihood-ratio tests (``WEEKLY_ONLY`` in
+  ``.github/calibration_plan.py``): from 431 s to over 40 minutes on the
+  hosted runners. It was missed in the first pass; the mechanism is the
+  same, the full profile solves of the likelihood-ratio search (#1837,
+  open). It carries the ``calibration`` mark, and no smoke job runs it.
 
 v0.33 (14 December 2026)
 ------------------------
