@@ -155,3 +155,69 @@ def test_769_random_draws_as_before():
                 assert got.tobytes() == want.tobytes()
                 assert got.shape == np.shape(want)
                 assert np.random.random_sample() == after
+
+
+def test_issue_1602_text_query_is_a_value_error_naming_the_argument():
+    # An object array of text was a TypeError ("unsupported operand
+    # type(s) for -: 'str' and 'float'") from sf, ff, df, hf and Hf, and
+    # numpy's bare "could not convert string to float" from qf and from
+    # the distribution's own functions.
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    bad = np.array(["a", "b"], dtype=object)
+    for model in (
+        sp.Weibull.fit([1.0, 2.0, 3.0, 4.0]),
+        sp.Weibull.fit([1.0, 2.0, 3.0, 4.0, 9.0], zi=False, lfp=False),
+    ):
+        for name in ("sf", "ff", "df", "hf", "Hf"):
+            with pytest.raises(ValueError, match="'x' must be numbers"):
+                getattr(model, name)(bad)
+        with pytest.raises(ValueError, match="'p' must be numbers"):
+            model.qf(bad)
+    with pytest.raises(ValueError, match="'x' must be numbers"):
+        sp.Weibull.sf(bad, 10.0, 2.0)
+    # text that is numbers is still read as the numbers
+    model = sp.Weibull.fit([1.0, 2.0, 3.0, 4.0])
+    np.testing.assert_allclose(
+        model.sf(np.array(["1", 2.0], dtype=object)), model.sf([1.0, 2.0])
+    )
+
+
+def test_issue_1602_a_missing_value_in_a_text_query_gives_nan():
+    # NaN in, NaN out (Conventions, missing values): None among strings
+    # of numbers is a missing value, as it is for KaplanMeier, not text.
+    # The first version of the text check read it as the string "None"
+    # and refused the query.
+    import numpy as np
+
+    import surpyval as sp
+
+    model = sp.Weibull.from_params([10.0, 2.0])
+    query = np.array(["1", None], dtype=object)
+    for name in ("sf", "ff", "df", "hf", "Hf"):
+        got = getattr(model, name)(query)
+        assert np.isnan(got[1])
+        assert got[0] == getattr(model, name)(1.0)
+    km = sp.KaplanMeier.fit([1.0, 2.0, 3.0, 4.0, 5.0])
+    assert np.isnan(km.sf(query)[1])
+
+
+def test_issue_1602_fitter_functions_evaluate_text_as_its_numbers():
+    # The fitter-level functions checked a text query by converting it,
+    # then passed the text on: "unsupported operand type(s) for /".
+    import numpy as np
+
+    import surpyval as sp
+
+    text = np.array(["1", 2.0], dtype=object)
+    for name in ("sf", "ff", "df", "hf", "Hf"):
+        np.testing.assert_array_equal(
+            getattr(sp.Weibull, name)(text, 3.0, 2.0),
+            getattr(sp.Weibull, name)(np.array([1.0, 2.0]), 3.0, 2.0),
+        )
+    np.testing.assert_array_equal(
+        sp.Poisson.sf(np.array(["1", "2"]), 3.0), sp.Poisson.sf([1, 2], 3.0)
+    )

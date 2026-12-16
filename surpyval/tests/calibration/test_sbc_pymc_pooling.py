@@ -35,6 +35,11 @@ from scipy import stats
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -45,7 +50,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 200
+REPS = smoke_reps(200)
 GROUPS, UNITS, END = 5, 12, 1500.0
 MU, MU_SD, TAU_SCALE = np.log(1000.0), 0.3, 0.3
 BETA, BETA_SD = 2.0, 0.2
@@ -112,6 +117,14 @@ def test_the_pooling_template_holds_its_level():
     pytest.importorskip("pymc")
     mu, tau, alpha = run()
     level = 0.9
+    if smoke_run():
+        # the uniformity test is the full run's; a smoke run checks the
+        # 90% coverage by the smoke rule
+        for name, u in (("mu", mu), ("tau", tau), ("alpha", alpha)):
+            u = np.ravel(u)
+            hits = np.sum(np.abs(u - 0.5) <= level / 2)
+            check_rate(hits, u.size, level, f"pooling {name} 90%", 0.0)
+        return
     band = kit.SE_MULTIPLE * np.sqrt(level * (1 - level) / REPS)
     problems = []
     for name, u in (("mu", mu), ("tau", tau), ("alpha", alpha)):

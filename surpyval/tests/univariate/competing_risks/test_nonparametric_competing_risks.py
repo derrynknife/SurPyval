@@ -461,3 +461,14 @@ def test_cif_bound_is_the_log_minus_log_scale_of_the_survival_bounds():
     np.testing.assert_allclose(
         got[inside, 1], np.exp(np.log(F) * np.exp(-s))[inside], rtol=1e-12
     )
+
+
+def test_issue_1602_short_causes_are_refused_as_e():
+    # "'c' must be the same length as 'x'": c, derived from e, was never
+    # given.
+    import pytest
+
+    from surpyval.univariate.competing_risks import CompetingRisks
+
+    with pytest.raises(ValueError, match="'e' must be the same length"):
+        CompetingRisks.fit([1.0, 2.0, 3.0, 4.0], ["a", "b", None])

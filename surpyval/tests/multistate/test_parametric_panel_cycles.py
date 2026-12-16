@@ -275,3 +275,73 @@ def test_timing_at_the_default_bound(recovery):
         "one likelihood, 20 units, bound 3: "
         f"{time.perf_counter() - start:.2f} s"
     )
+
+
+def test_issue_1599_units_with_one_history_are_worked_out_once():
+    """Units with the same visits and states have the same likelihood,
+    and the same times in a state recur gap after gap: each history is
+    worked out once, at the distinct times. The likelihood and what each
+    gap leaves out are those of every unit taken alone (to rounding)."""
+    from surpyval.multistate._panel_likelihood import _Evaluator
+
+    d = _markov_visits(30, 11)
+    pdata = _check_panel(
+        d["x"], d["s"], d["i"], None,
+        np.where(d["s"] == "dead", "exact_entry", "panel"), TM, None, None,
+        None,
+    )  # fmt: skip
+    lik = _lik(pdata, Weibull, 2)
+    pars = [(3.0, 1.3), (20.0, 1.0), (4.0, 0.8), (5.0, 1.2)]
+    models = [Weibull.from_params(list(p)) for p in pars]
+    # fewer histories than units, every unit in exactly one
+    assert len(lik.histories) < len(lik.units)
+    starts = sorted(s for _, _, members in lik.histories for s in members)
+    assert starts == [lo for lo, _ in lik.units]
+    # every unit alone, its hazards asked for as they come
+    ev = _Evaluator(lik.frm, lik.K)
+    for lo, hi in lik.units:
+        lik._unit(ev, lo, hi, [])
+    alone: list = []
+    with np.errstate(all="ignore"):
+        ev.evaluate(models, lik.hazard, lik.batched)
+        total = sum(lik._unit(ev, lo, hi, alone) for lo, hi in lik.units)
+    assert_allclose(lik.neg_ll(models), -total, rtol=1e-13)
+    got = lik.omitted(models)
+    assert [row for row, _ in got] == sorted(row for row, _ in alone)
+    assert_allclose(
+        [v for _, v in got], [v for _, v in sorted(alone)], atol=1e-15
+    )
+    # the hazards themselves: at the distinct times, then handed back
+    for (what, h, _), times in ev._distinct.items():
+        assert times.size == np.unique(times).size
+        assert times.size < ev._which[(what, h, 0)].size
+
+
+def test_a_gap_whose_left_out_chance_is_not_a_number_is_named_so(recovery):
+    """#1599: at extreme fitted hazards a gap's left-out chance can be
+    NaN. The warning printed "the most, nan"; it now names the largest
+    share it can compute and says, apart, how many gaps it cannot."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiState.fit(
+            transitions=TM, dist=Exponential, clock="reset", max_moves=1,
+            **recovery,
+        )  # fmt: skip
+    real = model._panel_likelihood()
+    omitted = real.omitted(model._models())
+    (row0, v0), (row1, _) = omitted[0], omitted[1]
+
+    class _Lik:
+        cyclic = True
+
+        def omitted(self, models):
+            return [(row0, v0), (row1, float("nan"))] + omitted[2:]
+
+    model._panel_likelihood = lambda: _Lik()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model._check_truncation()
+    text = " ".join(str(w.message) for w in caught)
+    assert "nan" not in text
+    assert "1 of the" in text and "cannot be computed" in text
+    assert np.isnan(model.truncation_error)

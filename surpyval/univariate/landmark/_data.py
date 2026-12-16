@@ -65,6 +65,13 @@ class Lives:
                 "censored (c = 0 or 1); this data has left or interval "
                 "censored units."
             )
+        if not np.isfinite(x[c == 0]).all():
+            # (an infinite exact time was an event at every landmark)
+            raise ValueError(
+                "Exactly observed values (c=0) must be finite in 'x'; a "
+                "unit that had not failed by the end of observation is "
+                "right censored (c=1)."
+            )
         if np.isfinite(np.asarray(life.tr, dtype=float)).any():
             raise ValueError(
                 "Landmarking takes no right truncation (tr); this data has "
@@ -153,7 +160,7 @@ class Lives:
             bad = ~np.isfinite(fixed).all(axis=1)
             if bad.any():
                 raise ValueError(
-                    "{} row(s) have a missing (NaN) or infinite "
+                    "{} row(s) of 'Z' have a missing (NaN) or infinite "
                     "covariate. A landmark data set keeps or drops whole "
                     "units, so give every unit its covariates, or leave "
                     "those units out of the data first.".format(int(bad.sum()))

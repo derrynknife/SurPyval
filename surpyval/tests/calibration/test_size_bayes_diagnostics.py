@@ -27,7 +27,7 @@ from surpyval.diagnostics.bayes import (
     posterior_predictive,
     prior_data_conflict,
 )
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -39,7 +39,7 @@ MODULES = (
 
 ALPHA = 0.05
 N = 40
-REPS = 300
+REPS = smoke_reps(300)
 DRAWS = 200
 
 

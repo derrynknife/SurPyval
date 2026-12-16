@@ -999,6 +999,175 @@ def panel_data(with_Z=False):
 X_PANEL = np.array([0.5, 1.0, 2.0, 3.0, 4.5, 6.0, 8.0])
 
 
+# Panel data whose visits can record the wrong state: 120 units of the
+# same illness-death model with recovery, each a (visit times, states
+# recorded) pair, H healthy, I ill, D dead (at its exact time) and A a
+# last visit that knew only that the unit was alive. Simulated once
+# (healthy -> ill 0.3, healthy -> dead 0.05, ill -> healthy 0.2, ill ->
+# dead 0.25, every intensity times exp(0.6 z); a healthy unit recorded
+# as ill with probability 0.15 and an ill one as healthy with 0.2; 35%
+# ill at the first visit) and kept as literals. The covariate of unit k
+# is 0, 1 or 0.5 in turn. Fourteen units are too few for a hidden
+# Markov model: the fit runs to an edge.
+_PANEL_MISCLASSIFIED = (
+    ("0 0.5 1.8 1.9", "IIHD"),
+    ("0 1.5 2.2", "III"),
+    ("0 0.7 1.6", "HHI"),
+    ("0 0.8 1.5 2.8 3.7 5.1 6", "HHIHHIA"),
+    ("0 0.8 1.3", "IID"),
+    ("0 0.7 2.1 3.2 3.6", "HIIID"),
+    ("0 0.9 2 3.3 3.8", "IIIID"),
+    ("0 0.5 1.8 3.1 3.7 4.6 5.9 6.5 6.6", "HHHHHHHHI"),
+    ("0 0.9 1.6", "HHD"),
+    ("0 0.6 1.5", "III"),
+    ("0 1.3 2 2.1", "IIHD"),
+    ("0 1.1", "ID"),
+    ("0 0.5 1.6 2.3 3.5 4 4.8 5.1", "IIHHHHHH"),
+    ("0 0.8 2.2 2.3", "IIID"),
+    ("0 0.7", "ID"),
+    ("0 1.4 2.3 3.1 3.6", "HHIHI"),
+    ("0 1.1 1.9 2", "HIHD"),
+    ("0 0.9 1.5", "HHD"),
+    ("0 0.7 1.5 2.5 3.3", "IHHHH"),
+    ("0 1.3", "II"),
+    ("0 1.4 2.3 2.7", "HHID"),
+    ("0 0.6 1.3", "HHH"),
+    ("0 0.6 2.1 3.1", "IHHI"),
+    ("0 1 1.7 2.8 3.4", "HHHHD"),
+    ("0 1.4 2.1 2.7 3.3 4.8 5.1", "HIHHHIA"),
+    ("0 1.3 2.6 2.9", "HIID"),
+    ("0 0.8 2.3 2.5", "IHID"),
+    ("0 1.5 2.4 3", "IIID"),
+    ("0 1 1.9 3.1 3.8", "HHHHI"),
+    ("0 0.7 1.4 1.9", "HHHD"),
+    ("0 1.3 2.5 3.6 3.8", "IIIID"),
+    ("0 1.2", "HD"),
+    ("0 0.9 1", "IID"),
+    ("0 0.9 1.6 3 3.5", "HIHHD"),
+    ("0 1 1.8 1.9", "HHHD"),
+    ("0 0.7 1.9 2.8 3.9 4.7 5.6 5.9", "IIIHHHHH"),
+    ("0 1.4 2.6 3.7 5 6.1", "IHIIHI"),
+    ("0 0.5 0.6", "HHD"),
+    ("0 1.4 2.6 3.1 3.2", "HIIHD"),
+    ("0 1.4 2.9 4 4.3", "HHIHH"),
+    ("0 1.3 1.8", "IID"),
+    ("0 1.2 1.9 2.7 4.1 4.9 6.1 6.6", "IHIHIHHH"),
+    ("0 0.8 2.1 2.3", "HHHD"),
+    ("0 0.4", "ID"),
+    ("0 0.7 2 3.4 3.7", "HHHHI"),
+    ("0 0.6", "ID"),
+    ("0 1 1.9 3.3", "HHHH"),
+    ("0 0.8 1.9 3.1 3.3", "HHHII"),
+    ("0 1.2 2.1 2.9 3.7", "HHHHI"),
+    ("0 0.9 1.6 2.4 3.4", "HHHID"),
+    ("0 0.6 1.6 2.5 3.5 3.6", "HHIIII"),
+    ("0 0.8 2 2.8 3.4 4.4 4.6", "IHIIHII"),
+    ("0 0.5 2 2.1", "IHHD"),
+    ("0 0.9 2.2 2.6", "IIID"),
+    ("0 0.9 1.8 2.5 3 4.3 5.3 6.5 6.7", "HHHHHHIID"),
+    ("0 1.3 2.1 3.2 3.7", "HHHHH"),
+    ("0 0.7 1.5 2.2 3.6 4.4 5.5 5.8", "IHHHHHHH"),
+    ("0 1.4 2.4 3.1", "HIII"),
+    ("0 0.7", "HD"),
+    ("0 1.2", "HD"),
+    ("0 1 1.5", "IID"),
+    ("0 1.4 2.2 3 4.4 4.6", "HHIHHI"),
+    ("0 0.6 1.3 2.2 3.5 4.3", "HHHHHD"),
+    ("0 0.6 1.3 1.8 2.9 3.7 3.8", "HHHIIHH"),
+    ("0 0.8 1.9 3.4 3.9 5.2 6.3 6.4", "HHHHHIII"),
+    ("0 0.7 0.8", "IHD"),
+    ("0 0.6 1.2 1.9 2.6 3.2 3.5", "IIIIIIA"),
+    ("0 0.9 1.9 3.3 4.4 5 5.7 6.6", "HIIHHIHI"),
+    ("0 0.6 1.7 2.8 3.7 4.1", "HHIIID"),
+    ("0 1.3 2 3.1 4", "IIIHH"),
+    ("0 0.5 2 2.2", "HHID"),
+    ("0 0.5 0.8", "IID"),
+    ("0 1.2 2.6 3.2 4.3 5.7 6.6", "HHIHIHI"),
+    ("0 0.5 1.2 2.1 2.7", "IHHID"),
+    ("0 1.1 1.7 2.6 3.2", "HIHHD"),
+    ("0 1.3 2.3 3", "IIID"),
+    ("0 0.8 1.4 2.3", "HIID"),
+    ("0 0.2", "ID"),
+    ("0 1", "ID"),
+    ("0 1.5", "HH"),
+    ("0 0.3", "HD"),
+    ("0 1.1 2.3 3.4", "HHHD"),
+    ("0 0.6 1.7 2.2 3.5", "IIIID"),
+    ("0 0.5 1.8 2.5 3.3", "IIIII"),
+    ("0 1.3 2.2 3.3 4.7 5.6 5.9", "HIIHIHH"),
+    ("0 0.6", "ID"),
+    ("0 0.5", "ID"),
+    ("0 1.4 1.9 3.2 4 5.2", "HIIIID"),
+    ("0 1.1 1.6 2.6 3.3 4.2 4.3", "IHHIHID"),
+    ("0 0.9 2.2 2.8 3.1", "HIHHD"),
+    ("0 1.5 2.6 3.5", "IHHH"),
+    ("0 0.7 1.9 3.1 4 4.5", "HHHHII"),
+    ("0 1", "ID"),
+    ("0 0.9 1.8 3.1 4.2", "IIHIH"),
+    ("0 0.3", "ID"),
+    ("0 1.4 2.1 3.5 4.9 5", "HHHHHH"),
+    ("0 1 1.5 2.7 3.4 4.7 5.7 6.7", "HHIHHHHH"),
+    ("0 1.2 2 2.9 3.8", "HHIHI"),
+    ("0 0.6 1.3 2.1 2.9 3.3", "IHIIID"),
+    ("0 1.1 2.6 3.2 3.6", "HIHID"),
+    ("0 0.6 1.3 1.9 2.6 3.3 3.5", "HHHHHID"),
+    ("0 0.8 1.3 2.7 3.5 4.2", "HIHHID"),
+    ("0 0.9 1.8 3.3 4.1", "IIIHH"),
+    ("0 1.4 2.5 2.6", "IIHD"),
+    ("0 0.9 1.7 2.6 3.5 4.3 5.1", "HHIIIHH"),
+    ("0 0.7 1.9 2.6 3.3", "IIHID"),
+    ("0 1 2.2 3 4.2 5.4 6.4", "HIHIIII"),
+    ("0 0.5 1.5 2.2 2.7 4", "HHHHII"),
+    ("0 1.3 2.5 3.7", "HIIA"),
+    ("0 0.7 1.9 2.6 3.9 4.6 4.7", "HHIIHID"),
+    ("0 0.6 1.3 2.3 3.2 3.7", "HIIIHD"),
+    ("0 1.2 2.3 3 4.5 4.7", "HHIHII"),
+    ("0 1.2 2.1 3.4 4.7 5.5 6.8", "IHHIIIH"),
+    ("0 0.3", "ID"),
+    ("0 0.6 2 3.4 4 4.8", "IHHHHH"),
+    ("0 0.8 1.9 3.4 3.7", "IHHHA"),
+    ("0 0.7 1.5 2.9 3.9", "IIHHD"),
+    ("0 1.1 2 2.6", "HIID"),
+    ("0 0.9 2.1 3.1", "IHHH"),
+    ("0 0.9 1.5", "HHD"),
+)
+_PANEL_CODES = {"H": "healthy", "I": "ill", "D": "dead", "A": "alive"}
+
+
+def panel_misclassified_data(with_Z=False):
+    """Visits of 120 units in an illness-death model with recovery whose
+    living states can be misread, with exactly timed deaths and last
+    visits that saw only "alive". "ill recorded as healthy" is held at
+    0.2 and "healthy recorded as ill" estimated, with the first states'
+    probabilities."""
+    x, s, i, z = [], [], [], []
+    for unit, (times, seen) in enumerate(_PANEL_MISCLASSIFIED):
+        for t, code in zip(times.split(), seen):
+            x.append(float(t)), s.append(_PANEL_CODES[code])
+            i.append(unit), z.append((0.0, 1.0, 0.5)[unit % 3])
+    d = {
+        "x": np.array(x),
+        "s": np.array(s, dtype=object),
+        "i": np.array(i),
+        "transitions": [
+            ("healthy", "ill"),
+            ("healthy", "dead"),
+            ("ill", "healthy"),
+            ("ill", "dead"),
+        ],
+        "censored": {"alive": ("healthy", "ill")},
+        "exact_entry": "dead",
+        "misclassification": {
+            ("healthy", "ill"): None,
+            ("ill", "healthy"): 0.2,
+        },
+        "initial_probabilities": "estimate",
+    }
+    if with_Z:
+        d["Z"] = np.array(z)[:, None]
+    return d
+
+
 def panel_count_data(with_Z=False):
     """Four units, each inspected at its own times, with the number of
     events found since the previous inspection (some 0)."""

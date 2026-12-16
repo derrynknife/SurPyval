@@ -75,17 +75,24 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     notes_text,
     takes_terminal_column,
 )
-from surpyval.utils.shapes import covariate_rows, keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
+    check_bound_method,
     check_option,
+    refuse_unused_bootstrap_options,
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
@@ -154,6 +161,13 @@ def _bounds(
     return np.stack([lo, hi], axis=-1)
 
 
+@refuses_fit_bayes(
+    "CauseSpecificAndersenGill",
+    NO_FINITE_BASELINE,
+    "Use CauseSpecificNHPP.fit_bayes, each cause's intensity with a "
+    "parametric form, or ProportionalIntensityNHPP.fit_bayes on one "
+    "cause's events for its covariates' effects.",
+)
 class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
     """
     Recurrent events of several types (failure modes) with covariates and
@@ -934,6 +948,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> Any:
         """
         Robust confidence bounds on the expected number of events of type
@@ -955,10 +971,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         bound_type : {'log', 'plain'}, optional
             ``"log"`` (the default) for a normal bound on the log of the
             curve; ``"plain"`` for one on the curve, cut at 0.
-        method : 'wald', optional
-            The only method: the baseline has no likelihood for a
-            likelihood-ratio bound, and no bootstrap is built (refit to
-            the items drawn with replacement for one).
+        method : ('wald', 'bootstrap'), optional
+            ``'wald'`` (the default) is the robust bound;
+            ``'bootstrap'`` the case bootstrap's percentile interval, the
+            items drawn with replacement with all of their rows (that
+            type's model's ``cif_cb(method='bootstrap')``). The baseline
+            has no likelihood for a likelihood-ratio bound, which is
+            refused.
+        n_boot, random_state : optional
+            The number of resamples (200 if left out) and their seed, with
+            ``method='bootstrap'``; refused with the Wald bound.
 
         Examples
         --------
@@ -974,8 +996,14 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         array([1.89, 3.3 ])
         """
         self._check_cause(event)
-        check_option("method", method, ("wald",))
         self._refuse_without_data("The robust bounds on cif")
+        method = check_bound_method(
+            self,
+            "cif_cb",
+            method,
+            ("wald", "bootstrap"),
+            lr="the baseline has no likelihood to profile",
+        )
         return self.models[event].cif_cb(
             x,
             Z,
@@ -983,6 +1011,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             bound=bound,
             bound_type=bound_type,
             method=method,
+            n_boot=n_boot,
+            random_state=random_state,
         )
 
     def _scaled_influence(
@@ -1022,6 +1052,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         bound: str = "two-sided",
         bound_type: str = "log",
         method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> Any:
         """
         Robust confidence bounds on the expected number of events of any
@@ -1039,6 +1071,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         to that type's. The arguments are those of :meth:`cif_cb`, without
         ``event``.
 
+        ``method='bootstrap'`` is the case bootstrap's percentile interval
+        (Efron and Tibshirani 1993, ch. 13; Davison and Hinkley 1997,
+        section 3.8): the items, each with all of its rows, are drawn
+        with replacement ``n_boot`` times (200 if left out, seeded by
+        ``random_state``), every type's model is refitted to the same
+        resample, so the dependence between the types within an item is
+        kept, and the bounds at each time are the levels of the refits'
+        total. A refit's total is missing, and left out of that time's
+        interval, where a type's curve is (see ``cif_cb``).
+
         Examples
         --------
         >>> from surpyval.recurrent import CauseSpecificAndersenGill
@@ -1055,15 +1097,19 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_option("bound_type", bound_type, ("log", "plain"))
         check_alpha_ci(alpha_ci)
-        if method != "wald":
-            raise ValueError(
-                "The bounds on total_cif are robust Wald bounds only "
-                "(method='wald'): the baselines have no likelihood for a "
-                "likelihood-ratio bound, and no bootstrap is built; for "
-                "one, refit the model to the items drawn with "
-                f"replacement. Got method={method!r}."
+        method = check_bound_method(
+            self,
+            "total_cif_cb",
+            method,
+            ("wald", "bootstrap"),
+            lr="the baselines have no likelihood to profile",
+        )
+        self._refuse_without_data("The bounds on total_cif")
+        if method == "bootstrap":
+            return self._bootstrap_total_cb(
+                x, Z, alpha_ci, bound, n_boot, random_state
             )
-        self._refuse_without_data("The robust bounds on total_cif")
+        refuse_unused_bootstrap_options(n_boot, random_state, method)
         aliased = self.aliased
         if aliased.size:
             raise ValueError(
@@ -1087,6 +1133,96 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             se = np.sqrt(np.sum(stacked**2, axis=0))
         se = np.where(undefined, np.nan, se)
         return _bounds(total, se, alpha_ci, bound, bound_type)
+
+    def _bootstrap_total_cb(
+        self,
+        x: npt.ArrayLike,
+        Z: npt.ArrayLike,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``total_cif_cb(method='bootstrap')``: the items drawn with
+        replacement once for every type, each type's Cox model refitted to
+        its rows of them (``_cox_bootstrap.cox_resampling``), and the
+        percentile interval of the refits' total."""
+        from surpyval._bootstrap import (
+            Resample,
+            Resampling,
+            check_n_boot,
+            percentile_interval,
+        )
+        from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            cox_resampling,
+            curve_draws,
+            last_time,
+        )
+
+        n_boot = check_n_boot(200 if n_boot is None else n_boot)
+        causes = list(self.event_types)
+        models = [self.models[k] for k in causes]
+        # The items, coded across the types (each type's model codes its
+        # own), and each type's slice of the rows.
+        labels = [
+            np.asarray(self._items[k], dtype=object)[m._cluster]
+            for k, m in zip(causes, models)
+        ]
+        everything = np.concatenate(labels)
+        _, units = np.unique(everything.astype(str), return_inverse=True)
+        ends = np.cumsum([lab.size for lab in labels])
+        slices = [slice(a, b) for a, b in zip(np.r_[0, ends[:-1]], ends)]
+        each = [cox_resampling(m.cox) for m in models]
+        counts = np.concatenate([r.counts for r in each])
+
+        def refit(resample: Resample) -> list:
+            return [
+                r.refit(Resample(resample.counts[part], resample.drawn))
+                for r, part in zip(each, slices)
+            ]
+
+        cox = models[0].cox
+        t = np.atleast_1d(np.asarray(x, dtype=float)).ravel()
+        rows = covariate_rows(cox._prepare_Z(Z), cox._covariate_width())
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        size = max(t.size, rows.shape[0])
+        t = np.broadcast_to(t, (size,))
+        rows = np.broadcast_to(rows, (size, rows.shape[1]))
+        # Past the model's last time the curves hold their values there.
+        q = np.minimum(t, max(last_time(m.cox, None) for m in models))
+
+        def total(fits: list) -> npt.NDArray:
+            return np.sum(
+                [np.asarray(f.Hf(q, rows), dtype=float) for f in fits], axis=0
+            )
+
+        p = rows.shape[1]
+        draws = curve_draws(
+            Resampling(counts, refit, units=units.ravel()),
+            q,
+            np.tile(rows != 0, len(causes)),
+            "Hf",
+            n_boot,
+            random_state,
+            total,
+            lambda fits: np.concatenate(
+                [np.isnan(np.asarray(f.params, dtype=float)) for f in fits]
+            ),
+            lambda fits: max(last_time(f, None) for f in fits),
+            [f"{k}: {j}" for k in causes for j in range(p)],
+            np.concatenate(
+                [np.isnan(np.asarray(m.cox.params, float)) for m in models]
+            ),
+        )
+        estimate = total([m.cox for m in models])
+        return percentile_interval(
+            draws,
+            alpha_ci,
+            bound,
+            estimate,
+            nan_skip=True,
+            instead="method='wald'",
+        )
 
     # -- simulation --------------------------------------------------------
 

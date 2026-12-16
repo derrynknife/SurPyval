@@ -6,6 +6,7 @@ and they may change without notice.
 
 from __future__ import annotations
 
+import reprlib
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -15,6 +16,7 @@ import numpy.typing as npt
 
 from surpyval.utils.covariates import finite_covariate_mask
 from surpyval.utils.data_formats import resolve_cr_censoring, xcnt_handler
+from surpyval.utils.shapes import numeric_array
 
 FG_BASELINE_OPTIONS = ["Nelson-Aalen", "Kaplan-Meier"]
 
@@ -60,6 +62,19 @@ def option_error(
     message = "'{}' must be {}{}; got {!r}".format(
         name, one_of, format_options(accepted), value
     )
+    if (
+        name == "method"
+        and isinstance(value, str)
+        and value.lower() == "bca"
+        and "method='bca'" not in (note or "")
+        and "has no BCa bound" not in (note or "")
+    ):
+        # The BCa interval, refused where it is not offered: saying where
+        # it is, and what to use here (principles 2 and 22).
+        note = (
+            "This bound has no BCa interval: method='bca' is offered by "
+            f"{BCA_OFFERED}. {_bca_use(tuple(accepted))}"
+        )
     if note:
         message += ". " + note
     return ValueError(message)
@@ -92,6 +107,291 @@ def check_option(
     """  # noqa: E501
     if not (isinstance(value, str) and value in accepted):
         raise option_error(name, value, accepted, note)
+
+
+# The values every bound method's ``method=`` knows: a bound is a Wald
+# (delta-method or normal-approximation) interval, a likelihood-ratio
+# search, a bootstrap or an exact (closed-form) interval, and each method
+# offers them or refuses them by name (:func:`check_bound_method`).
+BOUND_METHODS = ("wald", "lr", "bootstrap", "exact")
+#: The other names of ``"lr"``, as the parametric and regression models
+#: have always taken them.
+LR_ALIASES = ("likelihood", "likelihood-ratio", "profile")
+#: Where ``method="bca"``, the BCa bootstrap interval, is offered: a
+#: bound that does not offer it says so, and names these.
+BCA_OFFERED = (
+    "the bootstrap bounds of the parametric distributions (cb, "
+    "cs_cb, param_cb, quantile_cb, mean_cb, mrl_cb, rmst_cb), of the "
+    "parametric regressions (cb, param_cb, quantile_cb, the mean, "
+    "restricted-mean "
+    "and window bounds, cb_tvc), of the parametric recurrence models of "
+    "several systems (param_cb, cif_cb, iif_cb, mtbf_cb, "
+    "remaining_faults_cb) and of the renewal models' param_cb"
+)
+
+
+def _bca_use(offered: tuple) -> str:
+    """What a refusal of ``method='bca'`` says to use: the bound's
+    default (``offered[0]``), and its percentile bootstrap where it has
+    that too."""
+    first = offered[0]
+    use = f"Use method={first!r}"
+    if "bootstrap" in offered and first != "bootstrap":
+        use += ", or method='bootstrap' for a percentile bootstrap interval"
+    return use + "."
+
+
+_BOUND_METHOD_NAMES = {
+    "wald": "Wald",
+    "lr": "likelihood-ratio",
+    "bootstrap": "bootstrap",
+    "exact": "exact",
+}
+#: Why ``method='parametric_bootstrap'`` is not there, where a method gives
+#: no reason of its own: it is offered where the data are one series, with
+#: no independent units for the case bootstrap (and alongside it on the
+#: recurrent models of several systems).
+PARAMETRIC_NOT_BUILT = (
+    "the parametric bootstrap (data simulated from the fit and refitted) "
+    "is not built for this bound"
+)
+# Why a bound is not there, where a method gives no reason of its own.
+_NOT_BUILT = {
+    "wald": "a variance of the estimate is not built for it",
+    "lr": "a likelihood-ratio search is not built for it",
+    "bootstrap": "a bootstrap is not built for it",
+    "exact": "no closed-form (exact) interval is built for it",
+}
+#: Why an estimate with no parametric likelihood has no
+#: likelihood-ratio bound.
+NO_LIKELIHOOD = "the estimate is non-parametric, with no likelihood to profile"
+
+
+def bound_owner(owner: Any) -> str:
+    """The name a refusal gives the model whose bound method was called:
+    ``owner`` itself where it is a string, the model's ``_bound_label``
+    where it has one (the name the user fitted it by, where the class is
+    shared or internal: ``KaplanMeier`` for a ``NonParametric``), and
+    its class's name otherwise.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.utils.validation import bound_owner
+    >>> bound_owner(sp.KaplanMeier.fit([1.0, 2.0, 3.0]))
+    'KaplanMeier'
+    >>> bound_owner("Weibull")
+    'Weibull'
+    """
+    if isinstance(owner, str):
+        return owner
+    label = getattr(owner, "_bound_label", None)
+    if isinstance(label, str) and label:
+        return label
+    return type(owner).__name__.lstrip("_")
+
+
+def canonical_bound_method(method: Any, offered: tuple[str, ...]) -> Any:
+    """``method`` as ``offered`` spells it, by the one rule of every
+    bound method: ``None`` is the default (the first offered), case does
+    not matter, and ``'likelihood'``, ``'likelihood-ratio'`` and
+    ``'profile'`` mean ``'lr'``. A value that is not offered comes back
+    in lower case (``'lr'`` for its aliases), and one that is not a
+    string as it is.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import canonical_bound_method
+    >>> canonical_bound_method(None, ("wald", "lr"))
+    'wald'
+    >>> canonical_bound_method("Profile", ("wald", "lr"))
+    'lr'
+    >>> canonical_bound_method("Hall-Wellner", ("hall-wellner", "nair"))
+    'hall-wellner'
+    >>> canonical_bound_method("LR", ("wald",))
+    'lr'
+    >>> canonical_bound_method("lr", ("exact", "likelihood-ratio"))
+    'likelihood-ratio'
+    """
+    if method is None:
+        return offered[0]
+    if not isinstance(method, str):
+        return method
+    asked = _bound_kind(method)
+    for name in offered:
+        if _bound_kind(name) == asked:
+            return name
+    return asked
+
+
+def _bound_kind(name: str) -> str:
+    """``name`` in lower case, ``'lr'`` for its aliases."""
+    name = name.lower()
+    return "lr" if name in LR_ALIASES else name
+
+
+def refuse_unused_bootstrap_options(
+    n_boot: Any, random_state: Any, method: Any
+) -> None:
+    """Refuse ``n_boot`` and ``random_state`` given to a bound whose
+    ``method`` draws no bootstrap, rather than ignore them.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import (
+    ...     refuse_unused_bootstrap_options,
+    ... )
+    >>> refuse_unused_bootstrap_options(None, None, "wald")
+    >>> refuse_unused_bootstrap_options(100, None, "wald")
+    Traceback (most recent call last):
+    ...
+    ValueError: n_boot is for method='bootstrap' (the number of resamples, and their seed); method='wald' draws none. Leave it out, or pass method='bootstrap'.
+    """  # noqa: E501
+    given = [
+        name
+        for name, value in (("n_boot", n_boot), ("random_state", random_state))
+        if value is not None
+    ]
+    if given:
+        one = len(given) == 1
+        raise ValueError(
+            f"{' and '.join(given)} {'is' if one else 'are'} for "
+            "method='bootstrap' (the number of resamples, and their seed); "
+            f"method={method!r} draws none. Leave {'it' if one else 'them'} "
+            "out, or pass method='bootstrap'."
+        )
+
+
+def check_bound_method(
+    owner: Any,
+    name: str,
+    method: Any,
+    offered: tuple[str, ...] = ("wald",),
+    *,
+    wald: str | tuple[str, str] | None = None,
+    lr: str | tuple[str, str] | None = None,
+    bootstrap: str | tuple[str, str] | None = None,
+    exact: str | tuple[str, str] | None = None,
+    bca: str | tuple[str, str] | None = None,
+    parametric_bootstrap: str | tuple[str, str] | None = None,
+) -> str:
+    """The check of a bound method's ``method``: is it one the method
+    offers? Returns it as ``offered`` spells it.
+
+    Every bound method takes ``method=``, and each of ``'wald'``,
+    ``'lr'``, ``'bootstrap'`` and ``'exact'`` (:data:`BOUND_METHODS`)
+    either works or is refused by name (principles 2 and 22). ``'exact'``
+    is a closed-form interval that holds its level without a large-sample
+    approximation: Clopper-Pearson's on a probability, Crow's on a
+    growth model's demonstrated MTBF. ``offered`` lists what the method
+    takes, the default first (its other values too, where it has some:
+    ``'pivotal'``, ``'jeffreys'``). The value is read by one rule
+    everywhere (:func:`canonical_bound_method`): ``None`` is the
+    default, case does not matter, and ``'likelihood'``,
+    ``'likelihood-ratio'`` and ``'profile'`` mean ``'lr'``.
+
+    One of the four that is not offered is refused, naming the model
+    and the method, why the bound is not there and what to use instead.
+    The reason and the alternative are the keyword named after it: a
+    clause (why), or a ``(why, use)`` pair where the alternative is not
+    the default ``method`` (another method, such as ``band``).
+    Left out, the reason is that the bound is not built, and the
+    alternative is the default. ``'bca'`` is refused the same way, by
+    ``bca=``: left out, the reason is where BCa is offered and the
+    alternative the default, with the percentile ``'bootstrap'`` where
+    it is offered. ``'parametric_bootstrap'`` (data simulated from the
+    fit and refitted) is refused the same way, by
+    ``parametric_bootstrap=``. Any other value is refused with the kinds
+    a bound comes in and those this method offers.
+
+    ``owner`` is the model (named by :func:`bound_owner`) or the name to
+    use for it, and ``name`` the bound method's own. Call it after the
+    checks of the model's own state (a model with no data, or no
+    covariance), so the alternative it names is one that works.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import check_bound_method
+    >>> def check(method):
+    ...     return check_bound_method(
+    ...         "Model",
+    ...         "cb",
+    ...         method,
+    ...         lr="the estimate has no likelihood to profile",
+    ...         bootstrap=("it is a method of its own", "resample(x)"),
+    ...     )
+    >>> check("wald"), check(None), check("Wald")
+    ('wald', 'wald', 'wald')
+    >>> check("lr")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'lr'. Model.cb has no likelihood-ratio bound: the estimate has no likelihood to profile. Use method='wald' (the default).
+    >>> check("bootstrap")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'bootstrap'. Model.cb has no bootstrap bound: it is a method of its own. Use resample(x).
+    >>> check("exact")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'exact'. Model.cb has no exact bound: no closed-form (exact) interval is built for it. Use method='wald' (the default).
+    >>> check("no-such")
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'no-such'. A bound is 'wald', 'lr', 'bootstrap' or 'exact' (None is the default, and case does not matter); Model.cb offers 'wald'.
+    >>> check("BCa")  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+    ...
+    ValueError: 'method' must be 'wald'; got 'BCa'. Model.cb has no BCa bound: method='bca' is offered by the bootstrap bounds of the parametric distributions ... Use method='wald'.
+    """  # noqa: E501
+    asked = canonical_bound_method(method, offered)
+    if isinstance(asked, str) and asked in offered:
+        return asked
+    # (a name alone where the bound is not a model's method)
+    what = f"{bound_owner(owner)}.{name}" if name else bound_owner(owner)
+    if isinstance(asked, str) and asked in BOUND_METHODS:
+        given = {
+            "wald": wald,
+            "lr": lr,
+            "bootstrap": bootstrap,
+            "exact": exact,
+        }[asked]
+        why, use = _NOT_BUILT[asked], f"method={offered[0]!r} (the default)"
+        if isinstance(given, str):
+            why = given
+        elif given is not None:
+            why, use = given
+        note = "{} has no {} bound: {}. Use {}.".format(
+            what, _BOUND_METHOD_NAMES[asked], why, use
+        )
+    elif asked == "parametric_bootstrap":
+        why, use = (
+            PARAMETRIC_NOT_BUILT,
+            f"method={offered[0]!r} (the default)",
+        )
+        if isinstance(parametric_bootstrap, str):
+            why = parametric_bootstrap
+        elif parametric_bootstrap is not None:
+            why, use = parametric_bootstrap
+        note = f"{what} has no parametric bootstrap bound: {why}. Use {use}."
+    elif asked == "bca":
+        why, use = f"method='bca' is offered by {BCA_OFFERED}", None
+        if isinstance(bca, str):
+            why = bca
+        elif bca is not None:
+            why, use = bca
+        note = f"{what} has no BCa bound: {why}. " + (
+            _bca_use(offered) if use is None else f"Use {use}."
+        )
+    else:
+        note = (
+            "A bound is {} (None is the default, and case does not "
+            "matter); {} offers {}.".format(
+                format_options(BOUND_METHODS),
+                what,
+                format_options(offered).replace(" or ", " and "),
+            )
+        )
+    raise option_error("method", method, offered, note)
 
 
 def alpha_ci_error(alpha_ci: Any, note: str | None = None) -> ValueError:
@@ -208,18 +508,21 @@ def check_alpha_ci(alpha_ci: Any, note: str | None = None) -> None:
         )
 
 
-def unknown_cause_error(cause: Any, causes: Any) -> ValueError:
+def unknown_cause_error(
+    cause: Any, causes: Any, name: str = "event"
+) -> ValueError:
     """The one refusal of a cause (event type) a competing-risks model or
-    its data does not have.
+    its data does not have; ``name`` is the argument it was given as.
 
     Examples
     --------
     >>> from surpyval.utils.validation import unknown_cause_error
     >>> unknown_cause_error("c", ["a", "b"])
-    ValueError("Unknown cause 'c'; the causes are ['a', 'b']")
-    """
+    ValueError("Unknown cause 'c'; the causes are ['a', 'b']. Give 'event' one of them.")
+    """  # noqa: E501
     return ValueError(
-        f"Unknown cause {cause!r}; the causes are {list(causes)}"
+        f"Unknown cause {cause!r}; the causes are {list(causes)}. Give "
+        f"{name!r} one of them."
     )
 
 
@@ -253,38 +556,149 @@ def missing_cause_error(what: str) -> ValueError:
     return ValueError(f"{what} is of one cause at a time; pass `event`.")
 
 
+def entry_times(tl: Any, what: str, x: Any = None) -> Any:
+    """The entry times ``tl`` of a subdistribution (Fine-Gray) fit,
+    checked before anything is decided from them: one number per row of
+    ``x`` (a float array), ``None`` for no ``tl``.
+
+    ``tl`` must be numbers, one per row or one for every row, each before
+    its row's time. A missing entry time (``None`` or ``NaN``) means the
+    row was under observation from the start, as ``-inf`` does, and is
+    returned as ``-inf``. Anything else is refused, naming ``tl``, the
+    model ``what`` and what a valid ``tl`` is; an entry at or after its
+    row's time with how many rows and the first. Every row is checked,
+    one a fit would later drop (a missing covariate) too: an entry at or
+    after its row's time is a fault in the data wherever it is. ``True``
+    and ``False`` are not entry times. Where ``x`` is not one number per
+    row the entries are not compared with it: ``x`` itself is refused
+    where the rows are checked.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import entry_times
+    >>> entry_times([0.0, float("nan")], "FineGray", [2.0, 3.0])
+    array([  0., -inf])
+    >>> entry_times(1.0, "FineGray", [2.0, 3.0])
+    array([1., 1.])
+    >>> for bad in ("a", [0.0], [0.0, 3.0]):
+    ...     try:
+    ...         entry_times(bad, "FineGray", [2.0, 3.0])
+    ...     except ValueError as error:
+    ...         print(str(error).split(". ")[1].split(",")[0])
+    Got 'a'
+    Got 1 entry time(s) for 2 row(s)
+    Got 1 row(s) with an entry at or after the row's time
+    """
+    if tl is None:
+        return None
+    valid = (
+        f"{what} takes delayed entry (left truncation) as `tl`: one entry "
+        "time (a number) per row, each before its row's time (`tl < x`), "
+        "or one number for every row. "
+    )
+    fix = (
+        " It takes no right or interval truncation: pass the entry times "
+        "alone, tl=entry."
+    )
+    try:
+        raw = np.asarray(tl)
+        # a list such as [True, 1.0] becomes float64 and hides its bool:
+        # look at what was given, not at numpy's conversion of it
+        given = (
+            raw if isinstance(tl, np.ndarray) else np.asarray(tl, dtype=object)
+        )
+        if raw.dtype == bool or (
+            given.dtype == object
+            and any(isinstance(v, (bool, np.bool_)) for v in given.ravel())
+        ):
+            raise TypeError("True and False are not entry times")
+        arr = np.asarray(tl, dtype=float)
+    except (TypeError, ValueError):
+        raise ValueError(valid + f"Got {reprlib.repr(tl)}." + fix) from None
+    if arr.ndim > 1:
+        raise ValueError(valid + f"Got an array of shape {arr.shape}." + fix)
+    try:
+        x_arr = np.asarray(x, dtype=float)
+    except (TypeError, ValueError):
+        x_arr = None
+    if x_arr is None or x_arr.ndim != 1:
+        # (x itself is refused where the rows are checked)
+        return np.where(np.isnan(arr), -np.inf, arr)
+    if arr.ndim == 1 and arr.size != x_arr.size:
+        raise ValueError(
+            valid + f"Got {arr.size} entry time(s) for {x_arr.size} row(s). "
+            "Give one for each row of x."
+        )
+    arr = np.where(np.isnan(arr), -np.inf, np.broadcast_to(arr, x_arr.shape))
+    with np.errstate(invalid="ignore"):
+        late = np.flatnonzero(arr >= x_arr)
+    if late.size:
+        first = int(late[0])
+        raise ValueError(
+            valid + f"Got {late.size} row(s) with an entry at or after the "
+            f"row's time, the first row {first} (tl = "
+            f"{float(arr[first])!r}, x = {float(x_arr[first])!r}). An "
+            "item is under observation only after "
+            "its entry: correct those rows' tl or x, or drop them."
+        )
+    return arr
+
+
+def late_entry(x: Any, tl: Any) -> bool:
+    """Whether some item enters (``tl``) at or after the first time of
+    ``x``: delayed entry that changes a subdistribution risk set.
+
+    Entry times that are all before the first time change no risk set,
+    and no weight of a subdistribution (Fine-Gray) method, so a method
+    takes them as no entry at all: a ``SurpyvalData`` without truncation
+    passes its ``tl`` of ``-inf``.
+
+    Examples
+    --------
+    >>> from surpyval.utils.validation import late_entry
+    >>> late_entry([2, 3], None), late_entry([2, 3], [0, 0])
+    (False, False)
+    >>> late_entry([2, 3], [0, 2.5])
+    True
+    """
+    if tl is None:
+        return False
+    x_arr = numeric_array(x, "x")
+    tl_arr = numeric_array(tl, "tl")
+    return bool(x_arr.size and np.any(tl_arr >= np.nanmin(x_arr)))
+
+
 def refuse_subdistribution_entry(
     x: Any, tl: Any, what: str, instead: str
 ) -> None:
-    """Refuse delayed entry ``tl`` in a subdistribution (Fine-Gray) method.
+    """Refuse delayed entry ``tl`` in a subdistribution method that does
+    not take it (Gray's test).
 
     The subdistribution risk set keeps the units that failed from another
-    cause; with late entry it needs truncation weights (Geskus 2011) that
-    are not built. Entry times that are all before the first time change
-    no risk set, so they are taken (and ignored): a ``SurpyvalData``
-    without truncation passes its ``tl`` of ``-inf``.
+    cause; with late entry it needs the truncation weights of Geskus
+    (2011), which ``FineGray.fit(..., tl=)`` has and this method does
+    not. Entry times that are all before the first time
+    (:func:`late_entry`) change no risk set, so they are taken (and
+    ignored).
 
     Examples
     --------
     >>> from surpyval.utils.validation import refuse_subdistribution_entry
-    >>> refuse_subdistribution_entry([2, 3], [0, 0], "FineGray", "")
+    >>> refuse_subdistribution_entry([2, 3], [0, 0], "Gray's test", "")
     >>> try:
-    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "FineGray", "")
+    ...     refuse_subdistribution_entry([2, 3], [0, 2.5], "Gray's test", "")
     ... except ValueError as error:
     ...     print(str(error).split(" where")[0])
-    FineGray takes no delayed entry (left truncation, `tl`)
+    Gray's test takes no delayed entry (left truncation, `tl`)
     """
-    if tl is None:
-        return
-    x_arr = np.asarray(x, dtype=float)
-    tl_arr = np.asarray(tl, dtype=float)
-    if x_arr.size == 0 or not np.any(tl_arr >= np.nanmin(x_arr)):
+    if not late_entry(x, tl):
         return
     raise ValueError(
         f"{what} takes no delayed entry (left truncation, `tl`) where an "
         "item enters after the first time: its subdistribution risk set "
         "keeps the items that failed from another cause, and with late "
-        "entry that needs truncation weights, which are not built. " + instead
+        "entry that needs truncation weights, which it does not have. "
+        + instead
     )
 
 
@@ -533,7 +947,7 @@ def validate_cr_inputs(
     # so as to put it out of order of the event array, e.
     # A missing event (None / NaN) marks a censored observation; if c is not
     # given it is derived from the events.
-    e, c = resolve_cr_censoring(e, c)
+    e, c = resolve_cr_censoring(e, c, x)
     x, c, n, _ = xcnt_handler(x, c, n, group_and_sort=False)
 
     e = np.array(e)

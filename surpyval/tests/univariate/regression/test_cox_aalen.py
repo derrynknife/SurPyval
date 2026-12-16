@@ -22,6 +22,7 @@ is also checked from first principles:
 """
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -237,10 +238,10 @@ def test_predictions_and_bounds():
     lo, hi = model.param_cb("coef_0")
     assert model.param_cb().shape == (1, 2)
     assert lo < model.beta[0] < hi
-    with pytest.raises(ValueError, match="Wald bounds only"):
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
         model.param_cb("coef_0", method="lr")
-    with pytest.raises(ValueError, match="Wald bounds only"):
-        model.cb(1.0, [1.0, 0.5], method="bootstrap")
+    with pytest.raises(ValueError, match="no likelihood-ratio bound"):
+        model.cb(1.0, [1.0, 0.5], method="lr")
     with pytest.raises(NoLikelihoodError):
         model.aic()
 
@@ -379,3 +380,189 @@ def test_against_r_timereg():
             atol=1e-12,
             err_msg=name,
         )
+
+
+# -- cumulative_coefficients_cb(method=...) (#1825) --------------------------
+
+T_CB = np.array([10.0, 30.0, 52.0])
+
+
+def _rossi_cb(rows=120):
+    df = load_rossi_static().iloc[:rows]
+    x = df["week"].values.astype(float)
+    Z = df[["fin", "age", "prio"]].values.astype(float)
+    return x, 1 - df["arrest"].values, Z
+
+
+def _hand_percentile(draws, alpha_ci=0.05):
+    """The percentile interval of each column of ``draws`` (one refit a
+    row), its ``nan`` refits left out, and ``nan`` where more than half
+    of them are ``nan`` (the engine's rule)."""
+    from surpyval.utils.linalg import bootstrap_quantile
+
+    draws = np.asarray(draws, dtype=float)
+    out = np.stack(
+        [
+            bootstrap_quantile(draws, alpha_ci / 2, nan_skip=True),
+            bootstrap_quantile(draws, 1 - alpha_ci / 2, nan_skip=True),
+        ],
+        axis=-1,
+    )
+    refused = 2 * np.isnan(draws).sum(axis=0) > draws.shape[0]
+    return np.where(refused[..., None], np.nan, out)
+
+
+def _hand_draws(model, x, Z, c, additive, seed, n_boot, times):
+    """Each resample's rows refitted by the public fit, on the engine's
+    stream; a refit's A past its own last observed time is missing."""
+    rng = np.random.default_rng(seed)
+    rs = model._resampling()
+    q = np.minimum(times, x.max())
+    draws = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for _ in range(n_boot):
+            rows = rs.draw(rng).drawn
+            fit = CoxAalen.fit(x[rows], Z[rows], c=c[rows], additive=additive)
+            A = fit.cumulative_coefficients(q).to_numpy()
+            draws.append(np.where((q > x[rows].max())[:, None], np.nan, A))
+    return np.reshape(draws, (n_boot, -1))
+
+
+def test_1825_cumulative_coefficients_wald_is_unchanged():
+    # The default (Wald) bounds, pinned from dev before method= was added
+    # (computed on arm64). The fit's Newton steps and its covariance sum
+    # in an order that depends on the BLAS build, so the same code gives
+    # these to about 2e-14 relative on x86-64 Linux, not to the bit. The
+    # pins are to rtol=1e-12, a hundredfold above that and far below any
+    # change in the bound itself (a different z, variance estimator or
+    # time moves them by more than 1e-4 relative). On one platform the
+    # default and method="wald" are the same computation, so those are
+    # equal to the bit.
+    x, c, Z = _rossi_cb()
+    model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    expected = [
+        [
+            [-0.06193331115843981, 0.19381618526014782],
+            [-0.15181494855561697, 0.06283884522395322],
+        ],
+        [
+            [-0.20109391078164396, 0.7296754606984058],
+            [-0.462055575875994, 0.157219967839893],
+        ],
+        [
+            [-0.2875731791943057, 1.0561325471876502],
+            [-0.5458273091003252, 0.19909633645127106],
+        ],
+    ]
+    default = model.cumulative_coefficients_cb(T_CB)
+    np.testing.assert_allclose(default, expected, rtol=1e-12)
+    np.testing.assert_array_equal(
+        model.cumulative_coefficients_cb(T_CB, method="wald"), default
+    )
+    np.testing.assert_allclose(
+        model.cumulative_coefficients_cb(T_CB, bound="upper", terms=[1]),
+        [[0.04558351955236975], [0.10743840563634821], [0.13921432887932111]],
+        rtol=1e-12,
+    )
+
+
+def test_1825_cumulative_coefficients_bootstrap_is_the_hand_refits():
+    x, c, Z = _rossi_cb()
+    model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    draws = _hand_draws(model, x, Z, c, [0], 6, 30, T_CB)
+    got = model.cumulative_coefficients_cb(
+        T_CB, method="bootstrap", n_boot=30, random_state=6
+    )
+    np.testing.assert_allclose(got, _hand_percentile(draws).reshape(got.shape))
+
+
+def test_1825_cumulative_coefficients_bootstrap_properties():
+    x, c, Z = _rossi_cb()
+    model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    boot = dict(method="bootstrap", n_boot=200, random_state=7)
+    two = model.cumulative_coefficients_cb(T_CB, **boot)
+    np.testing.assert_array_equal(
+        two, model.cumulative_coefficients_cb(T_CB, **boot)
+    )
+    A = model.cumulative_coefficients(T_CB).to_numpy()
+    assert np.all((two[..., 0] <= A) & (A <= two[..., 1]))
+    for side in ("two-sided", "lower", "upper"):
+        for terms in (None, "baseline", [1]):
+            assert (
+                model.cumulative_coefficients_cb(
+                    T_CB, bound=side, terms=terms, **boot
+                ).shape
+                == model.cumulative_coefficients_cb(
+                    T_CB, bound=side, terms=terms
+                ).shape
+            )
+    wide = model.cumulative_coefficients_cb(T_CB, alpha_ci=0.1, **boot)
+    np.testing.assert_array_equal(
+        model.cumulative_coefficients_cb(T_CB, bound="lower", **boot),
+        wide[..., 0],
+    )
+    np.testing.assert_array_equal(
+        model.cumulative_coefficients_cb(T_CB, bound="upper", **boot),
+        wide[..., 1],
+    )
+    for bad in (1, 2.5, True):
+        with pytest.raises(ValueError, match="'n_boot' must be"):
+            model.cumulative_coefficients_cb(
+                T_CB, method="bootstrap", n_boot=bad
+            )
+
+
+def test_1825_cumulative_coefficients_bootstrap_a_fit_that_stops_early():
+    # Refits whose additive design is singular past some time have no A
+    # there: left out of that time's interval, as cb's bootstrap leaves
+    # them; past the model's own stop the bound is nan, as Wald's is.
+    x, c, Z = _stops_early()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxAalen.fit(x, Z, c=c, additive=[1])
+        times = np.array([1.0, model.stopped_at, 9.0])
+        got = model.cumulative_coefficients_cb(
+            times, method="bootstrap", n_boot=30, random_state=2
+        )
+    expected = _hand_percentile(
+        _hand_draws(model, x, Z, c, [1], 2, 30, times)
+    ).reshape(got.shape)
+    expected[2] = np.nan
+    np.testing.assert_allclose(got, expected)
+    assert np.isfinite(got[0]).all() and np.isnan(got[2]).all()
+
+
+def test_1825_cumulative_coefficients_refusals():
+    x, c, Z = _rossi_cb()
+    model = CoxAalen.fit(x, Z, c=c, additive=[0])
+    with pytest.raises(ValueError, match="Scheike and Zhang") as error:
+        model.cumulative_coefficients_cb(T_CB, method="lr")
+    assert "cumulative_coefficients_cb" in str(error.value)
+    assert "Use method='wald'" in str(error.value)
+    with pytest.raises(ValueError, match="random_state is for"):
+        model.cumulative_coefficients_cb(T_CB, random_state=1)
+    restored = CoxAalenModel.from_dict(model.to_dict())
+    with pytest.raises(ValueError, match="does not keep"):
+        restored.cumulative_coefficients_cb(T_CB, method="bootstrap")
+
+
+def test_1825_cumulative_coefficients_method_contract():
+    # The conformance property cb_method, called directly: the registry's
+    # Bound kinds have no "function per term" to sweep this method with.
+    from surpyval.tests.conformance.test_options import (
+        method_contract_problems,
+    )
+
+    x, c, Z = _rossi_cb()
+    model = CoxAalen.fit(x, Z, c=c, additive=[0])
+
+    def call(how):
+        kw = {} if how is None else {"method": how}
+        if how == "bootstrap":
+            kw.update(n_boot=5, random_state=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return model.cumulative_coefficients_cb(T_CB, **kw)
+
+    assert method_contract_problems(call, {"wald"}, {"bootstrap"}) == []

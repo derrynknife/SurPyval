@@ -582,7 +582,15 @@ class FitInputsMixin:
         heuristic: str,
         turnbull_estimator: str,
     ) -> Any:
+        # (imported here: ``turnbull`` imports the fitters)
+        from surpyval.univariate.nonparametric.turnbull import (
+            check_turnbull_estimator,
+        )
+
         heuristic = canonical_heuristic(heuristic)
+        # Checked whether or not the heuristic is Turnbull: an unknown
+        # value was ignored where it was not used (principle 2).
+        check_turnbull_estimator(turnbull_estimator)
         self._check_offset_and_grid(surv_data, offset)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         self._check_censoring_for_method(surv_data, how, heuristic)
@@ -825,7 +833,7 @@ class FitInputsMixin:
             detail = (
                 f"Some of your data is outside the support of the "
                 f"zero-inflated {self.name} distribution: observed values "
-                f"must lie in [{lower}, {upper}) (the point mass makes "
+                f"('x') must lie in [{lower}, {upper}) (the point mass makes "
                 f"{lower} a possible failure time, but nothing lies below "
                 f"it), and a censored value must leave the event some "
                 f"probability. Are some of your values negative, -inf or "
@@ -839,7 +847,7 @@ class FitInputsMixin:
             detail = (
                 f"Some of your data is outside the support of the "
                 f"{'offset ' if offset else ''}{self.name} distribution: "
-                f"observed values must lie "
+                f"observed values ('x') must lie "
                 f"strictly between {lower} and {upper}, i.e. in "
                 f"({lower}, {upper}), and a censored value must leave the "
                 f"event some probability. Are some of your observed values "
@@ -874,6 +882,18 @@ class FitInputsMixin:
                 # support's end (a Beta censored at 1.5 would return its
                 # start with an infinite likelihood).
                 | ((x_sd >= upper) & (c_sd == 1))
+            )
+        infinite = (c_sd == 0) & ~np.isfinite(x_sd.reshape(len(c_sd), -1)).all(
+            axis=1
+        )
+        if infinite.any() and not bad.any():
+            # A support whose ends are the data's own (a Uniform's, a
+            # Beta4's: nan here) catches nothing above, and the fit ended
+            # "produced non-finite parameters" or with an IndexError.
+            raise OutsideSupportError(
+                "Exactly observed values (c=0) must be finite in 'x'; an "
+                "item that had not failed by the end of observation is "
+                "right censored (c=1)."
             )
         if every_row and np.isfinite(lower):
             below = (x_sd if x_sd.ndim == 1 else x_sd[:, 0]) < lower

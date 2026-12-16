@@ -30,7 +30,12 @@ from surpyval.univariate.competing_risks.nonparametric.competing_risks import (
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import axis_label
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 _CB_ON = ("cif", "sf", "ff", "R", "F")
@@ -130,6 +135,9 @@ class _IntervalCompetingRisks(CompetingRisks):
     bootstrap: the Grenander estimator", Annals of Statistics 38,
     1953-1977.
     """
+
+    # The name a refusal of a bound gives this model: the fitter's.
+    _bound_label = "CompetingRisks"
 
     estimator = NPMLE
     #: Each atom's cause index, lower and upper time and mass: cause
@@ -370,10 +378,17 @@ class _IntervalCompetingRisks(CompetingRisks):
         )
 
     def rmtl(
-        self, event: Any, tau: float | None = None, alpha_ci: float = 0.05
+        self,
+        event: Any,
+        tau: float | None = None,
+        alpha_ci: float = 0.05,
+        method: str = "wald",
+        n_boot: int | None = None,
+        random_state: Any = None,
     ) -> dict:
-        """Refused: the time lost depends on where in each interval the
-        mass lies, which the data do not say."""
+        """Refused, whatever the ``method``: the time lost depends on
+        where in each interval the mass lies, which the data do not
+        say."""
         self._rmtl_estimate(event, 0.0)
         return {}  # pragma: no cover (refused above)
 
@@ -398,7 +413,11 @@ class _IntervalCompetingRisks(CompetingRisks):
     def _bootstrap(self, n_boot: int, random_state: Any) -> npt.NDArray:
         """``n_boot`` case-bootstrap refits' masses, one row each (cached
         for an integer seed)."""
-        from surpyval.utils.rng import as_generator
+        from surpyval._bootstrap import (
+            Resample,
+            Resampling,
+            bootstrap_draws,
+        )
 
         key = (
             (int(n_boot), int(random_state))
@@ -418,19 +437,21 @@ class _IntervalCompetingRisks(CompetingRisks):
                 self.n_event_types,
             )
             self._structure = s
-        rng = as_generator(random_state)
-        N = float(s.n.sum())
-        units = int(round(N))
-        share = s.n / N
         finite = s.cause >= 0
         order = np.lexsort((s.upper[finite], s.cause[finite]))
-        out = np.empty((n_boot, int(finite.sum())))
-        for b in range(n_boot):
-            counts = rng.multinomial(units, share).astype(float)
-            res = _ic_npmle.fit_masses(
-                s, n=counts, tol=self.tol, max_iter=self.max_iter
+
+        def refit(resample: Resample) -> Any:
+            n = resample.counts.astype(float)
+            return _ic_npmle.fit_masses(
+                s, n=n, tol=self.tol, max_iter=self.max_iter
             )
-            out[b] = res.p[finite][order]
+
+        rs = Resampling(s.n, refit, multinomial=True)
+        fits = bootstrap_draws(
+            rs, lambda res: res.p[finite][order], n_boot, random_state
+        )
+        fits.warn(likelihood=False, advice="treat the bounds as rough")
+        out = fits.values
         if key is not None:
             self._boot[key] = out
         return out
@@ -445,6 +466,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         bound_type: str = "log-log",
         n_boot: int | None = None,
         random_state: Any = None,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
         """
         Pointwise bootstrap confidence bounds on the cumulative incidence
@@ -482,6 +504,13 @@ class _IntervalCompetingRisks(CompetingRisks):
         random_state : None, int or numpy.random.Generator, optional
             The seed of the resampling. With an int the refits are kept,
             so later calls with the same ``n_boot`` and seed reuse them.
+        method : ('bootstrap',), str, optional
+            The kind of bound. ``'bootstrap'`` (the default, and the one
+            offered) is the percentile bootstrap described above. ``'wald'``
+            (with continuously distributed inspection times the NPMLE is not
+            root-n normal: Groeneboom, Maathuis and Wellner 2008) and
+            ``'lr'`` (no likelihood-ratio limit is known for it) are
+            refused, with a ``ValueError`` that says what to use instead.
 
         Returns
         -------
@@ -497,8 +526,28 @@ class _IntervalCompetingRisks(CompetingRisks):
         >>> e = ["a", "b", "a", "a", "b", "a", "b", "a", None, None]
         >>> model = CompetingRisks.fit(x, e)
         >>> model.cb(4, "a", n_boot=200, random_state=1).round(2)
-        array([0.1, 0.6])
+        array([0. , 0.6])
         """
+        check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap",),
+            wald=(
+                "with continuously distributed inspection times the NPMLE "
+                "of a cumulative incidence converges at n^(1/3) to a "
+                "non-normal limit (Groeneboom, Maathuis and Wellner 2008), "
+                "so no variance gives a Wald interval; with inspections on "
+                "a fixed grid it is root-n at the grid points, but no "
+                "variance estimator of it is built"
+            ),
+            lr=(
+                "no likelihood-ratio limit is known for the NPMLE of a "
+                "cumulative incidence; the one known is for a single "
+                "distribution from current-status data with continuously "
+                "distributed inspection times (Banerjee and Wellner 2001)"
+            ),
+        )
         check_option("on", on, _CB_ON)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -526,20 +575,25 @@ class _IntervalCompetingRisks(CompetingRisks):
             k = self._cause_index(event)
         else:
             self._all_causes(event)
+        from surpyval._bootstrap import percentile_interval
+
         masses = self._bootstrap(int(n_boot), random_state)
         if on == "cif":
             draws = np.array([self._cif_from(m, k, q) for m in masses])
+            point = self._cif_from(self.atom_mass, k, q)
         else:
             draws = np.array([self._ff_from(m, q) for m in masses])
+            point = self._ff_from(self.atom_mass, q)
         if on == "sf":
-            draws = 1.0 - draws
+            draws, point = 1.0 - draws, 1.0 - point
+        out = percentile_interval(
+            draws.reshape(len(masses), q.size),
+            alpha_ci,
+            bound,
+            point.reshape(q.size),
+        )
         if bound == "two-sided":
-            lo = np.quantile(draws, alpha_ci / 2, axis=0)
-            hi = np.quantile(draws, 1 - alpha_ci / 2, axis=0)
-            out = np.column_stack([lo, hi])
             return out.reshape(np.shape(x) + (2,))
-        level = alpha_ci if bound == "lower" else 1 - alpha_ci
-        out = np.quantile(draws, level, axis=0)
         return out.reshape(np.shape(x))
 
     # -- plotting ------------------------------------------------------------

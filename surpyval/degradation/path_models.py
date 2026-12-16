@@ -34,6 +34,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import curve_fit
 
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.splines import natural_cubic_bends
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import option_error
@@ -59,6 +60,18 @@ def _columns(x: npt.NDArray, *columns: Any) -> npt.NDArray:
     )
 
 
+@refuses_fit_bayes(
+    "A degradation path model",
+    (
+        "each unit has its own path parameters (random effects), and the "
+        "population's means and spreads are fitted in stages or by "
+        "integrating them out, which the Bayesian engines do not carry"
+    ),
+    "Use WienerProcess.fit_bayes or GammaProcess.fit_bayes, the "
+    "degradation processes with a Bayesian fit (priors on the drift "
+    "or the rate, credible intervals on the remaining life), or fit "
+    "and its bounds.",
+)
 class PathModel(ABC):
     """
     Base class for degradation path models.

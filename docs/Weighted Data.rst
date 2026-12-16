@@ -168,29 +168,31 @@ weighted estimates use their robust variances.
 Bootstrap bounds of a weighted fit
 ----------------------------------
 
-``method="bootstrap"`` on ``cb``, ``param_cb`` and ``quantile_cb`` (and
-``mrl_cb`` of a distribution) of a weighted parametric fit or a weighted
-parametric regression is the *case* bootstrap: each resample draws the
-units with replacement, each keeping its own weight, covariates, time,
-censoring and entry time, and refits the weighted model. The bounds are
-the percentiles of the refits, corrected for bias as for unweighted data
-(and, for the regressions, for skewness: the BCa interval). They do not
-lean on the normal approximation the Wald bounds make, so they are the
+``method="bootstrap"`` and ``method="bca"`` on ``cb``, ``param_cb`` and
+``quantile_cb`` (and ``mrl_cb`` and ``rmst_cb`` of a distribution, and the
+mean and restricted-mean bounds of a regression) of a weighted parametric
+fit or a weighted parametric regression are the *case* bootstrap, as they
+are for unweighted data: each resample draws the units with replacement,
+each keeping its own weight, covariates, time, censoring and entry time,
+and refits the weighted model. ``"bootstrap"`` is the percentile interval
+of the refits, ``"bca"`` the BCa interval (corrected for bias and for
+skewness, its acceleration from the jackknife on the same units). They do
+not lean on the normal approximation the Wald bounds make, so they are the
 ones to compare with when the sample is small or the weights are uneven.
-The parametric bootstrap of unweighted data simulates from the fitted
-model, which knows nothing of how the units were sampled; resampling the
-units does. A seed gives the same bounds at any scale of the weights.
+Resampling the units keeps how they were sampled, which a simulation from
+the fitted model would not. A seed gives the same bounds at any scale of
+the weights.
 
 .. jupyter-execute::
 
     print(model.param_cb("beta"))
     print(model.param_cb("beta", method="bootstrap", n_boot=200, random_state=1))
 
-Since nothing is simulated, left- and interval-censored data are
-resampled as they are. A limited-failure or zero-inflated fit with
-weights has no bootstrap (without weights it has, with BCa intervals; see
-:doc:`Parametric SurPyval Modelling`); discrete fits and time-varying
-covariate fits have none, weighted or not.
+Since nothing is simulated, left- and interval-censored, truncated and
+discrete data are resampled as they are, and a limited-failure or
+zero-inflated fit with weights has both bootstrap bounds, as it has
+without them (see :doc:`Parametric SurPyval Modelling`). A regression
+fitted to time-varying covariates has none, weighted or not.
 
 Interval censored data: the weighted Turnbull estimate
 ------------------------------------------------------
@@ -208,8 +210,9 @@ weighted Kaplan-Meier.
 What it does not have is a formula for its uncertainty. Greenwood's
 formula would read the weights as units seen, and the robust
 (infinitesimal jackknife) variance of the weighted Turnbull estimate is
-not built. So ``cb``, ``quantile_cb``, the bounds of ``rmst`` and
-``sf_diff`` refuse it, and its bounds come from ``bootstrap_cb``: the
+not built. So the Wald and likelihood-ratio bounds of ``cb``,
+``quantile_cb``, the bounds of ``rmst`` and ``sf_diff`` refuse it, and
+its bounds come from ``cb(method='bootstrap')``: the
 units (a row with ``n = k`` is ``k`` units) are drawn with replacement,
 each keeping its weight, the estimate is refitted, and the bounds are
 the percentiles of the refits. Give a seed (``random_state``) and the
@@ -223,7 +226,7 @@ curve without bounds.
     right = np.where(c == 1, np.inf, left + 2)
     tb = surv.Turnbull.fit(xl=left, xr=right, w=w)
     print(tb.sf([4, 8]))
-    print(tb.bootstrap_cb([4, 8], n_boot=200, random_state=1))
+    print(tb.cb([4, 8], method='bootstrap', n_boot=200, random_state=1))
 
 A probability plot of weighted left or interval censored or truncated
 data uses these weighted Turnbull positions (``heuristic="Turnbull"``).
@@ -300,7 +303,9 @@ or ``"Fine-Gray"``), ``FineGray.fit(x, Z, e, event=..., w=w)`` and their
   is estimated from the weighted censoring times, so a whole-number
   weight gives exactly the fit of the row repeated that many times. The
   standard errors are robust, each unit's contributions over its time at
-  risk summed (clustered by unit).
+  risk summed (clustered by unit). With delayed entry (``tl``) the entry
+  distribution in the weights is estimated from the weighted entry times
+  the same way.
 
 R's ``survival::finegray(..., weights = w)`` multiplies the weights into
 its censoring weights the same way but estimates ``G`` without the
@@ -358,8 +363,8 @@ row's term counted ``n * w`` times, and the covariance is the robust
 (sandwich) one. ``fit_from_df`` takes ``w_col``; a row dropped for a
 missing covariate drops its weight with it. The Wald bounds
 (``cb``, ``param_cb``, ``quantile_cb`` and a distributional model's
-``param_cb`` with ``Z``) use the robust covariance, ``method="bootstrap"`` is
-the case bootstrap, and the likelihood-ratio bounds, the
+``param_cb`` with ``Z``) use the robust covariance, ``method="bootstrap"`` and
+``"bca"`` are the case bootstrap, and the likelihood-ratio bounds, the
 ``likelihood_ratio_test()`` and the information criteria refuse.
 
 A Royston-Parmar fit places its knots on the event times counted by
@@ -447,7 +452,8 @@ saying what to use instead:
 
 - **Likelihood-ratio bounds** (``method="lr"``): the likelihood-ratio
   statistic of a weighted likelihood is not chi-squared. Use the Wald
-  bounds (the default) or the case bootstrap (``method="bootstrap"``).
+  bounds (the default) or the case bootstrap (``method="bootstrap"`` or
+  ``"bca"``).
 - **AIC, BIC, AICc and** ``fit_best``: a weighted fit maximises a
   *pseudo*-likelihood, which does not compare models.
 - ``likelihood_ratio_test()`` of a regression or Cox model: the ratio of
@@ -463,10 +469,11 @@ saying what to use instead:
   refuse weighted data, since a posterior from the weighted likelihood
   would treat the weights as units seen. Fit by maximum likelihood with
   the weights instead.
-- **Simultaneous bands and** ``bootstrap_cb`` of a Kaplan-Meier,
-  Nelson-Aalen or Fleming-Harrington estimate: use ``cb``. A weighted
-  Turnbull estimate is the other way round: ``cb`` refuses and
-  ``bootstrap_cb`` gives its bounds (above).
+- **Simultaneous bands and** ``cb(method='bootstrap')`` of a Kaplan-Meier,
+  Nelson-Aalen or Fleming-Harrington estimate: use ``cb``'s Wald
+  bounds. A weighted Turnbull estimate is the other way round: its
+  Wald ``cb`` refuses and ``cb(method='bootstrap')`` gives its bounds
+  (above).
 - **Rank-based plotting positions** (Blom, median ranks, ...): a weighted
   model's probability plot uses the weighted Kaplan-Meier, Nelson-Aalen,
   Fleming-Harrington or Turnbull positions.

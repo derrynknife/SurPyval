@@ -19,14 +19,19 @@ import warnings
 import numpy as np
 
 from surpyval import gray_test
-from surpyval.tests.calibration._montecarlo import process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    process_pool,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
 MODULES = ("surpyval/univariate/competing_risks/nonparametric/",)
 
 N_GROUP = 100
-REPS = 300
+REPS = smoke_reps(300)
 M = 10
 SEED = 20261115
 GAPS = (1.0, 3.0)
@@ -72,4 +77,7 @@ def test_size_with_different_inspection_schedules():
     with process_pool(max_workers=os.cpu_count()) as pool:
         p = np.array(list(pool.map(_replicate, [int(s) for s in seeds])))
     size = float(np.mean(p < 0.05))
+    if smoke_run():
+        check_rate(np.sum(p < 0.05), REPS, 0.05, "gray_test size", slack=0.0)
+        return
     assert 0.02 <= size <= 0.085, f"size {size:.3f} over {REPS} replicates"

@@ -14,6 +14,7 @@ See ``surpyval.univariate.competing_risks`` for the univariate
 
 from __future__ import annotations
 
+import functools
 from typing import Any
 
 import numpy as np
@@ -59,7 +60,11 @@ from surpyval.utils.recurrent_utils import (
 )
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.units import label_axes, takes_unit
-from surpyval.utils.validation import unknown_cause_error
+from surpyval.utils.validation import (
+    NO_LIKELIHOOD,
+    check_bound_method,
+    unknown_cause_error,
+)
 
 
 def _cause_model(data: Any, cause: Any) -> Any:
@@ -78,6 +83,23 @@ def _cause_model(data: Any, cause: Any) -> Any:
     model.var = _lawless_nadeau_var(
         data, x, r, d, counted=label_mask(data.e, cause)
     )
+    model.origin = _observation_origin(data)
+    # Its bootstrap resamples the items of the whole data, and refits
+    # this cause's curve to each resample.
+    model._bootstrap_source = (data, functools.partial(_cause_curve, cause))
+    return model
+
+
+def _cause_curve(cause: Any, data: Any) -> NonParametricCounting:
+    """The MCF of the events of ``cause`` in ``data``, a resample of the
+    items, without its variance: 0 throughout where the resample has no
+    event of that cause."""
+    if data.e is not None and cause in data.event_types:
+        x, r, d = data.to_cause_specific_xrd(cause)
+    else:
+        x, r, d = data.to_xrd()
+        d = np.zeros_like(d)
+    model = NonParametricCounting.from_xrd(x, r, d)
     model.origin = _observation_origin(data)
     return model
 
@@ -253,11 +275,40 @@ class CauseSpecificMCF(SerialisableMixin):
         :meth:`set_support` for its values outside the data)."""
         return self._model(event).mcf(x, interp=interp)
 
-    def mcf_cb(self, x: ArrayLike, event: Any, **kwargs: Any) -> Any:
+    def mcf_cb(
+        self, x: ArrayLike, event: Any, *, method: str = "wald", **kwargs: Any
+    ) -> Any:
         """Confidence bounds on the cause-specific MCF for the event type
         ``event``; ``kwargs`` are those of
-        ``NonParametricCounting.mcf_cb``."""
-        return self._model(event).mcf_cb(x, **kwargs)
+        ``NonParametricCounting.mcf_cb``, and so is ``method``:
+        ``'wald'`` (the default) is its normal-approximation interval
+        with the cause's Lawless-Nadeau robust variance; ``'bootstrap'``
+        the case bootstrap's percentile interval, the items (with all
+        their rows, of every cause) drawn with replacement and the
+        cause's MCF refitted to each resample (Cook and Lawless 2007,
+        section 3.7), which a model restored without its data refuses,
+        naming ``'wald'``; ``'lr'`` (the estimate is non-parametric,
+        with no likelihood to profile) is refused, with a
+        ``ValueError`` that says what to use instead."""
+        model = self._model(event)
+        bootstrap = (
+            None
+            if model._bootstrap_source is not None
+            else (
+                "the bootstrap refits the data the model was fitted to, "
+                "which this model does not carry (from_dict)",
+                "method='wald' (the default)",
+            )
+        )
+        method = check_bound_method(
+            self,
+            "mcf_cb",
+            method,
+            ("wald",) if bootstrap else ("wald", "bootstrap"),
+            lr=NO_LIKELIHOOD,
+            bootstrap=bootstrap,
+        )
+        return model.mcf_cb(x, method=method, **kwargs)
 
     def _model(self, event: Any) -> Any:
         # An unknown cause used to escape as a bare KeyError.

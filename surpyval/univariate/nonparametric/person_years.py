@@ -19,7 +19,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.surpyval_data import SurpyvalData
-from surpyval.utils.validation import alpha_ci_error
+from surpyval.utils.validation import BOUNDS, alpha_ci_error, check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -46,23 +46,45 @@ def poisson_rate_bounds(
     events: npt.ArrayLike,
     exposure: npt.ArrayLike,
     alpha_ci: float = 0.05,
-) -> tuple[npt.NDArray, npt.NDArray]:
+    bound: str = "two-sided",
+    terminated: str = "time",
+) -> tuple[npt.NDArray, npt.NDArray] | npt.NDArray:
     r"""
-    The exact (Garwood) two-sided confidence bounds of a Poisson rate,
-    ``events / exposure``.
+    The exact confidence bounds of a Poisson rate, ``events / exposure``:
+    Garwood's (1936) for a count seen over a fixed exposure (the
+    default), or the chi-square bounds of an observation that stopped at
+    its ``events``-th event.
 
-    The lower bound is the rate at which seeing ``events`` or more has
-    probability ``alpha_ci / 2``, the upper the rate at which seeing
-    ``events`` or fewer has that probability:
+    *Time terminated* (``terminated="time"``, the exposure fixed in
+    advance and the count random): the count is Poisson. The lower bound
+    is the rate at which seeing ``events`` or more has probability
+    :math:`\alpha_l`, the upper the rate at which seeing ``events`` or
+    fewer has probability :math:`\alpha_u`:
 
     .. math::
 
-        \frac{\chi^2_{2d,\ \alpha/2}}{2T}, \qquad
-        \frac{\chi^2_{2d + 2,\ 1 - \alpha/2}}{2T},
+        \frac{\chi^2_{2d,\ \alpha_l}}{2T}, \qquad
+        \frac{\chi^2_{2d + 2,\ 1 - \alpha_u}}{2T},
 
     with a lower bound of 0 when ``d = 0`` (Garwood 1936; R's
     ``poisson.test``). Their coverage is at least ``1 - alpha_ci`` for
     every true rate.
+
+    *Failure terminated* (``terminated="failure"``, the exposure ending
+    at the ``d``-th event, type II): ``2 rate T`` is chi-square on ``2d``
+    degrees of freedom (the sum of ``d`` exponential gaps), and both ends
+    use ``2d``:
+
+    .. math::
+
+        \frac{\chi^2_{2d,\ \alpha_l}}{2T}, \qquad
+        \frac{\chi^2_{2d,\ 1 - \alpha_u}}{2T}
+
+    (Epstein & Sobel 1953; Lawless 2003, section 4.1). Its coverage is
+    exactly ``1 - alpha_ci``.
+
+    Two-sided, :math:`\alpha_l = \alpha_u =` ``alpha_ci / 2``; a
+    one-sided bound spends the whole of ``alpha_ci`` on its side.
 
     Parameters
     ----------
@@ -72,13 +94,25 @@ def poisson_rate_bounds(
     exposure : array like
         The total time at risk, in any unit; the bounds are per that unit.
     alpha_ci : float, optional
-        The bounds are a two-sided ``1 - alpha_ci`` interval. Default
-        0.05.
+        The significance level: the bounds are a ``1 - alpha_ci``
+        interval, or a one-sided ``1 - alpha_ci`` bound. Default 0.05.
+    bound : {'two-sided', 'lower', 'upper'}, optional
+        Which bounds to return. Default ``'two-sided'``.
+    terminated : {'time', 'failure'}, optional
+        How the observation ended: at a fixed exposure (``'time'``, the
+        default) or at its last event (``'failure'``). With
+        ``'failure'``, every ``events`` must be above 0 (an observation
+        cannot have stopped at an event with none seen).
 
     Returns
     -------
     lower, upper : ndarray
-        The bounds, ``nan`` where the exposure is 0.
+        With ``bound='two-sided'``, the two bounds, ``nan`` where the
+        exposure is 0.
+    ndarray
+        With ``bound='lower'`` or ``'upper'``, that one bound alone (as a
+        model's ``cb`` returns a one-sided bound), ``nan`` where the
+        exposure is 0.
 
     Examples
     --------
@@ -86,11 +120,23 @@ def poisson_rate_bounds(
     >>> lower, upper = poisson_rate_bounds(3, 1000.0)
     >>> print(round(float(lower), 6), round(float(upper), 6))
     0.000619 0.008767
+
+    A one-sided 95% upper bound, and the bounds of a test that stopped at
+    its third failure:
+
+    >>> upper = poisson_rate_bounds(3, 1000.0, bound="upper")
+    >>> print(round(float(upper), 6))
+    0.007754
+    >>> lower, upper = poisson_rate_bounds(3, 1000.0, terminated="failure")
+    >>> print(round(float(lower), 6), round(float(upper), 6))
+    0.000619 0.007225
     """
     from scipy import stats
 
     if not (isinstance(alpha_ci, (int, float)) and 0 < alpha_ci < 1):
         raise alpha_ci_error(alpha_ci)
+    check_option("bound", bound, BOUNDS)
+    check_option("terminated", terminated, ("time", "failure"))
     d = np.asarray(events, dtype=float)
     T = np.asarray(exposure, dtype=float)
     if np.any(d < 0) or np.any(T < 0):
@@ -98,13 +144,31 @@ def poisson_rate_bounds(
             "'events' and 'exposure' must not be negative; got events from "
             "{:g} and exposure from {:g}.".format(np.min(d), np.min(T))
         )
+    if terminated == "failure" and np.any(d == 0):
+        raise ValueError(
+            "'events' must be above 0 with terminated='failure'; got 0 "
+            "events: an observation cannot have stopped at an event when "
+            "none was seen. Use terminated='time' (the exposure fixed in "
+            "advance)."
+        )
+    if bound == "two-sided":
+        a_lo = a_hi = alpha_ci / 2
+    else:
+        a_lo = a_hi = alpha_ci
     with np.errstate(divide="ignore", invalid="ignore"):
         low = np.where(
-            d > 0, stats.chi2.ppf(alpha_ci / 2, 2 * np.maximum(d, 1)) / 2, 0.0
+            d > 0, stats.chi2.ppf(a_lo, 2 * np.maximum(d, 1)) / 2, 0.0
         )
-        high = stats.chi2.ppf(1 - alpha_ci / 2, 2 * d + 2) / 2
+        if terminated == "time":
+            high = stats.chi2.ppf(1 - a_hi, 2 * d + 2) / 2
+        else:
+            high = stats.chi2.ppf(1 - a_hi, 2 * d) / 2
         lower = np.where(T > 0, low / np.where(T > 0, T, 1.0), np.nan)
         upper = np.where(T > 0, high / np.where(T > 0, T, 1.0), np.nan)
+    if bound == "lower":
+        return lower
+    if bound == "upper":
+        return upper
     return lower, upper
 
 

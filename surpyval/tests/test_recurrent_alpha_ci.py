@@ -95,7 +95,7 @@ def test_647_every_recurrent_bound_refuses_alpha_ci_outside_0_1(alpha_ci):
         lambda: nhpp.cif_cb(GRID, alpha_ci=alpha_ci),
         lambda: nhpp.iif_cb(GRID, alpha_ci=alpha_ci),
         lambda: nhpp.mtbf_cb(GRID, alpha_ci=alpha_ci),
-        lambda: nhpp.mtbf_cb(60.0, alpha_ci=alpha_ci, method="crow"),
+        lambda: nhpp.mtbf_cb(60.0, alpha_ci=alpha_ci, method="exact"),
         lambda: nhpp.param_cb("beta", alpha_ci=alpha_ci),
         lambda: nhpp.plot(alpha_ci=alpha_ci, plot_bounds=False),
         lambda: hpp.cif_cb(GRID, alpha_ci=alpha_ci),

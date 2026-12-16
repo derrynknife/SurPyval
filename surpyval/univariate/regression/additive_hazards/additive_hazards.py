@@ -64,6 +64,7 @@ from surpyval.univariate.regression._penalty_argument import (
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
+from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -906,6 +907,13 @@ class AdditiveHazardsModel(
         return draws_by_quantile(self, size, self._prepare_Z(Z), random_state)
 
 
+@refuses_fit_bayes(
+    "AdditiveHazards",
+    NO_FINITE_BASELINE,
+    "Use ExponentialAH.fit_bayes or WeibullAH.fit_bayes, the "
+    "additive hazards model with a parametric baseline, whose "
+    "coefficients are hazards per unit of a covariate as these are.",
+)
 class AdditiveHazards_(FitterRepr):
     """
     The Lin & Ying semi-parametric additive hazards model: the covariates

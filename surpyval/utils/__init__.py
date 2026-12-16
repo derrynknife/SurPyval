@@ -189,7 +189,7 @@ def validate_fine_gray_inputs(
     kept."""
     # A missing event (None / NaN) marks a censored observation; if c is not
     # given it is derived from the events.
-    e, c = _resolve_cr_censoring(e, c)
+    e, c = _resolve_cr_censoring(e, c, x)
     from surpyval.univariate.regression.regression_data import (
         semi_parametric_inputs,
     )

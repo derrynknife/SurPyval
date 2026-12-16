@@ -474,12 +474,12 @@ def test_578_crow_mtbf_cb_time_terminated_fleet():
     model = CrowAMSAA.fit(x, i=i, c=c)
     assert model.mtbf(T) == pytest.approx(m_hat, rel=1e-4)
     L, U = crow_time_terminated_coefficients(N, 0.1)
-    cb = model.mtbf_cb(T, alpha_ci=0.2, method="crow")
+    cb = model.mtbf_cb(T, alpha_ci=0.2, method="exact")
     np.testing.assert_allclose(cb, model.mtbf(T) * np.array([L, U]))
-    lower = model.mtbf_cb(T, alpha_ci=0.1, bound="lower", method="crow")
+    lower = model.mtbf_cb(T, alpha_ci=0.1, bound="lower", method="exact")
     assert lower == cb[0]
     np.testing.assert_allclose(
-        model.iif_cb(T, alpha_ci=0.2, method="crow"), 1 / cb[::-1]
+        model.iif_cb(T, alpha_ci=0.2, method="exact"), 1 / cb[::-1]
     )
 
 
@@ -496,7 +496,7 @@ def test_578_crow_mtbf_cb_failure_terminated():
     )
     L, U = crow_failure_terminated_coefficients(10, 0.025)
     np.testing.assert_allclose(
-        model.mtbf_cb(x[-1], method="crow"), model.mtbf(x[-1]) * np.r_[L, U]
+        model.mtbf_cb(x[-1], method="exact"), model.mtbf(x[-1]) * np.r_[L, U]
     )
 
 
@@ -504,25 +504,41 @@ def test_578_crow_refuses_data_without_an_exact_bound():
     T = 2000.0
     model = CrowAMSAA.fit(_GROWTH_X, c=_GROWTH_C)
     with pytest.raises(ValueError, match="end of the test, x = 2000"):
-        model.mtbf_cb(1500.0, method="crow")
+        model.mtbf_cb(1500.0, method="exact")
     with pytest.raises(ValueError, match="'method' must be one of"):
-        model.mtbf_cb(T, method="exact")
+        model.mtbf_cb(T, method="no-such")
     with pytest.raises(ValueError, match="CrowAMSAA model"):
-        Duane.fit(_GROWTH_X, c=_GROWTH_C).mtbf_cb(T, method="crow")
+        Duane.fit(_GROWTH_X, c=_GROWTH_C).mtbf_cb(T, method="exact")
     delayed = CrowAMSAA.fit(_GROWTH_X, c=_GROWTH_C, tl=10.0)
     with pytest.raises(ValueError, match="delayed entry"):
-        delayed.mtbf_cb(T, method="crow")
+        delayed.mtbf_cb(T, method="exact")
     two_ends = CrowAMSAA.fit(
         _GROWTH_X + [100, 900, 1500],
         i=[1] * 11 + [2] * 3,
         c=_GROWTH_C + [0, 0, 1],
     )
     with pytest.raises(ValueError, match="does not end at one time"):
-        two_ends.mtbf_cb(T, method="crow")
+        two_ends.mtbf_cb(T, method="exact")
     with pytest.raises(ValueError, match="fitted from data"):
         CrowAMSAA.fit(_GROWTH_X, c=_GROWTH_C, how="MSE").mtbf_cb(
-            T, method="crow"
+            T, method="exact"
         )
+
+
+@pytest.mark.parametrize("name", ["mtbf_cb", "iif_cb"])
+def test_crow_is_the_deprecated_name_of_exact(name):
+    # D3 (10 Dec 2026): method="crow" is read as method="exact", with a
+    # FutureWarning naming it, until v0.34.
+    T = 2000.0
+    model = CrowAMSAA.fit(_GROWTH_X, c=_GROWTH_C)
+    exact = getattr(model, name)(T, alpha_ci=0.2, method="exact")
+    for old in ("crow", "Crow"):
+        with pytest.warns(FutureWarning, match="method='exact'") as caught:
+            crow = getattr(model, name)(T, alpha_ci=0.2, method=old)
+        np.testing.assert_array_equal(crow, exact)
+        assert f"CrowAMSAA.{name}: method='crow'" in str(caught[0].message)
+        assert "v0.34" in str(caught[0].message)
+        assert caught[0].filename == __file__
 
 
 def test_578_regression_iif_cb_brackets_iif():

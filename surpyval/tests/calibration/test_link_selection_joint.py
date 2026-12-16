@@ -37,7 +37,11 @@ import pytest
 from scipy.stats import chi2
 
 from surpyval import WeibullJointPH
-from surpyval.tests.calibration._montecarlo import check_rate, process_pool
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    process_pool,
+    smoke_reps,
+)
 from surpyval.tests.univariate.joint._fleet import simulate_links
 from surpyval.univariate.joint import LinkComparison
 
@@ -50,7 +54,7 @@ MODULES = (
 )
 
 UNITS = 300
-REPS = 200
+REPS = smoke_reps(200)
 TRUTHS = {"value": 0.8, "slope": 1.5, "cumulative": 1.0}
 FIRST = {"value": 8300, "slope": 8500, "cumulative": 8700}
 #: The level of the likelihood-ratio test that choosing a link one

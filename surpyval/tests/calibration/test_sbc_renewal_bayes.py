@@ -42,6 +42,11 @@ from scipy import optimize
 import surpyval as sp
 from surpyval.recurrent import ARA, ARI, CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -56,7 +61,9 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 300
+# The repetitions run one after another, about 10 seconds each locally
+# (20 took up to four minutes a scenario): eight in a smoke run.
+REPS = smoke_reps(300, smoke=8)
 END, SYSTEMS = 40.0, 4
 LIFE = {
     "alpha": (np.log(10.0), 0.2),
@@ -229,4 +236,15 @@ def test_sbc(name):
     reps = rules.pop("reps", REPS)
     result = kit.sbc(truth, simulate, fit, names, reps, seed)
     print(name, kit.describe_sbc(result))
+    if smoke_run():
+        refused = result["refused"]
+        allowed = rules.get("allow_refused", 0.0) * reps
+        assert len(refused) <= allowed, refused[:3]
+        for k, u in result["pit"].items():
+            assert np.isfinite(u).all(), k
+            for level in (0.5, 0.9):
+                hits = result["coverage"][k][level] * len(u)
+                label = f"{name} {k} {level:.0%} coverage"
+                check_rate(hits, len(u), level, label, slack=0.0)
+        return
     kit.check_sbc(result, **rules)

@@ -503,7 +503,7 @@ def test_tests_bootstrap_and_penalised_fit():
     held = sp.WeibullZeroInflated.fit(x, Z, c=c, covariates={"alpha": [0, 1]})
     assert part["df"] == 2
     assert_allclose(part["log_likelihood_null"], -held.neg_ll(), rtol=1e-8)
-    # the parametric bootstrap draws units dead on arrival as 0
+    # the case bootstrap resamples units dead on arrival (at 0) as they are
     row = [1.0, 0.0]
     wald = model.cb([50.0, 150.0], row)
     boot = model.cb(
@@ -547,3 +547,15 @@ def test_refusals():
         "WeibullZeroInflated: zero-inflated regression fitter "
         "(Weibull latency)"
     )
+
+
+def test_issue_1602_a_time_below_zero_names_x():
+    import numpy as np
+    import pytest
+
+    import surpyval as sp
+
+    x = np.r_[-1.0, np.linspace(1.0, 9.0, 11)]
+    Z = np.linspace(-1.0, 1.0, 12)[:, None]
+    with pytest.raises(ValueError, match="of 'x' have a time below 0"):
+        sp.WeibullZeroInflated.fit(x, Z)

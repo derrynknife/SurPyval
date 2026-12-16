@@ -32,6 +32,14 @@ covariates or a ridge penalty (``penalizer=``). A fit that does not stop
 has ``stopped_at`` ``nan`` and holds its curves after the last event
 time, as before.
 
+**Bounds.** ``cb`` and ``cumulative_coefficients_cb`` give Wald bounds
+(the default) or, with ``method="bootstrap"``, the case bootstrap's
+percentile interval: the units drawn with replacement and the model
+refitted to each resample with the same ``penalizer``. A refit that
+stops earlier than the model has no value after its own stop, and is
+left out of the interval there. There is no likelihood-ratio bound: the
+estimates are least-squares ones, not maximum-likelihood ones.
+
 .. autoclass:: surpyval.univariate.regression.additive_hazards.aalen_additive.AalenAdditive_
    :members:
    :inherited-members:

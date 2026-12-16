@@ -158,9 +158,13 @@ In simulations of a correctly specified model with four landmarks per
 unit, the 95% robust intervals covered the coefficients 93%-96% of the
 time and a window probability 95%.
 
-Only these Wald bounds are offered: the stacked rows have no likelihood of
-their own for a likelihood-ratio bound, and no bootstrap is built (resample
-the units, refit, and take quantiles, for one).
+The case bootstrap is offered too, by ``method="bootstrap"`` on ``cb``
+and on ``beta_cb``: the units are drawn with replacement, each with every
+landmark row it has, the landmark model is refitted to each resample, and
+the bounds are the percentiles of the refits' predictions or effects
+(seeded by ``random_state``, ``n_boot`` resamples). There is no
+likelihood-ratio bound: the stacked rows have no likelihood of their own
+(a pseudo-likelihood) to profile.
 
 Survival from a landmark by group
 ---------------------------------

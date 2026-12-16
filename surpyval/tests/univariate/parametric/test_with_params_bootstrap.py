@@ -213,7 +213,7 @@ def test_bootstrap_gives_the_refits_of_the_bounds():
     model = surv.Weibull.fit(x, c=c)
     bounds = model.cb(5.0, method="bootstrap", n_boot=30, random_state=4)
     boot = model.bootstrap(30, random_state=4)
-    kept = model._bootstrap_refits[(30, 4)].models
+    kept = [f.model for f in model._bootstrap_refits[(30, 4)][1].fits]
     assert all(a is b for a, b in zip(boot.models, kept))
     again = model.cb(5.0, method="bootstrap", n_boot=30, random_state=4)
     np.testing.assert_array_equal(bounds, again)
@@ -241,30 +241,35 @@ def test_bootstrap_to_dict_is_strict_json():
     assert "ParametricBootstrap(" in repr(boot)
 
 
+def test_bootstrap_refuses_a_model_with_no_data():
+    with pytest.raises(ValueError, match="with_params"):
+        surv.Weibull.from_params([10.0, 2.0]).bootstrap(10, random_state=1)
+
+
 @pytest.mark.parametrize(
-    "model, match",
+    "model",
     [
-        (surv.Weibull.from_params([10.0, 2.0]), "with_params"),
-        (
-            surv.Weibull.fit(
-                xl=[1.0, 2.0, 3.0, 4.0], xr=[2.0, 3.0, 4.0, 6.0], c=[2] * 4
-            ),
-            "interval-censored",
+        surv.Weibull.fit(
+            xl=[1.0, 2.0, 3.0, 4.0, 1.0, 3.0],
+            xr=[2.0, 3.0, 4.0, 6.0, 4.0, 5.0],
+            c=[2] * 6,
         ),
-        (surv.Poisson.fit([1, 2, 2, 3, 4, 5]), "continuous"),
+        surv.Poisson.fit([1, 2, 2, 3, 4, 5]),
     ],
+    ids=["interval-censored", "discrete"],
 )
-def test_bootstrap_refusals(model, match):
-    with pytest.raises(ValueError, match=match):
-        model.bootstrap(10, random_state=1)
+def test_1630_case_bootstrap_takes_what_simulation_could_not(model):
+    # (they were refused when the refits were simulated from the model)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        boot = model.bootstrap(10, random_state=1)
+    assert len(boot) + boot.failed == 10
 
 
-def test_bootstrap_refuses_a_weighted_lfp_fit_and_says_what_to_do():
-    from surpyval.utils.weights import WeightedRefusal
-
+def test_1630_a_weighted_lfp_fit_is_bootstrapped_by_case():
     xl, cl = _lfp_data()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = surv.Weibull.fit(xl, c=cl, lfp=True, w=np.ones(xl.size))
-    with pytest.raises(WeightedRefusal, match="with_params"):
-        model.bootstrap(10, random_state=1)
+        boot = model.bootstrap(10, random_state=1)
+    assert len(boot) + boot.failed == 10

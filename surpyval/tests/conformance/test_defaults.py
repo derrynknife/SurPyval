@@ -77,10 +77,24 @@ def _same(a, b):
 #: argument)``, each with why. A nested case-control fit's exact ties are
 #: the design's own likelihood (the conditional likelihood of each matched
 #: set, R's ``clogit``), not an approximation chosen for speed as Efron's
-#: is for a cohort.
+#: is for a cohort. ``fit_from_df``'s positional-only ``df`` is the
+#: DataFrame, not the Royston-Parmar spline's degrees of freedom, which
+#: its keyword ``df`` is (issue #1610).
 DIFFERENT_ON_PURPOSE = {
+    ("surpyval.RoystonParmar", "fit_from_df", "df"): (
+        "the DataFrame, by position; the keyword df is the spline's"
+    ),
     ("surpyval.CoxPH", "fit_nested_case_control", "tie_method"): (
         "exact is the conditional likelihood of a matched set (R's clogit)"
+    ),
+    # ``method`` is the engine of every ``fit_bayes`` ("auto", "grid",
+    # "laplace"), not an option fit has: its default is the engine's,
+    # not fit's.
+    ("surpyval.CoxPH", "fit_bayes", "method"): (
+        "the Bayesian engine, as every fit_bayes names it"
+    ),
+    ("surpyval.CoxPH", "fit_bayes_from_df", "method"): (
+        "the Bayesian engine, as every fit_bayes names it"
     ),
 }
 

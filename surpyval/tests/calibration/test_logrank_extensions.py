@@ -22,7 +22,11 @@ Seeds, sample sizes and tolerances were fixed before the first run.
 import numpy as np
 
 import surpyval as sp
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -44,7 +48,7 @@ def _censored(rng, t, upper):
 
 def test_maxcombo_size_unequal_censoring():
     rng = np.random.default_rng(601)
-    reps, n = 3000, 60
+    reps, n = smoke_reps(3000), 60
     Z = np.repeat([0, 1], n)
     upper = np.repeat([20.0, 30.0], n)
     rejected = 0
@@ -67,7 +71,7 @@ def _delayed_effect(rng, n, delay=5.0, base=0.1, hr=0.5, follow=25.0):
 
 def test_maxcombo_power_beats_logrank_under_a_delayed_effect():
     rng = np.random.default_rng(602)
-    reps, n = 1500, 100
+    reps, n = smoke_reps(1500), 100
     Z = np.repeat([0, 1], n)
     hits_combo = hits_lr = 0
     for _ in range(reps):
@@ -77,12 +81,16 @@ def test_maxcombo_power_beats_logrank_under_a_delayed_effect():
     combo, lr = hits_combo / reps, hits_lr / reps
     se = np.sqrt((combo * (1 - combo) + lr * (1 - lr)) / reps)
     print(f"delayed effect power: max-combo {combo:.3f}, log-rank {lr:.3f}")
+    if smoke_run():
+        label = "max-combo power against the log-rank's"
+        check_rate(hits_combo, reps, lr, label, 0.0, side="lower")
+        return
     assert combo > lr + 2 * se, (combo, lr, se)
 
 
 def test_trend_size():
     rng = np.random.default_rng(603)
-    reps, n = 4000, 50
+    reps, n = smoke_reps(4000), 50
     Z = np.repeat([0, 1, 2], n)
     rejected = 0
     for _ in range(reps):
@@ -94,7 +102,7 @@ def test_trend_size():
 
 def test_permutation_exact_size():
     rng = np.random.default_rng(604)
-    reps, n = 2000, 6
+    reps, n = smoke_reps(2000), 6
     Z = np.repeat([0, 1], n)
     rejected = 0
     for _ in range(reps):
@@ -110,7 +118,7 @@ def test_permutation_exact_size():
 
 def test_permutation_monte_carlo_size():
     rng = np.random.default_rng(605)
-    reps, n = 2000, 20
+    reps, n = smoke_reps(2000), 20
     Z = np.repeat([0, 1, 2], n)
     rejected = 0
     for _ in range(reps):
@@ -126,7 +134,7 @@ def test_permutation_monte_carlo_size():
 
 def test_maxstat_size():
     rng = np.random.default_rng(606)
-    reps, N = 2000, 100
+    reps, N = smoke_reps(2000), 100
     hits = {"exact": 0, "lausen94": 0, "naive": 0}
     for _ in range(reps):
         Z = rng.uniform(0, 10, N)

@@ -37,6 +37,12 @@ from surpyval.degradation import (
     PathModel,
     QuadraticPath,
 )
+from surpyval.tests.calibration._montecarlo import (
+    check_bias,
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 from surpyval.tests.univariate.joint._fleet import (
     CENTRE,
     TRUTH,
@@ -112,7 +118,8 @@ def test_coverage_of_the_marker_effect():
     # A modest study: 60 fleets of 150 pumps. The issue's prototype gave
     # +1% bias and 96% coverage on 300 fleets of 300.
     estimates, covered = [], []
-    for seed in range(60):
+    fleets = smoke_reps(60)
+    for seed in range(fleets):
         model = WeibullJointPH.fit(fleet(150, seed=100 + seed))
         truth = _truth(model)
         se = model.standard_errors()
@@ -120,6 +127,12 @@ def test_coverage_of_the_marker_effect():
         covered.append(abs(model.params - truth) <= 1.96 * se)
     bias = np.mean(estimates) / TRUTH["marker_effect"] - 1
     coverage = np.mean(covered, axis=0)
+    if smoke_run():
+        check_bias(estimates, TRUTH["marker_effect"], "marker effect")
+        for k, c in enumerate(coverage):
+            label = f"95% interval [{k}]"
+            check_rate(c * fleets, fleets, 0.95, label, 0.0, "lower")
+        return
     assert abs(bias) < 0.05, bias
     # 60 fleets: a 95% interval's coverage is within 0.87-1.0 by chance
     assert np.all(coverage >= 0.85), coverage

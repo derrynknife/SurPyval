@@ -123,7 +123,7 @@ def test_shape_mismatches_say_what_is_off():
             hours, SecondaryClock(starts, name="starts"), c=c, tl=tl[:, 0]
         )
     with pytest.raises(
-        ValueError, match="x has 12 rows but the secondary clock has 11"
+        ValueError, match="x has 12 rows but the secondary clock, x2, has 11"
     ):
         WeibullEquivalence.fit(hours, starts[:-1], c=c)
     with pytest.raises(
@@ -464,3 +464,16 @@ def test_no_warning_from_the_new_forms():
         WeibullEquivalence.fit(
             hours, SecondaryClock(starts, tl=tl[:, 1]), c, n, tl[:, 0]
         )
+
+
+def test_issue_1602_fractional_counts_are_refused_naming_n():
+    # A fractional count ended "could not be fitted to the combined ages
+    # at any k".
+    import surpyval as sp
+
+    x = np.linspace(100.0, 900.0, 12)
+    x2 = np.linspace(40.0, 15.0, 12) * 3
+    n = np.ones(12)
+    n[0] = 1.5
+    with pytest.raises(ValueError, match="n, the count.*whole numbers"):
+        sp.WeibullEquivalence.fit(x, x2, n=n)

@@ -303,8 +303,8 @@ def _zero_inflated_rows(
     if onp.any(negative):
         raise ValueError(
             "A zero-inflated regression is of lifetimes, which start at 0; "
-            "{} row(s) have a time below 0. Measure the times from when "
-            "each unit was put in service.".format(int(onp.sum(negative)))
+            "{} row(s) of 'x' have a time below 0. Measure the times from "
+            "when each unit was put in service.".format(int(onp.sum(negative)))
         )
     lo, hi = lo.copy(), hi.copy()
     from_zero = (c == 2) & (lo <= 0)
@@ -1125,9 +1125,10 @@ class ZeroInflatedModel(DistributionalRegressionModel):
         self, params: Any, center: Any, H_target: Any, Z: Any
     ) -> npt.NDArray:
         """The times at which the population's cumulative hazard reaches
-        ``H_target``, row by row of ``Z`` (the parametric bootstrap's
-        draws): the population's quantile function, in closed form, 0
-        where the target is within the jump at 0."""
+        ``H_target``, row by row of ``Z`` (a bootstrap refit's
+        quantiles, for ``quantile_cb``): the population's quantile
+        function, in closed form, 0 where the target is within the jump
+        at 0."""
         rows = onp.asarray(self._centred(Z, center), dtype=float)
         with onp.errstate(all="ignore"):
             u = -onp.expm1(-onp.asarray(H_target, dtype=float))

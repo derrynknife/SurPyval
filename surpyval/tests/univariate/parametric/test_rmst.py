@@ -225,8 +225,8 @@ def test_regression_rmst_cb_and_diff(ph_fit):
         8.0, [1], method="bootstrap", n_boot=60, random_state=2
     )
     assert boot[0] < res["rmst"][1] < boot[1]
-    with pytest.raises(ValueError, match="likelihood-ratio"):
-        model.rmst_cb(8.0, [1], method="lr")
+    lr = model.rmst_cb(8.0, [1], method="lr")
+    assert lr[0] < res["rmst"][1] < lr[1]
     with pytest.raises(ValueError, match="one row"):
         model.rmst_diff(8.0, [[0], [1]], [1])
 
@@ -236,3 +236,76 @@ def test_regression_rmst_missing_covariate_is_nan(ph_fit):
         warnings.simplefilter("ignore")
         res = ph_fit.rmst(8.0, [[np.nan], [1]])
     assert np.isnan(res["rmst"][0]) and np.isfinite(res["rmst"][1])
+
+
+def _exponential_groups():
+    """Two groups of right-censored exponential times (censored at 15),
+    and the ExponentialPH fit to them with the group as its covariate."""
+    rng = np.random.default_rng(3)
+    Z = np.repeat([0, 1], 30)
+    x = rng.exponential(10, 60) * np.exp(-0.5 * Z)
+    c = (x > 15).astype(int)
+    x = np.minimum(x, 15)
+    return x, c, Z, sp.ExponentialPH.fit(x, Z=Z.reshape(-1, 1), c=c)
+
+
+def test_1632_regression_rmst_lr_is_the_closed_form_profile():
+    # With one binary covariate, ExponentialPH is saturated: group g's
+    # rate lambda_g is free of the other group's, so the profile deviance
+    # of lambda_g is its own exponential deviance from d_g events in total
+    # time T_g, 2 [d log(d / (lambda T)) + lambda T - d], in closed form.
+    # The RMST (1 - exp(-lambda tau)) / lambda falls in lambda, so its
+    # likelihood-ratio interval (Cox & Hinkley 1974, section 9.3) is the
+    # RMST at the ends of lambda's: those ends are solved here to 1e-14.
+    from scipy.optimize import brentq
+    from scipy.stats import chi2
+
+    x, c, Z, model = _exponential_groups()
+    crit = chi2.ppf(0.95, 1)
+    got = model.rmst_cb(8.0, [[0], [1]], method="lr")
+    for g in (0, 1):
+        d = float(np.sum((c == 0) & (Z == g)))
+        T = float(np.sum(x[Z == g]))
+        rate = d / T
+
+        def excess(lam):
+            return 2 * (d * np.log(d / (lam * T)) + lam * T - d) - crit
+
+        lo = brentq(excess, 1e-9, rate, xtol=1e-16, rtol=1e-14)
+        hi = brentq(excess, rate, 10.0, xtol=1e-16, rtol=1e-14)
+
+        def rmst(lam):
+            return -np.expm1(-lam * 8.0) / lam
+
+        assert_allclose(got[g], [rmst(hi), rmst(lo)], rtol=1e-8)
+    # A one-sided bound at alpha is the two-sided end at 2 alpha
+    upper = model.rmst_cb(
+        8.0, [[0]], method="lr", bound="upper", alpha_ci=0.025
+    )
+    assert_allclose(upper, got[0, 1], rtol=1e-8)
+
+
+def test_1632_regression_rmst_lr_at_tau_0_is_0():
+    # The restricted mean to 0 is 0 for every model in the region.
+    *_, model = _exponential_groups()
+    out = model.rmst_cb([0.0, 8.0], [[0], [0]], method="lr")
+    assert_allclose(out[0], [0.0, 0.0])
+    assert 0 < out[1, 0] < out[1, 1] < 8
+
+
+def test_1632_distributional_rmst_lr_is_the_groups_own():
+    # Every covariate on every parameter of a WeibullDistributional is
+    # saturated on one binary covariate: each group's region in its own
+    # (alpha, beta) is its own Weibull fit's, so the RMST's
+    # likelihood-ratio bounds are the univariate Weibull's on that group
+    # (another search, in the univariate engine).
+    rng = np.random.default_rng(5)
+    Z = np.repeat([0, 1], 30)
+    x = sp.Weibull.random(60, 10, 2, random_state=rng) * np.exp(0.4 * Z)
+    c = (x > 14).astype(int)
+    x = np.minimum(x, 14)
+    model = sp.WeibullDistributional.fit(x, Z=Z.reshape(-1, 1), c=c)
+    got = model.rmst_cb(8.0, [[0], [1]], method="lr")
+    for g in (0, 1):
+        own = sp.Weibull.fit(x[Z == g], c=c[Z == g])
+        assert_allclose(got[g], own.rmst_cb(8.0, method="lr"), rtol=1e-6)

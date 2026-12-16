@@ -259,6 +259,7 @@ surpyval.ZeroInflatedFitter
 surpyval.ZeroInflatedModel
 surpyval.at_risk_table
 surpyval.auc_td
+surpyval.bayes.BayesianCox
 surpyval.bayes.BayesianDiagnosis
 surpyval.bayes.BayesianParametric
 surpyval.bayes.BayesianRegression

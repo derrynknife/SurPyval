@@ -1072,7 +1072,7 @@ def turnbull(
     estimate is the weighted NPMLE and does not depend on the scale of
     ``w``. The variance ladder is then not computed (``var_r`` and
     ``var_d`` are absent): a weighted Turnbull estimate's bounds come from
-    the case bootstrap (``bootstrap_cb``).
+    the case bootstrap (``cb(method='bootstrap')``).
 
     Examples
     --------

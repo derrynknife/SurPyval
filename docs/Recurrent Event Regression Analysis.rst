@@ -635,7 +635,9 @@ in :math:`w = \log u` over each item's own range, from the integrand's
 peak out to where it has fallen by :math:`e^{-36}`, by a trapezoid rule,
 which on an integrand this smooth is exact to rounding. The parameters'
 covariance is the inverse of the exact (automatic-derivative) Hessian;
-``param_cb`` gives Wald or profile-likelihood bounds.
+``param_cb`` and the functions' bounds give Wald, likelihood-ratio
+(``method="lr"``) and bootstrap (``method="bootstrap"`` or ``"bca"``,
+the units resampled) bounds.
 
 What the model gives:
 

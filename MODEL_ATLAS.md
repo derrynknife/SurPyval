@@ -127,7 +127,8 @@ Worked classifications:
 | ParametricMultiStateRegression (a parametric regression per transition) | univariate | single_event | single/competing | multi_state | with | continuous | parametric |
 | ParametricMultiState / ParametricMultiStateRegression with `clock="reset"` (semi-Markov: hazards of the time in the state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
 | PanelMultiState, PanelMultiStateRegression (a Markov model of states seen only at visits: the moves interval censored) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
-| (not built yet) hidden Markov (misclassified states) for panel data; semi-Markov Cox per transition | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric/semiparametric |
+| PanelMultiState, PanelMultiStateRegression with `misclassification=` (a hidden Markov model: a visit can record the wrong state) | univariate | single_event | single/competing | multi_state | none/with | continuous | parametric |
+| MultiStateProportionalHazards with `clock="reset"` (semi-Markov Cox: a Cox model per transition on the time in the state; exact occupation probabilities, bootstrap bounds) | univariate | single_event | single/competing | multi_state | with | continuous | semiparametric |
 
 Most models SurPyval ships are `univariate`. Four kinds of `multivariate`
 model exist:
@@ -219,11 +220,11 @@ Cells of the axes with nothing built yet, or only part:
 
 | Gap | Cell |
 |-----|------|
-| Multi-state: hidden Markov (misclassified states) for panel data; a semi-Markov ("clock reset") Cox model per transition (the Markov and parametric semi-Markov models are built) | `multi_state` |
+| Multi-state: for panel data, a hidden Markov model whose outcome is a measurement (msm's `hmodel`: a marker with noise in each state) and covariates on the misclassification or initial probabilities (misclassified states themselves, the Markov models and the parametric and Cox semi-Markov models are built) | `multi_state` |
 | Copulas for more than two lifetimes beyond the Gaussian, Student-t and C-/D-vines: regular vines, vines with censoring in more than two series or with truncation, exchangeable Archimedean | multivariate, more than two series |
 | Shared frailty and correlated series for repairable systems, beyond those built: several recurrent series per item, a frailty nested in a group's, spline baselines | multivariate / recurrent |
 | Joint models of several readings per item beyond the several-marker model (built: each marker its own path and effect, correlated random effects, with or without failure modes): a combined health index | univariate / single_event / with / parametric |
-| Bayesian inference of the semi-parametric models (Cox and the other step-baseline fits refuse it), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
+| Bayesian inference of the semi-parametric models other than Cox (`CoxPH.fit_bayes` is built: a piecewise-constant baseline with gamma priors on its heights, Cox's model in the limit; the other step-baseline fits refuse it, naming the parametric and Royston-Parmar fits that have it), of the copulas, the joint models and discrete-time regression (each refuses by name), of the degradation path models (the Wiener and gamma processes have it) and of the panel multi-state models (the parametric multi-state models have it) | the inference axis |
 | The discrete Weibull with covariates (a hazard ratio on `q^(k^beta)`), and time-varying covariates in the discrete-time hazard regression (`DiscreteTimeRegression` is built) | univariate / single_event / with / discrete |
 
 Not gaps, by choice: discrete time without covariates has no separate
@@ -240,17 +241,30 @@ brought it in (DECISIONS.md, "Binomial regression").
   (`Distribution.fit_bayes`, `surpyval.bayes`): any censoring and
   truncation, the offset, limited-failure and zero-inflated forms, priors
   on the parameters or on quantities such as a B-life. So are the
-  parametric proportional hazards, accelerated failure time and
+  parametric proportional hazards, accelerated failure time,
+  proportional odds, additive hazards and
   accelerated life regressions (`fit_bayes` on the fitter: priors on the
-  coefficients, the baseline and a life model's parameters), the mixture
-  cure model, the parametric competing-risks models with and without
+  coefficients, the baseline and a life model's parameters), the
+  regressions with covariates on every parameter (`Distributional`, and
+  the mixture-cure, promotion-time cure and zero-inflated models built
+  on it), the Royston-Parmar spline models with and without covariates
+  (`RoystonParmar`, `RoystonParmarPH`, `RoystonParmarPO`: a flexible
+  baseline with a full posterior, the knots fixed from the data), the
+  parametric shared-frailty regressions (`WeibullFrailty`,
+  `Frailty(dist, family=...)`: the frailties integrated out, a posterior
+  for the frailty's `theta`), the parametric competing-risks models
+  with and without
   covariates, the recurrent-event models (HPP and the NHPPs, their
   proportional-intensity regressions, the cause-specific NHPP, and the
   renewal and imperfect-repair models: `GeneralizedRenewal`, `ARA`,
   `ARI`), the degradation processes (`WienerProcess`, `GammaProcess`)
   and the parametric multi-state models (a Bayesian fit per transition,
-  composed). The semi-parametric models refuse it, naming the parametric
-  fit to use.
+  composed). A family the engines do not carry refuses `fit_bayes` by
+  name, with why and what to use: the semi-parametric models (a baseline
+  that is not a finite set of parameters, or an estimating equation
+  that is not a likelihood), the copulas and vines, the joint models,
+  discrete-time regression and the degradation path models. The table in
+  `docs/Bayesian Fitting with SurPyval.rst` lists every family.
 - **The engines.** SurPyval has no sampler of its own, by decision. A
   posterior is computed in closed form where a conjugate pair exists, on
   a self-checking grid for one to three free parameters, and by the

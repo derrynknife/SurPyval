@@ -37,6 +37,7 @@ from surpyval.utils.validation import (
     BOUNDS,
     alpha_ci_error,
     check_alpha_ci,
+    check_bound_method,
     check_option,
     warn_outside_unit_interval,
 )
@@ -46,6 +47,7 @@ from ._bounds import (
     analytic_cb,
     bootstrap_cb,
     life_parameter_covariance,
+    wald_method,
 )
 from ._clock import (
     HistoryClock,
@@ -1535,6 +1537,15 @@ class DegradationModel(SerialisableMixin):
         returned distribution's ``ff`` on this model's own ``ff`` is a check
         that the two agree.
 
+        For a path linear in its parameters :meth:`induced_ff` gives the
+        induced failure probability in closed form, with bounds
+        (:meth:`induced_cb`). Its number differs from this one: it is at
+        the maximum-likelihood fit of the readings (here, the model's own
+        moment or REML estimates), and it is the probability of being past
+        the threshold at a time (here, of first passage, by simulation);
+        the two estimands agree for a path that does not come back from
+        the failed side.
+
         Parameters
         ----------
         n_samples : int, optional
@@ -1610,6 +1621,163 @@ class DegradationModel(SerialisableMixin):
         t = self._induced_times(theta)
         return InducedFailureDistribution(
             t, self.threshold, self.path_model.name, stress=stress
+        )
+
+    @keeps_query_shape
+    def induced_ff(self, x: npt.ArrayLike) -> npt.NDArray:
+        r"""
+        The failure probability induced by the path model, in closed form:
+        the probability that a unit's degradation at ``x`` is past the
+        threshold (Meeker & Escobar 1998, section 13.5.1, eq. 13.6; Lu &
+        Meeker 1993),
+
+        .. math::
+
+            F(t) = \Phi\left(s \frac{x(t)^\top \mu - D_f}
+            {\sqrt{x(t)^\top \Sigma x(t)}}\right),
+
+        for a path linear in its parameters, ``D(t) = x(t)' theta`` with
+        ``theta ~ N(mu, Sigma)`` over the units, and ``s`` +1 where failure
+        is at or above the threshold, -1 where at or below. For a path
+        monotone in time it is the probability of having crossed by ``x``.
+
+        ``(mu, Sigma)`` are the maximum-likelihood fit of the linear mixed
+        model of the readings, ``y_i ~ N(X_i mu, X_i Sigma X_i' + sigma^2
+        I)``, refitted here whatever the model's ``population_method``
+        (REML likelihoods are not comparable across the fixed effects, on
+        which ``F`` depends: Verbeke & Molenberghs 2000, section 6.2), so
+        :meth:`induced_cb` bounds this estimate.
+
+        :meth:`induced_life` is the same idea by simulation, and gives a
+        different number for two reasons: another estimator (it draws from
+        the model's own population estimates, by moments or REML, where
+        this is the maximum-likelihood fit) and another estimand (first
+        passage: a path past the threshold at the first reading has failed
+        though it comes back, and one that never reaches it never fails,
+        where this is the probability of being past the threshold at
+        ``t``). For a path that does not come back from the failed side
+        the two estimands are the same.
+
+        Refused for a path not linear in its parameters (its degradation at
+        a time is not normal, and ``F`` has no closed form; Meeker & Escobar
+        1998, section 13.5.3, compute it by simulation, as
+        :meth:`induced_life` does), for a model fitted with stress, and for
+        readings with no measurement noise. A time at which the path's
+        design is not finite (``Logarithmic`` at 0) gives ``nan``.
+
+        Parameters
+        ----------
+        x : array like
+            Times at which to evaluate ``F``.
+
+        Returns
+        -------
+        numpy array
+            ``F`` at each ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+        >>> i = np.repeat(np.arange(8), 10)
+        >>> a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+        >>> b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+        >>> y = a + b * x + rng.normal(0, 3.0, x.size)
+        >>> model = DegradationAnalysis.fit(x, y, i, threshold=450)
+        >>> model.induced_ff([1200, 1500]).round(4)
+        array([0.0021, 0.6693])
+        """
+        from ._induced_lr import induced_ff
+
+        return induced_ff(self, x)
+
+    @keeps_query_shape
+    def induced_cb(
+        self,
+        x: npt.ArrayLike,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "lr",
+        n_boot: int = 200,
+        random_state: int | None = None,
+    ) -> npt.NDArray:
+        """
+        Bounds on the failure probability induced by the path model
+        (:meth:`induced_ff`), or on its survival.
+
+        * ``'lr'`` (default): the extremes of ``F(t)`` over the parameters
+          ``(mu, Sigma, sigma^2)`` whose deviance from the
+          maximum-likelihood fit is at most the chi-squared critical value
+          (Meeker & Escobar 1998, section 8.3.2). ``Sigma`` ranges over
+          every positive semi-definite matrix, a singular one (a
+          between-unit variance of 0) included.
+        * ``'wald'``: the standardised value ``z`` (``F = Phi(z)``) plus or
+          minus the normal quantile times its delta-method standard error,
+          mapped by ``Phi``, so the bound stays in ``(0, 1)``. Refused
+          where the fit's ``Sigma`` is singular: on the edge of its range
+          the estimate is not asymptotically normal (Self & Liang 1987).
+        * ``'bootstrap'``: the percentile interval over ``n_boot``
+          resamples of the units (each with all its readings), each
+          refitted by maximum likelihood (Davison & Hinkley 1997, section
+          5.2.2). Refused where the fit's ``Sigma`` is singular: on the edge
+          the percentile bootstrap is not consistent (Andrews 2000).
+
+        Refused as :meth:`induced_ff` is.
+
+        Parameters
+        ----------
+        x : array like
+            Times at which to bound.
+        on : {'sf', 'ff'}, optional
+            The survival ``1 - F(t)`` (default) or ``F(t)`` (``'R'`` and
+            ``'F'`` are accepted as aliases).
+        alpha_ci : float, optional
+            Total tail probability of the bound(s): a two-sided band has
+            ``alpha_ci / 2`` in each tail. Default 0.05.
+        bound : {'two-sided', 'lower', 'upper'}, optional
+            Two-sided bounds put ``[lower, upper]`` on the last axis.
+        method : {'lr', 'wald', 'bootstrap'}, optional
+            The kind of bound, above. Default ``'lr'``.
+        n_boot : int, optional
+            Bootstrap resamples (``method='bootstrap'`` only). Default 200.
+        random_state : int or numpy.random.Generator, optional
+            Seed or generator for the bootstrap resampling. ``None`` (the
+            default) seeds from numpy's global RNG.
+
+        Returns
+        -------
+        numpy array
+            The bound(s) at each ``x``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from surpyval.degradation import DegradationAnalysis
+        >>> rng = np.random.default_rng(1)
+        >>> x = np.tile(np.arange(100.0, 1100.0, 100.0), 8)
+        >>> i = np.repeat(np.arange(8), 10)
+        >>> a = np.repeat(rng.normal(10.0, 3.0, 8), 10)
+        >>> b = np.repeat(rng.normal(0.3, 0.05, 8), 10)
+        >>> y = a + b * x + rng.normal(0, 3.0, x.size)
+        >>> model = DegradationAnalysis.fit(x, y, i, threshold=450)
+        >>> model.induced_cb(1500, on="ff").round(3)
+        array([0.387, 0.879])
+        """
+        from ._induced_lr import check_induced, induced_cb
+
+        check_option("on", on, ("sf", "R", "ff", "F"))
+        check_option("bound", bound, BOUNDS)
+        check_alpha_ci(alpha_ci)
+        check_induced(self)
+        given = method
+        method = check_bound_method(
+            self, "induced_cb", method, ("lr", "wald", "bootstrap")
+        )
+        return induced_cb(
+            self, x, on, alpha_ci, bound, method, n_boot, random_state, given
         )
 
     def _induced_times(self, theta: npt.NDArray) -> npt.NDArray:
@@ -1766,16 +1934,15 @@ class DegradationModel(SerialisableMixin):
         sf = np.asarray(self._reg.sf(grid, Z), dtype=float).ravel()
         return float(np.trapezoid(sf, grid))
 
-    def life_parameter_covariance(
-        self, method: str = "analytic"
-    ) -> npt.NDArray:
+    def life_parameter_covariance(self, method: str = "wald") -> npt.NDArray:
         """
         Covariance of the fitted life-model parameters, corrected for the
         first-stage (path-fit and extrapolation) uncertainty that the plain
         life-model MLE ignores.
 
-        See :meth:`cb` for the two-stage rationale; ``method='analytic'`` is
-        the delta-method / generated-regressor correction
+        See :meth:`cb` for the two-stage rationale; ``method='wald'`` is
+        the delta-method / generated-regressor correction (``'analytic'``,
+        its name before v0.33, is deprecated)
         ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``.
 
         * A plain model: the life distribution's parameters, ordered as
@@ -1804,7 +1971,7 @@ class DegradationModel(SerialisableMixin):
         on: str = "sf",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
-        method: str = "analytic",
+        method: str = "wald",
         n_boot: int = 200,
         random_state: int | None = None,
     ) -> npt.NDArray:
@@ -1818,11 +1985,11 @@ class DegradationModel(SerialisableMixin):
         first-stage (measurement + extrapolation) uncertainty back in.
 
         For an **accelerated-degradation (covariate) model** the bound is
-        evaluated at a stress vector ``Z``. The analytic bound applies the
+        evaluated at a stress vector ``Z``. The Wald bound applies the
         generated-regressor correction to the regression life fit: each
         unit's pseudo-time variance enters through the derivative of the
         regression score at that unit's stress. For a **step-stress**
-        (``acceleration="clock"``) model the analytic bound also carries the
+        (``acceleration="clock"``) model the Wald bound also carries the
         uncertainty of the estimated clock, which every pseudo failure time
         and every prediction under stress depends on (see
         :meth:`life_parameter_covariance`); it is derived for
@@ -1849,12 +2016,14 @@ class DegradationModel(SerialisableMixin):
             ``alpha_ci / 2`` in each tail. Default 0.05 (a 95% band).
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'analytic', 'bootstrap'}, optional
-            ``'analytic'`` (default) is a fast delta-method correction, in
-            closed form with no refitting; ``'bootstrap'`` resamples units and
-            reruns the whole pipeline (a slower, assumption-light
-            cross-check). A step-stress model fitted with
-            ``population_method="reml"`` supports ``'bootstrap'`` only.
+        method : {'wald', 'bootstrap'}, optional
+            ``'wald'`` (default) is a fast delta-method correction, in
+            closed form with no refitting (``'analytic'``, its name before
+            v0.33, is deprecated: it warns and gives the same bound);
+            ``'bootstrap'`` resamples units and reruns the whole pipeline
+            (a slower, assumption-light cross-check). A step-stress model
+            fitted with ``population_method="reml"`` supports
+            ``'bootstrap'`` only.
         n_boot : int, optional
             Bootstrap resamples (``method='bootstrap'`` only). Default 200.
         random_state : int or numpy.random.Generator, optional
@@ -1870,13 +2039,31 @@ class DegradationModel(SerialisableMixin):
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
-        check_option("method", method, ("analytic", "bootstrap"))
+        method = check_bound_method(
+            self,
+            "cb",
+            wald_method("DegradationModel.cb", method),
+            ("wald", "bootstrap"),
+            lr=(
+                "the life model is fitted to pseudo failure times, a "
+                "two-stage estimator with no joint likelihood to profile "
+                "(Meeker & Escobar 1998, ch. 13, approximate degradation "
+                "analysis); a likelihood-ratio "
+                "bound of the life fit alone treats them as observed and is "
+                "too narrow",
+                "method='bootstrap', which reruns both stages, or the "
+                "default Wald bound with its two-stage correction; for a "
+                "path linear in its parameters fitted without stress, "
+                "induced_cb bounds the failure probability induced by the "
+                "path model by likelihood ratio",
+            ),
+        )
         if self._is_clock:
             self._clock(Z)  # validates the stress
             Z = self._covariates(Z)
         else:
             Z = self._predict_Z(Z)
-        if method == "analytic":
+        if method == "wald":
             return analytic_cb(self, x, on, alpha_ci, bound, Z=Z)
         return bootstrap_cb(
             self, x, on, alpha_ci, bound, n_boot, random_state, Z=Z

@@ -98,6 +98,7 @@ Rscript scripts/reference/reference_r_multistate.R
 Rscript scripts/reference/reference_r_joint_frailty.R
 # msm (in R_LIBS_USER) for the panel-data multi-state models
 Rscript scripts/reference/reference_r_multistate_panel.R
+Rscript scripts/reference/reference_r_multistate_panel_misclassification.R
 # gsDesign and rpact (in R_LIBS_USER) for the group-sequential designs
 Rscript scripts/reference/reference_r_group_sequential.R
 # SIS, stabs and glmnet (in R_LIBS_USER) for sure_screening,

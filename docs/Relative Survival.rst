@@ -197,7 +197,10 @@ expect, or a group with no events at all -- says so.
 
 The model's ``sf``, ``ff``, ``hf``, ``Hf``, ``df`` and ``qf`` are the net
 (excess-only) functions of a unit with covariates ``Z``; ``cb`` bounds
-them by the delta method on the log of the cumulative excess hazard, and
+them through the cumulative excess hazard (by the delta method on its log
+by default; ``method="lr"`` gives the profile likelihood-ratio bound, and
+``method="bootstrap"`` or ``"bca"`` the case bootstrap's, refitted on the
+fit's intervals; ``param_cb`` takes the same), and
 ``observed_sf`` is a unit's all-cause survival, its expected survival
 from the rate table times its net survival:
 

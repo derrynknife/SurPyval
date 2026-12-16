@@ -29,6 +29,7 @@ fit predicts new data, and ``compare`` ranks fits by them.
 """
 
 from surpyval.bayes import prior
+from surpyval.bayes.cox import BayesianCox
 from surpyval.bayes.criteria import (
     PredictiveComparison,
     PredictiveCriterion,
@@ -47,6 +48,7 @@ from surpyval.bayes.result import (
 from surpyval.bayes.target import Target
 
 __all__ = [
+    "BayesianCox",
     "BayesianDiagnosis",
     "BayesianParametric",
     "BayesianRegression",

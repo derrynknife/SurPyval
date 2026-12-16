@@ -36,6 +36,31 @@ censoring at the same instant are ordered event first, so the censorings at
 competing failure at :math:`x_i`. :math:`G` itself is ``survfit``'s reverse
 Kaplan-Meier, as in ``crr``. With no censoring time equal to an event time
 the left limits equal :math:`G(t)` and :math:`G(x_i)`.
+
+With delayed entry (left truncation, ``tl``) a subject is under observation,
+and in the risk set with weight 1, from its entry to its time,
+:math:`tl_i < t \\le x_i`, and after a competing failure it has the weight
+of Geskus (2011),
+
+.. math::
+    \\frac{G(t-)\\,H(t-)}{G(x_i-)\\,H(x_i-)},
+
+with :math:`G` the Kaplan-Meier of the censoring with delayed entry (a
+subject at risk of censoring at :math:`s` when :math:`tl < s \\le x`) and
+:math:`H` the distribution of the entry times, the Kaplan-Meier in reversed
+time (:func:`surpyval.utils.ipcw.entry_distribution`). On data with no
+failure (of either cause) at a censoring's time it is R's
+``survival::finegray(Surv(tl, x, event) ~ ., id = id)`` followed by
+``coxph`` with its weights. Entry times all before the first time change no
+risk set and no weight, and the fit is the one without them.
+
+References
+----------
+- Fine & Gray (1999), "A proportional hazards model for the
+  subdistribution of a competing risk", JASA 94(446).
+- Geskus (2011), "Cause-specific cumulative incidence estimation and the
+  Fine and Gray model under both left truncation and right censoring",
+  Biometrics 67(1).
 """
 
 from __future__ import annotations
@@ -43,7 +68,7 @@ from __future__ import annotations
 import functools
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -54,6 +79,12 @@ from autograd.tracer import getval
 from scipy.optimize import OptimizeResult, minimize
 from scipy.stats import norm
 
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_n_boot,
+)
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -126,8 +157,16 @@ from surpyval.utils.dataframe import (
     require_frame,
 )
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.ipcw import censoring_survival, step_at, step_left_limit
+from surpyval.utils.ipcw import (
+    censoring_factors,
+    censoring_survival,
+    entry_factors,
+    not_entered,
+    step_at,
+    step_left_limit,
+)
 from surpyval.utils.linalg import safe_inv, standard_errors_of
+from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     combined_maximum,
     maximum_entry,
@@ -139,10 +178,12 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
+    check_bound_method,
     check_option,
+    entry_times,
+    late_entry,
     missing_cause_error,
     no_covariance_error,
-    refuse_subdistribution_entry,
     unknown_cause_error,
 )
 from surpyval.utils.warnings import caller_stacklevel
@@ -244,7 +285,11 @@ def _log_risk_set_sums(
     suffix of the rows still under observation, plus ``G(t-)`` times the
     competing failures before ``t``, each over ``G(x_i-)``. Differentiable
     by autograd; ``O(N log N)``, for a linear predictor whose sums
-    underflow (:func:`_weighted_neg_ll`)."""
+    underflow (:func:`_weighted_neg_ll`). With delayed entry a risk set
+    is not a suffix of the rows, and each is summed over its own rows
+    (:func:`_log_entry_risk_set_sums`)."""
+    if sets.entry_order is not None:
+        return _log_entry_risk_set_sums(eta, n_sorted, sets)
     with np.errstate(divide="ignore"):
         log_n = np.log(n_sorted)
         log_competing = np.log(sets.competing_over_G * n_sorted)
@@ -261,6 +306,51 @@ def _log_risk_set_sums(
     before = anp.concatenate([anp.full(1, _LOG_NONE), before[:-1]])
     log_G = np.where(np.isfinite(log_G), log_G, _LOG_NONE)
     return anp.logaddexp(suffix[sets.start], log_G + before[sets.start])
+
+
+#: The most (event times x rows) weights :func:`_log_entry_risk_set_sums`
+#: holds at once.
+_DENSE_CELLS = 4_000_000
+
+
+def _log_entry_risk_set_sums(
+    eta: Any, n_sorted: npt.NDArray, sets: _RiskSets
+) -> Any:
+    """:func:`_log_risk_set_sums` for risk sets with delayed entry: the
+    log of the sum of ``n W exp(eta)`` over each risk set, taken over the
+    rows themselves, the event times a block at a time, O(event times x
+    N). Only a linear predictor whose sums underflow comes here (a
+    coefficient running off)."""
+    rows = n_sorted.size
+    position = np.arange(rows)
+    with np.errstate(divide="ignore"):
+        log_n = np.log(n_sorted)
+        log_competing = np.log(sets.competing_over_G) + log_n
+        log_G = np.log(sets.G_t)
+    assert sets.entry_events is not None
+    out = []
+    block = max(1, _DENSE_CELLS // max(rows, 1))
+    for first in range(0, sets.times.size, block):
+        k = np.arange(first, min(first + block, sets.times.size))
+        observed = (position[None, :] >= sets.start[k, None]) & (
+            sets.entry_events[None, :] <= k[:, None]
+        )
+        before = position[None, :] < sets.start[k, None]
+        with np.errstate(invalid="ignore"):
+            log_w = np.where(
+                observed,
+                log_n[None, :],
+                np.where(
+                    before, log_G[k, None] + log_competing[None, :], -np.inf
+                ),
+            )
+        log_w = np.where(np.isfinite(log_w), log_w, _LOG_NONE)
+        terms = log_w + eta[None, :]
+        top = np.max(getval(terms), axis=1)
+        out.append(
+            top + anp.log(anp.sum(anp.exp(terms - top[:, None]), axis=1))
+        )
+    return anp.concatenate(out)
 
 
 class _Part(NamedTuple):
@@ -401,6 +491,7 @@ def _fit_cause(
     cluster: npt.NDArray | None = None,
     common_censoring: bool = False,
     robust: bool = True,
+    tl: npt.NDArray | None = None,
 ) -> dict:
     """
     Fit the Fine-Gray subdistribution-hazard model for a single ``cause``.
@@ -448,6 +539,17 @@ def _fit_cause(
     the one ``G``. With ``robust`` false the robust covariance is not
     worked out (``"cov"`` is then the model-based one): for the
     bootstrap's refits, whose band reads no covariance.
+
+    With entry times ``tl`` (delayed entry, left truncation; ``None``
+    without, and where no row enters at or after the first time, which
+    changes no risk set) the risk sets are those of Geskus (2011): a row
+    is at risk at ``t`` while under observation, ``tl < t <= x``, and
+    after a competing failure with the weight ``G(t-) H(t-) / (G(x-)
+    H(x-))``, ``G`` the left-truncated Kaplan-Meier of the censoring and
+    ``H`` the distribution of the entry times
+    (:func:`surpyval.utils.ipcw.entry_distribution`), both of the
+    stratum's rows (see :func:`_strata_parts`). The robust covariance
+    then has a term for each estimate (:func:`_score_residuals`).
     """
     counts = n
     if w is not None:
@@ -467,7 +569,7 @@ def _fit_cause(
     # reach zero and the ratio G(t-)/G(x_i-) needs no guard. A stratified
     # fit takes G within each stratum, from that stratum's rows.
     parts = _strata_parts(
-        x, c, n, is_event, is_competing, strata, common_censoring
+        x, c, n, is_event, is_competing, strata, common_censoring, tl
     )
     # A stratum without events of the cause adds nothing to the fit.
     fitted = [part for part in parts if part.sets.times.size]
@@ -580,7 +682,7 @@ def _fit_cause(
             Z_sorted[:, kept],
             float(n_event.sum()),
             floor,
-            (x, Z[:, kept], is_event, is_competing, counts, strata),
+            (x, Z[:, kept], is_event, is_competing, counts, strata, tl),
         )
         off = runoff[0]
         runaway = [int(kept[k]) for k in off]
@@ -701,6 +803,7 @@ def _fit_cause(
             "is_competing": is_competing,
             "strata": strata,
             "cluster": cluster,
+            "tl": tl,
         },
         "weighted": w is not None,
         "effective_n": (
@@ -722,11 +825,28 @@ def _strata_parts(
     is_competing: npt.NDArray,
     strata: npt.NDArray | None,
     common_censoring: bool,
+    tl: npt.NDArray | None = None,
 ) -> list:
     """Each stratum's rows and subdistribution risk sets (one part, the
     whole sample, without strata), with the censoring distribution ``G``
-    of the stratum's rows, or of all the rows (``common_censoring``)."""
+    of the stratum's rows, or of all the rows (``common_censoring``).
+    With entry times ``tl`` the risk sets are entry-adjusted
+    (:func:`_entry_risk_sets`), ``G`` and the entry distribution ``H``
+    those of the stratum's rows."""
     n_strata = 1 if strata is None else int(strata.max()) + 1
+    if tl is not None:
+        parts = []
+        for s in range(n_strata):
+            g = (
+                np.arange(x.size)
+                if strata is None
+                else np.flatnonzero(strata == s)
+            )
+            sets = _entry_risk_sets(
+                x[g], tl[g], c[g], n[g], is_event[g], is_competing[g]
+            )
+            parts.append(_Part(g[sets.order], sets))
+        return parts
     if common_censoring:
         common = censoring_survival(x, c == 1, n)
         G_common = step_left_limit(*common, x, before=1.0)
@@ -858,6 +978,35 @@ def _stratified_robust_covariance(
     rows are in their own order (``Z`` centred); each part's rows are
     positions among them.
     """
+    weights = np.ones(n.size) if w is None else w
+    resid = _stratified_score_residuals(
+        Z, beta, parts, n, w, is_event, is_censored, x, common_censoring
+    )
+    if cluster is None:
+        return sandwich(bread, resid, n, weights)
+    totals = np.zeros((int(cluster.max()) + 1, Z.shape[1]))
+    np.add.at(totals, cluster, (n * weights)[:, None] * resid)
+    out = bread @ (totals.T @ totals) @ bread
+    return 0.5 * (out + out.T)
+
+
+def _stratified_score_residuals(
+    Z: npt.NDArray,
+    beta: npt.NDArray,
+    parts: list,
+    n: npt.NDArray,
+    w: npt.NDArray | None,
+    is_event: npt.NDArray,
+    is_censored: npt.NDArray,
+    x: npt.NDArray,
+    common_censoring: bool = False,
+) -> npt.NDArray:
+    """Each unit's influence on the score of a fit with or without
+    strata, one row per row in the rows' own order: that of
+    :func:`_score_residuals` within its stratum (zero in a stratum
+    without events of the cause), the censoring term through the one
+    ``G`` of every row with ``common_censoring``. The meat of
+    :func:`_stratified_robust_covariance`, which says more."""
     resid = np.zeros(Z.shape)
     weights = np.ones(n.size) if w is None else w
     if not common_censoring:
@@ -900,12 +1049,7 @@ def _stratified_robust_covariance(
                 is_censored[order],
                 x[order],
             )
-    if cluster is None:
-        return sandwich(bread, resid, n, weights)
-    totals = np.zeros((int(cluster.max()) + 1, Z.shape[1]))
-    np.add.at(totals, cluster, (n * weights)[:, None] * resid)
-    out = bread @ (totals.T @ totals) @ bread
-    return 0.5 * (out + out.T)
+    return resid
 
 
 def _robust_covariance(
@@ -971,13 +1115,17 @@ def _score_residuals(
 ) -> npt.NDArray:
     """Each unit's influence on the score, ``eta_i + psi_i`` of
     :func:`_robust_covariance` (one row per row, one unit of each), the
-    rows in time order."""
+    rows in time order. With delayed entry the weights also hold the
+    estimated entry distribution ``H``, and the unit's influence through
+    it is added (:func:`_entry_residuals`)."""
     risk, omega, dH, mean, resid = _event_residuals(
         Z, beta, sets, n, w, is_event, x
     )
     resid += _censoring_residuals(
         Z, risk, sets, omega, is_censored, x, dH, mean
     )
+    if sets.entry is not None:
+        resid += _entry_residuals(Z, risk, sets, omega, x, dH, mean)
     return resid
 
 
@@ -1057,7 +1205,109 @@ def _censoring_residuals(
         return np.zeros((rows, p))
     times = np.unique(x[is_censored])
     q = _censoring_q(Z, risk, sets, n, x, dH, mean, times)
-    return _censoring_martingale(q, times, n, is_censored, x)
+    return _censoring_martingale(q, times, n, is_censored, x, sets.entry)
+
+
+def _entry_residuals(
+    Z: npt.NDArray,
+    risk: npt.NDArray,
+    sets: _RiskSets,
+    n: npt.NDArray,
+    x: npt.NDArray,
+    dH: npt.NDArray,
+    mean: npt.NDArray,
+) -> npt.NDArray:
+    """
+    Each unit's contribution to the score through the estimated entry
+    distribution ``H`` in the weights of a fit with delayed entry
+    (Geskus, 2011), the counterpart of :func:`_censoring_residuals`:
+
+        sum_s q_L(s) dlog(1 - h(s)) / d(unit i),
+
+    over the entry times ``s``, ``h(s) = d_L(s) / Y_L(s)`` the
+    reversed-time hazard of entry there (:func:`_entry_martingale`), and
+    ``q_L(s)`` how the score moves with ``log(1 - h(s))``: over the
+    events at ``t > s``, the part of the risk set's covariate spread
+    carried by the competing failures at or before ``s``, whose weights
+    ``H(t-) / H(x_j-)`` hold the factor ``1 / (1 - h(s))``,
+
+        q_L(s) = sum_{t > s} dLambda0(t) G(t-) H(t-)
+                 sum_{j: x_j <= s} exp(beta'Z_j) (Z_j - Zbar(t))
+                 / (G(x_j-) H(x_j-)).
+
+    The rows are in time order, as for :func:`_censoring_residuals`.
+    """
+    assert sets.entry is not None
+    times = _entry_times(sets, x)
+    if not times.size:
+        return np.zeros(Z.shape)
+    q = _censoring_q(Z, risk, sets, n, x, dH, mean, times, strict=False)
+    return _entry_martingale(q, times, n, x, sets.entry)
+
+
+def _entry_times(sets: _RiskSets, x: npt.NDArray) -> npt.NDArray:
+    """The entry times that the weights of ``sets`` depend on: those from
+    the first competing failure to before the last event time. The rows
+    (``x``) are in time order."""
+    assert sets.entry is not None
+    carried = np.flatnonzero(sets.competing_over_G > 0)
+    if not carried.size or not sets.times.size:
+        return np.zeros(0)
+    times = np.unique(sets.entry)
+    return times[(times >= x[carried[0]]) & (times < sets.times[-1])]
+
+
+def _entry_martingale(
+    q: npt.NDArray,
+    times: npt.NDArray,
+    n: npt.NDArray,
+    x: npt.NDArray,
+    entry: npt.NDArray,
+) -> npt.NDArray:
+    """
+    ``sum_s q(s) dlog(1 - h(s)) / d(unit i)`` for each row (in time order,
+    counts ``n``, entry times ``entry``), ``q`` at the entry times
+    ``times``: the unit's influence on the factors of the reversed-time
+    Kaplan-Meier of the entry times, ``1 - h(s) = Yt(s) / Y_L(s)``, with
+    ``d_L(s)`` the units entering at ``s``, ``Yt(s)`` those that entered
+    before it and are under observation (``tl < s < x``) and ``Y_L =
+    Yt + d_L``:
+
+        dlog(1 - h(s)) / d(unit i)
+            = -[tl_i = s] / Yt(s)
+              + [tl_i <= s < x_i] d_L(s) / (Y_L(s) Yt(s)),
+
+    the derivative of the estimate itself (not its Nelson-Aalen form:
+    many units can enter at one time, and ``h`` is then not small).
+    """
+    order = np.argsort(entry, kind="mergesort")
+    sorted_entry = entry[order]
+    entered = np.concatenate([[0.0], _cumsum(n[order])])
+    lo = np.searchsorted(sorted_entry, times, side="left")
+    hi = np.searchsorted(sorted_entry, times, side="right")
+    d_L = entered[hi] - entered[lo]
+    gone = np.concatenate([[0.0], _cumsum(n)])[
+        np.searchsorted(x, times, side="right")
+    ]
+    spanning = entered[lo] - gone
+    ok = (spanning > 0) & np.any(q != 0, axis=1)
+    safe = np.where(ok, spanning, 1.0)
+    jump = np.where(ok[:, None], q / safe[:, None], 0.0)
+    drift = np.concatenate(
+        [
+            np.zeros((1, q.shape[1])),
+            np.cumsum(jump * (d_L / (safe + d_L))[:, None], axis=0),
+        ]
+    )
+    # The compensator over the entry times s with tl_i <= s < x_i
+    out = (
+        drift[np.searchsorted(times, x, side="left")]
+        - drift[np.searchsorted(times, entry, side="left")]
+    )
+    at = np.searchsorted(times, entry, side="left")
+    own = (at < times.size) & (times[np.minimum(at, times.size - 1)] == entry)
+    out[own] -= jump[at[own]]
+    return out
 
 
 def _censoring_martingale(
@@ -1066,14 +1316,20 @@ def _censoring_martingale(
     n: npt.NDArray,
     is_censored: npt.NDArray,
     x: npt.NDArray,
+    entry: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """``psi_i = c_i q(x_i) / Y(x_i) - sum_{u <= x_i} dc(u) q(u) / Y(u)^2``
     of :func:`_censoring_residuals` for each row (in time order, counts
-    ``n``), from ``q`` at the censoring times ``times`` of the rows."""
+    ``n``), from ``q`` at the censoring times ``times`` of the rows. With
+    entry times ``entry`` a row is at risk of censoring from its entry:
+    ``Y(u)`` counts the rows with ``tl < u <= x``, and the sum runs over
+    ``tl_i < u <= x_i``."""
     inv = np.searchsorted(times, x[is_censored])
     censored = np.bincount(inv, weights=n[is_censored], minlength=times.size)
     first = np.searchsorted(x, times, side="left")
     at_risk = _cumsum(n[::-1])[::-1][first]
+    if entry is not None:
+        at_risk = at_risk - not_entered(entry, n, times)
     out = np.zeros((x.size, q.shape[1]))
     # The compensator up to each row's time, and the jump of a censored row
     drift = np.concatenate(
@@ -1083,6 +1339,8 @@ def _censoring_martingale(
         ]
     )
     out -= drift[np.searchsorted(times, x, side="right")]
+    if entry is not None:
+        out += drift[np.searchsorted(times, entry, side="right")]
     out[is_censored] += (q / at_risk[:, None])[inv]
     return out
 
@@ -1096,14 +1354,18 @@ def _censoring_q(
     dH: npt.NDArray,
     mean: npt.NDArray,
     times: npt.NDArray,
+    strict: bool = True,
 ) -> npt.NDArray:
     """``q(u)`` of :func:`_censoring_residuals` at each time ``u`` of
     ``times``: over the events at ``t >= u``, the part of the risk set's
     covariate spread carried by the competing failures before ``u``. The
     rows (``Z``, ``risk``, ``n``, ``x``) are in time order, those of the
-    risk sets ``sets``."""
+    risk sets ``sets``. With ``strict`` false it is ``q_L`` of
+    :func:`_entry_residuals`: the events after ``u`` and the competing
+    failures at or before it."""
     p = Z.shape[1]
-    first = np.searchsorted(x, times, side="left")
+    side: Literal["left", "right"] = "left" if strict else "right"
+    first = np.searchsorted(x, times, side=side)
     # The competing failures before each censoring time
     carried = sets.competing_over_G * n * risk
     before = np.concatenate([[0.0], _cumsum(carried)])[first]
@@ -1112,7 +1374,7 @@ def _censoring_q(
     )[first]
     # The events at or after each censoring time
     step = dH * sets.G_t
-    later = np.searchsorted(sets.times, times, side="left")
+    later = np.searchsorted(sets.times, times, side=side)
     after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])[later]
     after_mean = np.concatenate(
         [
@@ -1128,27 +1390,33 @@ def _cif_log_hazard_influence(
     beta: npt.NDArray,
     times: npt.NDArray,
     z0: npt.NDArray,
+    stratum: int | None = None,
+    common_censoring: bool = False,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """
     Each unit's influence on the log of the cumulative subdistribution
-    hazard ``log Lambda(t | z0)`` at each time of ``times`` (no strata, no
-    clusters), for the Wald bound on the cumulative incidence: ``(log
-    Lambda, influence, units)``, the influence one row per data row and
-    one column per time, and ``units`` the rows' ``n w^2``, so that the
-    variance is ``sum_i units_i influence_it^2``.
+    hazard ``log Lambda(t | z0)`` at each time of ``times``, of the
+    stratum with code ``stratum`` for a stratified fit, for the Wald bound
+    on the cumulative incidence: ``(log Lambda, influence, units)``, the
+    influence one row per data row (in their own order) and one column
+    per time, and ``units`` the rows' ``n w^2``, so that the variance is
+    ``sum_i units_i influence_it^2`` (:func:`_wald_variance` sums a
+    clustered fit's within its clusters first).
 
     ``Lambda(t | z0) = Lambda0(t) exp(beta'(z0 - zbar))``, ``Lambda0`` the
-    Breslow baseline at the covariate means. A unit moves ``Lambda0(t)``
-    three ways, each linearised:
+    stratum's Breslow baseline at the covariate means. A unit moves
+    ``Lambda0(t)`` three ways, each linearised:
 
-    * directly, through its event and its place in the risk sets: the
-      jump ``delta_i / S0(x_i)`` (an event at or before ``t``) less its
-      share of the baseline's increments, ``exp(beta'Z_i) sum_{t_k <= t}
-      W_ik dLambda0_k / S0_k``;
-    * through ``beta``: ``-h(t)' psi_i``, ``h(t) = sum_{t_k <= t}
-      dLambda0_k Zbar_k`` (the baseline's derivative in ``beta``, with a
-      minus) and ``psi_i = bread r_i`` the unit's influence on ``beta``
-      (the robust covariance's, its censoring term included);
+    * directly, through its event and its place in the stratum's risk
+      sets (a unit of another stratum is in none): the jump ``delta_i /
+      S0(x_i)`` (an event at or before ``t``) less its share of the
+      baseline's increments, ``exp(beta'Z_i) sum_{t_k <= t} W_ik
+      dLambda0_k / S0_k``;
+    * through ``beta``, whatever its stratum: ``-h(t)' psi_i``, ``h(t) =
+      sum_{t_k <= t} dLambda0_k Zbar_k`` (the baseline's derivative in
+      ``beta``, with a minus) and ``psi_i = bread r_i`` the unit's
+      influence on ``beta`` (the robust covariance's, its censoring term
+      included; :func:`_stratified_score_residuals`);
     * through the estimated censoring distribution in the weights ``W``,
       ``G(t_k-) / G(x_j-)`` for a competing failure ``j`` before
       ``t_k``: the integral of ``q(u) / Y(u)`` against the unit's
@@ -1156,6 +1424,15 @@ def _cif_log_hazard_influence(
       the score), with ``q(u) = before(u) sum_{u <= t_k <= t} dLambda0_k
       G(t_k-) / S0_k`` and ``before(u)`` the risk set's competing
       failures before ``u``, ``sum_{x_j < u} exp(beta'Z_j) / G(x_j-)``.
+      ``G`` is the stratum's own, so only its units move it; with
+      ``common_censoring`` it is every row's, and every unit's censoring
+      martingale enters (``q`` still the stratum's).
+
+    With delayed entry the estimated entry distribution of the stratum
+    enters the same way (:func:`_entry_martingale`). This is the
+    stratified model's variance of Zhou, Latouche, Rocha and Fine (2011)
+    and, summed within clusters, the clustered model's of Zhou, Fine,
+    Latouche and Labopin (2012).
 
     The influence on the log of ``Lambda(t | z0)`` is that on
     ``Lambda0(t)`` over ``Lambda0(t)``, plus ``(z0 - zbar)' psi_i``.
@@ -1170,19 +1447,59 @@ def _cif_log_hazard_influence(
     w_arr = np.ones(counts.size) if w is None else np.asarray(w, float)
     is_event = np.asarray(fit_data["is_event"], dtype=bool)
     is_competing = np.asarray(fit_data["is_competing"], dtype=bool)
+    is_censored = c == 1
     omega = counts * w_arr
-    (part,) = _strata_parts(x, c, omega, is_event, is_competing, None, False)
-    sets = part.sets
-    at = part.rows
+    strata = fit_data.get("strata")
+    parts = _strata_parts(
+        x,
+        c,
+        omega,
+        is_event,
+        is_competing,
+        strata,
+        common_censoring,
+        fit_data.get("tl"),
+    )
     kept = np.flatnonzero(np.isfinite(beta))
     b = np.asarray(beta, dtype=float)[kept]
     zbar = (omega @ Z_raw) / omega.sum()
-    Z = (Z_raw - zbar)[at][:, kept]
+    Z_all = (Z_raw - zbar)[:, kept]
+    # Each unit's influence on beta, and the information, the bread
+    fitted = [part for part in parts if part.sets.times.size]
+    resid = _stratified_score_residuals(
+        Z_all,
+        b,
+        fitted,
+        counts,
+        None if w is None else w_arr,
+        is_event,
+        is_censored,
+        x,
+        common_censoring,
+    )
+    info = np.zeros((kept.size, kept.size))
+    for part in fitted:
+        at = part.rows
+        with np.errstate(over="ignore", under="ignore"):
+            risk, _, _, mean, _ = _event_residuals(
+                Z_all[at],
+                b,
+                part.sets,
+                counts[at],
+                None if w is None else w_arr[at],
+                is_event[at],
+                x[at],
+            )
+        info += _information(Z_all[at], risk, omega[at], part.sets, mean)
+    psi = resid @ safe_inv(info)
+    part = parts[0 if stratum is None else stratum]
+    sets = part.sets
+    at = part.rows
+    Z = Z_all[at]
     xs, om = x[at], omega[at]
-    event_s, cens_s = is_event[at], (c == 1)[at]
-    # The unit's influence on the score, and so on beta
+    event_s, cens_s = is_event[at], is_censored[at]
     with np.errstate(over="ignore", under="ignore"):
-        risk, _, dH, mean, resid = _event_residuals(
+        risk, _, dH, mean, _ = _event_residuals(
             Z,
             b,
             sets,
@@ -1191,41 +1508,36 @@ def _cif_log_hazard_influence(
             event_s,
             xs,
         )
-    resid = resid + _censoring_residuals(
-        Z, risk, sets, om, cens_s, xs, dH, mean
-    )
     # (``risk`` is exp(beta'Z) less its largest value, and the sums and
     # increments on its scale: the baseline is exp(shift) times dH's)
     shift = float(np.max(Z @ b)) if Z.size else 0.0
     S0 = _risk_set_sums(om * risk, sets)
-    # The information of the weighted partial likelihood, the bread
-    ZZ = np.stack(
-        [
-            _risk_set_sums((om * risk) * Z[:, a] * Z[:, b_], sets)
-            for a in range(Z.shape[1])
-            for b_ in range(Z.shape[1])
-        ],
-        axis=-1,
-    ).reshape(sets.times.size, Z.shape[1], Z.shape[1])
-    info = np.einsum(
-        "k,kab->ab",
-        sets.d,
-        ZZ / S0[:, None, None] - mean[:, :, None] * mean[:, None, :],
-    )
-    bread = safe_inv(info)
-    psi = resid @ bread
     zc0 = (np.asarray(z0, dtype=float) - zbar)[kept]
     events = np.flatnonzero(event_s)
     event_at = np.searchsorted(sets.times, xs[events])
-    cens_times = np.unique(xs[cens_s])
+    # The censoring martingales: of the stratum's rows (in its time
+    # order), or with one G of every row (in theirs)
+    if common_censoring:
+        order = np.argsort(x, kind="mergesort")
+        m_rows = (omega[order], is_censored[order], x[order], None)
+    else:
+        m_rows = (om, cens_s, xs, sets.entry)
+    cens_times = np.unique(m_rows[2][m_rows[1]])
     if cens_times.size:
         first = np.searchsorted(xs, cens_times, side="left")
         carried = sets.competing_over_G * om * risk
         before = np.concatenate([[0.0], _cumsum(carried)])[first]
         later = np.searchsorted(sets.times, cens_times, side="left")
+    entry_times = np.zeros(0) if sets.entry is None else _entry_times(sets, xs)
+    if entry_times.size:
+        carried = sets.competing_over_G * om * risk
+        before_L = np.concatenate([[0.0], _cumsum(carried)])[
+            np.searchsorted(xs, entry_times, side="right")
+        ]
+        later_L = np.searchsorted(sets.times, entry_times, side="right")
     t_q = np.atleast_1d(np.asarray(times, dtype=float))
     log_H = np.full(t_q.size, -np.inf)
-    infl = np.zeros((xs.size, t_q.size))
+    infl = np.zeros((x.size, t_q.size))
     for j, t in enumerate(t_q):
         upto = sets.times <= t
         H0 = float(np.sum(dH[upto]))
@@ -1235,21 +1547,73 @@ def _cif_log_hazard_influence(
         L = -risk * _risk_set_weights(np.where(upto, dH / S0, 0.0), sets)
         jump = np.where(upto[event_at], 1.0 / S0[event_at], 0.0)
         L[events] += jump
-        # through beta
-        h = (np.where(upto, dH, 0.0)[:, None] * mean).sum(axis=0)
-        L -= psi @ h
+        # through the entry distribution (delayed entry)
+        if entry_times.size:
+            assert sets.entry is not None
+            step = np.where(upto, dH * sets.G_t / S0, 0.0)
+            after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])
+            q = (before_L * after[later_L])[:, None]
+            L += _entry_martingale(q, entry_times, om, xs, sets.entry)[:, 0]
+        full = np.zeros(x.size)
+        full[at] = L
         # through the censoring distribution
         if cens_times.size:
             step = np.where(upto, dH * sets.G_t / S0, 0.0)
             after = np.concatenate([_cumsum(step[::-1])[::-1], [0.0]])
             q = (before * after[later])[:, None]
-            L += _censoring_martingale(q, cens_times, om, cens_s, xs)[:, 0]
+            M = _censoring_martingale(q, cens_times, *m_rows)[:, 0]
+            full[order if common_censoring else at] += M
+        # through beta
+        h = (np.where(upto, dH, 0.0)[:, None] * mean).sum(axis=0)
+        full -= psi @ h
         log_H[j] = np.log(H0) - shift + float(zc0 @ b)
-        infl[:, j] = L / H0 + psi @ zc0
-    # back to the rows' own order
-    out = np.zeros_like(infl)
-    out[at] = infl
-    return log_H, out, counts * w_arr**2
+        infl[:, j] = full / H0 + psi @ zc0
+    return log_H, infl, counts * w_arr**2
+
+
+def _information(
+    Z: npt.NDArray,
+    risk: npt.NDArray,
+    omega: npt.NDArray,
+    sets: _RiskSets,
+    mean: npt.NDArray,
+) -> npt.NDArray:
+    """One stratum's information of the weighted partial likelihood, the
+    rows (``Z`` centred, ``risk`` and their ``n w``) in its time order
+    and ``mean`` the risk sets' mean covariate at each event time."""
+    S0 = _risk_set_sums(omega * risk, sets)
+    p = Z.shape[1]
+    ZZ = np.stack(
+        [
+            _risk_set_sums((omega * risk) * Z[:, a] * Z[:, b], sets)
+            for a in range(p)
+            for b in range(p)
+        ],
+        axis=-1,
+    ).reshape(sets.times.size, p, p)
+    return np.einsum(
+        "k,kab->ab",
+        sets.d,
+        ZZ / S0[:, None, None] - mean[:, :, None] * mean[:, None, :],
+    )
+
+
+def _wald_variance(
+    infl: npt.NDArray, units: npt.NDArray, fit_data: dict
+) -> npt.NDArray:
+    """The variance from :func:`_cif_log_hazard_influence`'s influence:
+    ``sum_i n_i w_i^2 infl_i^2``, or with clusters the sum over them of
+    the square of each cluster's total, ``sum_{i in k} n_i w_i infl_i``
+    (as the coefficients' clustered covariance takes it)."""
+    cluster = fit_data.get("cluster")
+    if cluster is None:
+        return units @ infl**2
+    counts = np.asarray(fit_data["n"], dtype=float)
+    w = fit_data["w"]
+    nw = counts if w is None else counts * np.asarray(w, dtype=float)
+    totals = np.zeros((int(np.max(cluster)) + 1, infl.shape[1]))
+    np.add.at(totals, cluster, nw[:, None] * infl)
+    return (totals**2).sum(axis=0)
 
 
 def _runoff_of_cause(
@@ -1291,8 +1655,9 @@ def _runoff_of_cause(
     data do not have is a search that stopped short: the answer is then
     verified or not afresh, with the derivatives, ``n_events`` and
     ``floor`` the judge uses. ``data`` are the rows ``(x, Z, is_event,
-    is_competing, n, strata)`` (``strata`` an integer code per row, or
-    ``None``: the risk sets do not cross strata)."""
+    is_competing, n, strata, tl)`` (``strata`` an integer code per row,
+    or ``None``: the risk sets do not cross strata; ``tl`` the entry
+    times, or ``None``: a row is in no risk set before its entry)."""
     with np.errstate(over="ignore", invalid="ignore"):
         eta = Z_sorted @ np.atleast_1d(res.x)
         info = (
@@ -1309,13 +1674,13 @@ def _runoff_of_cause(
     none = np.zeros(0, dtype=int)
     if not suspect:
         return none, maximum, None
-    x, Z, is_event, is_competing, n, strata = data
+    x, Z, is_event, is_competing, n, strata, tl = data
     found = runoff_direction(
         np.where(is_competing, np.inf, x),
         Z,
         np.where(is_event, 0, 1),
         n,
-        np.full(len(x), -np.inf),
+        np.full(len(x), -np.inf) if tl is None else tl,
         strata,
         "breslow",
     )
@@ -1352,8 +1717,18 @@ class _RiskSets(NamedTuple):
     start: npt.NDArray
     #: ``G(t-)`` at each event time, and ``1 / G(x_i-)`` for each row, in
     #: time order, that failed from a competing cause (0 for the others).
+    #: With delayed entry ``G`` is ``G H``, ``H`` the entry distribution.
     G_t: npt.NDArray
     competing_over_G: npt.NDArray
+    #: With delayed entry (``None`` without): each row's entry time, in
+    #: time order; the number of event times at or before it (the row is
+    #: at risk from the event time of that index on); the permutation that
+    #: sorts the rows, in time order, by entry time; and the first row, in
+    #: entry order, with ``tl >= t`` for each event time.
+    entry: npt.NDArray | None = None
+    entry_events: npt.NDArray | None = None
+    entry_order: npt.NDArray | None = None
+    entry_start: npt.NDArray | None = None
 
 
 def _risk_sets(
@@ -1410,7 +1785,114 @@ def _risk_set_sums(v: Any, sets: _RiskSets) -> Any:
         ],
         axis=-1,
     )
-    return suffix[..., sets.start] + sets.G_t * prefix[..., sets.start]
+    out = suffix[..., sets.start] + sets.G_t * prefix[..., sets.start]
+    if sets.entry_order is None:
+        return out
+    # Less the rows that have not entered by t (their times are later, so
+    # the suffix counted them): a suffix sum in entry order.
+    late = anp.concatenate(
+        [
+            _cumsum(v[..., sets.entry_order][..., ::-1])[..., ::-1],
+            anp.zeros(anp.shape(v)[:-1] + (1,)),
+        ],
+        axis=-1,
+    )
+    return out - late[..., sets.entry_start]
+
+
+def _entry_risk_sets(
+    x: npt.NDArray,
+    tl: npt.NDArray,
+    c: npt.NDArray,
+    n: npt.NDArray,
+    is_event: npt.NDArray,
+    is_competing: npt.NDArray,
+) -> _RiskSets:
+    """
+    The subdistribution risk sets with delayed entry (Geskus, 2011), in
+    the form :func:`_risk_set_sums` evaluates.
+
+    At an event time ``t`` the risk set is every row under observation,
+    ``tl_i < t <= x_i``, with weight 1, and every row that failed from a
+    competing cause before ``t``, with weight
+
+        G(t-) H(t-) / (G(x_i-) H(x_i-)),
+
+    ``G`` the Kaplan-Meier of the censoring with delayed entry (a row at
+    risk of censoring at ``s`` when ``tl < s <= x``) and ``H`` the
+    distribution of the entry times, the Kaplan-Meier in reversed time (a
+    row at risk of having entered at ``s`` when ``tl <= s < x``). The
+    weight can exceed 1: a competing failure stands also for the rows
+    like it that had not yet entered.
+
+    The weights need a row under observation across every time between a
+    competing failure and a later event of interest. Where there is none
+    (every row under observation at some time between them entered then,
+    or was censored then) a factor of ``G`` or ``H`` between them is 0
+    and the weight is not defined: refused, saying so.
+
+    A weight is a ratio, the product of the factors of ``G`` and of ``H``
+    at the times from ``x_i`` to before ``t``. So only the factors from
+    the first competing failure to before the last event time are kept
+    (the others cancel in every ratio; a factor of 0 among them, as
+    ``H``'s at the first entry time, would make it 0 / 0).
+    """
+    order = np.argsort(x, kind="mergesort")
+    times, inv = np.unique(x[is_event], return_inverse=True)
+    d = np.bincount(inv, weights=n[is_event], minlength=times.size)
+    start = np.searchsorted(x[order], times, side="left")
+    # Only a competing failure before the last event time is weighted.
+    last = times[-1] if times.size else -np.inf
+    weighted = is_competing & (x < last)
+    first = np.min(x[weighted]) if weighted.any() else np.inf
+    g_times, g_factor = censoring_factors(x, c == 1, n, tl=tl)
+    h_times, h_factor = entry_factors(x, tl, n)
+    g_factor = np.where((g_times >= first) & (g_times < last), g_factor, 1.0)
+    h_factor = np.where((h_times >= first) & (h_times < last), h_factor, 1.0)
+    for at, factor in ((g_times, g_factor), (h_times, h_factor)):
+        if np.any(factor == 0):
+            raise observation_gap_error(float(at[factor == 0][0]))
+    g_vals = np.cumprod(g_factor)
+    h_all = np.cumprod(h_factor[::-1])[::-1]
+    h_vals = np.append(h_all[1:], 1.0)
+
+    def weight(at: npt.NDArray) -> npt.NDArray:
+        # G(t-) H(t-), up to the factors that cancel
+        return step_left_limit(
+            g_times, g_vals, at, before=1.0
+        ) * step_left_limit(h_times, h_vals, at, before=float(h_all[0]))
+
+    competing_over_G = np.where(weighted, 1.0 / weight(x), 0.0)[order]
+    entry = tl[order]
+    entry_order = np.argsort(entry, kind="mergesort")
+    return _RiskSets(
+        order,
+        times,
+        d,
+        start,
+        weight(times),
+        competing_over_G,
+        entry,
+        np.searchsorted(times, entry, side="right"),
+        entry_order,
+        np.searchsorted(entry[entry_order], times, side="left"),
+    )
+
+
+def observation_gap_error(at: float) -> ValueError:
+    """The refusal of a Fine-Gray fit with delayed entry whose weights
+    are not defined: no row is under observation across the time ``at``,
+    which is between a competing failure and a later event of interest."""
+    return ValueError(
+        "The Fine-Gray weights with delayed entry (`tl`) are not defined: "
+        f"no item is under observation across time {at:g} (every item "
+        "there entered, or was censored, at that time), so the censoring "
+        "and entry distributions cannot carry the items that failed from "
+        "another cause before it to the events of interest after it. Fit "
+        "the items before and after that gap separately, or use the "
+        "cause-specific Cox model, CompetingRisksProportionalHazards.fit("
+        "x, Z, e, tl=tl)."
+    )
 
 
 def _risk_set_weights(q: npt.NDArray, sets: _RiskSets) -> npt.NDArray:
@@ -1419,13 +1901,19 @@ def _risk_set_weights(q: npt.NDArray, sets: _RiskSets) -> npt.NDArray:
     per event time of ``sets``: the transpose of :func:`_risk_set_sums`,
     in O(N). Row ``i`` is in the risk set, with weight 1, at the event
     times at or before ``x_i`` (``start_t <= i``), and, for a competing
-    failure, with weight ``G(t-)/G(x_i-)`` at the later ones.
+    failure, with weight ``G(t-)/G(x_i-)`` at the later ones. With
+    delayed entry it is not in those at or before its entry.
     """
     rows = sets.order.size
     at_or_before = _cumsum(np.bincount(sets.start, q, minlength=rows))
     later = np.bincount(sets.start, q * sets.G_t, minlength=rows + 1)
     after = _cumsum(later[::-1])[::-1][1:]
-    return at_or_before + sets.competing_over_G * after
+    out = at_or_before + sets.competing_over_G * after
+    if sets.entry_events is None:
+        return out
+    # Less the event times at or before the row's entry.
+    entered = np.concatenate([[0.0], _cumsum(q)])
+    return out - entered[sets.entry_events]
 
 
 def _cumsum(v: Any) -> Any:
@@ -1582,15 +2070,6 @@ def _validated(
     return (*out[:5], w_kept, tl_kept, *kept_labels)
 
 
-#: What a subdistribution method refusing delayed entry offers instead.
-ENTRY_INSTEAD = (
-    "For the covariates' effects with delayed entry, fit the "
-    "cause-specific Cox model, CompetingRisksProportionalHazards.fit(x, Z, "
-    "e, tl=tl) (model='Cox'); for each cause's cumulative incidence, the "
-    "Aalen-Johansen estimate CompetingRisks.fit(x, e, tl=tl)."
-)
-
-
 def _same_label(a: Any, b: Any) -> bool:
     """Whether two stratum labels are the same (``1`` and ``1.0`` are;
     ``"1"`` and ``1`` are not)."""
@@ -1672,15 +2151,22 @@ def _prepared(
     dict,
     list | None,
     Any,
+    npt.NDArray | None,
 ]:
     """The checked rows of a Fine-Gray fit (``FineGray.fit`` and
     ``fit_penalised``): ``(x, Z, e, c, n, w, found, strata_levels,
-    event)``, with ``found`` the integer codes of the ``strata`` and
+    event, tl)``, with ``found`` the integer codes of the ``strata`` and
     ``cluster`` labels given (rows with a missing label dropped, with a
-    warning), ``strata_levels`` the strata's labels and ``event`` the
-    cause of interest."""
-    refuse_subdistribution_entry(x, tl, "FineGray", ENTRY_INSTEAD)
+    warning), ``strata_levels`` the strata's labels, ``event`` the
+    cause of interest and ``tl`` the rows' entry times, ``None`` where
+    none is at or after the first time (the fit is then the one without
+    them)."""
     check_option("strata_censoring", strata_censoring, ("within", "common"))
+    tl = entry_times(tl, "FineGray", x)
+    # Entries all before the first time change no risk set: the fit is
+    # then the one without them, to the last bit.
+    if not late_entry(x, tl):
+        tl = None
     if strata is None and strata_censoring != "within":
         raise ValueError(
             "strata_censoring='common' is for a stratified fit: give "
@@ -1693,9 +2179,9 @@ def _prepared(
         if labels is not None:
             coded[name] = _label_codes(labels, name, rows)
     validated = _validated(
-        x, Z, e, c, n, w, labels=tuple(v[0] for v in coded.values())
+        x, Z, e, c, n, w, tl, labels=tuple(v[0] for v in coded.values())
     )
-    x, Z, e, c, n, w_kept = validated[:6]
+    x, Z, e, c, n, w_kept, tl_kept = validated[:7]
     codes: list = list(validated[7:])
     found = dict(zip(coded, codes))
     missing = np.zeros(x.size, dtype=bool)
@@ -1714,6 +2200,7 @@ def _prepared(
         keep = ~missing
         x, Z, e, c, n = x[keep], Z[keep], e[keep], c[keep], n[keep]
         w_kept = None if w_kept is None else w_kept[keep]
+        tl_kept = None if tl_kept is None else tl_kept[keep]
         found = {k: v[keep] for k, v in found.items()}
     # Recode: a level whose rows were all dropped has no code
     strata_levels = None
@@ -1735,7 +2222,17 @@ def _prepared(
     elif event not in causes:
         raise unknown_cause_error(event, causes)
 
-    return x, Z, e, c, n, w_kept, found, strata_levels, event
+    if tl_kept is not None and not late_entry(x, tl_kept):
+        # (the rows that entered late were dropped)
+        tl_kept = None
+    if tl_kept is not None and strata_censoring == "common":
+        raise ValueError(
+            "strata_censoring='common' is not built for a fit with "
+            "delayed entry (`tl`): the entry distribution in the weights "
+            "is estimated within each stratum. Use strata_censoring="
+            "'within' (the default), or fit without strata."
+        )
+    return x, Z, e, c, n, w_kept, found, strata_levels, event, tl_kept
 
 
 class FineGrayModel(
@@ -1828,6 +2325,12 @@ class FineGrayModel(
     #: ``"within"`` each stratum or ``"common"`` to all; ``None``
     #: without strata.
     strata_censoring: str | None = None
+    #: Whether the model was fitted with delayed entry (``tl``, some item
+    #: entering at or after the first time): its risk sets are then
+    #: weighted by the censoring and the entry distributions (Geskus,
+    #: 2011), and its cumulative incidence is conditional on being
+    #: event-free at the earliest entry.
+    delayed_entry: bool = False
 
     def __init__(self, fit: dict) -> None:
         self.cause = fit["cause"]
@@ -1868,6 +2371,11 @@ class FineGrayModel(
         self.strata_censoring = fit.get("strata_censoring")
         clusters = fit.get("n_clusters")
         self.n_clusters = None if clusters is None else int(clusters)
+        data = self._fit_data
+        self.delayed_entry = bool(
+            fit.get("delayed_entry", False)
+            or (data is not None and data.get("tl") is not None)
+        )
 
     @property
     def is_stratified(self) -> bool:
@@ -2097,6 +2605,8 @@ class FineGrayModel(
             out["strata_censoring"] = self.strata_censoring
         if self.n_clusters is not None:
             out["n_clusters"] = int(self.n_clusters)
+        if self.delayed_entry:
+            out["delayed_entry"] = True
         if self._covariance is not None:
             # The key every model's dict stores covariance() under (#605),
             # with its standard errors
@@ -2180,6 +2690,7 @@ class FineGrayModel(
                 "weighted": weighted,
                 "effective_n": model_dict.get("effective_n"),
                 "n_clusters": model_dict.get("n_clusters"),
+                "delayed_entry": model_dict.get("delayed_entry") is True,
                 **(
                     {}
                     if strata is None
@@ -2308,14 +2819,16 @@ class FineGrayModel(
         (``on="sf"``), at times ``x`` for the covariates ``Z`` (as
         :meth:`cif` takes them).
 
-        ``method="bootstrap"`` (the default, and the only one): the
+        ``method="bootstrap"`` (the default): the
         percentile interval of the cumulative incidence over ``n_boot``
         case-bootstrap refits. The units are resampled with replacement
         (a row counted ``n`` is ``n`` units; a fit with ``cluster`` draws
         whole clusters), each keeping its time, cause, covariates,
-        weight and stratum, and the model is refitted to each resample,
+        weight and stratum (and its entry time, for a fit with delayed
+        entry), and the model is refitted to each resample,
         so the bounds carry the uncertainty of the coefficients, the
-        baseline and the estimated censoring weights together. The
+        baseline and the estimated censoring (and entry) weights
+        together. The
         quantiles are the ``(n + 1) p``-th smallest refits, as every
         SurPyval bootstrap reads them.
 
@@ -2324,10 +2837,16 @@ class FineGrayModel(
         in (0, 1)), its variance the sum of the units' squared influence
         on it (:func:`_cif_log_hazard_influence`): through their events
         and risk sets, through the coefficients (Fine and Gray's robust
-        variance) and through the estimated censoring weights. It needs
-        the data rows, and is not built for a stratified, clustered or
-        penalised fit (it refuses, naming the bootstrap). ``method="lr"``
-        refuses: the baseline has no likelihood to profile.
+        variance) and through the estimated censoring weights (and, with
+        delayed entry, the estimated entry distribution). A stratified
+        fit's is the stratum's baseline with its own risk sets and
+        censoring weights (Zhou, Latouche, Rocha and Fine 2011; with
+        ``strata_censoring="common"`` every unit moves the one censoring
+        distribution); a clustered fit's sums the units' influence within
+        each cluster before squaring (Zhou, Fine, Latouche and Labopin
+        2012). It needs the data rows, and is not built for a penalised
+        fit (it refuses, naming the bootstrap). ``method="lr"`` refuses:
+        the baseline has no likelihood to profile.
 
         Parameters
         ----------
@@ -2362,7 +2881,7 @@ class FineGrayModel(
         ------
         ValueError
             For ``method="lr"`` (saying why, and to use the bootstrap), a
-            Wald bound on a stratified, clustered or penalised fit, an
+            Wald bound on a penalised or restored fit, an
             option out of range, or a model that cannot be
             refitted: one restored with ``from_dict`` (it keeps no rows)
             or a penalised fit (refit and bound it yourself).
@@ -2392,15 +2911,15 @@ class FineGrayModel(
         on = "sf" if on == "R" else on
         check_option("bound", bound, ("two-sided", "lower", "upper"))
         check_alpha_ci(alpha_ci)
+        method = check_bound_method(
+            self,
+            "cb",
+            method,
+            ("bootstrap", "wald"),
+            lr="its baseline is estimated without a likelihood to profile",
+        )
         if method == "wald":
             return self._cb_wald(x, Z, on, alpha_ci, bound, stratum)
-        if method == "lr":
-            raise ValueError(
-                "FineGray has no likelihood-ratio bound on its cumulative "
-                "incidence: its baseline is estimated without a likelihood "
-                "to profile. Use method='bootstrap' (the default)."
-            )
-        check_option("method", method, ("bootstrap", "wald", "lr"))
         x_arr = np.asarray(x, dtype=float)
         point = np.asarray(self.cif(x_arr, Z, stratum=stratum), dtype=float)
         draws = self._bootstrap_cif(x_arr, Z, stratum, n_boot, random_state)
@@ -2431,10 +2950,6 @@ class FineGrayModel(
             why = "it was restored with from_dict, which keeps no data rows"
         elif self.penalty is not None:
             why = "it is penalised, and its penalty's influence is not built"
-        elif self.is_stratified:
-            why = "it is stratified (the influence is built for one stratum)"
-        elif self.n_clusters is not None:
-            why = "it is clustered (the influence is built for units)"
         if why is not None:
             raise ValueError(
                 f"FineGray has no Wald bound for this model: {why}. Use "
@@ -2443,6 +2958,14 @@ class FineGrayModel(
         self._baseline(stratum)  # refuses a stratum on a plain model
         fit_data = self._fit_data
         assert fit_data is not None
+        code = None
+        if self.is_stratified:
+            assert self.strata_labels is not None
+            code = next(
+                k
+                for k, label in enumerate(self.strata_labels)
+                if _same_label(label, stratum)
+            )
         x_arr = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x_arr).ravel()
         rows = paired_covariate_rows(
@@ -2461,10 +2984,15 @@ class FineGrayModel(
             at = np.asarray(idx)
             with np.errstate(all="ignore"):
                 value, infl, units = _cif_log_hazard_influence(
-                    fit_data, self.beta, flat[at], rows[at[0]]
+                    fit_data,
+                    self.beta,
+                    flat[at],
+                    rows[at[0]],
+                    code,
+                    self.strata_censoring == "common",
                 )
             log_H[at] = value
-            se[at] = np.sqrt(units @ infl**2)
+            se[at] = np.sqrt(_wald_variance(infl, units, fit_data))
         # sf falls as the incidence rises: its one-sided bound is the
         # incidence's other side
         side = bound
@@ -2495,11 +3023,6 @@ class FineGrayModel(
         """The cumulative incidence at ``x`` (flattened) of each of
         ``n_boot`` case-bootstrap refits, one refit a row; a refit that
         fails is left out, with one warning."""
-        from surpyval.univariate.regression._bootstrap import check_n_boot
-        from surpyval.utils.no_maximum import warn_bootstrap_refits
-        from surpyval.utils.rng import as_generator
-        from surpyval.utils.warnings import ignoring_warnings
-
         n_boot = check_n_boot(n_boot)
         if self._fit_data is None:
             raise ValueError(
@@ -2525,50 +3048,33 @@ class FineGrayModel(
                 for i, label in enumerate(self.strata_labels)
                 if _same_label(label, stratum)
             )
-        rng = as_generator(random_state)
         counts = np.asarray(data["n"], dtype=int)
         cause = "event"
         e = np.full(counts.size, None, dtype=object)
         e[np.asarray(data["is_competing"], dtype=bool)] = "other"
         e[np.asarray(data["is_event"], dtype=bool)] = cause
-        cluster = data.get("cluster")
         Z_rows = np.asarray(data["Z"], dtype=float)
-        draws, failed = [], 0
-        for _ in range(n_boot):
-            n_new = _resampled_counts(counts, cluster, rng)
-            keep = n_new > 0
-            try:
-                with ignoring_warnings():
-                    refit = _bootstrap_refit(
-                        data,
-                        Z_rows,
-                        e,
-                        cause,
-                        n_new,
-                        keep,
-                        self.strata_censoring or "within",
-                    )
-                    value = refit.cif(
-                        x.ravel(),
-                        rows,
-                        stratum=(
-                            None if code is None else _code_of(refit, code)
-                        ),
-                    )
-            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-                failed += 1
-                continue
-            draws.append(np.asarray(value, dtype=float).ravel())
-        if failed:
-            warn_bootstrap_refits(
-                n_boot,
-                failed=failed,
-                advice="the bounds are from the refits that succeeded; "
-                "treat them as rough, or use more data",
+        strata_censoring = self.strata_censoring or "within"
+
+        def refit(resample: Resample) -> FineGrayModel:
+            n_new = resample.counts
+            return _bootstrap_refit(
+                data, Z_rows, e, cause, n_new, n_new > 0, strata_censoring
             )
-        if not draws:
+
+        def cif(refit: FineGrayModel) -> npt.NDArray:
+            stratum = None if code is None else _code_of(refit, code)
+            return np.ravel(refit.cif(x.ravel(), rows, stratum=stratum))
+
+        rs = Resampling(counts, refit, units=data.get("cluster"))
+        fits = bootstrap_draws(rs, cif, n_boot, random_state)
+        fits.warn(
+            advice="the bounds are from the refits that succeeded; treat "
+            "them as rough, or use more data"
+        )
+        if not fits.values.size:
             return np.full((1, x.size), np.nan)
-        return np.vstack(draws)
+        return fits.values
 
     def __repr__(self) -> str:
         lines = [
@@ -2624,6 +3130,11 @@ class FineGrayModel(
                 f"Clusters            : {self.n_clusters} (cluster-robust "
                 "standard errors)"
             )
+        if self.delayed_entry:
+            lines.append(
+                "Delayed entry       : risk sets weighted by the censoring "
+                "and entry distributions (Geskus)"
+            )
         return "\n".join(lines)
 
 
@@ -2665,6 +3176,7 @@ def _bootstrap_refit(
         strata=strata,
         common_censoring=strata_censoring == "common",
         robust=False,
+        tl=None if data.get("tl") is None else data["tl"][keep],
     )
     if strata_levels is not None:
         fit["strata_labels"] = strata_levels
@@ -2672,29 +3184,6 @@ def _bootstrap_refit(
     model = FineGrayModel(fit)
     model.maximum = _warn_if_monotone([fit])
     return model
-
-
-def _resampled_counts(
-    counts: npt.NDArray, cluster: npt.NDArray | None, rng: Any
-) -> npt.NDArray:
-    """Each row's count in one case-bootstrap resample: the ``sum(counts)``
-    units drawn with replacement (a row counted ``n`` is ``n`` units), or,
-    with clusters, the clusters drawn with replacement, each bringing
-    all its rows."""
-    if cluster is None:
-        # Drawn by unit, so that a row counted n resamples as n rows do.
-        ends = np.cumsum(counts)
-        units = int(ends[-1])
-        drawn = np.searchsorted(
-            ends, rng.integers(0, units, size=units), side="right"
-        )
-        return np.bincount(drawn, minlength=counts.size)
-    codes = np.asarray(cluster, dtype=int)
-    clusters = int(codes.max()) + 1
-    times = np.bincount(
-        rng.integers(0, clusters, size=clusters), minlength=clusters
-    )
-    return counts * times[codes]
 
 
 def _code_of(refit: FineGrayModel, code: int) -> Any:
@@ -2734,6 +3223,18 @@ def _warn_few_events_per_coefficient(model: FineGrayModel) -> None:
     )
 
 
+@refuses_fit_bayes(
+    "FineGray",
+    (
+        "it solves a weighted estimating equation for the subdistribution "
+        "hazard of one cause (with a baseline that is a step at every "
+        "failure), not the likelihood of a model of the data, so there is "
+        "nothing for a prior to multiply"
+    ),
+    "Use ParametricCompetingRisksRegression.fit_bayes, each cause's "
+    "hazard a parametric regression, with credible intervals on its "
+    "predictions at covariates.",
+)
 class FineGray_(FitterRepr):
     """
     The Fine-Gray subdistribution-hazards regression for one cause of a
@@ -2751,7 +3252,9 @@ class FineGray_(FitterRepr):
     a competing cause at :math:`x_i` keeps the weight
     :math:`\\hat G(t-)/\\hat G(x_i-)` at a later event time :math:`t`: the
     censoring survival is taken just before each time, so a censoring tied
-    with an event counts after it, as in R's ``cmprsk::crr``. ``FineGray``
+    with an event counts after it, as in R's ``cmprsk::crr``. With delayed
+    entry (``tl``) the weight also holds the distribution of the entry
+    times (Geskus, 2011; R's ``survival::finegray``). ``FineGray``
     (from ``surpyval.univariate.competing_risks``) is an instance of this
     class; its ``fit`` returns a
     :class:`~surpyval.univariate.competing_risks.regression.fine_gray.FineGrayModel`.
@@ -2803,9 +3306,7 @@ class FineGray_(FitterRepr):
         w_col : str, optional
             Column of weights per row (``w`` of :meth:`fit`).
         tl_col : str, optional
-            Column of entry times (``tl`` of :meth:`fit`), refused, as
-            there, where an entry is after the first time, with what to
-            use instead.
+            Column of entry times (delayed entry, ``tl`` of :meth:`fit`).
         strata_col : str, optional
             Column of stratum labels (``strata`` of :meth:`fit`).
         cluster_col : str, optional
@@ -2927,13 +3428,34 @@ class FineGray_(FitterRepr):
             ``aic_c`` and the diagnostics refuse a weighted fit. See
             :doc:`/Weighted Data`.
         tl : array_like or float, optional
-            Delayed entry (left truncation) is refused with a
-            ``ValueError`` that names what to use instead (the
-            cause-specific Cox model, or the Aalen-Johansen estimate):
-            the subdistribution risk set keeps the items that failed from
-            another cause, and with late entry it needs truncation weights
-            (Geskus 2011), which are not built. Entry times all before the
-            first time change nothing and are taken.
+            Entry times (delayed entry, left truncation), each before its
+            row's time: an item is under observation, and in the risk
+            set, only once it has entered, ``tl < t <= x``, and after a
+            competing failure at ``x`` it stays with the weight of Geskus
+            (2011), ``G(t-) H(t-) / (G(x-) H(x-))``: ``G`` the
+            Kaplan-Meier of the censoring with delayed entry and ``H``
+            the distribution of the entry times (the Kaplan-Meier in
+            reversed time), so it stands also for the items like it that
+            had not yet entered, and the weight can exceed 1. It is R's
+            ``survival::finegray(Surv(tl, x, event) ~ ., id = id)`` with
+            ``coxph`` on its weights (the two differ only where a
+            failure of either cause and a censoring share a time, as
+            ``finegray`` and ``cmprsk::crr`` do without entry). The
+            robust covariance has
+            a term for each estimated distribution; the cumulative
+            incidence is conditional on being event-free at the earliest
+            entry. Entry is taken to be independent of the event times
+            and of the covariates (within a stratum). Entry times all
+            before the first time change nothing: the fit is the one
+            without them. A missing entry time (``None`` or ``NaN``)
+            means the row was under observation from the start, as
+            ``-inf`` does, whether or not other rows enter late. It
+            combines with ``w``, ``strata`` (each stratum its own ``G``
+            and ``H``) and ``cluster``;
+            ``strata_censoring='common'`` refuses it. Where no item is
+            under observation across some time between a competing
+            failure and a later event of interest the weights are not
+            defined, and the fit refuses, saying so.
         strata : array_like, optional
             A stratum label for each row, as for ``CoxPH``: the model is
             then *stratified* (Zhou, Latouche, Rocha and Fine, 2011, R's
@@ -3004,7 +3526,7 @@ class FineGray_(FitterRepr):
         >>> model.cif([5, 10], [[1]]).round(4)
         array([0.5808, 0.7395])
         """
-        x, Z, e, c, n, w_kept, found, strata_levels, event = _prepared(
+        x, Z, e, c, n, w_kept, found, strata_levels, event, tl = _prepared(
             x, Z, e, c, n, event, w, tl, strata, cluster, strata_censoring
         )
         fit = _fit_cause(
@@ -3019,6 +3541,7 @@ class FineGray_(FitterRepr):
             strata=found.get("strata"),
             cluster=found.get("cluster"),
             common_censoring=strata_censoring == "common",
+            tl=tl,
         )
         if strata_levels is not None:
             fit["strata_labels"] = strata_levels
@@ -3110,9 +3633,10 @@ class FineGray_(FitterRepr):
         w : None
             Weights are refused: give repeated rows as counts ``n``, or
             fit the unpenalised model with ``w``.
-        tl : None
-            Delayed entry is refused as by :meth:`fit` (entry times all
-            before the first time change nothing and are taken).
+        tl : array_like or float, optional
+            Entry times (delayed entry), as for :meth:`fit`: the
+            penalised partial likelihood is that of the entry-adjusted,
+            weighted risk sets.
 
         Returns
         -------
@@ -3142,7 +3666,7 @@ class FineGray_(FitterRepr):
         from .fine_gray_penalised import fit_fine_gray_penalised
 
         refuse_weights(w)
-        x, Z, e, c, n, _, found, strata_levels, event = _prepared(
+        x, Z, e, c, n, _, found, strata_levels, event, tl = _prepared(
             x, Z, e, c, n, event, None, tl, strata, None, strata_censoring
         )
         fit = fit_fine_gray_penalised(
@@ -3159,6 +3683,7 @@ class FineGray_(FitterRepr):
             tol,
             found.get("strata"),
             strata_censoring == "common",
+            tl,
         )
         if strata_levels is not None:
             fit["strata_labels"] = strata_levels

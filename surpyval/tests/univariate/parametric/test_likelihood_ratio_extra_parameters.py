@@ -389,7 +389,11 @@ def test_flat_gamma_offset_bounds_do_not_depend_on_rounding():
     # offset's lower side runs the same way, to the same limit: the
     # lower bound is minus infinity at every level, with no warning. The
     # searches lost the profile's narrow valley there, and returned a
-    # finite lower bound (-3.5e6 at 99%, -4.6e5 at 80%) (#1417).
+    # finite lower bound (-3.5e6 at 99%, -4.6e5 at 80%) (#1417). Its upper
+    # side runs to the first failure, where its profile rises above the
+    # fitted maximum (the likelihood unbounded there, Smith 1985): the
+    # edge, with the warning that says so, and no other (the maintainer's
+    # ruling on #1690, 11 Dec 2026).
     model = _small_gamma_offset()
     for alpha_ci in (0.01, 0.05, 0.2):
         with warnings.catch_warnings(record=True) as caught:
@@ -399,7 +403,10 @@ def test_flat_gamma_offset_bounds_do_not_depend_on_rounding():
         assert alpha[1] == np.inf
         assert gamma[0] == -np.inf
         assert gamma[1] == pytest.approx(7.411)
-        assert [str(w.message) for w in caught] == []
+        messages = [str(w.message) for w in caught]
+        assert len(messages) == 1
+        assert "upper bound on 'gamma'" in messages[0]
+        assert "rose above the fitted maximum" in messages[0]
 
 
 def _normal_limit_deviance(x, c, n):
@@ -439,7 +446,9 @@ def test_the_gamma_offset_profile_follows_its_valley_to_the_normal_limit():
 def test_a_gamma_offset_whose_normal_limit_is_excluded_has_a_finite_bound():
     # The other way round: data far from Normal (a strong right skew)
     # have a Normal limit far above the critical value, and the offset's
-    # lower bound is a finite crossing the profile deviance reaches.
+    # lower bound is a finite crossing the profile deviance reaches. (Its
+    # upper side, the first failure, where the profile rises above the
+    # fitted maximum, says so: #1690.)
     rng = np.random.default_rng(7)
     x = 3.0 + rng.gamma(1.5, 4.0, 60)
     c = np.zeros_like(x)
@@ -451,7 +460,11 @@ def test_a_gamma_offset_whose_normal_limit_is_excluded_has_a_finite_bound():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         lower, upper = model.param_cb("gamma", alpha_ci=0.05, method="lr")
-    assert [str(w.message) for w in caught] == []
+    messages = [str(w.message) for w in caught]
+    assert all(
+        "upper bound on 'gamma'" in m and "rose above the fitted maximum" in m
+        for m in messages
+    )
     assert -np.inf < lower < model.gamma < upper <= x.min()
     # The bound is where the profile deviance is the critical value
     searches = model._lr_extended()
@@ -741,6 +754,27 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     )
 
 
+def test_a_band_takes_no_start_from_a_walk_on_its_limit():
+    # #1690: mu's upper and sigma's lower walks stop on reaching the
+    # Normal (``"limit"``), a limit fitted as a model, which the band
+    # takes as a candidate of its own (``_lr_widen``): their sides are not
+    # walked on along the valley (``_lr_walk_on``). Walked on, a search
+    # went on to an offset of -e^42, where the times lose their digits,
+    # and read sf(18) as 0.5 against the Normal's 0.7745.
+    x = _near_normal(1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormal.fit(x, offset=True)
+        normal = sp.Normal.fit(x)
+        band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+    searches = model._lr_searches()._lr_extended()
+    on_limit = searches.__dict__.get("_lr_on_limit", {})
+    assert {(k[0], k[2]) for k in on_limit} == {(1, 1.0), (2, -1.0)}
+    np.testing.assert_allclose(
+        band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
+    )
+
+
 def test_a_supported_offset_is_bounded_from_its_own_fit():
     # Where the offset fit beats its limit (a Weibull's Gumbel, 4.164
     # worse), the deviances are measured from the fit as before.
@@ -764,3 +798,146 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
             "gamma", alpha_ci=0.4, bound="upper", method="lr"
         )[-1]
     assert np.isnan(bound)
+
+
+# ---------------------------------------------------------------------------
+# An offset fit on the first failure, its likelihood unbounded there (#1689)
+# ---------------------------------------------------------------------------
+#: Ten failures whose spread puts a shape below 1 (Weibull 0.08): with an
+#: offset the likelihood grows without bound as it approaches 10.01
+_UNBOUNDED_X = 10 + np.array([0.01, 0.05, 0.2, 0.4, 1.0, 2.5, 6, 15, 40, 90.0])
+
+
+def _offset_fit(family, x):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return getattr(sp, family).fit(x, offset=True)
+
+
+@pytest.mark.parametrize("family", ["Weibull", "Gamma", "LogNormal"])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda m: m.param_cb("gamma", method="lr"),
+        lambda m: m.cb(20.0, method="lr"),
+        lambda m: m.quantile_cb(0.5, method="lr"),
+    ],
+    ids=["param_cb", "cb", "quantile_cb"],
+)
+def test_an_offset_fit_with_an_unbounded_likelihood_refuses_lr(family, call):
+    # The deviance falls without bound as the offset approaches the first
+    # failure (Weibull: 8.0 at 1e-8 below it, 1.3 at 1e-10, -5.5 at 1e-12;
+    # the Gamma's fit is not finite): there is no maximum-likelihood
+    # estimate and no likelihood region (Smith 1985). The bounds were nan
+    # with warnings blaming a flat profile.
+    model = _offset_fit(family, _UNBOUNDED_X)
+    with pytest.raises(ValueError, match="how='MPS'") as info:
+        call(model)
+    assert "method='bootstrap'" in str(info.value)
+    assert "fixed={'gamma'" in str(info.value)
+
+
+@pytest.mark.parametrize("family", ["Weibull", "Gamma", "LogNormal"])
+def test_the_refusals_route_gives_a_bound(family):
+    # Maximum product of spacings has an estimate where the likelihood has
+    # none (Cheng and Amin 1983), and its bootstrap bounds the offset.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mps = getattr(sp, family).fit(_UNBOUNDED_X, how="MPS", offset=True)
+        got = mps.param_cb("gamma", method="bootstrap")
+    assert np.all(np.isfinite(got)) and got[0] < mps.gamma
+
+
+def test_the_unbounded_offset_is_detected_from_the_deviance_at_half_the_gap():
+    # The deviance with the offset moved half its gap to the first
+    # failure, the rest held, is below 0: the likelihood still rises
+    # towards the edge, where the base density at its origin is infinite.
+    model = _offset_fit("Weibull", _UNBOUNDED_X)
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    searches = ExtendedLikelihoodRatio(model)
+    j = searches._gamma_idx
+    theta = np.asarray(searches.params, dtype=float)
+    half = theta.copy()
+    half[j] = theta[j] + 0.5 * (_UNBOUNDED_X.min() - theta[j])
+    nll_hat = searches._lr_raw_neg_ll(theta)
+    assert 2.0 * (searches._lr_raw_neg_ll(half) - nll_hat) < 0.0
+    assert searches._lr_unbounded_fit()
+    # A finite likelihood on the edge (the Exponential's density at its
+    # origin is the rate) is a genuine maximum there; and a shape above 1
+    # has its maximum inside
+    exponential = ExtendedLikelihoodRatio(
+        _offset_fit("Exponential", _UNBOUNDED_X)
+    )
+    assert not exponential._lr_unbounded_fit()
+    x, c, n = _small_offset_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        inside = sp.Weibull.fit(x, c=c, n=n, offset=True)
+    assert not ExtendedLikelihoodRatio(inside)._lr_unbounded_fit()
+
+
+def test_an_offset_fit_with_a_bounded_likelihood_keeps_its_lr_bounds():
+    # The Exponential's maximum on the first failure, and the #1417 fits'
+    # inside it, are bounded as before.
+    exponential = _offset_fit("Exponential", _UNBOUNDED_X)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = exponential.param_cb("gamma", method="lr")
+    assert got[1] == pytest.approx(10.01) and got[0] < 10.0
+    x, c, n = _small_offset_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Weibull.fit(x, c=c, n=n, offset=True)
+        got = model.param_cb("gamma", method="lr")
+    assert got[1] == pytest.approx(7.411)
+
+
+def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
+    # A Weibull shape above 1 has density 0 at its origin: an offset fit
+    # whose likelihood rises towards the first failure, and turns down
+    # before it, is short of a maximum inside, not unbounded (Smith 1985
+    # does not apply). Moved 3 below the fit's offset, the rest held.
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    y = 5 + np.array([2.1, 3.0, 3.6, 4.1, 4.5, 5.0, 5.4, 5.9, 6.5, 7.4])
+    model = _offset_fit("Weibull", y)
+    assert model.params[1] > 1
+    searches = ExtendedLikelihoodRatio(model)
+    searches.params = np.array(searches.params, dtype=float)
+    searches.params[searches._gamma_idx] = model.gamma - 3.0
+    assert searches._lr_unbounded_fit()
+    assert not searches._lr_rises_to_edge(searches.params)
+    with pytest.raises(ValueError, match="not the maximum") as info:
+        searches._refuse_unbounded_fit()
+    assert "Refit" in str(info.value) and "Smith" not in str(info.value)
+    # The unbounded fits keep the unbounded message
+    with pytest.raises(ValueError, match="unbounded"):
+        _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
+
+
+def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
+    # The 3-parameter LogNormal's likelihood is unbounded for every
+    # sample, along a path to the first failure (Hill 1963). With mu and
+    # sigma held (1 and 1, the offset 1 below the first failure) the
+    # probe rises half the gap, then turns down: still unbounded, not a
+    # fit short of a maximum inside.
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        ExtendedLikelihoodRatio,
+    )
+
+    searches = ExtendedLikelihoodRatio(_offset_fit("LogNormal", _UNBOUNDED_X))
+    searches.params = np.array(searches.params, dtype=float)
+    searches.params[searches._gamma_idx] = _UNBOUNDED_X.min() - 1.0
+    searches.params[searches._core_idx] = [1.0, 1.0]
+    assert searches._lr_unbounded_fit()
+    assert not searches._lr_rises_to_edge(searches.params)
+    with pytest.raises(ValueError, match="unbounded") as info:
+        searches._refuse_unbounded_fit()
+    message = str(info.value)
+    assert "Hill 1963" in message and "not the maximum" not in message
+    assert "how='MPS'" in message and "fixed={'gamma'" in message

@@ -569,7 +569,7 @@ def test_round_trips(fleet, family):
             ahead.upper, model.forecast(10.0, age=[50.0]).upper
         )
     restored = SharedFrailtyModel.from_dict(model.to_dict())
-    with pytest.raises(ValueError, match="use method='wald'"):
+    with pytest.raises(ValueError, match="Use method='wald'"):
         restored.param_cb("theta", method="lr")
     with pytest.raises(ValueError, match="age is required"):
         restored.forecast(10.0)

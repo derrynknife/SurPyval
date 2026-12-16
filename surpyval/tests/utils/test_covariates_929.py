@@ -176,3 +176,14 @@ def test_ids_are_given_for_every_kind_or_none():
         )
     with pytest.raises(ValueError, match="one id per entry"):
         SurpyvalData.from_observations(observed=[1, 2], observed_ids=["a"])
+
+
+def test_issue_1602_covariates_with_no_rows_are_refused_naming_Z():
+    # numpy's "cannot reshape array of size 0 into shape (0,newaxis)"
+    import numpy as np
+    import pytest
+
+    from surpyval.utils.covariates import finite_covariate_mask
+
+    with pytest.raises(ValueError, match="'Z' have no rows"):
+        finite_covariate_mask(np.empty((0, 2)))

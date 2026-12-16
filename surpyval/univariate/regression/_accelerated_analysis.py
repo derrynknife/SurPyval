@@ -136,7 +136,7 @@ class AcceleratedLifeAnalysisMixin:
                     n_boot=n_boot,
                     random_state=random_state,
                 )
-                if method == "bootstrap"
+                if str(method).lower() in ("bootstrap", "bca")
                 else self.param_cb(name, alpha_ci=alpha_ci, method=method)
             ),
             dtype=float,

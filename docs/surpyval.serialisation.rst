@@ -38,7 +38,7 @@ Some details differ between families:
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
-  ``bootstrap_cb`` (non-parametric) work after restoring;
+  ``cb(method='bootstrap')`` (non-parametric) work after restoring;
   ``to_json(path, with_data=True)`` writes the same to a file (any
   other model's ``to_json`` refuses ``with_data=True`` with a
   ``TypeError``). The information criteria need no data: a fitted
@@ -147,6 +147,15 @@ The later versions, each refused by the SurPyval releases before it:
        (``"survival": "AFT"``, from ``JointAFT``): a reader without it
        would predict from it as a proportional hazards model.
      - 0.29
+   * - 6
+     - A joint or degradation model on a spline path (``"path_model"``
+       a dictionary of its knots, not a name).
+     - 0.30
+   * - 7
+     - A panel multi-state model with misclassified states
+       (``"misclassification"``): a reader without it has no place for
+       the probabilities.
+     - 0.33
 
 .. _saved-model-dictionary:
 
@@ -295,7 +304,7 @@ with its own ``schema``.
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
-     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``
+     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
@@ -403,11 +412,11 @@ with its own ``schema``.
    * - ``PanelMultiState``
      - ``"model": "PanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``
@@ -576,6 +585,10 @@ with its own ``schema``.
      - ``"model": "BayesianRegression"``
      - ``kind``, ``mle``, ``priors``, ``default_priors``, ``posterior``, ``data``, ``diagnostics``, ``surpyval_version``
      - --
+   * - ``BayesianCox``
+     - ``"model": "BayesianCox"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
    * - ``BayesianResult``
      - ``"model": "BayesianResult"``
      - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
@@ -599,6 +612,18 @@ with its own ``schema``.
    * - ``BayesianMixtureCure``
      - ``"model": "BayesianMixtureCure"``
      - ``kind``, ``mle``, ``priors``, ``default_priors``, ``posterior``, ``data``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianZeroInflated``
+     - ``"model": "BayesianZeroInflated"``
+     - ``kind``, ``mle``, ``priors``, ``default_priors``, ``posterior``, ``data``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianRoystonParmar``
+     - ``"model": "BayesianRoystonParmar"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
+     - --
+   * - ``BayesianFrailty``
+     - ``"model": "BayesianFrailty"``
+     - ``target``, ``priors``, ``default_priors``, ``posterior``, ``diagnostics``, ``surpyval_version``
      - --
    * - ``BayesianProcessModel``
      - ``"model": "BayesianProcessModel"``

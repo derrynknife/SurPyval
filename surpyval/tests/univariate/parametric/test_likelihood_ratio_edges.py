@@ -645,66 +645,74 @@ def _noisy_beyond(smooth, w_noise):
     return deviance
 
 
-def test_walk_into_noise_on_a_converged_profile_is_the_edge():
+def test_walk_into_noise_on_a_converged_profile_stops_at_its_limit():
     # A Gamma offset's profile in log(alpha) tends to the Normal's
     # deviance, 0.854, as 1 / alpha; past alpha of about 1e8 the searches
     # could not solve it, and a crossing of 1.64 was found in the noise,
-    # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity).
+    # wherever the platform put it (2e11, 7e11, 1.6e12 or infinity). The
+    # walk reads no levelling off (#1690): its crossings in the noise are
+    # not solved, and it returns the last point it walked below crit
+    # ("steps"), for the side search to decide at the edge; given the
+    # limit, it stops on reaching it, before the noise.
     deviance = _noisy_beyond(lambda w: 0.854 * (1 - np.exp(-w)), 9.0)
-    assert _walk(deviance, CRIT_80) == ("edge", 709.78)
+    status, w = _walk(deviance, CRIT_80)
+    assert status == "steps" and np.isfinite(w)
+    limited = search._lr_walk(
+        deviance, 0.0, 0.5, 1.0, CRIT_80, 709.78, limit=0.854
+    )
+    assert limited == ("limit", 709.78)
     # Below the limit, the crossing is in the smooth part and found
     status, w = _walk(deviance, 0.5)
     assert status == "root"
     assert deviance(w) == pytest.approx(0.5, abs=1e-8)
 
 
-def test_walk_into_noise_on_a_rising_profile_is_unresolved():
+def test_walk_into_noise_on_a_rising_profile_is_steps():
     # Still rising where the noise starts (as log(w), without a limit):
-    # neither a bound nor the edge can be told, and the walk says so.
+    # neither a bound nor the edge can be told from the walk, whose
+    # crossings in the noise are not solved: it returns the last point it
+    # walked below crit ("steps"; the side search decides at the edge,
+    # else the side is open, with a warning).
     deviance = _noisy_beyond(lambda w: 0.4 * np.log1p(w), 20.0)
     status, w = _walk(deviance, CRIT_95)
-    assert status == "unresolved"
-    assert np.isfinite(w)
+    assert status == "steps" and np.isfinite(w)
 
 
-def _walk_per_step(deviance, crit, end=np.finfo(float).max):
-    return search._lr_walk(
-        deviance, 0.0, 1.5, 1.0, crit, end, per_step=True, max_steps=60
-    )
+def _walk_far(deviance, crit, end=np.finfo(float).max):
+    return search._lr_walk(deviance, 0.0, 1.5, 1.0, crit, end, max_steps=60)
 
 
-def test_walk_per_step_reads_a_plateau_as_open():
+def test_walk_on_a_plateau_goes_on_to_its_last_step():
     # A joint frailty model's alpha: the deviance rises to 2.96 and stays
     # there to 1e-10 (noise of either sign), out to 1e10 and beyond. The
-    # interval is open at 95% and at 99% however far the coordinate goes
-    # (here, to the largest double, where a linear reach never passes).
+    # walk reads no levelling off (#1690): it is still below crit after its
+    # last step ("steps"), and the side search decides at the edge.
     def deviance(w):
         return 2.962 * (1 - np.exp(-((w / 8.0) ** 2))) + 1e-10 * np.sin(w)
 
     for crit in (CRIT_95, CRIT_99):
-        status, w = _walk_per_step(deviance, crit)
-        assert status == "edge"
-        assert w == np.finfo(float).max
+        status, w = _walk_far(deviance, crit)
+        assert status == "steps"
+        assert np.isfinite(w) and deviance(w) < crit
 
 
-def test_walk_per_step_goes_on_past_a_shoulder():
+def test_walk_goes_on_past_a_shoulder():
     # That model's terminal shape: the deviance rises ever more slowly to
-    # about 5.1, then turns up (6.64 at 21.2, 13.7 at 30). A rise that is
-    # slowing but not yet flat is not a plateau: the walk goes on and
-    # finds the crossing.
+    # about 5.1, then turns up (6.64 at 21.2, 13.7 at 30): the walk goes
+    # on and finds the crossing.
     def deviance(w):
         return 5.1 * (1 - np.exp(-w / 2.0)) + max(w - 15.0, 0.0) ** 2 / 20.0
 
-    status, w = _walk_per_step(deviance, CRIT_99, end=709.78)
+    status, w = _walk_far(deviance, CRIT_99, end=709.78)
     assert status == "root"
     assert deviance(w) == pytest.approx(CRIT_99, abs=1e-8)
 
 
-def test_walk_per_step_is_bounded():
+def test_walk_stops_after_its_steps():
     # Rising as log(w) without a limit, slower than the steps grow: it
-    # stops after its steps, without a bound (not an open end).
-    status, w = _walk_per_step(lambda w: 0.01 * np.log1p(w), CRIT_95)
-    assert status == "fail" and np.isnan(w)
+    # stops after its steps, at the last point walked, still below crit.
+    status, w = _walk_far(lambda w: 0.01 * np.log1p(w), CRIT_95)
+    assert status == "steps" and np.isfinite(w)
 
 
 # ---------------------------------------------------------------------------
@@ -945,7 +953,7 @@ _BEYOND_HALF = [
         lambda m: m.qf(0.1, np.zeros((1, 2))),
     ),
     (
-        # (a LikelihoodRegion's: ``profile_interval``)
+        # (a LikelihoodRegion's: ``profile_bounds``)
         "ProportionalOdds",
         lambda m, a, b: m.param_cb("coef_1", a, b, method="lr"),
         lambda m: m.params[1],
@@ -1237,9 +1245,24 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     # and of the GeneralizedF, so the Normal it tends to is in the
     # closure of either family: a candidate, with no parameter sides
     # (the family's other limits as the offset runs off are not listed).
-    # Members along the lognormal's valley rise to the Normal's deviance.
-    # Here the offset's lower side is not found to be the edge at 99%
-    # (it is nan on these data, as before), so the limit is not taken.
+    # Members along the lognormal's valley rise to the Normal's deviance,
+    # below the 99% critical value (4.51 against 6.63 for the
+    # GeneralizedGamma), so the limit is in the region: the
+    # GeneralizedGamma's offset's lower side is the edge, -inf, and the
+    # limit is taken. (Its profile search along that valley used to stop
+    # where it met a zero likelihood, the side read nan and the limit was
+    # not taken, #1697.) The GeneralizedF's lower side is not found on
+    # these data (nan; #1697 does not reach it), so its limit, 5.52, is
+    # not taken. Walked to its first crossing, which it does not reach
+    # before the Normal's deviance (#1690), it is -inf too, and the limit
+    # is taken -- where the fit stopped as it does locally. The offset
+    # GeneralizedF fit has no finite maximum (it stops with a warning at
+    # Q about 99, P about 8500), and where it stops differs by platform:
+    # on one Linux 3.13 runner in four (16 Dec 2026) the offset's lower
+    # side came out finite and the limit was not taken. So for the
+    # GeneralizedF only the limit's candidacy is asserted, not that it is
+    # taken (the maintainer's decision of 16 Dec 2026; a known limitation
+    # in the changelog).
     x = _normal_like(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1255,11 +1278,16 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
         ]
         crit = search.critical_value(0.01, "two-sided")
         taken = searches._lr_limit_deviance(fit, crit)
+        offset = model.param_cb("gamma", alpha_ci=0.01, method="lr")
     assert fit.model.dist.name == "Normal"
     assert fit.sides == () and fit.path == (0, -1.0)
     assert np.all(np.diff(deviances) > 0)
     assert abs(deviances[-1] - d) < 1e-2 * d
-    assert d < crit and taken is None
+    assert d < crit
+    if name == "GeneralizedF":
+        return
+    assert taken == d
+    assert offset[0] == -np.inf
 
 
 def test_expo_weibull_limit_sides_run_along_the_valley():

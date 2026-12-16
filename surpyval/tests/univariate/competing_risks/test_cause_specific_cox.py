@@ -480,3 +480,52 @@ def test_746_fine_gray_Hf_before_the_first_time_is_plus_zero():
     model = CRPH.fit(x, Z, e, model="Fine-Gray")
     H = model.Hf([0.0, np.min(x) / 2], np.zeros(2), event=1)
     assert np.all(H == 0) and not np.any(np.signbit(H))
+
+
+def _issue_1602_model(model="Cox"):
+    x = np.arange(1.0, 25.0)
+    Z = (np.arange(24) % 3 - 1.0)[:, None]
+    e = np.array(["a", "b", None] * 8, dtype=object)
+    return CompetingRisksProportionalHazards.fit(x, Z, e, model=model), x, Z, e
+
+
+def test_issue_1602_predictions_check_the_covariates_shape():
+    # numpy's matmul "mismatch in its core dimension" for a Z with a
+    # column too many, and "operands could not be broadcast together" for
+    # rows that pair with no time.
+    model, x, Z, _ = _issue_1602_model()
+    with pytest.raises(ValueError, match="Z gives 2 per row"):
+        model.sf(x[:4], np.column_stack([Z[:4], Z[:4]]))
+    with pytest.raises(ValueError, match="Z has 3 covariate rows for 4"):
+        model.sf(x[:4], Z[:3])
+    assert model.sf(x[:4], Z[:4]).shape == (4,)
+    assert model.sf(x[:4], Z[0]).shape == (4,)
+
+
+def test_issue_1602_tie_method_is_checked_for_fine_gray_too():
+    _, x, Z, e = _issue_1602_model()
+    with pytest.raises(ValueError, match="'tie_method' must be one of"):
+        CompetingRisksProportionalHazards.fit(
+            x, Z, e, model="Fine-Gray", tie_method="nope"
+        )
+
+
+def test_issue_1602_short_causes_are_refused_as_e():
+    _, x, Z, e = _issue_1602_model()
+    with pytest.raises(ValueError, match="'e' must be the same length"):
+        CompetingRisksProportionalHazards.fit(x, Z, e[:-1])
+
+
+def test_issue_1623_cause_hf_is_zero_after_the_last_time():
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(60, 1))
+    x = rng.weibull(1.5, 60) * 10
+    e = rng.integers(1, 3, 60)
+    m = CRPH.fit(x, Z, e)
+    last, cause = x.max(), e[np.argmax(x)]
+    assert m.hf(last, [0.0], event=cause) > 0
+    after = [last + 1, 100.0]
+    for event in (1, 2, None):
+        np.testing.assert_array_equal(m.hf(after, [0.0], event=event), 0.0)
+        np.testing.assert_array_equal(m.df(after, [0.0], event=event), 0.0)
+    assert np.isnan(m.hf(np.nan, [0.0], event=cause))

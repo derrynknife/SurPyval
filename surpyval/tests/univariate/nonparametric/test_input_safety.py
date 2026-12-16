@@ -58,3 +58,24 @@ def test_exact_infinite_value_is_refused():
         sp.Turnbull.fit([1, 2, np.inf])
     # Right censored at infinity is still accepted.
     sp.KaplanMeier.fit([1, 2, np.inf], c=[0, 0, 1])
+
+
+@pytest.mark.parametrize(
+    "option", ["turnbull_estimator", "turnbull_algorithm"]
+)
+@pytest.mark.parametrize("name", ["KaplanMeier", "NelsonAalen"])
+def test_issue_1602_turnbull_options_are_checked_by_every_estimator(
+    name, option
+):
+    # An unknown value was ignored by the estimators that do not use it.
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match=f"'{option}' must be one of"):
+        getattr(sp, name).fit([1.0, 2.0, 3.0], **{option: "nope"})
+
+
+def test_issue_1602_infinite_exact_time_names_x():
+    import surpyval as sp
+
+    with pytest.raises(ValueError, match="must be finite in 'x'"):
+        sp.KaplanMeier.fit([1.0, 2.0, np.inf])

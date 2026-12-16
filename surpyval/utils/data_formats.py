@@ -950,8 +950,8 @@ def _check_truncation_bounds(
         # zero-length observation window — contradictory data that would
         # silently distort the Turnbull estimate (#260).
         raise ValueError(
-            "All left truncated values must be strictly less than the"
-            + " respective observed values: a value at its own left"
+            "All left truncated values ('tl') must be strictly less than"
+            + " the respective observed values ('x'): a value at its own left"
             + " truncation time has a zero-length observation window."
         )
     if (has_tl & ~point & (t[:, 0] > lo)).any():
@@ -959,8 +959,9 @@ def _check_truncation_bounds(
         # moving xl up to tl -- biases the fit, so the message says what
         # tl is for such a row (#576).
         raise ValueError(
-            "All left truncated values must be less than the respective"
-            + " observed values: an interval cannot start below its own"
+            "All left truncated values ('tl') must be less than the"
+            + " respective observed values ('x'): an interval cannot start"
+            + " below its own"
             + " left truncation time. In inspection data a failure found"
             + " at the first inspection after the records begin starts at"
             + " its last good inspection, before the records do: its left"
@@ -970,8 +971,10 @@ def _check_truncation_bounds(
         )
     if (has_tr & (hi > t[:, 1])).any():
         raise ValueError(
-            "All right truncated values must be greater than the"
-            + " respective observed values"
+            "All right truncated values ('tr') must be greater than the"
+            + " respective observed values ('x'): a value past its own"
+            + " right truncation time could not have been seen. Give each"
+            + " row the cut-off it had to fail by to be recorded."
         )
     if (has_tr & point & (c == 1) & (lo >= t[:, 1])).any():
         raise ValueError(
@@ -1142,8 +1145,9 @@ def xcnt_handler(
 
     if (t[:, 1] <= t[:, 0]).any():
         raise ValueError(
-            "All left truncated values must be less than right truncated"
-            + " values"
+            "All left truncated values ('tl') must be less than right"
+            + " truncated values ('tr'): a row is seen only if its event"
+            + " falls in (tl, tr], which is empty otherwise."
         )
 
     if x.ndim == 2:
@@ -1502,14 +1506,20 @@ def _check_interval_flags(c: npt.NDArray, x: npt.NDArray) -> npt.NDArray:
         m = mask1 & mask2
         raise ValueError(
             "Censor flag indicates not interval censored but has"
-            + " interval window.\nx:\n"
+            + " interval window: a row of 'x' whose ends differ needs"
+            + " c=2 in 'c'.\nx:\n"
             + f"{x[m, :]}\n"
             + "censor flags:\n"
             + f"{c[m]}"
         )
 
     if np.any((c != 0) & (c != 1) & (c != -1) & (c != 2)):
-        raise ValueError("Censoring value must only be one of -1, 0, 1, or 2")
+        raise ValueError(
+            "Censoring value must only be one of -1, 0, 1, or 2 (0 failure,"
+            + " 1 right-censored, -1 left-censored, 2 interval-censored);"
+            + " 'c' has "
+            + _unknown_codes(c, (-1, 0, 1, 2))
+        )
     return c
 
 
@@ -1593,7 +1603,7 @@ def _xcnt_censoring(c: npt.ArrayLike | None, x: npt.NDArray) -> npt.NDArray:
         # A single column, as for ``x`` (#485)
         c_arr = c_arr[:, 0]
     if c_arr.ndim != 1:
-        raise ValueError("Censoring flag array must be one dimensional")
+        raise ValueError("Censoring flag array 'c' must be one dimensional")
 
     if c_arr.shape[0] != x.shape[0]:
         raise ValueError("'c' must be the same length as 'x'")
@@ -1604,10 +1614,21 @@ def _xcnt_censoring(c: npt.ArrayLike | None, x: npt.NDArray) -> npt.NDArray:
         raise ValueError(
             "Censoring value must only be one of -1, 0, 1 for single"
             + " dimension input (0 failure, 1 right-censored, -1"
-            + " left-censored). For interval censoring use c=2 with x"
+            + " left-censored); 'c' has "
+            + _unknown_codes(c_arr, (-1, 0, 1))
+            + " For interval censoring use c=2 with x"
             + " given as [left, right] pairs."
         )
     return c_arr
+
+
+def _unknown_codes(c: npt.NDArray, accepted: tuple[int, ...]) -> str:
+    """The values of ``c`` that are not censoring codes, as a phrase
+    ending a refusal."""
+    unknown = np.unique(c[~np.isin(c, accepted)])
+    shown = ", ".join(f"{v:g}" for v in unknown[:5])
+    more = ", ..." if unknown.size > 5 else ""
+    return f"{shown}{more}."
 
 
 def _xcnt_counts(
@@ -1633,7 +1654,7 @@ def _xcnt_counts(
     if n_arr.ndim == 2 and n_arr.shape[1] == 1:
         n_arr = n_arr[:, 0]
     if n_arr.ndim != 1:
-        raise ValueError("Count array must be one dimensional")
+        raise ValueError("Count array 'n' must be one dimensional")
     if n_arr.shape[0] != x.shape[0]:
         raise ValueError("'n' must be the same length as 'x'")
     # isfinite as well: floor(inf) == inf, so an infinite count would pass
@@ -1648,7 +1669,12 @@ def _xcnt_counts(
         np.zeros(n_arr.shape, dtype=bool) if c is None else np.isin(c, (-1, 2))
     )
     if not ((n_arr > 0) | ((n_arr == 0) & counted)).all():
-        raise ValueError("count array can't be 0 or less")
+        bad = int((~((n_arr > 0) | ((n_arr == 0) & counted))).sum())
+        raise ValueError(
+            f"Count array 'n' can't be 0 or less: {bad} row(s) have a "
+            "count of 0 or below. A count is the number of identical "
+            "units a row stands for; leave out a row that stands for none."
+        )
     return n_arr
 
 
@@ -1665,7 +1691,8 @@ def _one_sided_rows(
     """
     if np.isinf(x).all(axis=1).any():
         raise ValueError(
-            "Interval censored entry has no info: in range (-inf, inf)"
+            "Interval censored entry of 'x' has no info: both its ends are"
+            + " infinite, so it is in range (-inf, inf). Leave the row out."
         )
     # Convert interval censored from (v, to inf) to
     # a right censored point
@@ -2305,8 +2332,23 @@ def missing_events(values: npt.NDArray) -> npt.NDArray:
     return np.asarray(isna(values), dtype=bool)
 
 
+def check_cause_per_row(e: Any, x: Any) -> None:
+    """Refuse causes ``e`` that are not one per row of the times ``x``,
+    naming ``e``: a censoring flag derived from a short ``e`` was refused
+    as ``'c'``, which the caller never gave."""
+    try:
+        n_e, n_x = len(e), len(x)
+    except TypeError:
+        return
+    if n_e != n_x:
+        raise ValueError(
+            f"'e' must be the same length as 'x': got {n_e} causes for "
+            f"{n_x} rows. Give one cause per row (None for a censored row)."
+        )
+
+
 def resolve_cr_censoring(
-    e: npt.ArrayLike, c: npt.ArrayLike | None
+    e: npt.ArrayLike, c: npt.ArrayLike | None, x: Any = None
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Canonicalise a competing-risks event vector and its censoring flag.
 
@@ -2319,6 +2361,10 @@ def resolve_cr_censoring(
 
     Returns the canonicalised event array (object dtype, ``None`` for censored)
     and the censoring flag (unchanged if supplied, otherwise derived).
+
+    With the times ``x`` given, ``e`` is checked to have one cause per row
+    first: a flag derived from a short ``e`` was refused as ``'c'``, which
+    the caller never gave.
 
     lifelines, scikit-survival and R's ``cmprsk`` code competing-risks data
     as one integer column with 0 for a censored row. Such data read here
@@ -2338,6 +2384,8 @@ def resolve_cr_censoring(
             e[i] = v
     else:
         e = np.asarray(e, dtype=object)
+    if x is not None and e.ndim == 1:
+        check_cause_per_row(e, x)
     missing = missing_events(e)
     e = e.copy()
     e[missing] = None

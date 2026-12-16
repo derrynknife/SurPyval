@@ -213,6 +213,11 @@ class PredictiveCriterion:
         the estimate is unreliable).
     flagged : numpy.ndarray
         The indices of the rows whose estimate is unreliable.
+    unit : str
+        What a row of ``pointwise`` is: ``"row"`` of the data, or the
+        target's own unit where its likelihood is by unit (``"group"``
+        for a frailty regression, ``"system"`` for a recurrent-event
+        process).
 
     Examples
     --------
@@ -237,8 +242,10 @@ class PredictiveCriterion:
         good_k: float | None = None,
         edge: npt.NDArray | None = None,
         p_pointwise: npt.NDArray | None = None,
+        unit: str = "row",
     ) -> None:
         self.criterion = criterion
+        self.unit = unit
         self.pointwise = np.asarray(pointwise, dtype=float)
         self.n = np.asarray(n, dtype=float)
         self.method = method
@@ -287,12 +294,12 @@ class PredictiveCriterion:
             bad = len(self.flagged)
             lines.append(
                 f"  Pareto k above {self.good_k:.2f}: {bad} of "
-                f"{len(self.n)} rows"
+                f"{len(self.n)} {self.unit}s"
             )
         elif self.edge is not None:
             lines.append(
                 f"  leave-one-out posterior at the grid's edge: "
-                f"{len(self.flagged)} of {len(self.n)} rows"
+                f"{len(self.flagged)} of {len(self.n)} {self.unit}s"
             )
         return "\n".join(lines)
 
@@ -450,7 +457,7 @@ def waic(model: Any) -> PredictiveCriterion:
             else "quadrature"
         )
     res = PredictiveCriterion(
-        "waic", lppd - var, lppd, n, method, p_pointwise=var
+        "waic", lppd - var, lppd, n, method, p_pointwise=var, unit=_unit(model)
     )
     if res.flagged.size:
         warnings.warn(
@@ -471,7 +478,9 @@ def loo(model: Any) -> PredictiveCriterion:
     post = model.posterior
     if _closed_form(model):
         lppd, _, elpd = _conjugate(model)
-        return PredictiveCriterion("loo", elpd, lppd, n, "closed form")
+        return PredictiveCriterion(
+            "loo", elpd, lppd, n, "closed form", unit=_unit(model)
+        )
     points, log_w = _points(model)
     lppd = np.empty(len(n))
     elpd = np.empty(len(n))
@@ -487,7 +496,7 @@ def loo(model: Any) -> PredictiveCriterion:
             if edge is not None and faces is not None:
                 edge[rows] = np.exp(logsumexp(tilted[faces], axis=0) - total)
         res = PredictiveCriterion(
-            "loo", elpd, lppd, n, "quadrature", edge=edge
+            "loo", elpd, lppd, n, "quadrature", edge=edge, unit=_unit(model)
         )
         if res.flagged.size:
             warnings.warn(
@@ -518,7 +527,14 @@ def loo(model: Any) -> PredictiveCriterion:
                 elpd[row] = logsumexp(lw + ll[:, j])
     threshold = good_k(S)
     res = PredictiveCriterion(
-        "loo", elpd, lppd, n, "psis", pareto_k=k, good_k=threshold
+        "loo",
+        elpd,
+        lppd,
+        n,
+        "psis",
+        pareto_k=k,
+        good_k=threshold,
+        unit=_unit(model),
     )
     if res.flagged.size:
         warnings.warn(
@@ -532,6 +548,14 @@ def loo(model: Any) -> PredictiveCriterion:
     return res
 
 
+def _unit(model: Any) -> str:
+    """What a row of a fit's pointwise criterion is: its target's unit
+    where that is a group or a system (the likelihood is by unit), else
+    a row of the data."""
+    unit = getattr(getattr(model, "target", None), "unit_name", "row")
+    return unit if unit in ("group", "system") else "row"
+
+
 def _count(res: PredictiveCriterion) -> str:
     """The flagged units out of all, with the distinct rows where they
     differ, and the verb: "2 of the 21 observations (1 distinct row)
@@ -540,7 +564,7 @@ def _count(res: PredictiveCriterion) -> str:
     units = float(res.n[res.flagged].sum())
     of = f"{units:g} of the {res.units:g} observations"
     if units != rows:
-        of += f" ({rows} distinct row{'' if rows == 1 else 's'})"
+        of += f" ({rows} distinct {res.unit}{'' if rows == 1 else 's'})"
     return of + (" has" if units == 1 else " have")
 
 
