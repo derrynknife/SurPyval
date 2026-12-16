@@ -95,19 +95,52 @@ def _softplus(x: Any) -> Any:
     return onp.logaddexp(0.0, x)
 
 
+def _split(x: Any, mask: Any, where_true: Any, where_false: Any) -> Any:
+    """``where_true(x)`` where ``mask``, ``where_false(x)`` elsewhere, each
+    evaluated only on its own elements (they are costly, and the masks
+    are mostly all one way)."""
+    x = onp.asarray(x, dtype=float)
+    out = onp.empty(x.shape)
+    if mask.all():
+        out[...] = where_true(x)
+    elif not mask.any():
+        out[...] = where_false(x)
+    else:
+        out[mask] = where_true(x[mask])
+        out[~mask] = where_false(x[~mask])
+    return out
+
+
+def _upper_log_neg_log_ndtr(z: Any) -> Any:
+    lb = log_ndtr(-z)
+    small = onp.exp(lb)
+    ratio = onp.where(
+        small > 0, -onp.log1p(-small) / onp.where(small > 0, small, 1.0), 1.0
+    )
+    return lb + onp.log(ratio)
+
+
 def _log_neg_log_ndtr(z: Any) -> Any:
     """``log(-log Phi(z))``, accurate for any ``z``: for ``z`` above 5,
     ``-log Phi(z) = -log1p(-Phi(-z))`` is formed from ``log Phi(-z)``,
     which holds where ``Phi(-z)`` underflows."""
     z = onp.asarray(z, dtype=float)
-    upper = z > 5.0
     with onp.errstate(divide="ignore", invalid="ignore", under="ignore"):
-        lb = log_ndtr(-z)
-        small = onp.exp(onp.where(upper, lb, -1.0))
-        ratio = onp.where(small > 0, -onp.log1p(-small) / small, 1.0)
-        up = lb + onp.log(ratio)
-        down = onp.log(-log_ndtr(onp.where(upper, 0.0, z)))
-    return onp.where(upper, up, down)
+        return _split(
+            z,
+            z > 5.0,
+            _upper_log_neg_log_ndtr,
+            lambda w: onp.log(-log_ndtr(w)),
+        )
+
+
+def _log1mexp_middle(s: Any) -> Any:
+    x = onp.exp(onp.minimum(s, 700.0))
+    # (log(-expm1(-x)) where 1 - exp(-x) is small, log1p(-exp(-x)) where
+    # it is near 1)
+    return onp.where(
+        x < onp.log(2.0), onp.log(-onp.expm1(-x)), onp.log1p(-onp.exp(-x))
+    )
 
 
 def _log1mexp_exp(s: Any) -> Any:
@@ -115,39 +148,38 @@ def _log1mexp_exp(s: Any) -> Any:
     is tiny (``s - exp(s) / 2``) or large."""
     s = onp.asarray(s, dtype=float)
     with onp.errstate(over="ignore", divide="ignore", under="ignore"):
-        x = onp.exp(onp.minimum(s, 700.0))
-        # (log(-expm1(-x)) where 1 - exp(-x) is small, log1p(-exp(-x))
-        # where it is near 1)
-        mid = onp.where(
-            x < onp.log(2.0),
-            onp.log(-onp.expm1(-x)),
-            onp.log1p(-onp.exp(-x)),
+        return _split(
+            s, s < -20.0, lambda t: t - 0.5 * onp.exp(t), _log1mexp_middle
         )
-    return onp.where(s < -20.0, s - 0.5 * onp.exp(onp.minimum(s, -20)), mid)
+
+
+def _logexpm1_middle(s: Any) -> Any:
+    x = onp.exp(onp.minimum(s, 700.0))
+    return onp.where(
+        x > 30.0,
+        x + onp.log1p(-onp.exp(-onp.maximum(x, 30.0))),
+        onp.log(onp.expm1(onp.minimum(x, 30.0))),
+    )
 
 
 def _logexpm1_exp(s: Any) -> Any:
     """``log(exp(exp(s)) - 1)``, for any ``s``."""
     s = onp.asarray(s, dtype=float)
     with onp.errstate(over="ignore", divide="ignore", under="ignore"):
-        x = onp.exp(onp.minimum(s, 700.0))
-        mid = onp.log(onp.expm1(onp.minimum(x, 30.0)))
-        big = x + onp.log1p(-onp.exp(-onp.maximum(x, 30.0)))
-    return onp.where(
-        s < -20.0,
-        s + 0.5 * onp.exp(onp.minimum(s, -20)),
-        onp.where(x > 30.0, big, mid),
-    )
+        return _split(
+            s, s < -20.0, lambda t: t + 0.5 * onp.exp(t), _logexpm1_middle
+        )
 
 
 def _log_softplus(x: Any) -> Any:
     """``log(log(1 + exp(x)))``, holding where ``x`` is far below 0."""
     x = onp.asarray(x, dtype=float)
     with onp.errstate(divide="ignore", under="ignore"):
-        return onp.where(
+        return _split(
+            x,
             x < -30.0,
-            x - 0.5 * onp.exp(onp.minimum(x, -30.0)),
-            onp.log(_softplus(onp.maximum(x, -30.0))),
+            lambda t: t - 0.5 * onp.exp(t),
+            lambda t: onp.log(_softplus(t)),
         )
 
 
@@ -292,9 +324,10 @@ def _clayton_log_base(a: Any, b: Any) -> Any:
 
 
 def _clayton_log_pdf(x: Any, y: Any, theta: float) -> Any:
-    lu, lv = log_ndtr(x), log_ndtr(y)
-    a = theta * onp.exp(_log_neg_log_ndtr(x))
-    b = theta * onp.exp(_log_neg_log_ndtr(y))
+    # (log u = -exp(log(-log u)), to its last digit)
+    nu_, nv_ = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
+    lu, lv = -onp.exp(nu_), -onp.exp(nv_)
+    a, b = theta * onp.exp(nu_), theta * onp.exp(nv_)
     return (
         onp.log1p(theta)
         - (theta + 1.0) * (lu + lv)
@@ -307,9 +340,15 @@ def _clayton_h(x: Any, y: Any, theta: float) -> Any:
     # is exact however near 0 it is (h near 1), v^-theta - 1 from
     # log(-log v)
     lu = log_ndtr(x)
+    y = onp.asarray(y, dtype=float)
     with onp.errstate(divide="ignore"):
-        log_w = theta * lu + _logexpm1_exp(
-            onp.log(theta) + _log_neg_log_ndtr(y)
+        # (log(v^-theta - 1): from log v itself up to a score of 5, from
+        # log(-log v) beyond, where log v rounds towards 0)
+        log_w = theta * lu + _split(
+            y,
+            y > 5.0,
+            lambda w: _logexpm1_exp(onp.log(theta) + _log_neg_log_ndtr(w)),
+            lambda w: _logexpm1(-theta * log_ndtr(w)),
         )
     return _from_neglog(onp.log1p(1.0 / theta) + _log_softplus(log_w))
 

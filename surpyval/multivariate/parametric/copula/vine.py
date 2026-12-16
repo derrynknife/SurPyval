@@ -526,25 +526,9 @@ def _quad_log(
         if depth == 0 and peaks:
             # (rows whose peak the first pass's nodes show to need panels
             # of their own are integrated again with them: _peaks)
-            # (with the range's finite ends: a layer at an end thinner
-            # than the first node's distance from it is missed by both
-            # rules alike)
-            ends = onp.flatnonzero(onp.isfinite(lo) | onp.isfinite(hi))
-            end_z = onp.where(onp.isfinite(lo), lo, hi)[ends]
-            other = onp.flatnonzero(onp.isfinite(lo) & onp.isfinite(hi))
-            end_row = onp.concatenate([ends, other])
-            end_z = onp.concatenate([end_z, hi[other]])
-            end_value = onp.asarray(evaluate(end_row, end_z), dtype=float)
-            end_value = onp.where(onp.isnan(end_value), -onp.inf, end_value)
-            need, extra = _peaks_of_pass(
-                evaluate,
-                lo,
-                hi,
-                onp.concatenate([onp.repeat(row, z.shape[1]), end_row]),
-                onp.concatenate([z.ravel(), end_z]),
-                onp.concatenate([value.ravel(), end_value]),
-                size,
-            )
+            # (a layer at a finite end of the range thinner than the first
+            # node's distance from it is _steep_at_ends' below)
+            need, extra = _peaks_of_pass(evaluate, lo, hi, row, z, value, size)
             if need is not None:
                 pick = onp.flatnonzero(need)
                 again = _quad_log(
@@ -687,15 +671,24 @@ def _steep_at_ends(
     near_left = look & (best == 0) & (kind != -1) & rise_left
     near_right = look & onp.where(kind == -1, best == 0, best == last)
     near_right &= (kind != 1) & rise_right
-    for end, side, pick in ((left, -1, near_left), (right, 1, near_right)):
-        pick = onp.flatnonzero(pick & onp.isfinite(top))
-        if pick.size == 0:
-            continue
-        at = onp.asarray(evaluate(row[pick], end[pick]), dtype=float)
-        at = onp.where(onp.isnan(at), -onp.inf, at)
-        with onp.errstate(invalid="ignore"):
-            hit = (at > top[pick] + 1.0) & (at > floor[pick])
-        out[pick[hit]] = side
+    finite = onp.isfinite(top)
+    lefts = onp.flatnonzero(near_left & finite)
+    rights = onp.flatnonzero(near_right & finite)
+    pick = onp.concatenate([lefts, rights])
+    if pick.size == 0:
+        return out
+    # (both sides in one call of the integrand)
+    at = onp.asarray(
+        evaluate(row[pick], onp.concatenate([left[lefts], right[rights]])),
+        dtype=float,
+    )
+    at = onp.where(onp.isnan(at), -onp.inf, at)
+    with onp.errstate(invalid="ignore"):
+        hit = (at > top[pick] + 1.0) & (at > floor[pick])
+    side = onp.concatenate(
+        [onp.full(lefts.size, -1), onp.full(rights.size, 1)]
+    )
+    out[pick[hit]] = side[hit]
     return out
 
 
@@ -749,25 +742,60 @@ def _peaks_of_pass(
     value: Any,
     size: int,
 ) -> tuple:
-    """:func:`_peaks` from a pass of :func:`_quad_log`: the rows ``row``
-    and points ``z`` (flat) it evaluated, with the integrand's ``value``
-    there, put in a row by row table (padded with ``inf`` points of value
-    ``-inf``)."""
-    zf, vf, rf = z, value, row
+    """:func:`_peaks` from a pass of :func:`_quad_log` (its panels' rows
+    ``row`` and nodes ``z``, panels by nodes, with the integrand's
+    ``value`` there): first a quick look within each row's best panel,
+    and only the rows that may need panels of their own put in a row by
+    row table of their nodes in order."""
+    panel_top = value.max(axis=1)
+    panel_arg = value.argmax(axis=1)
+    best = onp.full(size, -onp.inf)
+    onp.maximum.at(best, row, panel_top)
+    top = (panel_top == best[row]) & onp.isfinite(panel_top)
+    k = panel_arg
+    last = value.shape[1] - 1
+    panels = onp.arange(row.size)
+    with onp.errstate(invalid="ignore"):
+        fall = onp.maximum(
+            onp.where(
+                k > 0, panel_top - value[panels, onp.maximum(k - 1, 0)], 0.0
+            ),
+            onp.where(
+                k < last,
+                panel_top - value[panels, onp.minimum(k + 1, last)],
+                0.0,
+            ),
+        )
+    m = z[panels, k]
+    maybe = top & ((fall > _STEEP) | (m < _BASE[0]) | (m > _BASE[-1]))
+    if not maybe.any():
+        return None, None
+    rows = onp.unique(row[maybe])
+    # (the table of those rows' nodes in order, padded with inf nodes of
+    # value -inf)
+    keep = onp.isin(row, rows)
+    sub = onp.searchsorted(rows, row[keep])
+    zf = z[keep].ravel()
+    vf = value[keep].ravel()
+    rf = onp.repeat(sub, z.shape[1])
     order = onp.lexsort((zf, rf))
     zf, vf, rf = zf[order], vf[order], rf[order]
-    counts = onp.bincount(rf, minlength=size)
-    width = max(int(counts.max()) if counts.size else 0, 1)
+    counts = onp.bincount(rf, minlength=rows.size)
+    width = max(int(counts.max()), 1)
     start = onp.concatenate([[0], onp.cumsum(counts)[:-1]])
     col = onp.arange(rf.size) - start[rf]
-    table_z = onp.full((size, width), onp.inf)
-    table_v = onp.full((size, width), -onp.inf)
+    table_z = onp.full((rows.size, width), onp.inf)
+    table_v = onp.full((rows.size, width), -onp.inf)
     table_z[rf, col] = zf
     table_v[rf, col] = vf
-    need, extra = _peaks(evaluate, lo, hi, table_z, table_v)
-    if extra is None:
+    need_sub, extra_sub = _peaks(
+        lambda r, x: evaluate(rows[r], x), lo[rows], hi[rows], table_z, table_v
+    )
+    if extra_sub is None:
         return None, None
-    return need, extra
+    need = onp.zeros(size, dtype=bool)
+    need[rows[need_sub]] = True
+    return need, extra_sub
 
 
 def _peaks(evaluate: Any, lo: Any, hi: Any, z: Any, value: Any) -> tuple:
