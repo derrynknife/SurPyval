@@ -28,6 +28,8 @@ of two dimensions takes minutes to maximise.
 
 The designs, the seeds (4821, 4822) and the tolerances were fixed, and
 this file committed, before any run; the numbers are printed (``-rP``).
+In a smoke run (``_montecarlo.smoke_reps``) the study runs its first 20
+replicates under the smoke rule, and the one fit as it is.
 """
 
 import warnings
@@ -36,7 +38,11 @@ import numpy as np
 
 from surpyval import Weibull
 from surpyval.multivariate import Clayton, Frank, Gaussian, Gumbel, Vine
-from surpyval.tests.calibration._montecarlo import check_bias, check_coverage
+from surpyval.tests.calibration._montecarlo import (
+    check_bias,
+    check_coverage,
+    smoke_reps,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -46,7 +52,7 @@ MODULES = (
 )
 
 N = 300
-REPS = 200
+REPS = smoke_reps(200)
 MARGINS = [
     Weibull.from_params([10.0, 1.5]),
     Weibull.from_params([20.0, 2.0]),
