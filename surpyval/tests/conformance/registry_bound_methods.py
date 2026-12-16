@@ -388,6 +388,9 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "VineCopula[D=3]": {
         "param_cb": ("bootstrap",),
     },
+    "VineCopula[D=3,censored]": {
+        "param_cb": ("bootstrap",),
+    },
     "Weibull": {
         "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
