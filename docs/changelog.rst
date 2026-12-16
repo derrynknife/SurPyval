@@ -1924,6 +1924,28 @@ limitations are listed at the end of this entry.
   and ``ff`` are now the draws' averages with the smaller kept and the
   other one minus it, as the parametric Bayesian fits' are: exactly 1
   and 0 there, and summing to 1 everywhere.
+- A growth model on another clock (``EffortClock``, ``ChangePoint``):
+  the bounds on the failures expected in a stretch, and so those of
+  ``expected_events_cb``, ``next_failure_sf_cb`` and
+  ``time_to_reliability_cb``, summed the intensity by a quadrature rule
+  across the jump in the clock's speed (an effort table's period end,
+  ``tau``), which was out by a share of the jump; the estimates, worked
+  out from the cumulative intensity, were right. The failures are now
+  summed on the clock, where the base model's intensity is smooth: the
+  closed form to rounding. An intentional numerical change: on three
+  systems tested to 60 with effort ``([20, 40, 60], [200, 240, 160])``,
+  ``time_to_reliability(0.9, 2.0)`` is 38.6374, and the bound at
+  ``alpha_ci = 1 - 1e-6`` closed onto 38.5917 and now closes onto it
+  (the 95% bounds, whose missions cross no period end, are unchanged);
+  ``expected_events_cb(19.3, 21.3)`` was [0.2384, 0.5360] and is
+  [0.2375, 0.5341]; ``next_failure_sf_cb(2.0, age=[39.6])`` was
+  [0.8222, 0.9657] and is [0.8229, 0.9658]. On an effort curve that
+  levels off (``WeibullEffort``), where the clock has all but stopped,
+  ``next_failure_sf_cb`` was ``nan`` and the bounds of
+  ``time_to_intensity_cb`` and ``time_to_reliability_cb`` were
+  ``[inf, inf]`` about a finite estimate; no failures expected now has
+  bounds of no failures (a reliability of 1), and the times are
+  finite.
 
 **Known limitations.**
 
