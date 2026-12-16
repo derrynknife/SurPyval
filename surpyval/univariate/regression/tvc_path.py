@@ -1147,3 +1147,102 @@ def integrate_on(
     with np.errstate(invalid="ignore", over="ignore"):
         res = integrate_panels(terms, edges, 0.0, max_rounds=0)
     return float(np.sum(res["value"]))
+
+
+#: Each stretch between a periodic path's breakpoints is cut into this many
+#: Kronrod panels by :func:`period_average`.
+_PERIOD_SPLIT = 4
+
+
+def period_average(
+    func: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    path: CovariatePath,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    r"""
+    :math:`\frac{1}{P} \int_0^P f(t + s, s)\, ds` at each time ``t``, for
+    the periodic ``path`` of period :math:`P`: ``func(u, v)`` is the
+    integrand at the times ``u`` with the covariate read at ``v``. With the
+    covariate read at its phase in the period, the average is as smooth in
+    ``t`` as the model's baseline, and at a whole number of periods it is
+    the average of the integrand along the path over the next period.
+
+    Each stretch between the path's breakpoints in the period is cut into
+    ``_PERIOD_SPLIT`` panels of 15 Kronrod nodes, so a path smooth between
+    its breakpoints is integrated to rounding.
+    """
+    assert path.period is not None
+    period = float(path.period)
+    t = np.asarray(t, dtype=float).ravel()
+    pattern = np.unique(
+        np.concatenate([[0.0, period], np.mod(path._knots, period)])
+    )
+    frac = np.arange(_PERIOD_SPLIT + 1) / _PERIOD_SPLIT
+    lo, hi = pattern[:-1], pattern[1:]
+    a = (lo[:, None] + (hi - lo)[:, None] * frac[:-1]).ravel()
+    b = (lo[:, None] + (hi - lo)[:, None] * frac[1:]).ravel()
+    half = 0.5 * (b - a)
+    s = ((0.5 * (a + b))[:, None] + half[:, None] * _NODES).ravel()
+    weights = (half[:, None] * _W_KRONROD).ravel()
+    u = (t[:, None] + s[None, :]).ravel()
+    v = np.broadcast_to(s, (t.shape[0], s.shape[0])).ravel()
+    values = np.asarray(func(u, v), dtype=float).reshape(t.shape[0], -1)
+    return (values @ weights) / period
+
+
+def integrate_rate_to_infinity(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    origin: float,
+    scale: float,
+    rtol: float,
+    knots: Callable[[float], npt.NDArray] | None = None,
+    edges_out: list | None = None,
+) -> tuple[float, tuple[float, float] | None]:
+    r"""
+    :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a hazard, or a rate
+    of ageing, along a path: the cumulative hazard (or accelerated age)
+    gained after ``origin``, for a query at ``t = inf`` (#1652).
+
+    It is :func:`integrate_to_infinity`, whose result is returned where
+    the integral converges. Unlike a survival function, a hazard need not
+    fall away, and where ``f`` has not by the horizon ``T`` the last two
+    stretches, ``[T / 256, T / 16]`` and ``[T / 16, T]``, are compared:
+    if the integral over the later one is at least that over the earlier
+    (of the same sign), ``f`` falls no faster than ``1 / t`` there and
+    the integral diverges, ``inf`` (``-inf`` for a negative one). An
+    integral that is not finite already is returned as it is. Otherwise
+    ``f`` is still falling, too slowly to tell whether its integral
+    converges: the integral so far is returned with ``(T, f(T))``.
+    ``edges_out`` is as for :func:`integrate_to_infinity`.
+    """
+    value, tail = integrate_to_infinity(
+        func, origin, scale, rtol, knots, edges_out
+    )
+    if tail is None:
+        return value, None
+    if not np.isfinite(value):
+        return value, None
+    end = tail[0] - origin
+    edges = end * 2.0 ** np.arange(-2 * _TAIL_STEP, 1, dtype=float)
+    split = end * 2.0**-_TAIL_STEP
+    if knots is not None:
+        inside = np.asarray(knots(origin + end), dtype=float) - origin
+        inside = inside[(inside > edges[0]) & (inside < end)]
+        if inside.size <= _TAIL_KNOTS:
+            edges = np.unique(np.concatenate([edges, inside]))
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        m = a.shape[0]
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        values = np.asarray(func(origin + u), dtype=float).reshape(m, -1)
+        return np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+
+    with np.errstate(invalid="ignore", over="ignore"):
+        res = integrate_panels(terms, edges, rtol)
+    later = res["edges"][:-1] >= split
+    before = float(np.sum(res["value"][~later]))
+    after = float(np.sum(res["value"][later]))
+    if before * after > 0 and abs(after) >= abs(before):
+        return math.copysign(np.inf, after), None
+    return value, tail

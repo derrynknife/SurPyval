@@ -25,6 +25,48 @@ v0.34 (unreleased)
   could not place the breakpoints and some answers were off by up to
   about 4e-5 (relative), they now agree with the quadrature of every
   period to about 1e-14 (#1664).
+- ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
+  ``OverflowError`` for a query time of ``inf`` (and lose the finite times
+  asked with it). The hazard, or for accelerated failure time and life
+  the rate of ageing, is integrated along the path from the last finite
+  time to infinity: ``Hf_tvc`` gives ``inf`` and ``sf_tvc`` 0 where the
+  integral diverges, as it does for any path whose hazard does not die
+  away, and the limits ``H(inf)`` and ``exp(-H(inf))`` where it
+  converges (a covariate that shuts the hazard off). A periodic path is
+  integrated through its average over a period. Where it cannot be told
+  whether the integral converges (a hazard still falling, too slowly, by
+  about ``2**64`` time scales), or along a periodic path whose hazard
+  dies away, ``x = inf`` is refused with a ``ValueError`` saying why.
+  No value at a finite time changes. A conditioning age of ``inf``
+  (``given=`` or ``start=``), which raised the same ``OverflowError`` or
+  blamed the path, is refused with a ``ValueError`` naming it (#1652).
+- ``qf_tvc`` with a ``start`` before the baseline's support begins
+  (for example ``start=-30`` on a Weibull additive hazards model, whose
+  baseline starts at 0) gave ``inf`` where a finite answer exists when
+  the path falls soon after 0: the cumulative hazard is flat up to 0,
+  rises, and stops when the hazard goes below 0, and the search for a
+  bracket, stepping out geometrically from ``start``, could step over
+  the whole rise. The search now also steps out from where the support
+  begins and visits the path's knots, so it finds the rise and returns
+  the age the probability is reached at. Other answers are the same to
+  the solver's accuracy.
+- ``qf_tvc`` of an additive hazards model on a baseline defined below 0
+  (``NormalAH``, ``GumbelAH``, ``LogisticAH``), from ``-inf`` along a
+  ``CovariatePath``, gave ``nan`` for the smallest probabilities, those
+  whose ages are just after the cumulative hazard starts to rise from 0,
+  with a negative-hazard warning though the hazard was positive
+  throughout. The bracket's left end fell where the cumulative hazard is
+  below 0 (``nan``); it is now found by stepping left from the first age
+  with a finite value until the cumulative hazard is below the target,
+  so each age is finite and ``sf_tvc`` there is ``1 - p``. The warning
+  is kept for a hazard that falls past that first age, and for a target
+  the cumulative hazard jumps over, which stays ``nan`` (#1661).
+- ``Hf_tvc`` and ``sf_tvc`` of the same models before 0, along a
+  ``CovariatePath`` whose value at 0 is above 0, gave ``nan`` with a
+  negative-hazard warning wherever the cumulative hazard with the
+  covariate held at its value at 0 would be below 0, though the value
+  along the path, which is what is returned, is above 0 there. Only the
+  value along the path is now checked (#1661).
 
 **Maintenance.**
 
