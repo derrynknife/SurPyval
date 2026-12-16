@@ -12,6 +12,7 @@ and the model is refitted so later calls start clean).
 from __future__ import annotations
 
 import json
+import os
 import signal
 import sys
 import time
@@ -36,7 +37,13 @@ import numpy as np  # noqa: E402
 from surpyval.tests.conformance import registry as reg  # noqa: E402
 from surpyval.tests.conformance.registry_families import Bound  # noqa: E402
 
-LEVELS = (0.05, 0.01, 1e-6, 1e-8, 1e-10, 1e-12, 1e-14)
+# LR_LEVELS="1e-10,0.05" restricts a pass to some levels (in that order).
+LEVELS = tuple(
+    float(v)
+    for v in os.environ.get(
+        "LR_LEVELS", "0.05,0.01,1e-6,1e-8,1e-10,1e-12,1e-14"
+    ).split(",")
+)
 LIMIT = 120
 SKIP_CASES = {"JointFrailty", "GeneralizedGamma", "GeneralizedF"}
 
