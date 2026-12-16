@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-16
 
+### Calibration `check_bias`: se / sd over the same replicates (16 Dec 2026, #1668)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `check_bias(..., standard_errors=se)` takes `rms(se) / sd` of each parameter over the same replicates: those with a finite estimate and a finite standard error (`_montecarlo.se_over_sd`). A replicate with an estimate and no standard error is left out of that parameter's rms and sd alike, and counted on a line of its own after the ratio's (`label se / sd [k]: m of n replicates with no standard error, left out of the rms and the sd`), so the ratio's line keeps its form. The full rule's tolerance is `3 / sqrt(2 m) + se_slack` at the `m` replicates used; the smoke run takes the same replicates and its band at their count. Fewer than two replicates with a standard error fail the check (before, a column of `nan` errors gave a `nan` ratio, which passed). The standardised bias and the 99% (smoke: half) finite-estimate rule are unchanged. Where every replicate reports a standard error, every line and verdict is as before. The ratios recorded in `docs/Coverage.rst` stay as that run printed them. | maintainer (the same-replicates rule); proposed (the count on its own line, the failure below two) | The rms was taken over the finite errors (`nanmean`) and the sd over every finite estimate, so a runaway fit whose error was `nan` entered the sd alone: in the first panel multi-state study with a way back (#1599) one replicate's shape of 18,450 made a ratio of 0.0006 that was this artefact (0.779 over the same replicates). The rule changes a verdict after a result was seen, hence the maintainer's decision. A separate line keeps the report parseable by `scripts/coverage_tables.py`. | done |
+
 ### The slow joint-model likelihood-ratio tests run weekly (16 Dec 2026, #1837)
 
 | Decision | By | Reason | Status |

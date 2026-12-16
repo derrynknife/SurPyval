@@ -74,7 +74,9 @@ In a smoke run
   sampling error gives at ``SMOKE_TAIL``, widened to at least
   ``SMOKE_SE_BAND`` (0.5 to 2), plus ``se_slack``: a standard error that
   is a variance, or off by ``sqrt(n)``, fails; one 30% out does not. At
-  least ``SMOKE_MIN_FINITE`` (half) of the fits must give an estimate;
+  least ``SMOKE_MIN_FINITE`` (half) of the fits must give an estimate.
+  The ratio is taken over the same replicates as the full rule's
+  (``se_over_sd``), its band at their count;
 - a mean curve (or any mean of ``reps`` replicates against its truth,
   with standard error ``se``) fails only beyond
   ``smoke_mean_tolerance(se, reps, slack)``: ``max(SMOKE_Z, t) * se +
@@ -384,7 +386,15 @@ def check_bias(
     reports, same shape) the reported error is checked against the actual
     spread as well: ``rms(se) / sd`` must be within ``Z_TOL / sqrt(2 reps)``
     (the Monte Carlo error of an estimated sd, to first order) plus
-    ``se_slack`` of 1.
+    ``se_slack`` of 1, where ``reps`` counts the replicates the ratio is
+    taken over. The rms and the sd are taken over the same replicates
+    (``se_over_sd``): those with a finite estimate and a finite standard
+    error. A fit that gave an estimate but could not report its error is
+    left out of that parameter's ratio, its sd and its rms alike, and
+    counted on a line of its own after the ratio's; fewer than two such
+    replicates fail the check (the maintainer's decision of 16 December
+    2026, DECISIONS.md, #1668). The standardised bias is unchanged: it
+    takes every replicate with a finite estimate.
     """
     est = np.atleast_2d(np.asarray(estimates, dtype=float))
     if est.shape[0] == 1:
@@ -414,14 +424,58 @@ def check_bias(
         if se.shape[0] == 1:
             se = se.T
         se = se[ok]
-        ratio = np.sqrt(np.nanmean(se**2, axis=0)) / sd
-        tol_se = Z_TOL / math.sqrt(2.0 * reps) + se_slack
         for k in range(est.shape[1]):
-            line = _report(f"{label} se / sd [{k}]", ratio[k], 1.0, tol_se)
+            ratio, used = se_over_sd(est[:, k], se[:, k])
+            if used < 2:
+                line = _too_few_se(f"{label} se / sd [{k}]", used, reps)
+                print(line)
+                bad.append(line)
+                continue
+            tol_se = Z_TOL / math.sqrt(2.0 * used) + se_slack
+            line = _report(f"{label} se / sd [{k}]", ratio, 1.0, tol_se)
+            if used < reps:
+                line += "\n" + _no_se(f"{label} se / sd [{k}]", used, reps)
             print(line)
-            if abs(ratio[k] - 1.0) > tol_se:
+            if abs(ratio - 1.0) > tol_se:
                 bad.append(line)
     assert not bad, "\n".join(bad)
+
+
+def se_over_sd(
+    estimates: np.ndarray, errors: np.ndarray
+) -> "tuple[float, int]":
+    """One parameter's ``rms(se) / sd`` over the same replicates: those
+    whose estimate and standard error are both finite. Returns the ratio
+    and the number of those replicates; the ratio is ``nan`` with fewer
+    than two.
+
+    Taking the two over different replicates (the sd over every finite
+    estimate, the rms over the finite errors only) let one runaway fit
+    whose error was ``nan`` inflate the sd alone and push the ratio
+    towards 0 (#1599, #1668).
+    """
+    est = np.asarray(estimates, dtype=float)
+    se = np.asarray(errors, dtype=float)
+    has = np.isfinite(est) & np.isfinite(se)
+    used = int(has.sum())
+    if used < 2:
+        return math.nan, used
+    rms = math.sqrt(float(np.mean(se[has] ** 2)))
+    return rms / float(est[has].std(ddof=1)), used
+
+
+def _no_se(label: str, used: int, reps: int) -> str:
+    return (
+        "{}: {} of {} replicates with no standard error, left out of "
+        "the rms and the sd".format(label, reps - used, reps)
+    )
+
+
+def _too_few_se(label: str, used: int, reps: int) -> str:
+    return (
+        "{}: {} of {} replicates with a standard error, too few for a "
+        "ratio".format(label, used, reps)
+    )
 
 
 def _smoke_bias(
@@ -462,20 +516,30 @@ def _smoke_bias(
         if se.shape[0] == 1:
             se = se.T
         se = se[ok]
-        ratio = np.sqrt(np.nanmean(se**2, axis=0)) / sd
-        low = math.sqrt(k / stats.chi2.ppf(1.0 - SMOKE_TAIL / 2.0, k))
-        high = math.sqrt(k / stats.chi2.ppf(SMOKE_TAIL / 2.0, k))
-        # never narrower than the full rule's band at this count
-        full = Z_TOL / math.sqrt(2.0 * finite)
-        low = min(SMOKE_SE_BAND[0], low, 1.0 - full) - se_slack
-        high = max(SMOKE_SE_BAND[1], high, 1.0 + full) + se_slack
         for j in range(est.shape[1]):
-            line = (
-                "SMOKE {} se / sd [{}]: {:.4f} (smoke band {:.4f} to "
-                "{:.4f})".format(label, j, ratio[j], low, high)
+            # the same replicates as the full rule (``se_over_sd``), and
+            # the band at their count
+            ratio, used = se_over_sd(est[:, j], se[:, j])
+            name = f"SMOKE {label} se / sd [{j}]"
+            if used < 2:
+                line = _too_few_se(name, used, finite)
+                print(line)
+                bad.append(line)
+                continue
+            dof = used - 1
+            low = math.sqrt(dof / stats.chi2.ppf(1.0 - SMOKE_TAIL / 2.0, dof))
+            high = math.sqrt(dof / stats.chi2.ppf(SMOKE_TAIL / 2.0, dof))
+            # never narrower than the full rule's band at this count
+            full = Z_TOL / math.sqrt(2.0 * used)
+            low = min(SMOKE_SE_BAND[0], low, 1.0 - full) - se_slack
+            high = max(SMOKE_SE_BAND[1], high, 1.0 + full) + se_slack
+            line = "{}: {:.4f} (smoke band {:.4f} to {:.4f})".format(
+                name, ratio, low, high
             )
+            if used < finite:
+                line += "\n" + _no_se(name, used, finite)
             print(line)
-            if ratio[j] < low or ratio[j] > high:
+            if ratio < low or ratio > high:
                 bad.append(line)
     assert not bad, "\n".join(bad)
 
