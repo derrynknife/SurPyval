@@ -60,6 +60,14 @@ v0.34 (unreleased)
   own, and fewer than two replicates with a standard error fail the
   check. Where every fit reports its standard error the ratio, its
   tolerance and the verdict are unchanged (#1668).
+- A joint model's bounds with a correlation held at -1
+  (``test_joint_edge_bounds.py::test_a_correlation_held_at_minus_one``)
+  run in the weekly run, not the release run, with the other slow
+  joint-model likelihood-ratio tests (``WEEKLY_ONLY`` in
+  ``.github/calibration_plan.py``): from 431 s to over 40 minutes on the
+  hosted runners. It was missed in the first pass; the mechanism is the
+  same, the full profile solves of the likelihood-ratio search (#1837,
+  open). It carries the ``calibration`` mark, and no smoke job runs it.
 
 v0.33 (14 December 2026)
 ------------------------
