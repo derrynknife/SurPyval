@@ -27,10 +27,11 @@ import warnings
 import numpy as np
 import pytest
 from scipy import integrate
-from scipy.special import log_ndtr, ndtri
+from scipy.special import log_ndtr, ndtr, ndtri
 
 import surpyval as sp
 from surpyval.multivariate import (
+    AMH,
     Clayton,
     Frank,
     Gaussian,
@@ -524,10 +525,10 @@ def _log_box(m, s, a, b):
     return log_ndtr(hi) + np.log1p(-np.exp(log_ndtr(lo) - log_ndtr(hi)))
 
 
-def _gaussian_exact(R, c, z, zlo, zhi):
-    """The log-likelihood of one row (normal scores ``z``, censored
-    ranges ``[zlo, zhi]`` where ``c`` is not 0) under the Gaussian copula
-    of ``R``, with one or two censored series."""
+def _moments(R, c, z):
+    """``(log density of the observed series, conditional mean and
+    covariance of the censored ones)`` of a row under the Gaussian copula
+    of ``R``."""
     O = [d for d in range(len(c)) if c[d] == 0]
     C = [d for d in range(len(c)) if c[d] != 0]
     zO = z[O]
@@ -540,15 +541,90 @@ def _gaussian_exact(R, c, z, zlo, zhi):
     RCO = R[np.ix_(C, O)]
     m = RCO @ np.linalg.solve(ROO, zO)
     S = R[np.ix_(C, C)] - RCO @ np.linalg.solve(ROO, RCO.T)
+    return out, m, S
+
+
+def _moments_mp(partials, c, z):
+    """:func:`_moments` of a four-series Gaussian D-vine on the partial
+    correlations ``partials`` (rho_0_1, rho_1_2, rho_2_3, rho_0_2|1,
+    rho_1_3|2, rho_0_3|12), in 50-digit arithmetic: near a degenerate
+    pair-copula the correlation matrix is nearly singular, and its
+    moments in double precision lose up to 1e-7."""
+    import mpmath as mp
+
+    with mp.workdps(50):
+        p01, p12, p23, p02_1, p13_2, p03_12 = (mp.mpf(x) for x in partials)
+        r02 = p02_1 * mp.sqrt((1 - p01**2) * (1 - p12**2)) + p01 * p12
+        r13 = p13_2 * mp.sqrt((1 - p12**2) * (1 - p23**2)) + p12 * p23
+        p23_1 = (p23 - p12 * r13) / mp.sqrt((1 - p12**2) * (1 - r13**2))
+        p03_1 = p03_12 * mp.sqrt((1 - p02_1**2) * (1 - p23_1**2)) + (
+            p02_1 * p23_1
+        )
+        r03 = p03_1 * mp.sqrt((1 - p01**2) * (1 - r13**2)) + p01 * r13
+        R = mp.matrix(
+            [
+                [1, p01, r02, r03],
+                [p01, 1, p12, r13],
+                [r02, p12, 1, p23],
+                [r03, r13, p23, 1],
+            ]
+        )
+        O = [d for d in range(4) if c[d] == 0]
+        C = [d for d in range(4) if c[d] != 0]
+        zO = mp.matrix([mp.mpf(float(z[d])) for d in O])
+        ROO = mp.matrix([[R[i, j] for j in O] for i in O])
+        RCO = mp.matrix([[R[i, j] for j in O] for i in C])
+        RCC = mp.matrix([[R[i, j] for j in C] for i in C])
+        inv = ROO**-1
+        out = (
+            -(zO.T * inv * zO)[0] / 2
+            - mp.log(mp.det(ROO)) / 2
+            + (zO.T * zO)[0] / 2
+        )
+        m = RCO * inv * zO
+        S = RCC - RCO * inv * RCO.T
+        # (the second's spread given the first, which cancels to nothing in
+        # double precision there, in 50 digits too)
+        spread = mp.sqrt(S[1, 1] - S[1, 0] ** 2 / S[0, 0])
+        return (
+            float(out),
+            np.array([float(m[i]) for i in range(len(C))]),
+            np.array(
+                [
+                    [float(S[i, j]) for j in range(len(C))]
+                    for i in range(len(C))
+                ]
+            ),
+            float(spread),
+        )
+
+
+def _gaussian_exact(R, c, z, zlo, zhi, moments=None):
+    """The log-likelihood of one row (normal scores ``z``, censored
+    ranges ``[zlo, zhi]`` where ``c`` is not 0) under the Gaussian copula
+    of ``R`` (or of the given ``moments``), with one or two censored
+    series."""
+    if moments is None:
+        moments = _moments(R, c, z)
+    out, m, S = moments[:3]
+    C = [d for d in range(len(c)) if c[d] != 0]
     a, b = zlo[C], zhi[C]
     if len(C) == 1:
         return out + _log_box(m[0], np.sqrt(S[0, 0]), a[0], b[0])
     # the first over its range, of the second's conditional box
     s0 = np.sqrt(S[0, 0])
     beta = S[1, 0] / S[0, 0]
-    s1 = np.sqrt(S[1, 1] - S[1, 0] ** 2 / S[0, 0])
-    lo = max((a[0] - m[0]) / s0, -40.0)
-    hi = min((b[0] - m[0]) / s0, 40.0)
+    s1 = (
+        moments[3]
+        if len(moments) > 3
+        else np.sqrt(S[1, 1] - S[1, 0] ** 2 / S[0, 0])
+    )
+    # (a finite end as it is, however far: a row whose conditional mean
+    # is far outside its range has its mass in a layer at that end)
+    lo = (a[0] - m[0]) / s0
+    hi = (b[0] - m[0]) / s0
+    lo = lo if np.isfinite(lo) else min(hi, 0.0) - 40.0
+    hi = hi if np.isfinite(hi) else max(lo, 0.0) + 40.0
 
     def log_f(t):
         box = _log_box(m[1] + beta * s0 * t, s1, a[1], b[1])
@@ -562,6 +638,11 @@ def _gaussian_exact(R, c, z, zlo, zhi):
         for p in (peak - 1, peak - 0.1, peak, peak + 0.1, peak + 1)
         if lo < p < hi
     ]
+    # (and log-spaced cuts from each end of the range, where the mass of a
+    # row whose conditional peak lies outside it sits in a layer as thin
+    # as 1e-5)
+    cuts += [lo + 10.0**k for k in range(-9, 1) if lo + 10.0**k < hi]
+    cuts += [hi - 10.0**k for k in range(-9, 1) if hi - 10.0**k > lo]
     cuts = sorted(set(cuts))
     value = sum(
         integrate.quad(
@@ -737,43 +818,273 @@ def test_the_log_likelihood_is_continuous_where_the_method_changes():
     np.testing.assert_allclose(got, exact, rtol=0, atol=1e-9)
 
 
-def test_a_row_near_a_degenerate_pair_copula_is_finite_and_right():
-    # Rows censored in both series away from the ends of a four-series
-    # vine whose last pair-copula is nearly degenerate (rho_0_3|12 =
-    # 1 - 7.3e-7, where the fit's check of its maximum probes the bound):
-    # the quadrature scaled each row by its largest value at the first
-    # nodes, so a sharper peak found by halving overflowed to +inf (the
-    # review's case), and other rows came out -inf or 0.15 off. Each row
-    # is now scaled by its largest value so far. Exact: the Gaussian
-    # copula of the correlations the partial correlations give. The
-    # integrand is a ridge 1e-3 wide that the panels find only by
-    # halving: measured on these rows (16 Dec 2026), 6.3e-6 at worst, so
-    # the tolerance, 1e-5, is that measurement's, not the quadrature's
-    # 1e-8 (DECISIONS.md: the ridge near a degenerate pair-copula).
-    r01, r12, r23, r02_1, r13_2 = 0.5, 0.6, 0.4, 0.05, -0.2
-    r03_12 = 1 - 7.3e-7
-    r02 = r01 * r12 + r02_1 * np.sqrt((1 - r01**2) * (1 - r12**2))
-    r13 = r12 * r23 + r13_2 * np.sqrt((1 - r12**2) * (1 - r23**2))
-    r23_1 = (r23 - r12 * r13) / np.sqrt((1 - r12**2) * (1 - r13**2))
-    r03_1 = r03_12 * np.sqrt((1 - r02_1**2) * (1 - r23_1**2)) + r02_1 * r23_1
-    r03 = r03_1 * np.sqrt((1 - r01**2) * (1 - r13**2)) + r01 * r13
-    R = np.array(
+DEGENERATE_BASE = [0.6, 0.5, 0.4, 0.3, 0.2, 0.1]
+
+
+def _degenerate_rows(partials, pattern):
+    """The re-review's rows (16 Dec 2026): a four-series Gaussian D-vine
+    on ``partials``, series 1 and 2 (away from the ends) censored as in
+    ``pattern``; the package's and the exact log-likelihoods."""
+    U = np.random.default_rng(3).uniform(0.1, 0.9, (4, 4))
+    c = np.tile(pattern, (4, 1))
+    probe = VineCopula(
+        "d", [0, 1, 2, 3], [[Gaussian] * (4 - t) for t in range(1, 4)]
+    )
+    got = probe._rows_loglik(np.asarray(partials), _dims_of(c, U, U, U))
+    z = ndtri(U)
+    zlo = np.where(c == -1, -np.inf, z)
+    zhi = np.where(c == 1, np.inf, z)
+    exact = np.array(
         [
-            [1, r01, r02, r03],
-            [r01, 1, r12, r13],
-            [r02, r12, 1, r23],
-            [r03, r13, r23, 1.0],
+            _gaussian_exact(
+                None,
+                c[r],
+                z[r],
+                zlo[r],
+                zhi[r],
+                _moments_mp(partials, c[r], z[r]),
+            )
+            for r in range(4)
         ]
     )
-    vine, params = _elliptical_vine("d", [0, 1, 2, 3], Gaussian, R=R)
-    np.testing.assert_allclose(
-        params, [r01, r12, r23, r02_1, r13_2, r03_12], rtol=0, atol=1e-9
-    )
-    U = np.random.default_rng(4830).uniform(0.05, 0.95, (8, 4))
-    c = np.tile([0, 1, 1, 0], (8, 1))
-    got, exact = _sweep(R, c, U)
+    return got, exact
+
+
+@pytest.mark.parametrize(
+    "slot, eps",
+    [(3, 1e-3), (3, 1e-6), (4, 1e-6), (4, 1e-9), (5, 7.3e-7), (5, 1e-9)],
+)
+@pytest.mark.parametrize("pattern", [[0, 1, 1, 0], [0, -1, 1, 0]])
+def test_rows_near_a_degenerate_pair_copula_are_the_exact_gaussian(
+    slot, eps, pattern
+):
+    # Two censored series away from the ends next to a pair-copula within
+    # eps of degenerate (rho_0_2|1, rho_1_3|2 or rho_0_3|12): their
+    # integrand is a ridge sqrt(1 - rho^2) wide, or a layer 1e-5 thick at
+    # the end of a censoring range, which the panels from the series'
+    # one-sided conditionals do not place. The re-review measured errors
+    # of 1e-6 at rho = 0.999, 0.19 at 1 - 1e-9, -inf and +inf; each row's
+    # peak is now located from the first pass's nodes and given panels of
+    # its own (``_peaks``), and the sums kept in logs. Measured (17 Dec
+    # 2026, these rows): 2e-8 at worst in the log-likelihood (rho = 1 -
+    # 1e-9), 1e-13 relative on rows as unlikely as -9e5; the tolerance is
+    # 1e-7 absolute below 1e3 and 1e-11 relative above, the references
+    # (moments in 50 digits, scipy's quad) good to about 1e-10.
+    partials = list(DEGENERATE_BASE)
+    partials[slot] = 1 - eps
+    got, exact = _degenerate_rows(partials, pattern)
     assert np.all(np.isfinite(got))
-    np.testing.assert_allclose(got, exact, rtol=0, atol=1e-5)
+    # (rows beyond -1e5 are the next test's)
+    usable = np.abs(exact) < 1e5
+    assert usable.any()
+    scale = np.maximum(1.0, np.abs(exact) / 1e3)
+    np.testing.assert_array_less(
+        np.abs(got - exact)[usable] / scale[usable], 1e-7
+    )
+
+
+def test_rows_far_beyond_the_tail_are_finite():
+    # Rows as unlikely as exp(-4e8) (the same rows next to rho_0_3|12 =
+    # 1 - 1e-9): the h-functions' scores reach thousands, which the
+    # normal-score scale carries (to 1e6), and the quadrature keeps its
+    # sums in logs. They were -inf (true -2.9e4, -5.6e5 at 1 - 1e-6). The
+    # references: the conditional normal integrated by mpmath (17 Dec
+    # 2026), to a relative 1e-12.
+    partials = list(DEGENERATE_BASE)
+    partials[5] = 1 - 1e-9
+    U = np.random.default_rng(3).uniform(0.1, 0.9, (4, 4))
+    c = np.tile([0, 1, 1, 0], (4, 1))
+    probe = VineCopula(
+        "d", [0, 1, 2, 3], [[Gaussian] * (4 - t) for t in range(1, 4)]
+    )
+    got = probe._rows_loglik(np.asarray(partials), _dims_of(c, U, U, U))
+    expected = np.array(
+        [
+            -397227388.39740640,
+            -29086143.533264801,
+            -0.0913926424,
+            -557641125.92685771,
+        ]
+    )
+    np.testing.assert_allclose(got, expected, rtol=1e-12, atol=1e-9)
+
+
+# (the re-review's references, 200-digit mpmath, 17 Dec 2026: the Student-t
+# with fewer than two degrees of freedom, whose t-scores overflow at
+# normal scores of 37, and the AMH at its bound theta = -1)
+SCORE_REFERENCES = [
+    (
+        "StudentT",
+        (0.6, 0.5),
+        -37.0,
+        -37.0,
+        688.7940291388442,
+        -0.4958522228129971,
+    ),
+    (
+        "StudentT",
+        (0.6, 0.5),
+        -37.0,
+        37.0,
+        687.0611611874443,
+        1.3584623812225514,
+    ),
+    (
+        "StudentT",
+        (0.6, 0.5),
+        -20.0,
+        -37.0,
+        -766.8251909176786,
+        -53.889668164324135,
+    ),
+    (
+        "StudentT",
+        (0.6, 0.5),
+        0.0,
+        37.0,
+        -1375.6847790240759,
+        64.19864194536086,
+    ),
+    (
+        "StudentT",
+        (0.6, 0.9),
+        -37.0,
+        37.0,
+        686.3006503419302,
+        1.5695024598837033,
+    ),
+    (
+        "StudentT",
+        (0.6, 0.9),
+        -20.0,
+        -37.0,
+        -336.14113364052633,
+        -45.192666910046924,
+    ),
+    (
+        "StudentT",
+        (-0.9, 1.5),
+        -37.0,
+        37.0,
+        688.8072285794917,
+        0.32492103535768896,
+    ),
+    (
+        "StudentT",
+        (-0.9, 1.5),
+        0.0,
+        37.0,
+        -460.261292330609,
+        47.854261432525085,
+    ),
+    (
+        "StudentT",
+        (0.999, 0.5),
+        -37.0,
+        -10.0,
+        -1223.2094174200595,
+        2.7905069208317195,
+    ),
+    (
+        "StudentT",
+        (0.999, 0.5),
+        0.0,
+        37.0,
+        -1380.0113948647024,
+        64.26598449787794,
+    ),
+    ("AMH", (-1.0,), 10.0, 10.0, -51.84499078939258, 14.26759789595248),
+    ("AMH", (-1.0,), -10.0, -10.0, -0.6931471805599453, -10.06841183608143),
+    ("AMH", (-1.0,), 10.0, -10.0, 0.6931471805599453, -9.931125958057216),
+    ("AMH", (-1.0,), -10.0, 10.0, 0.6931471805599453, 9.931125958057216),
+    ("AMH", (-0.999999,), 10.0, 10.0, -13.815510557935518, 11.28685229024857),
+    ("AMH", (-0.999999,), -10.0, 10.0, 0.6931466805598203, 9.931126007908302),
+]
+
+
+@pytest.mark.parametrize("row", SCORE_REFERENCES)
+def test_the_scores_hold_far_in_the_tails(row):
+    # The Student-t's t-scores (beyond 1e154 for nu under 2, 1e308 for nu
+    # under 1) are carried as signs and logs, and the AMH's density and
+    # h-function at theta = -1 are written so that they do not cancel
+    # near (1, 1). Measured: 8.5e-13 at worst; tolerance 1e-10.
+    from surpyval.multivariate.parametric.copula import _scores
+
+    name, theta, z1, z2, log_pdf, h = row
+    family = StudentT if name == "StudentT" else AMH
+    x, y = np.array([z1]), np.array([z2])
+    got_pdf = _scores.log_pdf(family, x, y, list(theta))[0]
+    got_h = _scores.second_given_first(family, x, y, list(theta))[0]
+    np.testing.assert_allclose(got_pdf, log_pdf, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(got_h, h, rtol=0, atol=1e-10)
+
+
+def test_the_amh_at_its_bound_in_the_far_upper_corner():
+    # at theta = -1, c = 2 (ubar + vbar) / (1 + ubar vbar)^3: a closed form
+    from surpyval.multivariate.parametric.copula import _scores
+
+    x = np.array([37.0, 20.0, 8.0])
+    y = np.array([37.0, 25.0, 8.0])
+    ub, vb = ndtr(-x), ndtr(-y)
+    expected = np.log(2.0 * (ub + vb)) - 3.0 * np.log1p(ub * vb)
+    got = _scores.log_pdf(AMH, x, y, [-1.0])
+    np.testing.assert_allclose(got, expected, rtol=1e-13)
+
+
+@pytest.mark.parametrize("family", [Joe, Gumbel])
+def test_at_independence_an_h_function_is_its_argument(family):
+    # Joe and Gumbel at theta = 1 are the independence copula: P(V <= v |
+    # U = u) = v at every score, the far tails included (the Joe's was the
+    # cap, 1e4, at (-37, 10))
+    from surpyval.multivariate.parametric.copula import _scores
+
+    x, y = np.meshgrid(
+        [-37.0, -10.0, 0.0, 10.0, 37.0], [-37.0, -10, 0, 10, 37]
+    )
+    got = _scores.second_given_first(family, x.ravel(), y.ravel(), [1.0])
+    np.testing.assert_allclose(got, y.ravel(), rtol=0, atol=1e-9)
+
+
+def _near_degenerate_case(rho, two_inner):
+    """A four-series Gaussian D-vine with rho_1_2 = ``rho`` and data with
+    (``two_inner``) or without rows censored in both series 1 and 2."""
+    vine = VineCopula(
+        "d", [0, 1, 2, 3], [[Gaussian] * (4 - t) for t in range(1, 4)]
+    )
+    params = np.array([0.5, rho, 0.4, 0.2, 0.1, 0.3])
+    X = np.random.default_rng(4831).uniform(1.0, 5.0, (20, 4))
+    c = np.zeros(X.shape, int)
+    c[:3, 1] = 1
+    if two_inner:
+        c[:3, 2] = 1
+    return vine, params, MultivariateSurpyvalData(X, c=c)
+
+
+def test_a_fitted_pair_copula_near_degenerate_warns_once():
+    # Kendall's tau of rho = 0.99999 is 0.99715, beyond 0.995, where two
+    # censored series away from the ends next to it were measured to lose
+    # the stated accuracy (DECISIONS.md, the re-review of 16 Dec 2026)
+    vine, params, data = _near_degenerate_case(0.99999, True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        vine_module._warn_if_near_degenerate(vine, params, data)
+    ours = [w for w in caught if "nearly degenerate" in str(w.message)]
+    assert len(ours) == 1
+    message = str(ours[0].message)
+    assert "series 1 and 2 (Gaussian)" in message
+    assert "Kendall's tau of 0.99715" in message
+    assert "3 row(s) have two censored series away from the ends" in message
+    assert "order" in message
+
+
+@pytest.mark.parametrize("rho, two_inner", [(0.99999, False), (0.999, True)])
+def test_no_near_degenerate_warning_without_both(rho, two_inner):
+    # (no rows with two censored series away from the ends; or the
+    # strongest pair-copula's tau, 0.97952, inside 0.995)
+    vine, params, data = _near_degenerate_case(rho, two_inner)
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*nearly degenerate")
+        vine_module._warn_if_near_degenerate(vine, params, data)
 
 
 # -- fitting ------------------------------------------------------------------
