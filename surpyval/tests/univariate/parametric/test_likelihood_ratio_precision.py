@@ -114,7 +114,7 @@ def test_the_expo_weibull_mu_root_at_5e13_stands():
     model = fresh_conformance_fit("ExpoWeibull")
     upper = model.param_cb("mu", alpha_ci=0.05, method="lr")[1]
     searches = model._lr_searches()
-    assert not searches.__dict__.get("_lr_rejected")
+    # (a root rejected at 50 digits would leave the side open, infinite)
     assert upper == pytest.approx(5.0735e13, rel=_LR_RESOLVED / 0.01168)
     # The profile at the bound at 50 digits, its nuisances from a path of
     # the searches' own solves out to it
@@ -129,28 +129,97 @@ def test_the_expo_weibull_mu_root_at_5e13_stands():
     neg_ll, _ = searches._lr_mp_neg_ll()
     d = precision.deviance_at(neg_ll, theta, hat, [0, 1], coords)
     assert abs(d - chi2.isf(0.05, 1)) <= _LR_RESOLVED
+    # and the check of a far root keeps it: a genuine root is not rejected
+    assert precision.is_far(theta, hat)
+    kept, d50 = precision.check_root(
+        neg_ll, theta, hat, [0, 1], coords, chi2.isf(0.05, 1), _LR_RESOLVED
+    )
+    assert kept and d50 == pytest.approx(d, abs=1e-12)
+
+
+#: The ExpoWeibull ``beta`` lower bound at 1e-10, one-sided: its critical
+#: value, chi2.isf(2e-10, 1).
+CRIT_BETA = 40.466657914936384
+
+#: The point the walk read a crossing at, by the doubles: ``beta`` =
+#: 0.0052, ``alpha`` stuck at the smallest denormal, 5e-324 (its value at
+#: 50 digits is near e^-1107), and ``mu`` where the doubles' solve left
+#: it (1.25e21). The check at 50 digits polishes the nuisances from here;
+#: from ``mu`` anywhere in 1e19 to 1e40 it finds the same minimum.
+BETA_ROOT = (5e-324, 0.0052, 1.25e21)
+
+
+def _expo_weibull_beta_check():
+    """The ExpoWeibull fit's searches, and the arguments the check of a
+    far root takes for the ``beta`` root the doubles lost (``BETA_ROOT``):
+    the likelihood at 50 digits, the point, the estimate, the free
+    (nuisance) parameters ``alpha`` and ``mu``, and the coordinates."""
+    model = fresh_conformance_fit("ExpoWeibull")
+    s = model._lr_searches()
+    coords, _ = s._lr_coords()
+    neg_ll, _ = s._lr_mp_neg_ll()
+    hat = np.asarray(s.params, dtype=float)
+    return model, s, (neg_ll, np.array(BETA_ROOT), hat, [0, 2], coords)
 
 
 @needs_mpmath
-def test_an_expo_weibull_beta_root_the_doubles_lost_is_rejected():
-    # Along the valley to the Frechet law alpha is near exp(-1 / beta),
-    # e^-1107 at beta = 0.0052, below the doubles' 5e-324: the walk, its
-    # alpha stuck there, read 40.47 and a crossing. At 50 digits the
-    # profile there is 4.17903 (it tends to the Frechet's 4.2166), so the
-    # root goes, and the side is the edge: the Frechet law, below the
-    # critical value, is in the region
+def test_an_expo_weibull_beta_lower_bound_at_1e_10_is_the_edge():
+    # Along the valley to the Frechet law (beta to 0) the profile tends to
+    # the Frechet's 4.2166, below the critical value 40.47: no beta is
+    # excluded, and the bound is the edge, 0, by its limit (not an open
+    # side, so no warning). Where the walk meets the crossing the doubles
+    # read at beta = 0.0052 (``BETA_ROOT``), the check at 50 digits
+    # rejects it (below); where the platform's last bits take the walk
+    # past it another way (to the limit, or with no crossing read), the
+    # side is the same edge. Either way a positive bound, or an open side,
+    # is the defect this guards against.
     model = fresh_conformance_fit("ExpoWeibull")
     with warnings.catch_warnings():
-        # the edge by its limit: not an open side, no warning
         warnings.simplefilter("error")
         lower = model.param_cb(
             "beta", alpha_ci=1e-10, bound="lower", method="lr"
         )
     assert lower[0] == 0.0
-    rejected = model._lr_searches().__dict__["_lr_rejected"]
-    ((at, d50, _),) = rejected.values()
-    assert at == pytest.approx(0.0052, rel=0.01)
-    assert d50 == pytest.approx(4.17903, abs=1e-4)
+
+
+@needs_mpmath
+def test_an_expo_weibull_beta_root_the_doubles_lost_is_rejected():
+    # Along the valley to the Frechet law alpha is near exp(-1 / beta),
+    # e^-1107 at beta = 0.0052, below the doubles' 5e-324: a walk, its
+    # alpha stuck there, read 40.47 and a crossing. At 50 digits the
+    # profile there is 4.17905 (4.17903 at the walk's 0.0052029; it tends
+    # to the Frechet's 4.2166), so the root is not kept. Checked at that
+    # point directly, not through whichever path a walk takes.
+    from surpyval._likelihood_ratio.search import _LR_RESOLVED
+
+    _, _, args = _expo_weibull_beta_check()
+    neg_ll, theta, hat, free, coords = args
+    # (far: alpha a denormal, so the check runs)
+    assert precision.is_far(theta, hat)
+    kept, d50 = precision.check_root(*args, CRIT_BETA, _LR_RESOLVED)
+    assert not kept
+    assert d50 == pytest.approx(4.17905, abs=1e-5)
+
+
+@needs_mpmath
+def test_the_searches_do_not_keep_the_expo_weibull_beta_root():
+    # The searches' own check of a walk's root (``_lr_check_root``), given
+    # a walk that carried the doubles' point at the root: not a root
+    # ("steps" back to the last point below crit; a lower branch found by
+    # the confirmation would not be one either)
+    from surpyval._likelihood_ratio.search import _LRPath
+
+    _, s, (_, theta, _, _, coords) = _expo_weibull_beta_check()
+    w = coords[1].to_u(theta[1])
+    path = _LRPath()
+    path.add(w, np.array([coords[0].to_u(theta[0]), coords[2].to_u(theta[2])]))
+    last = coords[1].to_u(0.006)
+    status, at = s._lr_check_root(
+        1, coords[1], path, w, CRIT_BETA, last, ("beta", "test")
+    )
+    assert status in ("steps", "branch")
+    if status == "steps":
+        assert at == last
 
 
 @needs_mpmath
@@ -409,17 +478,18 @@ def test_a_profile_newton_cannot_minimise_is_not_solved():
 
 @needs_mpmath
 def test_the_expo_weibull_beta_profile_at_50_digits_is_independent():
-    # The deviance at 50 digits at the rejected beta root (0.0052) against
-    # a profile of the test's own: the ExpoWeibull likelihood written along
-    # the valley to the Frechet law (alpha = (beta / k)^(1 / beta) through
-    # ell, mu = e^(k / beta + c)), minimised by Nelder-Mead in (log k, c)
+    # The deviance at 50 digits at the rejected beta root (0.0052,
+    # ``BETA_ROOT``) against a profile of the test's own: the ExpoWeibull
+    # likelihood written along the valley to the Frechet law (alpha =
+    # (beta / k)^(1 / beta) through ell, mu = e^(k / beta + c)), minimised
+    # by Nelder-Mead in (log k, c)
     from scipy.optimize import minimize
 
-    model = fresh_conformance_fit("ExpoWeibull")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model.param_cb("beta", alpha_ci=1e-10, bound="lower", method="lr")
-    ((at, d50, _),) = model._lr_searches().__dict__["_lr_rejected"].values()
+    model, s, (neg_ll_50, theta, hat, free, coords) = (
+        _expo_weibull_beta_check()
+    )
+    at = float(theta[1])
+    d50 = precision.deviance_at(neg_ll_50, theta, hat, free, coords)
     mp = precision.mpmath
     d = model.surv_data
     xs = [float(v) for v in np.asarray(d.x, float).reshape(len(d.c), -1)[:, 0]]
@@ -448,7 +518,7 @@ def test_the_expo_weibull_beta_profile_at_50_digits_is_independent():
                     total += ni * mp.log(-mp.expm1(mp.exp(lmu) * lq))
             return float(-total)
 
-    f_hat = model._lr_searches()._lr_reference_nll()
+    f_hat = s._lr_reference_nll()
     best = min(
         minimize(
             lambda z: neg_ll(z[0], z[1], at),
