@@ -31,6 +31,8 @@ from surpyval.degradation import DegradationAnalysis
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
+    smoke_reps,
+    smoke_run,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -47,7 +49,7 @@ def test_two_stage_band_coverage():
     units, t_meas = 30, np.linspace(5.0, 30.0, 6)
     t_eval = np.array([35.0, 50.0, 60.0])
     truth = sp.Weibull.from_params([alpha, beta]).sf(t_eval)
-    reps = 1500
+    reps = smoke_reps(1500)
     lo, hi, lo1, lo90, hi90 = (np.empty((reps, 3)) for _ in range(5))
     for r in range(reps):
         T = alpha * rng.weibull(beta, units)
@@ -71,6 +73,10 @@ def test_two_stage_band_coverage():
     # this study tells apart from a 95% band at every time.
     cov90 = ((lo90 <= truth) & (truth <= hi90)).mean(axis=0)
     print("90% band coverage:", cov90.round(4))
+    if smoke_run():
+        for j, cov in enumerate(cov90):
+            check_rate(cov * reps, reps, 0.90, f"90% band [{j}]", 0.0)
+        return
     assert np.all(cov90 < 0.95 - 3 * np.sqrt(0.95 * 0.05 / reps) - 0.01)
 
 
@@ -80,7 +86,7 @@ def test_predict_rul_interval_coverage():
     t_train = np.arange(100.0, 1100.0, 100.0)
     t_new = np.array([100.0, 200.0, 300.0])
     units = 40
-    reps = 600
+    reps = smoke_reps(600)
     hits = 0
     for r in range(reps):
         a = rng.normal(10.0, 3.0, units + 1)
@@ -102,7 +108,7 @@ def test_predict_rul_interval_coverage():
     )
 
 
-def _spline_refits(cov, seed, reps=60, n=40):
+def _spline_refits(cov, seed, reps=smoke_reps(60), n=40):
     """``reps`` refits of the ``DegradationAnalysis[spline]`` design (the
     conformance fixture's knots, reading times and noise, 40 units) with
     the path parameters drawn from ``N(fixture mean, cov)``: each fit's

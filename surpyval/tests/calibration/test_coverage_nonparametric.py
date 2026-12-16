@@ -71,6 +71,8 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     check_rate,
     rate_se,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.univariate.nonparametric.nonparametric import NonParametric
 
@@ -110,7 +112,7 @@ def test_pointwise_coverage(name):
     rng = np.random.default_rng(201)
     t_eval = TRUE.qf(np.array([0.25, 0.5, 0.75]))
     truth = TRUE.sf(t_eval)
-    reps = 2000
+    reps = smoke_reps(2000)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     lo1 = np.empty((reps, 3))
     for r in range(reps):
@@ -133,7 +135,7 @@ def test_pointwise_coverage_empirical_likelihood(name):
     rng = np.random.default_rng(210)
     t_eval = TRUE.qf(np.array([0.25, 0.5, 0.75]))
     truth = TRUE.sf(t_eval)
-    reps = 2000
+    reps = smoke_reps(2000)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     lo1 = np.empty((reps, 3))
     for r in range(reps):
@@ -153,7 +155,7 @@ def test_current_status_coverage_empirical_likelihood():
     # t0 = log 2, n = 100 (their likelihood ratio interval covered 0.940
     # in 1000 replicates). The bound of F(t0) is that of sf(t0) mapped.
     rng = np.random.default_rng(211)
-    t0, n, reps = np.log(2.0), 100, 1000
+    t0, n, reps = np.log(2.0), 100, smoke_reps(1000)
     lo, hi = np.empty(reps), np.empty(reps)
     for r in range(reps):
         inspect = rng.exponential(1.0, n)
@@ -178,7 +180,7 @@ def test_pointwise_coverage_by_type(bound_type):
     rng = np.random.default_rng(206)
     t_eval = TRUE.qf(np.array([0.25, 0.5, 0.75]))
     truth = TRUE.sf(t_eval)
-    reps = 2000
+    reps = smoke_reps(2000)
     lo, hi = np.empty((reps, 3)), np.empty((reps, 3))
     lo1 = np.empty((reps, 3))
     for r in range(reps):
@@ -243,7 +245,7 @@ def _band_covers(model, method, bound="two-sided", **kw):
 @pytest.mark.parametrize("method", ["hall-wellner", "nair"])
 def test_band_coverage(method):
     rng = np.random.default_rng(202 if method == "nair" else 203)
-    reps = 500
+    reps = smoke_reps(500)
     hits = np.empty(reps, dtype=bool)
     for r in range(reps):
         x, c = _sample(rng)
@@ -267,7 +269,9 @@ def test_one_sided_band_coverage(method):
     # .github/calibration_plan.py): 0.9160 on 10 Dec 2026 (4 h 51 min),
     # passed; Hall-Wellner 0.9620 in its group.
     rng = np.random.default_rng(212 if method == "nair" else 211)
-    reps = 500
+    # The equal precision band takes about half a minute a replicate
+    # locally: four in a smoke run.
+    reps = smoke_reps(500, smoke=4 if method == "nair" else 20)
     hits = np.empty(reps, dtype=bool)
     for r in range(reps):
         x, c = _sample(rng)
@@ -348,7 +352,7 @@ def test_bootstrap_band_coverage(n):
     # #1640 part 3: the design fixed before its first run (see the module
     # docstring); 500 samples, seed 213 (n = 30) and 214 (n = 100).
     rng = np.random.default_rng(213 if n == 30 else 214)
-    reps = 500
+    reps = smoke_reps(500)
     hits = {
         (s, a): np.empty(reps, dtype=bool)
         for s in _BOOT_SIDES
@@ -395,6 +399,10 @@ def test_bootstrap_band_coverage(n):
                 "ok": abs(h.mean() - level) <= tol,
             }
         )
+    if smoke_run():
+        # the recorded shortfall is the full run's
+        assert not failures, "\n".join(failures)
+        return
     _judge(cells, failures, BOOTSTRAP_BAND_SHORTFALL.get(n))
 
 
@@ -565,7 +573,7 @@ def test_competing_risks_cif_coverage(alpha_ci):
     rng = np.random.default_rng(205)
     t_eval = np.array([50.0, 100.0])
     truth = np.array([_true_wear_cif(t) for t in t_eval])
-    reps, n = 2000, 200
+    reps, n = smoke_reps(2000), 200
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         t_wear = 100.0 * rng.weibull(3.0, n)
@@ -619,7 +627,7 @@ def test_competing_risks_rmtl_coverage():
     rng = np.random.default_rng(207)
     taus = np.array([75.0, 110.0])
     truth = np.array([_true_wear_rmtl(t) for t in taus])
-    reps, n = 2000, 200
+    reps, n = smoke_reps(2000), 200
     lo, hi = np.empty((reps, 2)), np.empty((reps, 2))
     for r in range(reps):
         model = CompetingRisks.fit(*_wear_or_shock(rng, n))
@@ -635,7 +643,7 @@ def test_rmtl_diff_size():
     from surpyval.univariate.competing_risks import CompetingRisks
 
     rng = np.random.default_rng(208)
-    reps, n = 2000, 150
+    reps, n = smoke_reps(2000), 150
     rejected = 0
     for _ in range(reps):
         a = CompetingRisks.fit(*_wear_or_shock(rng, n))
@@ -654,7 +662,7 @@ def test_parametric_competing_risks_rmtl_coverage():
     rng = np.random.default_rng(209)
     tau = 100.0
     truth = _true_wear_rmtl(tau)
-    reps, n = 500, 200
+    reps, n = smoke_reps(500), 200
     lo, hi = np.empty(reps), np.empty(reps)
     for r in range(reps):
         x, e = _wear_or_shock(rng, n)

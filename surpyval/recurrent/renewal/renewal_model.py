@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
-from scipy.optimize import brentq, minimize
+from scipy.optimize import minimize
 from scipy.stats import chi2
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
@@ -26,7 +26,6 @@ from surpyval.serialisation import (
 )
 from surpyval.univariate.regression._summary import format_table
 from surpyval.utils.linalg import (
-    bound_signs,
     scale_free_hessian,
     wald_bound_on_support,
 )
@@ -2624,9 +2623,10 @@ class RenewalModel(
         grows without bound (#1739). On the edge of its range the
         restoration parameter's interval is one-sided, from the edge, so a
         one-sided bound towards the edge is the edge itself; where the
-        profile never reaches the quantile the bound is the end of the
-        range. The Wald interval on the restoration parameter can
-        under-cover in samples of the usual size (for a Kijima-I ``q`` of
+        profile does not reach the quantile the bound is the end of the
+        range, with a warning that the side is open. The Wald interval
+        on the restoration parameter can under-cover in samples of the
+        usual size (for a Kijima-I ``q`` of
         0.4 with six units and about 70 failures, a nominal 90% interval
         covered 83% of the time).
 
@@ -2787,11 +2787,6 @@ class RenewalModel(
                 refit=self._refit,
             )
             return np.atleast_1d(out[0])
-        if idx == 0 and edge is not None:
-            # TODO(#1687): move to profile_bounds once its walk handles an
-            # estimate on a finite end of a log coordinate (a Kijima-II q
-            # at 0 read as levelled off, inf for 0.1406).
-            return self._edge_profile_bounds(edge, alpha_ci, bound)
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         return profile_bounds(self._lr_region(), name, alpha_ci, bound)
@@ -2880,29 +2875,6 @@ class RenewalModel(
         state.pop("_lr_region_kept", None)
         return state
 
-    def _edge_profile_bounds(
-        self, edge: float, alpha_ci: float, bound: str
-    ) -> np.ndarray:
-        """The profile-likelihood bound(s) on the restoration parameter
-        where its estimate is ``edge``, an end of its range: the edge
-        itself towards it, and away from it where twice the drop of the
-        profile log-likelihood first reaches the chi-squared(1) quantile
-        (the far end of the range if it never does)."""
-        from surpyval._likelihood_ratio.search import signed_side
-
-        # A one-sided bound beyond one half is the other side's at
-        # 1 - alpha_ci, as every likelihood-ratio search has it
-        alpha, signs = bound_signs(*signed_side(alpha_ci, bound))
-        crit = float(chi2.ppf(1.0 - 2.0 * alpha, 1)) if alpha < 0.5 else 0.0
-        lower, upper = self._restoration_bounds
-        # Away from the edge: up from a lower edge, down from an upper one.
-        away = 1.0 if edge == lower else -1.0
-        out = np.full(signs.shape, edge)
-        far = signs == away
-        if far.any():
-            out[far] = self._profile_end(edge, crit, away)
-        return out
-
     def _profile_ll(self, value: float) -> float:
         """The profile log-likelihood at restoration parameter ``value``:
         the likelihood maximised over the other parameters with it held
@@ -2919,36 +2891,6 @@ class RenewalModel(
         fun, params = self._restricted_maximum(value, starts)
         cache[value] = (-fun, params)
         return -fun
-
-    def _profile_end(self, edge: float, crit: float, away: float) -> float:
-        """The end, away from ``edge`` (the edge of the range the
-        estimate is on, or the estimate itself), of the profile-likelihood
-        interval: where twice the drop of the profile log-likelihood from
-        its maximum reaches ``crit``; the far end of the range if it never
-        does."""
-        ll_hat = self.log_likelihood
-
-        def excess(value: float) -> float:
-            drop = 2.0 * (ll_hat - self._profile_ll(value))
-            # A failed profile fit is far outside the interval.
-            return drop - crit if np.isfinite(drop) else np.inf
-
-        lower, upper = self._restoration_bounds
-        far = upper if away > 0 else lower
-        if far is not None:
-            if excess(far) <= 0:
-                return float(far)
-            return float(brentq(excess, edge, far, xtol=1e-8, rtol=1e-8))
-        # Unbounded away from the edge (the Kijima q): bracket by doubling.
-        inner, step = edge, 0.01
-        for _ in range(60):
-            outer = edge + away * step
-            if excess(outer) > 0:
-                return float(
-                    brentq(excess, inner, outer, xtol=1e-8, rtol=1e-8)
-                )
-            inner, step = outer, 2.0 * step
-        return float(away * np.inf)
 
     def _edge_note(self, table: pd.DataFrame) -> str:
         """A note when the restoration parameter has no standard error:

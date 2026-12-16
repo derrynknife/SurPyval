@@ -59,6 +59,11 @@ from scipy import stats
 import surpyval as sp
 from surpyval.recurrent import HPP, CrowAMSAA
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -72,7 +77,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 300
+REPS = smoke_reps(300)
 
 
 def _crow_amsaa():
@@ -157,7 +162,14 @@ def _cox_lewis():
 
 def _cox_lewis_again():
     truth, simulate, fit, names, _, rules = _cox_lewis()
-    return truth, simulate, fit, names, 900000, {**rules, "reps": 1000}
+    return (
+        truth,
+        simulate,
+        fit,
+        names,
+        900000,
+        {**rules, "reps": smoke_reps(1000)},
+    )
 
 
 def _pi(baseline):
@@ -284,4 +296,15 @@ def test_sbc(name):
     reps = rules.pop("reps", REPS)
     result = kit.sbc(truth, simulate, fit, names, reps, seed)
     print(name, kit.describe_sbc(result))
+    if smoke_run():
+        # the intervals' coverage by the smoke rule; the PIT's uniformity
+        # is the full run's
+        refused = result["refused"]
+        allowed = rules.get("allow_refused", 0.0) * reps
+        assert len(refused) <= allowed, refused[:3]
+        for k, u in result["pit"].items():
+            for level in (0.5, 0.9):
+                hits = result["coverage"][k][level] * len(u)
+                check_rate(hits, len(u), level, f"{name} {k} {level:.0%}", 0.0)
+        return
     kit.check_sbc(result, **rules)

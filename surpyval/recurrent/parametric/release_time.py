@@ -26,7 +26,12 @@ from scipy.optimize import brentq
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import event_data
-from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_bound_method,
+    check_option,
+)
 
 from .growth_answers import NeverReached, last_time_above
 
@@ -398,9 +403,19 @@ class ReleaseTimeMixin:
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds are an array ``[lower, upper]``; a
             one-sided bound a number.
-        method : {'wald', 'parametric_bootstrap', 'bootstrap'}, optional
+        method : str, optional
+            One of ``'wald'``, ``'lr'``, ``'bootstrap'``, ``'bca'`` and
+            ``'parametric_bootstrap'``.
             ``"wald"`` (default): the delta method on the log of the
             release time, from the parameter covariance.
+
+            ``"lr"``: the least and the greatest release time over the
+            likelihood-ratio region of the parameters, the values whose
+            likelihood is within half the chi-squared(1) quantile of the
+            maximum (Meeker and Escobar 1998, section 8.3.2). Parameters
+            of the region with no best release time (an intensity that
+            never falls far enough) have a release time of ``inf``, so
+            the upper bound is ``inf`` where the region holds some.
 
             ``"parametric_bootstrap"``: data are simulated from the fitted
             model over each system's observation (as the other bounds'
@@ -422,13 +437,19 @@ class ReleaseTimeMixin:
             until v0.33, is read as ``"parametric_bootstrap"`` with a
             ``FutureWarning`` until v0.34.
 
+            ``"bca"``: the BCa interval of the same refits over the
+            systems (Efron and Tibshirani 1993, ch. 14), with the
+            acceleration from the jackknife over the systems; refused for
+            one system, as ``"bootstrap"`` is.
+
             A refit with no best release time (one that shows no growth,
             or whose intensity never falls far enough) counts as a
             release time of ``inf``, so an upper bound of ``inf`` says
             that such refits are not rare; a refit that fails is left
             out and counted.
         n_boot : int, optional
-            The bootstrap's refits, at least 20. Default 200.
+            The bootstrap's refits, at least 2 (a few hundred give rough
+            bounds). Default 200.
         random_state : int or numpy.random.Generator, optional
             The bootstrap's seed, for a reproducible bound.
 
@@ -458,10 +479,12 @@ class ReleaseTimeMixin:
             estimate = plan.time(np.asarray(self.params, dtype=float))
         except NeverReached as never:
             raise self._never_pays(plan, never) from None
-        if method in ("bootstrap", "parametric_bootstrap"):
+        if method in ("bootstrap", "bca", "parametric_bootstrap"):
             return self._release_bootstrap(
                 plan, alpha_ci, bound, n_boot, random_state, method
             )
+        if method == "lr":
+            return self._release_lr(plan, alpha_ci, bound)
         self._check_inference()
 
         def time(params: np.ndarray) -> np.ndarray:
@@ -476,14 +499,20 @@ class ReleaseTimeMixin:
 
     def _release_method(self, method: Any) -> str:
         """The ``method`` of :meth:`release_time_cb`, checked: the Wald
-        bound, the parametric bootstrap (data simulated from the fit) and,
-        with several systems, the case bootstrap over them. On one system
+        bound, the likelihood ratio, the parametric bootstrap (data
+        simulated from the fit) and, with several systems, the case
+        bootstrap over them and its BCa interval. On one system
         ``"bootstrap"``, which named the parametric bootstrap here until
         v0.33, is read as ``"parametric_bootstrap"`` with a
         ``FutureWarning`` until v0.34 (the maintainer, 12 Dec 2026)."""
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT
+        from surpyval.utils.deprecation import REMOVED_IN
 
-        from ._bounds import ONE_SYSTEM, ONE_SYSTEM_FIX, one_system
+        from ._bounds import (
+            ONE_SYSTEM,
+            ONE_SYSTEM_BCA,
+            ONE_SYSTEM_FIX,
+            one_system,
+        )
 
         # (a model with no inference at all, from parameters or a how='MSE'
         # fit, is refused for that first, whatever the method)
@@ -504,12 +533,12 @@ class ReleaseTimeMixin:
             from surpyval.utils.warnings import caller_stacklevel
 
             # (one release, the same as the renames' shims: removed in
-            # REMOVED_IN_NEXT, when the case bootstrap's refusal of one
+            # REMOVED_IN, when the case bootstrap's refusal of one
             # system names the parametric bootstrap)
             warnings.warn(
                 f"{_label(self)}.release_time_cb: method='bootstrap' "
                 "is deprecated here and will be removed in "
-                f"v{REMOVED_IN_NEXT}; use method='parametric_bootstrap', "
+                f"v{REMOVED_IN}; use method='parametric_bootstrap', "
                 "the simulation from the fitted model that 'bootstrap' ran "
                 "on one system ('bootstrap' is the case bootstrap, which one "
                 "system has not).",
@@ -517,16 +546,21 @@ class ReleaseTimeMixin:
                 stacklevel=caller_stacklevel(),
             )
             method = "parametric_bootstrap"
-        offered: tuple[str, ...] = ("wald",)
-        offered += () if one or data is None else ("bootstrap",)
+        if canonical_bound_method(method, ("wald", "lr")) == "lr":
+            # (the likelihood, which a model restored from a dict does not
+            # keep: refused, saying to refit)
+            self._check_fitted()
+        offered: tuple[str, ...] = ("wald", "lr")
+        offered += () if one or data is None else ("bootstrap", "bca")
         offered += ("parametric_bootstrap",) if simulated is None else ()
         refusals: dict[str, Any] = {}
         if one:
             # (with no parametric bootstrap either, the Wald bound is left)
             fix = ONE_SYSTEM_FIX if simulated is None else "method='wald'"
             refusals["bootstrap"] = (ONE_SYSTEM[0], fix)
+            refusals["bca"] = (ONE_SYSTEM_BCA[0], fix)
         elif data is None:
-            refusals["bootstrap"] = (
+            refusals["bootstrap"] = refusals["bca"] = (
                 "this model carries no data to resample (it was restored "
                 "with from_dict / from_json)",
                 "method='wald', or refit it to the data",
@@ -538,7 +572,7 @@ class ReleaseTimeMixin:
         )
         if method == "bootstrap" and data is not None:
             # (one release: the meaning changed here, from the simulation
-            # to the case bootstrap; removed in REMOVED_IN_NEXT)
+            # to the case bootstrap; removed in REMOVED_IN)
             import warnings
 
             from surpyval.utils.warnings import caller_stacklevel
@@ -548,11 +582,27 @@ class ReleaseTimeMixin:
                 "now resamples systems (the case bootstrap); the earlier "
                 "simulation from the fitted model is "
                 "method='parametric_bootstrap'. This notice is removed in "
-                f"v{REMOVED_IN_NEXT}.",
+                f"v{REMOVED_IN}.",
                 FutureWarning,
                 stacklevel=caller_stacklevel(),
             )
         return method
+
+    def _release_lr(self, plan: _Plan, alpha_ci: float, bound: str) -> Any:
+        """The likelihood-ratio bound(s) on the release time: its extremes
+        over the likelihood-ratio region (``inf`` for parameters with no
+        best release time)."""
+        from . import _bounds
+
+        def time(_: np.ndarray, params: np.ndarray) -> np.ndarray:
+            try:
+                return np.array([plan.time(params)])
+            except NeverReached:
+                return np.array([np.inf])
+
+        cb = _bounds.lr_function_cb(self, time, np.zeros(1), alpha_ci, bound)
+        cb = np.asarray(cb, dtype=float)[0]
+        return cb if bound == "two-sided" else float(cb)
 
     def _release_bootstrap(
         self,
@@ -563,9 +613,11 @@ class ReleaseTimeMixin:
         random_state: Any,
         method: str,
     ) -> Any:
-        """The percentile bound(s) on the release time from the refits:
-        to data simulated from the fit (``"parametric_bootstrap"``) or to
-        resamples of the systems (``"bootstrap"``). A refit with no best
+        """The percentile (or BCa) bound(s) on the release time from the
+        refits: to data simulated from the fit (``"parametric_bootstrap"``)
+        or to resamples of the systems (``"bootstrap"``, ``"bca"``); the
+        number of refits checked by the engine's rule (at least 2), as
+        every other bootstrap bound's. A refit with no best
         release time (one that shows no growth, or whose intensity never
         falls far enough) has a release time of ``inf``."""
         from . import _bounds
@@ -573,11 +625,6 @@ class ReleaseTimeMixin:
         what = "A bootstrap bound on the release time"
         self._check_has_data(what)
         self._check_fitted()
-        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 20):
-            raise ValueError(
-                "n_boot is the number of bootstrap refits, a whole number of "
-                f"at least 20; got {n_boot!r}"
-            )
 
         def time(model: Any) -> np.ndarray:
             try:
@@ -603,7 +650,7 @@ class ReleaseTimeMixin:
                 bound,
                 n_boot,
                 random_state,
-                False,
+                method == "bca",
                 instead="method='wald'",
             )
         cb = np.asarray(cb, dtype=float)[0]

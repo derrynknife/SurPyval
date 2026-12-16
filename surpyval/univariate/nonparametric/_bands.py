@@ -1200,12 +1200,12 @@ class BandsMixin:
             if ``method`` is not ``'bootstrap'``, ``bound`` is unknown or
             ``n_boot`` is not a positive integer.
         """
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT
+        from surpyval.utils.deprecation import REMOVED_IN
         from surpyval.utils.warnings import caller_stacklevel
 
         warnings.warn(
             f"{self._display_name()}.bootstrap_cb is deprecated and will be "
-            f"removed in v{REMOVED_IN_NEXT}; use cb(x, method='bootstrap', "
+            f"removed in v{REMOVED_IN}; use cb(x, method='bootstrap', "
             "n_boot=..., random_state=...), the same bounds.",
             FutureWarning,
             stacklevel=caller_stacklevel(),

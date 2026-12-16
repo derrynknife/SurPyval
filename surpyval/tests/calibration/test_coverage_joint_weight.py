@@ -62,7 +62,10 @@ from surpyval import JointPH, Weibull
 from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
+    check_rate,
     process_pool,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import simulate_links
 
@@ -76,7 +79,7 @@ MODULES = (
 )
 
 UNITS = 200
-REPS = 200
+REPS = smoke_reps(200)
 WEIGHTS = {
     "exponential": (("exponential", 0.5), 8900),
     "window": (("window", 0.5), 9100),
@@ -125,7 +128,11 @@ def test_joint_model_with_a_weight_recovers_and_covers(name):
     wins = np.mean([r["weight_wins"] for r in runs])
     print(f"joint ({name} weight) verified maxima: {verified:.3f}")
     print(f"joint ({name} weight) the true weight's AIC lower: {wins:.3f}")
-    assert verified >= 0.98
+    if smoke_run():
+        label = f"joint ({name} weight) verified"
+        check_rate(verified * REPS, REPS, 0.98, label, 0.0, "lower")
+    else:
+        assert verified >= 0.98
     target = np.array([TRUTH[n] for n in names])
     check_bias(
         np.array([r["estimates"] for r in runs]),

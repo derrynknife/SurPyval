@@ -395,6 +395,15 @@ asking when the *bounds* on the failure rate (or on the reliability)
 reach the target, so an upper bound of ``inf`` is possible: it says the
 data cannot rule out that the target is never reached.
 
+Each of these bounds takes ``method=`` as the model's other bounds do:
+``"wald"`` (the default, as above), ``"lr"`` (the least and the greatest
+time over the likelihood-ratio region of the parameters, ``inf`` where
+the region holds a curve that never comes down), and ``"bootstrap"``,
+``"bca"`` and ``"parametric_bootstrap"``, whose bounds on a time are
+the intervals of the refitted models' own times (a refit that never
+reaches the target counted as ``inf``). So do ``expected_events_cb``,
+``next_failure_sf_cb`` and ``release_time_cb``.
+
 A target the fitted curve never reaches is refused, with the reason. A
 constant failure rate, for instance, never falls to a lower target
 however long the test:

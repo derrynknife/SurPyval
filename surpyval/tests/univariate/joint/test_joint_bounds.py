@@ -476,6 +476,10 @@ def on_edge():
     return _quiet(JointPH(Weibull, LinearPath, varying=("a", "b")).fit, data)
 
 
+# Weekly only (the calibration mark; .github/calibration_plan.py's
+# WEEKLY_ONLY, the maintainer's decision of 16 Dec 2026): 402 s, 499 s
+# and over 2,400 s on three runners of one release run (#1837).
+@pytest.mark.calibration
 def test_a_parameter_held_on_its_edge_has_lr_bounds(on_edge):
     # The region is the whole model's, off the edge too (#1746;
     # test_joint_edge_bounds.py checks it): the correlation's interval is

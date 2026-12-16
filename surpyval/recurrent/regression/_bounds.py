@@ -24,14 +24,24 @@ from surpyval._bootstrap import (
     Resample,
     Resampling,
 )
-from surpyval.recurrent.parametric import _bounds as _prm
+from surpyval.recurrent.parametric._bounds import (
+    bootstrap_cb as prm_bootstrap_cb,
+)
+from surpyval.recurrent.parametric._bounds import (
+    interval,
+    lr_function_cb,
+    lr_region,
+    resampling,
+)
+from surpyval.recurrent.parametric._bounds import simulation as prm_simulation
+from surpyval.recurrent.parametric._bounds import system_codes
 
 
 def region(model: Any) -> Any:
     """The likelihood-ratio searches over the fit's parameters, an aliased
     coefficient held at 0."""
     held = tuple(np.flatnonzero(~model._estimated()).tolist())
-    return _prm.lr_region(model, model._mle_values(), held)
+    return lr_region(model, model._mle_values(), held)
 
 
 def _at_row(
@@ -67,7 +77,7 @@ def lr_paired_cb(
     )
     return np.concatenate(
         [
-            _prm.lr_function_cb(
+            lr_function_cb(
                 model,
                 _at_row(g, z),
                 x[j : j + 1],
@@ -88,7 +98,7 @@ def systems(model: Any) -> npt.NDArray:
         ids = np.asarray(model._tvc_fit_rows["i"])
         _, codes = np.unique(ids, return_inverse=True)
         return codes.reshape(-1)
-    return _prm._systems(model)[1]
+    return system_codes(model)[1]
 
 
 def one_system(model: Any) -> bool:
@@ -233,7 +243,7 @@ def bootstrap_cb(
     """The percentile (or BCa) bootstrap bound(s) on ``g(model)``, a flat
     array, from the model refitted to resamples of its systems."""
     if not getattr(model, "is_tvc", False):
-        return _prm.bootstrap_cb(
+        return prm_bootstrap_cb(
             model,
             g,
             alpha_ci,
@@ -243,7 +253,7 @@ def bootstrap_cb(
             bca,
             refit=_refit(model),
         )
-    return _prm.interval(
+    return interval(
         _tvc_resampling(model),
         g,
         model,
@@ -281,7 +291,7 @@ def cause_resampling(models: dict) -> Resampling:
         rs = (
             _tvc_resampling(model, empty=True)
             if getattr(model, "is_tvc", False)
-            else _prm.resampling(model, _or_none(_refit(model)))
+            else resampling(model, _or_none(_refit(model)))
         )
         k = int(systems(model).max()) + 1
         if count is not None and k != count:
@@ -367,7 +377,7 @@ def simulation(model: Any) -> Any:
     def inv_of(k: Any) -> Callable:
         return lambda u, z=rows[k]: model.inv_cif(np.atleast_1d(u), z)
 
-    return _prm.simulation(
+    return prm_simulation(
         model, _refit(model), cif_of, inv_of, rows.__getitem__
     )
 
@@ -382,7 +392,7 @@ def parametric_cb(
 ) -> npt.NDArray:
     """The parametric bootstrap's percentile bound(s) on ``g(model)``, a
     flat array, from the refits to data simulated from the fit."""
-    return _prm.interval(
+    return interval(
         simulation(model),
         g,
         model,

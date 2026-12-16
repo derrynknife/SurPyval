@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -828,14 +829,14 @@ class BinomialRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+        from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
         method = renamed_value(
             f"{type(self).__name__}.{name}",
             "method",
             method,
             {"bootstrap": "parametric_bootstrap"},
-            removed_in=REMOVED_IN_NEXT,
+            removed_in=REMOVED_IN,
             same="the same seeded draws and bound",
         )
         method = check_bound_method(
@@ -852,8 +853,14 @@ class BinomialRegressionModel(SerialisableMixin):
             lo, hi = value - q * se, value + q * se
             lo[~finite] = hi[~finite] = np.nan
         elif method == "lr":
+            # A one-sided bound above one half is the other side's bound
+            # at 1 - alpha_ci: the pair is searched there and swapped.
+            level, side = signed_side(alpha_ci, bound)
+            crit = critical_value(level, side)
             for i in np.flatnonzero(finite):
-                lo[i], hi[i] = self._profile(A[i], q * q)
+                lo[i], hi[i] = self._profile(A[i], crit)
+            if side != bound:
+                lo, hi = hi, lo
         else:
             draws = self._bootstrap(n_boot, random_state)
             values = draws @ A[finite].T

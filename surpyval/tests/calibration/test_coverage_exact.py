@@ -78,7 +78,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.recurrent import HPP
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -93,7 +93,7 @@ MODULES = (
 )
 
 SEED = 20261210
-REPS = 1000
+REPS = smoke_reps(1000)
 LEVEL = 0.95
 
 

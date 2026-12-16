@@ -374,6 +374,8 @@ Two bootstraps are named apart, the same way on every bound that takes
   2.2). Its bound is conditional on the fitted model.
 
 A bound that offers neither refuses the name it is given and says why.
+The coverage each bound method has shown in the calibration studies, at
+their designs, is tabulated in :doc:`Coverage`.
 
 Random draws and seeds
 ~~~~~~~~~~~~~~~~~~~~~~

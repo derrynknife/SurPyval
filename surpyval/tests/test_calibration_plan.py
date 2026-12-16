@@ -1,7 +1,10 @@
-"""The calibration plan (``.github/calibration_plan.py``): every study
-runs in exactly one of the release run's groups, and declares the code it
-checks, so that a fix during a release attempt can be checked by
-re-running only the studies it touches.
+"""The calibration plan (``.github/calibration_plan.py``): every
+calibration test runs in exactly one of the weekly run's full groups,
+and in exactly one of the release run's smoke jobs unless it is in the
+plan's ``WEEKLY_ONLY`` list (tests too long for a release job, each with
+its reason there: #1837), which no smoke job runs; and every study
+declares the code it checks, so that the studies a change touches can
+be found (``since``).
 
 A study's code is what it declares in ``MODULES``; these tests hold the
 declarations to what the study uses of the package: every class and
@@ -287,7 +290,7 @@ def test_the_group_names_are_unique_and_the_limits_nest(plan):
         assert g.job_timeout <= 355, g.name  # GitHub's limit is 360
 
 
-def test_the_release_runs_every_group(plan):
+def test_all_runs_every_group(plan):
     jobs, _ = plan.plan(None)
     assert [j["group"] for j in jobs] == [g.name for g in plan.GROUPS]
     json.dumps(jobs)
@@ -419,59 +422,6 @@ def test_a_new_version_alone_changes_nothing(plan, tmp_path):
     assert plan.changed_files(first, third, tmp_path) == ["pyproject.toml"]
 
 
-# Within a release: the studies whose code changed since the latest
-# commit of the release pull request at which every study passed.
-
-
-PR = {"number": 7, "head": "dev", "opened": "2026-12-01T00:00:00Z"}
-
-
-def _release_runs(*runs):
-    """Release runs, newest first: (id, branch, created, artifact)."""
-    return (
-        [
-            {"id": i, "head_branch": branch, "created_at": created}
-            for i, branch, created, _ in runs
-        ],
-        {i: [a] if a else ["coverage-data-1"] for i, _, _, a in runs},
-    )
-
-
-def test_the_anchor_is_the_latest_run_that_passed_every_study(plan):
-    runs, artifacts = _release_runs(
-        # a later run that failed or was cancelled
-        (30, "dev", "2026-12-03T00:00:00Z", None),
-        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb"),
-        (10, "dev", "2026-12-01T01:00:00Z", plan.COVERED + "aaa"),
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
-    assert sha == "bbb"
-    assert "run 20" in why
-
-
-def test_without_an_anchor_every_study_runs(plan):
-    # The first run of a release; a pass of the release before (a run
-    # before the pull request opened); a pass on another branch.
-    runs, artifacts = _release_runs(
-        (30, "dev", "2026-12-01T02:00:00Z", None),
-        (20, "fix", "2026-12-01T01:00:00Z", plan.COVERED + "ccc"),
-        (10, "dev", "2026-11-28T00:00:00Z", plan.COVERED + "aaa"),
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: True)
-    assert sha is None
-    assert "every study runs" in why
-    assert plan.find_anchor(PR, [], artifacts.get, lambda s: True)[0] is None
-
-
-def test_an_anchor_outside_this_history_runs_every_study(plan):
-    runs, artifacts = _release_runs(
-        (20, "dev", "2026-12-02T00:00:00Z", plan.COVERED + "bbb")
-    )
-    sha, why = plan.find_anchor(PR, runs, artifacts.get, lambda s: False)
-    assert sha is None
-    assert "not in this history" in why
-
-
 def test_a_change_to_the_calibration_machinery_runs_every_study(plan):
     for path in (
         ".github/calibration_plan.py",
@@ -488,18 +438,138 @@ def test_a_change_no_study_declares_runs_every_study(plan):
     assert "in no study's code" in reasons[0]
 
 
-def test_a_new_study_release_runs(plan):
+def test_a_new_study_is_chosen_when_it_changes(plan):
     new = f"{plan.CALIBRATION}/test_coverage_rank_aft.py"
     runs = _since(plan, [new])
     assert runs["new-other"] == new
 
 
-def test_what_is_skipped_is_every_other_entry(plan):
-    jobs, _ = plan.plan([f"{plan.CALIBRATION}/test_coverage_copula.py"])
-    skipped = plan.skipped(jobs)
-    assert (
-        "copula: surpyval/tests/calibration/test_coverage_copula.py"
-        not in (skipped)
+# The smoke run (the release run): every study, whole, in one job.
+
+
+def test_every_calibration_test_runs_in_exactly_one_smoke_job(plan, collected):
+    jobs = [
+        g
+        for g in plan.smoke_groups()
+        if not g.options
+        and all(t.startswith(plan.CALIBRATION + "/") for t in g.tests)
+    ]
+    runs = {
+        g.name: {i for i in collected if any(_selects(t, i) for t in g.tests)}
+        for g in jobs
+    }
+    assert [name for name, ids in runs.items() if not ids] == []
+    count = {i: [n for n, ids in runs.items() if i in ids] for i in collected}
+    # the studies run by hand in full are in the smoke run too
+    assert {i: n for i, n in count.items() if len(n) != 1} == {}
+
+
+def test_the_smoke_run_has_the_tests_elsewhere_and_its_limits_nest(plan):
+    groups = plan.smoke_groups()
+    names = [g.name for g in groups]
+    assert len(names) == len(set(names))
+    outside = [
+        g.name
+        for g in plan.GROUPS
+        if not any(t.startswith(plan.CALIBRATION + "/") for t in g.tests)
+        and not g.weekly_only
+    ]
+    assert set(outside) <= set(names)
+    assert {"marked-elsewhere", "scenarios"} <= set(outside)
+    for g in groups:
+        assert g.test_timeout < 60 * g.job_timeout, g.name
+        assert g.job_timeout <= 90, g.name  # minutes, not hours
+    jobs = plan.smoke_jobs()
+    assert [j["group"] for j in jobs] == names
+    # the only tests a smoke job leaves out are the weekly-only ones
+    deselected = {
+        d
+        for j in jobs
+        for d in re.findall(r"--deselect '([^']+)'", str(j["args"]))
+    }
+    assert deselected <= set(plan.WEEKLY_ONLY)
+    json.dumps(jobs)
+
+
+# The weekly-only tests: in one full group of their own, in no smoke job.
+
+
+def test_the_weekly_only_tests_run_in_one_full_group_and_no_smoke_job(plan):
+    """Each ``WEEKLY_ONLY`` test is listed by exactly one full group, a
+    weekly-only one; every other full group, and every smoke job, whose
+    file or directory holds it deselects it; no smoke job lists it, and
+    no weekly-only group is a smoke job."""
+    assert plan.WEEKLY_ONLY
+    assert len(set(plan.WEEKLY_ONLY)) == len(plan.WEEKLY_ONLY)
+    weekly = [g for g in plan.GROUPS if g.weekly_only]
+    assert {t for g in weekly for t in g.tests} == set(plan.WEEKLY_ONLY)
+    full = {j["group"]: str(j["args"]) for j in plan.plan(None)[0]}
+    smoke = {j["group"]: str(j["args"]) for j in plan.smoke_jobs()}
+    assert not {g.name for g in weekly} & set(smoke)
+    for test in plan.WEEKLY_ONLY:
+        listed = [g.name for g in plan.GROUPS if test in g.tests]
+        assert len(listed) == 1 and listed[0] in {g.name for g in weekly}
+        quoted = f"'{test}'"
+        for g in plan.GROUPS:
+            holds = any(plan._holds(t, test) for t in g.tests)
+            if g.name == listed[0]:
+                assert quoted in full[g.name]
+            elif holds:
+                assert f"--deselect {quoted}" in full[g.name], g.name
+        for g in plan.smoke_groups():
+            assert test not in g.tests
+            if any(plan._holds(t, test) for t in g.tests):
+                assert f"--deselect {quoted}" in smoke[g.name], g.name
+    # the sweeps and the tests marked elsewhere hold them
+    assert "--deselect" in smoke["sweeps-rest"]
+    assert "--deselect" in smoke["marked-elsewhere"]
+
+
+def test_the_weekly_only_groups_have_the_most_a_job_can_have(plan):
+    # Not yet timed on a runner (#1837): limits near GitHub's six hours.
+    for g in plan.GROUPS:
+        if g.weekly_only:
+            assert g.job_timeout == 355 and g.test_timeout >= 20000, g.name
+
+
+@pytest.fixture(scope="module")
+def weekly_collected(plan):
+    """The calibration-marked tests of the files that hold the
+    weekly-only tests, collected as the weekly run collects them."""
+    files = sorted({plan._file(t) for t in plan.WEEKLY_ONLY})
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "no:randomly",
+            "--run-calibration",
+            "-m",
+            "calibration",
+            *files,
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
     )
-    entries = sum(len(g.tests) for g in plan.GROUPS)
-    assert len(skipped) == entries - 2  # the copula study and the cards
+    ids = [line for line in out.stdout.splitlines() if "::" in line]
+    assert ids, out.stdout + out.stderr
+    return ids
+
+
+def test_the_weekly_only_tests_are_real_and_carry_the_mark(
+    plan, weekly_collected
+):
+    """Each weekly-only id is a collected test with the ``calibration``
+    mark (so the release run's test parts skip it), and every test of
+    the JointFrailty likelihood-ratio bound's shared unit is in the list
+    (a test added to that unit would otherwise reach the smoke run)."""
+    assert set(plan.WEEKLY_ONLY) <= set(weekly_collected)
+    unit = {i for i in weekly_collected if i.endswith(plan._JF_LR)}
+    assert unit == set(plan.WEEKLY_ONLY_JOINT_FRAILTY)

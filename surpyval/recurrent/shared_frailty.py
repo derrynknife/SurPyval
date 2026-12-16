@@ -1297,8 +1297,8 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         default) drawn with replacement, each with every row of its items,
         and each copy a cluster of its own, with a frailty of its own; the
         model refitted to each resample as it was fitted."""
-        from surpyval.recurrent.parametric import _bounds as _prm
-        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.recurrent.parametric._bounds import resampling
+        from surpyval.recurrent.regression._bounds import checked
         from surpyval.utils.model_data import event_data
 
         data = event_data(self)
@@ -1321,9 +1321,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             )
             if not regression:
                 return fit
-            return _pi.checked(self, fit, drawn.Z, _coefficients)
+            return checked(self, fit, drawn.Z, _coefficients)
 
-        return _prm.resampling(self, refit, units)
+        return resampling(self, refit, units)
 
     def _at_point(
         self, name: str, Zr: npt.NDArray, u: npt.NDArray | None, j: int
@@ -1353,7 +1353,10 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         """The ``"lr"``, ``"bootstrap"`` or ``"bca"`` bound(s) on the
         function ``name`` (``"cif"`` or ``"iif"``) at each time with its
         own row of ``Z`` (and frailty)."""
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import (
+            interval,
+            lr_function_cb,
+        )
 
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -1363,7 +1366,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             region = self._region()
             return np.concatenate(
                 [
-                    _prm.lr_function_cb(
+                    lr_function_cb(
                         self,
                         self._at_point(name, Zr, u, j),
                         xs[j : j + 1],
@@ -1379,11 +1382,11 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                     for j in range(xs.size)
                 ]
             )
-        from surpyval.recurrent.regression import _bounds as _pi
+        from surpyval.recurrent.regression._bounds import defined
 
-        return _prm.interval(
+        return interval(
             self._resampling(),
-            lambda fit: _pi.defined(
+            lambda fit: defined(
                 self, fit, fit._f(name, fit._p(), xs, Zr, u), Zr, _coefficients
             ),
             self,
@@ -1797,7 +1800,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(lo < model.params[1] < hi)
         True
         """
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import interval
         from surpyval.univariate.regression._likelihood_ratio import (
             profile_bounds,
         )
@@ -1830,7 +1833,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             # (nan in a refit that does not determine it)
             return np.asarray(fit.params, dtype=float)[idx : idx + 1]
 
-        return _prm.interval(
+        return interval(
             self._resampling(),
             value,
             self,

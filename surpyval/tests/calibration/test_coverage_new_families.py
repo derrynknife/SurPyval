@@ -48,6 +48,7 @@ import surpyval as sp
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -158,9 +159,12 @@ def _names(method):
 
 @pytest.mark.parametrize("name", _names("wald"))
 def test_wald_coverage(name):
-    _study(name, "wald", reps=1000)
+    _study(name, "wald", reps=smoke_reps(1000))
 
 
 @pytest.mark.parametrize("name", _names("lr"))
 def test_likelihood_ratio_coverage(name):
-    _study(name, "lr", reps=300)
+    # The GeneralizedF's profile bounds take minutes a replicate (20 took
+    # 14 minutes locally on four cores): four in its smoke run.
+    smoke = 4 if name == "GeneralizedF" else 20
+    _study(name, "lr", reps=smoke_reps(300, smoke=smoke))

@@ -27,6 +27,11 @@ from numpy.testing import assert_allclose
 import surpyval as sp
 from surpyval.datasets import load_kidney
 from surpyval.diagnostics import Diagnosis, frailty
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 from surpyval.tests.reference._data import fixture, values
 
 FITTED = dict(rtol=1e-6, atol=1e-8)
@@ -281,7 +286,14 @@ def test_no_frailty_test_is_calibrated(fitter, reps):
     # half in finite samples, which makes the test conservative.
     from scipy.stats import binom
 
+    reps = smoke_reps(reps)
     p = _null_p(fitter, reps, 50, 4, 2026)
+    if smoke_run():
+        for level in (0.05, 0.10, 0.25):
+            hits = np.sum(p < level)
+            check_rate(hits, reps, level, f"size at {level}", 0.0, "upper")
+        check_rate(np.sum(p == 1), reps, 0.6, "share of p = 1", 0.2)
+        return
     for level in (0.05, 0.10, 0.25):
         rejected = int(np.sum(p < level))
         assert rejected <= binom.isf(0.0005, reps, level), (level, rejected)

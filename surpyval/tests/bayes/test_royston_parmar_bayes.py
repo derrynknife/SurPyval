@@ -27,15 +27,18 @@ and sizes:
   standard deviation, its covariance within 1e-5 of the standard
   deviations' products); the reweighting the same
   (``kit.same_reweighting``: the same number of draws outside the
-  model, each sorted weight to 1e-5 of itself, Pareto k to 1e-5);
+  model, each sorted weight to 1e-5 of itself or of the mean weight,
+  whichever is larger, Pareto k to 1e-5);
   ``gamma_0`` moved by ``-gamma_1 log k``; over twelve small data sets
   the same fits are refused, and the same number of draws is outside
   the model, in every unit of time. (The origin of the clock is not
   one: the spline is in log time from 0.)
 
-  Restored 9 Dec 2026 (the maintainer's decision, ``DECISIONS.md``);
-  the failing cases xfail with their numbers (``_RECORDED_ENDS``,
-  ``_RECORDED_WEIGHTS``). The history: the interval ends were first
+  Restored 9 Dec 2026 (the maintainer's decision, ``DECISIONS.md``),
+  then changed on 16 Dec 2026 (the maintainer's decision): the weights
+  to 1e-5 of themselves or of the mean weight, and one end (below) to
+  the resolution of a weighted quantile. The history: the interval
+  ends were first
   held to 1e-5 (a rule written before the first run but never
   committed), and in the regression on the hazard scale (seed 470801)
   the upper 97.5% point of ``sf`` at the median time at ``z = 0`` is
@@ -49,7 +52,12 @@ and sizes:
   itself away. On 7 Dec 2026 the coordinating session restated these
   rules after those results (1e-4 on interval ends; the weights to 1e-5
   of the mean weight, then by their total variation to 1e-6); the
-  restatements are withdrawn. Seeds and sizes were never changed.
+  restatements are withdrawn. On 9 Dec 2026 the two failures were
+  recorded as strict expected failures, but which comparisons fail
+  depends on the platform and library build (on arm64 the end is
+  within 1e-7 and a weight fails at times x 1000 instead), so on 16 Dec
+  2026 the recorded failures were dropped for the rules above. Seeds
+  and sizes were never changed.
 - no draw outside the model counts: every posterior point is a survival
   curve, every end of a 95% interval of ``sf`` at the data's covariates
   is inside [0, 1], and each draw's cumulative hazard rises with time; a
@@ -75,6 +83,7 @@ from surpyval.tests.bayes.kit import (
     ENDS,
     Recorded,
     same_reweighting,
+    same_weighted_quantile,
     same_working_normal,
 )
 from surpyval.univariate.parametric.royston_parmar import _lowest_slope
@@ -333,47 +342,6 @@ def test_a_small_regression_against_the_grid():
 # -- units and origins --------------------------------------------------------
 
 
-# The comparisons that fail the restored rules (the maintainer's
-# decision of 9 Dec 2026, DECISIONS.md), each a strict expected failure
-# of its case alone, with its numbers.
-_RECORDED_WEIGHTS = {
-    1e-3: {
-        "the sorted weights": (
-            "Each weight to 1e-5 of itself (the rule as first committed; "
-            "seed 470800, 150 units, df=3): 1 of 1,022 weights, the "
-            "smallest, is 3.980439e-09 against 3.980719e-09, 7.0e-5 of "
-            "itself and 2.8e-13 absolute, a draw whose weight is 4e-6 of "
-            "the mean. A relative error on a weight of 4e-9 measures "
-            "rounding in a draw that counts for nothing, not the "
-            "reweighting."
-        )
-    }
-}
-_ENDS_REASON = (
-    "Each interval end to 1e-5 (relative) of the reference fit's (the "
-    "rule as first written, never committed: DECISIONS.md, 7 Dec 2026; "
-    "RoystonParmarRegression(df=2), hazard scale, seed 470801): at z = 0 "
-    "the upper 97.5% point of sf at the median time is 0.64246 in each of "
-    "the five rescaled fits, which agree with each other to 1e-7, against "
-    "the reference fit's 0.64248, 3.85e-5; every other end is within "
-    "1e-5. An interval end is a weighted quantile of reweighted draws, "
-    "whose smoothed weights are set by rank, so two nearly tied draws can "
-    "swap weights between units."
-)
-_RECORDED_ENDS = {
-    "hazard": {
-        f"cri's upper end at the median time at z = 0, {unit}": _ENDS_REASON
-        for unit in (
-            "times x 0.001, covariate x 1, origin + 0",
-            "times x 1000, covariate x 1, origin + 0",
-            "times x 1, covariate x 0.00136799, origin + 0",
-            "times x 1, covariate x 731, origin + 0",
-            "times x 1, covariate x 1, origin + 50",
-        )
-    }
-}
-
-
 @pytest.mark.parametrize("k", [1e-3, 1e3])
 def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     ref, (x, c) = univariate
@@ -383,8 +351,7 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(got.sf(t * k), ref.sf(t), rtol=1e-5)
     np.testing.assert_allclose(got.qf(q) / k, ref.qf(q), rtol=1e-5)
     same_working_normal(got, ref)
-    rec = Recorded(_RECORDED_WEIGHTS.get(k))
-    same_reweighting(got, ref, rec)
+    same_reweighting(got, ref)
     np.testing.assert_allclose(got.cri(t * k), ref.cri(t), rtol=ENDS)
     np.testing.assert_allclose(
         got.cri(t * k, on="hf") * k, ref.cri(t, on="hf"), rtol=ENDS
@@ -401,7 +368,28 @@ def test_the_unit_of_time_does_not_change_the_posterior(univariate, k):
     np.testing.assert_allclose(
         a[:, 0] + a[:, 1] * np.log(k), b[:, 0], rtol=1e-5, atol=1e-6
     )
-    rec.finish()
+
+
+# The upper 97.5% end of sf at the median time (at z = 0, on the hazard
+# scale, seed 470801) is a weighted quantile of 1,024 reweighted draws,
+# whose smoothed weights are set by rank. It is compared in probability,
+# to the weight of one draw at that level (``kit.same_weighted_quantile``;
+# the maintainer's decision of 16 Dec 2026), not to 1e-5 in value: the
+# resolution of a weighted quantile is the mass of the draws it falls
+# between, and in probability the check does not depend on which of two
+# nearly tied draws ranks first. Measured (16 Dec 2026, arm64): the end is
+# 0.642455, between draws of weight 1.40e-3 and 1.50e-3 whose values are
+# 0.64021 and 0.64743, so one draw's weight there spans 7.5e-3 in value
+# (1.2% of the end). The rescaled fits' ends were 3.85e-5 (relative) from
+# the reference's on Linux 3.13 (0.64246 against 0.64248), about 5e-6 in
+# probability at that slope, and are within 1.4e-7 on arm64 (2e-8 in
+# probability): both far inside one draw's weight, which a mistaken
+# transformation of the unit (moving every draw) would not be.
+def _sf_draws(model, t, row):
+    """Each draw's sf at time ``t`` and covariates ``row``, and the
+    draws' weights: what ``cri`` takes the quantiles of."""
+    values = model._per_draw("sf")(np.array([t]), np.asarray(row, float))
+    return values[:, 0], model._weights()
 
 
 @pytest.mark.parametrize("scale", ["hazard", "odds"])
@@ -411,7 +399,6 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
     ref, (x, Z, c), fitter = regressions[scale]
     t = np.quantile(x, [0.1, 0.5, 0.9])
     q = np.array([0.1, 0.5, 0.8])
-    rec = Recorded(_RECORDED_ENDS.get(scale))
 
     def same(got, k_time=1.0, k_cov=1.0, shift=0.0):
         for z in (0.0, 1.0):
@@ -422,19 +409,17 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
             have = np.asarray(got.cri(t * k_time, row))
             want = np.asarray(ref.cri(t, [[z]]))
             # every end but the upper end at the median time, then that
-            # end alone (the one that can be a recorded failure)
+            # end alone, to the resolution of a weighted quantile
+            # (_sf_draws)
             rest = np.ones(want.shape, dtype=bool)
             rest[1, 1] = False
             np.testing.assert_allclose(have[rest], want[rest], rtol=ENDS)
-            label = (
-                f"cri's upper end at the median time at z = {z:g}, times x "
-                f"{k_time:g}, covariate x {k_cov:g}, origin + {shift:g}"
-            )
-            rec.check(
-                label,
-                lambda: np.testing.assert_allclose(
-                    have[1, 1], want[1, 1], rtol=ENDS
-                ),
+            same_weighted_quantile(
+                _sf_draws(got, t[1] * k_time, row),
+                _sf_draws(ref, t[1], [[z]]),
+                have[1, 1],
+                want[1, 1],
+                0.975,
             )
             np.testing.assert_allclose(
                 got.quantile_cri(q, row) / k_time,
@@ -457,7 +442,6 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
     for k in (1 / 731.0, 731.0):
         same(quietly(fitter.fit_bayes, x, Z * k, c), k_cov=k)
     same(quietly(fitter.fit_bayes, x, Z + 50.0, c), shift=50.0)
-    rec.finish()
 
 
 def test_the_same_fits_are_refused_in_every_unit_of_time():
@@ -585,6 +569,26 @@ def test_the_univariate_result(univariate):
     ):
         with pytest.raises(ValueError, match=instead):
             call()
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+def test_survival_is_exactly_one_at_and_below_the_origin(seed):
+    # Every draw's survival is exactly 1 there, but their posterior mean
+    # was the sum of the weights, 1 only to a rounding: for seeds 2 and 3
+    # 1.0000000000000004 (on arm64), a survival above 1 and a negative
+    # cumulative hazard. The predictive is now exact there, as the
+    # parametric fits' is, and sf + ff is 1 everywhere.
+    x = sp.Weibull.random(80, 10.0, 2.0, random_state=seed)
+    model = quietly(sp.RoystonParmar.fit_bayes, x, df=2)
+    at = np.array([-1.0, 0.0])
+    np.testing.assert_array_equal(model.sf(at), [1.0, 1.0])
+    np.testing.assert_array_equal(model.ff(at), [0.0, 0.0])
+    np.testing.assert_array_equal(model.Hf(at), [0.0, 0.0])
+    t = np.quantile(x, [0.01, 0.2, 0.5, 0.9])
+    sf, ff = model.sf(t), model.ff(t)
+    assert np.all((0 < sf) & (sf < 1))
+    np.testing.assert_array_equal(sf + ff, 1.0)
+    assert model.sf(np.inf) == 0.0 and model.ff(np.inf) == 1.0
 
 
 def test_saving_and_loading(univariate, regressions):

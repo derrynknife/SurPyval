@@ -21,7 +21,7 @@ import pytest
 
 import surpyval as sp
 from surpyval.diagnostics.competing_risks import fine_gray_zph_test
-from surpyval.tests.calibration._montecarlo import check_rate
+from surpyval.tests.calibration._montecarlo import check_rate, smoke_reps
 from surpyval.univariate.regression.proportional_hazards.diagnostics import (
     zph_score_test,
 )
@@ -39,7 +39,7 @@ MODULES = (
 
 ALPHA = 0.05
 N = 200
-REPS = 2000
+REPS = smoke_reps(2000)
 
 
 def _covariates(rng):

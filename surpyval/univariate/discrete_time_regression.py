@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -1039,15 +1040,21 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "cb", method, _CB_METHODS)
+        if method == "lr":
+            # A one-sided bound above one half is the other side's.
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         k, zs, shaped = self._query(x, Z)
         with np.errstate(invalid="ignore"):
             kk = np.where(np.isnan(k), np.nan, np.floor(k))
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+        crit = critical_value(alpha_ci, bound)
         if on == "hf":
-            lo, hi = self._hf_bounds(k, zs, tail, method, n_boot, random_state)
+            lo, hi = self._hf_bounds(
+                k, zs, tail, crit, method, n_boot, random_state
+            )
         else:
             lo, hi = self._logH_bounds(
-                kk, zs, tail, method, n_boot, random_state
+                kk, zs, tail, crit, method, n_boot, random_state
             )
             with np.errstate(over="ignore"):
                 Hlo, Hhi = np.exp(lo), np.exp(hi)
@@ -1065,6 +1072,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         k: npt.NDArray,
         zs: npt.NDArray,
         tail: float,
+        crit: float,
         method: str,
         n_boot: int,
         random_state: Any,
@@ -1093,7 +1101,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             e_hi = np.empty(idx.size)
             for i, a in enumerate(A):
                 e_lo[i], e_hi[i] = _profile(
-                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, q * q
+                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, crit
                 )
         else:
             values = self._boot(
@@ -1109,6 +1117,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         kk: npt.NDArray,
         zs: npt.NDArray,
         tail: float,
+        crit: float,
         method: str,
         n_boot: int,
         random_state: Any,
@@ -1132,7 +1141,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             lo[idx], hi[idx] = L[idx] - q * se, L[idx] + q * se
         elif method == "lr":
             for i in idx:
-                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], q * q)
+                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], crit)
         else:
             values = self._boot(
                 lambda c: _log(c.cumulative(kk[idx], zs[idx])[0]),
@@ -1273,6 +1282,9 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "param_cb", method, _CB_METHODS)
+        if method == "lr":
+            # A one-sided bound above one half is the other side's.
+            alpha_ci, bound = signed_side(alpha_ci, bound)
         if np.isnan(self.params[index]):
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan
@@ -1289,7 +1301,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         elif method == "lr":
             d = self._design
             lo, hi = _profile(
-                d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, z * z
+                d.y,
+                d.m,
+                d.X,
+                self.link,
+                self._bs,
+                self._cov_s,
+                a,
+                critical_value(alpha_ci, bound),
             )
         else:
             values = self._boot(

@@ -214,12 +214,14 @@ def test_parametric_bootstrap_bounds_are_seeded_and_contain_the_estimate(
         C3, C1, C2, random_state=3, bound="upper", alpha_ci=0.025, **kw
     )
     assert upper == first[1]
+    # (the engine's rule for every bootstrap bound: at least 2 refits;
+    # this bound asked for 20 until #1823)
     with pytest.raises(ValueError, match="n_boot"):
         fitted.release_time_cb(
-            C3, C1, C2, method="parametric_bootstrap", n_boot=5
+            C3, C1, C2, method="parametric_bootstrap", n_boot=1
         )
     with pytest.raises(ValueError, match="method"):
-        fitted.release_time_cb(C3, C1, C2, method="lr")
+        fitted.release_time_cb(C3, C1, C2, method="exact")
 
 
 def test_parametric_bootstrap_needs_failure_times():
@@ -251,7 +253,7 @@ def test_bootstrap_on_one_system_is_the_deprecated_parametric_bootstrap(
     # FutureWarning until v0.34, giving the same bounds, and then refuses
     # naming it.
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
@@ -260,7 +262,7 @@ def test_bootstrap_on_one_system_is_the_deprecated_parametric_bootstrap(
     new = fitted.release_time_cb(
         C3, C1, C2, method="parametric_bootstrap", **kw
     )
-    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+    if release(surpyval.__version__) >= release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             fitted.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
         return
@@ -282,21 +284,21 @@ def test_several_systems_have_the_case_bootstrap_and_the_parametric_one():
     model = GoelOkumoto.fit(x, i=i, c=c)
     kw = {"n_boot": 40, "random_state": 4}
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
 
     # For one release each fleet 'bootstrap' call says its meaning changed
-    # (it was the simulation); the notice goes at REMOVED_IN_NEXT, when
+    # (it was the simulation); the notice goes at REMOVED_IN, when
     # this test fails until it is removed.
-    assert release(surpyval.__version__) < release(REMOVED_IN_NEXT), (
+    assert release(surpyval.__version__) < release(REMOVED_IN), (
         "remove release_time_cb's one-release notice that 'bootstrap' now "
         "resamples systems, and this check"
     )
     with pytest.warns(FutureWarning) as caught:
         case = model.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
-    (said,) = [str(w.message) for w in caught]
+    (said,) = (str(w.message) for w in caught)
     assert (
         "method='bootstrap' now resamples systems (the case bootstrap); the "
         "earlier simulation from the fitted model is "
@@ -329,7 +331,7 @@ def test_release_time_does_not_depend_on_the_units():
 
 def test_method_is_read_by_the_one_rule_of_every_bound_method(fitted):
     # None is the default, case does not matter, and "profile" means "lr"
-    # (refused, saying why); the refusal shows the value as typed.
+    # (offered since #1823); a refusal shows the value as typed.
     wald = fitted.release_time_cb(C3, C1, C2)
     for how in ("Wald", "WALD", None):
         np.testing.assert_array_equal(
@@ -344,12 +346,10 @@ def test_method_is_read_by_the_one_rule_of_every_bound_method(fitted):
             C3, C1, C2, method="parametric_bootstrap", **kw
         ),
     )
-    with pytest.raises(
-        ValueError,
-        match=r"got 'profile'\. \w+\.release_time_cb has no likelihood-ratio"
-        r" bound: .* Use method='wald' \(the default\)\.",
-    ):
-        fitted.release_time_cb(C3, C1, C2, method="profile")
+    np.testing.assert_array_equal(
+        fitted.release_time_cb(C3, C1, C2, method="profile"),
+        fitted.release_time_cb(C3, C1, C2, method="lr"),
+    )
     with pytest.raises(ValueError, match="got 'EXACT'"):
         fitted.release_time_cb(C3, C1, C2, method="EXACT")
 
@@ -375,7 +375,58 @@ def test_a_model_without_inference_is_refused_for_that_first():
 def test_a_restored_model_has_the_wald_bound_and_says_why_not_more(fitted):
     restored = surpyval.from_dict(fitted.to_dict())
     assert restored.release_time_cb(C3, C1, C2).shape == (2,)
-    for method in ("bootstrap", "parametric_bootstrap"):
+    for method in ("bootstrap", "bca", "parametric_bootstrap"):
         with pytest.raises(ValueError, match="carries no") as err:
             restored.release_time_cb(C3, C1, C2, method=method)
         assert "method='wald'" in str(err.value)
+    # the likelihood ratio needs the likelihood, which it does not keep
+    with pytest.raises(ValueError, match="refit it to the data"):
+        restored.release_time_cb(C3, C1, C2, method="lr")
+
+
+def test_lr_bound_is_the_extreme_of_the_release_time_over_the_region(fitted):
+    # The cheapest release of a Goel-Okumoto process is log(a b (c2 -
+    # c1) / c3) / b; its likelihood-ratio bounds are that time's extremes
+    # over the likelihood-ratio region (#1823), found here by the engine
+    # from the closed form.
+    from surpyval._likelihood_ratio.profile import profile_bounds
+    from surpyval.recurrent.parametric import _bounds
+
+    def log_time(theta):
+        a, b = theta
+        return float(np.log(np.log(a * b * (C2 - C1) / C3) / b))
+
+    region = _bounds.lr_region(fitted)
+    cb = fitted.release_time_cb(C3, C1, C2, method="lr")
+    best = fitted.release_time(C3, C1, C2)["time"]
+    assert cb[0] < best < cb[1]
+    np.testing.assert_allclose(
+        cb,
+        np.exp(profile_bounds(region, log_time, 0.05, "two-sided")),
+        rtol=1e-6,
+    )
+    # one-sided at alpha is an end of two-sided at 2 alpha
+    assert fitted.release_time_cb(
+        C3, C1, C2, alpha_ci=0.05, bound="upper", method="lr"
+    ) == pytest.approx(
+        fitted.release_time_cb(C3, C1, C2, alpha_ci=0.1, method="lr")[1],
+        rel=1e-9,
+    )
+
+
+def test_bca_resamples_the_systems_and_one_system_refuses_it(fitted):
+    truth = GoelOkumoto.from_params([A, B])
+    one = truth.time_terminated_simulation_data(60.0, random_state=1)
+    two = truth.time_terminated_simulation_data(60.0, random_state=2)
+    x = np.concatenate([one.x, two.x])
+    c = np.concatenate([one.c, two.c])
+    i = np.concatenate([np.zeros(one.x.size), np.ones(two.x.size)])
+    model = GoelOkumoto.fit(x, i=i, c=c)
+    kw = {"method": "bca", "n_boot": 40, "random_state": 4}
+    first = model.release_time_cb(C3, C1, C2, **kw)
+    np.testing.assert_array_equal(
+        first, model.release_time_cb(C3, C1, C2, **kw)
+    )
+    assert first[0] <= first[1]
+    with pytest.raises(ValueError, match="one system"):
+        fitted.release_time_cb(C3, C1, C2, **kw)

@@ -28,7 +28,7 @@ import pytest
 
 from surpyval import Weibull
 from surpyval import multivariate as mv
-from surpyval.tests.calibration._montecarlo import check_coverage
+from surpyval.tests.calibration._montecarlo import check_coverage, smoke_reps
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -82,9 +82,9 @@ def test_the_points_are_where_the_design_says():
 
 @pytest.mark.parametrize("n", [100, 400])
 def test_dabrowska_wald_coverage(n):
-    _study(n, 400, 7210)
+    _study(n, smoke_reps(400), 7210)
 
 
 @pytest.mark.parametrize("n", [100, 400])
 def test_dabrowska_bootstrap_coverage(n):
-    _study(n, 200, 7211, method="bootstrap", n_boot=200)
+    _study(n, smoke_reps(200), 7211, method="bootstrap", n_boot=200)

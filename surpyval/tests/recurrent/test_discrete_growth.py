@@ -269,6 +269,100 @@ def test_lr_bound_is_where_the_profile_drops():
         assert profile + model.log_likelihood == pytest.approx(drop, abs=1e-5)
 
 
+# Maximum likelihood fits of each model to small programmes (#1827).
+SMALL = {
+    "lloyd-lipow": lambda: LloydLipow.fit([5, 4, 3, 2, 2, 1], [10] * 6),
+    "gompertz": lambda: GompertzGrowth.fit([9, 7, 6, 4, 3, 3], [20] * 6),
+    "modified-gompertz": lambda: ModifiedGompertzGrowth.fit(
+        [12, 10, 7, 5, 4, 3, 3], [20] * 7
+    ),
+    "crow-amsaa-discrete": lambda: CrowAMSAADiscrete.fit(
+        HANDBOOK_FAILURES, HANDBOOK_TRIALS
+    ),
+}
+
+# The likelihood-ratio bounds on the reliability at stage 3 before #1827
+# (dev at 5b809ab8): two-sided at 0.05 and the lower and upper at 0.2.
+# The critical value is now z(1 - tail) ** 2, not chi2.ppf(1 - 2 tail, 1):
+# the same number to the last bits (moved by at most 1e-15 relative).
+BEFORE_1827 = {
+    "lloyd-lipow": (0.6331209715077833, 0.8484353451244072, 0.704757931988516),
+    "gompertz": (0.6316226210293591, 0.8353397280381135, 0.6831175287564276),
+    "modified-gompertz": (
+        0.4542576173868649,
+        0.8089781402833084,
+        0.5799409908323259,
+    ),
+    "crow-amsaa-discrete": (
+        0.670308001405391,
+        0.8888784433191517,
+        0.7436270336547117,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_lr_one_sided_above_one_half_is_the_other_side(name):
+    # (#1827) A one-sided bound at alpha_ci above one half is the other
+    # side's at 1 - alpha_ci; the old search took chi2.ppf(1 - 2 tail),
+    # undefined there, and returned 0 (lower) or 1 (upper).
+    model = SMALL[name]()
+    for a in (0.2, 0.05):
+        for bound, other in (("lower", "upper"), ("upper", "lower")):
+            with pytest.warns(UserWarning, match="significance level"):
+                far = model.reliability_cb(
+                    3, alpha_ci=1 - a, bound=bound, method="lr"
+                )
+            near = model.reliability_cb(
+                3, alpha_ci=a, bound=other, method="lr"
+            )
+            assert far == pytest.approx(near, rel=1e-12)
+    with pytest.warns(UserWarning, match="significance level"):
+        far = model.reliability_cb(3, alpha_ci=0.6, bound="lower", method="lr")
+    assert far > model.reliability(3)
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_lr_below_one_half_unchanged(name):
+    model = SMALL[name]()
+    lo, hi, lower = BEFORE_1827[name]
+    two = model.reliability_cb(3, alpha_ci=0.05, method="lr")
+    np.testing.assert_allclose(two, [lo, hi], rtol=1e-9)
+    one = model.reliability_cb(3, alpha_ci=0.2, bound="lower", method="lr")
+    assert one == pytest.approx(lower, rel=1e-9)
+
+
+def test_lr_issue_1827_numbers():
+    model = SMALL["lloyd-lipow"]()
+    upper = model.reliability_cb(6, alpha_ci=0.2, bound="upper", method="lr")
+    assert upper == pytest.approx(0.8853103092227383, rel=1e-9)
+    with pytest.warns(UserWarning, match="significance level"):
+        lower = model.reliability_cb(
+            6, alpha_ci=0.8, bound="lower", method="lr"
+        )
+    assert lower == pytest.approx(upper, rel=1e-12)
+
+
+def test_lr_bound_is_the_edge_where_the_profile_stays_below():
+    # Few trials and a wide level: the deviance stays below the critical
+    # value all the way to 1, and the upper bound is 1 (Meeker and Escobar
+    # 1998, section 8.3).
+    model = LloydLipow.fit([2, 1, 1, 0], [3, 3, 3, 3])
+    lo, hi = model.reliability_cb(4, alpha_ci=0.01, method="lr")
+    assert hi == 1.0
+    assert 0 < lo < model.reliability(4)
+
+
+def test_lr_numerical_failure_is_nan_with_a_warning(monkeypatch):
+    model = SMALL["lloyd-lipow"]()
+    monkeypatch.setattr(
+        type(model._fitter), "_profile_nll", lambda *a, **k: np.nan
+    )
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        out = model.reliability_cb(3, method="lr")
+    assert np.all(np.isnan(out))
+
+
 def test_param_cb():
     model = LloydLipow.fit(LL_FAILURES, LL_TRIALS)
     table = model.param_cb(0.1)
@@ -276,6 +370,279 @@ def test_param_cb():
     assert np.all(table["lower"] < table["value"])
     assert np.all(table["value"] < table["upper"])
     assert table.loc["R_inf", "upper"] < 1
+
+
+def test_param_cb_wald_default_unchanged():
+    # The default table, bit for bit as before #1827 (Wald, two-sided).
+    from scipy import stats
+
+    model = LloydLipow.fit(LL_FAILURES, LL_TRIALS)
+    table = model.param_cb(0.1)
+    assert list(table.columns) == ["value", "lower", "upper"]
+    z = stats.norm.ppf(1 - 0.1 / 2)
+    p, sd = model.params[1], np.sqrt(model.cov[1, 1])
+    assert table.loc["alpha", "lower"] == p * np.exp(-z * sd / p)
+    assert table.loc["alpha", "upper"] == p * np.exp(z * sd / p)
+    lower = model.param_cb(0.05, bound="lower")
+    assert list(lower.columns) == ["value", "lower"]
+    np.testing.assert_allclose(lower["lower"], table["lower"], rtol=1e-12)
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_param_cb_lr_is_where_the_profile_deviance_reaches_the_quantile(name):
+    # Each finite end of a parameter's profile interval: the deviance of
+    # the other parameters refitted (a multistart Nelder-Mead in the
+    # parameters' space, independent of the searches, then polished on the
+    # closed space) is the chi-squared quantile.
+    from scipy import optimize, stats
+
+    model = SMALL[name]()
+    fitter, data = model._fitter, model._d
+    crit = stats.chi2.ppf(0.95, 1)
+    import warnings
+
+    with warnings.catch_warnings():
+        # (an open end at the edge of a parameter's space warns)
+        warnings.simplefilter("ignore", RuntimeWarning)
+        table = model.param_cb(method="lr")
+    for j, pname in enumerate(model.param_names):
+        lo, hi = table.loc[pname, ["lower", "upper"]]
+        assert lo <= model.params[j] <= hi
+        for v in (lo, hi):
+            edges = [e for e in fitter.param_bounds[j] if e is not None]
+            if v in edges:
+                continue
+            others = [i for i in range(len(model.params)) if i != j]
+
+            def nll(x):
+                p = model.params.copy()
+                p[others], p[j] = x, v
+                inside = all(
+                    (a is None or q > a) and (b is None or q < b)
+                    for (a, b), q in zip(fitter.param_bounds, p)
+                ) and np.all(fitter._support(p) >= 0)
+                if not inside:
+                    return np.inf
+                with np.errstate(all="ignore"):
+                    value = float(fitter._nll_params(p, data))
+                return value if np.isfinite(value) else np.inf
+
+            rng = np.random.default_rng(1)
+            best, best_x = np.inf, None
+            for i in range(12):
+                # (scaled down as well as up: a Crow-AMSAA lambda far
+                # above its fit at a large beta has no likelihood)
+                x0 = model.params[others] * 10 ** (
+                    rng.uniform(-1.5, 0.5, size=len(others)) * (i > 0)
+                )
+                if not np.isfinite(nll(x0)):
+                    continue
+                res = optimize.minimize(
+                    nll,
+                    x0,
+                    method="Nelder-Mead",
+                    options=dict(xatol=1e-12, fatol=1e-14, maxfev=20000),
+                )
+                if res.fun < best:
+                    best, best_x = res.fun, res.x
+
+            # The profile's minimum can sit in a corner of the parameter
+            # space (the modified Gompertz at its upper c: a -> 1, d -> 0,
+            # with a + d <= 1). Nelder-Mead against the infinite wall
+            # outside the open space stalls short of a corner by an amount
+            # that depends on the last bits of its path (3.7e-6 in the
+            # deviance on arm64, 2.5e-5 on x86-64 Linux). SLSQP, from the
+            # best point, holds the bounds and the support as constraints
+            # and lands on the corner (to about 1e-9 in the deviance at
+            # either platform's bound). Its point is used when within 1e-10
+            # of the closed space: the likelihood is continuous there, so
+            # that moves the deviance by far less than the 1e-5 checked.
+            # Polishing only lowers the refitted minimum toward the true
+            # profile, so a bound too far out still fails.
+            def closed_nll(x):
+                p = model.params.copy()
+                p[others], p[j] = x, v
+                with np.errstate(all="ignore"):
+                    return float(fitter._nll_params(p, data))
+
+            def support(x):
+                p = model.params.copy()
+                p[others], p[j] = x, v
+                return fitter._support(p)
+
+            assert best_x is not None, (pname, v)
+            res = optimize.minimize(
+                closed_nll,
+                best_x,
+                method="SLSQP",
+                bounds=[fitter.param_bounds[i] for i in others],
+                constraints=(
+                    [dict(type="ineq", fun=support)]
+                    if np.size(support(best_x))
+                    else []
+                ),
+                options=dict(ftol=1e-15, maxiter=1000),
+            )
+            lows = [a for a, _ in (fitter.param_bounds[i] for i in others)]
+            highs = [b for _, b in (fitter.param_bounds[i] for i in others)]
+            outside = max(
+                [-np.min(support(res.x), initial=np.inf)]
+                + [a - q for a, q in zip(lows, res.x) if a is not None]
+                + [q - b for b, q in zip(highs, res.x) if b is not None]
+            )
+            if outside <= 1e-10 and np.isfinite(res.fun):
+                best = min(best, res.fun)
+            deviance = 2 * (best + model.log_likelihood)
+            assert deviance == pytest.approx(crit, abs=1e-5), (pname, v)
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_param_cb_lr_one_sided(name):
+    model = SMALL[name]()
+    import warnings
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        two = model.param_cb(0.1, method="lr")
+        upper = model.param_cb(0.05, bound="upper", method="lr")
+        with pytest.warns(UserWarning, match="significance level"):
+            far = model.param_cb(0.95, bound="lower", method="lr")
+    np.testing.assert_allclose(upper["upper"], two["upper"], rtol=1e-6)
+    np.testing.assert_allclose(far["lower"], upper["upper"], rtol=1e-6)
+
+
+def test_param_cb_parametric_bootstrap_is_seeded_percentiles():
+    model = SMALL["crow-amsaa-discrete"]()
+    a = model.param_cb(
+        method="parametric_bootstrap", n_boot=50, random_state=3
+    )
+    b = model.param_cb(
+        method="parametric_bootstrap", n_boot=50, random_state=3
+    )
+    pd.testing.assert_frame_equal(a, b)
+    assert np.all(a["lower"] < a["value"]) and np.all(a["value"] < a["upper"])
+
+
+@pytest.mark.parametrize("name", list(SMALL))
+def test_next_reliability_cb_lr(name):
+    # The profile of the next stage's reliability: at each bound the
+    # profile deviance is the quantile, and the bounds bracket the
+    # projection; one side at 1 - alpha is the other side at alpha.
+    from scipy import stats
+
+    model = SMALL[name]()
+    lo, hi = model.next_reliability_cb(method="lr")
+    r = model.next_reliability()
+    assert lo < r < hi
+    fitter, data = model._fitter, model._d
+    where = fitter._next_where(data, None)
+    for v in (lo, hi):
+        profile = fitter._profile_nll(v, where, data, model.params)
+        deviance = 2 * (profile + model.log_likelihood)
+        assert deviance == pytest.approx(stats.chi2.ppf(0.95, 1), abs=1e-5)
+    with pytest.warns(UserWarning, match="significance level"):
+        far = model.next_reliability_cb(
+            alpha_ci=0.8, bound="lower", method="lr"
+        )
+    near = model.next_reliability_cb(alpha_ci=0.2, bound="upper", method="lr")
+    assert far == pytest.approx(near, rel=1e-12)
+
+
+def test_next_reliability_cb_lr_of_a_new_configuration():
+    # Crow-AMSAA discrete: a next configuration of 40 trials, its own
+    # window after the last.
+    model = SMALL["crow-amsaa-discrete"]()
+    lo, hi = model.next_reliability_cb(40, method="lr")
+    assert lo < model.next_reliability(40) < hi
+    assert not np.allclose([lo, hi], model.next_reliability_cb(method="lr"))
+
+
+_EVERY = ("reliability_cb", "next_reliability_cb", "param_cb")
+
+
+def _call(model, what):
+    args = (3,) if what == "reliability_cb" else ()
+
+    def call(method):
+        kw = {} if method is None else {"method": method}
+        if method == "parametric_bootstrap":
+            kw.update(n_boot=20, random_state=1)
+        out = getattr(model, what)(*args, **kw)
+        if what == "param_cb":
+            return out[["lower", "upper"]].to_numpy()
+        return out
+
+    return call
+
+
+@pytest.mark.parametrize("what", _EVERY)
+@pytest.mark.parametrize("name", list(SMALL))
+def test_method_contract(name, what):
+    # The discrete growth models are out of the conformance registry
+    # (registry.py: not xcnt data), so their method= contract is checked
+    # here with the registry's own check: 'wald', 'lr' and
+    # 'parametric_bootstrap' offered; 'bootstrap' (read as the parametric
+    # one until v0.34), 'bca' and 'exact' refused by name.
+    import warnings
+
+    from surpyval.tests.conformance.test_options import (
+        method_contract_problems,
+    )
+
+    model = SMALL[name]()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        problems = method_contract_problems(
+            _call(model, what),
+            swept=(),
+            offered=("wald", "lr", "parametric_bootstrap", "bootstrap"),
+            same=("wald",),
+        )
+    assert problems == []
+
+
+@pytest.mark.parametrize("what", _EVERY)
+def test_method_contract_of_a_least_squares_fit(what):
+    from surpyval.tests.conformance.test_options import (
+        method_contract_problems,
+    )
+
+    model = GompertzGrowth.fit(
+        reliability=[0.58, 0.66, 0.725, 0.78, 0.82, 0.85],
+        stage=[0, 1, 2, 3, 4, 5],
+    )
+    assert (
+        method_contract_problems(
+            _call(model, what), swept=(), offered=("wald",), same=("wald",)
+        )
+        == []
+    )
+    with pytest.raises(ValueError, match="fitted by least squares"):
+        getattr(model, what)(
+            *((3,) if what == "reliability_cb" else ()), method="lr"
+        )
+
+
+@pytest.mark.parametrize("what", _EVERY)
+def test_case_bootstrap_is_refused_by_name_once_its_alias_is_gone(
+    what, monkeypatch
+):
+    # 'bootstrap' is read as 'parametric_bootstrap' until v0.34
+    # (_renamed_bootstrap); the check behind it already refuses the case
+    # bootstrap by name, with the reason, for when the alias is removed.
+    from surpyval.recurrent import discrete_growth
+
+    monkeypatch.setattr(
+        discrete_growth, "_renamed_bootstrap", lambda where, method: method
+    )
+    model = SMALL["lloyd-lipow"]()
+    args = (3,) if what == "reliability_cb" else ()
+    with pytest.raises(ValueError) as refusal:
+        getattr(model, what)(*args, method="bootstrap")
+    message = str(refusal.value)
+    assert "no bootstrap bound" in message
+    assert "one series" in message
+    assert "method='parametric_bootstrap'" in message
 
 
 # -- refusals and display -----------------------------------------------------
@@ -420,10 +787,8 @@ def test_bootstrap_refusals():
         amsaa.reliability_cb(4, method="parametric_bootstrap", n_boot=1)
     with pytest.raises(ValueError, match="fitted configuration"):
         amsaa.reliability_cb(9, method="parametric_bootstrap", n_boot=10)
-    with pytest.raises(ValueError, match="method must be"):
-        amsaa.reliability_cb(4, method="profile")
-    with pytest.raises(ValueError, match="'wald' or 'parametric_bootstrap'"):
-        amsaa.next_reliability_cb(method="lr")
+    with pytest.raises(ValueError, match="offers 'wald', 'lr' and"):
+        amsaa.reliability_cb(4, method="no-such")
 
 
 @pytest.mark.parametrize("where", ["reliability_cb", "next_reliability_cb"])
@@ -432,14 +797,14 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
     # bootstrap everywhere; here it was the parametric one, so it is read
     # as 'parametric_bootstrap' with a FutureWarning until v0.34, giving
     # the same bounds, and then refused.
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     amsaa = CrowAMSAADiscrete.fit(HANDBOOK_FAILURES, HANDBOOK_TRIALS)
     call = getattr(amsaa, where)
     args = (4,) if where == "reliability_cb" else ()
     kw = dict(n_boot=50, random_state=2)
     new = call(*args, method="parametric_bootstrap", **kw)
-    if _release(surpyval.__version__) >= _release(REMOVED_IN_NEXT):
+    if _release(surpyval.__version__) >= _release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             call(*args, method="bootstrap", **kw)
         return
@@ -448,7 +813,7 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
     message = str(caught[0].message)
     assert f"CrowAMSAADiscrete.{where}: method='bootstrap'" in message
     assert "method='parametric_bootstrap'" in message
-    assert f"v{REMOVED_IN_NEXT}" in message
+    assert f"v{REMOVED_IN}" in message
     np.testing.assert_array_equal(old, new)
 
 

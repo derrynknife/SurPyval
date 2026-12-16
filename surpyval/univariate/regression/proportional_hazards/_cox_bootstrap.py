@@ -191,7 +191,7 @@ def cox_resampling(
     return Resampling(n, refit, units=units)
 
 
-def _last_time(fit: Any, stratum: Any) -> float:
+def last_time(fit: Any, stratum: Any) -> float:
     """``fit``'s last observed time (an event or a censoring) in
     ``stratum``: past it no unit is at risk, and its curve is not
     estimated there."""
@@ -203,7 +203,7 @@ def _last_time(fit: Any, stratum: Any) -> float:
     return float(np.max(x))
 
 
-def _first_entry(fit: Any, stratum: Any) -> float:
+def first_entry(fit: Any, stratum: Any) -> float:
     """``fit``'s earliest entry (delayed entry ``tl``) in ``stratum``:
     before it no unit is at risk, so its curve is not estimated there
     (a curve held at 1 there is the convention, not an estimate)."""
@@ -289,6 +289,44 @@ def curve_draws(
             stacklevel=caller_stacklevel(),
         )
     return draws
+
+
+def coefficient_draws(
+    rs: Resampling,
+    q: npt.NDArray,
+    n_boot: int,
+    random_state: Any,
+    values: Callable[[Any], npt.NDArray],
+    aliased: Callable[[Any], npt.NDArray],
+    last: Callable[[Any], float],
+    names: list,
+    known: npt.NDArray,
+) -> npt.NDArray:
+    """The refits' cumulative regression functions at the times ``q``
+    (an additive model's ``B`` or ``A``), ``(kept, len(q), terms)``, by
+    the rules of :func:`curve_draws`: ``values(fit)`` is a refit's
+    functions at ``q`` (``nan`` past where its fit stopped, and for a
+    term it could not estimate, which ``aliased(fit)`` marks, one per
+    term); a time past the refit's last observed time ``last(fit)`` is
+    missing. A term the model itself could not estimate (``known``) is
+    not counted; the others are, in one warning, by ``names``."""
+    counts = np.zeros(len(names), dtype=int)
+    known = np.asarray(known, dtype=bool)
+
+    def value(fit: Any) -> npt.NDArray:
+        counts[np.asarray(aliased(fit), dtype=bool) & ~known] += 1
+        out = np.asarray(values(fit), dtype=float)
+        return np.where((q > last(fit))[:, None], np.nan, out)
+
+    fits = bootstrap_draws(rs, value, n_boot, random_state)
+    fits.warn(
+        likelihood=False,
+        advice="the resamples that fail are left out; if many are, use "
+        "method='wald'",
+    )
+    kept = fits.values.shape[0]
+    warn_unestimated(counts, kept, names)
+    return fits.values.reshape(kept, q.size, len(names))
 
 
 def on_scale(H: npt.NDArray, on: str) -> npt.NDArray:

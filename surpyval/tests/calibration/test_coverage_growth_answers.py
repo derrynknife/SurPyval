@@ -23,6 +23,7 @@ from surpyval.recurrent import GoelOkumoto
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     simulate_nhpp,
+    smoke_reps,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -51,7 +52,7 @@ def test_growth_answers_coverage():
         # the cheapest release: log(a b (c2 - c1) / c3) / b
         "release_time_cb": np.log(A * B * (FIELD - FIX) / TEST) / B,
     }
-    reps = 1000
+    reps = smoke_reps(1000)
     bounds = {name: np.full((reps, 2), np.nan) for name in truth}
     for r in range(reps):
         x, i, c = simulate_nhpp(

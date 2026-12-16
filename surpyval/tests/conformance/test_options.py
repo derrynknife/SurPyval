@@ -77,9 +77,12 @@ SIDES = ("two-sided", "lower", "upper")
 
 # Public methods taking a level or bound= that are not swept, and why.
 _GROWTH_ANSWERS = (
-    "by inversion or transformation of a swept delta-method bound (iif_cb, "
-    "cif_cb), with arguments that are not the case's times; checked "
-    "against closed forms, the bound it inverts and by coverage in "
+    "with arguments that are not the case's times, declared and swept "
+    "where the case's fixture has the answer (registry_cases.py, "
+    "_GROWTH_ANSWERS, #1823), and here left out of the cases whose "
+    "fixture has none (an intensity that does not fall, no finite number "
+    "of faults); checked against closed forms, the bound it inverts and "
+    "by coverage in "
     "recurrent/test_growth_answers.py and calibration/"
     "test_coverage_growth_answers.py"
 )
@@ -120,7 +123,9 @@ NOT_SWEPT = {
     "time_to_reliability_cb": "the testing time to a target reliability, "
     + _GROWTH_ANSWERS,
     "release_time_cb": "the cheapest release time for given costs (its "
-    "arguments are costs, not the case's times); the delta method against "
+    "arguments are costs, not the case's times), declared and swept where "
+    "the case's fixture has a release time (registry_cases.py, #1823), and "
+    "here left out of those with none; the delta method against "
     "its closed form and the seeded bootstraps (parametric, and over "
     "the systems) in recurrent/test_release_time.py, and coverage in "
     "calibration/"
@@ -160,17 +165,20 @@ NOT_SWEPT = {
     "concluded at (#481), not an interval's",
     "repair_test": "a hypothesis test: alpha_ci is the level its "
     "conclusion about the repair is drawn at, not an interval's",
-    "cumulative_coefficients_cb": "Wald intervals on Aalen's cumulative "
-    "regression functions, B +/- z se, not on a function of time at a "
-    "covariate row; checked against timereg's variance in "
-    "regression/test_aalen_additive.py",
+    "cumulative_coefficients_cb": "intervals on the additive models' "
+    "cumulative regression functions (Wald, B +/- z se, or the case "
+    "bootstrap), one per time and term, not on a function of time at a "
+    "covariate row; checked against timereg's variance and, with its "
+    "method= contract (method_contract_problems), in "
+    "regression/test_aalen_additive.py and regression/test_cox_aalen.py",
     "compare": "a table of a Bayesian fit's prior, posterior (param_cri, "
     "swept) and maximum-likelihood (param_cb, swept) intervals",
     "cb_tvc": "needs a covariate path; checked against cb along a constant "
     "path, for every bound and on=, in conformance/test_tvc.py (#172)",
-    "beta_cb": "Wald intervals on a landmark model's covariate effects at "
-    "landmark times, b(s) +/- z se (robust), not on a function of time; "
-    "checked in univariate/test_landmark.py",
+    "beta_cb": "intervals on a landmark model's covariate effects at "
+    "landmark times (robust Wald, b(s) +/- z se, or the case bootstrap), "
+    "not on a function of time; checked, with its method= contract "
+    "(method_contract_problems), in univariate/test_landmark.py",
     "table": "the dynamic prediction table: cb's bounds (swept) at each "
     "landmark and covariate profile",
     "rmst": "the restricted mean with rmst_cb's Wald interval (swept) in a "
@@ -407,6 +415,9 @@ def _call(case, spec, model, side, alpha, fname, event, k):
             rows.append((out["lower"], out["upper"]))
         elif "Z" in spec.kwargs:  # param_cb at one covariate row a call
             rows.append(np.asarray(out, float)[0])
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            rows.append(np.asarray(out, float)[0])
         elif side != "two-sided" and np.size(out) == 1:
             # (one side of a param_cb that keeps its array shape, [value])
             rows.append(np.ravel(np.asarray(out, float))[0])
@@ -492,6 +503,17 @@ def _estimate(case, spec, fname, event):
             out.append(getattr(model, spec.method.removesuffix("_cb"))())
         elif spec.method == "mtbf_cb":
             out.append(model.mtbf())
+        elif spec.method == "next_failure_sf_cb":
+            # (one unit's age a call: its row)
+            out.append(model.next_failure_sf(*args)[0])
+        elif spec.method == "release_time_cb":
+            out.append(model.release_time(*args)["time"])
+        elif spec.method in (
+            "expected_events_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+        ):
+            out.append(getattr(model, spec.method.removesuffix("_cb"))(*args))
         elif spec.method == "mtbf_cri":
             # (a Bayesian fit's instantaneous MTBF, its posterior median:
             # now, at the latest time observed, or at a later time; for
@@ -729,28 +751,103 @@ class _StillComputing(BaseException):
     pass
 
 
-@contextlib.contextmanager
-def _time_limit(seconds):
-    import signal
-    import threading
+class _time_limit:
+    """Stop the block with :class:`_StillComputing` once it has run
+    ``seconds`` (a SIGALRM timer; ``0`` sets none). Where the platform has
+    no alarm, or off the main thread, the block runs to its end.
 
-    if (
-        not hasattr(signal, "SIGALRM")
-        or threading.current_thread() is not threading.main_thread()
-    ):
-        yield
-        return
+    The alarm stops the call at whatever line it has reached, which may
+    be half way through a ``with`` block's ``__enter__`` or ``__exit__``
+    (the package's warning blocks', numpy's errstate's,
+    catch_warnings'): what the call had changed is put back as it was
+    here, or a collecting block left open took every warning the worker
+    raised afterwards, and later tests' ``pytest.warns`` saw none (the
+    0.33 release run's part 7 on Python 3.12, whose coverage made more
+    probes reach the limit).
 
-    def stop(signum, frame):
+    The limit's own edges are safe from its alarm: one that comes once
+    the block has finished (in ``__exit__``, before the timer is
+    cancelled) is too late and does nothing, so a call that finished
+    is never reported as still running; one that comes in ``__enter__``,
+    just after the timer is set, stops the block before it starts and
+    puts everything back first. (Python runs a signal's handler between
+    two bytecodes of whatever frame is running, so the handler, not the
+    code around it, has to tell where it landed.)
+    """
+
+    def __init__(self, seconds):
+        self._seconds = seconds
+        self._signal = None
+        self._armed = False
+        self._fired = False
+
+    def _stop(self, signum, frame):
+        if not self._armed or (
+            frame is not None and frame.f_code is _time_limit.__exit__.__code__
+        ):
+            # too late: the block has finished
+            return
+        self._armed = False
+        self._fired = True
         raise _StillComputing()
 
-    before = signal.signal(signal.SIGALRM, stop)
-    signal.alarm(seconds)
-    try:
-        yield
-    finally:
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, before)
+    def __enter__(self):
+        import signal
+        import threading
+
+        if (
+            not hasattr(signal, "SIGALRM")
+            or threading.current_thread() is not threading.main_thread()
+        ):
+            return None
+        from surpyval.utils.warnings import _open_blocks
+
+        self._signal = signal
+        self._blocks = _open_blocks()
+        self._errors = np.geterr()
+        self._shown = (
+            warnings.filters,
+            warnings.showwarning,
+            warnings._showwarnmsg_impl,
+        )
+        self._before = signal.signal(signal.SIGALRM, self._stop)
+        self._armed = True
+        try:
+            signal.setitimer(signal.ITIMER_REAL, self._seconds)
+        except BaseException:
+            # the alarm came before the block began
+            self._end()
+            raise
+        return None
+
+    def __exit__(self, exc_type, exc, tb):
+        self._armed = False
+        if self._signal is not None:
+            self._end()
+        return False
+
+    def _end(self):
+        from surpyval.utils.warnings import _restore_open_blocks
+
+        signal = self._signal
+        self._armed = False
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        # (``signal.signal`` first runs a handler still pending, which
+        # now does nothing)
+        before = self._before
+        signal.signal(
+            signal.SIGALRM, signal.SIG_DFL if before is None else before
+        )
+        self._signal = None
+        if self._fired:
+            _restore_open_blocks(self._blocks)
+            np.seterr(**self._errors)
+            (
+                warnings.filters,
+                warnings.showwarning,
+                warnings._showwarnmsg_impl,
+            ) = self._shown
+            warnings._filters_mutated()
 
 
 def _refusal_problem(message, how):
@@ -2854,3 +2951,208 @@ def test_issue_1693_followup_restored_rmst_cb_lr_says_it_needs_data():
     message = _refusal(lambda: restored.rmst_cb(5.0, Z[:1], method="lr"))
     assert "computed from the data" in message
     assert np.all(np.isfinite(restored.rmst_cb(5.0, Z[:1], method="wald")))
+
+
+def _open_now():
+    """This thread's open warning blocks, as :func:`_open_blocks` gives
+    them, without the filters that have none open; and the other warning
+    filters (a block's thread-local filter, once added, stays in the list
+    for good, switched off)."""
+    from surpyval.utils.warnings import _open_blocks, _ThreadSwitch
+
+    logs, switches = _open_blocks()
+    on = {switch: blocks for switch, blocks in switches.items() if blocks}
+    others = [
+        f for f in warnings.filters if not isinstance(f[1], _ThreadSwitch)
+    ]
+    return logs, on, others
+
+
+def _alarm_now():
+    """Deliver the time limit's alarm here and now: Python runs the
+    handler as the call that sent it returns, in this frame."""
+    import signal
+
+    signal.raise_signal(signal.SIGALRM)
+    raise AssertionError("the alarm did not stop the call where it was sent")
+
+
+def _stop_inside(monkeypatch, name, method):
+    """Make the warnings module's ``name`` (one of its functions, or a
+    builtin it calls) deliver the alarm the first time it is called from
+    ``method``, a warning block's ``__enter__`` or ``__exit__`` (directly,
+    or through the helpers it calls)."""
+    import builtins
+
+    from surpyval.utils import warnings as module
+
+    original = module.__dict__.get(name, getattr(builtins, name, None))
+    stopped = []
+
+    def stopping(*args, **kwargs):
+        frame = sys._getframe(1)
+        while frame is not None and not stopped:
+            if frame.f_code is method.__code__:
+                stopped.append(True)
+                _alarm_now()
+            frame = frame.f_back
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, stopping, raising=False)
+
+
+def _blocks_left_open(where, monkeypatch):
+    """The call the alarm stops: it opens the package's warning blocks
+    and numpy's errstate, as the bound methods do, and is stopped at
+    ``where``, a place that leaves something open."""
+    from surpyval.utils.warnings import (
+        _thread_filter,
+        collecting_warnings,
+        ignoring_warnings,
+    )
+
+    places = {
+        # a collecting block's list registered, its filter not yet on
+        "collecting enter, list registered": (
+            "_switch_for",
+            collecting_warnings.__enter__,
+        ),
+        # its list registered and its "always" filter on, the interpreter
+        # not yet told
+        "collecting enter, filter on": (
+            "_filters_changed",
+            collecting_warnings.__enter__,
+        ),
+        # an inner ignoring block's "ignore" filter on
+        "ignoring enter, filter on": (
+            "_filters_changed",
+            _thread_filter.__enter__,
+        ),
+        # an ignoring block's exit, before it switched its filter off
+        "ignoring exit, filter still on": ("range", _thread_filter.__exit__),
+        # a collecting block's exit, before it took its list out
+        "collecting exit, list still registered": (
+            "len",
+            collecting_warnings.__exit__,
+        ),
+    }
+    if where in places:
+        _stop_inside(monkeypatch, *places[where])
+        with collecting_warnings(), np.errstate(all="ignore"):
+            with ignoring_warnings():
+                pass
+    elif where == "catch_warnings enter, hooks swapped":
+        # the standard block, its __enter__ done and its __exit__ not run
+        warnings.catch_warnings(record=True).__enter__()
+        warnings.simplefilter("ignore")
+        _alarm_now()
+    elif where == "errstate enter, numpy's state set":
+        np.errstate(all="ignore").__enter__()
+        _alarm_now()
+    raise AssertionError(f"the call ended without the alarm ({where})")
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("signal"), "SIGALRM"), reason="needs SIGALRM"
+)
+@pytest.mark.parametrize(
+    "where",
+    [
+        "collecting enter, list registered",
+        "collecting enter, filter on",
+        "ignoring enter, filter on",
+        "ignoring exit, filter still on",
+        "collecting exit, list still registered",
+        "catch_warnings enter, hooks swapped",
+        "errstate enter, numpy's state set",
+    ],
+)
+def test_time_limit_puts_back_what_the_stopped_call_left_open(
+    where, monkeypatch
+):
+    """The probes' time limit stops a call at whatever line it has
+    reached, often inside a warning block's ``__enter__`` or ``__exit__``:
+    whatever the alarm left open is put back, so the warnings raised
+    after it are seen (the 0.33 release run's part 7 on Python 3.12).
+    The alarm is delivered at each such place in turn (a timer can land
+    anywhere, so it is not one here), through the handler the limit
+    installs."""
+    import signal
+
+    blocks = _open_now()
+    errors = np.geterr()
+    shown = (warnings.showwarning, warnings._showwarnmsg_impl)
+    handler = signal.getsignal(signal.SIGALRM)
+    with pytest.raises(_StillComputing):
+        with _time_limit(60):
+            _blocks_left_open(where, monkeypatch)
+    monkeypatch.undo()
+    assert _open_now() == blocks
+    assert np.geterr() == errors
+    assert (warnings.showwarning, warnings._showwarnmsg_impl) == shown
+    assert signal.getsignal(signal.SIGALRM) == handler
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+    with pytest.warns(UserWarning, match="still seen"):
+        warnings.warn("still seen", UserWarning)
+
+
+@pytest.mark.skipif(
+    not hasattr(__import__("signal"), "SIGALRM"), reason="needs SIGALRM"
+)
+def test_time_limit_alarm_at_its_own_edges(monkeypatch):
+    """The limit's alarm landing on the limit's own edges: in
+    ``__exit__``, once the block has finished, it is too late and does
+    nothing (a finished call is not reported as still running, and the
+    block's result or error stands); in ``__enter__``, just after the
+    timer is set, it stops the block before it starts, and the limit
+    puts its handler back."""
+    import signal
+
+    handler = signal.getsignal(signal.SIGALRM)
+
+    # the handler run as __exit__ begins (where Python first checks for
+    # a signal on entering it), before the limit is told the block ended
+    def tracer(frame, event, arg):
+        if event == "call" and frame.f_code is _time_limit.__exit__.__code__:
+            frame.f_locals["self"]._stop(signal.SIGALRM, frame)
+
+    limit = _time_limit(60)
+    before = sys.gettrace()
+    sys.settrace(tracer)
+    try:
+        with limit:
+            pass
+    finally:
+        sys.settrace(before)
+    assert not limit._fired
+
+    # ... and as the timer is cancelled, the block having raised
+    cancel = signal.setitimer
+
+    def late(which, seconds, *interval):
+        if seconds == 0:
+            signal.raise_signal(signal.SIGALRM)
+        return cancel(which, seconds, *interval)
+
+    monkeypatch.setattr(signal, "setitimer", late)
+    with pytest.raises(ValueError, match="refused"):
+        with _time_limit(60):
+            raise ValueError("refused")
+    monkeypatch.undo()
+
+    # the alarm as the timer is set: the block does not run
+    ran = []
+
+    def early(which, seconds, *interval):
+        cancel(which, seconds, *interval)
+        if seconds:
+            _alarm_now()
+
+    monkeypatch.setattr(signal, "setitimer", early)
+    with pytest.raises(_StillComputing):
+        with _time_limit(60):
+            ran.append(True)
+    monkeypatch.undo()
+    assert not ran
+    assert signal.getsignal(signal.SIGALRM) == handler
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)

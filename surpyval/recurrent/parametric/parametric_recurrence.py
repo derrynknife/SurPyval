@@ -19,7 +19,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
@@ -79,7 +79,7 @@ def exact_from_crow(where: str, method: Any) -> Any:
             "method",
             "crow",
             {"crow": "exact"},
-            removed_in=REMOVED_IN_NEXT,
+            removed_in=REMOVED_IN,
             same="the same bound, Crow's",
         )
     return method

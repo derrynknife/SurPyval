@@ -396,7 +396,7 @@ class StableHalfLimit:
         )
         from scipy.optimize import minimize
 
-        from surpyval._likelihood_ratio.search import _LRPath
+        from surpyval._likelihood_ratio.search import LRPath
 
         coords, _ = stable._lr_coords()
         free = [i for i in range(start.size) if i != j and i not in self.held]
@@ -411,7 +411,7 @@ class StableHalfLimit:
         # no longer improves: the limit decides a side where the walk is
         # within 1e-3 of its deviance (``_lr_walk``), which the gradient
         # search alone stopped short of by 0.8 (a shared-frailty Weibull)
-        path = _LRPath()
+        path = LRPath()
         with ignoring_warnings(), np.errstate(all="ignore"):
             nll = float(stable._profile_neg_ll(j, 0.5, path=path))
             if not path.u:

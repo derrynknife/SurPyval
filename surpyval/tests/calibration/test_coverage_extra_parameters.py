@@ -63,6 +63,8 @@ from surpyval.tests.calibration._montecarlo import (
     check_coverage,
     process_pool,
     rate_se,
+    smoke_reps,
+    smoke_run,
 )
 
 #: The code this study checks: a change to it re-runs the study in
@@ -74,7 +76,7 @@ MODULES = (
 )
 
 N = 100
-REPS = 300
+REPS = smoke_reps(300)
 
 # (seed, truth: parameters by name, the model, quantiles where sf is
 # bounded)
@@ -184,12 +186,17 @@ def test_likelihood_ratio_coverage_on_the_edge():
 
 
 # The bootstrap studies (#286): (seed, distribution, truth, quantiles).
-BOOT_REPS = 200
+# A replicate (200 refits at two levels) takes most of a minute
+# locally: eight in a smoke run.
+BOOT_REPS = smoke_reps(200, smoke=8)
 N_BOOT = 200
 #: The BCa study's refits (#1630): B >= 1000, the textbook guidance for
 #: BCa (Efron & Tibshirani 1993, sections 14.3 and 19.3). The first 200
 #: refits at a seed are the percentile study's 200.
 BCA_N_BOOT = 1000
+#: The BCa study's replicates: BOOT_REPS. A BCa replicate (1000 refits and
+#: a jackknife) takes minutes: four in a smoke run.
+BCA_REPS = smoke_reps(200, smoke=4)
 #: The designs the BCa study is run on: those whose percentile
 #: intervals fell outside the rule (10 December 2026), so the two
 #: intervals are compared where the percentile one falls short.
@@ -257,12 +264,12 @@ def _boot_replicate(job):
     return out
 
 
-def _boot_study(name, method="bootstrap", n_boot=N_BOOT):
+def _boot_study(name, method="bootstrap", n_boot=N_BOOT, reps=BOOT_REPS):
     seed, _, _, _ = BOOT_STUDIES[name]
     rng = np.random.default_rng(seed)
     jobs = [
         (name, r, *_boot_sample(name, rng), method, n_boot)
-        for r in range(BOOT_REPS)
+        for r in range(reps)
     ]
     with process_pool(max_workers=os.cpu_count()) as pool:
         return list(pool.map(_boot_replicate, jobs))
@@ -415,6 +422,11 @@ def test_bootstrap_coverage(name):
             1 - a,
             f"{label} quantile_cb",
         )
+    if smoke_run():
+        # the recorded shortfall is the full run's: a smoke run checks
+        # every cell by the smoke rule
+        assert not failed, "\n".join(failed.values())
+        return
     if name not in BOOT_SHORTFALL:
         assert not failed, "\n".join(failed.values())
         return
@@ -458,7 +470,7 @@ def test_bca_coverage(name):
     # (BCA_N_BOOT); every cell is checked and printed before a failure is
     # raised. Fixed before its first run.
     _, _, truth, probs = BOOT_STUDIES[name]
-    out = _boot_study(name, "bca", BCA_N_BOOT)
+    out = _boot_study(name, "bca", BCA_N_BOOT, BCA_REPS)
     true = _boot_truth(name)
     p = np.array(probs)
     sf_true = true.sf(true.qf(p))

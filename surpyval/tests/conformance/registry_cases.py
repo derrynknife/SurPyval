@@ -5724,6 +5724,32 @@ def _nonparametric_bounds(case):
                 label="rmst[lr]",
             )
         )
+    # The next window's survival, given an age (#1822): the Wald bound on
+    # the window's variance terms, refused by Turnbull's (it names the
+    # bootstrap), and the case bootstrap of cs.
+    if case.name != "Turnbull":
+        out.append(
+            Bound(
+                "cs_cb",
+                kind="summary",
+                kwargs={"method": "wald"},
+                query=_window_query(case),
+                nan_ok=True,
+                label="cs_cb[wald]",
+            )
+        )
+    out.append(
+        Bound(
+            "cs_cb",
+            kind="summary",
+            kwargs=boot,
+            query=_window_query(case),
+            wald=False,
+            nan_ok=True,
+            slow=case.name == "Turnbull",
+            label="cs_cb[bootstrap]",
+        )
+    )
     return tuple(out)
 
 
@@ -6008,6 +6034,40 @@ _PRM_BOOTSTRAP = tuple(
     for method, point in (("param_cb", "sf"), ("cif_cb", "cif"))
     # (the parametric bootstrap, data simulated from the fit: #1730)
     for how in ("bootstrap", "bca", "parametric_bootstrap")
+)
+
+# The answers asked of a growth model (#1823): the events expected in a
+# stretch and the reliability over a mission, on every process; the time
+# to a target intensity or reliability where the fixture's intensity
+# falls (every process but the HPP's constant one; upper bounds of inf
+# where the data allow a curve that does not come down); the release
+# time where it has one (a finite number of faults). The kinds besides
+# the default are declared in registry_bound_methods.py, and the
+# likelihood ratio swept on GoelOkumoto.
+_GROWTH_ANSWERS = (
+    Bound("expected_events_cb", kind="summary", query=((60.0, 80.0),)),
+    Bound("next_failure_sf_cb", kind="summary", query=((5.0, 60.0),)),
+)
+_TIME_TO_TARGET = dict.fromkeys(
+    ("CrowAMSAA", "Duane", "CoxLewis", "MusaOkumoto")
+    + tuple(_REMAINING_FAULTS),
+    (
+        Bound("time_to_intensity_cb", kind="summary", query=((0.05,),)),
+        Bound("time_to_reliability_cb", kind="summary", query=((0.9, 2.0),)),
+    ),
+)
+_RELEASE_TIME = Bound(
+    "release_time_cb", kind="summary", query=((5.0, 10.0, 180.0),)
+)
+_GROWTH_ANSWERS_LR = tuple(
+    replace(b, kwargs={"method": "lr"}, wald=False, rtol=1e-6, label=label)
+    for b, label in (
+        (_GROWTH_ANSWERS[0], "expected_events_cb[lr]"),
+        (_GROWTH_ANSWERS[1], "next_failure_sf_cb[lr]"),
+        (_RELEASE_TIME, "release_time_cb[lr]"),
+        (_TIME_TO_TARGET["GoelOkumoto"][0], "time_to_intensity_cb[lr]"),
+        (_TIME_TO_TARGET["GoelOkumoto"][1], "time_to_reliability_cb[lr]"),
+    )
 )
 
 # Crow's exact bounds on the demonstrated MTBF (and the intensity): at
@@ -6547,6 +6607,10 @@ def _bounds(case):
                 **_LR_ONLY,
             ),
             _PARAM_CB,
+            # Weekly only (nightly: the calibration mark; the plan's
+            # WEEKLY_ONLY, the maintainer's decision of 16 Dec 2026): its
+            # 72 bound calls take over 40 minutes on a runner since the
+            # search makes full profile solves (#1837).
             Bound(
                 "param_cb",
                 kind="param",
@@ -6556,6 +6620,7 @@ def _bounds(case):
                 nan_ok=True,
                 rtol=1e-3,
                 slow=True,
+                nightly=True,
             ),
         ),
         # Wald bounds over every parameter, k included; the profile
@@ -6638,8 +6703,8 @@ def _bounds(case):
             ),
         ),
         # Wald from the profile likelihood's curvature, the profile
-        # likelihood-ratio interval and the case bootstrap; the curves
-        # have no bounds (cb refuses, pointing to these and WeibullPH).
+        # likelihood-ratio interval and the case bootstrap; the curves by
+        # the case bootstrap alone (cb refuses Wald and LR, #1825).
         "IntervalCoxPHModel": (
             _PARAM_CB,
             Bound(
@@ -6657,6 +6722,15 @@ def _bounds(case):
                 kind="param",
                 kwargs={"method": "bootstrap", **_BOOT},
                 label="param_cb[bootstrap]",
+                wald=False,
+                slow=True,
+            ),
+            # the curves: the case bootstrap, the one kind (#1825)
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs=_BOOT,
+                label="cb[bootstrap]",
                 wald=False,
                 slow=True,
             ),
@@ -6789,8 +6863,10 @@ def _bounds(case):
         "CauseSpecificProportionalIntensity": (
             Bound("cif_cb", point="cif", per_cause=True),
             Bound("iif_cb", point="iif", per_cause=True),
+            Bound("mtbf_cb", point="mtbf", per_cause=True),
             Bound("total_cif_cb", point="total_cif"),
             Bound("total_iif_cb", point="total_iif"),
+            Bound("total_mtbf_cb", point="total_mtbf"),
             # The likelihood ratio over every cause's parameters (#1634)
             Bound(
                 "total_cif_cb",
@@ -7084,6 +7160,10 @@ def _bounds(case):
             *(_HPP_EXACT if case.name == "HPP" else ()),
             *_PRM_LR.get(case.name, ()),
             *(_PRM_BOOTSTRAP if case.name == "CrowAMSAA" else ()),
+            *_GROWTH_ANSWERS,
+            *_TIME_TO_TARGET.get(case.name, ()),
+            *((_RELEASE_TIME,) if case.name in _REMAINING_FAULTS else ()),
+            *(_GROWTH_ANSWERS_LR if case.name == "GoelOkumoto" else ()),
         )
     if cls == "ProportionalIntensityModel":
         # The likelihood ratio swept on the NHPP baseline's (#1634); the

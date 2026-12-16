@@ -239,7 +239,7 @@ def likelihood_region(model: Any) -> Any:
 
         return LikelihoodRegion(nll, est, names, bounds, held, cov)
     from surpyval.univariate.competing_risks.parametric._bounds import (
-        _cause_neg_ll,
+        cause_neg_ll,
         held_positions,
     )
 
@@ -256,7 +256,7 @@ def likelihood_region(model: Any) -> Any:
                 )
             parts.append(
                 (
-                    _cause_neg_ll(m),
+                    cause_neg_ll(m),
                     len(m.covariance_names),
                     list(m.parameter_bounds),
                     held_positions(m),

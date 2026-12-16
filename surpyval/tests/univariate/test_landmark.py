@@ -559,3 +559,124 @@ def test_a_landmark_without_events_warns_in_its_own_terms():
             life, at=[0, 1, 10], horizon=3, degree=0, baseline="pooled"
         )
     assert not [x for x in caught if "No events" in str(x.message)]
+
+
+# -- beta_cb(method=...) (#1825) ---------------------------------------------
+
+
+def _simulated_landmark():
+    rng = np.random.default_rng(1)
+    z = rng.binomial(1, 0.5, 150).astype(float)
+    t = rng.weibull(1.5, 150) * 4 * np.exp(-0.5 * z)
+    x, c = np.minimum(t, 6), (t > 6).astype(int)
+    life = SurpyvalData(x=x, c=c, Z=z[:, None])
+    model = LandmarkCox.fit(life, at=[0, 1, 2], horizon=2, degree=1)
+    return model, x, c, z
+
+
+S_CB = np.array([0.0, 1.0, 2.0])
+
+
+def test_1825_beta_cb_wald_is_unchanged():
+    # The default (robust Wald) bounds, pinned from dev before method=
+    # (computed on arm64). The fit and its sandwich covariance sum in an
+    # order that depends on the BLAS build, so the same code gives these
+    # to about 5e-15 relative on x86-64 Linux, not to the bit. The pins
+    # are to rtol=1e-12, far below any change in the bound itself (a
+    # different z, variance estimator or landmark moves them by more
+    # than 1e-4 relative). On one platform the default and method="wald"
+    # are the same computation, so those are equal to the bit.
+    model = _simulated_landmark()[0]
+    expected = [
+        [[0.45872016197074206, 1.5267889386960904]],
+        [[0.4684895431981537, 1.2516602385592228]],
+        [[0.1861046343722622, 1.2686858284756584]],
+    ]
+    default = model.beta_cb(S_CB)
+    np.testing.assert_allclose(default, expected, rtol=1e-12)
+    np.testing.assert_array_equal(model.beta_cb(S_CB, method="wald"), default)
+    np.testing.assert_allclose(
+        model.beta_cb(1.0, alpha_ci=0.1, bound="lower"),
+        [0.6040309944996015],
+        rtol=1e-12,
+    )
+
+
+def test_1825_beta_cb_bootstrap_is_the_hand_refits():
+    # Each resample's units (each with all its landmark rows) refitted by
+    # the public fit, on the engine's stream.
+    from surpyval.utils.linalg import bootstrap_quantile
+
+    model, x, c, z = _simulated_landmark()
+    rng = np.random.default_rng(3)
+    rs = model._resampling()
+    draws = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for _ in range(25):
+            units = rs.draw(rng).drawn
+            sub = SurpyvalData(x=x[units], c=c[units], Z=z[units][:, None])
+            fit = LandmarkCox.fit(sub, at=[0, 1, 2], horizon=2, degree=1)
+            draws.append(fit.beta(S_CB).ravel())
+    draws = np.asarray(draws)
+    expected = np.stack(
+        [bootstrap_quantile(draws, 0.025), bootstrap_quantile(draws, 0.975)],
+        axis=-1,
+    ).reshape(3, 1, 2)
+    got = model.beta_cb(S_CB, method="bootstrap", n_boot=25, random_state=3)
+    assert_allclose(got, expected, rtol=1e-10)
+
+
+def test_1825_beta_cb_bootstrap_properties():
+    model = _simulated_landmark()[0]
+    boot = dict(method="bootstrap", n_boot=200, random_state=5)
+    two = model.beta_cb(S_CB, **boot)
+    np.testing.assert_array_equal(two, model.beta_cb(S_CB, **boot))
+    b = model.beta(S_CB)
+    assert np.all((two[..., 0] <= b) & (b <= two[..., 1]))
+    for s in (S_CB, 1.0, [[0.0, 2.0]]):
+        for side in ("two-sided", "lower", "upper"):
+            assert (
+                model.beta_cb(s, bound=side, **boot).shape
+                == model.beta_cb(s, bound=side).shape
+            )
+    wide = model.beta_cb(S_CB, alpha_ci=0.1, **boot)
+    np.testing.assert_array_equal(
+        model.beta_cb(S_CB, bound="lower", **boot), wide[..., 0]
+    )
+    np.testing.assert_array_equal(
+        model.beta_cb(S_CB, bound="upper", **boot), wide[..., 1]
+    )
+    for bad in (1, 2.5, True):
+        with pytest.raises(ValueError, match="'n_boot' must be"):
+            model.beta_cb(S_CB, method="bootstrap", n_boot=bad)
+
+
+def test_1825_beta_cb_refusals():
+    model = _simulated_landmark()[0]
+    with pytest.raises(ValueError, match="pseudo-likelihood") as error:
+        model.beta_cb(S_CB, method="lr")
+    assert "beta_cb" in str(error.value)
+    assert "Use method='wald'" in str(error.value)
+    with pytest.raises(ValueError, match="n_boot is for method='bootstrap'"):
+        model.beta_cb(S_CB, n_boot=10)
+
+
+def test_1825_beta_cb_method_contract():
+    # The conformance property cb_method, called directly: the registry's
+    # Bound kinds have no "effects at landmark times" to sweep it with.
+    from surpyval.tests.conformance.test_options import (
+        method_contract_problems,
+    )
+
+    model = _simulated_landmark()[0]
+
+    def call(how):
+        kw = {} if how is None else {"method": how}
+        if how == "bootstrap":
+            kw.update(n_boot=5, random_state=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return model.beta_cb(S_CB, **kw)
+
+    assert method_contract_problems(call, {"wald"}, {"bootstrap"}) == []

@@ -1,7 +1,49 @@
 Changelog
 ==
-v0.33 (unreleased)
+v0.34 (unreleased)
 ------------------
+
+**Fixed.**
+
+- A likelihood-ratio band no longer depends on what was asked before it,
+  or on whether the other side was asked for. Each point's search started
+  from where the previous point of the same call found its bound, and a
+  side's search from the points the other side's search had evaluated.
+  The same bound could differ between a band, the point alone, or after
+  earlier calls: in its last digits (up to 1.7e-14 measured) where the
+  search converges, and by more where it does not and warns that the
+  bound may fall short. A WeibullAH's ``alpha_ci=1e-10`` two-sided
+  ``qf(0.95)`` lower bound was 8.2886 after the other bounds and is now
+  8.1482 in any order; both fall short of the region's extreme, 7.6717,
+  and the warning says so. A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
+  region the lower side's search had found beyond the profile's first
+  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
+  ways (another piece of the region reaches 3.119: the bound is the piece
+  that holds the estimate). Each side of each point is now searched from
+  its level's region alone, so a bound is the same to the bit in any call
+  order, the other side asked for or not (#1771).
+- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
+  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
+  at 99% and beyond, as a candidate of their own, as the power-law limit
+  already was. Bounds that stopped short of those members now reach them:
+  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
+  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
+  ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
+  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
+  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
+  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+
+v0.33 (14 December 2026)
+------------------------
+
+**Upgrading from 0.32.** 0.32 deprecated nothing, so nothing is removed.
+The names and option values deprecated here keep working,
+with a ``FutureWarning``, until v0.34 (see **Deprecated**). Likelihood-ratio bounds are now the first crossing from
+the estimate, checked at 50 digits where ``mpmath`` is installed (the
+``precision`` extra), and ``'bootstrap'`` is the case bootstrap
+everywhere (see **Changed**): bounds that change on purpose. The known
+limitations are listed at the end of this entry.
 
 **Added.**
 
@@ -759,6 +801,84 @@ v0.33 (unreleased)
   expected failure of that one cell, with the numbers; see
   ``DECISIONS.md``, 7 Dec 2026).
   See "Cox regression" in :doc:`Bayesian Fitting with SurPyval`.
+- The discrete growth models (``LloydLipow``, ``GompertzGrowth``,
+  ``ModifiedGompertzGrowth``, ``CrowAMSAADiscrete``): ``param_cb`` takes
+  ``bound=`` and ``method=`` (``'wald'``, the default, unchanged;
+  ``'lr'``, the profile-likelihood interval of each parameter; and
+  ``'parametric_bootstrap'``), and ``next_reliability_cb`` takes
+  ``method='lr'``, the profile of the next stage's reliability (#1827).
+- ``poisson_rate_bounds`` takes ``bound='two-sided' | 'lower' | 'upper'``
+  (a one-sided bound spends the whole of ``alpha_ci`` on its side and is
+  returned as one array, as a model's ``cb`` returns it) and
+  ``terminated='time' | 'failure'``: an observation that stopped at its
+  ``d``-th event has both ends on ``2d`` degrees of freedom (Epstein &
+  Sobel 1953; Lawless 2003, section 4.1), its upper end below Garwood's
+  ``2d + 2``. ``terminated='failure'`` with no events is refused, naming
+  ``terminated='time'``. The defaults give the same values and the same
+  ``(lower, upper)`` pair as before (#1821).
+- ``NonParametric.cs_cb(x, given, alpha_ci, bound, on, method)``: bounds
+  on the conditional survival ``cs(x, given)`` of the Kaplan-Meier,
+  Nelson-Aalen, Fleming-Harrington and Turnbull estimates, on ``'sf'``,
+  ``'ff'`` and ``'Hf'``, with the signature and shapes of the parametric
+  models' ``cs_cb``. ``method='wald'`` (the default) is ``cb``'s interval
+  (on its ``bound_type``, the default log(-log)) with the variance of the
+  window alone: Greenwood's sum over the failures in
+  ``(given, given + x]`` for the Kaplan-Meier, Aalen's for the
+  Nelson-Aalen, the tie-corrected one for the Fleming-Harrington, and the
+  robust variance of the window's increment for a weighted fit; so it is
+  ``cb`` of the units at risk after ``given``, and ``cb`` itself before
+  the first failure. ``method='bootstrap'`` is the case bootstrap of
+  ``cs`` on ``cb(method='bootstrap')``'s refits. A Turnbull estimate
+  refuses the Wald bound (its at-risk numbers are fractional masses, not
+  a variance of the window), naming the bootstrap; ``method='lr'`` is
+  refused (the empirical likelihood is built for the survival at one
+  time, not for a ratio of two) (#1822).
+- **method= on four more semi-parametric bounds** (#1825): each takes
+  ``method``, ``n_boot`` and ``random_state``, and offers each kind of
+  bound or refuses it by name with the reason and what to use.
+  ``AalenAdditiveModel.cumulative_coefficients_cb`` and
+  ``CoxAalenModel.cumulative_coefficients_cb`` (Wald, the default, as
+  before) and ``LandmarkCox.beta_cb`` (robust Wald, the default, as
+  before) take ``method='bootstrap'``: the case bootstrap's percentile
+  interval, the units resampled and the model refitted as the model's
+  ``cb`` bootstrap does (a landmark unit with all its landmark rows; a
+  refit that stops early, or cannot estimate a term, is missing there and
+  left out). ``IntervalCoxPHModel.cb``, which refused every call, now
+  bounds the predicted ``sf``, ``ff`` and ``Hf`` by the case bootstrap,
+  its default and only kind (200 resamples, as ``param_cb``'s), as
+  ``CoxPH`` fitted to interval-censored rows does; its bounds are a guide
+  only, as the NPMLE baseline converges at the rate ``n^(1/3)``. Wald is
+  refused there (Huang 1996), and the likelihood ratio on every one of
+  the four (least-squares or estimating-equation estimates; a
+  pseudo-likelihood over the stacked landmark rows; no proved limit for
+  the interval-censored baseline with covariates).
+- **The answers asked of a growth model take** ``method=`` **(#1823).**
+  ``expected_events_cb``, ``next_failure_sf_cb``, ``time_to_intensity_cb``
+  and ``time_to_reliability_cb`` of every fitted Poisson process
+  (``ParametricRecurrenceModel``) take ``method='wald' | 'lr' |
+  'bootstrap' | 'bca' | 'parametric_bootstrap'`` with ``n_boot`` and
+  ``random_state``, through the check the model's other bounds use (one
+  system refuses the case bootstrap and BCa; a model built by
+  ``from_params`` or restored from a dict refuses what needs its data).
+  ``'lr'`` is the extreme over the likelihood-ratio region (Meeker &
+  Escobar 1998, section 8.3.2): of the events expected in a stretch, and,
+  through ``exp(-g)`` with the sides swapped, of the reliability over a
+  mission; and of a time to a target, the least and the greatest time
+  over the region, one search a side (``inf`` where the region holds a
+  curve that never comes down to the target, 0 where one starts below
+  it; where the curve falls, the time at which the likelihood-ratio
+  bound on it reaches the target). The bootstraps of a time are the
+  intervals of the refits' own times, a refit that never reaches the
+  target counted at ``inf``. The default (Wald) bounds, a time's by
+  inverting the bounds on the curve, are unchanged.
+- ``release_time_cb(method='lr')``: the least and the greatest release
+  time over the likelihood-ratio region (``inf`` where the region holds
+  parameters with no best release); and ``method='bca'``, the BCa
+  interval of the refits over the systems (#1823).
+- ``CauseSpecificProportionalIntensity.mtbf``, ``mtbf_cb``,
+  ``total_mtbf`` and ``total_mtbf_cb``, which refused as not carried
+  over: the reciprocals of ``iif`` and ``total_iif`` and of their bounds
+  by any ``method``, the sides swapped (#1823).
 
 **Changed.**
 
@@ -1137,6 +1257,42 @@ v0.33 (unreleased)
   growth model other than ``CrowAMSAA`` is refused as an unknown value
   (it was refused as Crow's bound on the wrong model). No bound's
   numbers change.
+- The discrete growth models' bound methods check ``method=`` as every
+  other model does: ``'bca'``, ``'exact'`` and an unknown value are
+  refused by name, with the reason and the methods that work (the case
+  bootstrap and BCa: the stages of one programme are one series, with no
+  independent units to resample). ``'bootstrap'`` is still read as
+  ``'parametric_bootstrap'``, with the ``FutureWarning`` of its
+  deprecation in v0.33; once that alias is removed it is refused the same
+  way (#1827).
+- A renewal model's ``param_cb(method='lr')`` on a restoration
+  parameter fitted on the edge of its range (a Kijima ``q`` at 0, an
+  ARA or ARI ``rho`` at 1) is the likelihood-ratio engine's profile
+  interval, as on every other parameter, in place of a search of its
+  own. The bounds are unchanged to the searches' tolerance (at most
+  1.6e-8 relative on the conformance fits; the Kijima-II ``q`` at 0
+  still gives ``[0, 0.14065382]`` at 95%). A side the profile never
+  reaches, ``inf`` at ``alpha_ci=1e-10``, now comes with the engine's
+  warning that it is open; it was silent (#1805).
+- ``release_time_cb``'s bootstraps take ``n_boot`` by the rule of every
+  other bootstrap bound (at least 2 refits), not at least 20 (#1823).
+- ``JointFrailtyModel.param_cb(method='lr')``: three 99% bounds on the
+  conformance suite's fixture change, and the new values are the more
+  correct ones. v0.32's searches stopped short of the profile's lower
+  points; the full profile solves of v0.33 find that the profile does not
+  reach the critical value on that side, so the side is open.
+  Intentional numerical changes since v0.32 (the other 69 of the 72
+  bounds of that fixture agree with v0.32 to 1e-7, relative):
+
+  - ``terminal_shape``, upper bound at 99%: was 17.85, is ``inf``, with
+    a warning that the side is open;
+  - ``terminal_shape``, two-sided at 99%: was ``[0.663, 21.17]``, is
+    ``[0.663, inf]``;
+  - ``terminal: coef_0``, lower bound at 99%: was -3.89, is ``-inf``,
+    with a warning that the side is open.
+
+  These searches are slow: the 72 bounds took at least 1,906 s on one
+  local core, against about 420 s in v0.32 (#1837, open).
 
 **Deprecated.**
 
@@ -1195,34 +1351,17 @@ v0.33 (unreleased)
 
 **Fixed.**
 
-- A likelihood-ratio band no longer depends on what was asked before it,
-  or on whether the other side was asked for. Each point's search started
-  from where the previous point of the same call found its bound, and a
-  side's search from the points the other side's search had evaluated.
-  The same bound could differ between a band, the point alone, or after
-  earlier calls: in its last digits (up to 1.7e-14 measured) where the
-  search converges, and by more where it does not and warns that the
-  bound may fall short. A WeibullAH's ``alpha_ci=1e-10`` two-sided
-  ``qf(0.95)`` lower bound was 8.2886 after the other bounds and is now
-  8.1482 in any order; both fall short of the region's extreme, 7.6717,
-  and the warning says so. A LogNormalAH's ``alpha_ci=1e-10`` upper bound
-  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
-  region the lower side's search had found beyond the profile's first
-  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
-  ways (another piece of the region reaches 3.119: the bound is the piece
-  that holds the estimate). Each side of each point is now searched from
-  its level's region alone, so a bound is the same to the bit in any call
-  order, the other side asked for or not (#1771).
-- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
-  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
-  at 99% and beyond, as a candidate of their own, as the power-law limit
-  already was. Bounds that stopped short of those members now reach them:
-  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
-  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
-  ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
-  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
-  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
-  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- A Markov panel model's fit or bound no longer hangs when its search
+  tries transition rates so large that a generator's norm passes about
+  3.4e38: scipy's matrix exponential (1.17 and 1.18) did not return
+  there, and no time limit could stop it. Such a matrix now gives
+  ``nan``, as scipy gives for a larger one, and the search goes on.
+- A copula fit whose estimate lies on a closed bound of its family (the
+  AMH's ``theta = 1``) returned the bound itself or a value a few units
+  in the last place inside it, depending on where the search stopped
+  (``0.9999999999999996`` with scipy 1.18). A parameter within rounding
+  of a closed bound, where the likelihood is no lower, is now the bound
+  (#1812).
 - ``ParametricCompetingRisks.cif`` (and the regression's) no longer
   collapses to 0, or falls in ``t``, for a cause whose mass lies far
   below ``F_k(t)`` on the probability scale: where the other causes have
@@ -1680,6 +1819,62 @@ v0.33 (unreleased)
 - ``CoxPH.fit(..., strata=)`` with a scalar ``c``, ``n`` or ``tl``
   (``n=1``, ``tl=0``) raised a bare ``IndexError``; a scalar is taken
   for every row, as without strata.
+- A one-sided likelihood-ratio bound at ``alpha_ci`` above one half is on
+  the far side of the estimate: the other side's bound at
+  ``1 - alpha_ci``, where the signed root of the deviance reaches
+  ``z(1 - alpha_ci)`` (negative there), as the Wald bounds and the shared
+  likelihood-ratio search have it. Three searches of their own squared
+  the critical value and lost the sign, returning the same side's bound
+  at ``1 - alpha_ci``. They now take the level, side and critical value
+  from the shared search (#1832). Bounds at ``alpha_ci`` of one half or
+  below are unchanged. Intentional numerical changes:
+
+  - ``DiscreteTimeRegressionModel.param_cb(method='lr')`` and
+    ``cb(method='lr')`` (every ``on=``). On the fit
+    ``DiscreteTimeRegression.fit(x, z, c, baseline='constant')`` of the
+    docstring's data, ``param_cb('coef_0', alpha_ci=0.8,
+    bound='lower')`` was 1.18832 and is 2.39149 (the estimate is
+    1.77018); the upper bound at 0.8 was 2.39149 and is 1.18832; at 0.95 the
+    lower bound was 0.64647 and is 3.04826. ``cb(3, [1], on='sf',
+    alpha_ci=0.8, bound='lower')`` was 0.14108 and is 0.37658.
+  - ``BinomialRegressionModel.param_cb(method='lr')`` and
+    ``cb(method='lr')``. On the docstring's fit,
+    ``param_cb('coef_0', alpha_ci=0.8, bound='lower')`` was 0.042854 and
+    is 0.095637; ``cb(30.0, demands=10, on='reliability', alpha_ci=0.8,
+    bound='lower')`` was 0.22785 and is 0.40207.
+  - ``intervention_test(model='power-law')`` with a one-sided
+    ``alternative``: the ratio's bound at ``alpha_ci`` above one half. On
+    the docstring's data (ratio 0.40437), ``alternative='decrease'`` at
+    ``alpha_ci=0.8`` gave the upper bound 0.80245 and gives 0.19750;
+    ``alternative='increase'`` at 0.8 gave the lower bound 0.19750 and
+    gives 0.80245. Its one-sided bounds at ``alpha_ci`` of one half or
+    below move only in the last digits (the critical value is now
+    ``z(1 - alpha_ci) ** 2`` from the shared search, not
+    ``norm.isf(alpha_ci) ** 2``, a relative change of about 1e-15).
+- The discrete growth models' one-sided likelihood-ratio bound on a
+  reliability at ``alpha_ci`` above one half was the edge of (0, 1): a
+  lower bound 0 and an upper bound 1. It is now the other side's bound at
+  ``1 - alpha_ci``, as the Wald bound and every other likelihood-ratio
+  bound have it. An intentional numerical change: ``LloydLipow`` fitted to
+  ``failures=[5, 4, 3, 2, 2, 1]``, ``trials=[10] * 6``,
+  ``reliability_cb(6, alpha_ci=0.8, bound="lower", method="lr")`` was
+  0.0 and is 0.88531 (the upper bound at 0.2). Below one half the bounds
+  are unchanged (the critical value is now taken as ``z(1 - tail) ** 2``,
+  the same number as before to 1e-15). A profile that cannot be solved
+  now gives ``nan`` with a warning in place of an error (#1827).
+- A copula fitted with non-parametric margins refused
+  ``cb(x, method='parametric_bootstrap')`` with "Use method='wald' (the
+  default)", though its ``cb`` refuses the Wald bound too. The refusal
+  now names the case bootstrap, ``method='bootstrap'``, the bound that
+  ``cb`` offers there, as its BCa, exact and likelihood-ratio refusals
+  already did. The message alone changes.
+- A Bayesian Royston-Parmar fit (``RoystonParmar.fit_bayes``) gave, at
+  and below time 0, the sum of its posterior weights as the survival,
+  which is 1 only to a rounding: ``1.0000000000000004`` for some data, a
+  survival above 1 and a cumulative hazard of ``-4.4e-16``. Its ``sf``
+  and ``ff`` are now the draws' averages with the smaller kept and the
+  other one minus it, as the parametric Bayesian fits' are: exactly 1
+  and 0 there, and summing to 1 everywhere.
 
 **Known limitations.**
 
@@ -1757,9 +1952,40 @@ v0.33 (unreleased)
   the upper bounds on ``qf(0.2)``, one- and two-sided. The check of a
   far root (#1690) covers a parameter's bounds, not a band's extreme;
   use ``method='wald'`` or ``method='bootstrap'`` for these bands (#1791).
+- A likelihood-ratio band's search for each point starts from where the
+  previous point found its bound, so a band's bound can depend on the
+  order of the calls before it. On bounds whose search converges the
+  difference is at rounding level (up to 1.7e-14 relative, seen on a
+  ``WeibullPH`` fit's ``sf``); on a bound whose search does not converge
+  (it warns) it can be larger: a ``WeibullAH`` fit's two-sided lower
+  bound on ``qf(0.95)`` at ``alpha_ci=1e-10`` was 8.2886 after other
+  bounds and 8.1482 on its own. Each point starting from its own level's
+  region alone follows this release (#1771).
+- A likelihood-ratio bound on a parameter can differ in the last bits
+  depending on the bounds asked of the same fitted model before it: the
+  searches keep the profile points they solved, and a bound found with
+  them is not always, to the bit, the bound found without them (as after
+  pickling, which drops them). Seen on a joint model's (``WeibullJointPH``)
+  bound on ``beta`` under Python 3.13; the values agree to every printed
+  digit (#1816).
+- An offset ``GeneralizedF`` fit whose likelihood has no finite maximum
+  (it stops with a warning, the shape parameters running off) gives a
+  likelihood-ratio bound on the offset that may or may not take the
+  Normal limit: whether it does depends on where the fit stopped, which
+  varies by platform. On the same data the lower side of the offset was
+  ``-inf`` (the limit taken) on most runs and finite on one Linux
+  runner.
 
 **Documentation.**
 
+- A new page, :doc:`Coverage`, tabulates the coverage of the confidence
+  bounds measured by the full calibration studies (the last full run of
+  every study, in the release run of this version): for each model, bound method and target, the design (n,
+  censoring, replicates), the nominal level, the observed coverage and
+  its Monte Carlo standard error, with the study it comes from, and
+  separately the test sizes, powers and biases the studies print. The
+  tables are generated from the run's job logs by
+  ``scripts/coverage_tables.py``; the theory pages on bounds link to it.
 - A likelihood-ratio interval is the connected piece of the values the
   test does not reject that holds the estimate, found by the first
   crossing on each side, as R's ``profile`` and ``confint`` report it; a
@@ -1805,6 +2031,22 @@ v0.33 (unreleased)
   the parameters. The first study (``N = 150``) stays out of the release
   run, run by hand, and is recorded as failed: ill to dead had 2 to 13
   observed moves a replicate and is not identified there.
+- Calibration reports; it does not gate releases. The full calibration
+  studies run weekly on ``dev`` (``calibration-weekly.yml``) and gate
+  nothing; the release pull request runs every study as a smoke run
+  (``SURPYVAL_CALIBRATION_SMOKE=1``, ``--calibration-smoke``): the same
+  seeds at a few replicates, failing only on a grossly wrong result
+  (``surpyval/tests/calibration/README.md``). The selection of studies by
+  change, and its ``calibration-covered`` record, are gone.
+- The slowest likelihood-ratio tests run in the weekly run, not the
+  release run (``WEEKLY_ONLY`` in ``.github/calibration_plan.py``): the
+  conformance suite's five checks of the ``JointFrailty`` case's
+  likelihood-ratio ``param_cb`` (72 bounds, over 40 minutes on a hosted
+  runner) and a joint model's bounds with a correlation held on its edge
+  (up to over 40 minutes). Since v0.33 the likelihood-ratio search makes
+  full profile solves at every step, which on these fits take minutes
+  each; the speed-up is #1837, which stays open. They carry the
+  ``calibration`` mark, and no smoke job runs them.
 
 v0.32 (6 December 2026)
 -----------------------

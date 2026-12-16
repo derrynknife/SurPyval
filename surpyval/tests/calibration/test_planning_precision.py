@@ -27,6 +27,11 @@ from surpyval.test_planning import (
 from surpyval.test_planning.comparison import (
     _logrank_sample_size as logrank_sample_size,
 )
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 from surpyval.tests.test_planning.test_sequential import (
     run_attribute,
     run_mtbf,
@@ -63,7 +68,13 @@ def test_life_test_precision_is_the_simulated_one(
     distribution, params, n, options
 ):
     plan = life_test_precision(distribution, params, n, **options)
-    check = plan.simulate(1000, random_state=0)
+    check = plan.simulate(smoke_reps(1000), random_state=0)
+    if smoke_run():
+        n = check.n_sim - check.unusable
+        target = 1 - plan.alpha_ci
+        check_rate(check.within * n, n, target, "life test within", 0.0)
+        assert np.isfinite(np.log(check.precision)), check.precision
+        return
     assert np.log(check.precision) == pytest.approx(
         np.log(plan.precision), rel=0.12
     )
@@ -103,8 +114,15 @@ def test_accelerated_test_precision_is_the_simulated_one(
         levels=levels,
         **stresses,
     )
-    check = plan.simulate(400, random_state=1)
+    check = plan.simulate(smoke_reps(400), random_state=1)
     assert check.unusable == 0
+    if smoke_run():
+        n = check.n_sim
+        check_rate(
+            check.within * n, n, 0.9, "accelerated within", 0.0, "lower"
+        )
+        assert np.isfinite(np.log(check.precision)), check.precision
+        return
     assert np.log(check.precision) == pytest.approx(
         np.log(plan.precision), rel=0.15
     )
@@ -114,12 +132,17 @@ def test_accelerated_test_precision_is_the_simulated_one(
 @pytest.mark.parametrize("truncate", [True, False])
 def test_sequential_tests_pass_as_often_as_computed(truncate):
     rng = np.random.default_rng(21)
-    reps = 20000
+    reps = smoke_reps(20000)
     test = sequential_mtbf_test(
         100.0, 250.0, alpha_ci=0.1, producer_risk=0.2, truncate=truncate
     )
     for mtbf in (100.0, 160.0, 250.0):
         passed, mean_time = run_mtbf(test, mtbf, reps, rng)
+        if smoke_run():
+            target = test.pass_probability(mtbf)
+            check_rate(passed * reps, reps, target, f"mtbf {mtbf:g} pass", 0.0)
+            assert np.isfinite(mean_time), mean_time
+            continue
         assert passed == pytest.approx(
             test.pass_probability(mtbf), abs=4 * np.sqrt(0.25 / reps)
         )
@@ -131,6 +154,12 @@ def test_sequential_tests_pass_as_often_as_computed(truncate):
     )
     for reliability in (0.85, 0.9, 0.95):
         passed, units = run_attribute(attribute, reliability, reps, rng)
+        if smoke_run():
+            target = attribute.pass_probability(reliability)
+            label = f"reliability {reliability:g} pass"
+            check_rate(passed * reps, reps, target, label, 0.0)
+            assert np.isfinite(units), units
+            continue
         assert passed == pytest.approx(
             attribute.pass_probability(reliability),
             abs=4 * np.sqrt(0.25 / reps),
@@ -153,7 +182,7 @@ def test_the_planned_sample_size_has_the_planned_power(method):
     p1, p2 = 1 - np.exp(-0.6 * rate), 0.5
     n1, n2 = logrank_sample_size(0.6, (p1, p2), 0.8, ratio=2.0, method=method)
     Z = np.r_[np.zeros(n1), np.ones(n2)]
-    reps, rejected = 2000, 0
+    reps, rejected = smoke_reps(2000), 0
     for _ in range(reps):
         t = np.r_[
             rng.exponential(1 / (0.6 * rate), n1),
@@ -163,4 +192,7 @@ def test_the_planned_sample_size_has_the_planned_power(method):
         x = np.minimum(t, follow_up)
         rejected += surpyval.logrank(x, Z, c=c).p_value < 0.05
     low = 0.77 if method == "schoenfeld" else 0.74
+    if smoke_run():
+        check_rate(rejected, reps, low, f"{method} power", 0.0, "lower")
+        return
     assert low <= rejected / reps <= 0.86

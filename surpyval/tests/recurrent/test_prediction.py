@@ -26,6 +26,11 @@ from surpyval.recurrent import (  # noqa: E402
     PredictionComparison,
     compare_predictions,
 )
+from surpyval.tests.calibration._montecarlo import (  # noqa: E402
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: Failure times of one system: failures that slow down
 TIMES = np.cumsum(
@@ -260,7 +265,8 @@ def test_the_true_model_wins_more_often_than_not():
     # prequential likelihood beats Musa-Okumoto's in more than half.
     truth = GoelOkumoto.from_params([60.0, 0.03])
     wins, margins = 0, []
-    for seed in range(40):
+    campaigns = smoke_reps(40)
+    for seed in range(campaigns):
         x = truth.time_terminated_simulation_data(120.0, random_state=seed).x
         result = compare_predictions(
             x[:-1], [GoelOkumoto, MusaOkumoto], start=15
@@ -271,7 +277,10 @@ def test_the_true_model_wins_more_often_than_not():
         margins.append(margin)
         wins += margin > 0
     print(
-        "Goel-Okumoto beat Musa-Okumoto in {} of 40 campaigns; median "
-        "log ratio {:.3f}".format(wins, float(np.median(margins)))
+        "Goel-Okumoto beat Musa-Okumoto in {} of {} campaigns; median "
+        "log ratio {:.3f}".format(wins, campaigns, float(np.median(margins)))
     )
+    if smoke_run():
+        check_rate(wins, campaigns, 0.5, "Goel-Okumoto wins", 0.0, "lower")
+        return
     assert wins > 20

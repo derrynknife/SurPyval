@@ -207,7 +207,7 @@ def wald_method(where: str, method: Any) -> Any:
     v0.33, read as ``'wald'``, with a FutureWarning that names it (D3, 10
     Dec 2026; the package's renamed values warn so, by the parent's ruling
     of 11 Dec 2026); any other value as it is."""
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
     if isinstance(method, str):
         method = method.lower() if method.lower() == "analytic" else method
@@ -216,7 +216,7 @@ def wald_method(where: str, method: Any) -> Any:
         "method",
         method,
         {"analytic": "wald"},
-        removed_in=REMOVED_IN_NEXT,
+        removed_in=REMOVED_IN,
         same="the same bound",
     )
 

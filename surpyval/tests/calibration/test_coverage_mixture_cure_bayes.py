@@ -29,6 +29,11 @@ from scipy.special import expit, logit
 
 import surpyval as sp
 from surpyval.tests.bayes import kit
+from surpyval.tests.calibration._montecarlo import (
+    check_rate,
+    smoke_reps,
+    smoke_run,
+)
 
 #: The code this study checks: a change to it re-runs the study in
 #: the release run (.github/calibration_plan.py).
@@ -42,7 +47,7 @@ MODULES = (
 
 pytestmark = pytest.mark.calibration
 
-REPS = 300
+REPS = smoke_reps(300)
 UNITS, END = 200, 40.0
 LAPLACE = dict(tolerance={0.5: 0.09, 0.9: 0.05}, uniform=False)
 
@@ -89,7 +94,15 @@ SCENARIOS = {"weibull-logit": _weibull_logit}
 @pytest.mark.parametrize("name", list(SCENARIOS))
 def test_coverage(name):
     truth, simulate, fit, names, seed, rules = SCENARIOS[name]()
-    reps = rules.pop("reps", REPS)
+    reps = smoke_reps(rules.pop("reps", REPS))
     result = kit.sbc(truth, simulate, fit, names, reps, seed)
     print(name, kit.describe_sbc(result))
+    if smoke_run():
+        allowed = rules.get("allow_refused", 0.0)
+        assert len(result["refused"]) <= allowed * reps, result["refused"][:3]
+        for k, u in result["pit"].items():
+            for level in (0.5, 0.9):
+                got = result["coverage"][k][level]
+                check_rate(got * len(u), len(u), level, f"{name} {k}", 0.0)
+        return
     kit.check_sbc(result, **rules)

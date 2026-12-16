@@ -1064,8 +1064,6 @@ def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     # after a minute or more each. Where the critical value is above the
     # plateau both ends are open; where it is
     # below it (a one-sided 95% bound: 2.71) the profile crosses it.
-    import time
-
     from surpyval._likelihood_ratio import engine
 
     # The work, counted: profile solves on each side of alpha's estimate
@@ -1082,7 +1080,6 @@ def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     monkeypatch.setattr(
         engine.LikelihoodRatioSearches, "_profile_neg_ll", counted
     )
-    start = time.perf_counter()
     # (Since #1629 the plateau is the walk's levelling off, which shows
     # the deviance stays below the critical value to the edge: the edge
     # of the space, without a warning, as for every model.)
@@ -1099,9 +1096,11 @@ def test_flat_profile_gives_open_ends(flat_alpha, monkeypatch):
     # estimate's scale, 39 solves), the deviance at the end of the
     # coordinate is solved once (1 more), and the other levels reuse both;
     # without the stop the walks took 80 solves a side and the side search
-    # 63 more a side at every level (389 s). The clock is a backstop.
+    # 63 more a side at every level (389 s). The count is the check, the
+    # same on every machine: a time limit here (60 s, once a backstop)
+    # measured the runner, and the same work took 52 to 73 s on hosted
+    # x86-64 runners in one run.
     assert solves == {-1: 40, 1: 40}
-    assert time.perf_counter() - start < 60.0
     lower = flat_alpha.param_cb("alpha", bound="lower", method="lr")[0]
     upper = flat_alpha.param_cb("alpha", bound="upper", method="lr")[0]
     assert -1.0 < lower < flat_alpha.alpha < 9.0 < upper < 10.0

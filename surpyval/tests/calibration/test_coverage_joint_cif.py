@@ -30,7 +30,10 @@ import numpy as np
 from surpyval import SurpyvalData, WeibullJointPH
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
+    check_rate,
     process_pool,
+    smoke_reps,
+    smoke_run,
 )
 from surpyval.tests.univariate.joint._fleet import (
     CAUSES,
@@ -49,7 +52,7 @@ MODULES = (
 )
 
 UNITS = 300
-REPS = 200
+REPS = smoke_reps(200)
 FIRST = 45900
 #: the second study: the seal's effect opposite to the bearing's
 OPPOSITE = {
@@ -122,7 +125,11 @@ def check(runs, label="joint cif"):
     print(f"{label} verified maxima: {verified:.3f}")
     print(f"{label} truth (bearing 600, 900; seal 600, 900): {target}")
     print(f"{label} coverage: {inside}")
-    assert verified >= 0.98
+    if smoke_run():
+        n = len(runs)
+        check_rate(verified * n, n, 0.98, label + " verified", 0.0, "lower")
+    else:
+        assert verified >= 0.98
     check_coverage(
         lower, upper, target, 0.95, label + " 95% bounds", slack=0.02
     )

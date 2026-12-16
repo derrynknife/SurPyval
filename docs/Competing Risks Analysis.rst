@@ -339,6 +339,8 @@ the attribute ``S``.
 Confidence bounds
 ~~~~~~~~~~~~~~~~~
 
+.. seealso:: The coverage of these bounds measured in the calibration studies: :doc:`coverage/competing-risks` (and :doc:`Coverage` for how to read it).
+
 ``cb(x, event)`` gives pointwise confidence bounds on :math:`\hat{F}_k`. The
 variance is Aalen's estimate [Aalen1978cr]_, the one R's ``cmprsk::cuminc``
 reports (SurPyval's agrees with it to rounding):

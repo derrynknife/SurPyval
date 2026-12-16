@@ -437,7 +437,7 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(which):
     # name, gives the same bounds with a FutureWarning until v0.34, and is
     # then refused, naming the new one.
     import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT
+    from surpyval.utils.deprecation import REMOVED_IN
 
     def release(version):
         return tuple(int(p) for p in version.split(".")[:2])
@@ -448,7 +448,7 @@ def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(which):
     np.testing.assert_array_equal(
         new, _cb(fit, method="parametric_bootstrap", **kw)
     )
-    if release(surpyval.__version__) >= release(REMOVED_IN_NEXT):
+    if release(surpyval.__version__) >= release(REMOVED_IN):
         with pytest.raises(ValueError, match="parametric_bootstrap"):
             _cb(fit, method="bootstrap", **kw)
         return

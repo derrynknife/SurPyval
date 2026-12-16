@@ -510,3 +510,17 @@ def test_issue_1602_exact_entry_naming_no_state_is_refused_by_name():
     with pytest.raises(ValueError, match="'exact_entry' names 'gone'"):
         _check_exact_entry("gone", tm)
     assert _check_exact_entry("failed", tm) == ("failed",)
+
+
+def test_a_generator_too_large_to_exponentiate_gives_nan_at_once():
+    # scipy's expm (1.17, 1.18) did not return for a 1-norm from about
+    # 3.4e38 to beyond 1e100, holding the GIL, so no time limit stopped a
+    # bound search that tried such a rate. The other matrices of the
+    # stack keep their values.
+    def gen(rate):
+        return np.array([[-rate, rate, 0.0], [0.0, -1.0, 1.0], [0, 0, 0]])
+
+    A = np.stack([gen(0.5), gen(1e39), gen(1e100), gen(np.inf)])
+    out = pm._expm(A)
+    assert_allclose(out[0], expm(gen(0.5)), rtol=0, atol=0)
+    assert np.isnan(out[1:]).all()

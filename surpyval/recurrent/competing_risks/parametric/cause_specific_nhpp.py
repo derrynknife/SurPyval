@@ -1140,7 +1140,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         region of every cause's parameters together (the causes'
         likelihoods are separate, so it is their sum). The bootstrap: the
         whole model refitted to resamples of the systems."""
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import (
+            bootstrap_cb,
+            interval,
+            lr_function_cb,
+        )
 
         x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
         if method == "lr":
@@ -1152,7 +1156,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
                     for k, part in zip(self.event_types, split(theta))
                 )
 
-            return _prm.lr_function_cb(
+            return lr_function_cb(
                 self,
                 total,
                 x,
@@ -1166,7 +1170,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
                 region=region,
             )
         if method == "parametric_bootstrap":
-            return _prm.interval(
+            return interval(
                 self._simulation(),
                 lambda fit: self._summed(fit, fname, x),
                 self,
@@ -1178,7 +1182,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             )
         dist = self.dist
         cls = type(self)
-        return _prm.bootstrap_cb(
+        return bootstrap_cb(
             self,
             lambda model: model._total(fname, x),
             alpha_ci,
@@ -1198,9 +1202,9 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         likelihood is maximised at, an intensity of 0 (``None``), as the
         case bootstrap of a model of several causes has it."""
         from surpyval._bootstrap import Simulation
-        from surpyval.recurrent.parametric import _bounds as _prm
+        from surpyval.recurrent.parametric._bounds import simulation
 
-        sims = {k: _prm.simulation(self.models[k]) for k in self.event_types}
+        sims = {k: simulation(self.models[k]) for k in self.event_types}
 
         def simulate(rng: np.random.Generator) -> dict:
             return {k: sims[k].draw(rng) for k in self.event_types}

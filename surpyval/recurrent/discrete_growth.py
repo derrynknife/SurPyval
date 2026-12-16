@@ -27,8 +27,9 @@ reliabilities alone). Bounds on a reliability are Wald bounds on its
 logit (from the observed information, or for least squares from the
 residual variance), for maximum likelihood fits likelihood-ratio bounds
 (the reliability profiled), and, for data given as failures and trials,
-parametric bootstrap bounds (percentile, seeded by ``random_state``). A
-fitted model saves and restores with ``to_dict`` / ``from_dict`` (and
+parametric bootstrap bounds (percentile, seeded by ``random_state``).
+``param_cb`` and ``next_reliability_cb`` take the same three methods.
+A fitted model saves and restores with ``to_dict`` / ``from_dict`` (and
 ``surpyval.from_dict``).
 """
 
@@ -44,6 +45,7 @@ import pandas as pd
 from autograd import hessian, jacobian
 from scipy import optimize, stats
 
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     SerialisableMixin,
     dict_numbers,
@@ -51,7 +53,13 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
-from surpyval.utils.validation import check_alpha_ci
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
+from surpyval.utils.warnings import caller_stacklevel
 
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
@@ -68,8 +76,27 @@ __all__ = [
     "ModifiedGompertzGrowth",
 ]
 
-_BOUNDS = ("two-sided", "lower", "upper")
-_CB_METHODS = ("wald", "lr", "parametric_bootstrap")
+#: Why a growth programme has no case bootstrap (nor BCa, which is built
+#: on it): the maintainer's D2 for one series (DECISIONS, 10 Dec 2026).
+_ONE_SERIES = (
+    "the stages of one growth programme are one series, and the case "
+    "bootstrap resamples independent units, of which a single programme "
+    "has none: its stages are one dependent sequence, each tested with the "
+    "fixes of the stages before it (Efron and Tibshirani 1993, ch. 8; "
+    "Davison and Hinkley 1997, section 8.2)"
+)
+
+#: Why a least squares fit has no likelihood-ratio bound.
+_NO_LIKELIHOOD = (
+    "it needs a likelihood, and this model was fitted by least squares. "
+    "Refit with method='mle' (from failures and trials) for it"
+)
+
+#: Why a fit to reliabilities alone has no parametric bootstrap.
+_NO_COUNTS = (
+    "it draws new failures from each stage's trials, and this model was "
+    "fitted to reliabilities alone. Fit the failures and trials for it"
+)
 
 
 class _Data:
@@ -213,13 +240,92 @@ class DiscreteGrowthModel(SerialisableMixin):
 
     # -- bounds ------------------------------------------------------------
 
-    def param_cb(self, alpha_ci: float = 0.05) -> pd.DataFrame:
-        """Wald confidence bounds, two-sided at ``1 - alpha_ci``, on each
-        parameter, from ``cov``: on the logit of a parameter in (0, 1)
-        (a reliability, ``b``, ``c``) and on the log of any other
-        positive parameter, so the bounds stay in range."""
+    def param_cb(
+        self,
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str = "wald",
+        *,
+        n_boot: int = 1000,
+        random_state: Any = None,
+    ) -> pd.DataFrame:
+        """Confidence bounds on each parameter: a table, one row a
+        parameter, of its ``value`` and its ``lower`` and ``upper`` bounds
+        (the one asked for, for a one-sided ``bound``).
+
+        ``method="wald"`` (the default): from ``cov``, on the logit of a
+        parameter in (0, 1) (a reliability, ``b``, ``c``) and on the log of
+        any other positive parameter, so the bounds stay in range.
+        ``method="lr"`` (maximum likelihood fits): the profile-likelihood
+        interval of each parameter, the values at which its profile
+        deviance (the other parameters refitted) reaches the chi-squared
+        critical value with one degree of freedom (Meeker and Escobar
+        1998, section 8.3); where it stays below it to the edge of the
+        parameter's space, the bound is that edge.
+        ``method="parametric_bootstrap"`` (fits to failures and trials):
+        the percentiles of the parameters refitted to failures drawn from
+        the fit, as :meth:`reliability_cb` draws them.
+
+        Parameters
+        ----------
+        alpha_ci : float, optional
+            One minus the confidence level, by default 0.05.
+        bound : str, optional
+            ``"two-sided"`` (the default), ``"lower"`` or ``"upper"``.
+        method : str, optional
+            ``"wald"`` (the default), ``"lr"`` or
+            ``"parametric_bootstrap"``.
+        n_boot : int, optional
+            Keyword only: the bootstrap's replicates, by default 1000.
+        random_state : None, int or numpy.random.Generator, optional
+            Keyword only: the bootstrap's seed.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Indexed by ``param``: ``value``, ``lower`` and ``upper``, or
+            ``value`` and the one side.
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LloydLipow
+        >>> model = LloydLipow.fit(
+        ...     failures=[6, 5, 4, 3, 3, 2], trials=[10, 10, 10, 10, 10, 10]
+        ... )
+        >>> model.param_cb(method="lr").round(3)
+               value  lower  upper
+        param
+        R_inf  0.798  0.580  0.985
+        alpha  0.437  0.003  0.799
+        """
         check_alpha_ci(alpha_ci)
-        z = stats.norm.ppf(1 - alpha_ci / 2)
+        check_option("bound", bound, BOUNDS)
+        method = self._check_method(method, "param_cb")
+        tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+        if method == "parametric_bootstrap":
+            draws = self._bootstrap(
+                lambda p: np.asarray(p, dtype=float), n_boot, random_state
+            )
+            ends = _percentiles(draws, tail)
+        elif method == "lr":
+            ends = self._param_lr(alpha_ci, bound)
+        else:
+            ends = self._param_wald(tail)
+        frame = pd.DataFrame(
+            {
+                "param": list(self.param_names),
+                "value": self.params,
+                "lower": ends[:, 0],
+                "upper": ends[:, 1],
+            }
+        ).set_index("param")
+        if bound != "two-sided":
+            frame = frame[["value", bound]]
+        return frame
+
+    def _param_wald(self, tail: float) -> np.ndarray:
+        """Rows ``[lower, upper]``: each parameter's Wald bounds."""
+        z = stats.norm.ppf(1 - tail)
         se = np.sqrt(np.diag(self.cov))
         unit = self._fitter.unit_params
         rows = []
@@ -232,8 +338,31 @@ class DiscreteGrowthModel(SerialisableMixin):
                 lo, hi = p * np.exp(-z * sd / p), p * np.exp(z * sd / p)
             else:
                 lo, hi = p - z * sd, p + z * sd
-            rows.append({"param": name, "value": p, "lower": lo, "upper": hi})
-        return pd.DataFrame(rows).set_index("param")
+            rows.append([lo, hi])
+        return np.array(rows, dtype=float)
+
+    def _param_lr(self, alpha_ci: float, bound: str) -> np.ndarray:
+        """Rows ``[lower, upper]`` (``nan`` on a side not asked for): each
+        parameter's profile-likelihood interval, through the one front
+        door of the profile bounds (``profile_bounds``), which signs a
+        one-sided bound and applies the edge rules."""
+        from surpyval._likelihood_ratio.profile import profile_bounds
+
+        region = self.__dict__.get("_lr_region")
+        if region is None:
+            region = _growth_region(self)
+            self.__dict__["_lr_region"] = region
+        rows = []
+        for name in self.param_names:
+            out = np.asarray(
+                profile_bounds(region, name, alpha_ci, bound), dtype=float
+            )
+            if bound == "lower":
+                out = np.array([out[0], np.nan])
+            elif bound == "upper":
+                out = np.array([np.nan, out[0]])
+            rows.append(out)
+        return np.array(rows, dtype=float)
 
     def reliability_cb(
         self,
@@ -253,10 +382,16 @@ class DiscreteGrowthModel(SerialisableMixin):
         \\mathrm{se}(\\hat R) / (\\hat R (1 - \\hat R))}]`.
         ``method="lr"``: the likelihood-ratio bounds, the reliabilities at
         which the profile log-likelihood falls
-        :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum
-        (``1 - 2 alpha_ci`` for a one-sided bound), maximum likelihood fits
-        only. ``method="parametric_bootstrap"``: the parametric bootstrap,
-        which
+        :math:`\\chi^2_{1}(1 - \\alpha) / 2` below its maximum, and for
+        one side :math:`z_{1 - \\alpha}^2 / 2` (Meeker and Escobar 1998,
+        section 8.3), maximum likelihood fits only. A one-sided bound at
+        ``alpha_ci`` above one half is on the far side of the estimate:
+        the other side's bound at ``1 - alpha_ci``, where the signed root
+        of the deviance reaches :math:`z_{1 - \\alpha}`, as the Wald bound
+        has it. Where the profile stays within that drop all the way to 0
+        or 1, the bound is 0 or 1; where it cannot be evaluated or solved,
+        it is ``nan``, with a warning.
+        ``method="parametric_bootstrap"``: the parametric bootstrap, which
         simulates from the fitted model and so is conditional on it (a
         growth test is one series of stages, with no independent units for
         a case bootstrap to resample; the parametric bootstrap is the
@@ -286,7 +421,10 @@ class DiscreteGrowthModel(SerialisableMixin):
             ``"wald"`` (the default), ``"lr"`` or
             ``"parametric_bootstrap"``. ``"bootstrap"``, its old name here,
             is deprecated and will be removed in v0.34 (``"bootstrap"`` is
-            the case bootstrap everywhere else).
+            the case bootstrap everywhere else, and is then refused, as
+            ``"bca"`` is: the stages of one programme are one series, with
+            no independent units to resample). ``"exact"`` is refused: no
+            closed-form interval is built.
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, by default 1000
             (``method="parametric_bootstrap"`` only).
@@ -301,14 +439,11 @@ class DiscreteGrowthModel(SerialisableMixin):
             ``stage``.
         """
         check_alpha_ci(alpha_ci)
-        if bound not in _BOUNDS:
-            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
+        check_option("bound", bound, BOUNDS)
+        method = self._check_method(method, "reliability_cb")
         s = np.asarray(stage, dtype=float)
         flat = s.reshape(-1)
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
-        method = _renamed_bootstrap(
-            f"{type(self._fitter).__name__.rstrip('_')}.reliability_cb", method
-        )
         if method == "parametric_bootstrap":
             for si in flat:
                 self._fitter._r(self.params, si, self._d)  # a valid stage
@@ -320,17 +455,17 @@ class DiscreteGrowthModel(SerialisableMixin):
             out = _percentiles(draws, tail)
         elif method == "wald":
             out = np.array([self._wald(self._at(si), tail) for si in flat])
-        elif method == "lr":
-            if self.method != "mle":
-                raise ValueError(
-                    "method='lr' needs a likelihood: this model was fitted "
-                    "by least squares. Refit with method='mle' (from "
-                    "failures and trials), or use method='wald'."
-                )
-            out = np.array([self._lr(si, tail) for si in flat])
         else:
-            raise ValueError(
-                f"method must be one of {_CB_METHODS}, got {method!r}."
+            out = np.array(
+                [
+                    self._lr_on(
+                        si,
+                        self._fitter._r(self.params, si, self._d),
+                        alpha_ci,
+                        bound,
+                    )
+                    for si in flat
+                ]
             )
         return _shape(out, s.shape, bound)
 
@@ -344,37 +479,104 @@ class DiscreteGrowthModel(SerialisableMixin):
         n_boot: int = 1000,
         random_state: Any = None,
     ) -> np.ndarray:
-        """Bounds on :meth:`next_reliability`: Wald bounds on its logit
-        (``method="wald"``, the default), or the parametric bootstrap's
-        percentiles (``method="parametric_bootstrap"``, as for
-        :meth:`reliability_cb`; ``"bootstrap"``, its old name, is
-        deprecated and will be removed in v0.34)."""
+        """Bounds on :meth:`next_reliability`, as :meth:`reliability_cb`
+        gives them for a fitted stage: Wald bounds on its logit
+        (``method="wald"``, the default), the likelihood-ratio bounds
+        (``method="lr"``, maximum likelihood fits: the profile of the next
+        stage's reliability, the parameters with that reliability held at
+        each value refitted), or the parametric bootstrap's percentiles
+        (``method="parametric_bootstrap"``; ``"bootstrap"``, its old name,
+        is deprecated and will be removed in v0.34). ``trials`` is for
+        :class:`CrowAMSAADiscrete` only (the next configuration's trials,
+        by default as many as the last).
+
+        Examples
+        --------
+        >>> from surpyval.recurrent import LloydLipow
+        >>> model = LloydLipow.fit(
+        ...     failures=[6, 5, 4, 3, 3, 2], trials=[10, 10, 10, 10, 10, 10]
+        ... )
+        >>> model.next_reliability_cb(method="lr").round(3)
+        array([0.565, 0.881])
+        >>> bound = model.next_reliability_cb(
+        ...     alpha_ci=0.1, bound="lower", method="lr"
+        ... )
+        >>> round(bound, 3)
+        0.625
+        """
         check_alpha_ci(alpha_ci)
-        if bound not in _BOUNDS:
-            raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
+        check_option("bound", bound, BOUNDS)
+        method = self._check_method(method, "next_reliability_cb")
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
-        method = _renamed_bootstrap(
-            f"{type(self._fitter).__name__.rstrip('_')}.next_reliability_cb",
-            method,
-        )
+        fitter, data = self._fitter, self._d
+        r_hat = fitter._next(self.params, data, trials)  # valid trials
         if method == "wald":
-            out = self._wald(
-                lambda p: self._fitter._next(p, self._d, trials), tail
-            )
+            out = self._wald(lambda p: fitter._next(p, data, trials), tail)
             return _shape(np.array([out]), (), bound)
-        if method != "parametric_bootstrap":
-            raise ValueError(
-                "method must be 'wald' or 'parametric_bootstrap' for the next "
-                "stage (its likelihood-ratio bound is not built), got "
-                f"{method!r}."
-            )
-        self._fitter._next(self.params, self._d, trials)  # valid trials
+        if method == "lr":
+            where = fitter._next_where(data, trials)
+            out = self._lr_on(where, r_hat, alpha_ci, bound)
+            return _shape(np.array([out]), (), bound)
         draws = self._bootstrap(
-            lambda p: np.atleast_1d(self._fitter._next(p, self._d, trials)),
+            lambda p: np.atleast_1d(fitter._next(p, data, trials)),
             n_boot,
             random_state,
         )
         return _shape(_percentiles(draws, tail), (), bound)
+
+    def _check_method(self, method: Any, what: str) -> str:
+        """``method`` of the bound method ``what``, checked: ``'wald'``
+        always, ``'lr'`` for a maximum likelihood fit and
+        ``'parametric_bootstrap'`` for a fit to failures and trials; the
+        case bootstrap, BCa and ``'exact'`` are refused by name, with the
+        reason and what this model offers."""
+        owner = type(self._fitter).__name__.rstrip("_")
+        # The old name of the parametric bootstrap, read as it with a
+        # FutureWarning until it is removed (REMOVED_IN); from then on
+        # 'bootstrap' reaches the check below and is refused by name.
+        method = _renamed_bootstrap(f"{owner}.{what}", method)
+        offered: tuple[str, ...] = ("wald",)
+        if self.method == "mle":
+            offered += ("lr",)
+        if self._d.counts:
+            offered += ("parametric_bootstrap",)
+        names = [f"method={m!r}" for m in offered]
+        use = (
+            f"{', '.join(names[:-1])} or {names[-1]}"
+            if len(names) > 1
+            else f"{names[0]} (the default)"
+        )
+        return check_bound_method(
+            owner,
+            what,
+            method,
+            offered,
+            lr=None if "lr" in offered else (_NO_LIKELIHOOD, use),
+            parametric_bootstrap=(
+                None
+                if "parametric_bootstrap" in offered
+                else (_NO_COUNTS, use)
+            ),
+            bootstrap=(_ONE_SERIES, use),
+            bca=(
+                "it corrects the case bootstrap's percentiles, and "
+                + _ONE_SERIES,
+                use,
+            ),
+            exact=("no closed-form (exact) interval is built for it", use),
+        )
+
+    def _lr_on(
+        self, where: Any, r_hat: float, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """``[lower, upper]`` likelihood-ratio bounds on the reliability
+        at ``where`` (a stage, as ``_pin`` takes it), estimated ``r_hat``,
+        for the asked ``bound``'s column: a one-sided bound at ``alpha_ci``
+        above one half is the other side's at ``1 - alpha_ci``
+        (``signed_side``)."""
+        level, side = signed_side(alpha_ci, bound)
+        out = self._lr(where, float(r_hat), critical_value(level, side))
+        return out[::-1] if side != bound else out
 
     def _bootstrap(
         self,
@@ -445,29 +647,45 @@ class DiscreteGrowthModel(SerialisableMixin):
             [r / (r + (1 - r) * np.exp(w)), r / (r + (1 - r) * np.exp(-w))]
         )
 
-    def _lr(self, stage: float, tail: float) -> np.ndarray:
+    def _lr(self, stage: Any, r_hat: float, crit: float) -> np.ndarray:
+        """``[lower, upper]``: the reliabilities at ``stage`` either side
+        of the estimate ``r_hat`` at which the profile deviance reaches
+        ``crit``."""
         fitter, data = self._fitter, self._d
         best = -self.log_likelihood
-        r_hat = float(fitter._r(self.params, stage, data))
-        drop = stats.chi2.ppf(1 - 2 * tail, 1) / 2
+        drop = crit / 2
 
         def gap(r: float) -> float:
             return (
                 fitter._profile_nll(r, stage, data, self.params) - best - drop
             )
 
-        lo = hi = r_hat
+        def side(end: float, edge: float) -> float:
+            # The deviance below crit all the way to the edge of (0, 1):
+            # the bound is that edge (Meeker and Escobar 1998, 8.3).
+            with np.errstate(all="ignore"):
+                g = gap(end)
+            if not g > 0:
+                return edge if g <= 0 else np.nan
+            try:
+                return optimize.brentq(gap, *sorted((end, r_hat)), xtol=1e-10)
+            except (ValueError, RuntimeError):
+                return np.nan
+
         eps = 1e-10
-        lower = upper = np.nan
-        if gap(eps) > 0:
-            lower = optimize.brentq(gap, eps, lo, xtol=1e-10)
-        else:
-            lower = 0.0
-        if gap(1 - eps) > 0:
-            upper = optimize.brentq(gap, hi, 1 - eps, xtol=1e-10)
-        else:
-            upper = 1.0
-        return np.array([lower, upper])
+        out = np.array([side(eps, 0.0), side(1 - eps, 1.0)])
+        if np.any(np.isnan(out)):
+            import warnings
+
+            warnings.warn(
+                "A likelihood-ratio bound on the reliability could not be "
+                "found (its profile likelihood "
+                "could not be evaluated or solved); nan is returned for "
+                "it. method='wald' gives a bound in its place.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return out
 
     def handbook_lower_bound(self, alpha_ci: float = 0.05) -> float:
         """MIL-HDBK-189C's approximate lower ``1 - alpha_ci`` bound on the
@@ -636,15 +854,56 @@ def _renamed_bootstrap(where: str, method: Any) -> Any:
     ``FutureWarning`` (deprecated in v0.33: ``"bootstrap"`` is the case
     bootstrap everywhere, and a growth test, one series of stages, has
     none; the maintainer, 12 Dec 2026)."""
-    from surpyval.utils.deprecation import REMOVED_IN_NEXT, renamed_value
+    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 
     return renamed_value(
         where,
         "method",
         method,
         {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN_NEXT,
+        removed_in=REMOVED_IN,
         same="the same seeded draws and bound",
+    )
+
+
+def _growth_region(model: DiscreteGrowthModel) -> Any:
+    """The likelihood-ratio searches over a fitted growth model's
+    parameters (``LikelihoodRegion``): the binomial likelihood of the
+    stages, each parameter within its declared range (``param_bounds``),
+    and defined where every stage's reliability is in [0, 1] and the
+    fitter's own constraints hold (``_support``)."""
+    from surpyval.univariate.regression._likelihood_ratio import (
+        LikelihoodRegion,
+        RegionProblem,
+    )
+
+    fitter, data = model._fitter, model._d
+
+    class _Problem(RegionProblem):
+        def support(self) -> Callable[[np.ndarray], np.ndarray] | None:
+            return support
+
+    class _Region(LikelihoodRegion):
+        _problem_class = _Problem
+
+    def neg_ll(theta: np.ndarray) -> float:
+        with np.errstate(all="ignore"):
+            value = float(fitter._nll_params(np.asarray(theta, float), data))
+        return value if np.isfinite(value) else np.inf
+
+    def support(theta: np.ndarray) -> np.ndarray:
+        theta = np.asarray(theta, dtype=float)
+        with np.errstate(all="ignore"):
+            r = np.asarray(fitter._stage_reliability(theta, data), float)
+        return np.concatenate([r, 1 - r, fitter._support(theta)])
+
+    return _Region(
+        neg_ll,
+        model.params,
+        list(model.param_names),
+        list(fitter.param_bounds),
+        set(),
+        model.cov,
     )
 
 
@@ -697,6 +956,14 @@ class _GrowthFitter:
     continuous_stage = True
     least_squares = True
     unit_params: tuple[str, ...] = ()
+    #: Each parameter's ``(lower, upper)`` (``None`` for none), as the
+    #: likelihood-ratio searches of ``param_cb`` take them.
+    param_bounds: tuple[tuple[Any, Any], ...] = ()
+
+    def _support(self, params: np.ndarray) -> np.ndarray:
+        """The fitter's own constraints on its parameters, ``>= 0`` where
+        they hold (besides each stage's reliability in [0, 1])."""
+        return np.zeros(0)
 
     # The model: reliability at stage s, the parameters natural.
     def _curve(self, params: Any, s: Any) -> Any:
@@ -716,6 +983,11 @@ class _GrowthFitter:
             )
         return self._curve(params, float(data.stage.max()) + 1.0)
 
+    def _next_where(self, data: _Data, trials: Any) -> Any:
+        """The next stage as ``_pin`` takes it (its likelihood-ratio
+        bound): the last stage plus one."""
+        return float(data.stage.max()) + 1.0
+
     def _limit(self, params: Any) -> float:
         raise NotImplementedError
 
@@ -730,10 +1002,10 @@ class _GrowthFitter:
         raise NotImplementedError
 
     # Profile: the parameters with R(s) = r, from the other coordinates.
-    def _pin(self, v: Any, r: float, s: float, data: _Data) -> Any:
+    def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         raise NotImplementedError
 
-    def _unpin(self, params: Any, s: float, data: _Data) -> Any:
+    def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         raise NotImplementedError
 
     # -- fitting -------------------------------------------------------------
@@ -1010,7 +1282,7 @@ class _GrowthFitter:
         return np.asarray(self._polish_ls(params, data), dtype=float)
 
     def _profile_nll(
-        self, r: float, s: float, data: _Data, params: np.ndarray
+        self, r: float, s: Any, data: _Data, params: np.ndarray
     ) -> float:
         v0 = np.asarray(self._unpin(params, s, data), dtype=float)
 
@@ -1128,6 +1400,7 @@ class LloydLipow_(_GrowthFitter):
     name = "Lloyd-Lipow"
     param_names = ("R_inf", "alpha")
     unit_params = ("R_inf",)
+    param_bounds = ((0, 1), (0, None))
 
     def _check_stages(self, s: np.ndarray) -> None:
         if np.any(s <= 0):
@@ -1175,10 +1448,10 @@ class LloydLipow_(_GrowthFitter):
             return self._fit_ls(data)[0]
         return super()._refit(data, method, u0)
 
-    def _pin(self, v: Any, r: float, s: float, data: _Data) -> Any:
+    def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         return anp.array([r + v[0] / s, v[0]])
 
-    def _unpin(self, params: Any, s: float, data: _Data) -> Any:
+    def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return np.array([params[1]])
 
 
@@ -1209,6 +1482,7 @@ class GompertzGrowth_(_GrowthFitter):
     name = "Gompertz"
     param_names = ("a", "b", "c")
     unit_params = ("a", "b", "c")
+    param_bounds = ((0, 1),) * 3
 
     def _curve(self, params: Any, s: Any) -> Any:
         return params[0] * params[1] ** (params[2] ** s)
@@ -1231,14 +1505,14 @@ class GompertzGrowth_(_GrowthFitter):
     def _from_params(self, params: Any, data: _Data) -> np.ndarray:
         return _logit(_inside(np.asarray(params, dtype=float)))
 
-    def _pin(self, v: Any, r: float, s: float, data: _Data) -> Any:
+    def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         b, c = _expit(v[0]), _expit(v[1])
         a = r / b ** (c**s)
         if not 0 < a <= 1:
             return None
         return anp.array([a, b, c])
 
-    def _unpin(self, params: Any, s: float, data: _Data) -> Any:
+    def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return _logit(np.asarray(params[1:], dtype=float))
 
 
@@ -1272,6 +1546,11 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
     name = "Modified Gompertz"
     param_names = ("a", "b", "c", "d")
     unit_params = ("a", "b", "c", "d")
+    param_bounds = ((0, 1),) * 4
+
+    def _support(self, params: np.ndarray) -> np.ndarray:
+        # The ceiling a + d is at most 1.
+        return np.array([1 - params[0] - params[3]])
 
     def _curve(self, params: Any, s: Any) -> Any:
         return params[3] + params[0] * params[1] ** (params[2] ** s)
@@ -1306,14 +1585,14 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
         d = _inside(d)
         return _logit(_inside(np.array([a / (1 - d), b, c, d])))
 
-    def _pin(self, v: Any, r: float, s: float, data: _Data) -> Any:
+    def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         a, b, c = anp.exp(v[0]), _expit(v[1]), _expit(v[2])
         d = r - a * b ** (c**s)
         if not (0 <= d < 1 and a + d <= 1):
             return None
         return anp.array([a, b, c, d])
 
-    def _unpin(self, params: Any, s: float, data: _Data) -> Any:
+    def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         p = np.asarray(params, dtype=float)
         return np.array([np.log(p[0]), _logit(p[1]), _logit(p[2])])
 
@@ -1357,6 +1636,7 @@ class CrowAMSAADiscrete_(_GrowthFitter):
 
     name = "Crow-AMSAA discrete"
     param_names = ("lambda", "beta")
+    param_bounds = ((0, None), (0, None))
     continuous_stage = False
     least_squares = False
 
@@ -1444,17 +1724,25 @@ class CrowAMSAADiscrete_(_GrowthFitter):
             )
         return super().fit(failures, trials, method=method)
 
-    def _pin(self, v: Any, r: float, s: float, data: _Data) -> Any:
+    def _next_where(self, data: _Data, trials: Any) -> Any:
+        """The next configuration as ``_pin`` takes it: ``(start, n)``,
+        its trials after the last configuration's end."""
+        n = float(data.trials[-1]) if trials is None else float(trials)
+        return float(self._ends(data)[-1]), n
+
+    def _pin(self, v: Any, r: float, s: Any, data: _Data) -> Any:
         beta = anp.exp(v[0])
-        idx = int(s) - 1
-        ends = self._ends(data)
-        n = float(data.trials[idx])
-        start = float(ends[idx] - n)
+        if isinstance(s, tuple):
+            start, n = s
+        else:
+            idx = int(s) - 1
+            n = float(data.trials[idx])
+            start = float(self._ends(data)[idx] - n)
         before = start**beta if start > 0 else 0.0
         lam = (1 - r) * n / ((start + n) ** beta - before)
         return anp.array([lam, beta])
 
-    def _unpin(self, params: Any, s: float, data: _Data) -> Any:
+    def _unpin(self, params: Any, s: Any, data: _Data) -> Any:
         return np.array([np.log(params[1])])
 
 

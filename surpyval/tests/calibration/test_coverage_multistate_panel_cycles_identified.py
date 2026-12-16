@@ -59,6 +59,7 @@ from surpyval.tests.calibration._montecarlo import (
     check_bias,
     check_coverage,
     process_pool,
+    smoke_reps,
 )
 from surpyval.tests.multistate._inspected import NAMES, visits_recovery
 
@@ -67,7 +68,9 @@ from surpyval.tests.multistate._inspected import NAMES, visits_recovery
 MODULES = ("surpyval/multistate/",)
 
 N = 600
-REPS = 60
+# A fit takes about ten CPU minutes locally: the smoke run is one round
+# of the pool on four cores.
+REPS = smoke_reps(60, smoke=4)
 SEED = 61599
 PARS = {
     ("healthy", "ill"): (8.0, 1.3),
