@@ -1,0 +1,1969 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recurrent events and reliability growth &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Degradation" href="degradation.html" />
+    <link rel="prev" title="Multi-state models" href="multi-state-models.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#how-to-read-a-table">How to read a table</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Coverage.html#the-tables">The tables</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="parametric-distributions.html">Parametric distributions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="non-parametric-estimators.html">Non-parametric estimators</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regression.html">Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="competing-risks.html">Competing risks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multi-state-models.html">Multi-state models</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Recurrent events and reliability growth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation.html">Degradation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="joint-models.html">Joint models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty-and-random-effects.html">Frailty and random effects</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multivariate-copulas.html">Multivariate (copulas)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weighted-data.html">Weighted data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="bayesian.html">Bayesian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="tests-size-and-power.html">Tests: size and power</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other.html">Other</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#results-recorded-in-the-studies">Results recorded in the studies</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#what-is-not-here-yet">What is not here yet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#making-the-tables-again">Making the tables again</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">v0.32 (6 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-31-2-december-2026">v0.31 (2 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-30-27-november-2026">v0.30 (27 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-29-22-november-2026">v0.29 (22 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-28-14-november-2026">v0.28 (14 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-27-13-november-2026">v0.27 (13 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-26-31-october-2026">v0.26 (31 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-25-17-october-2026">v0.25 (17 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-24-9-october-2026">v0.24 (9 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-23-4-october-2026">v0.23 (4 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-22-3-october-2026">v0.22 (3 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-21-0-28-september-2026">v0.21.0 (28 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-20-0-23-september-2026">v0.20.0 (23 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-19-0-4-august-2026">v0.19.0 (4 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-18-0-2-august-2026">v0.18.0 (2 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-17-0-1-august-2026">v0.17.0 (1 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-16-0-22-jul-2026">v0.16.0 (22 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-2-20-jul-2026">v0.15.2 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-1-20-jul-2026">v0.15.1 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-0-20-jul-2026">v0.15.0 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-14-0-19-jul-2026">v0.14.0 (19 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-13-0-18-jul-2026">v0.13.0 (18 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-12-0-15-jul-2026">v0.12.0 (15 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-1-0-25-mar-2022">v0.10.1.0 (25 Mar 2022)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-1-22-nov-2021">v0.10.0.1 (22 Nov 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-9-aug-2021">v0.10.0 (9 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-9-0-5-aug-2021">v0.9.0 (5 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-8-0-27-july-2021">v0.8.0 (27 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-7-0-19-july-2021">v0.7.0 (19 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+      <li class="breadcrumb-item active">Recurrent events and reliability growth</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/coverage/recurrent-events-and-reliability-growth.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="recurrent-events-and-reliability-growth">
+<h1>Recurrent events and reliability growth<a class="headerlink" href="#recurrent-events-and-reliability-growth" title="Link to this heading"></a></h1>
+<p>Observed coverage (or rate) of each checked cell, from the full run of the studies named on <a class="reference internal" href="../Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a>, which says how to read these tables.</p>
+<table class="coverage-table docutils align-default" id="id1">
+<caption><span class="caption-text">GoelOkumoto</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>remaining_faults_cb(60): faults left at T = 60</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time terminated at T = 60 (Goel-Okumoto NHPP, a = 30, b = 0.05; about 285 failures in all)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_growth_answers::test_growth_answers_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>next_failure_sf_cb(5, age=60): chance of no failure in a 5-unit mission from 60</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time terminated at T = 60 (Goel-Okumoto NHPP, a = 30, b = 0.05; about 285 failures in all)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_growth_answers::test_growth_answers_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>time_to_intensity_cb(0.02): time to reach an intensity of 0.02</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time terminated at T = 60 (Goel-Okumoto NHPP, a = 30, b = 0.05; about 285 failures in all)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9560</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_growth_answers::test_growth_answers_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>time_to_reliability_cb(0.9, 5): time at which a 5-unit mission has reliability 0.9</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time terminated at T = 60 (Goel-Okumoto NHPP, a = 30, b = 0.05; about 285 failures in all)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9560</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_growth_answers::test_growth_answers_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>release_time_cb(5, 10, 180): cheapest release time for costs of testing 5, fixing 10, field 180</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time terminated at T = 60 (Goel-Okumoto NHPP, a = 30, b = 0.05; about 285 failures in all)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_growth_answers::test_growth_answers_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9540</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9610</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9610</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9530</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; GoelOkumoto, a 12 faults, b 0.05</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[GoelOkumoto]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval; a data set refused as showing no growth counts as a miss.</p></li>
+<li><p>95% pointwise interval</p></li>
+<li><p>95% interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id2">
+<caption><span class="caption-text">CrowAMSAADiscrete</span><a class="headerlink" href="#id2" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>parametric bootstrap, percentile (B = 200 resamples)</p></td>
+<td><p>reliability_cb at the last configuration: configuration 6</p></td>
+<td><p>two-sided</p></td>
+<td><p>6 configurations of 25 trials</p></td>
+<td><p>pass/fail trials per configuration (no censoring)</p></td>
+<td><p>200</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8850</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_bootstrap_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (logit scale)</p></td>
+<td><p>reliability_cb at the last stage: configuration 6</p></td>
+<td><p>two-sided</p></td>
+<td><p>6 configurations of 25 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8725</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>likelihood ratio</p></td>
+<td><p>reliability_cb at the last stage: configuration 6</p></td>
+<td><p>two-sided</p></td>
+<td><p>6 configurations of 25 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8600</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% level; a refused fit or nan bound counts as a miss</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id3">
+<caption><span class="caption-text">AMPMProjection (ampm_projection)</span><a class="headerlink" href="#id3" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’realised’: the simulated system’s own intensity once its seen modes are fixed</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’realised’: the simulated system’s own intensity once its seen modes are fixed</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8900</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’expected’: the model’s expected projected intensity (0.1)</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8850</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’expected’: the model’s expected projected intensity (0.1)</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9075</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% interval; a test whose fit is refused counts as a miss.</p></li>
+<li><p>90% upper bound on the intensity; a test whose fit is refused counts as a miss.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id4">
+<caption><span class="caption-text">SteinProjection (ampm_stein_projection, A modes named)</span><a class="headerlink" href="#id4" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’realised’: the simulated system’s own intensity once its seen modes are fixed</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8950</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’realised’: the simulated system’s own intensity once its seen modes are fixed</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9175</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’expected’: the model’s expected projected intensity (0.1)</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8700</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_intensity_cb, target=’expected’: the model’s expected projected intensity (0.1)</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>1 system (20,000 modes simulated)</p></td>
+<td><p>exact failures, one system tested to 300 (about 20 B modes, 60 B failures); fix-effectiveness factors 0.5, 0.7 or 0.9</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8900</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_continuous_maturity_projection_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% interval; a test whose fit is refused counts as a miss.</p></li>
+<li><p>90% upper bound on the intensity; a test whose fit is refused counts as a miss.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id5">
+<caption><span class="caption-text">LloydLipow</span><a class="headerlink" href="#id5" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (logit scale)</p></td>
+<td><p>reliability_cb at the last stage: stage 10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 stages of 30 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>likelihood ratio</p></td>
+<td><p>reliability_cb at the last stage: stage 10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 stages of 30 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9325</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% level; a refused fit or nan bound counts as a miss</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id6">
+<caption><span class="caption-text">GompertzGrowth</span><a class="headerlink" href="#id6" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (logit scale)</p></td>
+<td><p>reliability_cb at the last stage: stage 10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 stages of 30 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>likelihood ratio</p></td>
+<td><p>reliability_cb at the last stage: stage 10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 stages of 30 trials</p></td>
+<td><p>pass/fail trials per stage (no censoring)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9275</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_discrete_growth::test_discrete_growth_reliability_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% level; a refused fit or nan bound counts as a miss</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id7">
+<caption><span class="caption-text">DiscreteSteinProjection (adpm_stein_projection)</span><a class="headerlink" href="#id7" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_reliability_cb, target=’realised’: the simulated system’s own reliability once its seen modes are fixed</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system, 40 trials</p></td>
+<td><p>exact, 40 trials (about 9 modes and 20 failures a test)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8750</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_discrete_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_reliability_cb, target=’realised’: the simulated system’s own reliability once its seen modes are fixed</p></td>
+<td><p>one-sided lower</p></td>
+<td><p>1 system, 40 trials</p></td>
+<td><p>exact, 40 trials (about 9 modes and 20 failures a test)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_discrete_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_reliability_cb, target=’expected’: the model’s expected projected reliability (0.7408)</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system, 40 trials</p></td>
+<td><p>exact, 40 trials (about 9 modes and 20 failures a test)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8850</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_discrete_maturity_projection_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Parametric bootstrap (B = 400)</p></td>
+<td><p>projected_reliability_cb, target=’expected’: the model’s expected projected reliability (0.7408)</p></td>
+<td><p>one-sided lower</p></td>
+<td><p>1 system, 40 trials</p></td>
+<td><p>exact, 40 trials (about 9 modes and 20 failures a test)</p></td>
+<td><p>400</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8725</p></td>
+<td><p>0.0150</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_maturity_projection::test_discrete_maturity_projection_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% interval; a test whose fit is refused counts as a miss.</p></li>
+<li><p>90% lower bound on the reliability; a test whose fit is refused counts as a miss.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id8">
+<caption><span class="caption-text">PanelCountMCF (how=”MLE”)</span><a class="headerlink" href="#id8" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, visits due at 1, 2, …, 8, each kept with probability 0.6; gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9333</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[scheduled]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, visits due at 1, 2, …, 8, each kept with probability 0.6; gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9533</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[scheduled]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, visits due at 1, 2, …, 8, each kept with probability 0.6; gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9433</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[scheduled]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, 1 to 6 visits at uniform times on (0.5, 8); gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9333</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[irregular]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, 1 to 6 visits at uniform times on (0.5, 8); gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9567</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[irregular]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>mcf_cb at t = 2, 4, 6 (truth is the population mean mean function): t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, 1 to 6 visits at uniform times on (0.5, 8); gamma frailty (mean 1, variance 0.5), so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_mcf_bootstrap_coverage[irregular]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Irregular design: estimate at a fixed time converges at cube-root rate, where the bootstrap is not known to be valid</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id9">
+<caption><span class="caption-text">PanelCountRegression (how=”pseudo”)</span><a class="headerlink" href="#id9" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>param_cb of coef_0 (beta = 0.5): coef_0</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, irregular visits (1 to 6 at uniform times on (0.5, 8)); gamma frailty, so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9533</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_regression_bootstrap_coverage[pseudo]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id10">
+<caption><span class="caption-text">PanelCountRegression (how=”MLE”)</span><a class="headerlink" href="#id10" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>percentile bootstrap (B = 200 resamples)</p></td>
+<td><p>param_cb of coef_0 (beta = 0.5): coef_0</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>panel counts to time 8, irregular visits (1 to 6 at uniform times on (0.5, 8)); gamma frailty, so counts are not Poisson</p></td>
+<td><p>300</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9467</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_panel_count::test_regression_bootstrap_coverage[MLE]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id11">
+<caption><span class="caption-text">CoxLewis</span><a class="headerlink" href="#id11" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9530</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9430</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9420</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9490</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9420</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9560</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CoxLewis log-linear process, alpha -1.0, beta 0.02</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9630</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CoxLewis]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% pointwise interval</p></li>
+<li><p>95% interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id12">
+<caption><span class="caption-text">CrowAMSAA</span><a class="headerlink" href="#id12" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9590</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9530</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9410</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9580</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9430</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9380</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; CrowAMSAA power-law (Crow-AMSAA) process, alpha 10, beta 1.5</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9470</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[CrowAMSAA]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% pointwise interval</p></li>
+<li><p>95% interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id13">
+<caption><span class="caption-text">Duane</span><a class="headerlink" href="#id13" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: alpha (shape, true 1.6)</p></td>
+<td><p>two-sided</p></td>
+<td><p>12 systems</p></td>
+<td><p>time-terminated at 15,000 hours; power law, eta 3000 h, shape 1.6</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9510</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_duane_param_cb_in_hours</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: b (scale, true 3000^-1.6, about 2.8e-6)</p></td>
+<td><p>two-sided</p></td>
+<td><p>12 systems</p></td>
+<td><p>time-terminated at 15,000 hours; power law, eta 3000 h, shape 1.6</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9580</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_duane_param_cb_in_hours</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval; times in hours so the scale is tiny</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id14">
+<caption><span class="caption-text">CauseSpecificNHPP</span><a class="headerlink" href="#id14" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>cumulative intensity of the total over both causes: t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9610</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>cumulative intensity of the total over both causes: t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9560</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>cumulative intensity of the total over both causes: t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>intensity of the total over both causes: t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>intensity of the total over both causes: t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9590</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, causes’ variances added, log scale)</p></td>
+<td><p>intensity of the total over both causes: t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50; two independent power-law modes: rising (alpha 10, beta 1.5) and falling (alpha 8, beta 0.7)</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9430</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_cause_specific_total_bounds</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% pointwise interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id15">
+<caption><span class="caption-text">CrowAMSAA (Crow-AMSAA)</span><a class="headerlink" href="#id15" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact (Crow 1982), mtbf_cb(method=’exact’)</p></td>
+<td><p>demonstrated MTBF at the end of the test</p></td>
+<td><p>one-sided lower</p></td>
+<td><p>3 systems</p></td>
+<td><p>time-terminated at T = 50, ~21 failures in all; beta 0.6 (falling intensity)</p></td>
+<td><p>4000</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9220</p></td>
+<td><p>0.0047</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_578_crow_demonstrated_mtbf_bounds[time]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>exact (Crow 1982), mtbf_cb(method=’exact’)</p></td>
+<td><p>demonstrated MTBF at the end of the test</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>3 systems</p></td>
+<td><p>time-terminated at T = 50, ~21 failures in all; beta 0.6 (falling intensity)</p></td>
+<td><p>4000</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9220</p></td>
+<td><p>0.0047</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_578_crow_demonstrated_mtbf_bounds[time]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>exact (Crow 1982), mtbf_cb(method=’exact’)</p></td>
+<td><p>demonstrated MTBF at the end of the test</p></td>
+<td><p>one-sided lower</p></td>
+<td><p>1 system (6 failures)</p></td>
+<td><p>failure-terminated at the 6th failure; beta 0.6 (falling intensity)</p></td>
+<td><p>4000</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8975</p></td>
+<td><p>0.0047</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_578_crow_demonstrated_mtbf_bounds[failure]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>exact (Crow 1982), mtbf_cb(method=’exact’)</p></td>
+<td><p>demonstrated MTBF at the end of the test</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>1 system (6 failures)</p></td>
+<td><p>failure-terminated at the 6th failure; beta 0.6 (falling intensity)</p></td>
+<td><p>4000</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9025</p></td>
+<td><p>0.0047</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_578_crow_demonstrated_mtbf_bounds[failure]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>90% one-sided bound; time terminated the bounds invert a discrete test, so the check is ‘at least nominal’ (one-sided); the 92% observed is above 90%</p></li>
+<li><p>90% one-sided bound; failure terminated the pivot is exact, so each bound covers 90% (checked both ways)</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id16">
+<caption><span class="caption-text">MusaOkumoto</span><a class="headerlink" href="#id16" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9510</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>cumulative intensity function (CIF): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=10</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9540</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=25</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9560</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method, log scale)</p></td>
+<td><p>instantaneous intensity (iif): t=50</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9570</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: lambda0</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9440</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method; log scale for a positive parameter)</p></td>
+<td><p>parameter: theta</p></td>
+<td><p>two-sided</p></td>
+<td><p>10 systems</p></td>
+<td><p>time-terminated at T = 50, no other censoring; MusaOkumoto, lambda0 1.0, theta 0.15</p></td>
+<td><p>1000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9610</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_nhpp_cif_cb_and_param_cb[MusaOkumoto]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% pointwise interval</p></li>
+<li><p>95% interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id17">
+<caption><span class="caption-text">intervention_test (HPP, exact)</span><a class="headerlink" href="#id17" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact conditional interval of the rate ratio</p></td>
+<td><p>rate ratio (true 0.5) after the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system observed to T = 100</p></td>
+<td><p>rate 0.2, halves at time 50</p></td>
+<td><p>6000</p></td>
+<td><p>0.975</p></td>
+<td><p>0.9747</p></td>
+<td><p>0.0020</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_intervention_hpp_interval[exact]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval; nominal printed is the exact coverage summed over the outcomes (0.9753, at least 95%), not 0.95</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id18">
+<caption><span class="caption-text">intervention_test (stratified by system)</span><a class="headerlink" href="#id18" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>stratified exact conditional interval of the rate ratio</p></td>
+<td><p>rate ratio (true 0.5) after the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>4 systems</p></td>
+<td><p>rates 0.05, 0.1, 0.2, 0.4 halving at 20, 40, 60, 80; observed to T = 100</p></td>
+<td><p>3000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9613</p></td>
+<td><p>0.0040</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_intervention_per_system_interval_fleet</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval; checked as ‘at least nominal’ (a one-sided check)</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id19">
+<caption><span class="caption-text">intervention_test (HPP, mid-p)</span><a class="headerlink" href="#id19" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mid-p conditional interval of the rate ratio</p></td>
+<td><p>rate ratio (true 0.5) after the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system observed to T = 100</p></td>
+<td><p>rate 0.2, halves at time 50</p></td>
+<td><p>6000</p></td>
+<td><p>0.956</p></td>
+<td><p>0.9537</p></td>
+<td><p>0.0026</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_intervention_hpp_interval[mid-p]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval; nominal printed is the mid-p interval’s coverage summed over the outcomes (0.9563), not 0.95</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id20">
+<caption><span class="caption-text">intervention_test (model=’power-law’)</span><a class="headerlink" href="#id20" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>profile likelihood</p></td>
+<td><p>rate ratio (true 0.5) after the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>5 systems</p></td>
+<td><p>power law, shape 1.5, intensity halves at 15, 20, 25, 30, 35; observed to T = 50</p></td>
+<td><p>2000</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9445</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent::test_intervention_power_law_interval</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id21">
+<caption><span class="caption-text">AndersenGill (Efron ties)</span><a class="headerlink" href="#id21" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9475</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9375</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 0]: t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9225</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9625</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9375</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9525</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=4</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9350</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, plain scale, 95%</p></td>
+<td><p>mean function E[N(t) | z = 1]: t=6</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); gamma frailty (variance 0.5), so events are a mixed Poisson process</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_andersen_gill_robust_bounds_cover_the_mean_function</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Robust bounds are for the mean function; the intensity model is not correct for these data. Model-based bounds are printed unchecked.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id22">
+<caption><span class="caption-text">PrenticeWilliamsPeterson (gap time, max_events=3)</span><a class="headerlink" href="#id22" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 1, z = 1: gap=1</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 1, z = 1: gap=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9325</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 1, z = 1: gap=3</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9475</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 2, z = 1: gap=1</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9575</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 2, z = 1: gap=2</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9375</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>robust sandwich, log scale, 95%</p></td>
+<td><p>cumulative hazard of gap, event number 2, z = 1: gap=3</p></td>
+<td><p>two-sided</p></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 4-8 follow-up); renewal process, no frailty</p></td>
+<td><p>400</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9425</p></td>
+<td><p>0.0109</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_recurrent_cox::test_gap_time_robust_bounds_cover_each_event_numbers_curve</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id23">
+<caption><span class="caption-text">GeneralizedOneRenewal (G1; truth q 0.1, alpha 10, beta 2): standardised bias</span><a class="headerlink" href="#id23" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: q</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>0.1913</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>-0.0716</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>0.2261</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id24">
+<caption><span class="caption-text">GeneralizedOneRenewal (G1; truth q 0.1, alpha 10, beta 2): reported / observed standard error</span><a class="headerlink" href="#id24" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: q</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.0062</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.0487</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (renewal data, right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.0166</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[G1</span> <span class="pre">(q</span> <span class="pre">=</span> <span class="pre">0.1)]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>rms of the reported standard errors divided by the standard deviation of the estimates.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id25">
+<caption><span class="caption-text">ARA (memory 1; truth rho 0.5, alpha 10, beta 2): standardised bias</span><a class="headerlink" href="#id25" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: rho</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>-0.1577</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>0.1836</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd</p></td>
+<td><p>parameter estimate: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>0.2206</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id26">
+<caption><span class="caption-text">ARA (memory 1; truth rho 0.5, alpha 10, beta 2): reported / observed standard error</span><a class="headerlink" href="#id26" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: rho</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.1714</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.0075</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model.standard_errors()</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>15 systems</p></td>
+<td><p>time terminated at 50 (right censored at the end)</p></td>
+<td><p>200</p></td>
+<td><p>1.0569</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_recovery::test_renewal_recovery[ARA1</span> <span class="pre">(rho</span> <span class="pre">=</span> <span class="pre">0.5)]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>rms of the reported standard errors divided by the standard deviation of the estimates.</p></li>
+</ul>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="multi-state-models.html" class="btn btn-neutral float-left" title="Multi-state models" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="degradation.html" class="btn btn-neutral float-right" title="Degradation" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

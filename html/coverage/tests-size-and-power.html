@@ -1,0 +1,2320 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tests: size and power &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Other" href="other.html" />
+    <link rel="prev" title="Bayesian" href="bayesian.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#how-to-read-a-table">How to read a table</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Coverage.html#the-tables">The tables</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="parametric-distributions.html">Parametric distributions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="non-parametric-estimators.html">Non-parametric estimators</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regression.html">Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="competing-risks.html">Competing risks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multi-state-models.html">Multi-state models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent-events-and-reliability-growth.html">Recurrent events and reliability growth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation.html">Degradation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="joint-models.html">Joint models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty-and-random-effects.html">Frailty and random effects</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multivariate-copulas.html">Multivariate (copulas)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weighted-data.html">Weighted data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="bayesian.html">Bayesian</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Tests: size and power</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other.html">Other</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#results-recorded-in-the-studies">Results recorded in the studies</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#what-is-not-here-yet">What is not here yet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#making-the-tables-again">Making the tables again</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">v0.32 (6 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-31-2-december-2026">v0.31 (2 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-30-27-november-2026">v0.30 (27 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-29-22-november-2026">v0.29 (22 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-28-14-november-2026">v0.28 (14 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-27-13-november-2026">v0.27 (13 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-26-31-october-2026">v0.26 (31 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-25-17-october-2026">v0.25 (17 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-24-9-october-2026">v0.24 (9 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-23-4-october-2026">v0.23 (4 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-22-3-october-2026">v0.22 (3 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-21-0-28-september-2026">v0.21.0 (28 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-20-0-23-september-2026">v0.20.0 (23 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-19-0-4-august-2026">v0.19.0 (4 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-18-0-2-august-2026">v0.18.0 (2 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-17-0-1-august-2026">v0.17.0 (1 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-16-0-22-jul-2026">v0.16.0 (22 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-2-20-jul-2026">v0.15.2 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-1-20-jul-2026">v0.15.1 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-0-20-jul-2026">v0.15.0 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-14-0-19-jul-2026">v0.14.0 (19 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-13-0-18-jul-2026">v0.13.0 (18 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-12-0-15-jul-2026">v0.12.0 (15 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-1-0-25-mar-2022">v0.10.1.0 (25 Mar 2022)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-1-22-nov-2021">v0.10.0.1 (22 Nov 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-9-aug-2021">v0.10.0 (9 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-9-0-5-aug-2021">v0.9.0 (5 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-8-0-27-july-2021">v0.8.0 (27 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-7-0-19-july-2021">v0.7.0 (19 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+      <li class="breadcrumb-item active">Tests: size and power</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/coverage/tests-size-and-power.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="tests-size-and-power">
+<h1>Tests: size and power<a class="headerlink" href="#tests-size-and-power" title="Link to this heading"></a></h1>
+<p>Observed coverage (or rate) of each checked cell, from the full run of the studies named on <a class="reference internal" href="../Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a>, which says how to read these tables.</p>
+<table class="coverage-table docutils align-default" id="id1">
+<caption><span class="caption-text">ParametricCompetingRisks (cause a Weibull, cause b LogNormal): test size</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause a</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0950</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>incidence test: largest gap to the Aalen-Johansen estimate, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause a</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0800</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause b</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0700</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>incidence test: largest gap to the Aalen-Johansen estimate, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause b</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.1050</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause a, delayed entry</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>left truncated (entry uniform on (0, 5)) + right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0700</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size_with_delayed_entry</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>incidence test against the Aalen-Johansen estimate with entry times, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause a, delayed entry</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>left truncated (entry uniform on (0, 5)) + right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.1100</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size_with_delayed_entry</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause b, delayed entry</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>left truncated (entry uniform on (0, 5)) + right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0300</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size_with_delayed_entry</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>incidence test against the Aalen-Johansen estimate with entry times, bootstrap (49 refits)</p></td>
+<td><p>rejection rate of a true model at 0.10, cause b, delayed entry</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>left truncated (entry uniform on (0, 5)) + right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0450</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_checks_size_with_delayed_entry</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Judged at 10% with 49 bootstrap refits. Cause a: Weibull (10, 2); cause b: LogNormal (2.5, 0.6). Each cause fitted with its true distribution. Checked as at most 10% (the univariate test is somewhat conservative with censoring).</p></li>
+<li><p>Judged at 10% with 49 bootstrap refits. Cause a: Weibull (10, 2); cause b: LogNormal (2.5, 0.6). Each cause fitted with its true distribution.</p></li>
+<li><p>Judged at 10% with 49 bootstrap refits. Cause a: Weibull (10, 2); cause b: LogNormal (2.5, 0.6). Each cause fitted with its true distribution. Each unit enters late and is seen only if still in service. Checked as at most 10%.</p></li>
+<li><p>Judged at 10% with 49 bootstrap refits. Cause a: Weibull (10, 2); cause b: LogNormal (2.5, 0.6). Each cause fitted with its true distribution. Each unit enters late and is seen only if still in service.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id2">
+<caption><span class="caption-text">ParametricCompetingRisks (both causes fitted as Weibull): power</span><a class="headerlink" href="#id2" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate when cause b is wrong (4 + Weibull) at 0.10</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.500</p></td>
+<td><p>0.7950</p></td>
+<td><p>0.0354</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_flags_the_wrong_cause</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>incidence test: largest gap to the Aalen-Johansen estimate, bootstrap (49 refits)</p></td>
+<td><p>rejection rate when cause b is wrong (4 + Weibull) at 0.10</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.500</p></td>
+<td><p>0.8200</p></td>
+<td><p>0.0354</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_flags_the_wrong_cause</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Cause b is 4 plus a Weibull (scale 6, shape 1), no failures before 4; cause a is Weibull (10, 2). Checked as at least 0.5 (only a rate below the target fails).</p></li>
+<li><p>Same design as the AD power row. Checked as at least 0.5 (only a rate below the target fails).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id3">
+<caption><span class="caption-text">ParametricCompetingRisks (both causes fitted as Weibull): test size</span><a class="headerlink" href="#id3" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Anderson-Darling test of Cox-Snell residuals, bootstrap (49 refits)</p></td>
+<td><p>rejection rate for cause a, whose model is right, at 0.10</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, uniform(0, 25) censoring</p></td>
+<td><p>200</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0550</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_parametric_competing_risks_diagnostics::test_parametric_competing_risks_flags_the_wrong_cause</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked as at most 10% (only a rate above the target fails). The study also prints cause a’s incidence rejection rate and does not judge it.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id4">
+<caption><span class="caption-text">Weibull.fit_bayes with proper priors on alpha and beta; true parameters drawn from the priors: test size</span><a class="headerlink" href="#id4" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>prior-data conflict check (normal approximation)</p></td>
+<td><p>rejection rate at 5% for the alpha row; the null holds exactly</p></td>
+<td></td>
+<td><p>40</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0467</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_bayes_diagnostics::test_prior_data_conflict_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>prior-data conflict check (normal approximation)</p></td>
+<td><p>rejection rate at 5% for the beta row; the null holds exactly</p></td>
+<td></td>
+<td><p>40</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0367</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_bayes_diagnostics::test_prior_data_conflict_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>prior-data conflict check (normal approximation)</p></td>
+<td><p>rejection rate at 5% for the joint row; the null holds exactly</p></td>
+<td></td>
+<td><p>40</p></td>
+<td><p>none</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0300</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_bayes_diagnostics::test_prior_data_conflict_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id5">
+<caption><span class="caption-text">AalenAdditive.diagnose(): test size</span><a class="headerlink" href="#id5" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>constant-effects test, resampled processes (200)</p></td>
+<td><p>rejection rate at 5% for z1 (binary) when its effect is constant</p></td>
+<td></td>
+<td><p>300</p></td>
+<td><p>right (follow-up ends at a uniform(2, 14) time, capped at 12)</p></td>
+<td><p>200</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0350</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_diagnose_aalen::test_null_size_and_falls_test</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>constant-effects test, resampled processes (200)</p></td>
+<td><p>rejection rate at 5% for z2 (uniform) when its effect is constant</p></td>
+<td></td>
+<td><p>300</p></td>
+<td><p>right (follow-up ends at a uniform(2, 14) time, capped at 12)</p></td>
+<td><p>200</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_diagnose_aalen::test_null_size_and_falls_test</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>falling-hazard (non_negative_hazard) test, resampled drawdown</p></td>
+<td><p>rate of flagging at 5% when every hazard is positive</p></td>
+<td><p>one-sided upper</p></td>
+<td><p>300</p></td>
+<td><p>right (follow-up ends at a uniform(2, 14) time, capped at 12)</p></td>
+<td><p>200</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0000</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_diagnose_aalen::test_null_size_and_falls_test</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked to be at most 5%; the test is conservative by construction (its null is a zero hazard)</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id6">
+<caption><span class="caption-text">WeibullDistributional diagnose(): distribution screen: power</span><a class="headerlink" href="#id6" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>AIC comparison (warns when another family fits better)</p></td>
+<td><p>share of log-normal data (fitted with a Weibull) that gets a warning</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>none</p></td>
+<td><p>200</p></td>
+<td><p>0.800</p></td>
+<td><p>1.0000</p></td>
+<td><p>0.0283</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_distributional_diagnostics::test_distribution_screen_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Not a p-value test. Checked as at least 0.8 (only a rate below the target fails).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id7">
+<caption><span class="caption-text">AalenAdditive.diagnose(): power</span><a class="headerlink" href="#id7" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>falling-hazard (non_negative_hazard) test, resampled drawdown</p></td>
+<td><p>rate of flagging at 5% with a convex true hazard whose straight-line fit goes negative</p></td>
+<td><p>one-sided lower</p></td>
+<td><p>300</p></td>
+<td><p>right (follow-up ends at a uniform(2, 14) time, capped at 12)</p></td>
+<td><p>200</p></td>
+<td><p>0.500</p></td>
+<td><p>0.9000</p></td>
+<td><p>0.0354</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_diagnose_aalen::test_negative_fitted_hazards_are_flagged</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is 0.5, the least rate the study accepts; no slack</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id8">
+<caption><span class="caption-text">Weibull.fit_bayes with a weak prior on the shape; Weibull(10, 2) data: test size</span><a class="headerlink" href="#id8" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>posterior predictive check, Anderson-Darling discrepancy (200 draws)</p></td>
+<td><p>rejection rate at 5% when the model is correct</p></td>
+<td></td>
+<td><p>40</p></td>
+<td><p>right, independent uniform(0, 25) censoring, about a third censored</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0000</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_bayes_diagnostics::test_posterior_predictive_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>posterior predictive check, binned discrepancy (200 draws)</p></td>
+<td><p>rejection rate at 5% when the model is correct</p></td>
+<td></td>
+<td><p>40</p></td>
+<td><p>right, independent uniform(0, 25) censoring, about a third censored</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0100</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_bayes_diagnostics::test_posterior_predictive_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked to be at most 5%: a posterior predictive p-value is conservative under a correct model</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id9">
+<caption><span class="caption-text">WeibullDistributional diagnose(): functional_form: test size</span><a class="headerlink" href="#id9" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio test of a quadratic term in the load</p></td>
+<td><p>rejection rate of a true null (5% level), scale</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 30) censoring, about 25%</p></td>
+<td><p>1000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0530</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_distributional_diagnostics::test_functional_form_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>likelihood ratio test of a quadratic term in the load</p></td>
+<td><p>rejection rate of a true null (5% level), shape</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 30) censoring, about 25%</p></td>
+<td><p>1000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0440</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_distributional_diagnostics::test_functional_form_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Data from the fitted model (load on scale and shape).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id10">
+<caption><span class="caption-text">WeibullDistributional diagnose(): functional_form: power</span><a class="headerlink" href="#id10" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio test of a quadratic term in the load</p></td>
+<td><p>rejection rate when log shape is quadratic in the load (5% level)</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 30) censoring, about 25%</p></td>
+<td><p>200</p></td>
+<td><p>0.800</p></td>
+<td><p>1.0000</p></td>
+<td><p>0.0283</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_distributional_diagnostics::test_functional_form_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked as at least 0.8 (only a rate below the target fails).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id11">
+<caption><span class="caption-text">change_point_test on ChangePoint(GoelOkumoto): test size</span><a class="headerlink" href="#id11" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>parametric bootstrap p-value (19 simulated data sets, so p is a multiple of 0.05)</p></td>
+<td><p>rejection rate of ‘no change’ when there is none</p></td>
+<td></td>
+<td><p>1 system tested to T = 60 (about 36 failures)</p></td>
+<td><p>time-terminated (Goel-Okumoto a = 40, b = 0.04)</p></td>
+<td><p>100</p></td>
+<td><p>0.100</p></td>
+<td><p>0.0800</p></td>
+<td><p>0.0300</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_change_point_size::test_size_of_the_test_of_no_change</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>parametric bootstrap p-value (19 simulated data sets, so p is a multiple of 0.05)</p></td>
+<td><p>rejection rate of ‘no change’ when there is none</p></td>
+<td></td>
+<td><p>1 system tested to T = 60 (about 36 failures)</p></td>
+<td><p>time-terminated (Goel-Okumoto a = 40, b = 0.04)</p></td>
+<td><p>100</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0300</p></td>
+<td><p>0.0218</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_change_point_size::test_size_of_the_test_of_no_change</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Replicates are the data sets that could be tested (about 100 of 120; the count is printed). Levels 10% and 5%.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id12">
+<caption><span class="caption-text">CrowAMSAA with gamma frailty (frailty_test): test size</span><a class="headerlink" href="#id12" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>frailty_test of theta = 0 (the test’s own p-value)</p></td>
+<td><p>rejection rate of theta = 0 when there is no frailty</p></td>
+<td></td>
+<td><p>150 units</p></td>
+<td><p>right (uniform 60-120 age at end)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0367</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_shared_frailty::test_size_of_the_test_of_no_frailty</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Nominal 5%. Test’s sidedness not stated in the study.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id13">
+<caption><span class="caption-text">Frailty(Weibull), inverse gaussian family: test size</span><a class="headerlink" href="#id13" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio, 50:50 mixture of a point mass at 0 and chi-square(1)</p></td>
+<td><p>rejection rate of theta = 0 when there is no frailty</p></td>
+<td><p>one-sided</p></td>
+<td><p>400 (100 groups of 4)</p></td>
+<td><p>right (censored at 30)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0733</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_laplace_frailty::test_size_of_the_test_of_no_frailty</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Nominal 5%. Boundary test: the null value of theta is on the edge of its range.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id14">
+<caption><span class="caption-text">CoxFrailty, inverse gaussian family: test size</span><a class="headerlink" href="#id14" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio, 50:50 mixture of a point mass at 0 and chi-square(1)</p></td>
+<td><p>rejection rate of theta = 0 when there is no frailty</p></td>
+<td><p>one-sided</p></td>
+<td><p>400 (100 groups of 4)</p></td>
+<td><p>right (censored at 30)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0500</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_laplace_frailty::test_size_of_the_test_of_no_frailty</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Nominal 5%. Boundary test: the null value of theta is on the edge of its range.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id15">
+<caption><span class="caption-text">Frailty(Weibull), positive stable family: test size</span><a class="headerlink" href="#id15" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio, 50:50 mixture of a point mass at 0 and chi-square(1)</p></td>
+<td><p>rejection rate of theta = 0 when there is no frailty</p></td>
+<td><p>one-sided</p></td>
+<td><p>400 (100 groups of 4)</p></td>
+<td><p>right (censored at 30)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0333</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_laplace_frailty::test_size_of_the_test_of_no_frailty</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Nominal 5%. Boundary test: the null value of theta is on the edge of its range.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id16">
+<caption><span class="caption-text">CoxFrailty, positive stable family: test size</span><a class="headerlink" href="#id16" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio, 50:50 mixture of a point mass at 0 and chi-square(1)</p></td>
+<td><p>rejection rate of theta = 0 when there is no frailty</p></td>
+<td><p>one-sided</p></td>
+<td><p>400 (100 groups of 4)</p></td>
+<td><p>right (censored at 30)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0300</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_laplace_frailty::test_size_of_the_test_of_no_frailty</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Nominal 5%. Boundary test: the null value of theta is on the edge of its range.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id17">
+<caption><span class="caption-text">CoxMixedEffects: test size</span><a class="headerlink" href="#id17" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Likelihood-ratio test of the random intercept (lr_test; 50:50 mixture of chi-square(0) and chi-square(1))</p></td>
+<td><p>rejection rate at the 5% level under no group effect (variance 0)</p></td>
+<td><p>one-sided</p></td>
+<td><p>200 (40 groups of 5)</p></td>
+<td><p>right, about a third (uniform censoring on (0, 15))</p></td>
+<td><p>1000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0340</p></td>
+<td><p>0.0069</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_cox_mixed_effects::test_size_of_the_random_effect_test</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>The variance is on the boundary under the null.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id18">
+<caption><span class="caption-text">maxstat_logrank: test size</span><a class="headerlink" href="#id18" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>maximally selected log-rank statistic, exact Gauss p-value</p></td>
+<td><p>rejection rate at 5% under the null (covariate unrelated to exponential(10) lifetimes)</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0430</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_maxstat_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>naive p-value at the best cut (not adjusted for the search)</p></td>
+<td><p>rejection rate at 5% under the null</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.150</p></td>
+<td><p>0.4075</p></td>
+<td><p>0.0080</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_maxstat_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target shown is 0.15, the floor the study sets: the naive p-value is expected to reject a true null far more often than 5%, and the check is that it does</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id19">
+<caption><span class="caption-text">maxstat_logrank, method lausen94: test size</span><a class="headerlink" href="#id19" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>maximally selected log-rank statistic, Lausen and Schumacher improved Bonferroni bound</p></td>
+<td><p>rejection rate at 5% under the null</p></td>
+<td></td>
+<td><p>100</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0280</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_maxstat_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked to be at most 5% (the bound may only be conservative)</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id20">
+<caption><span class="caption-text">maxcombo_logrank: test size</span><a class="headerlink" href="#id20" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>max-combo test</p></td>
+<td><p>rejection rate at 5% under the null (same Weibull(10, 1.2) lifetimes)</p></td>
+<td></td>
+<td><p>120 (60 a group)</p></td>
+<td><p>right, uniform(0, 20) in group 0 and uniform(0, 30) in group 1 (unequal censoring)</p></td>
+<td><p>3000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0507</p></td>
+<td><p>0.0040</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_maxcombo_size_unequal_censoring</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id21">
+<caption><span class="caption-text">trend_logrank: test size</span><a class="headerlink" href="#id21" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>log-rank trend test</p></td>
+<td><p>rejection rate at 5% under the null (Weibull(10, 1.5) lifetimes)</p></td>
+<td></td>
+<td><p>150 (50 a group, 3 groups)</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>4000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0522</p></td>
+<td><p>0.0034</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_trend_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id22">
+<caption><span class="caption-text">permutation_logrank, method exact: test size</span><a class="headerlink" href="#id22" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact permutation test</p></td>
+<td><p>rejection rate at 5% under the null (exponential(10) lifetimes)</p></td>
+<td></td>
+<td><p>12 (6 a group)</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0465</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_permutation_exact_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked to be at most 5% (an exact p-value cannot reject more often), with no slack</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id23">
+<caption><span class="caption-text">permutation_logrank, method monte-carlo: test size</span><a class="headerlink" href="#id23" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Monte Carlo permutation test (199 permutations)</p></td>
+<td><p>rejection rate at 5% under the null (exponential(10) lifetimes)</p></td>
+<td></td>
+<td><p>60 (20 a group, 3 groups)</p></td>
+<td><p>right, independent uniform(0, 25) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0585</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_logrank_extensions::test_permutation_monte_carlo_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Checked both ways, with no slack; for a continuous statistic the p-value (1 + count) / 200 rejects exactly 5%</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id24">
+<caption><span class="caption-text">CoxPH (sample size planning): power</span><a class="headerlink" href="#id24" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald test of the coefficient (Hsieh and Lavori 2000)</p></td>
+<td><p>rejection rate at hazard ratio 1.35 per sd, adjusted for a correlated covariate (R^2 0.3)</p></td>
+<td><p>two-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units</p></td>
+<td><p>right, administrative censoring at 1.0; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.801</p></td>
+<td><p>0.8000</p></td>
+<td><p>0.0089</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_cox_continuous_adjusted_power</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald test of the coefficient</p></td>
+<td><p>rejection rate at hazard ratio 1.6, 30% at the first level, adjusted for a correlated continuous covariate</p></td>
+<td><p>two-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units</p></td>
+<td><p>right, administrative censoring at 1.0; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.8280</p></td>
+<td><p>0.0089</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_cox_binary_adjusted_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>5% level; target is the planned power at the planned n</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id25">
+<caption><span class="caption-text">CoxPH hazard ratio (non-inferiority planning): power</span><a class="headerlink" href="#id25" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>upper 95% Wald limit of the hazard ratio below the margin 1.3</p></td>
+<td><p>probability of showing non-inferiority at a true hazard ratio of 1</p></td>
+<td><p>one-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>right, both groups censored at ln 2; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.801</p></td>
+<td><p>0.8030</p></td>
+<td><p>0.0089</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_noninferiority_power_and_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>target is the planned power at the planned n</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id26">
+<caption><span class="caption-text">CoxPH hazard ratio (non-inferiority planning): test size</span><a class="headerlink" href="#id26" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>upper 95% Wald limit of the hazard ratio below the margin 1.3</p></td>
+<td><p>probability of showing non-inferiority at a true hazard ratio equal to the margin (1.3)</p></td>
+<td><p>one-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>right, both groups censored at ln 2; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.025</p></td>
+<td><p>0.0265</p></td>
+<td><p>0.0035</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_noninferiority_power_and_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>nominal is 2.5%</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id27">
+<caption><span class="caption-text">CoxPH hazard ratio (equivalence planning): power</span><a class="headerlink" href="#id27" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>90% Wald interval of the hazard ratio inside (0.8, 1.25)</p></td>
+<td><p>probability of showing equivalence at a true hazard ratio of 1</p></td>
+<td><p>one-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>right, both groups censored at ln 2; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.8205</p></td>
+<td><p>0.0089</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_equivalence_power_and_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>two one-sided tests (the 90% interval inside both margins); target is the planned power at the planned n</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id28">
+<caption><span class="caption-text">CoxPH hazard ratio (equivalence planning): test size</span><a class="headerlink" href="#id28" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>90% Wald interval of the hazard ratio inside (0.8, 1.25)</p></td>
+<td><p>probability of showing equivalence at a true hazard ratio equal to the margin (1.25)</p></td>
+<td><p>one-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>right, both groups censored at ln 2; exponential lives</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0430</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_equivalence_power_and_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>two one-sided tests; nominal is 5%</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id29">
+<caption><span class="caption-text">rmst_diff (KaplanMeier): power</span><a class="headerlink" href="#id29" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>z-test of the difference in restricted mean survival time (tau = 5)</p></td>
+<td><p>rejection rate for a Weibull(8, 1.3) against a piecewise exponential group</p></td>
+<td><p>two-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>uniform entry over 2, follow-up 4, exponential dropout rate 0.05</p></td>
+<td><p>4000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.7957</p></td>
+<td><p>0.0063</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_rmst_power_and_variance</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>5% level; target is the planned power at the planned n</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id30">
+<caption><span class="caption-text">logrank (cure-fraction planning): power</span><a class="headerlink" href="#id30" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>log-rank test</p></td>
+<td><p>rejection rate for cured fractions 0.45 and 0.30, same latency</p></td>
+<td><p>two-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>mixture cure; accrual 1, follow-up 3; latency Weibull(2, 1.2)</p></td>
+<td><p>4000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.7993</p></td>
+<td><p>0.0063</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_cure_fraction_power</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>log-rank test</p></td>
+<td><p>rejection rate for equal cured fractions (0.30) and latency hazard ratio 0.7</p></td>
+<td><p>two-sided</p></td>
+<td><p>n set by the planning function for the design; target is its analytic power at those units (two groups)</p></td>
+<td><p>mixture cure; accrual 1, follow-up 3; latency Weibull(2, 1.2)</p></td>
+<td><p>4000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.8025</p></td>
+<td><p>0.0063</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_power_sample_size_designs::test_cure_latency_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>5% level; target is the planned power at the planned n</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id31">
+<caption><span class="caption-text">CompetingRisksProportionalHazards diagnose(): test size</span><a class="headerlink" href="#id31" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0585</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0430</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0555</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0570</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0435</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause a, global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0550</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0660</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0565</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), km transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0605</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0630</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0485</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>cox.zph score test (zph_score_test), rank transform</p></td>
+<td><p>rejection rate of a true null (5% level), cause b, global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, ~30%</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0570</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_cause_specific_ph_test_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Two causes with proportional cause-specific hazards in a binary and a normal covariate; the test is applied to each cause’s own Cox model.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id32">
+<caption><span class="caption-text">FineGray diagnose(): test size</span><a class="headerlink" href="#id32" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>weighted score test (fine_gray_zph_test), cif scale</p></td>
+<td><p>rejection rate of a true null (5% level), binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0415</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[cif]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>weighted score test (fine_gray_zph_test), cif scale</p></td>
+<td><p>rejection rate of a true null (5% level), normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0515</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[cif]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>weighted score test (fine_gray_zph_test), cif scale</p></td>
+<td><p>rejection rate of a true null (5% level), global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0455</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[cif]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>weighted score test (fine_gray_zph_test), rank scale</p></td>
+<td><p>rejection rate of a true null (5% level), binary covariate z</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0530</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[rank]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>weighted score test (fine_gray_zph_test), rank scale</p></td>
+<td><p>rejection rate of a true null (5% level), normal covariate w</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0465</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[rank]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>weighted score test (fine_gray_zph_test), rank scale</p></td>
+<td><p>rejection rate of a true null (5% level), global test</p></td>
+<td></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 4) censoring</p></td>
+<td><p>2000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0450</p></td>
+<td><p>0.0049</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_competing_risks_diagnostics::test_fine_gray_ph_test_size[rank]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Data from a Fine-Gray model (Fine and Gray 1999 simulation, cause a with probability 0.6).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id33">
+<caption><span class="caption-text">logrank_group_sequential (O’Brien-Fleming spending, hazard ratio 0.7, 3 looks): test size</span><a class="headerlink" href="#id33" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>group-sequential log-rank test</p></td>
+<td><p>share crossing the efficacy boundary at look 1 or 2 under the null, against the level the design spends by look 2</p></td>
+<td><p>two-sided</p></td>
+<td><p>600 (300 a group)</p></td>
+<td><p>right (administrative); entry uniform over 1 year, exponential lifetimes, every look at the calendar time of the design’s event count</p></td>
+<td><p>20000</p></td>
+<td><p>0.012</p></td>
+<td><p>0.0123</p></td>
+<td><p>0.0008</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power_group_sequential::test_obrien_fleming_spending_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>group-sequential log-rank test</p></td>
+<td><p>share crossing the efficacy boundary at any look under the null (5% overall level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>600 (300 a group)</p></td>
+<td><p>right (administrative); entry uniform over 1 year, exponential lifetimes, every look at the calendar time of the design’s event count</p></td>
+<td><p>20000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0513</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power_group_sequential::test_obrien_fleming_spending_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the design’s alpha spent by look 2 (about 0.012). Slack 0.005.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id34">
+<caption><span class="caption-text">logrank_group_sequential (O’Brien-Fleming spending, hazard ratio 0.7, 3 looks): power</span><a class="headerlink" href="#id34" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>group-sequential log-rank test</p></td>
+<td><p>share crossing the efficacy boundary at any look at hazard ratio 0.7 (design power)</p></td>
+<td><p>two-sided</p></td>
+<td><p>600 (300 a group)</p></td>
+<td><p>right (administrative); entry uniform over 1 year, exponential lifetimes, every look at the calendar time of the design’s event count</p></td>
+<td><p>10000</p></td>
+<td><p>0.800</p></td>
+<td><p>0.7977</p></td>
+<td><p>0.0040</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power_group_sequential::test_obrien_fleming_spending_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the design’s power (0.8). Slack 0.03 for Schoenfeld’s approximation. The expected events at the stop are also compared with the design to 2% (printed, not a rate).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id35">
+<caption><span class="caption-text">logrank_group_sequential (Pocock boundaries, hazard ratio 0.7, 4 looks): test size</span><a class="headerlink" href="#id35" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>group-sequential log-rank test</p></td>
+<td><p>share crossing the efficacy boundary at any look under the null (5% overall level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>600 (300 a group)</p></td>
+<td><p>right (administrative); entry uniform over 1 year, exponential lifetimes, every look at the calendar time of the design’s event count</p></td>
+<td><p>20000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0503</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power_group_sequential::test_pocock_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id36">
+<caption><span class="caption-text">logrank: test size</span><a class="headerlink" href="#id36" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>log-rank test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 (100 a group)</p></td>
+<td><p>right, uniform censoring on (0, 15) in group 0 and (0, 40) in group 1</p></td>
+<td><p>20000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0503</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_logrank_size_unequal_censoring</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Weibull (scale 10, shape 1.5) lifetimes in both groups.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id37">
+<caption><span class="caption-text">logrank (stratified): test size</span><a class="headerlink" href="#id37" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>stratified log-rank test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>200</p></td>
+<td><p>right, uniform(0, 2) censoring</p></td>
+<td><p>10000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0525</p></td>
+<td><p>0.0022</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_stratified_logrank_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>The stratum multiplies the hazard by 4 and predicts the group (25% vs 75% in group 1), so it confounds an unstratified test; the study also prints the unstratified rate (not checked as a size).</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id38">
+<caption><span class="caption-text">laplace (recurrent trend test): test size</span><a class="headerlink" href="#id38" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Laplace trend test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>right (time truncated)</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0497</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[laplace-time]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Laplace trend test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>failure truncated</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0495</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[laplace-failure]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Laplace trend test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>delayed entry, then right (time truncated)</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0496</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[laplace-delayed]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Null is a unit-rate homogeneous Poisson process; time truncated: 3 systems, each observed to T = 20 (about 20 events each).</p></li>
+<li><p>Null is a unit-rate homogeneous Poisson process; failure truncated: 3 systems, each to its 20th event.</p></li>
+<li><p>Null is a unit-rate homogeneous Poisson process; time truncated with delayed entry: 3 systems entering uniform on (0, 50), each watched for 20.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id39">
+<caption><span class="caption-text">gray_test: test size</span><a class="headerlink" href="#id39" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Gray’s test</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 (150 a group)</p></td>
+<td><p>right, uniform censoring on (0, 8) in group 0 and (0, 60) in group 1</p></td>
+<td><p>20000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0486</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_gray_size_unequal_censoring</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Cause-specific hazards 0.1 (cause a) and 0.05 (cause b) in both groups, so the same cumulative incidence of cause a.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id40">
+<caption><span class="caption-text">logrank: power</span><a class="headerlink" href="#id40" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>log-rank test</p></td>
+<td><p>rejection rate at hazard ratio 1.5 (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 (150 a group)</p></td>
+<td><p>right, uniform(0, 2) censoring</p></td>
+<td><p>10000</p></td>
+<td><p>0.793</p></td>
+<td><p>0.7910</p></td>
+<td><p>0.0041</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_logrank_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is Schoenfeld’s formula at the mean simulated number of events. Exponential lifetimes. Slack 0.03 for the approximation.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id41">
+<caption><span class="caption-text">mil_hdbk_189c (recurrent trend test): test size</span><a class="headerlink" href="#id41" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>MIL-HDBK-189C trend test (chi-squared)</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>right (time truncated)</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0485</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[mil-time]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>MIL-HDBK-189C trend test (chi-squared)</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>delayed entry, then right (time truncated)</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0480</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[mil-delayed]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>MIL-HDBK-189C trend test (chi-squared)</p></td>
+<td><p>rejection rate of a true null (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>failure truncated</p></td>
+<td><p>30000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0498</p></td>
+<td><p>0.0013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_size[mil-failure]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Null is a unit-rate homogeneous Poisson process; time truncated: 3 systems, each observed to T = 20 (about 20 events each). Exact under a homogeneous Poisson process, so no slack.</p></li>
+<li><p>Null is a unit-rate homogeneous Poisson process; time truncated with delayed entry: 3 systems entering uniform on (0, 50), each watched for 20. Exact under a homogeneous Poisson process, so no slack.</p></li>
+<li><p>Null is a unit-rate homogeneous Poisson process; failure truncated: 3 systems, each to its 20th event. Exact under a homogeneous Poisson process, so no slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id42">
+<caption><span class="caption-text">gray_test: power</span><a class="headerlink" href="#id42" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Gray’s test</p></td>
+<td><p>rejection rate at subdistribution hazard ratio 1.6 (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 (150 a group)</p></td>
+<td><p>right, uniform(0, 3) censoring</p></td>
+<td><p>10000</p></td>
+<td><p>0.652</p></td>
+<td><p>0.6550</p></td>
+<td><p>0.0048</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_gray_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the subdistribution analogue of Schoenfeld’s formula (Latouche, Porcher and Chevret 2004) at the mean simulated number of cause-a events. Fine and Gray (1999) simulation model. Slack 0.03.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id43">
+<caption><span class="caption-text">mil_hdbk_189c (recurrent trend test): power</span><a class="headerlink" href="#id43" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>MIL-HDBK-189C trend test (chi-squared)</p></td>
+<td><p>rejection rate under a power-law process, shape 1.5 (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>right (time truncated at T = 20; about 60 events)</p></td>
+<td><p>20000</p></td>
+<td><p>0.861</p></td>
+<td><p>0.8646</p></td>
+<td><p>0.0024</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the exact conditional power, averaged over the replicates. No slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id44">
+<caption><span class="caption-text">laplace (recurrent trend test): power</span><a class="headerlink" href="#id44" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Laplace trend test</p></td>
+<td><p>rejection rate under a power-law process, shape 1.5 (5% level)</p></td>
+<td><p>two-sided</p></td>
+<td><p>3 systems</p></td>
+<td><p>right (time truncated at T = 20; about 60 events)</p></td>
+<td><p>20000</p></td>
+<td><p>0.782</p></td>
+<td><p>0.7891</p></td>
+<td><p>0.0029</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_trend_test_power</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the normal approximation to the Laplace statistic, averaged over the replicates. Slack 0.02.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id45">
+<caption><span class="caption-text">CrowAMSAA (power-law process) Cramer-von Mises goodness of fit: test size</span><a class="headerlink" href="#id45" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>parametric bootstrap p-value (39 resamples)</p></td>
+<td><p>rejection rate of a true model at 0.05</p></td>
+<td></td>
+<td><p>5 systems</p></td>
+<td><p>right (time truncated at T = 50)</p></td>
+<td><p>300</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0633</p></td>
+<td><p>0.0126</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_cramer_von_mises_size</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>parametric bootstrap p-value (39 resamples)</p></td>
+<td><p>rejection rate of a true model at 0.25</p></td>
+<td></td>
+<td><p>5 systems</p></td>
+<td><p>right (time truncated at T = 50)</p></td>
+<td><p>300</p></td>
+<td><p>0.250</p></td>
+<td><p>0.2467</p></td>
+<td><p>0.0250</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_cramer_von_mises_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Data from the fitted power-law model (scale 10, shape 1.5). With 39 resamples a p-value is a multiple of 1/40, so p &lt;= 0.05 has exact size 0.05 for a valid bootstrap.</p></li>
+<li><p>Same study; with 39 resamples p &lt;= 0.25 has exact size 0.25.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id46">
+<caption><span class="caption-text">intervention_test (method exact): test size</span><a class="headerlink" href="#id46" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact conditional test</p></td>
+<td><p>rejection rate of a true null (no change)</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system</p></td>
+<td><p>right (time truncated at 100)</p></td>
+<td><p>8000</p></td>
+<td><p>0.029</p></td>
+<td><p>0.0284</p></td>
+<td><p>0.0019</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_hpp_size[exact]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>One system, rate 0.2, observed to 100 and changed at 50 (about 20 failures). Target is the exact size (an exact sum, below 5% because the count is discrete). No slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id47">
+<caption><span class="caption-text">intervention_test (method mid-p): test size</span><a class="headerlink" href="#id47" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mid-p conditional test</p></td>
+<td><p>rejection rate of a true null (no change)</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system</p></td>
+<td><p>right (time truncated at 100)</p></td>
+<td><p>8000</p></td>
+<td><p>0.046</p></td>
+<td><p>0.0474</p></td>
+<td><p>0.0023</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_hpp_size[mid-p]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Same design; target is the exact size of the mid-p test. No slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id48">
+<caption><span class="caption-text">intervention_test (method exact): power</span><a class="headerlink" href="#id48" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>exact conditional test</p></td>
+<td><p>share finding a decrease when the rate halves at the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system</p></td>
+<td><p>right (time truncated at 100)</p></td>
+<td><p>8000</p></td>
+<td><p>0.178</p></td>
+<td><p>0.1722</p></td>
+<td><p>0.0043</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_hpp_power[exact]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the exact power (rate_ratio_power). No slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id49">
+<caption><span class="caption-text">intervention_test (method mid-p): power</span><a class="headerlink" href="#id49" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mid-p conditional test</p></td>
+<td><p>share finding a decrease when the rate halves at the intervention</p></td>
+<td><p>two-sided</p></td>
+<td><p>1 system</p></td>
+<td><p>right (time truncated at 100)</p></td>
+<td><p>8000</p></td>
+<td><p>0.238</p></td>
+<td><p>0.2380</p></td>
+<td><p>0.0048</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_hpp_power[mid-p]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Target is the exact power of the mid-p test. No slack.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id50">
+<caption><span class="caption-text">intervention_test (model power-law): test size</span><a class="headerlink" href="#id50" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>likelihood ratio</p></td>
+<td><p>rejection rate of a true null (no change)</p></td>
+<td><p>two-sided</p></td>
+<td><p>5 systems</p></td>
+<td><p>right (time truncated at 50)</p></td>
+<td><p>3000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0533</p></td>
+<td><p>0.0040</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_power_law_size</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Power-law systems (shape 1.5, about 12 failures each), changed at ages 15 to 35; nothing changed. Slack 0.015.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id51">
+<caption><span class="caption-text">intervention_test (per-system baseline): test size</span><a class="headerlink" href="#id51" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>per-system (stratified) exact test</p></td>
+<td><p>rejection rate of a true null (no change)</p></td>
+<td><p>two-sided</p></td>
+<td><p>4 systems</p></td>
+<td><p>right (time truncated at 100)</p></td>
+<td><p>4000</p></td>
+<td><p>0.050</p></td>
+<td><p>0.0410</p></td>
+<td><p>0.0034</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_size_power::test_intervention_per_system_size_fleet</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Rates 0.05 to 0.4, each changed later the busier it is (at 20, 40, 60, 80); nothing changed. Checked as at most 5% (only a rate above the target fails). No slack. The pooled (baseline=common) rate is printed separately and not checked as a size.</p></li>
+</ul>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="bayesian.html" class="btn btn-neutral float-left" title="Bayesian" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="other.html" class="btn btn-neutral float-right" title="Other" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

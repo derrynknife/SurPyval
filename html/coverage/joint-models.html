@@ -1,0 +1,3018 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Joint models &mdash; SurPyval  documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+      <link rel="stylesheet" type="text/css" href="../_static/jupyter-sphinx.css" />
+      <link rel="stylesheet" type="text/css" href="../_static/thebelab.css" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="../_static/doctools.js?v=9bcbadda"></script>
+      <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
+      <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+      <script src="../_static/copybutton.js?v=30646c52"></script>
+      <script src="../_static/thebelab-helper.js"></script>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+      <script src="https://cdn.jsdelivr.net/npm/@jupyter-widgets/html-manager@^1.0.1/dist/embed-amd.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="Frailty and random effects" href="frailty-and-random-effects.html" />
+    <link rel="prev" title="Degradation" href="degradation.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ea5454" >
+
+          
+          
+          <a href="../index.html">
+            
+              <img src="../_static/logo.png" class="logo" alt="Logo"/>
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Quickstart &amp; Intro</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Choosing%20a%20Model.html">Choosing a Model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Survival%20Analysis%20from%20Scratch.html">Survival Analysis from Scratch</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Types%20of%20Data.html">Types of Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Model.html">The data model</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Conventions.html">Conventions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Glossary.html">Glossary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Design%20Principles.html">Design Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Handy%20References%20-%20Aide-m%C3%A9moire.html">Handy References - Aide-mémoire</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Data%20Wrangler%20Examples.html">Data Wrangling Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Weighted%20Data.html">Weighted Data</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Coming from other tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20lifelines.html">Coming from lifelines</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20R.html">Coming from R</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Coming%20from%20Weibull%2B%2B.html">Coming from Weibull++ and other reliability tools</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Survival Analysis</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20Estimation.html">Non-Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20Estimation.html">Parametric Estimation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../regression%20analysis.html">Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20Analysis.html">Competing Risks Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Analysis.html">Recurrent Event Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Analysis.html">Recurrent Event Regression Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Analysis.html">Degradation Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Joint%20Models.html">Joint Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Landmark%20Analysis.html">Landmark Analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Analysis.html">Multivariate Analysis</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval Modelling</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Non-Parametric%20SurPyval%20Modelling.html">Non-Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Parametric%20SurPyval%20Modelling.html">Parametric SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Hazard%20Ratio.html">Hazard Ratio</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Bayesian%20Fitting%20with%20SurPyval.html">Bayesian Fitting with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pooling%20Rates%20Across%20Sources.html">Pooling Rates Across Sources</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../On-Demand%20Failure%20Regression.html">On-Demand Failure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete-Time%20Hazard%20Regression.html">Discrete-Time Hazard Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Regression%20Modelling%20with%20SurPyval.html">Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Distributional%20Regression.html">Distributional Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Mixture-Cure%20Regression.html">Mixture-Cure Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Equivalent%20Time%20Scales.html">Equivalent Time Scales</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Zero-Inflated%20Regression.html">Zero-Inflated Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Interval-Censored%20Cox%20Regression.html">Interval-Censored Cox Regression</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Case-Cohort%20and%20Nested%20Case-Control.html">Case-Cohort and Nested Case-Control</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Pseudo-Observations.html">Pseudo-Observations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Adjusted%20Survival%20Curves.html">Adjusted Survival Curves</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Relative%20Survival.html">Relative Survival</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Model%20Diagnostics.html">Model Diagnostics</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../applications.html">Example Applications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Competing%20Risks%20SurPyval%20Modelling.html">Competing Risks SurPyval Modelling</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multi-State%20Models.html">Multi-State Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Modelling%20with%20SurPyval.html">Recurrent Event Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Recurrent%20Event%20Regression%20Modelling%20with%20SurPyval.html">Recurrent Event Regression Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Intervention%20Analysis%20with%20SurPyval.html">Intervention Analysis with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Software%20Reliability%20Growth.html">Software Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Degradation%20Modelling%20with%20SurPyval.html">Degradation Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Multivariate%20Modelling%20with%20SurPyval.html">Multivariate Modelling with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Test%20Planning%20with%20SurPyval.html">Test Planning with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Reliability%20Growth%20Planning.html">Reliability Growth Planning</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Sensitivity%20Testing.html">Sensitivity Testing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Discrete%20Reliability%20Growth.html">Discrete Reliability Growth</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../PyMC%20with%20SurPyval.html">PyMC with SurPyval</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Torch%20with%20SurPyval.html">Torch with SurPyval</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">SurPyval</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../surpyval.html">API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Speed.html">Speed</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../Coverage.html">Coverage of the Confidence Bounds</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#how-to-read-a-table">How to read a table</a></li>
+<li class="toctree-l2 current"><a class="reference internal" href="../Coverage.html#the-tables">The tables</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="parametric-distributions.html">Parametric distributions</a></li>
+<li class="toctree-l3"><a class="reference internal" href="non-parametric-estimators.html">Non-parametric estimators</a></li>
+<li class="toctree-l3"><a class="reference internal" href="regression.html">Regression</a></li>
+<li class="toctree-l3"><a class="reference internal" href="competing-risks.html">Competing risks</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multi-state-models.html">Multi-state models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="recurrent-events-and-reliability-growth.html">Recurrent events and reliability growth</a></li>
+<li class="toctree-l3"><a class="reference internal" href="degradation.html">Degradation</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">Joint models</a></li>
+<li class="toctree-l3"><a class="reference internal" href="frailty-and-random-effects.html">Frailty and random effects</a></li>
+<li class="toctree-l3"><a class="reference internal" href="multivariate-copulas.html">Multivariate (copulas)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="weighted-data.html">Weighted data</a></li>
+<li class="toctree-l3"><a class="reference internal" href="bayesian.html">Bayesian</a></li>
+<li class="toctree-l3"><a class="reference internal" href="tests-size-and-power.html">Tests: size and power</a></li>
+<li class="toctree-l3"><a class="reference internal" href="other.html">Other</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#results-recorded-in-the-studies">Results recorded in the studies</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#what-is-not-here-yet">What is not here yet</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../Coverage.html#making-the-tables-again">Making the tables again</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">v0.32 (6 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-31-2-december-2026">v0.31 (2 December 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-30-27-november-2026">v0.30 (27 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-29-22-november-2026">v0.29 (22 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-28-14-november-2026">v0.28 (14 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-27-13-november-2026">v0.27 (13 November 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-26-31-october-2026">v0.26 (31 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-25-17-october-2026">v0.25 (17 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-24-9-october-2026">v0.24 (9 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-23-4-october-2026">v0.23 (4 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-22-3-october-2026">v0.22 (3 October 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-21-0-28-september-2026">v0.21.0 (28 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-20-0-23-september-2026">v0.20.0 (23 September 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-19-0-4-august-2026">v0.19.0 (4 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-18-0-2-august-2026">v0.18.0 (2 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-17-0-1-august-2026">v0.17.0 (1 August 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-16-0-22-jul-2026">v0.16.0 (22 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-2-20-jul-2026">v0.15.2 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-1-20-jul-2026">v0.15.1 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-15-0-20-jul-2026">v0.15.0 (20 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-14-0-19-jul-2026">v0.14.0 (19 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-13-0-18-jul-2026">v0.13.0 (18 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-12-0-15-jul-2026">v0.12.0 (15 Jul 2026)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-1-0-25-mar-2022">v0.10.1.0 (25 Mar 2022)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-1-22-nov-2021">v0.10.0.1 (22 Nov 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-10-0-9-aug-2021">v0.10.0 (9 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-9-0-5-aug-2021">v0.9.0 (5 Aug 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-8-0-27-july-2021">v0.8.0 (27 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html#v0-7-0-19-july-2021">v0.7.0 (19 July 2021)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Deprecation%20Policy.html">Deprecation Policy</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Community Guidelines</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../Support.html">Support</a></li>
+<li class="toctree-l1"><a class="reference external" href="https://github.com/derrynknife/SurPyval/issues">Report an Issue</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../Contributing.html">Contributing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../acknowledgements.html">Acknowledgements</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ea5454" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SurPyval</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../Coverage.html">Coverage of the Confidence Bounds</a></li>
+      <li class="breadcrumb-item active">Joint models</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/coverage/joint-models.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="joint-models">
+<h1>Joint models<a class="headerlink" href="#joint-models" title="Link to this heading"></a></h1>
+<p>Observed coverage (or rate) of each checked cell, from the full run of the studies named on <a class="reference internal" href="../Coverage.html"><span class="doc">Coverage of the Confidence Bounds</span></a>, which says how to read these tables.</p>
+<table class="coverage-table docutils align-default" id="id1">
+<caption><span class="caption-text">WeibullJointPH with two failure modes (bearing, seal); vibration marker a straight line per pump: standardised bias</span><a class="headerlink" href="#id1" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: a</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0181</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.1211</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: sd_a</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0848</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: sd_b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0607</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: corr_a_b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0754</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: sd_noise</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.1606</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: bearing: alpha</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.1168</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: bearing: beta</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.1856</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: bearing: marker_effect</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0010</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: seal: alpha</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.1017</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: seal: beta</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.2448</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over the spread of the estimates</p></td>
+<td><p>parameter estimate: seal: marker_effect</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.1271</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Tolerance is 3 / sqrt(reps) + 0.2 standard deviations</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id2">
+<caption><span class="caption-text">WeibullJointPH with two failure modes (bearing, seal); vibration marker a straight line per pump: reported / observed standard error</span><a class="headerlink" href="#id2" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: a</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0572</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0010</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: sd_a</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9704</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: sd_b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9945</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: corr_a_b</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0317</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: sd_noise</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9969</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: bearing: alpha</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0704</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: bearing: beta</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0062</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: bearing: marker_effect</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0085</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: seal: alpha</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0651</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: seal: beta</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9413</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>standard error: seal: marker_effect</p></td>
+<td></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0556</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>root mean square of the reported standard errors over the standard deviation of the estimates; target 1</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id3">
+<caption><span class="caption-text">WeibullJointPH with two failure modes (bearing, seal); vibration marker a straight line per pump</span><a class="headerlink" href="#id3" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9700</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: bearing: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9350</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: bearing: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: bearing: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: seal: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9100</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: seal: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald, from summary()</p></td>
+<td><p>coefficient of each parameter: seal: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right (administrative, followed 2 years); about 60 bearing and 40 seal failures; readings monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_causes::test_joint_causes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>True effects: 0.9 per mm/s for bearing, 0 for seal; alpha reported at 4.0 mm/s</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id4">
+<caption><span class="caption-text">WeibullJointPH: standardised bias</span><a class="headerlink" href="#id4" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.1614</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0121</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0271</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0156</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.1267</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.1203</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.1224</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0745</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0246</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0872</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.2013</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0161</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0692</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0775</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.1171</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0490</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.1744</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>-0.0737</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0589</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0222</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.0124</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Maximum likelihood; (mean estimate - truth) / sd of estimates</p></td>
+<td><p>parameter estimate: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.1520</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Parameter names in the order of model.parameter_names; the sds and correlation are the line’s random start and rate; the covariate ‘site’ is in the hazard and ‘load’ in the line’s rate only.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id5">
+<caption><span class="caption-text">WeibullJointPH: reported / observed standard error</span><a class="headerlink" href="#id5" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0855</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9976</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9917</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9538</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9717</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0197</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0697</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0256</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9206</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0788</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9831</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0396</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9740</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9625</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0462</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9370</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0588</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0467</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0371</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.9910</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0694</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Reported standard errors (model.standard_errors()) against the spread of the estimates</p></td>
+<td><p>parameter: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>1.0257</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>rms of the reported standard errors divided by the standard deviation of the estimates.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id6">
+<caption><span class="caption-text">WeibullJointPH</span><a class="headerlink" href="#id6" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 60 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 180 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.8950</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 365 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures exact; right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[exact]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9750</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: b_load</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9750</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: site</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9700</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald from summary() (log scale for the sds, alpha and beta; Fisher’s scale for the correlation)</p></td>
+<td><p>parameter interval: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 60 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9350</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 180 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Band of predict(…).cb on conditional survival (method not stated in the study)</p></td>
+<td><p>conditional survival of a pump outside the fleet (site 1, load 1; readings 3.2 to 4.5 mm/s over 180 days, running at 180 days): 365 days on</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 pumps</p></td>
+<td><p>failures interval censored between inspections 90 days apart (left censored before the first); right censored at 2 years; monthly readings</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint::test_joint_model_coverage[inspections]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>Truth is the simulating fleet’s value of each parameter (site 0.5; load shift 0.6 mm/s a year).</p></li>
+<li><p>Truth is the same prediction computed with the true parameters, so each replicate is checked against its own model’s calculation with the true values.</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id7">
+<caption><span class="caption-text">JointPH(Weibull, lag=0.5): standardised bias</span><a class="headerlink" href="#id7" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0879</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0079</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.1467</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0984</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0171</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0751</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>-0.0142</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.2753</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.0707</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id8">
+<caption><span class="caption-text">JointPH(Weibull, lag=0.5): reported / observed standard error</span><a class="headerlink" href="#id8" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9937</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9997</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0458</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9971</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9565</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0433</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.9940</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0177</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>1.0583</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<table class="coverage-table docutils align-default" id="id9">
+<caption><span class="caption-text">JointPH(Weibull, lag=0.5)</span><a class="headerlink" href="#id9" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9800</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9200</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>right censored (followed 2 years); markers read monthly</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9850</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_lag::test_joint_model_with_a_lag_recovers_and_covers</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>alpha is reported at marker value 4.0</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id10">
+<caption><span class="caption-text">WeibullJointPH.compare_links: power</span><a class="headerlink" href="#id10" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>lowest AIC of the five default links</p></td>
+<td><p>share of replicates in which the cumulative link is picked when the data follow it</p></td>
+<td></td>
+<td><p>300 items</p></td>
+<td><p>300 items followed two years, markers read monthly; Weibull hazard (alpha 3 years, beta 2) following one link of the marker line</p></td>
+<td><p>200</p></td>
+<td><p>0.900</p></td>
+<td><p>0.8950</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_link_selection_joint::test_the_comparison_picks_the_true_link[cumulative]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>lowest AIC of the five default links</p></td>
+<td><p>share of replicates in which the value link is picked when the data follow it</p></td>
+<td></td>
+<td><p>300 items</p></td>
+<td><p>300 items followed two years, markers read monthly; Weibull hazard (alpha 3 years, beta 2) following one link of the marker line</p></td>
+<td><p>200</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_link_selection_joint::test_the_comparison_picks_the_true_link[value]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>lowest AIC of the five default links</p></td>
+<td><p>share of replicates in which the slope link is picked when the data follow it</p></td>
+<td></td>
+<td><p>300 items</p></td>
+<td><p>300 items followed two years, markers read monthly; Weibull hazard (alpha 3 years, beta 2) following one link of the marker line</p></td>
+<td><p>200</p></td>
+<td><p>0.900</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0212</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_link_selection_joint::test_the_comparison_picks_the_true_link[slope]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>checked as ‘at least 90%’ (a one-sided check); a fit that is not a verified maximum is not ranked and counts against the rate</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id11">
+<caption><span class="caption-text">WeibullJointPH.compare_links: test size</span><a class="headerlink" href="#id11" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>AIC choice between the value link and a richer link (a likelihood-ratio test at 4.55%)</p></td>
+<td><p>share of replicates choosing ‘value + slope’ over ‘value’ when the data follow the value link</p></td>
+<td></td>
+<td><p>300 items</p></td>
+<td><p>300 items followed two years, markers read monthly; Weibull hazard (alpha 3 years, beta 2) following one link of the marker line</p></td>
+<td><p>200</p></td>
+<td><p>0.045</p></td>
+<td><p>0.0450</p></td>
+<td><p>0.0147</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_link_selection_joint::test_the_comparison_picks_the_true_link[value]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>AIC choice between the value link and a richer link (a likelihood-ratio test at 4.55%)</p></td>
+<td><p>share of replicates choosing ‘value + cumulative’ over ‘value’ when the data follow the value link</p></td>
+<td></td>
+<td><p>300 items</p></td>
+<td><p>300 items followed two years, markers read monthly; Weibull hazard (alpha 3 years, beta 2) following one link of the marker line</p></td>
+<td><p>200</p></td>
+<td><p>0.045</p></td>
+<td><p>0.0350</p></td>
+<td><p>0.0147</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_link_selection_joint::test_the_comparison_picks_the_true_link[value]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>nominal is 4.55%, P(chi-squared on 1 df &gt; 4); replicates where either fit is not a verified maximum are left out, so the count can be under 200</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id12">
+<caption><span class="caption-text">JointPH(Weibull, link=’cumulative’, weight=…): standardised bias</span><a class="headerlink" href="#id12" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.0229</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.0624</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.1285</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.2469</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: corr_a_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.0370</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_noise</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.0600</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: alpha</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.1925</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: beta</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.1261</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: cumulative_effect</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.0610</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.0937</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.0758</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.1661</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.1197</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: corr_a_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.1473</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: sd_noise</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>-0.1605</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: alpha</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.2504</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: beta</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.0463</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>maximum likelihood (true weight supplied)</p></td>
+<td><p>(mean estimate - truth) / sd, each parameter: cumulative_effect</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.1570</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>the weight is the true one</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id13">
+<caption><span class="caption-text">JointPH(Weibull, link=’cumulative’, weight=…): reported / observed standard error</span><a class="headerlink" href="#id13" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9803</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0468</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9603</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0688</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: corr_a_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0381</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_noise</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9909</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: alpha</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0211</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: beta</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0124</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: cumulative_effect</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9155</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9263</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9709</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_a</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0112</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9657</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: corr_a_b</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9844</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: sd_noise</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0309</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: alpha</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9793</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: beta</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>1.0184</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>model standard errors against the spread of the estimates</p></td>
+<td><p>rms standard error / sd of the estimates, each parameter: cumulative_effect</p></td>
+<td></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.9357</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>1 is exact agreement</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id14">
+<caption><span class="caption-text">JointPH(Weibull, link=’cumulative’, weight=…)</span><a class="headerlink" href="#id14" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9250</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9700</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9100</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: cumulative_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; exponential weight, exposure fades over half a year; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9150</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[exponential]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9150</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9750</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9750</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient: cumulative_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>200 items</p></td>
+<td><p>followed two years, markers read monthly with noise sd 0.7; window weight, only the last half year counts; Weibull hazard (alpha 3.0, beta 2.0), 0.9 per unit-year of weighted area</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9350</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_weight::test_joint_model_with_a_weight_recovers_and_covers[window]</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% interval for each parameter</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id15">
+<caption><span class="caption-text">WeibullJointPH (predict().cb, on=’cif’)</span><a class="headerlink" href="#id15" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: bearing, by 600 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect 0</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9800</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: bearing, by 900 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect 0</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9750</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: seal, by 600 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect 0</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: seal, by 900 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect 0</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9650</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: bearing, by 600 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect -0.5 (opposite signs)</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage_opposite_effects</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: bearing, by 900 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect -0.5 (opposite signs)</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage_opposite_effects</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: seal, by 600 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect -0.5 (opposite signs)</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9550</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage_opposite_effects</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (delta method)</p></td>
+<td><p>chance of failing by each mode, for one pump read four times and running at 400 days: seal, by 900 days</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>markers read over a year, failures by two modes (bearing, seal); bearing effect 0.9 per mm/s, seal effect -0.5 (opposite signs)</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_cif::test_joint_cif_bounds_coverage_opposite_effects</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>95% bounds; truth is the model’s own computation at the true parameters</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id16">
+<caption><span class="caption-text">WeibullJointPH with competing modes (bearing, seal): standardised bias</span><a class="headerlink" href="#id16" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0717</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0770</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0731</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.1662</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0969</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: bearing: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.1311</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: bearing: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.1309</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: bearing: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0114</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.2413</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0986</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0250</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0717</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0770</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0731</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.1662</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0015</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>-0.0969</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: bearing: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.1309</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: bearing: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0114</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.2413</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0986</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>mean estimate minus truth, over sd of estimates</p></td>
+<td><p>standardised bias of each parameter: seal: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.0250</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>All 12 parameters</p></li>
+<li><p>Same lines as above without bearing: alpha, which has its own se / sd check</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id17">
+<caption><span class="caption-text">WeibullJointPH with competing modes (bearing, seal): reported / observed standard error</span><a class="headerlink" href="#id17" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>1.0125</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9801</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>1.0900</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>1.0021</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9447</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9942</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: bearing: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9936</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: bearing: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9431</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: seal: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>1.1112</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: seal: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>1.0651</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>rms of reported standard errors over sd of estimates</p></td>
+<td><p>se / sd of each parameter: seal: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.9827</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<ul class="simple">
+<li><p>bearing: alpha is left out of this rule and held to a measured band of 1.2 to 1.4 (printed as a separate rms se / sd line)</p></li>
+</ul>
+<table class="coverage-table docutils align-default" id="id18">
+<caption><span class="caption-text">WeibullJointPH with competing modes (bearing, seal)</span><a class="headerlink" href="#id18" title="Link to this table"></a></caption>
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Target</p></th>
+<th class="head"><p>Interval</p></th>
+<th class="head"><p>n</p></th>
+<th class="head"><p>Censoring</p></th>
+<th class="head"><p>R</p></th>
+<th class="head"><p>Nominal</p></th>
+<th class="head"><p>Observed</p></th>
+<th class="head"><p>MC SE</p></th>
+<th class="head"><p>Study</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_a</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9700</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9400</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: corr_a_b</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: sd_noise</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9350</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: bearing: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9300</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: bearing: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9500</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: bearing: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: seal: alpha</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: seal: beta</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9600</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Wald (summary() 95% interval)</p></td>
+<td><p>coefficient interval of each parameter: seal: marker_effect</p></td>
+<td><p>two-sided</p></td>
+<td><p>300 pumps</p></td>
+<td><p>right censored (followed 2 years); 30% of failures have the mode hidden at random</p></td>
+<td><p>200</p></td>
+<td><p>0.950</p></td>
+<td><p>0.9450</p></td>
+<td><p>0.0154</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">test_coverage_joint_unknown_modes::test_joint_unknown_modes_recovery_and_coverage</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="degradation.html" class="btn btn-neutral float-left" title="Degradation" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="frailty-and-random-effects.html" class="btn btn-neutral float-right" title="Frailty and random effects" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2020-2026, Derryn Knife.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
