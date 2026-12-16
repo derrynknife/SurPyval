@@ -407,10 +407,6 @@ class GrowthAnswersMixin:
         lo, hi = edges[:-1, None], edges[1:, None]
         share = (lo + (hi - lo) * (node + 1.0) / 2.0).reshape(-1)
         log_w = np.log(((hi - lo) * weight / 2.0).reshape(-1))
-        times = start[far, None] + x[far, None] * share
-        with np.errstate(divide="ignore"):
-            # (a mission of length 0 gains nothing: its log is -inf)
-            log_x = np.log(x[far])
 
         def log_gained(params: np.ndarray) -> np.ndarray:
             out = np.empty(start.size)
@@ -420,16 +416,53 @@ class GrowthAnswersMixin:
                     - self.dist.cif(start[direct], *params)
                 )
                 if far.any():
+                    begin, span, curve, own = self._smooth_stretch(
+                        start[far], x[far], params
+                    )
                     terms = (
                         np.asarray(
-                            self.dist.log_iif(times, *params), dtype=float
+                            curve.log_iif(
+                                begin[:, None] + span[:, None] * share, *own
+                            ),
+                            dtype=float,
                         )
                         + log_w
                     )
-                    out[far] = logsumexp(terms, axis=1) + log_x
+                    # (a mission of length 0 gains nothing: its log is
+                    # -inf)
+                    out[far] = logsumexp(terms, axis=1) + np.log(span)
             return out
 
         return log_gained
+
+    def _smooth_stretch(
+        self, start: np.ndarray, x: np.ndarray, params: np.ndarray
+    ) -> tuple:
+        """The stretches from ``start`` to ``start + x`` on the clock on
+        which the model's intensity is smooth, for :meth:`_log_gained`'s
+        rule: ``(begin, span, curve, own)``, the failures gained being
+        the integral of ``curve``'s intensity (at the parameters
+        ``own``) from ``begin`` to ``begin + span``.
+
+        That is the model's own time and parameters, but for a model on
+        another clock (``EffortClock``, ``ChangePoint``), whose intensity
+        jumps with the clock's speed (at a period's end, at ``tau``): a
+        quadrature rule across a jump is out by a share of it (0.8% of
+        a mission across an effort table's period end). There the
+        failures gained are those of the base model over the stretch's
+        span on its clock, :math:`\\Lambda_0(u(t + x)) -
+        \\Lambda_0(u(t))`, whose intensity is smooth."""
+        span_of = getattr(self.dist, "_clock_span", None)
+        if span_of is None:
+            return start, x, self.dist, params
+        own, extra = self.dist._split(tuple(params))
+        begin, span = span_of(start, x, *extra)
+        return (
+            np.asarray(begin, dtype=float),
+            np.asarray(span, dtype=float),
+            self.dist.base,
+            own,
+        )
 
     def _gained_cb(
         self,
@@ -475,8 +508,14 @@ class GrowthAnswersMixin:
             )
             alpha, signs = bound_signs(alpha_ci, bound)
             z = norm.ppf(1.0 - alpha)
-            cb = np.exp(
-                log_gained(self._mle)[:, None] + signs * z * se[:, None]
+            centre = log_gained(self._mle)[:, None]
+            # (no failures gained, as in a stretch on a clock that has
+            # stopped, is no failures at every parameter: bounds of 0,
+            # not the nan of the log's difference)
+            cb = np.where(
+                np.isneginf(centre),
+                0.0,
+                np.exp(centre + signs * z * se[:, None]),
             )
         return cb if bound == "two-sided" else cb[:, 0]
 
@@ -769,7 +808,12 @@ class GrowthAnswersMixin:
         with np.errstate(all="ignore"):
             se = delta_method_se(log_iif, self._mle, self.covariance(), True)
             z = norm.ppf(1.0 - tail) * (1.0 if side == "upper" else -1.0)
-            return np.exp(log_iif(self._mle) + z * se)
+            centre = log_iif(self._mle)
+            # An intensity of 0 (on a clock that has stopped: an effort
+            # curve levelled off, a period with no effort) is 0 at every
+            # parameter, and so are its bounds; its log's difference is
+            # nan, which the search would read as above any target.
+            return np.where(np.isneginf(centre), 0.0, np.exp(centre + z * se))
 
     def _inverted(
         self,
