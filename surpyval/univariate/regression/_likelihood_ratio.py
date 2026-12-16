@@ -25,6 +25,7 @@ from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
+    LimitFit,
     central_gradient,
     critical_value,
     signed_side,
@@ -119,6 +120,15 @@ class RegionProblem(LikelihoodProblem):
                     dtype=float,
                 )
         return kept[key]
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The models the likelihood tends to at the edges of its
+        parameters' space, from the model the region is of (its
+        ``_lr_limit_source``, given the region: a growth model's limiting
+        process, ``recurrent.parametric._bounds.path_limits``); none
+        without one."""
+        source = self.region.__dict__.get("_lr_limit_source")
+        return [] if source is None else list(source(self.region))
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         return self.region._bounds

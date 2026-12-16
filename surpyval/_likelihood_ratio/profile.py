@@ -102,6 +102,7 @@ def profile_bounds(
             *region._lr_region(free, crit),
             unsettled=unsure,
         )
+        found = _widen(region, psi, found, crit, ends, unsure)
     if unsure:
         warn_unsettled("on the function")
     if any(w and np.isnan(v) for w, v in zip(want, found)):
@@ -114,6 +115,47 @@ def profile_bounds(
             stacklevel=caller_stacklevel(),
         )
     return np.array([v for w, v in zip(want, found) if w])
+
+
+def _widen(
+    region: LikelihoodRegion,
+    psi: Callable[[npt.NDArray], float],
+    found: tuple[float, float],
+    crit: float,
+    ends: tuple[float, float],
+    unsure: set[float],
+) -> tuple[float, float]:
+    """The bounds ``found`` on ``psi``, each taken out to the same bound
+    on each limit of the likelihood in the region where that is further
+    out (``_lr_widen``; ``LimitFit``: a growth model's limiting process,
+    #1864): the extreme over the region is the more extreme of its
+    members' and its limit's, which the members approach only down a
+    valley. A side the limit replaced is the limit's bound, and is not
+    said to be unsettled."""
+    if not region._lr_limit_fits():
+        return found
+
+    def theirs(searches: Any, c: float) -> Any:
+        on_limit = searches.__dict__.get("_lr_limit_function")
+        if on_limit is None:
+            return [np.nan, np.nan]
+        free = searches._free()
+        return searches._cb_lr_psi_bounds(
+            on_limit(psi),
+            free,
+            c,
+            True,
+            True,
+            ends,
+            *searches._lr_region(free, c),
+        )
+
+    widened = region._lr_widen(np.array([found]), crit, "two-sided", theirs)
+    out = (float(widened[0, 0]), float(widened[0, 1]))
+    for side, a, b in zip((-1.0, 1.0), found, out):
+        if a != b and not (np.isnan(a) and np.isnan(b)):
+            unsure.discard(side)
+    return out
 
 
 def _parameter_bounds(

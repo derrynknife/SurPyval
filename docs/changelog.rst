@@ -153,6 +153,41 @@ v0.34 (unreleased)
   rows and ``Independence`` among the candidates (the default) can
   choose other families than it did, with a higher likelihood; fits of
   complete data, and fits with ``families=`` given, are unchanged.
+- Likelihood-ratio bounds on a function of the parameters (a band, a
+  quantile, a growth model's intensity) no longer stop, without a warning,
+  at a point of the region's boundary where the function still rises
+  along it. Every answer of the search, the quick one from the traced
+  region included, must now be a constrained stationary point of the
+  function (the Karush-Kuhn-Tucker conditions, with the region's boundary,
+  the model's support and the box); where it is not, the search goes on
+  from there, and where it still cannot show one, the bound warns that it
+  may fall short and names ``method='wald'``. Intentional changes, each
+  checked against an independent calculation (#1864): ``GoelOkumoto``'s
+  two-sided upper bound on ``iif(50)`` at ``alpha_ci=9e-11`` (the
+  conformance fixture) moves from 0.29468 to 0.327660, and the
+  ``mtbf(50)`` lower bound from 3.3935 to 3.0519, the constant-rate
+  limit's own bounds; and a ``WeibullAH``'s two-sided lower bound on
+  ``qf(0.95)`` at ``Z = [0, 0.1]`` moves from 7.67467 (no warning) to
+  7.652478 at ``9e-11``, from 10.4598 to 9.73954 at ``1e-6`` and from
+  10.4930 to 8.59876 at ``1e-8``, the first crossings of an independent
+  profile of the quantile (the last two still warn, as on ``dev``). Its
+  ``1e-9`` bound, 9.0933, is still short of the profile's 8.1127 and
+  warns, as it did.
+- The growth models' likelihood-ratio bounds now take their limiting
+  process as a candidate, as the offset families take theirs: the
+  constant rate a ``GoelOkumoto`` or ``InflectionS`` model tends to as
+  ``b -> 0`` with ``a b`` held, and a ``MusaOkumoto`` as ``theta -> 0``;
+  the rate rising in proportion to time of a ``YamadaDelayedS`` and a
+  ``RayleighDefects`` model; and the same on an ``EffortClock`` or
+  ``ChangePoint``. Where that limit is inside the region (for the
+  ``GoelOkumoto`` fixture, below ``alpha_ci`` of about 4e-5), a bound on
+  the intensity, the cumulative intensity, the MTBF or a growth answer is
+  the more extreme of the members' and the limit's, which the members
+  only approach down a valley: the ``GoelOkumoto`` fixture's ``iif(50)``
+  upper bound is now the constant rate's own bound in closed form to
+  4e-15 at every level from ``1e-8`` to ``1e-12`` (it was up to 2e-11
+  short where the search happened to run down the valley). Bounds at the
+  ordinary levels do not move.
 
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
   proportional hazards or proportional odds model with a baseline defined

@@ -22,7 +22,7 @@ from typing import Any
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq, minimize, nnls
 from scipy.special import expit
 from scipy.special import ndtri as z
 
@@ -89,6 +89,23 @@ _LR_FD_FINE = 1e-8
 # A continued search that moves psi out by less than this (relative to
 # psi beyond 1) has stalled: a tenth of the hair ``checks_out`` tests.
 _LR_GAIN = 1e-7
+# How far the gradient of a function may be from the cone of the normals
+# of the constraints active where a side's search ended (relative to its
+# length), for that point to be a constrained stationary point of the
+# function (``_PsiBoundSearch.stationary``): far above the differences'
+# error (1e-7 at the answers of the registry's bands) and far below the
+# 0.09 of a GoelOkumoto bound left on its boundary short of the extreme
+# (#1864).
+_LR_KKT = 1e-3
+# How many times a side's search goes on from where it ended at a point
+# that is not stationary (``_PsiBoundSearch.stationary_side``).
+_LR_RESUME = 8
+# A constraint of the model's support is active where it is within this
+# distance of 0 in the search coordinates (to first order: its value over
+# the length of its gradient), as the searches hold it to SLSQP's
+# tolerance (a WeibullAH's quantile bounds end 1e-6 to 1e-4 of the
+# support's value inside it, #1864).
+_LR_ACTIVE = 1e-4
 
 
 def _lr_hair(psi: float) -> float:
@@ -104,8 +121,10 @@ def warn_unsettled(where: str) -> None:
     warnings.warn(
         f"The likelihood-ratio bound {where} is the most extreme point of "
         "the likelihood region its search found, but the search did not "
-        "converge there (the region runs out along a long, flat valley), "
-        "so it may fall a little short of the region's extreme.",
+        "converge there (the region runs out along a long, flat valley, or "
+        "the function was still rising along the region's boundary where "
+        "the search ended), so it may fall short of the region's extreme. "
+        "method='wald' gives a bound in its place.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -1789,14 +1808,24 @@ class _PsiBoundSearch:
         answer = self._solve_side(direction)
         if answer in self.unsettled:
             self.unsettled_sides.add(direction)
+        return self.stationary_side(
+            direction, self._settle_side(direction, answer)
+        )
+
+    def _settle_side(self, direction: float, answer: float) -> float:
+        """``answer`` settled (``settle``), or the point the searches
+        evaluated inside the region beyond it settled, the further (see
+        ``solve_side``)."""
         inside = self.inside_extreme(direction, answer)
         settled = self.settle(direction, answer)
         if inside is None:
             return settled
         psi, u = inside
         self.known.append((psi, u))
+        at_settled = self.settled_at
         from_inside = self.settle(direction, psi)
         if not direction * (from_inside - settled) > 0:
+            self.settled_at = at_settled
             return settled
         # The searches stopped short of the region's extreme there; where
         # settling did not take the point out to the boundary either, the
@@ -1809,7 +1838,125 @@ class _PsiBoundSearch:
         at = u if self.settled_at is None else self.settled_at
         if not self.dev_u(at) >= self.crit - _LR_SHORT:
             self.unsettled_sides.add(direction)
+            # (said already: not checked again as a stationary point)
+            self.settled_at = None
         return from_inside
+
+    def stationary_side(self, direction: float, bound: float) -> float:
+        """``bound``, a side's settled answer, held to the rule every
+        answer is (the extreme of psi over the region's piece that holds
+        the estimate, #1739): where it ended at a point of the region
+        (``settled_at``) that is not a constrained stationary point of psi
+        (``stationary``), better points are reachable from there, and the
+        search goes on from it (``extreme_far``, its end taken back into
+        the region and settled), for as long as that moves it out; where
+        it still does not end at a stationary point, the side is
+        unsettled (``warn_unsettled``), never returned as if it were the
+        extreme. (A GoelOkumoto's 9e-11 upper bound on ``iif(50)`` was a
+        point of the boundary at ``b`` = 0.0084 where the intensity was
+        still rising along it, 0.29468 for the region's 0.32766, #1864.)
+        """
+        x = self.settled_at
+        if x is None or not np.isfinite(bound):
+            return bound
+        for _ in range(_LR_RESUME):
+            if self.stationary(direction, x):
+                return bound
+            found = []
+            more = self.direct(direction, x)
+            if more is not None:
+                found.append(more)
+            y = self.extreme_far(direction, x, self.crit)
+            if y is not None and not self.dev_u(y) <= self.crit:
+                back = self.back_onto_boundary(y, self.crit)
+                y = (
+                    back
+                    if back is not None
+                    else self.onto_boundary(x, y, self.crit)
+                )
+            if y is not None and np.isfinite(self.psi_u(y)):
+                self.known.append((self.psi_u(y), y))
+                found.append(self.psi_u(y))
+            found = [
+                v for v in found if direction * (v - bound) > _lr_hair(bound)
+            ]
+            if not found:
+                break
+            further = max(found, key=lambda v: direction * v)
+            settled = self.settle(direction, further)
+            bound = settled if direction * (settled - further) > 0 else further
+            x = self.settled_at
+            if x is None:
+                x = next(
+                    u for psi, u in reversed(self.known) if psi == further
+                )
+        self.unsettled_sides.add(direction)
+        return bound
+
+    def settles(self, direction: float, answer: float) -> bool:
+        """Whether ``answer`` settles (``settle``) at a constrained
+        stationary point of psi (``stationary``), or at no point known
+        (a root of the profile walk); where it does not, the settled point
+        is kept among the points known, so that the bound must reach it."""
+        settled = self.settle(direction, answer)
+        x = self.settled_at
+        if x is None or self.stationary(direction, x):
+            return True
+        if np.isfinite(settled):
+            self.known.append((settled, x))
+        return False
+
+    def stationary(self, direction: float, x: npt.NDArray) -> bool:
+        """Whether ``x``, a point of the region where a side's search
+        ended, is a constrained stationary point of ``direction * psi``:
+        its gradient a combination, with weights of at least 0, of the
+        outward normals of the constraints active at ``x`` (the deviance
+        at ``crit``; a constraint of the model's support at 0; a face of
+        the box), to within ``_LR_KKT`` of its length (the
+        Karush-Kuhn-Tucker conditions, by non-negative least squares).
+        ``True`` where that cannot be told (a gradient not finite).
+
+        A point where psi still rises along the boundary is not the
+        extreme: the searches' checks (``checks_out``) look for a point a
+        hair further out from the estimate and from beside the answer,
+        and miss one along a boundary that curves away (#1864)."""
+        g = direction * central_gradient(self.psi_u, x, _LR_FD_FINE)
+        size = float(np.sqrt(g @ g))
+        if not np.isfinite(size):
+            return True
+        if size == 0.0:
+            return True
+        normals = []
+        if self.dev_u(x) >= self.crit - _LR_SHORT:
+            normals.append(self.dev_gradient(x))
+        if self.support is not None:
+            support = self.support
+
+            def edge(u: npt.NDArray) -> npt.NDArray:
+                with np.errstate(all="ignore"):
+                    return onp.asarray(support(self.theta_of(u)), dtype=float)
+
+            at = edge(x)
+            rows = central_jacobian(edge, x, _LR_FD_FINE)
+            with np.errstate(all="ignore"):
+                # (each constraint's distance from 0 in the search
+                # coordinates, to first order)
+                reach = at / onp.sqrt(onp.sum(rows * rows, axis=1))
+            for i in onp.flatnonzero(~(reach > _LR_ACTIVE)):
+                if onp.all(onp.isfinite(rows[i])):
+                    normals.append(-rows[i])
+        for k, (b_lo, b_hi) in enumerate(self.box):
+            if b_lo is not None and x[k] <= b_lo:
+                normals.append(-onp.eye(len(x))[k])
+            if b_hi is not None and x[k] >= b_hi:
+                normals.append(onp.eye(len(x))[k])
+        if not normals:
+            return False
+        A = onp.column_stack(normals)
+        if not (onp.all(onp.isfinite(A)) and onp.all(onp.isfinite(g))):
+            return True
+        _, residual = nnls(A, onp.asarray(g, dtype=float))
+        return bool(residual <= _LR_KKT * size)
 
     def inside_extreme(
         self, direction: float, answer: float
@@ -2131,7 +2278,7 @@ class _PsiBoundSearch:
 
     def _solve_side(self, direction: float) -> float:
         quick = self.from_trace(direction)
-        if quick is not None:
+        if quick is not None and self.settles(direction, quick):
             return quick
         far_ladder = self.ladder(direction)
         on_face = self.probe_edges(direction)
