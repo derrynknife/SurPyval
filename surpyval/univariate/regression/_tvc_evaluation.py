@@ -1900,7 +1900,23 @@ class TVCEvaluationMixin:
                     break
                 grid = np.insert(grid, 0, t)
                 H_grid = np.insert(H_grid, 0, H_at(np.array([t])))
-        for t in origin + steps:
+        # Up from the origin, geometrically, and from where the baseline's
+        # support starts if that is later (H is flat until then, so the
+        # origin's grid alone can step over all of the rise before a fall
+        # of the path), with the path's knots from there: one repetition
+        # of them for a path that repeats.
+        base = max(origin, float(self.distribution.support[0]))
+        knots_to = np.inf if path.period is None else base + path.period
+        up_grid = np.unique(
+            np.concatenate(
+                [
+                    origin + steps,
+                    base + steps,
+                    path._edges_between(base, knots_to)[:-1],
+                ]
+            )
+        )
+        for t in up_grid[up_grid > origin]:
             if reached(H_grid) >= np.max(target):
                 break
             grid = np.append(grid, t)
