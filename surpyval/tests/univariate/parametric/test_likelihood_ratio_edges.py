@@ -1027,18 +1027,46 @@ def test_a_one_sided_critical_value_above_one_half_is_its_complements(alpha):
     assert got == pytest.approx(chdtri(1, 2 * (1 - alpha)), rel=1e-13)
 
 
-def test_a_bound_at_a_tiny_level_is_the_closed_form_one():
+# The chi-squared (one degree of freedom) upper quantile at the binary
+# value of each level, to 25 digits: erfc(sqrt(c / 2)) = alpha solved with
+# mpmath at 60 digits. Constants, so they hold on every platform.
+_CHI2_1_UPPER = {
+    1e-6: 23.92812697693482893571254,
+    1e-10: 41.82145636476129413469316,
+    1e-12: 50.84412791181815558513354,
+    1e-14: 59.89608837898837760273203,
+    1e-15: 64.43046352012365839143834,
+    1e-16: 68.9694609585165746218381,
+    1e-30: 132.7998927050142172744022,
+    1e-300: 1373.872631222394137093309,
+}
+
+
+@pytest.mark.parametrize("alpha", sorted(_CHI2_1_UPPER, reverse=True))
+def test_the_critical_value_is_the_exact_quantile_at_an_extreme_level(alpha):
+    # z(1 - tail) ** 2 was 3.9e-9 relative low at 1e-10, 3.4e-6 low at
+    # 1e-12, 2.6e-5 high at 1e-14, 64.22 at 1e-15 and inf from 1e-16. The
+    # tail's own quantile is within a few ulps of the exact value. A
+    # one-sided bound at alpha / 2 has the same tail, so the same value
+    # (the 50:50 chi-bar-square's upper quantile at alpha / 2).
+    exact = _CHI2_1_UPPER[alpha]
+    two = search.critical_value(alpha, "two-sided")
+    assert two == pytest.approx(exact, rel=4e-15, abs=0)
+    assert search.critical_value(alpha / 2, "lower") == two
+    assert search.critical_value(alpha / 2, "upper") == two
+
+
+@pytest.mark.parametrize("alpha", [1e-12, 1e-15])
+def test_a_bound_at_a_tiny_level_is_the_closed_form_one(alpha):
     # An Exponential's profile deviance in its rate is closed form,
     # 2 [d log(lam_hat / lam) - d + lam T]: its likelihood-ratio interval
-    # at alpha_ci = 1e-12 is where that reaches the chi-squared quantile.
-    from scipy.special import chdtri
-
+    # is where that reaches the chi-squared quantile. At 1e-15 the old
+    # critical value (64.22 for 64.43) put the ends 1.1% and 0.2% inside.
     x = np.array([0.4, 1.1, 1.7, 2.2, 3.0, 3.6, 4.9, 6.1, 7.4, 9.8])
     model = surv.Exponential.fit(x)
     d, total = x.size, x.sum()
     lam_hat = d / total
-    alpha = 1e-12
-    crit = chdtri(1, alpha)
+    crit = _CHI2_1_UPPER[alpha]
 
     def excess(lam):
         return 2 * (d * np.log(lam_hat / lam) - d + lam * total) - crit
