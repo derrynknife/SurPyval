@@ -1242,6 +1242,23 @@ limitations are listed at the end of this entry.
   warning that it is open; it was silent (#1805).
 - ``release_time_cb``'s bootstraps take ``n_boot`` by the rule of every
   other bootstrap bound (at least 2 refits), not at least 20 (#1823).
+- ``JointFrailtyModel.param_cb(method='lr')``: three 99% bounds on the
+  conformance suite's fixture change, and the new values are the more
+  correct ones. v0.32's searches stopped short of the profile's lower
+  points; the full profile solves of v0.33 find that the profile does not
+  reach the critical value on that side, so the side is open.
+  Intentional numerical changes since v0.32 (the other 69 of the 72
+  bounds of that fixture agree with v0.32 to 1e-7, relative):
+
+  - ``terminal_shape``, upper bound at 99%: was 17.85, is ``inf``, with
+    a warning that the side is open;
+  - ``terminal_shape``, two-sided at 99%: was ``[0.663, 21.17]``, is
+    ``[0.663, inf]``;
+  - ``terminal: coef_0``, lower bound at 99%: was -3.89, is ``-inf``,
+    with a warning that the side is open.
+
+  These searches are slow: the 72 bounds took at least 1,906 s on one
+  local core, against about 420 s in v0.32 (#1837, open).
 
 **Deprecated.**
 
@@ -1917,6 +1934,13 @@ limitations are listed at the end of this entry.
   pickling, which drops them). Seen on a joint model's (``WeibullJointPH``)
   bound on ``beta`` under Python 3.13; the values agree to every printed
   digit (#1816).
+- An offset ``GeneralizedF`` fit whose likelihood has no finite maximum
+  (it stops with a warning, the shape parameters running off) gives a
+  likelihood-ratio bound on the offset that may or may not take the
+  Normal limit: whether it does depends on where the fit stopped, which
+  varies by platform. On the same data the lower side of the offset was
+  ``-inf`` (the limit taken) on most runs and finite on one Linux
+  runner.
 
 **Documentation.**
 
@@ -1980,6 +2004,15 @@ limitations are listed at the end of this entry.
   seeds at a few replicates, failing only on a grossly wrong result
   (``surpyval/tests/calibration/README.md``). The selection of studies by
   change, and its ``calibration-covered`` record, are gone.
+- The slowest likelihood-ratio tests run in the weekly run, not the
+  release run (``WEEKLY_ONLY`` in ``.github/calibration_plan.py``): the
+  conformance suite's five checks of the ``JointFrailty`` case's
+  likelihood-ratio ``param_cb`` (72 bounds, over 40 minutes on a hosted
+  runner) and a joint model's bounds with a correlation held on its edge
+  (up to over 40 minutes). Since v0.33 the likelihood-ratio search makes
+  full profile solves at every step, which on these fits take minutes
+  each; the speed-up is #1837, which stays open. They carry the
+  ``calibration`` mark, and no smoke job runs them.
 
 v0.32 (6 December 2026)
 -----------------------

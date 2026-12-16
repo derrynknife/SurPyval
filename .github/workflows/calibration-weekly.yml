@@ -8,7 +8,8 @@ name: calibration-weekly
 # each job's summary holds every check's line and the pooled coverage,
 # its log is kept for 90 days, and a red job is a finding to report and
 # investigate on dev. The release pull request runs the studies as a
-# smoke run instead (actions.yml).
+# smoke run instead (actions.yml). The tests in the plan's WEEKLY_ONLY
+# (too long for a release job, #1837) run here only.
 #
 # GitHub runs a scheduled workflow from the default branch's copy of
 # this file, whichever branch that is; the run checks out ``dev``

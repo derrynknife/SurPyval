@@ -32,7 +32,8 @@ SurPyval does not install:
     elsewhere joins them by carrying the ``calibration`` mark: the
     likelihood-ratio option sweeps of the slow families
     (conformance/registry.py, ``Bound.nightly``), and the files listed in
-    the plan's ``ELSEWHERE``.
+    the plan's ``ELSEWHERE``. Those in the plan's ``WEEKLY_ONLY`` run in
+    the weekly run only, not in the release run's smoke jobs.
 
 ``scenarios``
     The practitioner scenario cards under ``surpyval/tests/scenarios``:

@@ -1,7 +1,10 @@
-"""The calibration plan (``.github/calibration_plan.py``): every study
-runs in exactly one of the weekly run's full groups and in exactly one of
-the release run's smoke jobs, and declares the code it checks, so that
-the studies a change touches can be found (``since``).
+"""The calibration plan (``.github/calibration_plan.py``): every
+calibration test runs in exactly one of the weekly run's full groups,
+and in exactly one of the release run's smoke jobs unless it is in the
+plan's ``WEEKLY_ONLY`` list (tests too long for a release job, each with
+its reason there: #1837), which no smoke job runs; and every study
+declares the code it checks, so that the studies a change touches can
+be found (``since``).
 
 A study's code is what it declares in ``MODULES``; these tests hold the
 declarations to what the study uses of the package: every class and
@@ -469,6 +472,7 @@ def test_the_smoke_run_has_the_tests_elsewhere_and_its_limits_nest(plan):
         g.name
         for g in plan.GROUPS
         if not any(t.startswith(plan.CALIBRATION + "/") for t in g.tests)
+        and not g.weekly_only
     ]
     assert set(outside) <= set(names)
     assert {"marked-elsewhere", "scenarios"} <= set(outside)
@@ -477,5 +481,95 @@ def test_the_smoke_run_has_the_tests_elsewhere_and_its_limits_nest(plan):
         assert g.job_timeout <= 90, g.name  # minutes, not hours
     jobs = plan.smoke_jobs()
     assert [j["group"] for j in jobs] == names
-    assert all("--deselect" not in str(j["args"]) for j in jobs)
+    # the only tests a smoke job leaves out are the weekly-only ones
+    deselected = {
+        d
+        for j in jobs
+        for d in re.findall(r"--deselect '([^']+)'", str(j["args"]))
+    }
+    assert deselected <= set(plan.WEEKLY_ONLY)
     json.dumps(jobs)
+
+
+# The weekly-only tests: in one full group of their own, in no smoke job.
+
+
+def test_the_weekly_only_tests_run_in_one_full_group_and_no_smoke_job(plan):
+    """Each ``WEEKLY_ONLY`` test is listed by exactly one full group, a
+    weekly-only one; every other full group, and every smoke job, whose
+    file or directory holds it deselects it; no smoke job lists it, and
+    no weekly-only group is a smoke job."""
+    assert plan.WEEKLY_ONLY
+    assert len(set(plan.WEEKLY_ONLY)) == len(plan.WEEKLY_ONLY)
+    weekly = [g for g in plan.GROUPS if g.weekly_only]
+    assert {t for g in weekly for t in g.tests} == set(plan.WEEKLY_ONLY)
+    full = {j["group"]: str(j["args"]) for j in plan.plan(None)[0]}
+    smoke = {j["group"]: str(j["args"]) for j in plan.smoke_jobs()}
+    assert not {g.name for g in weekly} & set(smoke)
+    for test in plan.WEEKLY_ONLY:
+        listed = [g.name for g in plan.GROUPS if test in g.tests]
+        assert len(listed) == 1 and listed[0] in {g.name for g in weekly}
+        quoted = f"'{test}'"
+        for g in plan.GROUPS:
+            holds = any(plan._holds(t, test) for t in g.tests)
+            if g.name == listed[0]:
+                assert quoted in full[g.name]
+            elif holds:
+                assert f"--deselect {quoted}" in full[g.name], g.name
+        for g in plan.smoke_groups():
+            assert test not in g.tests
+            if any(plan._holds(t, test) for t in g.tests):
+                assert f"--deselect {quoted}" in smoke[g.name], g.name
+    # the sweeps and the tests marked elsewhere hold them
+    assert "--deselect" in smoke["sweeps-rest"]
+    assert "--deselect" in smoke["marked-elsewhere"]
+
+
+def test_the_weekly_only_groups_have_the_most_a_job_can_have(plan):
+    # Not yet timed on a runner (#1837): limits near GitHub's six hours.
+    for g in plan.GROUPS:
+        if g.weekly_only:
+            assert g.job_timeout == 355 and g.test_timeout >= 20000, g.name
+
+
+@pytest.fixture(scope="module")
+def weekly_collected(plan):
+    """The calibration-marked tests of the files that hold the
+    weekly-only tests, collected as the weekly run collects them."""
+    files = sorted({plan._file(t) for t in plan.WEEKLY_ONLY})
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-p",
+            "no:randomly",
+            "--run-calibration",
+            "-m",
+            "calibration",
+            *files,
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+    )
+    ids = [line for line in out.stdout.splitlines() if "::" in line]
+    assert ids, out.stdout + out.stderr
+    return ids
+
+
+def test_the_weekly_only_tests_are_real_and_carry_the_mark(
+    plan, weekly_collected
+):
+    """Each weekly-only id is a collected test with the ``calibration``
+    mark (so the release run's test parts skip it), and every test of
+    the JointFrailty likelihood-ratio bound's shared unit is in the list
+    (a test added to that unit would otherwise reach the smoke run)."""
+    assert set(plan.WEEKLY_ONLY) <= set(weekly_collected)
+    unit = {i for i in weekly_collected if i.endswith(plan._JF_LR)}
+    assert unit == set(plan.WEEKLY_ONLY_JOINT_FRAILTY)

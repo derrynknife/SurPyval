@@ -1255,7 +1255,14 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     # these data (nan; #1697 does not reach it), so its limit, 5.52, is
     # not taken. Walked to its first crossing, which it does not reach
     # before the Normal's deviance (#1690), it is -inf too, and the limit
-    # is taken.
+    # is taken -- where the fit stopped as it does locally. The offset
+    # GeneralizedF fit has no finite maximum (it stops with a warning at
+    # Q about 99, P about 8500), and where it stops differs by platform:
+    # on one Linux 3.13 runner in four (16 Dec 2026) the offset's lower
+    # side came out finite and the limit was not taken. So for the
+    # GeneralizedF only the limit's candidacy is asserted, not that it is
+    # taken (the maintainer's decision of 16 Dec 2026; a known limitation
+    # in the changelog).
     x = _normal_like(name)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -1276,7 +1283,10 @@ def test_a_generalised_family_offset_limit_is_the_normal_without_sides(name):
     assert fit.sides == () and fit.path == (0, -1.0)
     assert np.all(np.diff(deviances) > 0)
     assert abs(deviances[-1] - d) < 1e-2 * d
-    assert d < crit and taken == d
+    assert d < crit
+    if name == "GeneralizedF":
+        return
+    assert taken == d
     assert offset[0] == -np.inf
 
 

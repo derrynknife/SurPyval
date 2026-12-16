@@ -19,6 +19,10 @@ lists every check's line and the pooled coverage; the logs are kept for
 investigate it on `dev`. It blocks no release. Coverage is documented
 per method from the latest full results.
 
+A few calibration-marked tests that are not studies run in the weekly
+run only (the plan's `WEEKLY_ONLY`, each with its reason): they take
+longer than a release job allows, and a smoke run cannot shorten them.
+
 Locally: `python -m pytest --run-calibration -rP <study file>`;
 `python .github/calibration_plan.py since BASE HEAD` lists the studies a
 change touches.
