@@ -4,7 +4,11 @@ cb, quantile_cb, mean_cb, cs_cb, rmst_cb, mrl_cb ...), not param_cb or
 coefficients. Per case, a fresh process, records in PARTS/<case>.json.
 Run from a worktree root: python record.py PARTS [jobs] [case ...]"""
 
-import json, multiprocessing, os, sys, time
+import json
+import multiprocessing
+import os
+import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.getcwd(), "scripts", "refactor"))
@@ -18,8 +22,9 @@ os.environ.update(
 )
 
 
-def one(name):
-    import snapshot as s
+def one(name: str) -> tuple[str, dict, float]:
+    import snapshot as s  # type: ignore[import-not-found]
+
     from surpyval.tests.conformance import registry as reg
 
     s._seed()
@@ -29,7 +34,7 @@ def one(name):
         for b in case.bounds
         if s._is_lr(b) and b.kind not in ("param", "coef")
     ]
-    out = {}
+    out: dict = {}
     if not keep:
         return name, out, 0.0
     model, out["fit"] = s.run(lambda: case.fit(case.data()))
@@ -51,8 +56,9 @@ if __name__ == "__main__":
     parts = Path(sys.argv[1])
     parts.mkdir(parents=True, exist_ok=True)
     jobs = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-    from surpyval.tests.conformance import registry as reg
     import snapshot as s
+
+    from surpyval.tests.conformance import registry as reg
 
     names = sys.argv[3:] or [
         n
