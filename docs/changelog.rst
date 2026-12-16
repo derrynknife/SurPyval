@@ -10,12 +10,15 @@ v0.34 (unreleased)
   from where the previous point of the same call found its bound, and a
   side's search from the points the other side's search had evaluated.
   The same bound could differ between a band, the point alone, or after
-  earlier calls: in its last digits (up to 1.7e-14 measured) where the
-  search converges, and by more where it does not and warns that the
-  bound may fall short. A WeibullAH's ``alpha_ci=1e-10`` two-sided
-  ``qf(0.95)`` lower bound was 8.2886 after the other bounds and is now
-  8.1482 in any order; both fall short of the region's extreme, 7.6717,
-  and the warning says so. A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  earlier calls: in its last digits (up to 1.7e-14 measured; 6.8e-10 on
+  a LogNormalAFT's 99% bands) where the search converges, and by more
+  where it does not and warns that the bound may fall short. A
+  WeibullAH's ``alpha_ci=1e-10`` two-sided ``qf(0.95)`` lower bound was
+  8.2886 on one machine and 8.6042 on another after the same other
+  bounds, against the region's extreme, 7.6717; it is now the same in
+  any order on a machine, but where its search does not converge (it
+  warns) it can still differ between machines and BLAS thread counts
+  (#1780). A LogNormalAH's ``alpha_ci=1e-10`` upper bound
   on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
   region the lower side's search had found beyond the profile's first
   crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
@@ -23,6 +26,17 @@ v0.34 (unreleased)
   that holds the estimate). Each side of each point is now searched from
   its level's region alone, so a bound is the same to the bit in any call
   order, the other side asked for or not (#1771).
+- An offset model's likelihood-ratio band no longer depends on where the
+  walk along a parameter's valley to the family's limit happened to
+  stop. Where the walk read the profile as level short of the limit (an
+  offset LogNormal's ``mu`` upper side on macOS arm64, which reaches the
+  Normal on Linux), the band's searches walked on down the valley to an
+  offset of about -e^42, where the times lose their digits: the 90% lower
+  bound on ``sf(18)`` of an offset LogNormal close to a Normal was 0.5 on
+  that platform, against the Normal's 0.7745 (and 0.7745 on Linux). Such a
+  side is now treated as reaching the limit, which the band takes as a
+  candidate of its own; no band in the likelihood-ratio snapshot moves on
+  Linux-like paths (#1771).
 - ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
   infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
   at 99% and beyond, as a candidate of their own, as the power-law limit
@@ -33,6 +47,7 @@ v0.34 (unreleased)
   ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
   ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
   bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+
 **Maintenance.**
 
 - The calibration studies' check of the reported standard errors
