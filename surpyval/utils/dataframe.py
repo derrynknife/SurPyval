@@ -855,7 +855,7 @@ def fit_from_columns(
         **{
             name: value
             for name, value in columns.items()
-            if name not in readers and not _is_scalar_window(name, value)
+            if not _is_scalar_window(name, value)
             # (a design names its own missing covariates)
             and not (design and name == "Z_cols")
         },
