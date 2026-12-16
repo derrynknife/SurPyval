@@ -52,6 +52,7 @@ v0.34 (unreleased)
   parameter space so that the baseline cannot concentrate (a bound on the
   shape) would remove the ridge but change the model's definition; it is
   left for a later decision (``DECISIONS.md``, 16 Dec 2026).
+
 **Fixed.**
 
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
