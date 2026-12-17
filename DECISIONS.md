@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-17
+
+### Speed tests count the package's work; a guard keeps clocks and search records out of tests (17 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A test that a computation is fast enough counts its work instead of timing it: the lines of the package's own code it executes (`sys.settrace` on the package's frames, so numpy's and scipy's versions do not move the count) and the peak memory it holds (`tracemalloc`), with the call stopped at once past its line limit (`surpyval/tests/_work.py`). Each limit is at least four times today's count and fails the test's former defect, re-introduced, at once. A test whose defect was a quadratic inside one C call holding no n-by-n memory (a mask over every row per item, `list.count` per id, a pass over the time grid per item) keeps its timing, listed with that reason in `test_no_clock_assertions.py`, which fails on any other clock read in a test file and on any read of a likelihood-ratio search's private record (`__dict__["_lr_...`) outside its own list. | principle (CLAUDE.md's platform note; the 16 Dec 2026 precedents; "Tests check results, not the platform's path or the machine's speed", 17 Dec 2026) | A clock measures the machine and its load: the limits held only because the work was ten to a thousand times below them, and one (a joint frailty profile, 60 s) failed on hosted runners. The counts are the same on arm64 under numpy 2.4.6 and 2.5.5. | done |
+
 ## 2026-12-16
 
 ### The integral from -inf along a fast periodic path, one period at a time (16 Dec 2026, #1664)
