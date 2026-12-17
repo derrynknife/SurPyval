@@ -176,10 +176,15 @@ v0.34 (unreleased)
   ``9e-11``, the first crossings of an independent profile of the
   quantile (the first two still warn, as they did); its ``1e-9`` bound,
   9.0933, is still short of that profile's 8.1127 and warns, as it did.
-  At the ordinary levels one bound moves: a ``WeibullAH``'s 95% lower
-  bound on ``hf(2)`` at ``Z = [0, 1.8]``, from 0.0043609 to 0.0043501,
-  towards the 0.0041836 an independent profile puts the region's extreme
-  at (the earlier value has deviance 0.136 inside the critical value).
+  At the ordinary levels, a ``WeibullAH``'s lower bounds on ``hf(2)`` at
+  ``Z = [0, 1.8]``, where the region's boundary meets the model's
+  support, move outward to the region's extreme: 95% two-sided from
+  0.0043501 to 0.0041835, one-sided from 0.0060782 to 0.0060778, and at
+  ``alpha_ci=1e-6`` one-sided from 8.6188e-5 to 7.3602e-5 (each checked
+  against a point of the region an independent profile finds and a value
+  it puts outside; the search had stopped at the corner of the two,
+  where the deviance's differences were not finite, and passed the
+  point as checked).
   At extreme levels (``1e-6`` to ``1e-12``) a cause-specific NHPP's
   upper bounds on ``cif`` and ``total_cif`` move out by up to 18%, and
   a gamma-frailty Cox-Lewis model's on ``cif`` at its later times from

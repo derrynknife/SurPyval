@@ -46,6 +46,7 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
+    LR_WITNESS,
     critical_value,
     signed_side,
     warn_unsettled,
@@ -131,9 +132,9 @@ def _widen(
     #1864): the extreme over the region is the more extreme of its
     members' and its limit's, which the members approach only down a
     valley. A side the members' search did not check (``unsure``) stays
-    unsettled, whatever the limit gives (the members may reach further);
-    a side the limit replaced is unsettled where the limit's own search
-    did not check it."""
+    unsettled (the members may reach further), unless their answer has
+    run out onto the limit's checked bound; a side the limit replaced is
+    unsettled where the limit's own search did not check it."""
     if not region._lr_limit_fits():
         return found
     theirs_unsure: set[float] = set()
@@ -157,9 +158,17 @@ def _widen(
     widened = region._lr_widen(np.array([found]), crit, "two-sided", theirs)
     out = (float(widened[0, 0]), float(widened[0, 1]))
     for side, a, b in zip((-1.0, 1.0), found, out):
-        if a != b and not (np.isnan(a) and np.isnan(b)):
-            if side in theirs_unsure:
-                unsure.add(side)
+        if a == b or (np.isnan(a) and np.isnan(b)):
+            continue
+        if side in theirs_unsure:
+            unsure.add(side)
+        elif side in unsure and abs(b - a) <= LR_WITNESS * max(abs(b), 1e-6):
+            # The members' unchecked answer ran out along the valley onto
+            # the limit's checked bound (to the probes' resolution): the
+            # limit is the extreme they approach, and is checked. (A
+            # GoelOkumoto's 9e-11 upper bound on iif(50): the members at
+            # 0.327659587, the constant rate's bound 0.3276595867.)
+            unsure.discard(side)
     return out
 
 

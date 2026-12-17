@@ -1951,6 +1951,12 @@ class _PsiBoundSearch:
         for _ in range(_LR_RESUME):
             if self.stationary(direction, x):
                 if unchecked:
+                    # (the most extreme point known checks out: the bound
+                    # is its value where the two agree to the probes'
+                    # resolution, else it is not checked)
+                    at = self.psi_u(x)
+                    if abs(at - bound) <= _LR_WITNESS * max(abs(bound), 1e-6):
+                        return at
                     self.unsettled_sides.add(direction)
                 return bound
             found = []
@@ -2030,32 +2036,41 @@ class _PsiBoundSearch:
         extreme: the searches' checks (``checks_out``) look for a point a
         hair further out from the estimate and from beside the answer,
         and miss one along a boundary that curves away (#1864)."""
+        key = (direction, confirm, onp.asarray(x, dtype=float).tobytes())
+        kept = self.__dict__.setdefault("_checked_points", {})
+        if key not in kept:
+            kept[key] = self._stationary(direction, x, confirm)
+        return kept[key]
+
+    def _stationary(
+        self, direction: float, x: npt.NDArray, confirm: bool
+    ) -> bool:
+        """``stationary``, not kept."""
         normals = self._active_normals(x)
         if normals is None:
             return False
-        grads = {
-            h: direction * central_gradient(self.psi_u, x, h)
-            for h in (_LR_FD_STEP, _LR_FD_COARSE, _LR_FD_FINE)
-        }
-        if not all(onp.all(onp.isfinite(g)) for g in grads.values()):
-            return False
-        # (the differences' noise: how far the gradient moves with its
-        # step; a Wiener process's survival function is computed to so few
-        # digits that it moves by 3% of its length)
-        noise = float(
-            onp.linalg.norm(grads[_LR_FD_STEP] - grads[_LR_FD_COARSE])
-        )
-        kkt = False
-        for h, slack in ((_LR_FD_STEP, noise), (_LR_FD_FINE, 0.0)):
-            g = onp.asarray(grads[h], dtype=float)
+
+        def kkt_holds(g: npt.NDArray, slack: float) -> bool:
+            g = onp.asarray(g, dtype=float)
             size = float(onp.sqrt(g @ g))
-            if size == 0.0:
-                kkt = True
-                break
-            residual = self._kkt_residual(normals, g)
-            if residual <= _LR_KKT * size + slack:
-                kkt = True
-                break
+            return size == 0.0 or (
+                self._kkt_residual(normals, g) <= _LR_KKT * size + slack
+            )
+
+        g = direction * central_gradient(self.psi_u, x, _LR_FD_STEP)
+        if not onp.all(onp.isfinite(g)):
+            return False
+        kkt = kkt_holds(g, 0.0)
+        if not kkt:
+            # (the differences' noise, how far the gradient moves with its
+            # step, as slack: a Wiener process's survival function is
+            # computed to so few digits that it moves by 3% of its length;
+            # and the finer steps)
+            coarse = direction * central_gradient(self.psi_u, x, _LR_FD_COARSE)
+            fine = direction * central_gradient(self.psi_u, x, _LR_FD_FINE)
+            if onp.all(onp.isfinite(coarse)) and onp.all(onp.isfinite(fine)):
+                noise = float(onp.linalg.norm(g - coarse))
+                kkt = kkt_holds(g, noise) or kkt_holds(fine, 0.0)
         if not kkt:
             return False
         return not confirm or self._witness(direction, x) is None
@@ -2153,8 +2168,26 @@ class _PsiBoundSearch:
                 size = float(onp.sqrt(move @ move))
                 if onp.isfinite(size) and size > 0:
                     steps += [(move / size, f * size) for f in (1.0, 0.5)]
+        supported = self.support is not None
+        on = self.dev_u(x) >= self.crit - _LR_SHORT
+        gd, slope = onp.zeros(len(x)), 0.0
+        if not supported and on:
+            gd = onp.asarray(self.dev_gradient(x), dtype=float)
+            slope = float(onp.sqrt(gd @ gd))
+            if not (onp.isfinite(slope) and slope > 0):
+                return None
         for d, length in steps:
-            y = self._restore(x + length * d)
+            if supported:
+                y = self._restore(x + length * d)
+            elif on:
+                # (onto the boundary along its normal at x: Newton's
+                # steps on the deviance alone)
+                y = self._onto_boundary_along(
+                    x + length * d, gd / slope, slope
+                )
+            else:
+                y = self.model._lr_start(x + length * d, self.box)
+                y = y if self._in_region(y) else None
             if y is not None and direction * (self.psi_u(y) - psi0) > gain:
                 return y
         return None
@@ -2909,5 +2942,6 @@ LN_MAX = _LN_MAX
 LN_TINY = _LN_TINY
 LR_RESOLVED = _LR_RESOLVED
 LR_UNREACHABLE = _LR_UNREACHABLE
+LR_WITNESS = _LR_WITNESS
 LRCoord = _LRCoord
 PsiBoundSearch = _PsiBoundSearch
