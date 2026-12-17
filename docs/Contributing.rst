@@ -45,11 +45,7 @@ property tests of one case's bound (``test_options.py``, one parametrize
 id) in one worker (``_shared_unit`` in the root ``conftest.py``), so they
 read the bounds one of them computed rather than each worker computing
 them again; under the default ``--dist load`` the results are the same,
-only slower. The first of those tests computes every bound the unit's
-tests read, in a fixed order, on a fit of the unit's own, and the
-results (or the exception a computation raised) are kept until the
-unit's last test has run (``conformance/shared.py``), so no bound depends
-on which tests ran before it. The second executes the ``>>>`` examples in the
+only slower. The second executes the ``>>>`` examples in the
 docstrings and checks their printed output, so a docstring example is a
 tested promise like any other.
 
@@ -145,11 +141,7 @@ through each property that applies to it:
   way of building it gives it the same attributes, each declared on the
   class (``test_attributes.py``);
 - every option of every confidence bound, ``interp=`` value and estimation
-  option (``test_options.py``; that each kind of bound a ``method=``
-  asks for is offered or refused by name is checked where the call
-  chooses its engine: a likelihood-ratio search is stopped there and a
-  small bootstrap is made and recorded, ``conformance/routing.py``),
-  behaviour outside the data
+  option (``test_options.py``), behaviour outside the data
   (``test_outside_data.py``), that a fit which cannot converge says
   so (``test_convergence.py``), and that a covariate column the data
   cannot determine is aliased, not given an arbitrary coefficient
