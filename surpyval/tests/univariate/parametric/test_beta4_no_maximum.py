@@ -82,3 +82,149 @@ def test_an_interior_fit_does_not_warn_of_no_maximum():
     assert not [w for w in rec if "finite maximum" in str(w.message)]
     assert model.params[0] > 1 and model.params[1] > 1
     assert model.params[2] < x.min() and model.params[3] > x.max()
+
+
+# -- likelihood-ratio bounds (#1862) ---------------------------------------
+#
+# The likelihood-ratio region is the set of parameters within a critical
+# value of the maximum. A fit that ran an end onto its extreme observation
+# is not a maximum (the likelihood rises without bound there), so it has
+# no region: every likelihood-ratio entry point refuses, saying why and
+# what to use. A fit with both ends outside the data is a local maximum
+# and keeps its bounds.
+
+
+def _no_maximum_fit():
+    model, _ = _fit(**_fixture())
+    return model
+
+
+_LR_CALLS = {
+    "param_cb": lambda m: m.param_cb("alpha", method="lr"),
+    "cb": lambda m: m.cb([0.3, 0.5], method="lr"),
+    "quantile_cb": lambda m: m.quantile_cb([0.1, 0.5], method="lr"),
+    "mean_cb": lambda m: m.mean_cb(method="lr"),
+    "mrl_cb": lambda m: m.mrl_cb([0.3], method="lr"),
+    "rmst_cb": lambda m: m.rmst_cb(0.5, method="lr"),
+    "cs_cb": lambda m: m.cs_cb(0.1, 0.3, method="lr"),
+}
+
+
+def test_the_fixture_fit_says_it_has_no_maximum():
+    model, rec = _fit(**_fixture())
+    assert model.maximum == "no finite maximum"
+    assert [w for w in rec if str(w.message).startswith(NO_MAXIMUM)]
+    # a on the smallest observation, to half the digits of the width
+    assert model.params[2] == pytest.approx(0.1, abs=1e-12)
+
+
+@pytest.mark.parametrize("name", sorted(_LR_CALLS))
+def test_lr_bounds_refuse_where_the_fit_has_no_maximum(name):
+    model = _no_maximum_fit()
+    with pytest.raises(ValueError) as refusal:
+        _LR_CALLS[name](model)
+    message = str(refusal.value)
+    # the argument, the reason and what to use instead
+    assert message.startswith("'method' must be one of 'wald', 'bootstrap'")
+    assert "got 'lr'" in message
+    assert f"Beta4.{name} has no likelihood-ratio bound" in message
+    assert "a = 0.1 on the smallest observation 0.1" in message
+    assert "the likelihood is unbounded" in message
+    assert "alpha below 1 makes the density infinite at a" in message
+    assert "no maximum-likelihood estimate" in message
+    assert "Use how='MPS'" in message
+    assert "method='bootstrap'" in message
+
+
+def test_a_likelihood_contour_refuses_where_the_fit_has_no_maximum():
+    model = _no_maximum_fit()
+    with pytest.raises(ValueError, match="this Beta4 fit has none") as no:
+        model.likelihood_contour()
+    assert "the likelihood is unbounded" in str(no.value)
+    assert "how='MPS'" in str(no.value)
+
+
+def test_an_end_whose_shape_is_held_at_1_or_more_is_not_refused():
+    # Shapes held at 1: the density is finite (uniform) at the ends, which
+    # sit on the extremes as the Uniform's do, a genuine maximum.
+    model, _ = _fit(**_fixture(), fixed={"alpha": 1.0, "beta": 1.0})
+    assert model._lr_no_maximum() is None
+    # Held below 1 the ends still run onto the extremes: refused
+    model, _ = _fit(**_fixture(), fixed={"alpha": 0.5, "beta": 0.5})
+    assert model._lr_no_maximum() is not None
+
+
+# 60 quantiles of 2 + 3 Beta(6, 6), rounded: a fit with both ends outside
+# the data and both shapes above 2 (the regular case, Smith 1985)
+_INTERIOR = np.array(
+    [
+        2.5613, 2.7014, 2.782, 2.8421, 2.8913, 2.9338, 2.9715, 3.0058,
+        3.0374, 3.0668, 3.0946, 3.1209, 3.146, 3.1701, 3.1934, 3.2159,
+        3.2378, 3.2591, 3.2799, 3.3003, 3.3203, 3.34, 3.3594, 3.3786,
+        3.3976, 3.4165, 3.4352, 3.4538, 3.4723, 3.4908, 3.5092, 3.5277,
+        3.5462, 3.5648, 3.5835, 3.6024, 3.6214, 3.6406, 3.66, 3.6797,
+        3.6997, 3.7201, 3.7409, 3.7622, 3.7841, 3.8066, 3.8299, 3.854,
+        3.8791, 3.9054, 3.9332, 3.9626, 3.9942, 4.0285, 4.0662, 4.1087,
+        4.1579, 4.218, 4.2986, 4.4387,
+    ]
+)  # fmt: skip
+
+
+def _profile_lower_alpha(x, alpha_ci):
+    """The lower likelihood-ratio bound on alpha, from the closed-form
+    log-likelihood: the profile over beta, a and b (each end a log gap
+    from its extreme observation) by scipy, and its crossing of the
+    chi-square(1) critical value by brentq."""
+    from scipy.optimize import brentq, minimize
+    from scipy.special import betaln
+    from scipy.stats import chi2
+
+    lo, hi = x.min(), x.max()
+
+    def ll(alpha, beta, a, b):
+        return np.sum(
+            (alpha - 1) * np.log(x - a)
+            + (beta - 1) * np.log(b - x)
+            - (alpha + beta - 1) * np.log(b - a)
+            - betaln(alpha, beta)
+        )
+
+    def rest(v):
+        return np.exp(v[0]), lo - np.exp(v[1]), hi + np.exp(v[2])
+
+    def best(f, start):
+        r = minimize(
+            f,
+            start,
+            method="Nelder-Mead",
+            options=dict(xatol=1e-12, fatol=1e-13, maxiter=80000),
+        )
+        return minimize(f, r.x, method="BFGS", options=dict(gtol=1e-10))
+
+    full = best(
+        lambda v: -ll(np.exp(v[0]), *rest(v[1:])),
+        np.log([3.0, 3.0, 0.2, 0.2]),
+    )
+    crit = chi2.ppf(1 - alpha_ci, 1)
+
+    def deviance(alpha):
+        prof = best(lambda v: -ll(alpha, *rest(v)), full.x[1:])
+        return 2 * (prof.fun - full.fun) - crit
+
+    return brentq(deviance, 1.2, float(np.exp(full.x[0])), xtol=1e-12)
+
+
+def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
+    model, rec = _fit(x=_INTERIOR)
+    assert model.maximum == "verified"
+    assert not [w for w in rec if "finite maximum" in str(w.message)]
+    assert model.params[2] < _INTERIOR.min()
+    assert model.params[3] > _INTERIOR.max()
+    assert model._lr_no_maximum() is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lower = model.param_cb("alpha", alpha_ci=0.05, method="lr")[0]
+    # 1.53818 by the profile above
+    assert lower == pytest.approx(
+        _profile_lower_alpha(_INTERIOR, 0.05), rel=1e-6
+    )
