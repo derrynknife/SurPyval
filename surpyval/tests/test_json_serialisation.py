@@ -19,6 +19,7 @@ the variants that carry non-finite values) through
 method of the restored model with the original's.
 """
 
+import copy
 import inspect
 import json
 import re
@@ -970,6 +971,57 @@ def models():
     return _MODELS
 
 
+def _exact_key(value):
+    """A key equal for two arguments only if they are: a numeric array
+    (or list) by its dtype, shape and bytes, a plain scalar by its
+    ``repr``; anything else by a key of its own, so it never matches."""
+    if value is None or isinstance(value, (str, bool, int, float)):
+        return ("scalar", repr(value))
+    try:
+        a = np.asarray(value)
+    except Exception:
+        return ("unmatched", object())
+    if a.dtype.kind in "biufc":
+        return ("array", a.dtype.str, a.shape, a.tobytes())
+    return ("unmatched", object())
+
+
+_RANKINGS: dict = {}
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _each_ranking_once():
+    """``surpyval.fit_best`` computed once per exact set of arguments.
+
+    A univariate model's ``diagnose()`` ranks the other distributions on
+    its data with ``fit_best`` (``diagnostics.univariate._alternatives``):
+    about 235 fits, over 90% of the call (148 of 154 s on one core for
+    the truncated parametric case's eight points). The round-trip tests
+    call ``diagnose`` on the original and on each restored copy with data
+    (five to nine times a case before), so the ranking of one data set
+    was computed again each time. ``fit_best`` is a function of its
+    arguments alone (it draws nothing from numpy's global generator), so
+    a restored model whose data are the original's, bit for bit, gets
+    the ranking the original got, which a fresh call would give too; a
+    restored model whose data differ in any bit misses and is ranked
+    afresh, so a lost or altered value still shows. Each caller gets its
+    own copy."""
+    real = surpyval.fit_best
+
+    def fit_best(*args, **kwargs):
+        key = (
+            tuple(_exact_key(a) for a in args),
+            tuple(sorted((k, _exact_key(v)) for k, v in kwargs.items())),
+        )
+        if key not in _RANKINGS:
+            _RANKINGS[key] = real(*args, **kwargs)
+        return copy.deepcopy(_RANKINGS[key])
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(surpyval, "fit_best", fit_best)
+        yield
+
+
 def _model_class(model):
     """The model's public class: a private route of a public class (the
     interval-censored ``CompetingRisks``) is documented under it."""
@@ -1228,30 +1280,58 @@ def _call(method, args):
         return method(*args)
 
 
-def _compare_every_method(model, restored):
+def _compare_every_method(model, restored, expected=None, strict=False):
+    """Compare each public method of ``restored`` with ``model``'s, on the
+    first candidate arguments the original takes; the number compared.
+
+    ``expected``, a dict, keeps the original's answers between the
+    restored copies one test compares (the plain and the with-data dict,
+    or the two readers), so each is computed once: the calls are seeded
+    and the same either way. With ``strict``, nothing may raise on the
+    restored model; otherwise a ``ValueError`` that says the method needs
+    the data is the documented answer."""
+    if expected is None:
+        expected = {}
     compared = 0
     for name, method in _public_methods(model):
-        for args in _candidate_args(model):
-            try:
-                expected = _call(method, args)
-            except Exception:
+        for i, args in enumerate(_candidate_args(model)):
+            if (name, i) not in expected:
+                try:
+                    expected[name, i] = (True, _call(method, args))
+                except Exception:
+                    expected[name, i] = (False, None)
+            ok, value = expected[name, i]
+            if not ok:
                 continue
-            try:
+            if strict:
                 got = _call(getattr(restored, name), args)
-            except ValueError as err:
-                # The documented exception: what needs the fitted data
-                # (plot data, residuals, likelihood inference) says so.
-                assert "data" in str(err), (name, err)
-                break
-            assert _same(expected, got), name
+            else:
+                try:
+                    got = _call(getattr(restored, name), args)
+                except ValueError as err:
+                    # The documented exception: what needs the fitted data
+                    # (plot data, residuals, likelihood inference) says so.
+                    assert "data" in str(err), (name, err)
+                    break
+            assert _same(value, got), name
             compared += 1
             break
     return compared
 
 
+# The models whose dictionary with their data must give back every method:
+# nothing may raise on the restored copy.
+_EVERY_METHOD_WITH_DATA = (
+    "parametric",
+    "parametric_truncated",
+    "kaplan_meier",
+)
+
+
 @pytest.mark.parametrize("name", CASES)
 def test_json_round_trip_reproduces_every_public_method(name, models):
     model = models[name]
+    expected = {}
     for kind, d in _dicts(model).items():
         text = json.dumps(d, allow_nan=False)
         restored = surpyval.from_dict(_strict_loads(text))
@@ -1263,24 +1343,12 @@ def test_json_round_trip_reproduces_every_public_method(name, models):
             assert restored is model and again is model
             continue
         assert json.dumps(again.to_dict()) == json.dumps(restored.to_dict())
-        assert _compare_every_method(model, restored) > 0
-
-
-def test_with_data_restores_every_method_of_the_parametric_models(models):
-    # With the data stored, nothing may raise on the restored model.
-    for name in ("parametric", "parametric_truncated", "kaplan_meier"):
-        model = models[name]
-        text = json.dumps(model.to_dict(with_data=True), allow_nan=False)
-        restored = surpyval.from_dict(json.loads(text))
-        for method_name, method in _public_methods(model):
-            for args in _candidate_args(model):
-                try:
-                    expected = _call(method, args)
-                except Exception:
-                    continue
-                got = _call(getattr(restored, method_name), args)
-                assert _same(expected, got), (name, method_name)
-                break
+        # With the data stored, nothing may raise on the restored model of
+        # the parametric models and the Kaplan-Meier. (This was a test of
+        # its own, which computed every method of these three again,
+        # ``diagnose`` included, on another xdist worker.)
+        strict = kind == "with_data" and name in _EVERY_METHOD_WITH_DATA
+        assert _compare_every_method(model, restored, expected, strict) > 0
 
 
 # -- old dictionaries (NaN/Infinity literals) still load ----------------------
@@ -1308,10 +1376,11 @@ def test_legacy_dicts_with_nan_and_infinity_still_load(name, models):
     d = _dicts(model).get("with_data", model.to_dict())
     text = _legacy_text(d)
     assert "Infinity" in text or "NaN" in text
+    expected = {}
     restored = surpyval.from_dict(json.loads(text))
-    _compare_every_method(model, restored)
+    _compare_every_method(model, restored, expected)
     restored = _model_class(model).from_dict(json.loads(text))
-    _compare_every_method(model, restored)
+    _compare_every_method(model, restored, expected)
 
 
 def test_legacy_file_loads(tmp_path):
