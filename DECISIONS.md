@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-17
+
+### Tests check results, not the platform's path or the machine's speed (17 Dec 2026, #1867)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A test asserts what holds on every platform and under any load: a result to a stated tolerance (the platform difference measured, and what a real change would move), never the internal path a search took where the path follows the last bits, and never a wall-clock limit. A cost is held by a count that the last bits do not move; a time limit that stood for a count becomes that count (how many likelihoods, ladder steps or integrand evaluations), and one whose defect the test's value already fails is removed. Where a count does follow the last bits, it is held where it averages out. Applied first to: the likelihood-ratio cost budgets (each level's profile solves, 1.5 times recorded; the likelihoods, gradients and work within them over the nine levels together, 1.5 times their recorded sums), the Fleming-Harrington ladder tests (no ladder walked term by term beyond 64 steps), the incidence below its absolute floor (at most 5,000 integrand evaluations; 735 measured, 346,437 without the floor) and the incomplete beta's tail (its value at 1e-12). | principle (CLAUDE.md: a test's reference values must not depend on the platform; the 16 Dec 2026 precedents, #1840 to #1852) | Inside a profile solve, L-BFGS-B started at or within rounding of its minimum stops after 3 likelihoods where its three-point gradient rounds below gtol and after 9 to 63 where it does not: the zero-inflated Exponential's 80% upper bound took 574 likelihoods on x86-64 Linux and 981 on arm64, for the same 31 solves and the same bounds, and 717 to 1,293 with a tenth of its likelihoods moved by one ulp. No fixture's profile solves moved under those perturbations or between numpy 2.4.6 and 2.5.5. | done |
+
 ## 2026-12-16
 
 ### The integral from -inf along a fast periodic path, one period at a time (16 Dec 2026, #1664)
