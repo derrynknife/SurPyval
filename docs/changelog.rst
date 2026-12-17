@@ -263,9 +263,9 @@ v0.34 (unreleased)
   limit. A probe checks that each kind is offered or refused by name,
   that each spelling runs what the kind runs, and that a kind reaches its
   own engine: a kind that falls back to another kind now fails, swept
-  kinds included. A bootstrap is computed for real, with five refits and
-  a jackknife over three units for the BCa interval, so the steps after
-  the draws are checked, and spellings are compared by their bounds. An
+  kinds included. A bootstrap is computed for real, with five refits
+  and the BCa interval's full jackknife, so the steps after the draws
+  are checked, and spellings are compared by their bounds. An
   offered kind that no case sweeps, and the alternative a refusal names,
   are still run once for real under the limit. The bounds with an engine
   of their own (``OWN_ENGINES``) are also still called for real under

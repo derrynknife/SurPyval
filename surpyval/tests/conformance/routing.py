@@ -21,9 +21,7 @@ records that the call reached them: ``"bootstrap"`` for a case resample
 (:class:`Resampling`, the percentile and BCa intervals of
 ``method='bootstrap'`` and ``'bca'``), ``"parametric_bootstrap"`` for
 data simulated from the fit (:class:`Simulation`). A BCa interval's
-jackknife (``jackknife_fits``) refits the first :data:`JACKKNIFE_UNITS`
-units only: its acceleration is not the data's, but every step after it
-runs as it would, which is what a probe compares.
+jackknife (``jackknife_fits``) runs in full too, and is recorded.
 
 A call that reaches neither returns, or raises, as it would: the Wald
 and exact bounds, the refusals, and the few bounds with an engine of
@@ -125,54 +123,16 @@ def _bootstrap_draws(original):
     return record
 
 
-#: The leave-one-out refits a probe's BCa interval makes: the first few
-#: units only (the real jackknife refits every unit, one fit each).
-JACKKNIFE_UNITS = 3
-
-
 def _jackknife_fits(original):
-    from surpyval._bootstrap import Resample
-    from surpyval.utils.no_maximum import NoFiniteMaximumError
-    from surpyval.utils.warnings import ignoring_warnings
-
-    def few(rs):
-        """``jackknife_fits`` over the first :data:`JACKKNIFE_UNITS`
-        units: the same refits, of fewer units. The acceleration it gives
-        is not the data's; what the bound does with it runs as it
-        would."""
-        counts = rs.counts
-        leave: list = []
-        if rs.units is None:
-            for i in np.flatnonzero(counts)[:JACKKNIFE_UNITS]:
-                n = counts.copy()
-                n[i] -= 1
-                leave.append(
-                    (
-                        Resample(n, np.repeat(np.arange(n.size), n)),
-                        float(counts[i]),
-                    )
-                )
-        else:
-            codes = rs.units
-            k = int(codes.max()) + 1
-            for j in range(min(k, JACKKNIFE_UNITS)):
-                others = np.setdiff1d(np.arange(k), [j])
-                leave.append((Resample(counts * (codes != j), others), 1.0))
-        out = []
-        for resample, weight in leave:
-            try:
-                with ignoring_warnings(), np.errstate(all="ignore"):
-                    out.append((rs.refit(resample), weight))
-            except NoFiniteMaximumError:
-                pass
-            except rs.errors:
-                pass
+    def record(rs):
+        """``jackknife_fits`` itself, every unit left out in turn,
+        recorded."""
         if _REACHED:
             _REACHED[-1].append(("bootstrap", ("jackknife_fits",)))
-        return out
+        return original(rs)
 
-    few.__wrapped__ = original
-    return few
+    record.__wrapped__ = original
+    return record
 
 
 def _module_entries():
