@@ -3,6 +3,85 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Added.**
+
+- **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
+  took right, left and interval censoring in at most two series, which
+  it kept at the ends of the vine's order (a D-vine's first and last
+  series, a C-vine's last two), where a censored row's likelihood is in
+  closed form; a row censored anywhere else was refused. A censored
+  series anywhere else is now integrated numerically: the vine's density
+  over the series' censoring range, by an adaptive Gauss-Kronrod
+  quadrature on the series' normal score, on panels placed at quantiles
+  of its conditional distributions given the series the row observes,
+  nested where a row has two such series, over the whole censoring
+  range (to 0 or 1 for a left- or right-censored value). Every value
+  the likelihood carries through the pair-copulas' h-functions is now a
+  normal score, and each built-in family is evaluated on that scale, so
+  the likelihood keeps its accuracy however far in a tail a value or a
+  conditional probability is (see **Changed**). Measured in a row's
+  log-likelihood: Gaussian vines against the exact Gaussian copula,
+  censored at an end, away from the ends or both, with the censored
+  range's chance from ``1e-3`` to ``1e-12`` and correlations to 0.95,
+  within ``1.1e-12``, and with two censored series next to a partial
+  correlation within ``1e-3`` to ``1e-9`` of 1, within ``2e-8`` (the
+  quadrature finds a row's peak where it is narrower than its panels,
+  or outside them, and integrates the row again about it); vines of the
+  other families against ``scipy.integrate``, within ``3.4e-13``
+  (three-series vines of every built-in family and rotation, Kendall's
+  tau to 0.95); the stated accuracy is the quadrature's tolerance,
+  ``1e-8``. Next to a pair-copula whose Kendall's tau is beyond 0.995,
+  rows with two censored series away from the ends were checked against
+  an exact reference only for Gaussian pair-copulas (within ``2e-8`` at
+  Kendall's tau 0.97 to 0.99997); for other families the two orders of
+  nesting agree within ``4e-8`` to 0.995 but differ by up to 0.2 at
+  0.999, so such rows may be off by more than ``1e-8``, and ``Vine.fit``
+  warns where the fitted vine has such a pair-copula and the data such
+  rows. A row's log-likelihood stays finite however unlikely the row
+  is. A row may have up to two censored series away from the
+  ends (four with both ends); more is refused, counting the rows over
+  the limit by their pattern of censored series and naming the pair of
+  series to put at the ends of ``order`` where one brings every row
+  within the limit, or else saying that no order does and to fit a
+  Gaussian or Student-t copula. A row with one costs a few hundred evaluations of
+  the density and a row with two tens of thousands (rows with the same
+  values are computed once), so the default order keeps at the ends the
+  two series that leave the least to integrate. An edge's family and
+  start, where it is conditioned on a censored series, are chosen on
+  the rows that observe that series. ``param_cb`` (Wald and bootstrap),
+  ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
+  any vine; truncation is still refused. See "Vines" in the
+  multivariate guide.
+
+**Changed.**
+
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
+
 **Fixed.**
 
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
@@ -39,6 +118,17 @@ v0.34 (unreleased)
   80% bounds on terminal_shape are unchanged. Those profiles now follow
   the valley further out, so such bounds take longer (the 99% ones
   above, minutes more each).
+- ``Vine.fit`` on censored data chose the independence copula for
+  pairs that are dependent. Where it chooses each pair-copula's family
+  by AIC, a censored row's pair likelihood includes the chance of the
+  row's censoring range, and the independence copula was scored as if
+  that chance were 1 (a log-likelihood of 0), so it won against every
+  family on a pair with censored rows however strong the dependence.
+  It is now scored by its own censored likelihood. A fit with censored
+  rows and ``Independence`` among the candidates (the default) can
+  choose other families than it did, with a higher likelihood; fits of
+  complete data, and fits with ``families=`` given, are unchanged.
+
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
   proportional hazards or proportional odds model with a baseline defined
   below 0 (Normal, Gumbel, Logistic), along a periodic ``CovariatePath``
