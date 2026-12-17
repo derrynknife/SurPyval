@@ -40,3 +40,47 @@ jobs:
     with:
       mode: full
       ref: dev
+
+  # The whole test suite on Python 3.11 and 3.13, which the release run
+  # tests without the long tests and with a sample of the conformance
+  # suite (actions.yml; the maintainer's decision of 17 December 2026).
+  # Like the studies, it reports and gates nothing: a red part is a
+  # finding to report and fix on dev. Eight parts an interpreter,
+  # balanced by the recorded times, as the release run's were.
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Set-up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_dev.txt
+
+      - name: pytest
+        # As the release run's parts (actions.yml), without coverage.
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: >-
+          python -m pytest -n auto --dist loadgroup --run-ml
+          --shard=${{ matrix.shard }}/8
+          --shard-durations=.github/test_durations.json
+          --hang-limit=2400 --timeout=2460 --timeout-method=thread
+          --durations=20
