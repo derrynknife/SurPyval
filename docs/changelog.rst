@@ -275,6 +275,15 @@ v0.34 (unreleased)
   hosted runners. It was missed in the first pass; the mechanism is the
   same, the full profile solves of the likelihood-ratio search (#1837,
   open). It carries the ``calibration`` mark, and no smoke job runs it.
+- The tests that a computation is fast enough count its work instead of
+  timing it: the lines of the package's own code it runs and the memory
+  it holds (``surpyval/tests/_work.py``), the same on every machine and
+  under any load; each fails its former defect at once (the pairwise
+  concordance, the sum at each censoring time, a refit per pseudo-value,
+  the reshapes before #932, ...). ``test_no_clock_assertions.py`` keeps
+  clock reads and likelihood-ratio search records out of the tests, but
+  for a listed few. Two bootstrap bounds recorded on one machine are
+  compared to 1e-12 rather than to the bit. No package code changes.
 - Tests that could fail by platform or by the machine's load check
   their results instead. The likelihood-ratio cost budgets hold each
   level's profile solves, and the likelihoods over the nine levels

@@ -21,7 +21,6 @@ less than its rounding, and the coefficients then differed by up to
 BFGS's tolerance, 1e-8 to 1e-6 relatively.
 """
 
-import time
 import tracemalloc
 import warnings
 from typing import Any
@@ -389,13 +388,17 @@ def test_censoring_survival_is_bit_identical(ties):
 
 def test_censoring_survival_is_not_quadratic():
     # 1e5 distinct times took about a minute (a sum over the rows at and
-    # after each time); it is a suffix sum now.
+    # after each time); it is a suffix sum now. Counted, not timed (a
+    # clock measures the machine): 20 lines of the package's code. The
+    # sum at each time is a loop of about eight lines a time, 8e5 here:
+    # 1,000 fails it at once.
+    from surpyval.tests._work import counted_work
+
     rng = np.random.default_rng(2)
     x = rng.exponential(size=100_000)
     censored = rng.random(x.size) < 0.3
-    start = time.perf_counter()
-    censoring_survival(x, censored)
-    assert time.perf_counter() - start < 5.0
+    with counted_work(max_lines=1_000):
+        censoring_survival(x, censored)
 
 
 def test_fit_memory_is_linear_in_the_rows():

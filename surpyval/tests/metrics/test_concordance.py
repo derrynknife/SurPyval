@@ -8,7 +8,6 @@ fast count must agree with it on every kind of tie, under both.
 """
 
 import importlib
-import time
 import warnings
 from itertools import combinations
 from math import isclose
@@ -20,6 +19,7 @@ import pytest
 import surpyval as sp
 from surpyval.datasets import load_lung
 from surpyval.metrics import concordance_index
+from surpyval.tests._work import counted_work
 
 
 def pairwise(x, c, scores, tie_tol=1e-8, ties="therneau"):
@@ -135,12 +135,17 @@ def test_tied_deaths_are_a_pair_only_under_harrell():
 
 def test_fifty_thousand_subjects_in_well_under_a_second():
     # The pairwise count took about 3 s at 5,000 subjects and would take
-    # about 5 minutes here; the fast one takes about 0.15 s.
+    # about 5 minutes here; the fast one takes about 0.15 s. Its work is
+    # counted, not timed (a clock measures the machine): 1,143 lines of
+    # the package's code at 50,000 subjects (993 at 5,000), and 29 MB
+    # held at most. The pairwise loop is about ten lines a pair, 1.25e9
+    # pairs here, and an n-by-n array of flags alone 2.5 GB: 20,000
+    # lines and 150 MB fail either at once.
     rng = np.random.default_rng(0)
     x, c, s = _sample(rng, 50_000, "plain")
-    start = time.perf_counter()
-    concordance_index(x, c, s)
-    assert time.perf_counter() - start < 5.0
+    with counted_work(max_lines=20_000) as work:
+        concordance_index(x, c, s)
+    assert work.peak < 150e6, work
 
 
 def test_lifelines_and_r_agree():
