@@ -1948,6 +1948,8 @@ class _PsiBoundSearch:
                 self.unsettled_sides.add(direction)
                 return bound
             x = max(inside, key=lambda k: direction * k[0])[1]
+        if self._at_range_end(direction, bound, x):
+            return bound
         for _ in range(_LR_RESUME):
             if self.stationary(direction, x):
                 if unchecked:
@@ -2002,6 +2004,20 @@ class _PsiBoundSearch:
         if unchecked or not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
+
+    def _at_range_end(
+        self, direction: float, bound: float, x: npt.NDArray
+    ) -> bool:
+        """Whether ``bound`` is the end of psi's range on its side
+        (``ends``: a survival function of 1 where the cumulative hazard at
+        the time reaches 0) at ``x``, a point of the region (taken into
+        it where the searches' tolerance left it a hair outside): an
+        honest edge, which nothing is beyond."""
+        end = self.ends[1] if direction > 0 else self.ends[0]
+        if not direction * (bound - end) >= 0:
+            return False
+        y = x if self._in_region(x) else self._restore(x)
+        return y is not None and direction * (self.psi_u(y) - end) >= 0
 
     def settles(self, direction: float, answer: float) -> bool:
         """Whether ``answer`` settles (``settle``) at a point that checks
