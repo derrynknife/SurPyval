@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-17
 
+### The release run tests 3.11 and 3.13 on a subset; they run in full weekly (17 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The release run runs the whole test suite on Python 3.12 only, in ten parts. On 3.11 and 3.13 it leaves out the long tests (`.github/long_tests.txt`, `--skip-listed`: every test outside the conformance suite recorded at over a minute, written by `scripts/long_tests.py` from `.github/test_durations.json`, 127 tests on 17 Dec) and runs one parametrisation of each conformance test per registered case (`--conformance-sample`, the parametrize id with the smallest CRC-32), in four parts each. The weekly run (`calibration-weekly.yml`) runs the whole suite on 3.11 and 3.13 and gates nothing. The separate conformance job (`-m "not slow"` on 3.12) is removed: 3.12's parts run the same tests. | maintainer | The release run took about two hours: the suite was about 28 test-hours on each interpreter (15 of them conformance, 13 in the 267 tests over a minute, conformance included) and GitHub runs 20 jobs at once, so the run waited on runners. By the 17 Dec times the subsets are about 12 test-hours an interpreter, and the run about an hour. Of about 40 release runs since 29 Oct with a failing part, 10 failed only on 3.11 or 3.13; 9 of those were short tests outside conformance, which the subsets keep, and one a conformance query-order case on 3.13 (30 Oct), which the sample catches only if it draws that parametrisation, and the weekly run otherwise. | done |
+| A failure found only by the weekly run on 3.11 or 3.13 is fixed on `dev` like any other; it does not hold a release by itself. The list and the recorded times are regenerated together; `surpyval/tests/test_long_tests.py` checks the list is the script's output from the committed times. | maintainer (the trade-off); proposed (the check) | The release gates on 3.12 in full and on every model on every interpreter; what the subsets leave out is found within a week. | done |
+
 ### What a likelihood-ratio bound promises, and where a shortfall blocks (17 Dec 2026)
 
 | Decision | By | Reason | Status |

@@ -573,15 +573,18 @@ in that release run (or locally when the maintainer asks for it).
    * - Pull request into ``dev``
      - none
    * - Pull request into ``main`` (the release)
-     - lint, the conformance suite, the test suite across three
-       interpreters (each split into eight parts that run at once; 3.12
-       measures coverage), the docstring examples on each interpreter, every
+     - lint, the test suite with the conformance suite: in full on 3.12
+       (ten parts that run at once; it measures coverage), and on 3.11
+       and 3.13 without the long tests and with a sample of the
+       conformance suite (four parts each; see "The 3.11 and 3.13
+       subsets" below), the docstring examples on each interpreter, every
        calibration study as a smoke run and the scenario cards (on 3.12,
        in jobs that run at once), the wheel check and the documentation
        build
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
-       study in full on ``dev``. It reports; it gates nothing
+       study in full, and the whole test suite on 3.11 and 3.13, on
+       ``dev``. It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -620,7 +623,25 @@ Every job in both workflows has a time limit (``timeout-minutes``, about
 twice its usual time), and the test suite, the conformance suite and the
 calibration studies have a per-test limit too (pytest-timeout), so a test
 that hangs fails with its name and stack instead of holding the release.
-The suite's eight parts per interpreter are balanced by recorded test times
+**The 3.11 and 3.13 subsets** (the maintainer's decision of 17 December
+2026, DECISIONS.md). The release run runs the whole suite on 3.12 only. On
+3.11 and 3.13 it leaves out the long tests, those listed in
+``.github/long_tests.txt`` (``--skip-listed``): every test outside the
+conformance suite whose recorded time is over a minute, written by
+``scripts/long_tests.py`` from ``.github/test_durations.json``. Of the
+conformance suite it runs one parametrisation of each test per registered
+case (``--conformance-sample``, the one whose id has the smallest CRC-32),
+so every model meets every conformance test on every interpreter. The
+weekly run runs the whole suite on 3.11 and 3.13, so a failure there only
+on those interpreters is found within the week. When you refresh the
+recorded times, regenerate the list too and commit both
+(``python scripts/long_tests.py > .github/long_tests.txt``);
+``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
+times of 17 December the subsets take about 12 test-hours an interpreter
+against about 28 for the whole suite, and the release run about an hour
+instead of two.
+
+The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
 share a part. With recorded times, a part runs its tests recorded at a
