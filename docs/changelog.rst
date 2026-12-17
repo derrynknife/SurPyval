@@ -282,6 +282,24 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The option sweep's ``method=`` probes (``conformance/test_options.py``)
+  stop a likelihood-ratio bound where it reaches the search
+  (``conformance/routing.py``), instead of running it until a 20-second
+  limit. A probe checks that each kind is offered or refused by name,
+  that each spelling runs what the kind runs, and that a kind reaches its
+  own engine: a kind that falls back to another kind now fails, swept
+  kinds included. A bootstrap is computed for real, with five refits
+  and the BCa interval's full jackknife, so the steps after the draws
+  are checked, and spellings are compared by their bounds. An
+  offered kind that no case sweeps, and the alternative a refusal names,
+  are still run once for real under the limit. The bounds with an engine
+  of their own (``OWN_ENGINES``) are also still called for real under
+  that limit. The sweep's property tests of one (case, bound) pair
+  compute every bound they read once, in a fixed order, on a fit of
+  their own. They keep an error to raise again for each test that reads
+  it, and free the results after the pair's last test
+  (``conformance/shared.py``, which also guards the shared fits against
+  a test that changes one).
 - ``fit_from_df`` is written from its signature: the methods above end
   in ``fit_from_columns(self, locals())`` (``surpyval.utils.dataframe``),
   which reads each ``<name>_col`` argument as ``fit``'s ``<name>`` and
