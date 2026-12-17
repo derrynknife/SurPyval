@@ -84,6 +84,40 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``JointFrailty``: the likelihood no longer reads far above the fit's
+  at the parameters a likelihood-ratio search reaches with a steep
+  terminal baseline and a large ``alpha``. The frailty integral took
+  the terminal term ``B u^alpha`` as ``B`` times ``e^(alpha w)`` capped
+  at ``e^700``, and the likelihood passed ``B`` itself, which underflows
+  for a terminal shape in the hundreds short of its scale: where ``B``
+  is tiny and ``alpha w`` past 700 the term was lost. On the
+  conformance data the terminal_shape profile read a negative
+  log-likelihood of -2050.5 at a shape of 141 and ``alpha`` of 961,
+  where it is 363.35 (the fit's is 360.68), and the 99% bounds on
+  terminal_shape and on the terminal coefficient said the profile "rose
+  above the fitted maximum" and that the fit was not the maximum. It
+  was: an independent maximisation (the likelihood written from the
+  rows alone, multi-start Nelder-Mead, the value by adaptive quadrature
+  at 1e-13; ``scripts/reference/joint_frailty_maximum.py``) reaches the
+  same maximum, within 2e-13 in the log-likelihood. The term is now
+  ``e^(log B + alpha w)``, with the likelihood passing the log of the
+  terminal cumulative hazard (``log_frailty_integral`` takes it as
+  ``log_B=``). Fits are unchanged but for where their searches stop
+  (parameters within 1e-7 relative, log-likelihoods the same). The
+  likelihood-ratio bounds whose profiles reached such parameters
+  change: on the conformance data the 99% one-sided upper bound on
+  terminal_shape and lower bound on the terminal coefficient are still
+  the edge of the space, now because the profile levels off below the
+  critical value (about 5.13 and 5.12, against 5.41: the terminal event
+  becoming a function of the frailty, a limit of the model), said as
+  such, in place of the warning that the fit was not the maximum. The
+  values recorded for v0.33 stay as they were: terminal_shape upper
+  inf, two-sided [0.663, inf], terminal coefficient lower -inf. The
+  1e-10 lower bound on terminal_scale moves from 1.2224 to 1.2185.
+  The 95% two-sided bounds on every parameter and the one-sided 95% and
+  80% bounds on terminal_shape are unchanged. Those profiles now follow
+  the valley further out, so such bounds take longer (the 99% ones
+  above, minutes more each).
 - ``Vine.fit`` on censored data chose the independence copula for
   pairs that are dependent. Where it chooses each pair-copula's family
   by AIC, a censored row's pair likelihood includes the chance of the
