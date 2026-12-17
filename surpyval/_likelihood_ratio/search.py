@@ -99,7 +99,7 @@ _LR_GAIN = 1e-7
 _LR_KKT = 1e-3
 # How many times a side's search goes on from where it ended at a point
 # that is not stationary (``_PsiBoundSearch.stationary_side``).
-_LR_RESUME = 8
+_LR_RESUME = 3
 # A constraint of the model's support is active where it is within this
 # distance of 0 in the search coordinates (to first order: its value over
 # the length of its gradient), as the searches hold it to SLSQP's
@@ -2407,6 +2407,15 @@ class _PsiBoundSearch:
         quick = self._retry_beyond(direction, tips)
         if quick is not None:
             return quick
+        if quick is not None:
+            # The traced answer did not settle at a stationary point and
+            # nothing found since checks out: the most extreme point of
+            # the region known, from which the side's search goes on and
+            # which it says is unsettled where that does not end at a
+            # stationary point (``stationary_side``). The profile walk
+            # from there took 40 times the band's time to end at the same
+            # point (a WeibullAH's 1e-6 lower bound on its window hazard).
+            return max((k[0] for k in self.known), key=lambda v: direction * v)
         return self.walk_profile(direction)
 
     def _best_direct(self, direction: float, tips: list) -> float | None:
