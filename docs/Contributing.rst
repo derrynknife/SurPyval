@@ -638,8 +638,9 @@ recorded times, regenerate the list too and commit both
 (``python scripts/long_tests.py > .github/long_tests.txt``);
 ``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
 times of 17 December the subsets take about 12 test-hours an interpreter
-against about 28 for the whole suite, and the release run about an hour
-instead of two.
+against about 28 for the whole suite. The first run so split took 1 h 56
+min (the run before, 1 h 52 min), its tests about 30% slower on every
+interpreter; what would shorten it further is in DECISIONS.md (17 Dec).
 
 The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
