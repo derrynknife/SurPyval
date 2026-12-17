@@ -29,12 +29,16 @@ v0.34 (unreleased)
   change: on the conformance data the 99% one-sided upper bound on
   terminal_shape and lower bound on the terminal coefficient are still
   the edge of the space, now because the profile levels off below the
-  critical value (5.15 and 5.12, against 5.41: the terminal event
+  critical value (about 5.13 and 5.12, against 5.41: the terminal event
   becoming a function of the frailty, a limit of the model), said as
-  such; the 1e-10 lower bound on terminal_scale moves from 1.2224 to
-  1.2185. Those profiles now follow the valley further out, so such
-  bounds take longer. The one-sided 95% and 80% bounds on terminal_shape
-  are unchanged.
+  such, in place of the warning that the fit was not the maximum. The
+  values recorded for v0.33 stay as they were: terminal_shape upper
+  inf, two-sided [0.663, inf], terminal coefficient lower -inf. The
+  1e-10 lower bound on terminal_scale moves from 1.2224 to 1.2185.
+  The 95% two-sided bounds on every parameter and the one-sided 95% and
+  80% bounds on terminal_shape are unchanged. Those profiles now follow
+  the valley further out, so such bounds take longer (the 99% ones
+  above, minutes more each).
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
   proportional hazards or proportional odds model with a baseline defined
   below 0 (Normal, Gumbel, Logistic), along a periodic ``CovariatePath``
