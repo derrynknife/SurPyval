@@ -14,13 +14,19 @@ v0.34 (unreleased)
   frailty, Fine-Gray, competing-risks regression, relative survival and
   excess hazard fits. Every named column is checked before any is read,
   and one that is not in the frame is refused with a ``ValueError`` naming
-  the argument and the frame's columns (a missing cause column of
-  ``CauseSpecificMCF`` and ``CauseSpecificNHPP`` was a bare ``KeyError``,
-  and ``BinomialRegression``, ``JelinskiMoranda`` and ``LittlewoodVerrall``
+  the argument and the frame's columns (a missing column of
+  ``CauseSpecificMCF``, ``CauseSpecificNHPP``,
+  ``CompetingRisksProportionalHazards`` and
+  ``ParametricCompetingRisksRegression`` was a bare ``KeyError``, and
+  ``BinomialRegression``, ``JelinskiMoranda`` and ``LittlewoodVerrall``
   worded it their own way); a time column of durations or dates is
-  refused where some of them read its storage ticks as numbers; and a
-  Polars or Arrow table is taken by ``BinomialRegression.fit_from_df``
-  too. Fits and their numbers are unchanged.
+  refused, naming its ``*_col`` argument, where the multi-state,
+  panel multi-state, Jelinski-Moranda and Littlewood-Verrall fits read
+  its storage ticks as numbers; a ``df`` that is not a frame is refused
+  with a ``ValueError`` saying what is taken (it was an
+  ``AttributeError``); and a Polars or Arrow table is taken by
+  ``BinomialRegression.fit_from_df`` too. Fits and their numbers are
+  unchanged.
 **Added.**
 
 - **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
