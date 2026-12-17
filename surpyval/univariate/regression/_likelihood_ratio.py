@@ -909,7 +909,8 @@ def _survival_scale(
     whose ``H`` can be negative (documented): there a bound on ``sf``,
     ``ff`` or ``Hf`` that reaches past the range of a probability
     (parameters in the region with a negative ``H``) ends at it, as the
-    Wald bound keeps inside it."""
+    Wald bound keeps inside it, so the scale ends at ``-H = 0``: a
+    search that reaches it has the bound, whatever lies beyond."""
     value: Callable[[Any], Any]
     if additive:
 
@@ -921,6 +922,7 @@ def _survival_scale(
             "ff": lambda v: -np.expm1(min(v, 0.0)),
             "Hf": lambda v: -min(v, 0.0),
         }[on]
+        return to_psi, (_LN_TINY, 0.0), value
     else:
 
         def to_psi(H: float) -> float:
