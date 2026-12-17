@@ -915,7 +915,12 @@ class _PsiBoundSearch:
             # that a search can still step there.
             # (``min`` and ``max``, as ``np.clip``, keep a nan)
             low, high = self.ends
-            psi = float(self.psi_of(self.theta_of(u)))
+            try:
+                psi = float(self.psi_of(self.theta_of(u)))
+            except ArithmeticError:
+                # (a function computed in Python floats that overflows
+                # far out, a Wiener process's sigma**2: no value there)
+                psi = np.nan
             self.psi_kept[key] = min(max(psi, low), high)
         return self.psi_kept[key]
 
@@ -1920,12 +1925,82 @@ class _PsiBoundSearch:
         extreme: the searches' checks (``checks_out``) look for a point a
         hair further out from the estimate and from beside the answer,
         and miss one along a boundary that curves away (#1864)."""
-        g = direction * central_gradient(self.psi_u, x, _LR_FD_FINE)
-        size = float(np.sqrt(g @ g))
-        if not np.isfinite(size):
+        normals = self._active_normals(x)
+        if normals is None:
             return True
-        if size == 0.0:
-            return True
+        # The gradient of psi in steps of 1e-6 and of 1e-8: either may be
+        # lost in the rounding of a psi computed to fewer digits (a gamma
+        # process's survival function, whose 1e-8 differences were off by
+        # 1%, an angle of 0.006 to a boundary it was stationary on), so
+        # the point is stationary if it is so by either.
+        for h in (_LR_FD_STEP, _LR_FD_FINE):
+            g = direction * central_gradient(self.psi_u, x, h)
+            size = float(np.sqrt(g @ g))
+            if not (np.isfinite(size) and onp.all(onp.isfinite(g))):
+                return True
+            if size == 0.0:
+                return True
+            if not normals:
+                continue
+            A = onp.column_stack(normals)
+            _, residual = nnls(A, onp.asarray(g, dtype=float))
+            if residual <= _LR_KKT * size:
+                return True
+        # The differences say it is not; held to what the function does:
+        # a point of the region a step along the boundary (along psi's
+        # gradient inside it) where psi is out by more than the checks'
+        # hair. (A Wiener process's survival function is computed to so
+        # few digits that its differences pointed off the boundary at a
+        # point where it fell along it both ways.)
+        return not self._rises_along(direction, x, g)
+
+    def _rises_along(
+        self, direction: float, x: npt.NDArray, g: npt.NDArray
+    ) -> bool:
+        """Whether a point of the region a step from ``x`` along ``g``,
+        psi's gradient (taken onto the boundary along the deviance's
+        normal where ``x`` is on it), has ``direction * psi`` further out
+        than at ``x`` by more than the checks' hair (``_lr_hair``)."""
+        psi0 = self.psi_u(x)
+        if not np.isfinite(psi0):
+            return False
+        on = self.dev_u(x) >= self.crit - _LR_SHORT
+        t = onp.asarray(g, dtype=float)
+        normal, slope = None, 0.0
+        if on:
+            gd = onp.asarray(self.dev_gradient(x), dtype=float)
+            slope = float(onp.sqrt(gd @ gd))
+            if not (onp.isfinite(slope) and slope > 0):
+                return False
+            normal = gd / slope
+            t = t - (t @ normal) * normal
+        size = float(onp.sqrt(t @ t))
+        if not (onp.isfinite(size) and size > 0):
+            return False
+        t = t / size
+        scale = max(1.0, float(onp.max(onp.abs(x))))
+        for step in (1e-5, 1e-4, 1e-3, 1e-2):
+            moved = x + step * scale * t
+            y: npt.NDArray | None = (
+                self._onto_boundary_along(moved, normal, slope)
+                if normal is not None
+                else self.model._lr_start(moved, self.box)
+            )
+            if y is None or not self.dev_u(y) <= self.crit:
+                continue
+            if self.support is not None:
+                with np.errstate(all="ignore"):
+                    edge = onp.asarray(self.support(self.theta_of(y)), float)
+                if not onp.all(edge >= 0):
+                    continue
+            if direction * (self.psi_u(y) - psi0) > _lr_hair(psi0):
+                return True
+        return False
+
+    def _active_normals(self, x: npt.NDArray) -> list | None:
+        """The outward normals of the constraints active at ``x`` (see
+        ``stationary``), or ``None`` where one is not finite (a deviance
+        whose gradient runs off at the edge of the model's support)."""
         normals = []
         if self.dev_u(x) >= self.crit - _LR_SHORT:
             normals.append(self.dev_gradient(x))
@@ -1950,13 +2025,9 @@ class _PsiBoundSearch:
                 normals.append(-onp.eye(len(x))[k])
             if b_hi is not None and x[k] >= b_hi:
                 normals.append(onp.eye(len(x))[k])
-        if not normals:
-            return False
-        A = onp.column_stack(normals)
-        if not (onp.all(onp.isfinite(A)) and onp.all(onp.isfinite(g))):
-            return True
-        _, residual = nnls(A, onp.asarray(g, dtype=float))
-        return bool(residual <= _LR_KKT * size)
+        if normals and not onp.all(onp.isfinite(onp.column_stack(normals))):
+            return None
+        return normals
 
     def inside_extreme(
         self, direction: float, answer: float
