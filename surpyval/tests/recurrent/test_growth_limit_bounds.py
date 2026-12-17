@@ -92,6 +92,34 @@ def test_goel_okumoto_mtbf_bound_is_the_limits(alpha_ci):
     assert mtbf == pytest.approx(reference, rel=1e-9)
 
 
+#: The members' greatest ``iif(50)`` over the region at ``1e-6``, worked
+#: in mpmath at 40 digits from the Goel-Okumoto likelihood written out
+#: (``n log(a b) - b sum(t) - a sum(1 - e^{-b T})``): at each ``b`` the
+#: region's interval in ``a`` (the likelihood is concave in ``a``) has its
+#: upper end solved, where the intensity is greatest, and that maximised
+#: over ``log b`` (a grid of 201 points on [-12, -2], then golden
+#: sections). At this level the limit is inside the region (deviance
+#: 16.985) but its own bound is lower, so the bound is the members' (it
+#: was 0.21661350 one-sided on ``dev``, a point of the valley short of
+#: it, with no warning).
+MEMBERS_AT_1E6 = {"upper": 0.216614505607924, "two-sided": 0.225721490086727}
+
+
+@pytest.mark.parametrize("bound", ["upper", "two-sided"])
+def test_goel_okumoto_intensity_bound_at_1e6_is_the_members_extreme(bound):
+    model = _fit("GoelOkumoto")
+    reference = MEMBERS_AT_1E6[bound]
+    assert _limit_upper(model, 1e-6, bound) < reference
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        iif = np.asarray(
+            model.iif_cb([50.0], alpha_ci=1e-6, method="lr", bound=bound)
+        ).reshape(-1)[-1]
+    # (the reference's maximum is the exact likelihood's; the fit's is 5e-9
+    # of deviance from it, which moves the bound by about 1e-9 of itself)
+    assert iif == pytest.approx(reference, rel=1e-8)
+
+
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 def test_goel_okumoto_faults_left_run_off_where_the_limit_is_inside(bound):
     # The constant rate's least negative log-likelihood is n - n log(n /
