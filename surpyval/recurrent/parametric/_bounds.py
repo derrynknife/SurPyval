@@ -144,6 +144,15 @@ def lr_region(
 #: run off as one that does not (the faults left, ``a e^{-b T}``, as ``b
 #: -> 0`` with ``a b`` held).
 _LIMIT_EPS = (1e-8, 1e-12, 1e-16)
+#: The limit's fit (``PathLimit``): Nelder-Mead in the log of ``c`` (and
+#: the model's own parameters the limit keeps), to ``_LIMIT_XATOL`` in
+#: them and to the rounding of the likelihood there (``_LIMIT_NOISE`` of
+#: it), at most ``_LIMIT_MAXITER`` iterations a run and
+#: ``_LIMIT_RESTARTS`` runs while a run gains more than that rounding.
+_LIMIT_XATOL = 1e-12
+_LIMIT_NOISE = 1e-14
+_LIMIT_MAXITER = 2000
+_LIMIT_RESTARTS = 5
 
 
 class PathLimit:
@@ -200,14 +209,26 @@ class PathLimit:
             ]
         )
         best = at(v)
-        for _ in range(20):
+        # (the likelihood at members 1e-16 from the limit is computed to
+        # about 2e-15 of itself, the rounding of parameters near 1e32: a
+        # simplex held to less than that, or restarted for a gain within
+        # it, ran to its 20,000 iterations on that noise, 120,000
+        # likelihoods for a YamadaDelayedS on an EffortClock, #1879)
+        noise = _LIMIT_NOISE * max(1.0, abs(best)) if np.isfinite(best) else 0
+        for _ in range(_LIMIT_RESTARTS):
             res = minimize(
                 at,
                 v,
                 method="Nelder-Mead",
-                options={"xatol": 1e-12, "fatol": 1e-14, "maxiter": 20000},
+                options={
+                    "xatol": _LIMIT_XATOL,
+                    "fatol": max(1e-14, noise),
+                    "maxiter": _LIMIT_MAXITER,
+                },
             )
-            if not res.fun < best - 1e-14:
+            if not res.fun < best - max(1e-14, noise):
+                if res.fun < best:
+                    best, v = float(res.fun), np.asarray(res.x, dtype=float)
                 break
             best, v = float(res.fun), np.asarray(res.x, dtype=float)
         params = start.copy()

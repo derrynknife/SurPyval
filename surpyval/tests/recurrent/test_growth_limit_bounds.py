@@ -143,3 +143,24 @@ def test_goel_okumoto_one_sided_bounds_move_out(bound):
         assert not warned
         side = rows[:, 0] if bound == "upper" else -rows[:, 0]
         assert np.all(np.diff(side) >= -1e-9 * np.abs(side[1:])), side
+
+
+#: The most lines of the package's code fitting a growth model's limit
+#: may run (``surpyval.tests._work``): four times the most measured, the
+#: YamadaDelayedS's 141,454 (ChangePoint 133,738, EffortClock 53,492,
+#: the others about 20,000). Its Nelder-Mead had run to its 20,000
+#: iterations on the rounding of the likelihood at members 1e-16 from the
+#: limit, three times over (about 120,000 likelihoods, 30 to 110 s), at
+#: every level and whether or not the limit is in the region (#1879).
+LIMIT_FIT_LINES = 600_000
+
+
+@pytest.mark.parametrize("name", GROWTH[:7])
+def test_the_limit_is_fitted_within_its_budget(name):
+    from surpyval.recurrent.parametric._bounds import lr_region
+    from surpyval.tests._work import counted_work
+
+    region = lr_region(_fit(name))
+    with counted_work(max_lines=LIMIT_FIT_LINES):
+        fits = region._lr_limit_fits()
+    assert len(fits) == 1
