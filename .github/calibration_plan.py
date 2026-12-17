@@ -208,6 +208,13 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
         "surpyval/univariate/parametric/distributions/weibull.py",
         "surpyval/univariate/regression/",
     ),
+    # One test, weekly only (WEEKLY_ONLY), as above.
+    "surpyval/tests/univariate/joint/test_joint_edge_bounds.py": (
+        "surpyval/degradation/",
+        "surpyval/univariate/joint/",
+        "surpyval/univariate/parametric/distributions/weibull.py",
+        "surpyval/univariate/regression/",
+    ),
 }
 
 #: The calibration-marked tests that run in the weekly run only: no smoke
@@ -230,6 +237,10 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
 #:   runner.
 #: - A joint model's correlation held on its edge (``test_joint_bounds``):
 #:   402 s, 499 s and over 2,400 s on three runners of one release run.
+#: - A joint model's correlation held at -1 (``test_joint_edge_bounds``;
+#:   added 17 Dec 2026, missed in the first pass, same mechanism): from
+#:   431 s to 2,285 s on the hosted runners of three CI runs, and over
+#:   2,400 s on one.
 _JF_LR = "[JointFrailty-param_cb[lr]]"
 WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
     f"surpyval/tests/conformance/test_options.py::{name}{_JF_LR}"
@@ -244,10 +255,23 @@ WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
 WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
     "surpyval/tests/univariate/joint/test_joint_bounds.py::"
     "test_a_parameter_held_on_its_edge_has_lr_bounds",
+    "surpyval/tests/univariate/joint/test_joint_edge_bounds.py::"
+    "test_a_correlation_held_at_minus_one",
+)
+#: - The censored-anywhere vine's one fit of four series
+#:   (``test_coverage_vine_censored_anywhere.py``, not a study): 898 s on
+#:   one local core (16 Dec 2026; 157 s to the maximum, the rest the
+#:   Godambe standard errors), and about 1.3 times that since the
+#:   quadrature locates each row's peak (17 Dec 2026): about 50 to 80
+#:   minutes on a runner, past the release run's limit a test.
+WEEKLY_ONLY_VINE_FIT: tuple[str, ...] = (
+    "surpyval/tests/calibration/test_coverage_vine_censored_anywhere.py::"
+    "test_the_fit_takes_rows_censored_in_two_series_away_from_the_ends",
 )
 WEEKLY_ONLY: tuple[str, ...] = (
     *WEEKLY_ONLY_JOINT_FRAILTY,
     *WEEKLY_ONLY_JOINT_EDGE,
+    *WEEKLY_ONLY_VINE_FIT,
 )
 
 #: The likelihood-ratio option sweeps of the slow conformance families
@@ -745,6 +769,19 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=55,
     ),
+    # A vine censored in any series (0.34): a quadrature in every row
+    # censored away from the vine's ends. The study: 254 s for 20
+    # replicates on one local core (16 Dec 2026), so about 42 minutes for
+    # its 200 here and 1.8 to 2.8 hours on a runner (a core 2.5 to 4
+    # times slower); its one fit of four series is weekly only, in a
+    # group of its own (WEEKLY_ONLY).
+    Group(
+        "new-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="1",
+        test_timeout=16800,
+        job_timeout=290,
+    ),
     Group(
         "new-other",
         (
@@ -907,7 +944,18 @@ _NAMED: tuple[Group, ...] = (
     ),
     Group(
         "weekly-joint-edge-lr",
+        # The two joint edge tests one after the other: about 7 to 80
+        # minutes together on the runners' times so far (each up to
+        # about 40), well inside the job's 355.
         WEEKLY_ONLY_JOINT_EDGE,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        weekly_only=True,
+    ),
+    Group(
+        "weekly-vine-anywhere-fit",
+        WEEKLY_ONLY_VINE_FIT,
         workers="0",
         test_timeout=20700,
         job_timeout=355,
@@ -1300,6 +1348,16 @@ SMOKE_OWN: tuple[Group, ...] = (
         workers="0",
         job_timeout=40,
         test_timeout=1800,
+    ),
+    # A vine censored in any series: the study's 20 smoke replicates,
+    # 254 s on one local core (16 Dec 2026), so 11 to 17 minutes on a
+    # runner; its one fit of four series is weekly only (WEEKLY_ONLY).
+    Group(
+        "smoke-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="1",
+        job_timeout=45,
+        test_timeout=2400,
     ),
     # Memory: their full groups run them on two workers and one.
     Group(

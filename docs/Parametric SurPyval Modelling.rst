@@ -2414,8 +2414,8 @@ likelihood-ratio band usually the better calibrated:
 
 The likelihood-ratio band is computed pointwise, so it is slower than the Wald
 band (the likelihood region is found once per confidence level and shared by
-every band, quantile and mean bound at that level, and each time's search
-starts from where the neighbouring time's bound was found), and needs the original
+every band, quantile and mean bound at that level, and each time's bound
+depends only on that time, not on the others asked for), and needs the original
 data (a model restored from ``from_dict`` raises). For an offset,
 limited-failure-population or zero-inflated model the region is over every
 fitted parameter, ``gamma``, ``lfp_p`` and ``f0`` among them (see below).

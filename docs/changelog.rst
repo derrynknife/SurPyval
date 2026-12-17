@@ -21,6 +21,206 @@ v0.34 (unreleased)
   refused where some of them read its storage ticks as numbers; and a
   Polars or Arrow table is taken by ``BinomialRegression.fit_from_df``
   too. Fits and their numbers are unchanged.
+**Added.**
+
+- **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
+  took right, left and interval censoring in at most two series, which
+  it kept at the ends of the vine's order (a D-vine's first and last
+  series, a C-vine's last two), where a censored row's likelihood is in
+  closed form; a row censored anywhere else was refused. A censored
+  series anywhere else is now integrated numerically: the vine's density
+  over the series' censoring range, by an adaptive Gauss-Kronrod
+  quadrature on the series' normal score, on panels placed at quantiles
+  of its conditional distributions given the series the row observes,
+  nested where a row has two such series, over the whole censoring
+  range (to 0 or 1 for a left- or right-censored value). Every value
+  the likelihood carries through the pair-copulas' h-functions is now a
+  normal score, and each built-in family is evaluated on that scale, so
+  the likelihood keeps its accuracy however far in a tail a value or a
+  conditional probability is (see **Changed**). Measured in a row's
+  log-likelihood: Gaussian vines against the exact Gaussian copula,
+  censored at an end, away from the ends or both, with the censored
+  range's chance from ``1e-3`` to ``1e-12`` and correlations to 0.95,
+  within ``1.1e-12``, and with two censored series next to a partial
+  correlation within ``1e-3`` to ``1e-9`` of 1, within ``2e-8`` (the
+  quadrature finds a row's peak where it is narrower than its panels,
+  or outside them, and integrates the row again about it); vines of the
+  other families against ``scipy.integrate``, within ``3.4e-13``
+  (three-series vines of every built-in family and rotation, Kendall's
+  tau to 0.95); the stated accuracy is the quadrature's tolerance,
+  ``1e-8``. Next to a pair-copula whose Kendall's tau is beyond 0.995,
+  rows with two censored series away from the ends were checked against
+  an exact reference only for Gaussian pair-copulas (within ``2e-8`` at
+  Kendall's tau 0.97 to 0.99997); for other families the two orders of
+  nesting agree within ``4e-8`` to 0.995 but differ by up to 0.2 at
+  0.999, so such rows may be off by more than ``1e-8``, and ``Vine.fit``
+  warns where the fitted vine has such a pair-copula and the data such
+  rows. A row's log-likelihood stays finite however unlikely the row
+  is. A row may have up to two censored series away from the
+  ends (four with both ends); more is refused, counting the rows over
+  the limit by their pattern of censored series and naming the pair of
+  series to put at the ends of ``order`` where one brings every row
+  within the limit, or else saying that no order does and to fit a
+  Gaussian or Student-t copula. A row with one costs a few hundred evaluations of
+  the density and a row with two tens of thousands (rows with the same
+  values are computed once), so the default order keeps at the ends the
+  two series that leave the least to integrate. An edge's family and
+  start, where it is conditioned on a censored series, are chosen on
+  the rows that observe that series. ``param_cb`` (Wald and bootstrap),
+  ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
+  any vine; truncation is still refused. See "Vines" in the
+  multivariate guide.
+
+**Changed.**
+
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
+
+**Fixed.**
+
+- ``Vine.fit`` on censored data chose the independence copula for
+  pairs that are dependent. Where it chooses each pair-copula's family
+  by AIC, a censored row's pair likelihood includes the chance of the
+  row's censoring range, and the independence copula was scored as if
+  that chance were 1 (a log-likelihood of 0), so it won against every
+  family on a pair with censored rows however strong the dependence.
+  It is now scored by its own censored likelihood. A fit with censored
+  rows and ``Independence`` among the candidates (the default) can
+  choose other families than it did, with a higher likelihood; fits of
+  complete data, and fits with ``families=`` given, are unchanged.
+
+- ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
+  proportional hazards or proportional odds model with a baseline defined
+  below 0 (Normal, Gumbel, Logistic), along a periodic ``CovariatePath``
+  whose period is short against the baseline's time scale, no longer run
+  out of memory. The hazard integrated from ``-inf`` to 0 laid out every
+  period's breakpoints to far beyond that time scale before using any:
+  10 GiB in one case of a period of 0.1 on a baseline of a million hours,
+  where
+  ``sf_tvc([10.0], path)`` now answers in a fraction of a second. That
+  integral is now taken one period at a time: the first periods by the
+  usual quadrature on their breakpoints, the rest as one period's
+  cumulative hazard with the baseline shifted, plus Gregory's end
+  corrections from the period integrals, to the same 1e-10 accuracy
+  target. Memory and work follow the breakpoints in one period, not the
+  number of periods, and nothing is refused for having many periods.
+  Answers that were computed correctly before move by no more than that
+  accuracy target. Intentional change: along a fast path with kinks or
+  steps, where the old route could not place the breakpoints, the
+  cumulative hazard from ``-inf`` was off, with no warning, by up to
+  about 1e-6 (relative) on a baseline of about 100 time units with a
+  period of 0.001, and up to about 3e-3 on a baseline of a million hours
+  with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
+  with an independent high-precision sum over the periods to about
+  1e-12 (#1664).
+- A likelihood-ratio band no longer depends on what was asked before it,
+  or on whether the other side was asked for. Each point's search started
+  from where the previous point of the same call found its bound, and a
+  side's search from the points the other side's search had evaluated.
+  The same bound could differ between a band, the point alone, or after
+  earlier calls: in its last digits (up to 1.7e-14 measured; 6.8e-10 on
+  a LogNormalAFT's 99% bands) where the search converges, and by more
+  where it does not and warns that the bound may fall short. A
+  WeibullAH's ``alpha_ci=1e-10`` two-sided ``qf(0.95)`` lower bound was
+  8.2886 on one machine and 8.6042 on another after the same other
+  bounds, against the region's extreme, 7.6717; it is now the same in
+  any order on a machine, but where its search does not converge (it
+  warns) it can still differ between machines and BLAS thread counts
+  (#1780). A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
+  region the lower side's search had found beyond the profile's first
+  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
+  ways (another piece of the region reaches 3.119: the bound is the piece
+  that holds the estimate). Each side of each point is now searched from
+  its level's region alone, so a bound is the same to the bit in any call
+  order, the other side asked for or not (#1771).
+- An offset model's likelihood-ratio band no longer depends on where the
+  walk along a parameter's valley to the family's limit happened to
+  stop. Where the walk read the profile as level short of the limit (an
+  offset LogNormal's ``mu`` upper side on macOS arm64, which reaches the
+  Normal on Linux), the band's searches walked on down the valley to an
+  offset of about -e^42, where the times lose their digits: the 90% lower
+  bound on ``sf(18)`` of an offset LogNormal close to a Normal was 0.5 on
+  that platform, against the Normal's 0.7745 (and 0.7745 on Linux). Such a
+  side is now treated as reaching the limit, which the band takes as a
+  candidate of its own; no band in the likelihood-ratio snapshot moves on
+  Linux-like paths (#1771).
+- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
+  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
+  at 99% and beyond, as a candidate of their own, as the power-law limit
+  already was. Bounds that stopped short of those members now reach them:
+  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
+  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
+  ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
+  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
+  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
+  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
+  ``OverflowError`` for a query time of ``inf`` (and lose the finite times
+  asked with it). The hazard, or for accelerated failure time and life
+  the rate of ageing, is integrated along the path from the last finite
+  time to infinity: ``Hf_tvc`` gives ``inf`` and ``sf_tvc`` 0 where the
+  integral diverges, as it does for any path whose hazard does not die
+  away, and the limits ``H(inf)`` and ``exp(-H(inf))`` where it
+  converges (a covariate that shuts the hazard off). A periodic path is
+  integrated through its average over a period. Where it cannot be told
+  whether the integral converges (a hazard still falling, too slowly, by
+  about ``2**64`` time scales), or along a periodic path whose hazard
+  dies away, ``x = inf`` is refused with a ``ValueError`` saying why.
+  No value at a finite time changes. A conditioning age of ``inf``
+  (``given=`` or ``start=``), which raised the same ``OverflowError`` or
+  blamed the path, is refused with a ``ValueError`` naming it (#1652).
+- ``qf_tvc`` with a ``start`` before the baseline's support begins
+  (for example ``start=-30`` on a Weibull additive hazards model, whose
+  baseline starts at 0) gave ``inf`` where a finite answer exists when
+  the path falls soon after 0: the cumulative hazard is flat up to 0,
+  rises, and stops when the hazard goes below 0, and the search for a
+  bracket, stepping out geometrically from ``start``, could step over
+  the whole rise. The search now also steps out from where the support
+  begins and visits the path's knots, so it finds the rise and returns
+  the age the probability is reached at. Other answers are the same to
+  the solver's accuracy.
+- ``qf_tvc`` of an additive hazards model on a baseline defined below 0
+  (``NormalAH``, ``GumbelAH``, ``LogisticAH``), from ``-inf`` along a
+  ``CovariatePath``, gave ``nan`` for the smallest probabilities, those
+  whose ages are just after the cumulative hazard starts to rise from 0,
+  with a negative-hazard warning though the hazard was positive
+  throughout. The bracket's left end fell where the cumulative hazard is
+  below 0 (``nan``); it is now found by stepping left from the first age
+  with a finite value until the cumulative hazard is below the target,
+  so each age is finite and ``sf_tvc`` there is ``1 - p``. The warning
+  is kept for a hazard that falls past that first age, and for a target
+  the cumulative hazard jumps over, which stays ``nan`` (#1661).
+- ``Hf_tvc`` and ``sf_tvc`` of the same models before 0, along a
+  ``CovariatePath`` whose value at 0 is above 0, gave ``nan`` with a
+  negative-hazard warning wherever the cumulative hazard with the
+  covariate held at its value at 0 would be below 0, though the value
+  along the path, which is what is returned, is above 0 there. Only the
+  value along the path is now checked (#1661).
 
 **Maintenance.**
 
@@ -54,6 +254,14 @@ v0.34 (unreleased)
   own, and fewer than two replicates with a standard error fail the
   check. Where every fit reports its standard error the ratio, its
   tolerance and the verdict are unchanged (#1668).
+- A joint model's bounds with a correlation held at -1
+  (``test_joint_edge_bounds.py::test_a_correlation_held_at_minus_one``)
+  run in the weekly run, not the release run, with the other slow
+  joint-model likelihood-ratio tests (``WEEKLY_ONLY`` in
+  ``.github/calibration_plan.py``): from 431 s to over 40 minutes on the
+  hosted runners. It was missed in the first pass; the mechanism is the
+  same, the full profile solves of the likelihood-ratio search (#1837,
+  open). It carries the ``calibration`` mark, and no smoke job runs it.
 
 v0.33 (14 December 2026)
 ------------------------

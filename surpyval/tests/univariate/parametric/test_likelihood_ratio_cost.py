@@ -251,8 +251,9 @@ def test_587_a_band_time_takes_a_quarter_of_the_evaluations(monkeypatch):
     # evaluations beyond those of the region, most of them in the check
     # beyond each answer, which SLSQP started at the answer and crawled
     # from to the target. It now starts beside the answer, the searches
-    # run in the coordinates scaled by the Wald standard errors, and a
-    # time starts from its neighbour's answer: 222.
+    # run in the coordinates scaled by the Wald standard errors: 222 (a
+    # time then started from its neighbour's answer, which #1771 removed,
+    # so that a bound depends only on its own time).
     times = np.linspace(1.0, 12.0, 41)
     one = _evaluations(
         _small_weibull(), lambda m: m.cb(times[:1], method="lr"), monkeypatch
@@ -286,10 +287,10 @@ def test_587_the_region_is_found_once_per_level(monkeypatch):
     assert len(traced) == 2
 
 
-def test_587_a_band_is_each_time_alone_to_the_search_tolerance():
-    # Each time's search starts from its neighbour's answer, so a band is
-    # searched in time order whatever the order asked for, and each
-    # bound is the one the time gives alone to the search's tolerance.
+def test_587_a_band_is_each_time_alone():
+    # Each time's search starts from its own region's points alone, never
+    # from another time's answer (#1771), so each bound is the one the
+    # time gives alone, bit for bit, whatever the order asked for.
     times = np.array([9.0, 2.0, 5.5])
     band = _small_weibull().cb(times, on="ff", method="lr")
     order = np.argsort(times)
@@ -297,7 +298,7 @@ def test_587_a_band_is_each_time_alone_to_the_search_tolerance():
     np.testing.assert_array_equal(band[order], reordered)
     for i, t in enumerate(times):
         alone = _small_weibull().cb(np.array([t]), on="ff", method="lr")
-        np.testing.assert_allclose(band[i], alone[0], rtol=1e-9, atol=0)
+        np.testing.assert_array_equal(band[i], alone[0])
 
 
 def test_587_a_band_bound_is_the_extreme_on_the_region_boundary():
