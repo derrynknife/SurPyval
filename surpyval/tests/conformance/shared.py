@@ -30,7 +30,6 @@ split a worker that runs a unit's tests apart computes the unit again,
 from a fit of its own in the same order: the same values, in more time.
 """
 
-import copy
 import hashlib
 import numbers
 
@@ -123,17 +122,20 @@ def check_shared_fits():
 # ---------------------------------------------------------------------------
 # A fit of a unit's own
 # ---------------------------------------------------------------------------
-_PRISTINE: dict = {}  # case name -> a fit no test is ever handed
-
-
 def fresh_fit(case):
-    """A fit of the case to its fixture that no other test has used: a
-    copy of a fit made once per process and never handed out, so it
-    carries no search state, whatever ran before."""
-    if case.name not in _PRISTINE:
-        with quiet():
-            _PRISTINE[case.name] = case.fit(case.data())
-    return copy.deepcopy(_PRISTINE[case.name])
+    """A fit of the case to its fixture that no other test has used, made
+    for the caller as ``registry.fitted`` makes the shared one, so it
+    carries no search state, whatever ran before.
+
+    It is a new fit, not a copy of one: a copy goes through the model's
+    ``__getstate__``, which leaves out what pickling drops (a frailty
+    model's profile of its variance, a process model's likelihood, a
+    renewal model's search floor), and so loses what some bounds need;
+    and a function a fit keeps (a posterior's density) still reads the
+    fit it was made on. A fit of every case takes about a minute in all
+    (``test_fresh_fit_is_the_shared_fit_made_again`` checks each case)."""
+    with quiet():
+        return case.fit(case.data())
 
 
 # ---------------------------------------------------------------------------

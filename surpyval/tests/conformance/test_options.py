@@ -1095,7 +1095,15 @@ def _refusal_problems(message, how, call, other):
 
 
 def method_contract_problems(
-    call, swept, offered, same=(), other=None, own=(), real=None, reached=None
+    call,
+    swept,
+    offered,
+    same=(),
+    other=None,
+    own=(),
+    real=None,
+    reached=None,
+    renamed=None,
 ):
     """What is wrong with a bound method's ``method=``, as a list of
     sentences (empty when it keeps the rule).
@@ -1122,15 +1130,23 @@ def method_contract_problems(
     checked by no sweep where the kind is not swept), and where an
     offered kind and the default reach the same engine with the same
     arguments, their bounds are compared from real calls. ``reached()``
-    gives the engines the last call reached without being stopped there
-    (the bootstrap's draws, which a probe makes).
+    gives the engines the calls reached without being stopped there
+    (the bootstrap's draws, which a probe makes). Without it (a test
+    outside the probes, whose ``call`` computes every bound for real),
+    each call is made inside ``routing(stop=False)``, which stops nothing
+    and records every engine reached, and those engines are read.
+    ``renamed`` maps a kind the method reads as another, until a rename
+    is finished (a deprecated alias), to the kind it is read as: it must
+    reach that kind's engine.
     """
+    call, reached = _observed(call) if reached is None else (call, reached)
+    engine_of = _engines(renamed)
     problems = []
     default = None
     for how in BOUND_METHODS:
         if how in swept:
-            if how in ENGINE_OF_KIND and how not in own:
-                problems += _engine_problems(call, how, reached)
+            if engine_of.get(how) and how not in own:
+                problems += _engine_problems(call, how, reached, engine_of)
             continue
         try:
             result = call(how)
@@ -1138,7 +1154,7 @@ def method_contract_problems(
             if how in offered and how not in same and default is None:
                 default = _default_outcome(call)
             problems += _offered_route_problems(
-                how, routed, offered, same, default, real
+                how, routed, offered, same, default, real, engine_of
             )
             continue
         except _StillComputing:
@@ -1172,8 +1188,8 @@ def method_contract_problems(
                 "check_bound_method, or declare it"
             )
             continue
-        if how in ENGINE_OF_KIND and how not in own and _informative(result):
-            wrong = _reached_problems(how, reached)
+        if engine_of.get(how) and how not in own and _informative(result):
+            wrong = _reached_problems(how, reached, engine_of)
             if wrong:
                 problems += wrong
                 continue
@@ -1226,7 +1242,35 @@ def method_contract_problems(
     return problems
 
 
-def _offered_route_problems(how, routed, offered, same, default, real):
+def _engines(renamed):
+    """The engine of each kind, a renamed kind's that of the kind it is
+    read as (``method_contract_problems``' ``renamed``)."""
+    engine_of = dict(ENGINE_OF_KIND)
+    for alias, kind in (renamed or {}).items():
+        engine_of[alias] = ENGINE_OF_KIND.get(kind)
+    return engine_of
+
+
+def _observed(call):
+    """``call``, made inside ``routing(stop=False)``, and a function giving
+    the engines its calls have reached (over every call, as a bound that
+    keeps its refits on the model draws them once: see
+    ``_Probe.reached``)."""
+    engines: set = set()
+
+    def observed(how):
+        with routing(stop=False) as reached:
+            try:
+                return call(how)
+            finally:
+                engines.update(engine for engine, _ in reached)
+
+    return observed, lambda: set(engines)
+
+
+def _offered_route_problems(
+    how, routed, offered, same, default, real, engine_of=ENGINE_OF_KIND
+):
     """What is wrong with ``method=how`` (neither swept nor refused)
     having reached ``routed``'s engine."""
     if how not in offered:
@@ -1236,7 +1280,7 @@ def _offered_route_problems(how, routed, offered, same, default, real):
             "(registry_bound_methods.py): a method that ignores method= "
             "does this. Refuse it with check_bound_method, or declare it"
         ]
-    wrong = _routed_problems(how, routed)
+    wrong = _routed_problems(how, routed, engine_of)
     if wrong:
         return wrong
     # What follows the engine is run once for real: no sweep checks it
@@ -1273,20 +1317,20 @@ def _real_problems(real, how):
     return []
 
 
-def _fell_back(how):
+def _fell_back(how, want):
     return (
         f"method={how!r} returned bounds without reaching the "
-        f"{ENGINE_OF_KIND[how]} engine: it ran another kind of bound (a "
+        f"{want} engine: it ran another kind of bound (a "
         "method that compares method= before reading it, or falls back "
         "to its default, does this; OWN_ENGINES lists the bounds with an "
         "engine of their own)"
     )
 
 
-def _routed_problems(how, routed):
+def _routed_problems(how, routed, engine_of=ENGINE_OF_KIND):
     """What is wrong with ``method=how`` having reached ``routed``'s
     engine: it must be the engine of that kind."""
-    want = ENGINE_OF_KIND.get(how)
+    want = engine_of.get(how)
     if routed.engine == want:
         return []
     where = (
@@ -1298,12 +1342,12 @@ def _routed_problems(how, routed):
     ]
 
 
-def _reached_problems(how, reached):
+def _reached_problems(how, reached, engine_of=ENGINE_OF_KIND):
     """What is wrong with ``method=how`` having returned bounds that say
     which kind computed them: it must have reached its engine on the way
     (the bootstrap's draws, which a probe makes)."""
     got = reached() if reached is not None else set()
-    want = ENGINE_OF_KIND[how]
+    want = engine_of[how]
     if want in got:
         return []
     if got:
@@ -1311,19 +1355,21 @@ def _reached_problems(how, reached):
             f"method={how!r} reached the {', '.join(sorted(got))} engine; a "
             f"{how!r} bound reaches the {want} engine"
         ]
-    return [_fell_back(how)]
+    return [_fell_back(how, want)]
 
 
-def _engine_problems(call, how, reached=None):
+def _engine_problems(call, how, reached=None, engine_of=ENGINE_OF_KIND):
     """A swept kind ``how`` computed by an engine: that it reaches it.
     (Its values, and any refusal, are the sweeps'.)"""
     try:
         result = call(how)
     except Routed as routed:
-        return _routed_problems(how, routed)
+        return _routed_problems(how, routed, engine_of)
     except (_StillComputing, Exception):
         return []
-    return _reached_problems(how, reached) if _informative(result) else []
+    if not _informative(result):
+        return []
+    return _reached_problems(how, reached, engine_of)
 
 
 def _default_outcome(call):
@@ -1906,6 +1952,49 @@ def test_routing_stops_at_the_engines_and_puts_them_back():
     assert not hasattr(search.critical_value, "__wrapped__")
     assert not hasattr(bootstrap_draws, "__wrapped__")
     assert np.all(np.isfinite(model.cb(10.0, method="lr")))
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
+def test_fresh_fit_is_the_shared_fit_made_again(case):
+    # A unit's fit (shared.fresh_fit) keeps everything a fit of the case
+    # keeps, private state included: a copy of a fit loses what pickling
+    # drops (a frailty model's profile of its variance, which its
+    # likelihood-ratio bounds need), so a unit's bounds would refuse.
+    from surpyval.tests.conformance.shared import fingerprint
+
+    unit = fresh_fit(case)
+    direct = refit(case, case.data())
+    if isinstance(unit, type):
+        pytest.skip("the fit is the class itself (a degenerate model)")
+    assert unit is not shared_fit(case)
+    assert type(unit) is type(direct)
+    assert sorted(vars(unit)) == sorted(vars(direct))
+    # (both fits are this test's own; a Bayesian fit's diagnostics record
+    # the fit's running time, which is no part of the model)
+    assert fingerprint(_without_clock(unit)) == fingerprint(
+        _without_clock(direct)
+    )
+
+
+def _without_clock(value, depth=0):
+    """``value`` with each ``"seconds"`` entry of a ``diagnostics`` dict
+    (a Bayesian fit's running time) removed, in place, in the model and
+    the models it holds (a model per cause)."""
+    if depth > 3:
+        return value
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k == "seconds":
+                continue
+            out[k] = _without_clock(v, depth + 1)
+        return out
+    attrs = getattr(value, "__dict__", None)
+    if isinstance(attrs, dict) and not isinstance(value, type):
+        for k in ("diagnostics", "models"):
+            if isinstance(attrs.get(k), dict):
+                attrs[k] = _without_clock(attrs[k], depth + 1)
+    return value
 
 
 def test_cb_method_property_reads_the_engine_a_computed_kind_reached():

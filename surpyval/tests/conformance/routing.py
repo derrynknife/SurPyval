@@ -73,48 +73,57 @@ def _plain(value):
     return type(value).__name__
 
 
-def _lr_entry(name, original, positions):
-    def stop(*args, **kwargs):
-        detail = (name,) + tuple(
-            _plain(args[k]) for k in positions if k < len(args)
-        )
-        detail += tuple(sorted((k, _plain(v)) for k, v in kwargs.items()))
-        raise Routed("lr", detail)
-
-    stop.__wrapped__ = original
-    return stop
-
-
-def _critical_value(original):
-    def stop(alpha_ci, bound):
-        original(alpha_ci, bound)  # (its own checks of the level)
-        raise Routed("lr", ("critical_value", _plain(alpha_ci), bound))
-
-    stop.__wrapped__ = original
-    return stop
-
-
 #: The engines reached inside the innermost :func:`routing` block.
 _REACHED: list = []
 
 
-def _bootstrap_draws(original):
+def _record(engine, detail):
+    if _REACHED:
+        _REACHED[-1].append((engine, detail))
+
+
+def _lr_entry(name, original, positions, stop=True):
+    def entry(*args, **kwargs):
+        detail = (name,) + tuple(
+            _plain(args[k]) for k in positions if k < len(args)
+        )
+        detail += tuple(sorted((k, _plain(v)) for k, v in kwargs.items()))
+        if stop:
+            raise Routed("lr", detail)
+        _record("lr", detail)
+        return original(*args, **kwargs)
+
+    entry.__wrapped__ = original
+    return entry
+
+
+def _critical_value(original, stop=True):
+    def entry(alpha_ci, bound):
+        value = original(alpha_ci, bound)  # (its own checks of the level)
+        detail = ("critical_value", _plain(alpha_ci), bound)
+        if stop:
+            raise Routed("lr", detail)
+        _record("lr", detail)
+        return value
+
+    entry.__wrapped__ = original
+    return entry
+
+
+def _bootstrap_draws(original, stop=True):
     from surpyval._bootstrap import Simulation
 
     def record(rs, g, n_boot, random_state):
         simulated = isinstance(rs, Simulation)
-        if _REACHED:
-            _REACHED[-1].append(
-                (
-                    "parametric_bootstrap" if simulated else "bootstrap",
-                    (
-                        "bootstrap_draws",
-                        type(rs).__name__,
-                        _plain(n_boot),
-                        _plain(random_state),
-                    ),
-                )
-            )
+        _record(
+            "parametric_bootstrap" if simulated else "bootstrap",
+            (
+                "bootstrap_draws",
+                type(rs).__name__,
+                _plain(n_boot),
+                _plain(random_state),
+            ),
+        )
         # The draws are made: what the bound does with them (the
         # percentile or BCa interval, the refits' warning) runs for real.
         return original(rs, g, n_boot, random_state)
@@ -123,12 +132,11 @@ def _bootstrap_draws(original):
     return record
 
 
-def _jackknife_fits(original):
+def _jackknife_fits(original, stop=True):
     def record(rs):
         """``jackknife_fits`` itself, every unit left out in turn,
         recorded."""
-        if _REACHED:
-            _REACHED[-1].append(("bootstrap", ("jackknife_fits",)))
+        _record("bootstrap", ("jackknife_fits",))
         return original(rs)
 
     record.__wrapped__ = original
@@ -148,22 +156,22 @@ def _module_entries():
         (
             profile,
             "profile_bounds",
-            lambda f: _lr_entry("profile_bounds", f, (2, 3)),
+            lambda f, stop: _lr_entry("profile_bounds", f, (2, 3), stop),
         ),
         (
             searches,
             "_param_cb_lr",
-            lambda f: _lr_entry("_param_cb_lr", f, (1, 2, 3)),
+            lambda f, stop: _lr_entry("_param_cb_lr", f, (1, 2, 3), stop),
         ),
         (
             searches,
             "_lr_param_side",
-            lambda f: _lr_entry("_lr_param_side", f, (1, 2, 3)),
+            lambda f, stop: _lr_entry("_lr_param_side", f, (1, 2, 3), stop),
         ),
         (
             search._PsiBoundSearch,
             "__init__",
-            lambda f: _lr_entry("_PsiBoundSearch", f, ()),
+            lambda f, stop: _lr_entry("_PsiBoundSearch", f, (), stop),
         ),
     ]
 
@@ -179,15 +187,20 @@ def _package_modules():
 
 
 @contextlib.contextmanager
-def routing():
+def routing(stop=True):
     """Within the block, a call that reaches the likelihood-ratio engine
     raises :class:`Routed`, and the bootstrap's draws are made and
     recorded (see the module's docstring). Yields the list of
-    ``(engine, detail)`` the block's calls reached."""
+    ``(engine, detail)`` the block's calls reached.
+
+    With ``stop=False`` nothing is stopped: every call runs as it would,
+    and the likelihood-ratio entries it reaches are recorded too (how
+    ``test_options.method_contract_problems`` sees the engines of a
+    bound method called for real, by a test outside the probes)."""
     swaps = []  # (original, replacement)
     for owner, attr, make in _module_entries():
         original = owner.__dict__[attr]
-        replacement = make(original)
+        replacement = make(original, stop)
         swaps.append((original, replacement))
         setattr(owner, attr, replacement)
     functions = {id(o): r for o, r in swaps if not hasattr(o, "__self__")}
