@@ -1,7 +1,7 @@
 """Where a bound method's ``method=`` sends a call, without computing
 the bound (``test_options.py``, property ``cb_method``).
 
-Inside :func:`routing`, the entry points of the package's two engines
+Inside :func:`routing`, the entry points of the likelihood-ratio engine
 raise :class:`Routed` the moment a call reaches them, carrying the kind
 of bound the engine computes and the arguments it was given:
 
@@ -11,15 +11,19 @@ of bound the engine computes and the arguments it was given:
   (``LikelihoodRatioSearches._param_cb_lr`` and ``_lr_param_side``), the
   search for the extreme of a function over the region
   (``_PsiBoundSearch``) and a region's profile interval
-  (``profile_bounds``);
-- the bootstrap's draws (``surpyval._bootstrap.bootstrap_draws``):
-  ``engine="bootstrap"`` for a case resample (:class:`Resampling`, the
-  percentile and BCa intervals of ``method='bootstrap'`` and ``'bca'``),
-  ``"parametric_bootstrap"`` for data simulated from the fit
-  (:class:`Simulation`). Before it stops, the draw checks its arguments
-  as the real one does and makes one draw and one refit (and ``g`` of
-  it), so a dispatcher that passes the engine what it cannot take still
-  fails.
+  (``profile_bounds``).
+
+The bootstrap's draws (``surpyval._bootstrap.bootstrap_draws``) are not
+stopped: a probe's bootstrap is small (five refits) and what the bound
+does after them (the percentile or BCa interval, its refusals and
+errors) is part of what a probe checks, so they run for real. The block
+records that the call reached them: ``"bootstrap"`` for a case resample
+(:class:`Resampling`, the percentile and BCa intervals of
+``method='bootstrap'`` and ``'bca'``), ``"parametric_bootstrap"`` for
+data simulated from the fit (:class:`Simulation`). A BCa interval's
+jackknife (``jackknife_fits``) refits the first :data:`JACKKNIFE_UNITS`
+units only: its acceleration is not the data's, but every step after it
+runs as it would, which is what a probe compares.
 
 A call that reaches neither returns, or raises, as it would: the Wald
 and exact bounds, the refusals, and the few bounds with an engine of
@@ -92,38 +96,83 @@ def _critical_value(original):
     return stop
 
 
+#: The engines reached inside the innermost :func:`routing` block.
+_REACHED: list = []
+
+
 def _bootstrap_draws(original):
-    from surpyval._bootstrap import Simulation, check_n_boot
+    from surpyval._bootstrap import Simulation
+
+    def record(rs, g, n_boot, random_state):
+        simulated = isinstance(rs, Simulation)
+        if _REACHED:
+            _REACHED[-1].append(
+                (
+                    "parametric_bootstrap" if simulated else "bootstrap",
+                    (
+                        "bootstrap_draws",
+                        type(rs).__name__,
+                        _plain(n_boot),
+                        _plain(random_state),
+                    ),
+                )
+            )
+        # The draws are made: what the bound does with them (the
+        # percentile or BCa interval, the refits' warning) runs for real.
+        return original(rs, g, n_boot, random_state)
+
+    record.__wrapped__ = original
+    return record
+
+
+#: The leave-one-out refits a probe's BCa interval makes: the first few
+#: units only (the real jackknife refits every unit, one fit each).
+JACKKNIFE_UNITS = 3
+
+
+def _jackknife_fits(original):
+    from surpyval._bootstrap import Resample
     from surpyval.utils.no_maximum import NoFiniteMaximumError
-    from surpyval.utils.rng import as_generator
     from surpyval.utils.warnings import ignoring_warnings
 
-    def stop(rs, g, n_boot, random_state):
-        simulated = isinstance(rs, Simulation)
-        n = check_n_boot(n_boot)
-        rng = as_generator(random_state)
-        # One step of the loop, as bootstrap_draws makes it: a refit the
-        # data cannot give is left out there, and so here; anything else
-        # raised is the dispatcher's error.
-        resample = None if simulated else rs.draw(rng)
-        try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                if simulated:
-                    resample = rs.draw(rng)
-                fit = rs.refit(resample)
-                if g is not None:
-                    g(fit)
-        except NoFiniteMaximumError:
-            pass
-        except rs.errors:
-            pass
-        raise Routed(
-            "parametric_bootstrap" if simulated else "bootstrap",
-            ("bootstrap_draws", type(rs).__name__, n, _plain(random_state)),
-        )
+    def few(rs):
+        """``jackknife_fits`` over the first :data:`JACKKNIFE_UNITS`
+        units: the same refits, of fewer units. The acceleration it gives
+        is not the data's; what the bound does with it runs as it
+        would."""
+        counts = rs.counts
+        leave: list = []
+        if rs.units is None:
+            for i in np.flatnonzero(counts)[:JACKKNIFE_UNITS]:
+                n = counts.copy()
+                n[i] -= 1
+                leave.append(
+                    (
+                        Resample(n, np.repeat(np.arange(n.size), n)),
+                        float(counts[i]),
+                    )
+                )
+        else:
+            codes = rs.units
+            k = int(codes.max()) + 1
+            for j in range(min(k, JACKKNIFE_UNITS)):
+                others = np.setdiff1d(np.arange(k), [j])
+                leave.append((Resample(counts * (codes != j), others), 1.0))
+        out = []
+        for resample, weight in leave:
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    out.append((rs.refit(resample), weight))
+            except NoFiniteMaximumError:
+                pass
+            except rs.errors:
+                pass
+        if _REACHED:
+            _REACHED[-1].append(("bootstrap", ("jackknife_fits",)))
+        return out
 
-    stop.__wrapped__ = original
-    return stop
+    few.__wrapped__ = original
+    return few
 
 
 def _module_entries():
@@ -135,6 +184,7 @@ def _module_entries():
     return [
         (search, "critical_value", _critical_value),
         (_bootstrap, "bootstrap_draws", _bootstrap_draws),
+        (_bootstrap, "jackknife_fits", _jackknife_fits),
         (
             profile,
             "profile_bounds",
@@ -170,8 +220,10 @@ def _package_modules():
 
 @contextlib.contextmanager
 def routing():
-    """Within the block, a call that reaches an engine raises
-    :class:`Routed` (see the module's docstring)."""
+    """Within the block, a call that reaches the likelihood-ratio engine
+    raises :class:`Routed`, and the bootstrap's draws are made and
+    recorded (see the module's docstring). Yields the list of
+    ``(engine, detail)`` the block's calls reached."""
     swaps = []  # (original, replacement)
     for owner, attr, make in _module_entries():
         original = owner.__dict__[attr]
@@ -185,9 +237,12 @@ def routing():
             if id(value) in functions and callable(value):
                 held.append((module, attr, value))
                 setattr(module, attr, functions[id(value)])
+    reached: list = []
+    _REACHED.append(reached)
     try:
-        yield
+        yield reached
     finally:
+        _REACHED.pop()
         back = {id(r): o for o, r in swaps}
         for owner, attr, _ in _module_entries():
             value = owner.__dict__[attr]
@@ -200,16 +255,3 @@ def routing():
             for attr, value in list(vars(module).items()):
                 if id(value) in back:
                     setattr(module, attr, back[id(value)])
-
-
-def outcome(call, how):
-    """What ``call(how)`` does inside :func:`routing`: ("routed", engine,
-    detail), ("bounds", array) or ("refused", type name, message)."""
-    try:
-        with routing():
-            result = call(how)
-    except Routed as routed:
-        return ("routed", routed.engine, routed.detail)
-    except Exception as error:
-        return ("refused", type(error).__name__, str(error))
-    return ("bounds", np.asarray(result, float))

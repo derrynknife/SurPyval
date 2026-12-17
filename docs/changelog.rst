@@ -258,24 +258,23 @@ v0.34 (unreleased)
 **Maintenance.**
 
 - The option sweep's ``method=`` probes (``conformance/test_options.py``)
-  no longer compute the bounds they ask for. Each call runs until it
-  reaches an engine -- the likelihood-ratio search or the bootstrap's
-  draws, which stop it there and say which they are
-  (``conformance/routing.py``) -- so a kind is checked to be offered or
-  refused by name, each spelling to run what the kind runs, and a kind
-  to reach its own engine (one that falls back to another kind now
-  fails, swept kinds included), in place of a call stopped at a
-  20-second limit. The bounds with an engine of their own
-  (``OWN_ENGINES``) are still called for real under that limit. The
-  sweep's property tests of one (case, bound) pair compute every bound
-  they read once, in a fixed order, on a fit of their own, keep an
-  error to raise again for each test that reads it, and free the
-  results after the pair's last test (``conformance/shared.py``, which
-  also guards the shared fits against a test that changes one). The
-  probes took about 5.9 of the module's 11.3 runner-hours per
-  interpreter; measured on a sample, they now take about an eighth of
-  that, and the module about 6.5 hours. The bound sweeps' time is the
-  bounds' own computation, each made once already, and is unchanged.
+  stop a likelihood-ratio bound where it reaches the search
+  (``conformance/routing.py``), instead of running it until a 20-second
+  limit. A probe checks that each kind is offered or refused by name,
+  that each spelling runs what the kind runs, and that a kind reaches its
+  own engine: a kind that falls back to another kind now fails, swept
+  kinds included. A bootstrap is computed for real, with five refits and
+  a jackknife over three units for the BCa interval, so the steps after
+  the draws are checked, and spellings are compared by their bounds. An
+  offered kind that no case sweeps, and the alternative a refusal names,
+  are still run once for real under the limit. The bounds with an engine
+  of their own (``OWN_ENGINES``) are also still called for real under
+  that limit. The sweep's property tests of one (case, bound) pair
+  compute every bound they read once, in a fixed order, on a fit of
+  their own. They keep an error to raise again for each test that reads
+  it, and free the results after the pair's last test
+  (``conformance/shared.py``, which also guards the shared fits against
+  a test that changes one).
 - The calibration studies' check of the reported standard errors
   (``check_bias`` with ``standard_errors``) takes ``rms(se) / sd`` over
   the same replicates: those with a finite estimate and a finite
