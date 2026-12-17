@@ -1865,7 +1865,10 @@ class _PsiBoundSearch:
         if x is None or not np.isfinite(bound):
             return bound
         for _ in range(_LR_RESUME):
-            if self.stationary(direction, x):
+            # (searched on wherever the differences say it is not
+            # stationary; said to be unsettled only where a step along
+            # the boundary shows it, below)
+            if self.stationary(direction, x, confirm=False):
                 return bound
             found = []
             more = self.direct(direction, x)
@@ -1895,7 +1898,8 @@ class _PsiBoundSearch:
                 x = next(
                     u for psi, u in reversed(self.known) if psi == further
                 )
-        self.unsettled_sides.add(direction)
+        if x is not None and not self.stationary(direction, x):
+            self.unsettled_sides.add(direction)
         return bound
 
     def settles(self, direction: float, answer: float) -> bool:
@@ -1911,7 +1915,9 @@ class _PsiBoundSearch:
             self.known.append((settled, x))
         return False
 
-    def stationary(self, direction: float, x: npt.NDArray) -> bool:
+    def stationary(
+        self, direction: float, x: npt.NDArray, confirm: bool = True
+    ) -> bool:
         """Whether ``x``, a point of the region where a side's search
         ended, is a constrained stationary point of ``direction * psi``:
         its gradient a combination, with weights of at least 0, of the
@@ -1920,6 +1926,9 @@ class _PsiBoundSearch:
         the box), to within ``_LR_KKT`` of its length (the
         Karush-Kuhn-Tucker conditions, by non-negative least squares).
         ``True`` where that cannot be told (a gradient not finite).
+        ``confirm``: where the differences say it is not, it is not only
+        where a step along the boundary finds psi further out
+        (``_rises_along``); without it, the differences decide.
 
         A point where psi still rises along the boundary is not the
         extreme: the searches' checks (``checks_out``) look for a point a
@@ -1952,7 +1961,7 @@ class _PsiBoundSearch:
         # hair. (A Wiener process's survival function is computed to so
         # few digits that its differences pointed off the boundary at a
         # point where it fell along it both ways.)
-        return not self._rises_along(direction, x, g)
+        return confirm and not self._rises_along(direction, x, g)
 
     def _rises_along(
         self, direction: float, x: npt.NDArray, g: npt.NDArray
