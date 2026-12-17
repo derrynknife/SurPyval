@@ -27,6 +27,7 @@ v0.34 (unreleased)
   ``AttributeError``); and a Polars or Arrow table is taken by
   ``BinomialRegression.fit_from_df`` too. Fits and their numbers are
   unchanged.
+
 **Added.**
 
 - **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
