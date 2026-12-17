@@ -100,6 +100,7 @@ jobs:
   # The calibration studies and scenario cards run in the ``calibration``
   # job below.
   surpyval_ci:
+    name: surpyval_ci (${{ matrix.python-version }}, ${{ matrix.shard }}/${{ matrix.parts }})
     runs-on: ubuntu-latest
     # The slowest part took 27 minutes on the 0.26 release run, with the
     # doctests (part 1) and installation; runners vary by about two. On
@@ -120,7 +121,7 @@ jobs:
     # doctests) and part 5 ran into the 120-minute limit on every
     # interpreter: two of its tests hung in scipy's matrix exponential,
     # which holds the GIL, so the per-test limit could not fire (fixed in
-    # the package). The suite is now in eight parts (about 55 to 65
+    # the package). The suite was then put in eight parts (about 55 to 65
     # minutes each, by the refreshed times), the doctests in a job of
     # their own, and a new test counts as the mean recorded time.
     #

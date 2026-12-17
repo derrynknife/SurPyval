@@ -599,7 +599,7 @@ class Case:
     # Filled from KNOWN_FAILURES.
     xfail: dict[str, str] = field(default_factory=dict)
     # Properties marked ``slow`` for this case (``"*"`` for all of them),
-    # which the pull-request conformance job skips.
+    # which the quick local check (-m 'not slow') skips.
     slow: frozenset[str] = frozenset()
     # The option sweeps (test_options.py), filled in by ``_OPTIONS`` below:
     # the uncertainty methods, the values ``interp=`` takes, and the
@@ -1047,10 +1047,10 @@ def _fixed_method(case, method):
 
 # Parametric regression: every kind with every baseline is registered, and
 # every case gets the properties that need no refit. The refitting ones run
-# on a pull request for the Weibull baseline of each kind (a scale family)
-# and LogNormal AFT (a log-location-scale one); the other baselines are
-# marked slow, which keeps the pull-request job fast and still runs them
-# in the full suite.
+# in the quick local check (-m 'not slow') for the Weibull baseline of each
+# kind (a scale family) and LogNormal AFT (a log-location-scale one); the
+# other baselines are marked slow, which keeps that check fast; the release
+# run runs them all.
 BASELINES: tuple[str, ...] = ("Weibull", "LogNormal", "Exponential")
 BASELINES += ("Gamma", "Normal", "Gumbel", "Logistic")
 FAST_REGRESSIONS: tuple[str, ...] = ("WeibullPH", "WeibullAFT", "WeibullPO")

@@ -526,7 +526,7 @@ def _sampled_out(items):
             continue
         case = callspec.params.get("case")
         name = getattr(case, "name", None)
-        if name is None:
+        if not isinstance(name, str):
             continue
         key = (item.nodeid.split("[", 1)[0], name)
         rank = (zlib.crc32(callspec.id.encode()), callspec.id)
@@ -539,7 +539,9 @@ def _sampled_out(items):
         if (
             item.nodeid.startswith(CONFORMANCE)
             and callspec is not None
-            and getattr(callspec.params.get("case"), "name", None) is not None
+            and isinstance(
+                getattr(callspec.params.get("case"), "name", None), str
+            )
             and item.nodeid not in keep
         ):
             out.add(item.nodeid)
