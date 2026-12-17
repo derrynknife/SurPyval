@@ -172,6 +172,7 @@ module = [
     'make_fixtures',
     'reference_python',
     'tails_mpmath',
+    'joint_frailty_maximum',
     'make_crow_amsaa',
     'study',
 ]

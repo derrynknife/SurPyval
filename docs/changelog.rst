@@ -108,6 +108,40 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``JointFrailty``: the likelihood no longer reads far above the fit's
+  at the parameters a likelihood-ratio search reaches with a steep
+  terminal baseline and a large ``alpha``. The frailty integral took
+  the terminal term ``B u^alpha`` as ``B`` times ``e^(alpha w)`` capped
+  at ``e^700``, and the likelihood passed ``B`` itself, which underflows
+  for a terminal shape in the hundreds short of its scale: where ``B``
+  is tiny and ``alpha w`` past 700 the term was lost. On the
+  conformance data the terminal_shape profile read a negative
+  log-likelihood of -2050.5 at a shape of 141 and ``alpha`` of 961,
+  where it is 363.35 (the fit's is 360.68), and the 99% bounds on
+  terminal_shape and on the terminal coefficient said the profile "rose
+  above the fitted maximum" and that the fit was not the maximum. It
+  was: an independent maximisation (the likelihood written from the
+  rows alone, multi-start Nelder-Mead, the value by adaptive quadrature
+  at 1e-13; ``scripts/reference/joint_frailty_maximum.py``) reaches the
+  same maximum, within 2e-13 in the log-likelihood. The term is now
+  ``e^(log B + alpha w)``, with the likelihood passing the log of the
+  terminal cumulative hazard (``log_frailty_integral`` takes it as
+  ``log_B=``). Fits are unchanged but for where their searches stop
+  (parameters within 1e-7 relative, log-likelihoods the same). The
+  likelihood-ratio bounds whose profiles reached such parameters
+  change: on the conformance data the 99% one-sided upper bound on
+  terminal_shape and lower bound on the terminal coefficient are still
+  the edge of the space, now because the profile levels off below the
+  critical value (about 5.13 and 5.12, against 5.41: the terminal event
+  becoming a function of the frailty, a limit of the model), said as
+  such, in place of the warning that the fit was not the maximum. The
+  values recorded for v0.33 stay as they were: terminal_shape upper
+  inf, two-sided [0.663, inf], terminal coefficient lower -inf. The
+  1e-10 lower bound on terminal_scale moves from 1.2224 to 1.2185.
+  The 95% two-sided bounds on every parameter and the one-sided 95% and
+  80% bounds on terminal_shape are unchanged. Those profiles now follow
+  the valley further out, so such bounds take longer (the 99% ones
+  above, minutes more each).
 - ``Vine.fit`` on censored data chose the independence copula for
   pairs that are dependent. Where it chooses each pair-copula's family
   by AIC, a censored row's pair likelihood includes the chance of the
@@ -227,6 +261,23 @@ v0.34 (unreleased)
   covariate held at its value at 0 would be below 0, though the value
   along the path, which is what is returned, is above 0 there. Only the
   value along the path is now checked (#1661).
+- ``method='lr'`` on a ``Beta4`` fit with no finite maximum is now
+  refused: ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb`` and ``cs_cb`` raise a ``ValueError``, and
+  ``likelihood_contour`` too, where they returned numbers. The
+  four-parameter Beta's likelihood is unbounded (a shape below 1 makes
+  the density infinite at its end of the support), and such a fit is one
+  whose search ran an end onto the smallest or largest observation; it
+  already warned "No finite maximum" and recorded it in
+  ``model.maximum``. A likelihood-ratio region is measured from the
+  maximum, so there was no region, and the bounds returned were where
+  the searches stopped: on the conformance fixture they moved by up to 3
+  on the logit scale between two builds whose critical values differed
+  in the last bits, at ``alpha_ci=0.05`` too. The refusal names the end,
+  the shape and the alternatives: ``how='MPS'`` with its bootstrap
+  bounds, or the ends fixed where they are known. A fit with both ends
+  outside the data (``model.maximum`` is ``"verified"``) keeps its
+  likelihood-ratio bounds, unchanged (#1862).
 
 **Maintenance.**
 
@@ -268,6 +319,26 @@ v0.34 (unreleased)
   hosted runners. It was missed in the first pass; the mechanism is the
   same, the full profile solves of the likelihood-ratio search (#1837,
   open). It carries the ``calibration`` mark, and no smoke job runs it.
+- The tests that a computation is fast enough count its work instead of
+  timing it: the lines of the package's own code it runs and the memory
+  it holds (``surpyval/tests/_work.py``), the same on every machine and
+  under any load; each fails its former defect at once (the pairwise
+  concordance, the sum at each censoring time, a refit per pseudo-value,
+  the reshapes before #932, ...). ``test_no_clock_assertions.py`` keeps
+  clock reads and likelihood-ratio search records out of the tests, but
+  for a listed few. Two bootstrap bounds recorded on one machine are
+  compared to 1e-12 rather than to the bit. No package code changes.
+- Tests that could fail by platform or by the machine's load check
+  their results instead. The likelihood-ratio cost budgets hold each
+  level's profile solves, and the likelihoods over the nine levels
+  together: a solve's likelihood count follows the last bits of its
+  three-point gradient at its start, and the zero-inflated Exponential's
+  80% upper bound asked for 574 on x86-64 Linux and 981 on arm64 for the
+  same 31 solves (#1867). Time limits that stood for a count are counts:
+  the Fleming-Harrington ladders' lengths (at most 64 terms) and the
+  incidence integrand's evaluations below the absolute floor; the
+  incomplete beta's tail is checked by its value alone. No package code
+  changes.
 
 v0.33 (14 December 2026)
 ------------------------

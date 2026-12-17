@@ -17,8 +17,6 @@ Every seed, sample size and tolerance was fixed before the results were
 seen.
 """
 
-import time
-
 import numpy as np
 import pytest
 from scipy import stats
@@ -580,23 +578,21 @@ def test_with_params_of_a_refit_gives_the_refit_predictions():
     )
 
 
-def test_a_draw_is_cheap(capsys):
-    # The timing for the record (not asserted beyond a generous ceiling):
-    # one draw for each of 1000 units, and one advance of them.
+def test_a_draw_is_cheap():
+    # One draw for each of 1000 units, and one advance of them, counted
+    # rather than timed (a clock measures the machine): 8,501 lines of
+    # the package's code for the GRP, 53,206 for the ARA and 68,911 for
+    # the ARI (4,000 units: four times as many), the same under numpy
+    # 2.4.6 and 2.5.5. 200 lines a unit is three times the most: a pass
+    # over every unit for each unit is a thousand times more.
+    from surpyval.tests._work import counted_work
+
     for key in ("GRP Kijima I", "ARA m=2", "ARI m=1"):
         model = _truth(key)
         states = model.states(age=np.full(1000, 10.0))
-        start = time.perf_counter()
-        gap = model.next_failure_random(1, states=states, random_state=1)
-        drawn = time.perf_counter()
-        model.advance(states, gap[:, 0])
-        done = time.perf_counter()
-        with capsys.disabled():
-            print(
-                f"\n{key}: draw {1e3 * (drawn - start):.2f} ms, advance "
-                f"{1e3 * (done - drawn):.2f} ms for 1000 units"
-            )
-        assert done - start < 10.0
+        with counted_work(max_lines=200 * 1000):
+            gap = model.next_failure_random(1, states=states, random_state=1)
+            model.advance(states, gap[:, 0])
 
 
 @pytest.mark.parametrize(

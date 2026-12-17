@@ -479,26 +479,26 @@ def test_issue_932_ids_on_the_constructor():
 
 
 def test_issue_932_reshapes_are_fast_at_fifty_thousand_items():
-    import time
+    from surpyval.tests._work import counted_work
 
     rng = np.random.default_rng(0)
     x = rng.weibull(2, 50_000) * 100
     c = (x > 120).astype(int)
     data = SurpyvalData(x, c, ids=[f"P{k}" for k in range(len(x))])
-    # Each takes about 0.01 s on an M-series Mac. The best of three runs,
-    # against 2 s, keeps a busy machine's pauses out (one run took 0.72 s
-    # on a loaded CI runner) and still fails a quadratic reshape (#932).
-    for op in (
-        lambda: data.without("truncation"),
-        lambda: data.select(ids=[f"P{k}" for k in range(0, 50_000, 2)]),
-        lambda: data.censor_at(100),
-    ):
-        best = float("inf")
-        for _ in range(3):
-            start = time.perf_counter()
+    # Counted, not timed (a clock measures the machine; one run took
+    # 0.72 s on a loaded runner against 0.01 s): the lines of the
+    # package's code each reshape runs, 679, 325,652 and 200,659 here.
+    # Rebuilding every record, as before #932, ran 19.9, 10.1 and 15.0
+    # million: each limit is a fifteenth of that or less, and at least
+    # four times today's count.
+    for op, limit in (
+        (lambda: data.without("truncation"), 10_000),
+        (lambda: data.select(ids=[f"P{k}" for k in range(0, 50_000, 2)]),
+         1_500_000),
+        (lambda: data.censor_at(100), 1_000_000),
+    ):  # fmt: skip
+        with counted_work(max_lines=limit):
             op()
-            best = min(best, time.perf_counter() - start)
-        assert best < 2.0
 
 
 # -- #937: a cut-off per item, by dict or by a function of the record ----

@@ -15,9 +15,16 @@ in the event count. These tests pin:
   infinite ``d`` and ladders that exhaust the risk set give ``inf``,
   i.e. a diverging hazard, rather than looping or producing garbage);
 - that the formerly hanging Turnbull fits now terminate quickly.
+
+How quickly is counted, not timed: no ladder (the scalar loops'
+``range``, the vectorised one's ``np.arange``) is longer than
+64 steps (``ladder_lengths``). A clock measured the
+machine: its limits held only because the work was a thousand times
+below them, and a ladder of 1e12 steps never reaches them.
 """
 
-import time
+import sys
+import types
 
 import numpy as np
 import pytest
@@ -27,6 +34,47 @@ from surpyval.univariate.nonparametric.fleming_harrington import (
     fh_h,
     fh_var_h,
 )
+
+# (the module itself: the package's attribute of that name is the
+# removed function's refusal)
+fh_module = sys.modules[fh_h.__module__]
+
+#: The longest ladder walked term by term: the module's
+#: ``_MAX_TIE_LOOP``, held here as a number of the test's own so that a
+#: cap raised or lost in the module fails the test.
+_MAX_TIE_LOOP = 64
+
+
+@pytest.fixture
+def ladder_lengths(monkeypatch):
+    """The length of every ladder the module walks term by term (its
+    ``range`` loops and its ``np.arange`` rows), refused at once beyond
+    ``_MAX_TIE_LOOP``, where the closed form is to take over: a ladder
+    of 1e12 terms fails here at once instead of running for hours."""
+    lengths = []
+
+    def counted(n, *args):
+        stop = n if not args else args[0]
+        length = int(stop) - (0 if not args else int(n))
+        lengths.append(length)
+        assert length <= _MAX_TIE_LOOP, f"a ladder of {length} terms"
+        return n, args
+
+    def counted_range(n, *args):
+        counted(n, *args)
+        return range(n, *args)
+
+    def counted_arange(n, *args, **kwargs):
+        counted(n, *args)
+        return np.arange(n, *args, **kwargs)
+
+    numpy = types.SimpleNamespace(
+        **{k: getattr(np, k) for k in dir(np) if not k.startswith("__")}
+    )
+    numpy.arange = counted_arange
+    monkeypatch.setattr(fh_module, "range", counted_range, raising=False)
+    monkeypatch.setattr(fh_module, "np", numpy)
+    return lengths
 
 
 def _ladder_h(r_i, d_i):
@@ -65,13 +113,14 @@ def test_closed_form_matches_ladder_for_large_counts():
         assert np.isclose(fh_var_h(r, d), _ladder_var(r, d), rtol=1e-9)
 
 
-def test_pathological_counts_return_instantly():
-    start = time.time()
+def test_pathological_counts_return_instantly(ladder_lengths):
     assert fh_h(10.0, 1e15) == np.inf  # ladder exhausts the risk set
     assert fh_h(10.0, np.inf) == np.inf
     assert fh_var_h(0.3, 2.0) == np.inf
     assert np.isfinite(fh_h(1e16, 1e12))  # huge but valid: closed form
-    assert time.time() - start < 1.0
+    # (and the ladders that ran were short: the guard saw them)
+    assert fh_h(5.0, 2.0) == pytest.approx(1 / 5 + 1 / 4)
+    assert 0 < max(ladder_lengths) <= _MAX_TIE_LOOP
 
 
 def test_small_counts_unchanged():
@@ -81,7 +130,7 @@ def test_small_counts_unchanged():
     assert np.isnan(fh_h(5.0, np.nan))
 
 
-def test_truncated_turnbull_terminates():
+def test_truncated_turnbull_terminates(ladder_lengths):
     # This is the (formerly hanging) docs example: a small, heavily
     # censored sample with two-sided truncation. Its NPMLE is
     # non-identifiable, so the estimate is degenerate (the EM may or
@@ -94,11 +143,11 @@ def test_truncated_turnbull_terminates():
     n = [1, 2, 1, 3, 2, 2, 1, 1, 2, 1, 1]
     tl = [0, 0, 0, 0, 0, 2, 3, 3, 1, 1, 5]
     tr = [np.inf, np.inf, 10, 10, 10, 10, np.inf, np.inf, np.inf, 15, 15]
-    start = time.time()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = Turnbull.fit(x=x, c=c, n=n, tl=tl, tr=tr)
-    assert time.time() - start < 30.0
+    # (the EM's expected counts reach the ladders, none of them long)
+    assert ladder_lengths
     R = np.asarray(model.R, dtype=float)
     assert np.all((R >= -1e-9) & (R <= 1 + 1e-9))
 

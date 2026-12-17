@@ -5142,7 +5142,10 @@ _PROBABILITY_MODELS = ("Binomial", "Bernoulli", "FixedEventProbability")
 # the Uniform's search stalled at the support's edge), then
 # NegativeBinomial and ExpoWeibull (profiles that did not follow their
 # valleys, bounds that were rounding noise where they are infinite, and
-# bands that were not nested). Beta4's MLE has no maximum (#385).
+# bands that were not nested). Beta4's fixture fit has no maximum (#385):
+# its likelihood-ratio bounds are refused (#1862, registry_bound_methods.py
+# and test_beta4_no_maximum.py, which also checks an interior fit's bound
+# against an independent profile).
 _LR_X = {
     "Weibull": np.array([4.0, 8.0, 13.0]),
     "Rayleigh": np.array([3.2, 8.0, 14.6]),

@@ -11,8 +11,6 @@ power series is used there now. The references are mpmath's, at 400
 digits.
 """
 
-import time
-
 import numpy as np
 import pytest
 from autograd import grad
@@ -34,10 +32,11 @@ R_TINY = 2.34763792e-172
 def test_negative_binomial_tail_at_a_tiny_r(k, p, reference):
     # log R(k) = log(1 - I_p(r, k)): about r ln(1 / p), from the power
     # series of I_p(r, k), whose log is of size r. The continued fraction
-    # of the upper tail, at 1 - p = 1, gave -392.05 for -391.55.
-    start = time.perf_counter()
+    # of the upper tail, at 1 - p = 1, gave -392.05 for -391.55 (4.6 s a
+    # call, at its term limit). The value is the check: a time limit
+    # here (1 s) measured the machine, and the fraction at its limit
+    # fails the reference by 1e-3 relative, far beyond 1e-12.
     got = sp.NegativeBinomial.log_sf(np.array([k]), R_TINY, p)[0]
-    assert time.perf_counter() - start < 1.0
     assert got == pytest.approx(reference, rel=1e-12, abs=0)
 
 

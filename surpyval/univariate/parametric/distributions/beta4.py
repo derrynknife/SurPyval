@@ -95,7 +95,10 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        shapes, which leaves the fitted curve in place. The Wald bounds on
        its functions (``cb``, ``quantile_cb``, ``mean_cb``) covered 0.90
        to 0.96: use those. Its likelihood-ratio bounds on the parameters
-       were not studied.
+       were not studied. On a fit with no finite maximum (an end run onto
+       its extreme observation) ``method='lr'`` is refused on every
+       bound, and ``likelihood_contour`` too: the likelihood-ratio region
+       is measured from the maximum, and there is none (#1862).
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -230,6 +233,57 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         4.18)."""
         params = [values.get(name) for name in self.parameter_names]
         return list(self._ends_on_extremes(surv_data, params, False))
+
+    def _lr_no_maximum(
+        self, surv_data: SurpyvalData, params: Any, fixed: set[str]
+    ) -> tuple[str, str] | None:
+        """Why a maximum-likelihood fit at ``params`` has no
+        likelihood-ratio bounds, and what to use instead, as
+        ``(why, use)``; ``None`` where it has them (#1862).
+
+        A fit that ran a support end onto its extreme observation
+        (:meth:`_at_unbounded_edge`, which makes its ``maximum`` "no
+        finite maximum") is not a maximum: the likelihood rises without
+        bound there along the end's shape below 1, so there is no
+        likelihood region to bound, and the bounds returned were where
+        the searches stopped. On the registry's fixture the ``cb``
+        bounds moved by up to 3 on the logit scale with the last bits of
+        the critical value. An end whose shape the user held at 1 or
+        more (``fixed``) is not unbounded there. A fit with both ends
+        strictly outside the data is a local maximum, as an offset fit
+        with a shape above 1 is (#1689), and keeps its bounds."""
+        params = np.asarray(params, dtype=float)
+        ends = self._ends_on_extremes(surv_data, params, False)
+        shape = {"a": 0, "b": 1}
+        names = self.parameter_names
+        held = [
+            end
+            for end in ends
+            if names[shape[end]] in fixed and params[shape[end]] >= 1
+        ]
+        for end in held:
+            del ends[end]
+        if not ends:
+            return None
+        infinite = " and ".join(
+            f"{names[shape[end]]} below 1 makes the density infinite at "
+            f"{end}"
+            for end in ends
+        )
+        why = (
+            "the fit ran "
+            + " and ".join(ends.values())
+            + f", where the likelihood is unbounded ({infinite}), so "
+            "there is no maximum-likelihood estimate and no "
+            "likelihood-ratio interval (Smith 1985)"
+        )
+        use = (
+            "how='MPS' (maximum product of spacings, Cheng and Amin 1983), "
+            "which has an estimate here, with method='bootstrap' or "
+            "method='bca' on that fit; or, where the ends of the support "
+            "are known, fix them with fixed={'a': ..., 'b': ...}"
+        )
+        return why, use
 
     def _warn_runaway(
         self,
