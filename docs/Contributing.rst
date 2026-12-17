@@ -390,6 +390,16 @@ step-2 tolerance): seed it with the old and the new searches' own points
 (``starts``), as the region can run out along valleys a search from the
 fit alone does not reach.
 
+What blocks: a bound that moves inward, or a new answer that a reference
+shows to be short of the region's extreme without a warning, at
+``alpha_ci`` from 0.2 down to 1e-6. Every move beyond tolerance at those
+levels needs a checked reason. Below 1e-6 (the ``--lr`` record's 1e-10
+level among them) a change must only keep each bound finite or an honest
+edge, never NaN, never raising, and either moving outward as ``alpha_ci``
+shrinks or warning; a shortfall found there is filed as a follow-up and
+does not hold the change (``DECISIONS.md``, "What a likelihood-ratio
+bound promises", 17 Dec 2026).
+
 Floats are stored exactly, so ``compare`` is bit-exact unless given
 ``--rtol``. A pure move or merge must compare clean. Splitting a function
 into steps may change results by at most ``--rtol 1e-12``, with the reason

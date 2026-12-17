@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-17
 
+### What a likelihood-ratio bound promises, and where a shortfall blocks (17 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood-ratio bound is either **checked** or **warned**. Checked means: its point lies on the region's boundary (deviance at the critical value, or an edge reached through a limit), it is a constrained stationary point of the function there (the KKT check, #1864), and a fixed set of probes for a more extreme point inside the region (a "witness") finds none. Anything that fails those checks comes back with a warning. A **shortfall** is a witness: a parameter point inside the region where the function is more extreme than the bound. A shortfall that comes with a warning is a known limit; a silent shortfall is a bug. | maintainer | Proving a bound short takes one witness, a cheap exact check; proving it exact means showing no witness exists anywhere in the region, a global search over a region that can curve, split or run to infinity, which no general method guarantees. The contract therefore promises what can be checked, and says so when it cannot. | open (the check lands with #1879) |
+| **Where a shortfall blocks.** At `alpha_ci` from 0.2 down to 1e-6, a silent shortfall is a wrong number: it blocks a merge and is fixed first. Below 1e-6 (1e-8 to 1e-12), a bound must be finite or an honest edge, never NaN, never raise, and either move outward as `alpha_ci` shrinks or carry a warning; a shortfall found there is filed at `prio:later` and blocks nothing. | maintainer | People use levels between 90% and 99.9999%; the extreme levels test the searches' robustness, and a reviewer probing there will nearly always find a region awkward enough to beat any search. | done |
+| **Before/after comparisons gate at 1e-6.** A change that moves likelihood-ratio bounds gives a checked reason for every move beyond tolerance at 0.2, 0.05, 0.01 and 1e-6. Its record at 1e-10 (`snapshot.py --lr`) is judged only by the rule below 1e-6. | maintainer | Bounds the change does not make worse at the levels people use are not held up by the extreme levels. | done |
+
 ### Speed tests count the package's work; a guard keeps clocks and search records out of tests (17 Dec 2026)
 
 | Decision | By | Reason | Status |
