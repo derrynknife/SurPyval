@@ -1954,6 +1954,66 @@ def test_routing_stops_at_the_engines_and_puts_them_back():
     assert np.all(np.isfinite(model.cb(10.0, method="lr")))
 
 
+def test_routing_records_without_stopping():
+    from surpyval import Weibull
+    from surpyval._likelihood_ratio import search
+    from surpyval.tests.conformance.routing import routing as routed
+
+    model = Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0, 21.0], c=[0] * 5 + [1])
+    expected = model.cb(10.0, method="lr")
+    with routed(stop=False) as reached:
+        got = model.cb(10.0, method="lr")
+    assert "lr" in {engine for engine, _ in reached}
+    np.testing.assert_array_equal(got, expected)
+    assert not hasattr(search.critical_value, "__wrapped__")
+
+
+def test_cb_method_property_observes_a_real_call():
+    # A caller outside the probes gives no reached(): the engines its
+    # calls reach are observed (routing(stop=False)).
+    from surpyval._likelihood_ratio import search
+    from surpyval.utils.validation import check_bound_method
+
+    def computes(how):
+        kind = check_bound_method("Fake", "cb", how, ("wald", "lr"))
+        if kind == "lr":
+            search.critical_value(0.05, "two-sided")
+        return _fake_bounds(kind)
+
+    assert not method_contract_problems(computes, {"wald"}, ("lr",))
+    assert not method_contract_problems(computes, {"wald", "lr"}, ())
+
+
+def test_cb_method_property_reads_a_renamed_kind_as_its_new_name():
+    # 'bootstrap' read as the parametric bootstrap until a rename is done
+    def call(how):
+        from surpyval.utils.validation import check_bound_method
+
+        check_bound_method("Fake", "cb", how, ("wald", "bootstrap"))
+        return _fake_bounds(how)
+
+    def parametric():
+        return {"parametric_bootstrap"}
+
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=parametric
+    )
+    assert len(problems) == 1 and "reached the parametric_bootstrap" in (
+        problems[0]
+    )
+    renamed = {"bootstrap": "parametric_bootstrap"}
+    assert not method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=parametric, renamed=renamed
+    )
+    # ... and must reach that engine all the same
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=set, renamed=renamed
+    )
+    assert len(problems) == 1 and (
+        "without reaching the parametric_bootstrap engine" in problems[0]
+    )
+
+
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
 def test_fresh_fit_is_the_shared_fit_made_again(case):
     # A unit's fit (shared.fresh_fit) keeps everything a fit of the case
