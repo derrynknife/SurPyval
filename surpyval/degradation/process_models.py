@@ -43,7 +43,7 @@ import copy
 import functools
 import inspect
 from collections.abc import Callable
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import numpy.typing as npt
@@ -1316,7 +1316,7 @@ class FirstPassageProcessModel(
     """
 
     # Subclasses set these classattrs for serialisation and messages.
-    _model_tag: str
+    _model_tag: ClassVar[str]
     _human_name: str
 
     parameter_names: list
