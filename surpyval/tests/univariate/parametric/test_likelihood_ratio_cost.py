@@ -498,11 +498,28 @@ def test_walks_at_two_levels_share_their_steps(monkeypatch):
 # joint frailty model faster and its 99% ones three times slower, and no
 # test saw it (the change was taken back out before 0.31). Each fixture
 # below is searched at 99%, 95% and 80%, two-sided and one-sided, on a
-# fresh fit (as a user's call is), and the likelihoods each call asks
-# for are held within half as many again as when the budgets were
-# recorded (2 Dec 2026): deterministic, and so tight enough to catch a
-# search that takes three times as many steps. The work inside those
-# likelihoods is held the same way, by counts and not by seconds
+# fresh fit (as a user's call is). The steps of each call's search, its
+# profile solves (``_PROFILES``), are held within half as many again as
+# recorded, level by level: tight enough to catch a search that takes
+# three times as many steps. The likelihoods the calls ask for
+# (``_BUDGETS``, recorded 2 Dec 2026) are held within half as many again
+# over the nine levels together, not level by level (#1867): inside a
+# profile solve, L-BFGS-B started at (or within rounding of) the
+# minimum, which a continuation start often is, stops after 3
+# likelihoods where its three-point gradient there rounds below gtol and
+# after 9 to 63 where it does not, so the count of a solve follows the
+# last bits of the likelihood (libm, BLAS, numpy's SIMD). The
+# zero-inflated Exponential, whose f0 and rate are orthogonal, starts
+# every f0 solve at the rate's minimum: its 80% upper bound asked for
+# 574 likelihoods on x86-64 Linux and 981 on arm64 (the same 31 solves,
+# the same bounds), and 717 to 1293 when about a tenth of the
+# likelihoods were moved by one ulp; its profile solves did not change,
+# nor did any fixture's, under six to ten such perturbations each. Over
+# the nine levels (240 to 720 solves) the largest total was 1.25 times
+# the smallest under the same perturbations (the zero-inflated fixture;
+# at most 1.09 for the others), and every total on arm64 was within 1.29
+# times its recorded sum. The work inside those likelihoods is held the
+# same way, by counts and not by seconds, over the nine levels
 # (``_WORK``): how many were evaluated on the full path rather than the
 # lean one, whose zeros on a plain distribution catch the lean path lost
 # (#519), and the rows of data their terms were evaluated on, which
@@ -619,9 +636,21 @@ def _cb_at(model, alpha, bound):
     return [model.cb(8.0, alpha_ci=alpha, bound=bound, method="lr")]
 
 
+#: The profile solves (``_profile_neg_ll``) each call made, in the order
+#: of ``_LEVELS``, recorded on 17 Dec 2026 (#1867): the walks' steps,
+#: their crossings' solves and the checks; the same on arm64 and under
+#: last-bit perturbations of the likelihood.
+_PROFILES = {
+    "exponential-zi-param": [57, 29, 31, 60, 27, 25, 46, 31, 32],
+    "normal-region": [59, 38, 39, 73, 31, 32, 56, 38, 37],
+    "normal-region-gradient": [59, 38, 39, 73, 31, 32, 56, 38, 37],
+    "weibull-cb": [71, 83, 83, 87, 75, 75, 61, 89, 89],
+    "weibull-param": [38, 23, 22, 43, 19, 17, 30, 22, 23],
+    "weibull-ph-param": [107, 69, 68, 128, 59, 56, 98, 66, 66],
+}
 #: The likelihoods and exact gradients each call asked for, in the
 #: order of ``_LEVELS`` (99%, 95%, 80%; two-sided, lower, upper),
-#: recorded on 2 Dec 2026;
+#: recorded on 2 Dec 2026 (held over the nine levels together);
 #: the regions' (``normal-region``, ``normal-region-gradient``,
 #: ``weibull-ph-param``) on 10 Dec 2026, when their parameters' sides
 #: moved to the one side search, the profile walked out to its first
@@ -821,7 +850,7 @@ def _counted_call(make, alpha, bound, monkeypatch):
         LikelihoodRegion,
     )
 
-    asked = {"nll": 0, "grad": 0, "full": 0, "rows": 0}
+    asked = {"nll": 0, "grad": 0, "full": 0, "rows": 0, "profiles": 0}
 
     def counted(kind, fn):
         @functools.wraps(fn)
@@ -853,6 +882,7 @@ def _counted_call(make, alpha, bound, monkeypatch):
                 (LikelihoodRatioSearches, "_lr_neg_ll_gradient", "grad"),
                 (LikelihoodRegion, "_lr_neg_ll_gradient", "grad"),
                 (LikelihoodRatioSearches, "_lr_full_neg_ll", "full"),
+                (LikelihoodRatioSearches, "_profile_neg_ll", "profiles"),
             ):
                 patch.setattr(owner, name, counted(kind, vars(owner)[name]))
             for owner, name in _term_functions():
@@ -868,17 +898,29 @@ def _counted_call(make, alpha, bound, monkeypatch):
 
 @pytest.mark.parametrize("fixture", sorted(_FIXTURES))
 def test_each_level_searches_within_its_budget(fixture, monkeypatch):
-    over = []
-    for alpha, bound in _LEVELS:
+    kinds = ("nll", "grad", "full", "rows")
+    over, total = [], dict.fromkeys(kinds, 0)
+    for level, (alpha, bound) in enumerate(_LEVELS):
         out, asked = _counted_call(
             _FIXTURES[fixture], alpha, bound, monkeypatch
         )
         assert np.isfinite(np.concatenate([np.ravel(v) for v in out])).all()
-        level = _LEVELS.index((alpha, bound))
-        budget = _BUDGETS[fixture][level] + _WORK[fixture][level]
-        for kind, recorded in zip(("nll", "grad", "full", "rows"), budget):
-            if asked[kind] > 1.5 * recorded:
-                over.append((alpha, bound, kind, asked[kind], recorded))
+        recorded = _PROFILES[fixture][level]
+        if asked["profiles"] > 1.5 * recorded:
+            over.append(
+                (alpha, bound, "profiles", asked["profiles"], recorded)
+            )
+        for kind in kinds:
+            total[kind] += asked[kind]
+    budget = [
+        sum(column)
+        for column in zip(
+            *(b + w for b, w in zip(_BUDGETS[fixture], _WORK[fixture]))
+        )
+    ]
+    for kind, recorded in zip(kinds, budget):
+        if total[kind] > 1.5 * recorded:
+            over.append(("every level", kind, total[kind], recorded))
     assert not over, f"more work than budgeted: {over}"
 
 

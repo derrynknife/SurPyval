@@ -13,7 +13,6 @@ to the support's busy end, then at decades), recorded here. The LogNormal
 and Gamma causes were also checked with Gauss-Legendre at breakpoints
 every 0.025: the two agree to within 2e-12."""
 
-import time
 import warnings
 
 import numpy as np
@@ -479,7 +478,7 @@ def test_vector_cases_match_mpmath():
     )
 
 
-def test_an_incidence_below_the_absolute_floor_is_0_at_once():
+def test_an_incidence_below_the_absolute_floor_is_0_at_once(monkeypatch):
     # The true value is 1.42e-326 (mpmath, 40 digits), below the absolute
     # floor of an incidence (1e-11 of the smallest normal double), so the
     # incidence is 0, as on dev, in a fraction of a second (it took 10 s,
@@ -496,9 +495,26 @@ def test_an_incidence_below_the_absolute_floor_is_0_at_once():
             ),
         }
     )
-    start = time.perf_counter()
+    # "At once" is counted, not timed (a clock measures the machine):
+    # the integrand's evaluations, 735 on arm64 under numpy 2.4.6 and
+    # 2.5.5; without the floor the integrator ran to its limit, 346,437
+    # (34 s). 5,000 leaves the integrator's adaptive steps room to move
+    # with the platform's last bits and fails that by a factor of 70.
+    import surpyval.univariate.competing_risks._assembly as assembly
+
+    evaluations = [0]
+    quad_vec = assembly.quad_vec
+
+    def counted(f, *args, **kwargs):
+        def g(u):
+            evaluations[0] += 1
+            return f(u)
+
+        return quad_vec(g, *args, **kwargs)
+
+    monkeypatch.setattr(assembly, "quad_vec", counted)
     assert model.cif(19337.187037783624, "k") == 0.0
-    assert time.perf_counter() - start < 2.0
+    assert 0 < evaluations[0] <= 5000
 
 
 def test_a_regression_vector_call_is_its_single_calls_bit_for_bit():

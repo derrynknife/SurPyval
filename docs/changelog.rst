@@ -275,6 +275,17 @@ v0.34 (unreleased)
   hosted runners. It was missed in the first pass; the mechanism is the
   same, the full profile solves of the likelihood-ratio search (#1837,
   open). It carries the ``calibration`` mark, and no smoke job runs it.
+- Tests that could fail by platform or by the machine's load check
+  their results instead. The likelihood-ratio cost budgets hold each
+  level's profile solves, and the likelihoods over the nine levels
+  together: a solve's likelihood count follows the last bits of its
+  three-point gradient at its start, and the zero-inflated Exponential's
+  80% upper bound asked for 574 on x86-64 Linux and 981 on arm64 for the
+  same 31 solves (#1867). Time limits that stood for a count are counts:
+  the Fleming-Harrington ladders' lengths (at most 64 terms) and the
+  incidence integrand's evaluations below the absolute floor; the
+  incomplete beta's tail is checked by its value alone. No package code
+  changes.
 
 v0.33 (14 December 2026)
 ------------------------
