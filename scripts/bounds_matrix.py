@@ -220,6 +220,15 @@ def _rows(case, model):
         else:
             targets = [(None, None, base)]
         for fname, event, spec in targets:
+            if base.kind == "function":
+                swept = sorted(
+                    {
+                        str(s.kwargs.get("method", default))
+                        for s in specs
+                        if takes
+                        and fname in [f for f, _ in T._functions(case, s)]
+                    }
+                )
             # the spec that sweeps each kind, at this target: its query
             # and arguments (a bootstrap's restricted mean needs its tau)
             by_kind = {}
@@ -291,6 +300,9 @@ def probe_case(name, out_path, timeout):
 
     case = CASE_BY_NAME[name]
     done = set()
+    # (function, target, kind) whose call of one parameter ran out of
+    # time: the other parameters are not called (a joint model's eight)
+    stalled = set()
     seen_case = False
     if os.path.exists(out_path):
         with open(out_path) as handle:
@@ -298,6 +310,8 @@ def probe_case(name, out_path, timeout):
                 record = json.loads(line)
                 if record["type"] == "call":
                     done.add(record["key"])
+                    if record.get("status") in ("timeout", "killed"):
+                        stalled.add(tuple(record["key"].split("|")[:3]))
                 elif record["type"] == "case":
                     seen_case = True
     handle = open(out_path, "a")
@@ -384,6 +398,13 @@ def probe_case(name, out_path, timeout):
                 ],
             },
         )
+    _probe_rows(handle, case, model, rows, done, stalled, timeout)
+    _emit(handle, {"type": "done"})
+    handle.close()
+
+
+def _probe_rows(handle, case, model, rows, done, stalled, timeout):
+    """Call every kind of every row of a case, appending each call."""
     defaults: dict = {}
     for row in rows:
         if row["takes_method"]:
@@ -405,6 +426,20 @@ def probe_case(name, out_path, timeout):
                     ]
                 )
                 if key in done:
+                    continue
+                if (row["function"], str(row["target"]), str(kind)) in stalled:
+                    _emit(
+                        handle,
+                        {
+                            "type": "call",
+                            "key": key,
+                            "status": "skipped",
+                            "function": row["function"],
+                            "target": row["target"],
+                            "kind": kind,
+                            "part": part,
+                        },
+                    )
                     continue
                 _emit(handle, {"type": "start", "key": key})
                 record = _probe_one(case, model, row, kind, part, timeout)
@@ -445,8 +480,10 @@ def probe_case(name, out_path, timeout):
                     }
                 )
                 _emit(handle, record)
-    _emit(handle, {"type": "done"})
-    handle.close()
+                if record.get("status") == "timeout":
+                    stalled.add(
+                        (row["function"], str(row["target"]), str(kind))
+                    )
 
 
 def _probe_one(case, model, row, kind, part, timeout, whole=False, extra=None):
@@ -954,15 +991,61 @@ def _equal_informative(a, b):
 #: the model, the kind and a refusal); a heading is cited only where the
 #: decision says the kind is not to be built, or cannot be, for that
 #: model.
-NOT_FEASIBLE: dict[tuple[str, str, str], str] = {}
+_REASONS_1637C = (
+    "Refusal reasons: a source for each, and two reasons corrected "
+    "(11 Dec 2026, #1637 part c)"
+)
+CLOSED_BY_DECISION: dict[tuple[str, str, str], str] = {
+    # the case's or the class's name, the bound function, the kind
+    ("Beta4", "*", "lr"): (
+        "A Beta4 fit with no finite maximum refuses its likelihood-ratio "
+        "bounds (17 Dec 2026, #1862)"
+    ),
+    ("CopulaModel", "*", "lr"): (
+        "Copula profile-likelihood bounds (11 Dec 2026, #1636)"
+    ),
+    ("DegradationModel", "cb", "lr"): (
+        "Degradation bounds (11 Dec 2026, #1633 part c1)"
+    ),
+    ("AalenAdditiveModel", "*", "lr"): _REASONS_1637C,
+    ("CoxAalenModel", "*", "lr"): _REASONS_1637C,
+    ("BuckleyJamesModel", "*", "lr"): _REASONS_1637C,
+    ("RankAFTModel", "*", "lr"): _REASONS_1637C,
+    ("QuantileRegressionModel", "*", "lr"): _REASONS_1637C,
+    ("QuantileRegressionModel", "*", "wald"): _REASONS_1637C,
+    ("CompetingRisks[interval]", "cb", "lr"): _REASONS_1637C,
+    ("CompetingRisks[interval]", "cb", "wald"): _REASONS_1637C,
+    ("MultiStateProportionalHazards[reset]", "cb", "wald"): _REASONS_1637C,
+    ("CoxPH[interval]", "cb", "wald"): (
+        "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
+    ),
+    ("CoxPH[interval, causes]", "cb", "wald"): (
+        "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
+    ),
+    ("Turnbull", "*", "lr"): (
+        "Empirical-likelihood bounds of the non-parametric estimates "
+        "(10 Dec 2026, #1638)"
+    ),
+    ("JelinskiMorandaModel", "*", "bootstrap"): (
+        "The parametric bootstrap, `method='parametric_bootstrap'` "
+        "(12 Dec 2026, #1730)"
+    ),
+    ("LittlewoodVerrallModel", "*", "bootstrap"): (
+        "The parametric bootstrap, `method='parametric_bootstrap'` "
+        "(12 Dec 2026, #1730)"
+    ),
+}
 
 
-def closing_decision(cls, function, kind):
+def closing_decision(case, cls, function, kind):
     """The DECISIONS.md heading that closes ``kind`` on ``function`` of
-    ``cls``, or None."""
-    return NOT_FEASIBLE.get((cls, function, kind)) or NOT_FEASIBLE.get(
-        (cls, "*", kind)
-    )
+    case ``case`` (of class ``cls``), or None."""
+    for name in (case, cls):
+        for fn in (function, "*"):
+            found = CLOSED_BY_DECISION.get((name, fn, kind))
+            if found:
+                return found
+    return None
 
 
 def _decisions(path):
@@ -1040,8 +1123,11 @@ def evidence_index(functions, kinds):
             continue
         top = set()
         for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            if isinstance(node, ast.FunctionDef) and node.name.startswith(
+                "test"
+            ):
                 continue
+            # the fixtures, helpers and data at the top level
             top |= _names(node)
         calibration = "/calibration/" in rel
         for node in ast.walk(tree):
@@ -1064,13 +1150,16 @@ def evidence_index(functions, kinds):
                     if isinstance(c, ast.Constant) and isinstance(c.value, str)
                 }
             mentioned = _names(node) | top | consts
+            if "refus" in node.name:
+                # a test of a refusal checks no bound
+                continue
+            raising = _raising_lines(node)
             reference = bool(REFERENCE.search(text)) or "reference" in rel
             for call in ast.walk(node):
-                if not (
-                    isinstance(call, ast.Call)
-                    and isinstance(call.func, ast.Attribute)
-                    and call.func.attr in functions
-                ):
+                if not isinstance(call, ast.Call) or call.lineno in raising:
+                    continue
+                called = _called(call, functions, consts)
+                if not called:
                     continue
                 found = [None]
                 for kw in call.keywords:
@@ -1080,12 +1169,12 @@ def evidence_index(functions, kinds):
                         found = [str(kw.value.value).lower()]
                     else:
                         found = sorted(k for k in consts if k in kinds)
-                for kind in found:
+                for kind, fn in [(k, f) for k in found for f in called]:
                     index.append(
                         {
                             "path": rel,
                             "test": node.name,
-                            "function": call.func.attr,
+                            "function": fn,
                             "kind": kind,
                             "names": mentioned,
                             "calibration": calibration,
@@ -1093,6 +1182,40 @@ def evidence_index(functions, kinds):
                         }
                     )
     return index
+
+
+def _called(call, functions, consts):
+    """The bound functions a call calls: ``m.cb(...)``, or
+    ``getattr(m, name)(...)`` with the name written or parametrized."""
+    func = call.func
+    if isinstance(func, ast.Attribute):
+        return [func.attr] if func.attr in functions else []
+    if (
+        isinstance(func, ast.Call)
+        and getattr(func.func, "id", "") == "getattr"
+        and len(func.args) >= 2
+    ):
+        name = func.args[1]
+        if isinstance(name, ast.Constant):
+            return [name.value] if name.value in functions else []
+        return sorted(c for c in consts if c in functions)
+    return []
+
+
+def _raising_lines(node):
+    """The lines inside a ``with pytest.raises(...)`` block of ``node``."""
+    lines = set()
+    for sub in ast.walk(node):
+        if not isinstance(sub, ast.With):
+            continue
+        for item in sub.items:
+            call = item.context_expr
+            if isinstance(call, ast.Call) and getattr(
+                call.func, "attr", getattr(call.func, "id", "")
+            ) in ("raises", "warns_or_raises"):
+                end = sub.end_lineno or sub.lineno
+                lines |= set(range(sub.lineno, end + 1))
+    return lines
 
 
 def _names(node):
@@ -1122,9 +1245,9 @@ def _evidence(index, names, function, kind, default):
         elif item["reference"]:
             reference.append(where)
     if reference:
-        return "reference-tested", sorted(set(reference))[:3]
+        return "reference-tested", sorted(set(reference))[:2]
     if coverage:
-        return "coverage study", sorted(set(coverage))[:3]
+        return "coverage study", sorted(set(coverage))[:2]
     return "no independent reference found", []
 
 
@@ -1177,19 +1300,34 @@ def _classify(call, row, default_call, problem_of):
         if result.get("none"):
             return UNEXPLAINED, "returned None", ""
         values = result.get("values") or []
+        first = (default_call or {}).get("result") or {}
         if (
             row["kind_of_bound"] == "param"
             and result.get("finite") == 2
             and len(values) == 2
             and values[0] == values[1]
+            and len(first.get("values") or []) == 2
+            and first["values"][0] == first["values"][1]
         ):
             # a parameter held fixed: [v, v] whatever the kind
             return NOT_APPLICABLE, "a fixed parameter", ""
+        if not result.get("finite") and not result.get("nan"):
+            # every number infinite: an infinite estimate (a
+            # limited-failure population's mean) or a region open to the
+            # edge of the space, an honest answer
+            return OFFERED, "infinite", ""
         if not result.get("finite"):
-            what = "returned no finite number"
+            what = "returned no finite number (NaN)"
             if row.get("nan_ok"):
-                what += " (the registry documents NaN in places)"
-            return UNEXPLAINED, what, json.dumps(result.get("values"))
+                what += "; the registry documents NaN in places"
+            if call.get("warnings"):
+                what += ", with a warning"
+            else:
+                what += ", with no warning"
+            detail = json.dumps(result.get("values")[:4])
+            if call.get("warnings"):
+                detail += "; " + call["warnings"][0][:200]
+            return UNEXPLAINED, what, detail
         if (
             kind in KINDS
             and kind != row["default"]
@@ -1213,6 +1351,12 @@ def _classify(call, row, default_call, problem_of):
         return REFUSED, sub, problem or ""
     if status in ("timeout", "killed"):
         return "slow", f"still running after {TIMEOUT:g} s", ""
+    if status == "skipped":
+        return (
+            "slow",
+            "not called: another parameter's call ran out of time",
+            "",
+        )
     if status == "error":
         return (
             UNEXPLAINED,
@@ -1262,6 +1406,17 @@ class _Builder:
         self._reason_id: dict[str, int] = {}
         #: refusals by design that DECISIONS.md may close, for review
         self.candidates: set[tuple] = set()
+        #: the tests a cell's evidence is in, by index
+        self.locations: list[str] = []
+        self._location_id: dict[str, int] = {}
+        self.current = ""
+
+    def locate(self, where):
+        """The index of a test (``path::test``) in ``locations``."""
+        if where not in self._location_id:
+            self._location_id[where] = len(self.locations)
+            self.locations.append(where)
+        return self._location_id[where]
 
     def keep(self, text):
         if text not in self._reason_id:
@@ -1293,6 +1448,7 @@ class _Builder:
             entry["undeclared"] = listing["undeclared"]
         entry["not_probed"] = sorted(listing.get("not_probed", {}))
         names = {cls} | {_short(f) for f in meta["fitters"]}
+        self.current = name
         entry["rows"] = [
             self.row(row, calls, cls, names) for row in listing.get("rows", [])
         ]
@@ -1307,7 +1463,10 @@ class _Builder:
             "kind_of_bound": row["kind_of_bound"],
             "takes_method": row["takes_method"],
             "default": row["default"],
-            "declared": sorted(set(row["swept"]) | set(row["also_offered"])),
+            "declared": sorted(
+                set(_swept_at(self.current, fn, target, row))
+                | set(row["also_offered"])
+            ),
             "cells": {},
         }
         if row["variants"]:
@@ -1344,7 +1503,9 @@ class _Builder:
                 self.refusal_problem,
             )
             if state[0] == REFUSED and kind in KINDS:
-                cited = closing_decision(cls, row["function"], kind)
+                cited = closing_decision(
+                    self.current, cls, row["function"], kind
+                )
                 if cited:
                     state = (NOT_FEASIBLE, cited, state[2])
                 elif state[1] == "by design":
@@ -1384,8 +1545,30 @@ class _Builder:
             )
             cell["evidence"] = evidence
             if where:
-                cell["where"] = where
+                cell["where"] = [self.locate(w) for w in where]
         return cell
+
+
+def _swept_at(case_name, function, target, row):
+    """The kinds the registry's bounds of ``function`` sweep at ``target``
+    (one ``on=`` of several: a complete sample's exact cb sweeps sf, ff
+    and Hf, not hf)."""
+    from surpyval.tests.conformance import test_options as T
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME.get(case_name)
+    if case is None or not row["takes_method"]:
+        return row["swept"]
+    swept = set()
+    for spec in case.bounds:
+        if spec.method != function:
+            continue
+        if spec.kind == "function" and target not in [
+            f for f, _ in T._functions(case, spec)
+        ]:
+            continue
+        swept.add(str(spec.kwargs.get("method", row["default"])))
+    return sorted(swept)
 
 
 def _unknown_method(calls, prefix, parts):
@@ -1441,21 +1624,71 @@ def build(args):
         "groups": {g: list(k) for g, k in GROUPS.items()},
         "families": list(FAMILIES),
         "reasons": builder.reasons,
+        "locations": builder.locations,
         "cases": out_cases,
     }
     data["lists"] = _lists(data)
     data["survey_view"] = survey_view(data)
     data["totals"] = _totals(data)
     JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
-    JSON_PATH.write_text(json.dumps(data, indent=1, sort_keys=False) + "\n")
+    JSON_PATH.write_text(dump(data))
     print(f"wrote {JSON_PATH.relative_to(ROOT)}")
     if builder.candidates:
         print(
             "Refusals by design that a decision in DECISIONS.md may close "
-            "(review, and add to NOT_FEASIBLE those it does):"
+            "(review, and add to CLOSED_BY_DECISION those it does):"
         )
         for item in sorted(builder.candidates):
             print("  " + " | ".join(item))
+
+
+def dump(data):
+    """The JSON, indented to the rows: a case's row (its cells) and a list
+    item are one line each, so a change shows as the lines it changes."""
+    lines = ["{"]
+    keys = list(data)
+    for n, key in enumerate(keys):
+        end = "," if n < len(keys) - 1 else ""
+        value = data[key]
+        head = f" {json.dumps(key)}: "
+        if key == "cases":
+            lines.append(head + "[")
+            for m, case in enumerate(value):
+                rows = case["rows"]
+                rest = {k: v for k, v in case.items() if k != "rows"}
+                text = json.dumps(rest, separators=(",", ":"))[:-1]
+                lines.append(f'  {text},"rows":[')
+                for r, row in enumerate(rows):
+                    comma = "," if r < len(rows) - 1 else ""
+                    lines.append(
+                        "   " + json.dumps(row, separators=(",", ":")) + comma
+                    )
+                lines.append("  ]}" + ("," if m < len(value) - 1 else ""))
+            lines.append(" ]" + end)
+        elif key in ("lists", "survey_view"):
+            lines.append(head + "{")
+            inner = list(value)
+            for i, name in enumerate(inner):
+                items = value[name]
+                comma = "," if i < len(inner) - 1 else ""
+                if isinstance(items, list):
+                    lines.append(f"  {json.dumps(name)}: [")
+                    for j, item in enumerate(items):
+                        lines.append(
+                            "   "
+                            + json.dumps(item, separators=(",", ":"))
+                            + ("," if j < len(items) - 1 else "")
+                        )
+                    lines.append("  ]" + comma)
+                else:
+                    lines.append(
+                        f"  {json.dumps(name)}: {json.dumps(items)}" + comma
+                    )
+            lines.append(" }" + end)
+        else:
+            lines.append(head + json.dumps(value) + end)
+    lines.append("}")
+    return "\n".join(lines) + "\n"
 
 
 def _git(*args):
@@ -1748,6 +1981,18 @@ SURVEY_COLUMNS = OrderedDict(
 )
 
 
+def _by_design(cell, column):
+    """Whether the survey counts a cell as refused by design: a reason
+    of the method's own, a decision that closes it, or (the survey's
+    reading of the exact column) the generic "no closed-form (exact)
+    interval is built for it", most models having none to build."""
+    if cell["state"] == NOT_FEASIBLE:
+        return True
+    if cell["state"] != REFUSED:
+        return False
+    return cell.get("sub") == "by design" or column == "exact"
+
+
 def survey_view(data):
     """The matrix in the Bounds Survey's shape: a row a model class, a
     column a bound type, each cell ``all`` (offered by every bound
@@ -1794,14 +2039,7 @@ def survey_view(data):
                     if any(c["state"] == OFFERED for c in found):
                         good += 1
                         continue
-                    if all(
-                        c["state"] in (NOT_FEASIBLE,)
-                        or (
-                            c["state"] == REFUSED
-                            and c.get("sub") == "by design"
-                        )
-                        for c in found
-                    ):
+                    if all(_by_design(c, column) for c in found):
                         design += 1
                     else:
                         bad += 1
@@ -1909,11 +2147,15 @@ SYMBOLS = (
 
 
 def _rst(text):
+    return " ".join(_escape(text).split())
+
+
+def _escape(text):
     text = str(text).replace("\\", "\\\\")
     for char in "*`|":
         text = text.replace(char, "\\" + char)
     text = re.sub(r"(\w)_(?=\W|$)", r"\1\\_", text)
-    return " ".join(text.split())
+    return text
 
 
 def _literal(text):
@@ -2059,54 +2301,68 @@ def render(data):
     return "\n".join(out).rstrip() + "\n"
 
 
-def _render_tables(data, add):
-    add("The matrix")
-    add("----------")
-    add("")
-    add(
-        "A row is a model class and one of its bound functions, over every "
-        "registry case of that class (named in the row) and every target "
-        "(``on=``) of the function."
-    )
-    add("")
+def _table_rows(data):
+    """family -> (model class, function) -> {symbols: [cases]}: each
+    case's symbols, one a column, over the function's targets; cases of a
+    class whose symbols agree share a row."""
     by_family: OrderedDict[str, OrderedDict] = OrderedDict(
         (f, OrderedDict()) for f in data["families"]
     )
     for case in data["cases"]:
         fam = by_family.setdefault(case["family"], OrderedDict())
+        own: OrderedDict[str, dict] = OrderedDict()
         for row in case["rows"]:
-            key = (case["model_class"], row["function"])
-            item = fam.setdefault(
-                key, {"cells": defaultdict(list), "cases": [], "targets": []}
+            item = own.setdefault(
+                row["function"], {"cells": defaultdict(list), "targets": []}
             )
-            if case["case"] not in item["cases"]:
-                item["cases"].append(case["case"])
-            if (
-                row["target"] is not None
-                and row["target"] not in item["targets"]
+            if row["target"] is not None and row["target"] not in (
+                item["targets"]
             ):
                 item["targets"].append(row["target"])
             for kind, cell in row["cells"].items():
                 item["cells"][kind].append(cell)
         if not case["rows"]:
-            key = (case["model_class"], "(none)")
-            item = fam.setdefault(
-                key, {"cells": defaultdict(list), "cases": [], "targets": []}
-            )
-            item["cases"].append(case["case"])
+            label = "(no bound function)"
             if case.get("fit"):
-                item["fit"] = case["fit"]
-    for family, items in by_family.items():
+                label = "(the fit failed)"
+            own[label] = {"cells": {}, "targets": []}
+        for fn, item in own.items():
+            symbols = tuple(
+                (k, _symbol(item["cells"][k]))
+                for k in COLUMN_ORDER
+                if k in item["cells"]
+            )
+            key = (case["model_class"], fn)
+            groups = fam.setdefault(key, OrderedDict())
+            group = groups.setdefault((symbols, tuple(item["targets"])), [])
+            group.append(case["case"])
+    return by_family
+
+
+def _render_tables(data, add):
+    add("The matrix")
+    add("----------")
+    add("")
+    add(
+        "A row is a model class, one of its bound functions (with its "
+        "targets, ``on=``) and the registry cases of that class for which "
+        "the function's cells read the same; cases that read differently "
+        "get rows of their own."
+    )
+    add("")
+    for family, items in _table_rows(data).items():
         if not items:
             continue
         add(family[0].upper() + family[1:])
         add("~" * len(family))
         add("")
-        columns = [
+        used = {
             k
-            for k in COLUMN_ORDER
-            if any(k in item["cells"] for item in items.values())
-        ]
+            for groups in items.values()
+            for (symbols, _t) in groups
+            for k, _s in symbols
+        }
+        columns = [k for k in COLUMN_ORDER if k in used]
         add(".. list-table::")
         add("   :header-rows: 1")
         add("")
@@ -2115,20 +2371,17 @@ def _render_tables(data, add):
         for column in columns:
             add(f"     - {HEADER[column]}")
         add("     - Cases")
-        for (cls, fn), item in sorted(items.items()):
-            add(f"   * - {cls}")
-            label = fn
-            if item["targets"] and fn in ("cb", "band"):
-                label += " (" + ", ".join(item["targets"]) + ")"
-            if fn == "(none)":
-                label = "no bound function"
-                if item.get("fit"):
-                    label += "; the fit failed"
-            add(f"     - {_rst(label)}")
-            for column in columns:
-                cells = item["cells"].get(column)
-                add(f"     - {_symbol(cells) if cells else '·'}")
-            add(f"     - {_rst(_cases_text(item['cases'], 4))}")
+        for (cls, fn), groups in sorted(items.items()):
+            for (symbols, targets), cases in groups.items():
+                found = dict(symbols)
+                label = fn
+                if targets and fn in ("cb", "band", "cb_at_usage"):
+                    label += " (" + ", ".join(targets) + ")"
+                add(f"   * - {cls}")
+                add(f"     - {_rst(label)}")
+                for column in columns:
+                    add(f"     - {found.get(column, '·')}")
+                add(f"     - {_rst(_cases_text(cases, 5))}")
         add("")
 
 
@@ -2262,7 +2515,7 @@ def _rst_keep(text):
     """Escape the parts of ``text`` outside its inline literals."""
     pieces = re.split(r"(``[^`]+``|\*\*[^*]+\*\*)", text)
     return "".join(
-        p if p.startswith(("``", "**")) else _rst(p) for p in pieces
+        p if p.startswith(("``", "**")) else _escape(p) for p in pieces
     )
 
 

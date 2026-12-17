@@ -402,6 +402,21 @@ compare snapshots recorded in the same environment, and with the same
 version of the script (copy it aside if the change edits it). The snapshots
 themselves are not committed.
 
+The bounds matrix
+-----------------
+
+:doc:`Bounds Matrix` is generated: ``python scripts/bounds_matrix.py
+collect`` calls every bound function of every registry case with every
+kind of bound (an hour or more; ``--jobs 2`` at most on a shared machine,
+and it resumes where it stopped), ``recheck`` calls again at two other
+levels the kinds whose bounds equalled the default's, and ``build``
+classifies the calls and writes ``docs/_data/bounds_matrix.json`` and the
+page; ``render`` rewrites the page from the JSON alone. Regenerate both
+after a change that adds a model or a bound, or offers or refuses a kind,
+and commit them together: ``surpyval/tests/test_bounds_matrix.py`` (and
+``python scripts/bounds_matrix.py --check``) fails when the page is not
+the JSON's rendering or a registry case is missing from the JSON.
+
 Mutation testing
 ----------------
 
