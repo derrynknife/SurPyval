@@ -218,6 +218,14 @@ def _free_params(model: Any) -> list[int]:
         from surpyval.utils.weights import refuse_lr
 
         raise refuse_lr("A likelihood contour")
+    no_maximum = model._lr_no_maximum()
+    if no_maximum is not None:
+        why, use = no_maximum
+        raise ValueError(
+            f"A likelihood contour is of the region about the maximum of "
+            f"the likelihood, and this {model.dist.name} fit has none: "
+            f"{why}. Use {use}."
+        )
     if model.offset or model.lfp or model.zi:
         raise ValueError(
             "A likelihood contour is of two parameters, and this model "

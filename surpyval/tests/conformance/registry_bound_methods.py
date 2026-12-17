@@ -233,6 +233,21 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),
     },
+    # The fixture's fit ran a onto the smallest observation, where the
+    # likelihood is unbounded: no maximum, so no likelihood-ratio bound,
+    # refused by name (#1862); the bootstrap stays
+    "Beta4": {
+        method: ("bootstrap", "bca")
+        for method in (
+            "cb",
+            "cs_cb",
+            "mean_cb",
+            "mrl_cb",
+            "param_cb",
+            "quantile_cb",
+            "rmst_cb",
+        )
+    },
     "BetaGeometric": {
         "cb": ("lr", "bootstrap", "bca"),
         "mrl_cb": ("lr", "bootstrap", "bca"),
