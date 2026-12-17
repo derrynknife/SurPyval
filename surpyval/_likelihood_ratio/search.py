@@ -2065,13 +2065,35 @@ class _PsiBoundSearch:
         normals = self._active_normals(x)
         if normals is None:
             return False
+        # The constraints of the edges (the model's support, the box)
+        # active at x: their weights are unbounded, so the share of psi's
+        # gradient the conditions leave is measured against the part of
+        # the gradient along the directions they leave free (its
+        # projection onto their null space), not against the whole of it,
+        # which an edge's normal can dominate. (A WeibullAH's 1e-6
+        # two-sided lower bound on hf(2) ended on the boundary and the
+        # support's edge with a residual of 4.9e-8 of the gradient, which
+        # the edge's normal made; along the corner of the two the hazard
+        # fell 1.6e-6 of itself further, #1879.)
+        edges = (
+            normals[1:] if self.dev_u(x) >= self.crit - _LR_SHORT else normals
+        )
+        free = None
+        if edges:
+            E = onp.column_stack(edges)
+            _, sv, vt = onp.linalg.svd(E.T)
+            rank = int(onp.sum(sv > 1e-10 * max(1.0, float(sv[0]))))
+            free = vt[rank:]
 
         def kkt_holds(g: npt.NDArray, slack: float) -> bool:
             g = onp.asarray(g, dtype=float)
-            size = float(onp.sqrt(g @ g))
-            return size == 0.0 or (
-                self._kkt_residual(normals, g) <= _LR_KKT * size + slack
-            )
+            if free is None:
+                size = float(onp.sqrt(g @ g))
+            else:
+                along = free @ g
+                size = float(onp.sqrt(along @ along))
+            residual = self._kkt_residual(normals, g)
+            return residual == 0.0 or residual <= _LR_KKT * size + slack
 
         g = direction * central_gradient(self.psi_u, x, _LR_FD_STEP)
         if not onp.all(onp.isfinite(g)):
@@ -2164,7 +2186,7 @@ class _PsiBoundSearch:
             rows = central_jacobian(edge, x, _LR_FD_FINE)
             with np.errstate(all="ignore"):
                 lengths = onp.sqrt(onp.sum(rows * rows, axis=1))
-                reach = at / lengths
+            reach = self._reach(at, rows)
             on = self.dev_u(x) >= self.crit - _LR_SHORT
             gd = (
                 onp.asarray(self.dev_gradient(x, resolved=True), dtype=float)
@@ -2280,6 +2302,24 @@ class _PsiBoundSearch:
             y = self.model._lr_start(y - 1.000001 * move, self.box)
         return y if self._in_region(y) else None
 
+    def _reach(self, at: npt.NDArray, rows: npt.NDArray) -> npt.NDArray:
+        """Each constraint of the model's support's distance from 0, to
+        first order (its value ``at`` over the length of its gradient
+        ``rows``), in the coordinates the searches run in (``scale``, the
+        Wald standard errors in the search coordinates), where SLSQP holds
+        it to its tolerance. (Measured in the search coordinates
+        themselves, a WeibullAH's constraints at 0.73 and 0.82 of a
+        cumulative hazard, whose gradients a coefficient of 6e-6 makes
+        1e5 long, counted as active at its 1e-6 two-sided lower bound on
+        ``hf(2)``; with the deviance and the one at 0 they left no
+        direction free, and the hazard still fell along the corner of
+        the two, 1.6e-6 of itself further out, #1879.)"""
+        scale = self.scale
+        if scale is not None:
+            rows = rows * onp.asarray(scale, dtype=float)
+        with np.errstate(all="ignore"):
+            return at / onp.sqrt(onp.sum(rows * rows, axis=1))
+
     def _active_normals(self, x: npt.NDArray) -> list | None:
         """The outward normals of the constraints active at ``x`` (see
         ``stationary``), or ``None`` where one is not finite."""
@@ -2297,10 +2337,7 @@ class _PsiBoundSearch:
 
             at = edge(x)
             rows = central_jacobian(edge, x, _LR_FD_FINE)
-            with np.errstate(all="ignore"):
-                # (each constraint's distance from 0 in the search
-                # coordinates, to first order)
-                reach = at / onp.sqrt(onp.sum(rows * rows, axis=1))
+            reach = self._reach(at, rows)
             for i in onp.flatnonzero(~(reach > _LR_ACTIVE)):
                 normals.append(-onp.asarray(rows[i], dtype=float))
         for k, (b_lo, b_hi) in enumerate(self.box):

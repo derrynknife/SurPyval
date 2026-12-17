@@ -108,6 +108,28 @@ HF_CASES = [
         7.3605e-5,
         7.36e-5,
     ),
+    # (#1879, review round 3) The two-sided 1e-6 bound ended where the
+    # boundary meets the support's edge (a cumulative hazard at 0) and
+    # passed as checked at 5.74882090e-5: two constraints at 0.73 and 0.82
+    # of a cumulative hazard counted as active there, which left no
+    # direction free to probe, though the hazard still fell along the
+    # corner. The region's extreme, minimised by SLSQP from 32 starts
+    # with the likelihood and support written here independently, is
+    # 5.7488115938e-5; the witness is that minimum with the deviance
+    # held 1e-7 below the critical value and every support constraint at
+    # least 1e-10.
+    (
+        1e-6,
+        "two-sided",
+        [
+            13.501153258612101,
+            5.556739705479293,
+            0.14152526919933547,
+            -6.08862673445429e-06,
+        ],
+        5.748814796731e-05,
+        5.74881e-5,
+    ),
 ]
 
 
