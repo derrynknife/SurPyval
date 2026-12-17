@@ -141,7 +141,7 @@ jobs:
     # about 12 by those times. The first run so split (cb57eed4, 17
     # December) took 1 h 56 min, not the hour estimated: its tests took
     # about 30% longer than the run before on every interpreter (28 to 37
-    # test-hours on 3.12), and parts waited up to 29 minutes for a runner.
+    # test-hours on 3.12; 23 to 26% on 3.11 and 3.13), and parts waited up to 29 minutes for a runner.
     # 3.12 is back in eight parts; the cores' use was about the same in
     # ten (89% against 90%). The recorded times are not refreshed from
     # that slow run.
