@@ -179,20 +179,26 @@ v0.34 (unreleased)
   At the ordinary levels, a ``WeibullAH``'s lower bounds on ``hf(2)`` at
   ``Z = [0, 1.8]``, where the region's boundary meets the model's
   support, move outward to the region's extreme: 95% two-sided from
-  0.0043501 to 0.0041835, one-sided from 0.0060782 to 0.0060778, and at
+  0.0043609 to 0.0041835, one-sided from 0.0060782 to 0.0060778, and at
   ``alpha_ci=1e-6`` one-sided from 8.6188e-5 to 7.3602e-5 (each checked
   against a point of the region an independent profile finds and a value
   it puts outside; the search had stopped at the corner of the two,
   where the deviance's differences were not finite, and passed the
-  point as checked).
-  At extreme levels (``1e-6`` to ``1e-12``) a cause-specific NHPP's
-  upper bounds on ``cif`` and ``total_cif`` move out by up to 18%, and
-  a gamma-frailty Cox-Lewis model's on ``cif`` at its later times from
-  values below its earlier times' (a cumulative intensity's upper bound
-  cannot fall with time) to above them; seven bounds of a ``WeibullAH``
-  (its window hazard below ``1e-6``, a quantile and the mean at
-  ``1e-12``) now warn that they may fall short, where they ended before,
-  or ran for minutes, without saying so.
+  point as checked), and its ``df`` bounds with them. Its bounds on
+  ``sf``, ``ff`` and ``Hf`` at the same point, an additive model's whose
+  cumulative hazard can be negative there, now reach the end of the
+  probability's range where the region does (``ff`` and ``Hf`` lower 0,
+  ``sf`` upper 1, at 95% and one-sided at 99%, from 6.7e-5 to 1.6e-5
+  short of it). At 99% two-sided and at ``1e-6`` that side still stops
+  short of 0 (6.92e-5 and 2.8e-6) and now warns; it was 7.14e-5 and
+  8.94e-5 without a warning. A sweep of every registry case's
+  likelihood-ratio bound at 0.05, 0.01 and ``1e-6`` (974 calls a level)
+  moves 63 bounds, 62 outward and one by 1.5e-6 of a value of 1e-276;
+  besides those above, a ``WeibullAH``'s ``cs_cb`` bounds by up to
+  2e-4, a ``WienerProcess`` band's lower bound by 6e-5 of itself, and at
+  ``1e-6`` a cause-specific NHPP's upper bounds on ``cif`` by up to 9%,
+  and a ``DegradationAnalysis``'s ``induced_cb`` and a ``WeibullAH``'s
+  ``cs_cb`` lower side now warn.
 - The growth models' likelihood-ratio bounds now take their limiting
   process as a candidate, as the offset families take theirs: the
   constant rate a ``GoelOkumoto`` or ``InflectionS`` model tends to as
