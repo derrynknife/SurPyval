@@ -47,14 +47,6 @@ CLOCKS = {
         "from_items' linearity by time: its defect was list.count per id "
         "in C, which no line or memory count sees"
     ),
-    # (counted instead of timed by #1873; listed until it merges)
-    "utils/test_incomplete_beta.py": "until #1873 merges",
-    "univariate/nonparametric/test_fleming_harrington_ladder.py": (
-        "until #1873 merges"
-    ),
-    "univariate/competing_risks/test_cif_where_others_have_ended.py": (
-        "until #1873 merges"
-    ),
 }
 
 #: ``{file: reason}``: the files that may read a search's private record.
