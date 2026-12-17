@@ -48,10 +48,11 @@ if TYPE_CHECKING:
     import pandas as pd
 
 from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
-from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.serialisation import ARRAY, BOOL, INT, Field, rows_codec
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bound_signs, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -66,11 +67,8 @@ from .._residual_aft import ResidualAFTModel
 from .._residual_aft import residual_km as _residual_km
 from .._summary import coefficient_table
 from ..regression_data import (
-    FrameDesign,
     canonical_rows,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 
 
@@ -297,71 +295,41 @@ class BuckleyJamesModel(ResidualAFTModel):
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted Buckley-James model to a plain, JSON-serialisable
-        dict.
-
+    _model_tag = "BuckleyJamesModel"
+    _model_kind = "a Buckley-James model"
+    _dict_notes = """
         Predictions use the residual Kaplan-Meier ``sf(t | Z) =
-        S_eps(log t + beta'Z)``, so what is stored is the coefficients ``beta``
-        and the residual survival step arrays (``_resid`` and ``_resid_surv``).
-        The fit data ``(Y, delta, Z, w)`` is stored too, so the restored model
-        can still run :meth:`param_cb`.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "BuckleyJamesModel",
-            "beta": np.asarray(self.beta, dtype=float).tolist(),
-            "resid": np.asarray(self._resid, dtype=float).tolist(),
-            "resid_surv": np.asarray(self._resid_surv, dtype=float).tolist(),
-            "n_iter": int(self.n_iter),
-            "converged": bool(self.converged),
-        }
-        if self._data is not None:
-            Y, delta, Z, w = self._data
-            out["data"] = {
-                "Y": np.asarray(Y, dtype=float).tolist(),
-                "delta": np.asarray(delta, dtype=float).tolist(),
-                "Z": np.asarray(Z, dtype=float).tolist(),
-                "w": np.asarray(w, dtype=float).tolist(),
-            }
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+        S_eps(log t + beta'Z)``, so what is stored is the coefficients
+        ``beta`` and the residual survival step arrays (``_resid`` and
+        ``_resid_surv``). The fit data ``(Y, delta, Z, w)`` is stored
+        too, so the restored model can still run :meth:`param_cb`.
+    """
+    _fields = (
+        Field("beta", ARRAY),
+        Field("resid", ARRAY, attr="_resid"),
+        Field("resid_surv", ARRAY, attr="_resid_surv"),
+        Field("n_iter", INT),
+        Field("converged", BOOL),
+        Field(
+            "data",
+            rows_codec("Y", "delta", "Z", "w"),
+            attr="_data",
+            optional=True,
+            default=None,
+        ),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> BuckleyJamesModel:
-        """
-        Rebuild a Buckley-James model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "BuckleyJamesModel", "a Buckley-James model"
+    def _from_fields(cls, values: dict[str, Any]) -> BuckleyJamesModel:
+        return cls(
+            values.pop("beta"),
+            values.pop("_resid"),
+            values.pop("_resid_surv"),
+            values.pop("n_iter"),
+            values.pop("converged"),
+            values.pop("_data"),
         )
-        data = None
-        if "data" in model_dict:
-            d = model_dict["data"]
-            data = (
-                np.array(d["Y"], dtype=float),
-                np.array(d["delta"], dtype=float),
-                np.array(d["Z"], dtype=float),
-                np.array(d["w"], dtype=float),
-            )
-        out = cls(
-            np.array(model_dict["beta"], dtype=float),
-            np.array(model_dict["resid"], dtype=float),
-            np.array(model_dict["resid_surv"], dtype=float),
-            int(model_dict["n_iter"]),
-            bool(model_dict["converged"]),
-            data,
-        )
-        restore_covariate_meta(out, model_dict)
-        return out
 
     def summary(
         self,
@@ -806,20 +774,7 @@ class BuckleyJames_(FitterRepr):
             The fitted model, which keeps the covariate names (or formula)
             so it predicts from DataFrame rows.
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tol=tol,
-            max_iter=max_iter,
-        )
+        return fit_from_columns(self, locals(), design=True, drop_missing=True)
 
 
 BuckleyJames = BuckleyJames_()

@@ -3,6 +3,30 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Changed.**
+
+- Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
+  their columns the same way: the recurrent fitters' shared methods (the
+  NHPP, renewal and proportional-intensity families), the software
+  reliability, panel-count, multi-state, panel multi-state, cause-specific
+  recurrent, Dabrowska, destructive degradation, additive hazards,
+  Buckley-James, Aalen, proportional odds, quantile, rank AFT, binomial,
+  frailty, Fine-Gray, competing-risks regression, relative survival and
+  excess hazard fits. Every named column is checked before any is read,
+  and one that is not in the frame is refused with a ``ValueError`` naming
+  the argument and the frame's columns (a missing column of
+  ``CauseSpecificMCF``, ``CauseSpecificNHPP``,
+  ``CompetingRisksProportionalHazards`` and
+  ``ParametricCompetingRisksRegression`` was a bare ``KeyError``, and
+  ``BinomialRegression``, ``JelinskiMoranda`` and ``LittlewoodVerrall``
+  worded it their own way); a time column of durations or dates is
+  refused, naming its ``*_col`` argument, where the multi-state,
+  panel multi-state, Jelinski-Moranda and Littlewood-Verrall fits read
+  its storage ticks as numbers; a ``df`` that is not a frame is refused
+  with a ``ValueError`` saying what is taken (it was an
+  ``AttributeError``); and a Polars or Arrow table is taken by
+  ``BinomialRegression.fit_from_df`` too. Fits and their numbers are
+  unchanged.
 **Added.**
 
 - **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
@@ -256,6 +280,26 @@ v0.34 (unreleased)
   likelihood-ratio bounds, unchanged (#1862).
 
 **Maintenance.**
+
+- ``fit_from_df`` is written from its signature: the methods above end
+  in ``fit_from_columns(self, locals())`` (``surpyval.utils.dataframe``),
+  which reads each ``<name>_col`` argument as ``fit``'s ``<name>`` and
+  passes the rest on, each method declaring only what differs (a reader,
+  a renamed argument, a formula design).
+- Twenty-four model classes declare their saved dictionary on
+  ``SerialisableMixin`` (``_model_tag``, ``_fields``, and
+  ``_schema_version`` for the least schema they are stamped) and get
+  ``to_dict`` and ``from_dict`` from it: the Buckley-James, rank AFT,
+  additive hazards, quantile, Aalen, Cox-Aalen, interval-censored Cox,
+  Cox NPMLE, discrete-time and binomial regressions, the Royston-Parmar
+  model, the NHPP, proportional-intensity, recurrent Cox, MCF and
+  cause-specific MCF models, the Jelinski-Moranda, Littlewood-Verrall and
+  discrete growth models, the excess hazard and relative survival
+  estimates, the landmark Cox model, the destructive degradation model
+  and the induced failure distribution. The files they write are the same
+  byte for byte, and every dictionary an earlier release wrote still
+  reads. See "A model's DataFrame entry point and its saved dictionary"
+  in the contributing guide.
 
 - The calibration studies' check of the reported standard errors
   (``check_bias`` with ``standard_errors``) takes ``rms(se) / sd`` over

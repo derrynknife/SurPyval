@@ -52,10 +52,17 @@ from scipy.optimize import minimize
 from scipy.stats import norm
 
 from surpyval.serialisation import (
+    FLOAT,
+    INT,
+    INTS,
+    NATIVE,
+    TOLIST,
+    Codec,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
-    to_native,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -68,15 +75,13 @@ from surpyval.univariate.parametric.fitters.runaway import (
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
-    covariate_columns,
     dataframe_covariates,
     fit_columns,
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -298,6 +303,14 @@ def _minimise(problem: _Problem, starts: list[npt.NDArray]) -> Any:
 # ---------------------------------------------------------------------------
 # The model
 # ---------------------------------------------------------------------------
+def _name_strings(names: list) -> list[str]:
+    return [str(name) for name in names]
+
+
+def _flat(values: Any) -> npt.NDArray:
+    return np.asarray(values, dtype=float).reshape(-1)
+
+
 class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
     r"""
     Excess hazard regression (Estève et al., 1990): the hazard of each
@@ -649,44 +662,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         >>> model.parameter_names
         ['rate_0', 'treated']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import (
-            check_columns,
-            frame_column,
-            frame_columns,
-        )
-
-        names = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        check_columns(
-            df,
-            x_col=x_col,
-            Z_cols=names,
-            age_col=age_col,
-            c_col=c_col,
-            n_col=n_col,
-            year_col=year_col,
-            stratum_col=stratum_col,
-        )
-
-        def column(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        Z = frame_columns(df, names, "Z_cols").astype(float)
-        with covariate_columns(names, Z):
-            return cls.fit(
-                frame_column(df, x_col, "x_col", time=True),
-                Z,
-                c=column(c_col, "c_col"),
-                n=column(n_col, "n_col"),
-                rate_table=rate_table,
-                age=column(age_col, "age_col"),
-                year=column(year_col, "year_col"),
-                stratum=column(stratum_col, "stratum_col"),
-                breaks=breaks,
-                init=init,
-            )
+        return fit_from_columns(cls, locals())
 
     # -- what it is ----------
     @property
@@ -1322,26 +1298,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         >>> bool(restored.sf(5, [1]) == model.sf(5, [1]))
         True
         """
-        out: dict[str, Any] = {
-            "model": "ExcessHazard",
-            "params": self.params.tolist(),
-            "parameter_names": list(self._names),
-            "breaks": self.breaks.tolist(),
-            "aliased": self.aliased.tolist(),
-            "k": int(self.k),
-            "_neg_ll": None if self._neg_ll is None else float(self._neg_ll),
-            "ic_n": self._ic_sample_size_or_none(),
-            "covariance": (
-                None if self._cov_log is None else self._cov_log.tolist()
-            ),
-            "rate_table": (
-                None if self.rate_table is None else self.rate_table.to_dict()
-            ),
-            **maximum_entry(self.maximum),
-        }
-        if self.feature_names is not None:
-            out["feature_names"] = to_native(self.feature_names)
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> ExcessHazard:
@@ -1360,27 +1317,51 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         >>> sp.ExcessHazard.from_dict(model.to_dict()).parameter_names
         ['rate_0', 'coef_0']
         """
-        require_model_tag(model_dict, "ExcessHazard", "an excess hazard model")
-        out = cls.__new__(cls)
-        out.params = np.asarray(model_dict["params"], dtype=float)
-        out._names = [str(n) for n in model_dict["parameter_names"]]
-        out.breaks = np.asarray(model_dict["breaks"], dtype=float).reshape(-1)
-        out.aliased = np.asarray(
-            model_dict.get("aliased", []), dtype=int
-        ).reshape(-1)
-        names = model_dict.get("feature_names")
-        out.feature_names = None if names is None else list(names)
-        out.k = int(model_dict.get("k", out.params.size - out.aliased.size))
-        neg = model_dict.get("_neg_ll")
-        if neg is not None:
-            out._neg_ll = float(neg)
-        out._ic_n = cls._restored_ic_n(model_dict)
-        cov = model_dict.get("covariance")
-        out._cov_log = None if cov is None else np.asarray(cov, dtype=float)
-        table = model_dict.get("rate_table")
-        out.rate_table = None if table is None else RateTable.from_dict(table)
-        out.maximum = restored_maximum(model_dict)
-        return out
+        return declared_from_dict(cls, model_dict)
+
+    _model_tag = "ExcessHazard"
+    _model_kind = "an excess hazard model"
+    _fields = (
+        Field("params", TOLIST),
+        Field("parameter_names", Codec(list, _name_strings), attr="_names"),
+        Field("breaks", Codec(TOLIST.dump, _flat)),
+        Field(
+            "aliased",
+            Codec(INTS.dump, lambda v: np.asarray(v, dtype=int).reshape(-1)),
+            default=np.zeros(0, dtype=int),
+        ),
+        Field(
+            "k",
+            INT,
+            restore=lambda model, d: setattr(
+                model,
+                "k",
+                int(d.get("k", model.params.size - model.aliased.size)),
+            ),
+        ),
+        Field("_neg_ll", FLOAT, null_unset=True),
+        Field(
+            "ic_n",
+            get=lambda model: model._ic_sample_size_or_none(),
+            restore=lambda model, d: setattr(
+                model, "_ic_n", model._restored_ic_n(d)
+            ),
+        ),
+        Field("covariance", TOLIST, attr="_cov_log", default=None),
+        Field(
+            "rate_table",
+            Codec(lambda table: table.to_dict(), RateTable.from_dict),
+            default=None,
+        ),
+        Maximum(),
+        Field(
+            "feature_names", NATIVE.reading(list), optional=True, default=None
+        ),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> ExcessHazard:
+        return cls.__new__(cls)
 
 
 def search_space(

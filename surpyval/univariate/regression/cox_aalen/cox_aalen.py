@@ -113,11 +113,16 @@ from surpyval._bootstrap import (
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
+    ARRAY,
+    BOOL,
+    INT,
+    INTS,
+    NAN,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.dataframe import check_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -161,9 +166,7 @@ from ..regression_data import (
     NoLikelihoodMixin,
     check_covariate_width,
     prepare_Z,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 
 if TYPE_CHECKING:
@@ -1258,80 +1261,44 @@ class CoxAalenModel(
 
     # -- serialisation ----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the fitted model to a plain, JSON-serialisable dict: the
-        event times, ``A`` and its covariances, ``beta`` and its
-        covariances, the additive and multiplicative columns, the aliased
-        columns and the covariates' names. Every prediction and bound
-        round-trips; the fitted rows (for :meth:`concordance` without
-        data) are not stored.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict[str, Any] = {
-            "model": "CoxAalenModel",
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            "A": np.asarray(self.A, dtype=float).tolist(),
-            "A_cov": np.asarray(self._A_cov, dtype=float).tolist(),
-            "A_beta_cov": np.asarray(self._A_beta_cov, dtype=float).tolist(),
-            "beta": np.asarray(self.beta, dtype=float).tolist(),
-            "covariance": np.asarray(self._cov, dtype=float).tolist(),
-            "robust_covariance": np.asarray(
-                self._robust_cov, dtype=float
-            ).tolist(),
-            "additive": self.additive.tolist(),
-            "multiplicative": self.multiplicative.tolist(),
-            "aliased": self.aliased.tolist(),
-            "n_iter": int(self.n_iter),
-            "converged": bool(self.converged),
-            "stopped_at": (
-                None if np.isnan(self.stopped_at) else float(self.stopped_at)
-            ),
-        }
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    _model_tag = "CoxAalenModel"
+    _model_kind = "a Cox-Aalen model"
+    _dict_notes = """
+        The event times, ``A`` and its covariances, ``beta`` and its
+        covariances, the additive and multiplicative columns, the
+        aliased columns and the covariates' names. Every prediction and
+        bound round-trips; the fitted rows (for :meth:`concordance`
+        without data) are not stored.
+    """
+    _fields = (
+        Field("x", ARRAY),
+        Field("A", ARRAY),
+        Field("A_cov", ARRAY, attr="_A_cov"),
+        Field("A_beta_cov", ARRAY, attr="_A_beta_cov"),
+        Field("beta", ARRAY),
+        Field("covariance", ARRAY, attr="_cov"),
+        Field("robust_covariance", ARRAY, attr="_robust_cov"),
+        Field("additive", INTS),
+        Field("multiplicative", INTS),
+        Field("aliased", INTS, attr="_aliased", get=lambda m: m.aliased),
+        Field("n_iter", INT),
+        Field("converged", BOOL),
+        Field("stopped_at", NAN, default=np.nan),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> CoxAalenModel:
-        """
-        Rebuild a Cox-Aalen model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(model_dict, "CoxAalenModel", "a Cox-Aalen model")
-        out = cls()
-        out.additive = np.array(model_dict["additive"], dtype=int)
-        out.multiplicative = np.array(model_dict["multiplicative"], dtype=int)
-        q, p = out.additive.size + 1, out.multiplicative.size
-        out.x = np.array(model_dict["x"], dtype=float)
-        k = out.x.size
-        out.A = np.array(model_dict["A"], dtype=float).reshape(k, q)
-        out._A_cov = np.array(model_dict["A_cov"], dtype=float).reshape(
-            k, q, q
-        )
-        out._A_beta_cov = np.array(
-            model_dict["A_beta_cov"], dtype=float
-        ).reshape(k, q, p)
-        out.beta = np.array(model_dict["beta"], dtype=float).reshape(p)
-        out.params = out.coef = out.beta
-        out._cov = np.array(model_dict["covariance"], dtype=float).reshape(
-            p, p
-        )
-        out._robust_cov = np.array(
-            model_dict["robust_covariance"], dtype=float
-        ).reshape(p, p)
-        out._aliased = np.array(model_dict["aliased"], dtype=int)
-        out.n_iter = int(model_dict["n_iter"])
-        out.converged = bool(model_dict["converged"])
-        stop = model_dict.get("stopped_at")
-        out.stopped_at = float("nan") if stop is None else float(stop)
-        restore_covariate_meta(out, model_dict)
-        return out
+    def _from_fields(cls, values: dict[str, Any]) -> CoxAalenModel:
+        q, p = values["additive"].size + 1, values["multiplicative"].size
+        k = values["x"].size
+        values["A"] = values["A"].reshape(k, q)
+        values["_A_cov"] = values["_A_cov"].reshape(k, q, q)
+        values["_A_beta_cov"] = values["_A_beta_cov"].reshape(k, q, p)
+        beta = values["beta"].reshape(p)
+        values["beta"] = values["params"] = values["coef"] = beta
+        values["_cov"] = values["_cov"].reshape(p, p)
+        values["_robust_cov"] = values["_robust_cov"].reshape(p, p)
+        return cls()
 
 
 @refuses_fit_bayes(

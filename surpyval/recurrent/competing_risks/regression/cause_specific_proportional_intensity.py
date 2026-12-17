@@ -78,9 +78,10 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.univariate.regression.regression_data import named_covariates
 from surpyval.utils.data_formats import is_missing_event
 from surpyval.utils.dataframe import (
+    as_pandas,
     column_arguments,
+    fit_from_columns,
     refuse_recurrent_column_names,
-    regression_fit_from_df,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -670,25 +671,12 @@ class CauseSpecificProportionalIntensity(
         b      harsh        0.6931
         Name: coef, dtype: float64
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
         refuse_recurrent_column_names(fit_options, "Z")
-        columns = {
-            "e": e_col,
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        model = regression_fit_from_df(
-            cls, df, x_col, Z_cols, columns, fit_options
-        )
+        model = fit_from_columns(cls, locals())
         # The columns name the coefficients.
         names = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
         model.feature_names = [str(name) for name in names]
-        model.df = df
+        model.df = as_pandas(df)
         return model
 
     @classmethod

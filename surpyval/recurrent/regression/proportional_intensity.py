@@ -14,16 +14,21 @@ from surpyval.recurrent.inference import (
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.recurrent.simulation import RecurrenceSimulationMixin
 from surpyval.serialisation import (
+    ARRAY,
+    LIST,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
     warn_aliased,
 )
-from surpyval.univariate.regression._penalised import PenalisedModelMixin
+from surpyval.univariate.regression._penalised import (
+    PENALTY,
+    PenalisedModelMixin,
+)
 from surpyval.univariate.regression.regression_data import (
     check_covariate_width,
     named_covariates,
@@ -31,7 +36,6 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -202,66 +206,54 @@ class ProportionalIntensityModel(
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted proportional-intensity model to a plain,
-        JSON-serialisable dict.
-
-        Stores the base-rate intensity model's name, the base-rate ``params``
+    _model_tag = "ProportionalIntensityModel"
+    _model_kind = "a proportional-intensity model"
+    _dict_notes = """
+        The base-rate intensity model's name, the base-rate ``params``
         and the covariate ``coeffs``; the reloaded model reproduces
-        ``cif``/``iif`` (``Lambda_0(t; params) * exp(Z . coeffs)``) exactly.
-        A fit's parameter covariance is stored too (``"covariance"``), so
-        the reloaded model gives the same ``covariance()``,
-        ``standard_errors()``, ``summary()``, ``param_cb`` and Wald bounds
-        (``cif_cb``, ``iif_cb``, ``cb_tvc``). The data and the likelihood
-        are not stored: the likelihood, the information criteria and the
-        diagnostics need a refit, and say so.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "ProportionalIntensityModel",
-            "kind": self.kind,
-            "parameterization": self.parameterization,
-            "dist": self.dist.name,
-            "param_names": list(self._rate_names),
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "coeffs": np.asarray(self.coeffs, dtype=float).tolist(),
-            # What the Wald bounds need (null for a model with no
-            # likelihood, and for a penalised fit, which has no
-            # covariance); optional on reading.
-            "covariance": (
-                None if self.penalty is not None else self._covariance_entry()
+        ``cif``/``iif`` (``Lambda_0(t; params) * exp(Z . coeffs)``)
+        exactly. A fit's parameter covariance is stored too
+        (``"covariance"``), so the reloaded model gives the same
+        ``covariance()``, ``standard_errors()``, ``summary()``,
+        ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
+        ``cb_tvc``). The data and the likelihood are not stored: the
+        likelihood, the information criteria and the diagnostics need a
+        refit, and say so.
+    """
+    _fields = (
+        Field("kind"),
+        Field("parameterization"),
+        Field("dist", get=lambda model: model.dist.name),
+        Field("param_names", LIST, attr="_rate_names"),
+        Field("params", ARRAY),
+        Field("coeffs", ARRAY),
+        # What the Wald bounds need (null for a model with no likelihood,
+        # and for a penalised fit, which has no covariance); optional on
+        # reading.
+        Field(
+            "covariance",
+            get=lambda model: (
+                None
+                if model.penalty is not None
+                else model._covariance_entry()
             ),
-            **maximum_entry(self.maximum),
-        }
-        if self.feature_names is not None:
-            # The coefficients' names (#614)
-            out["feature_names"] = list(self.feature_names)
-        out.update(self._penalty_entry())
-        return stamp_schema(out)
+            restore=lambda model, d: model._restore_covariance(
+                d, np.r_[model.params, model.coeffs]
+            ),
+        ),
+        Maximum(),
+        # The coefficients' names (#614)
+        Field("feature_names", LIST, optional=True, default=None),
+        PENALTY,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> "ProportionalIntensityModel":
-        """
-        Rebuild a proportional-intensity model from a :meth:`to_dict`
-        dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict,
-            "ProportionalIntensityModel",
-            "a proportional-intensity model",
-        )
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> "ProportionalIntensityModel":
         out = cls()
-        out.kind = model_dict["kind"]
-        out.parameterization = model_dict["parameterization"]
-        if out.kind == "HPP":
+        name = values.pop("dist")
+        if values["kind"] == "HPP":
             # the constant-rate baseline is the PI-HPP fitter itself
             import surpyval.recurrent as recurrent
 
@@ -269,15 +261,7 @@ class ProportionalIntensityModel(
             out.bounds = ((0, None),)
             out.support = (-np.inf, np.inf)
         else:
-            out.dist = intensity_dist_by_name(model_dict["dist"])
-        out._rate_names = list(model_dict["param_names"])
-        out.params = np.array(model_dict["params"], dtype=float)
-        out.coeffs = np.array(model_dict["coeffs"], dtype=float)
-        names = model_dict.get("feature_names")
-        out.feature_names = None if names is None else list(names)
-        out.maximum = restored_maximum(model_dict)
-        out._restore_penalty(model_dict)
-        out._restore_covariance(model_dict, np.r_[out.params, out.coeffs])
+            out.dist = intensity_dist_by_name(name)
         return out
 
     def _penalised_coefficients(self) -> tuple[list, np.ndarray]:

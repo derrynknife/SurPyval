@@ -32,10 +32,15 @@ import numpy.typing as npt
 import pandas as pd
 
 from surpyval.serialisation import (
+    ARRAY,
+    INT,
+    Codec,
+    Constant,
+    Field,
     SerialisableMixin,
+    declared_from_dict,
+    declared_to_dict,
     dict_numbers,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
     covariate_columns,
@@ -399,6 +404,15 @@ def _layout(
     if not np.any(out["tl"]):
         out["tl"] = None
     return out
+
+
+def _cox_from_dict(model_dict: dict) -> Any:
+    """The Cox model a recurrent-event regression's dictionary nests."""
+    from surpyval.univariate.regression import (
+        semi_parametric_regression_model as spr,
+    )
+
+    return spr.SemiParametricRegressionModel.from_dict(model_dict)
 
 
 class RecurrentCoxModel(SerialisableMixin):
@@ -1341,19 +1355,7 @@ class RecurrentCoxModel(SerialisableMixin):
         >>> bool(restored.cif(6, [1]) == model.cif(6, [1]))
         True
         """
-        out = {
-            "model": "RecurrentCoxModel",
-            "kind": self.kind,
-            "parameterization": "Semi-Parametric",
-            "cox": self.cox.to_dict(),
-            "robust_covariance": np.asarray(
-                self._robust, dtype=float
-            ).tolist(),
-            "n_items": int(self.n_items),
-            "n_events": int(self.n_events),
-            "max_events": self.max_events,
-        }
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> RecurrentCoxModel:
@@ -1371,33 +1373,38 @@ class RecurrentCoxModel(SerialisableMixin):
         >>> RecurrentCoxModel.from_dict(model.to_dict()).kind
         'Andersen-Gill'
         """
-        from surpyval.univariate.regression import (
-            semi_parametric_regression_model as spr,
-        )
+        return declared_from_dict(cls, model_dict)
 
-        require_model_tag(
-            model_dict,
-            "RecurrentCoxModel",
-            "a semi-parametric recurrent-event regression",
-        )
-        kind = model_dict["kind"]
+    _model_tag = "RecurrentCoxModel"
+    _model_kind = "a semi-parametric recurrent-event regression"
+    _fields = (
+        Field("kind"),
+        Constant("parameterization", "Semi-Parametric"),
+        Field("cox", Codec(lambda cox: cox.to_dict(), _cox_from_dict)),
+        Field(
+            "robust_covariance",
+            ARRAY,
+            attr="_robust",
+            restore=lambda model, d: setattr(
+                model, "_robust", dict_numbers(d, "robust_covariance", True)
+            ),
+        ),
+        Field("n_items", INT),
+        Field("n_events", INT),
+        Field("max_events", default=None),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> RecurrentCoxModel:
+        kind = values["kind"]
         if kind not in _CURVE:
             raise ValueError(
                 "The serialised 'kind' must be one of {}; got {!r}.".format(
                     sorted(_CURVE), kind
                 )
             )
-        out = cls()
-        out.kind = kind
-        out.cox = spr.SemiParametricRegressionModel.from_dict(
-            model_dict["cox"]
-        )
-        out._robust = dict_numbers(model_dict, "robust_covariance", True)
-        out.n_items = int(model_dict["n_items"])
-        out.n_events = int(model_dict["n_events"])
-        out.max_events = model_dict.get("max_events")
-        out.strata = _strata_of(out.cox)
-        return out
+        values["strata"] = _strata_of(values["cox"])
+        return cls()
 
 
 def _strata_of(cox: Any) -> list | None:

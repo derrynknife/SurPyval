@@ -39,11 +39,15 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
+    FLOATS,
+    LIST,
+    TOLIST,
+    Field,
     SerialisableMixin,
-    dict_numbers,
-    require_model_tag,
-    stamp_schema,
+    declared_from_dict,
+    declared_to_dict,
 )
+from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.validation import check_alpha_ci, check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -930,16 +934,7 @@ class BinomialRegressionModel(SerialisableMixin):
         >>> back.failure_probability(30.0).round(4)
         np.float64(0.1106)
         """
-        out = {
-            "model": "BinomialRegressionModel",
-            "link": self.link,
-            "params": [float(v) for v in self.params],
-            "parameter_names": list(self.parameter_names),
-            "failures": [float(v) for v in self.failures],
-            "demands": [float(v) for v in self.demands],
-            "Z": self.Z.tolist(),
-        }
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> BinomialRegressionModel:
@@ -953,18 +948,33 @@ class BinomialRegressionModel(SerialisableMixin):
         >>> back.params.round(4)
         array([-2.6391])
         """
-        require_model_tag(
-            model_dict, "BinomialRegressionModel", "a binomial regression"
-        )
-        link = model_dict["link"]
+        return declared_from_dict(cls, model_dict)
+
+    _model_tag = "BinomialRegressionModel"
+    _model_kind = "a binomial regression"
+    _fields = (
+        Field("link"),
+        Field("params", FLOATS.numbers()),
+        Field("parameter_names", LIST),
+        Field("failures", FLOATS.numbers()),
+        Field("demands", FLOATS.numbers()),
+        Field("Z", TOLIST),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> BinomialRegressionModel:
+        link = values.pop("link")
         if link not in LINKS:
             raise ValueError(f"link must be one of {LINKS}, got {link!r}.")
-        params = dict_numbers(model_dict, "params")
-        y = dict_numbers(model_dict, "failures")
-        m = dict_numbers(model_dict, "demands")
-        Z = np.asarray(model_dict["Z"], dtype=float).reshape(y.size, -1)
-        names = list(model_dict["parameter_names"])[1:]
-        return cls(link, params, y, m, Z, names)
+        y = values.pop("failures")
+        return cls(
+            link,
+            values.pop("params"),
+            y,
+            values.pop("demands"),
+            values.pop("Z").reshape(y.size, -1),
+            values.pop("parameter_names")[1:],
+        )
 
     def __repr__(self) -> str:
         table = self.summary().round(6).to_string()
@@ -1217,27 +1227,9 @@ class BinomialRegression_:
             from surpyval.utils.weights import refuse_unsupported_weights
 
             raise refuse_unsupported_weights(self, "fit_from_df", "w_col")
-        for name, col in (
-            ("failures_col", failures_col),
-            ("demands_col", demands_col),
-        ):
-            if col not in df.columns:
-                raise ValueError(
-                    f"{name} names the column {col!r}, which df does not "
-                    f"have; its columns are {list(df.columns)}."
-                )
-        if isinstance(Z_cols, str):
-            Z_cols = [Z_cols]
-        Z = None
-        if Z_cols:
-            missing = [c for c in Z_cols if c not in df.columns]
-            if missing:
-                raise ValueError(
-                    f"Z_cols names column(s) {missing} that df does not have;"
-                    f" its columns are {list(df.columns)}."
-                )
-            Z = df[list(Z_cols)]
-        return self.fit(df[failures_col], df[demands_col], Z, link=link)
+        if not Z_cols:
+            Z_cols = None
+        return fit_from_columns(self, locals(), read={"Z_cols": named_columns})
 
 
 def _fit(

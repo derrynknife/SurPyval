@@ -55,7 +55,6 @@ from surpyval.univariate.regression._summary import (
     coefficient_table,
 )
 from surpyval.univariate.regression.regression_data import (
-    FrameDesign,
     LinearPredictorMixin,
     check_covariate_width,
     restore_covariate_meta,
@@ -65,6 +64,7 @@ from surpyval.univariate.regression.semi_parametric_regression_model import (
     hazard_steps,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.ipcw import step_at as _step
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -1024,22 +1024,12 @@ class CompetingRisksProportionalHazards(
         ...                  model.cif(np.full(3, 5.0), new, "a")))
         True
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            model=model,
-            tie_method=tie_method,
-            center=center,
-            w=design.column(w_col),
-            tl=design.column(tl_col),
+        return fit_from_columns(
+            cls,
+            locals(),
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
     fit_penalised = penalised_entry(
