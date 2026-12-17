@@ -2304,9 +2304,12 @@ class _PsiBoundSearch:
             for i in onp.flatnonzero(~(reach > _LR_ACTIVE)):
                 normals.append(-onp.asarray(rows[i], dtype=float))
         for k, (b_lo, b_hi) in enumerate(self.box):
-            if b_lo is not None and x[k] <= b_lo:
+            # (a face the point is on to the searches' rounding: a
+            # Uniform's region is a triangle whose extremes are its
+            # corners, on two faces of the box)
+            if b_lo is not None and x[k] <= b_lo + 1e-9 * max(1.0, abs(b_lo)):
                 normals.append(-onp.eye(len(x))[k])
-            if b_hi is not None and x[k] >= b_hi:
+            if b_hi is not None and x[k] >= b_hi - 1e-9 * max(1.0, abs(b_hi)):
                 normals.append(onp.eye(len(x))[k])
         if normals and not onp.all(onp.isfinite(onp.column_stack(normals))):
             return None
