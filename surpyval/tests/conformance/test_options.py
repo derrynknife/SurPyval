@@ -1129,9 +1129,11 @@ def method_contract_problems(
     once (what follows the engine -- its last steps, their errors -- is
     checked by no sweep where the kind is not swept), and where an
     offered kind and the default reach the same engine with the same
-    arguments, their bounds are compared from real calls. ``reached()``
-    gives the engines the calls reached without being stopped there
-    (the bootstrap's draws, which a probe makes). Without it (a test
+    arguments, their bounds are compared from real calls.
+    ``reached(kind)`` gives the engines the last call of ``kind`` reached
+    without being stopped there (the bootstrap's draws, which a probe
+    makes): that call's own, so that a kind falling back is not hidden by
+    another kind of the same engine called before it. Without it (a test
     outside the probes, whose ``call`` computes every bound for real),
     each call is made inside ``routing(stop=False)``, which stops nothing
     and records every engine reached, and those engines are read.
@@ -1253,19 +1255,18 @@ def _engines(renamed):
 
 def _observed(call):
     """``call``, made inside ``routing(stop=False)``, and a function giving
-    the engines its calls have reached (over every call, as a bound that
-    keeps its refits on the model draws them once: see
+    the engines the last call of a kind reached (its own call's: see
     ``_Probe.reached``)."""
-    engines: set = set()
+    engines: dict = {}
 
     def observed(how):
         with routing(stop=False) as reached:
             try:
                 return call(how)
             finally:
-                engines.update(engine for engine, _ in reached)
+                engines[how] = {engine for engine, _ in reached}
 
-    return observed, lambda: set(engines)
+    return observed, lambda how: set(engines.get(how, ()))
 
 
 def _offered_route_problems(
@@ -1346,7 +1347,7 @@ def _reached_problems(how, reached, engine_of=ENGINE_OF_KIND):
     """What is wrong with ``method=how`` having returned bounds that say
     which kind computed them: it must have reached its engine on the way
     (the bootstrap's draws, which a probe makes)."""
-    got = reached() if reached is not None else set()
+    got = reached(how) if reached is not None else set()
     want = engine_of[how]
     if want in got:
         return []
@@ -1514,6 +1515,9 @@ OWN_ENGINES: dict[tuple[str, str, str], str] = {
 }
 
 
+#: The engines a computed kind's call reaches and is not stopped at.
+_DRAWING_ENGINES = {"bootstrap", "parametric_bootstrap"}
+
 #: The kinds whose probe calls compute the bound (the bootstrap's draws
 #: are made, not stopped: routing.py), under the time limit.
 _COMPUTED_KINDS = ("bootstrap", "bca", "parametric_bootstrap")
@@ -1610,14 +1614,28 @@ class _Probe:
                 with limit:
                     return self.run(spec)
             finally:
-                self.engines.update(engine for engine, _ in reached)
+                self.engines[kind] = {engine for engine, _ in reached}
 
-    def reached(self):
-        """The engines the probe's calls have reached and not stopped at
-        (the bootstrap's draws). Over every call of the probe, as a bound
-        that keeps its refits on the model draws them once: the BCa
-        interval after the percentile one reads the same refits."""
-        return set(self.engines)
+    def reached(self, how):
+        """The engines the last call of the kind ``how`` reached and was
+        not stopped at (the bootstrap's draws): that call's own, so a kind
+        that falls back is not hidden by an earlier kind of the same
+        engine. Where it reached no bootstrap engine, the kind is called
+        again on a fit of its own: a bound may keep its refits on the
+        model, and a later kind read them instead of drawing (the BCa
+        interval after the percentile one)."""
+        got = set(self.engines.get(how, ()))
+        if got & _DRAWING_ENGINES:
+            return got
+        model = self.model
+        self.model = fresh_fit(self.case)
+        try:
+            self.call(how)
+        except (Routed, _StillComputing, Exception):
+            pass
+        finally:
+            self.model = model
+        return set(self.engines.get(how, ()))
 
     def real(self, how):
         """The call outside the routing, under the time limit."""
@@ -1652,12 +1670,12 @@ _PROBE_FIT: dict = {}
 
 
 def _probe_fit(case, name):
-    """The unit's fit for its probes, and the set of engines its calls
-    reached: kept for the last unit only."""
+    """The unit's fit for its probes, and the engines each kind's last
+    call reached: kept for the last unit only."""
     key = (case.name, name)
     if key not in _PROBE_FIT:
         _PROBE_FIT.clear()
-        _PROBE_FIT[key] = (fresh_fit(case), set())
+        _PROBE_FIT[key] = (fresh_fit(case), {})
     return _PROBE_FIT[key]
 
 
@@ -1984,6 +2002,33 @@ def test_cb_method_property_observes_a_real_call():
     assert not method_contract_problems(computes, {"wald", "lr"}, ())
 
 
+def test_cb_method_property_reads_each_kinds_own_engines():
+    # 'bca' falls back to the Wald bound after 'bootstrap' has drawn: the
+    # draws of the earlier kind do not hide it
+    from surpyval.utils.validation import check_bound_method
+
+    def make(offers):
+        engines = {}
+
+        def call(how):
+            kind = check_bound_method("Fake", "cb", how, offers)
+            engines[kind] = {"bootstrap"} if kind == "bootstrap" else set()
+            if kind == "bca":
+                return _fake_bounds("wald") * (1 + 1e-6)
+            return _fake_bounds(kind)
+
+        return call, lambda how: engines.get(how, set())
+
+    call, reached = make(("wald", "bootstrap", "bca"))
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap", "bca"), reached=reached
+    )
+    assert len(problems) == 1 and (
+        "method='bca' returned bounds without reaching the bootstrap"
+        in (problems[0])
+    )
+
+
 def test_cb_method_property_reads_a_renamed_kind_as_its_new_name():
     # 'bootstrap' read as the parametric bootstrap until a rename is done
     def call(how):
@@ -1992,7 +2037,7 @@ def test_cb_method_property_reads_a_renamed_kind_as_its_new_name():
         check_bound_method("Fake", "cb", how, ("wald", "bootstrap"))
         return _fake_bounds(how)
 
-    def parametric():
+    def parametric(how):
         return {"parametric_bootstrap"}
 
     problems = method_contract_problems(
@@ -2007,7 +2052,11 @@ def test_cb_method_property_reads_a_renamed_kind_as_its_new_name():
     )
     # ... and must reach that engine all the same
     problems = method_contract_problems(
-        call, {"wald"}, ("bootstrap",), reached=set, renamed=renamed
+        call,
+        {"wald"},
+        ("bootstrap",),
+        reached=lambda how: set(),
+        renamed=renamed,
     )
     assert len(problems) == 1 and (
         "without reaching the parametric_bootstrap engine" in problems[0]
@@ -2067,20 +2116,20 @@ def test_cb_method_property_reads_the_engine_a_computed_kind_reached():
         return _fake_bounds(how)
 
     problems = method_contract_problems(
-        call, {"wald"}, ("bootstrap",), reached=lambda: set()
+        call, {"wald"}, ("bootstrap",), reached=lambda how: set()
     )
     assert len(problems) == 1 and "without reaching" in problems[0]
     problems = method_contract_problems(
         call,
         {"wald"},
         ("bootstrap",),
-        reached=lambda: {"parametric_bootstrap"},
+        reached=lambda how: {"parametric_bootstrap"},
     )
     assert len(problems) == 1 and "reached the parametric_bootstrap" in (
         problems[0]
     )
     assert not method_contract_problems(
-        call, {"wald"}, ("bootstrap",), reached=lambda: {"bootstrap"}
+        call, {"wald"}, ("bootstrap",), reached=lambda how: {"bootstrap"}
     )
 
 
@@ -2479,6 +2528,14 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     problems = spelling_problems(
         probe.call, sorted(kinds), not_compared, unfinished
     )
+    # A kind the routing stops at its engine is compared by its engine and
+    # arguments above; what the method does with the engine's answer is
+    # compared here, by value, from real calls under the time limit (the
+    # kind's first call searches; the spellings read what it kept on the
+    # model, as a second call of the kind does)
+    problems += spelling_problems(
+        probe.real, _routed_kinds(probe, kinds), not_compared, unfinished
+    )
     # None is the default: where the signature's default is a value
     # ("wald"), method=None gives what leaving it out does (a method that
     # passes None to a check offering another value first would run that
@@ -2486,17 +2543,32 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     signature_default = probe.params["method"].default
     if signature_default is not None:
 
-        def call_default(explicit_none):
+        def default_spec(explicit_none):
             spec = _probe_spec(probe.base, None, probe.params)
             if explicit_none:
                 spec = replace(spec, kwargs={**spec.kwargs, "method": None})
-            return probe.call(None, spec)
+            return spec
 
-        problem = default_problem(
-            _outcome(call_default, False),
-            _outcome(call_default, True),
-            signature_default,
-        )
+        def call_default(explicit_none):
+            return probe.call(None, default_spec(explicit_none))
+
+        def real_default(explicit_none):
+            with _time_limit(_PROBE_SECONDS):
+                return probe.run(default_spec(explicit_none))
+
+        omitted = _outcome(call_default, False)
+        none = _outcome(call_default, True)
+        problem = default_problem(omitted, none, signature_default)
+        if problem is None and "routed" in (
+            omitted and omitted[0],
+            none and none[0],
+        ):
+            # (routed alike: the bounds decide, from real calls)
+            problem = default_problem(
+                _outcome(real_default, False),
+                _outcome(real_default, True),
+                signature_default,
+            )
         if problem:
             problems.append(problem)
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
@@ -2519,6 +2591,19 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
             SpellingsNotCompared,
             stacklevel=1,
         )
+
+
+def _routed_kinds(probe, kinds):
+    """The kinds of ``kinds`` that :meth:`_Probe.call` stops at an engine
+    (a likelihood-ratio kind not in the bound's ``OWN_ENGINES``), whose
+    spellings are compared by value from real calls too."""
+    if probe.unrouted:
+        return []
+    return sorted(
+        kind
+        for kind in kinds
+        if ENGINE_OF_KIND.get(kind) == "lr" and kind not in probe.own
+    )
 
 
 def _percentile(spec):

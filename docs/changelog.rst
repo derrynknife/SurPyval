@@ -287,10 +287,15 @@ v0.34 (unreleased)
   (``conformance/routing.py``), instead of running it until a 20-second
   limit. A probe checks that each kind is offered or refused by name,
   that each spelling runs what the kind runs, and that a kind reaches its
-  own engine: a kind that falls back to another kind now fails, swept
-  kinds included. A bootstrap is computed for real, with five refits
-  and the BCa interval's full jackknife, so the steps after the draws
-  are checked, and spellings are compared by their bounds. An
+  own engine, in its own call: a kind that falls back to another kind
+  now fails, swept kinds included, and the same check reads the engines
+  of the methods' contract tests outside the sweep. A bootstrap is
+  computed for real, with five refits and the BCa interval's full
+  jackknife, so the steps after the draws are checked, and spellings
+  are compared by their bounds. A likelihood-ratio kind's spellings, and
+  ``method=None`` against the default, are compared by the engine's
+  arguments and by their bounds from real calls (the kind's first call
+  searches; the others read what it kept on the model). An
   offered kind that no case sweeps, and the alternative a refusal names,
   are still run once for real under the limit. The bounds with an engine
   of their own (``OWN_ENGINES``) are also still called for real under
