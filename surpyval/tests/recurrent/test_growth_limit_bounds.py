@@ -129,7 +129,8 @@ def test_goel_okumoto_faults_left_run_off_where_the_limit_is_inside(bound):
     # the limit as any, along b -> 0 with a b held near c, and their
     # faults left, (c / b) e^{-b T}, run off to infinity; where it is
     # not, the bound is finite. (Without the limit as a candidate the
-    # 1e-6 bound was 1.0133e307, where the members' search stopped.)
+    # 1e-6 bound was 1.0133e307, where the members' search stopped.) The
+    # open side says so (#1863); the finite one is silent.
     model = _fit("GoelOkumoto")
     n, exposure = 25.0, 180.0
     limit_nll = n - n * np.log(n / exposure)
@@ -137,11 +138,19 @@ def test_goel_okumoto_faults_left_run_off_where_the_limit_is_inside(bound):
     assert critical_value(0.01, bound) < deviance < critical_value(1e-6, bound)
     found = {}
     for alpha_ci in (0.01, 1e-6):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             cb = model.remaining_faults_cb(
                 60.0, alpha_ci=alpha_ci, method="lr", bound=bound
             )
+        messages = [str(w.message) for w in caught]
+        if alpha_ci == 0.01:
+            assert not messages, messages
+        else:
+            assert messages and all(
+                "has no upper end" in m and f"{deviance:.6g}" in m
+                for m in messages
+            ), messages
         found[alpha_ci] = float(np.asarray(cb).reshape(-1)[-1])
     assert np.isfinite(found[0.01])
     assert found[1e-6] == np.inf
