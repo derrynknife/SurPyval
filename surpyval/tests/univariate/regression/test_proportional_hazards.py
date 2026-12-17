@@ -1,5 +1,4 @@
 import itertools
-import time
 import warnings
 
 import numpy as np
@@ -1130,11 +1129,18 @@ def _heavy_ties(seed=0):
 
 @pytest.mark.parametrize("method", ["kp", "exact"])
 def test_heavy_ties_fit_quickly(method):
+    # Counted, not timed (a clock measures the machine): the fit runs
+    # 44,787 lines of the package's code with "kp" and 14,045 with
+    # "exact" (its Newton steps, the recursion d times over vectorised
+    # risk-set arrays). The old recursion was a scalar trace of m * d
+    # Python operations each evaluation, about 20,000 lines for this tie
+    # set alone, re-traced for every gradient: 200,000 fails it within
+    # its first steps, and leaves the fit's own steps room to vary.
+    from surpyval.tests._work import counted_work
+
     x, Z, c = _heavy_ties()
-    start = time.perf_counter()
-    model = CoxPH.fit(x, Z, c=c, tie_method=method)
-    elapsed = time.perf_counter() - start
-    assert elapsed < 5.0
+    with counted_work(max_lines=200_000):
+        model = CoxPH.fit(x, Z, c=c, tie_method=method)
     assert np.all(np.isfinite(model.beta))
     assert np.all(np.isfinite(model.p_values))
 
@@ -1157,9 +1163,12 @@ def test_exact_every_unit_tied():
     x = np.ones(80)
     c = np.zeros(80, dtype=int)
     c[:5] = 1  # five survivors keep the risk set larger than the tie set
-    start = time.perf_counter()
-    model = CoxPH.fit(x=x, Z=Z, c=c, tie_method="exact")
-    assert time.perf_counter() - start < 5.0
+    # Counted, not timed: 1,580 lines of the package's code; a sum over
+    # orderings or subsets of the 75 ties runs past 50,000 at once.
+    from surpyval.tests._work import counted_work
+
+    with counted_work(max_lines=50_000):
+        model = CoxPH.fit(x=x, Z=Z, c=c, tie_method="exact")
     assert np.isfinite(model.beta[0])
 
 
