@@ -23,7 +23,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, nnls
-from scipy.special import expit
+from scipy.special import expit, ndtr
 from scipy.special import ndtri as z
 
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -1925,6 +1925,10 @@ class _PsiBoundSearch:
         x = self.settled_at
         if not np.isfinite(bound):
             return bound
+        if self.__dict__.get("_narrower_of") is not None:
+            # (the narrower region's answer is a point of the wider one,
+            # which is settled and checked there, ``_from_narrower``)
+            return bound
         if x is None:
             # (the point it was found at, where settling kept it as it
             # was, taken into the region where the searches' tolerance
@@ -1950,6 +1954,7 @@ class _PsiBoundSearch:
             x = max(inside, key=lambda k: direction * k[0])[1]
         if self._at_range_end(direction, bound, x):
             return bound
+        narrowed = False
         for _ in range(_LR_RESUME):
             if self.stationary(direction, x):
                 if unchecked:
@@ -1962,6 +1967,17 @@ class _PsiBoundSearch:
                     self.unsettled_sides.add(direction)
                 return bound
             found = []
+            if not narrowed:
+                # (once: the narrower region's answer, a point of this
+                # one; at the end of psi's range it is the bound)
+                narrowed = True
+                narrow = self._narrower(direction, bound)
+                if narrow is not None:
+                    value, at = narrow
+                    if self._at_range_end(direction, value, at):
+                        return value
+                    self.known.append((value, at))
+                    found.append(value)
             more = self.direct(direction, x)
             if more is not None:
                 found.append(more)
@@ -2004,6 +2020,50 @@ class _PsiBoundSearch:
         if unchecked or not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
+
+    def _narrower(
+        self, direction: float, bound: float
+    ) -> tuple[float, npt.NDArray] | None:
+        """The side searched again over the narrower region at the
+        critical value with twice the tail (a two-sided bound's at the
+        one-sided level; a one-sided bound's at twice its ``alpha_ci``),
+        which this region holds: its answer and the point it is at, a
+        point of this region, where it is further out than ``bound``;
+        else ``None``. Not done for a search that is itself the narrower
+        one. (A WeibullAH's two-sided 99% lower bound on ``ff(2)`` at ``Z
+        = [0, 1.8]`` stopped at 6.92e-5 and warned, where the one-sided
+        bound, over the narrower region, reached 0: the cumulative hazard
+        is below 0 at points of both regions, #1879.)"""
+        if self.__dict__.get("_narrower_of") is not None:
+            return None
+        tail = 2.0 * float(ndtr(-onp.sqrt(self.crit)))
+        if not 0.0 < tail < 0.5:
+            return None
+        crit = float(z(1.0 - tail) ** 2)
+        narrow = type(self)(
+            self.model, self.psi_of, self.free, crit, self.ends, self.box
+        )
+        narrow.__dict__["_narrower_of"] = self
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            lower, upper = narrow.run(
+                direction < 0, direction > 0, self.seeds, None
+            )
+        value = lower if direction < 0 else upper
+        if not (
+            np.isfinite(value)
+            and direction * (value - bound)
+            > _LR_WITNESS * max(abs(bound), 1e-6)
+        ):
+            return None
+        at = narrow.settled_at
+        if at is None:
+            at = next(
+                (u for psi, u in reversed(narrow.known) if psi == value),
+                None,
+            )
+        if at is None or not self._in_region(at):
+            return None
+        return value, at
 
     def _at_range_end(
         self, direction: float, bound: float, x: npt.NDArray

@@ -917,10 +917,12 @@ def _survival_scale(
         def to_psi(H: float) -> float:
             return -H
 
+        # (``0.0 -``, not ``-``: at the end of the scale, 0, the bound is
+        # 0.0, not -0.0)
         value = {
             "sf": lambda v: np.exp(min(v, 0.0)),
-            "ff": lambda v: -np.expm1(min(v, 0.0)),
-            "Hf": lambda v: -min(v, 0.0),
+            "ff": lambda v: 0.0 - np.expm1(min(v, 0.0)),
+            "Hf": lambda v: 0.0 - min(v, 0.0),
         }[on]
         return to_psi, (_LN_TINY, 0.0), value
     else:
