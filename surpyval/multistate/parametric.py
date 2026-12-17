@@ -26,6 +26,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -235,6 +236,11 @@ def _x_column(df: Any, x_col: Any) -> Any:
             ]
         )
     return frame_column(df, x_col, "x_col")
+
+
+def _x_columns(df: Any, x_col: Any, arg: str) -> Any:
+    """:func:`_x_column`, as a reader of ``fit_from_columns``."""
+    return _x_column(df, x_col)
 
 
 def _lows(fitters: list) -> list:
@@ -1467,28 +1473,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.transitions.transition_names()
         ['mgus -> death', 'mgus -> pcm', 'pcm -> death']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        def col(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit(
-            _x_column(df, x_col),
-            col(e_col, "e_col"),
-            col(state_col, "state_col"),
-            tl=col(tl_col, "tl_col"),
-            i=col(i_col, "i_col"),
-            n=col(n_col, "n_col"),
-            transitions=transitions,
-            dist=dist,
-            clock=clock,
-            tr=col(tr_col, "tr_col"),
-            reached=reached,
-            carry_on=col(carry_on_col, "carry_on_col"),
-        )
+        return fit_from_columns(cls, locals(), read={"x_col": _x_columns})
 
     @classmethod
     @takes_unit
@@ -1535,28 +1520,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> sorted(model.models)
         [('ill', 'dead'), ('well', 'dead'), ('well', 'ill')]
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-        from surpyval.utils.dataframe import frame_column
-
-        df = _as_pandas(df)
-
-        def col(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit_bayes(
-            _x_column(df, x_col),
-            col(e_col, "e_col"),
-            col(state_col, "state_col"),
-            tl=col(tl_col, "tl_col"),
-            i=col(i_col, "i_col"),
-            n=col(n_col, "n_col"),
-            transitions=transitions,
-            dist=dist,
-            clock=clock,
-            priors=priors,
-            method=method,
-            points=points,
-            importance=importance,
+        return fit_from_columns(
+            cls, locals(), "fit_bayes", read={"x_col": _x_columns}
         )
 
     @classmethod

@@ -246,10 +246,10 @@ def test_refusals_are_those_of_fit_from_df():
         rc.CrowAMSAA.fit_bayes_from_df(df, x_col="hours")
     with pytest.raises(ValueError, match="DataFrame"):
         rc.CrowAMSAA.fit_bayes_from_df({"x": x}, x_col="x")
-    # the cause-specific fit reads its columns itself: a missing cause
-    # column is refused as fit_from_df refuses it
+    # a missing cause column is refused naming its argument, by
+    # fit_from_df and fit_bayes_from_df alike
     for method in ("fit_from_df", "fit_bayes_from_df"):
-        with pytest.raises(KeyError, match="'e'"):
+        with pytest.raises(ValueError, match="e_col='e' is not a column"):
             getattr(rc.CauseSpecificNHPP, method)(df, x_col="x", e_col="e")
     with pytest.raises(TypeError, match="Z_cols"):
         rc.ProportionalIntensityHPP.fit_bayes_from_df(

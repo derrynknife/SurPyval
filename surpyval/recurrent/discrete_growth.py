@@ -47,10 +47,12 @@ from scipy import optimize, stats
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
+    ARRAY,
+    FLOATS,
+    Codec,
+    Field,
     SerialisableMixin,
-    dict_numbers,
-    require_model_tag,
-    stamp_schema,
+    declared_to_dict,
 )
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.validation import (
@@ -135,6 +137,21 @@ def _binomial_nll(r: Any, successes: Any, failures: Any) -> Any:
             return anp.inf
         r = anp.clip(r, 1e-300, 1 - 1e-16)
     return -anp.sum(successes * anp.log(r) + failures * anp.log1p(-r))
+
+
+_STAGE_COLUMNS = ("stage", "trials", "failures", "reliability")
+
+
+def _stage_lists(frame: pd.DataFrame) -> dict:
+    """The stages of a growth test, as a dictionary stores them."""
+    return {key: [float(v) for v in frame[key]] for key in _STAGE_COLUMNS}
+
+
+def _stage_frame(stages: dict) -> pd.DataFrame:
+    """:func:`_stage_lists` read back."""
+    return pd.DataFrame(
+        {key: np.asarray(stages[key], dtype=float) for key in _STAGE_COLUMNS}
+    )
 
 
 class DiscreteGrowthModel(SerialisableMixin):
@@ -732,56 +749,45 @@ class DiscreteGrowthModel(SerialisableMixin):
         >>> back.name, round(back.reliability(6), 3)
         ('Lloyd-Lipow', 0.725)
         """
-        out: dict = {
-            "model": "DiscreteGrowthModel",
-            "growth_model": type(self._fitter).__name__.rstrip("_"),
-            "params": [float(p) for p in self.params],
-            "method": self.method,
-            "data": {
-                key: [float(v) for v in self.data[key]]
-                for key in ("stage", "trials", "failures", "reliability")
-            },
-            "cov": np.asarray(self.cov, dtype=float).tolist(),
-        }
-        return stamp_schema(out)
+        return declared_to_dict(self)
+
+    _model_tag = "DiscreteGrowthModel"
+    _model_kind = "a discrete growth model"
+    _fields = (
+        Field(
+            "growth_model",
+            get=lambda model: type(model._fitter).__name__.rstrip("_"),
+        ),
+        Field("params", FLOATS.numbers()),
+        Field("method"),
+        Field("data", Codec(_stage_lists, _stage_frame)),
+        Field("cov", ARRAY),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> DiscreteGrowthModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-        """
-        require_model_tag(
-            model_dict, "DiscreteGrowthModel", "a discrete growth model"
-        )
-        name = model_dict["growth_model"]
+    def _from_fields(cls, values: dict[str, Any]) -> DiscreteGrowthModel:
+        name = values.pop("growth_model")
         if name not in _FITTERS:
             raise ValueError(
                 f"Unknown discrete growth model {name!r}: one of "
                 f"{sorted(_FITTERS)}."
             )
         fitter = _FITTERS[name]
-        method = model_dict["method"]
+        method = values.pop("method")
         if method not in ("mle", "least_squares"):
             raise ValueError(
                 "The serialised method must be 'mle' or 'least_squares', "
                 f"got {method!r}."
             )
-        params = dict_numbers(model_dict, "params")
+        params = values.pop("params")
         if params.shape != (len(fitter.param_names),):
             raise ValueError(
                 f"{fitter.name} has {len(fitter.param_names)} parameters "
                 f"({', '.join(fitter.param_names)}); the dictionary gives "
                 f"{params.size}."
             )
-        raw = model_dict["data"]
-        frame = pd.DataFrame(
-            {
-                key: np.asarray(raw[key], dtype=float)
-                for key in ("stage", "trials", "failures", "reliability")
-            }
-        )
-        cov = np.asarray(model_dict["cov"], dtype=float)
-        return cls(fitter, params, method, _Data(frame), cov)
+        frame = values.pop("data")
+        return cls(fitter, params, method, _Data(frame), values.pop("cov"))
 
     # -- display -----------------------------------------------------------
 

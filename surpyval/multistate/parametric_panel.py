@@ -25,6 +25,7 @@ from surpyval.multistate.parametric import (
     _lows,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema, to_native
+from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.units import takes_unit
 
 #: The accuracy of each row of the transition probabilities on the
@@ -935,28 +936,7 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
         >>> model.transitions.transition_names()
         ['ok -> worn', 'worn -> failed']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            dist=dist,
-            clock=clock,
-            censored=censored,
-            exact_entry=exact_entry,
-            max_moves=max_moves,
-            truncation_tol=truncation_tol,
-        )
+        return fit_from_columns(cls, locals())
 
     # -- fitting ------------------------------------------------------------
 
@@ -1307,34 +1287,7 @@ class ParametricPanelMultiStateRegression(
         >>> model.covariate_names
         ['heavy']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        import pandas as pd
-
-        from surpyval.utils.dataframe import frame_column
-
-        cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        Z = pd.DataFrame({c: frame_column(df, c, "Z_cols") for c in cols})
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            Z,
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            model=model,
-            clock=clock,
-            censored=censored,
-            exact_entry=exact_entry,
-            max_moves=max_moves,
-            truncation_tol=truncation_tol,
-            coarsen=coarsen,
-        )
+        return fit_from_columns(cls, locals(), read={"Z_cols": named_columns})
 
     # -- fitting ------------------------------------------------------------
 

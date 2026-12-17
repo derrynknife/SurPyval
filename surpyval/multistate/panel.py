@@ -49,6 +49,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -2408,27 +2409,7 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.parameter_names
         ['ok -> worn: intensity', 'worn -> failed: intensity']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            censored=censored,
-            exact_entry=exact_entry,
-            pci=pci,
-            misclassification=misclassification,
-            initial_probabilities=initial_probabilities,
-        )
+        return fit_from_columns(cls, locals())
 
     def intensity_matrix(self, at: float | None = None) -> npt.NDArray:
         """
@@ -2890,33 +2871,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         >>> model.covariate_names
         ['heavy']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        import pandas as pd
-
-        from surpyval.utils.dataframe import frame_column
-
-        cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        Z = pd.DataFrame({c: frame_column(df, c, "Z_cols") for c in cols})
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            Z,
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            censored=censored,
-            exact_entry=exact_entry,
-            pci=pci,
-            shared=shared,
-            misclassification=misclassification,
-            initial_probabilities=initial_probabilities,
-        )
+        return fit_from_columns(cls, locals(), read={"Z_cols": named_columns})
 
     @property
     def betas(self) -> npt.NDArray:

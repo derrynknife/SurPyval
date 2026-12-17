@@ -54,6 +54,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
 
+from surpyval.serialisation import Hooks
+
 
 class Penalty(NamedTuple):
     """What a penalised fit penalised: the ``penalizer`` (one value per
@@ -589,6 +591,11 @@ class PenalisedModelMixin:
         if self.penalty is None:
             return ""
         return "\nPenalty             : " + penalty_line(self.penalty)
+
+
+#: The ``"penalty"`` of a penalised fit, as an entry of a model's declared
+#: dictionary (``_fields``); left out for an unpenalised one.
+PENALTY = Hooks("_penalty_entry", "_restore_penalty", keys=("penalty",))
 
 
 def _active(theta: npt.NDArray, split: npt.NDArray, k: int) -> npt.NDArray:

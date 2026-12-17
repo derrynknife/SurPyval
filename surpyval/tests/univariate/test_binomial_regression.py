@@ -177,7 +177,9 @@ def test_bad_options():
         model.failure_probability([1, 2, 3])
     with pytest.raises(ValueError, match="Z is needed"):
         model.failure_probability()
-    with pytest.raises(ValueError, match="Z_cols names column"):
+    with pytest.raises(
+        ValueError, match="Z_cols entry 'temp' is not a column"
+    ):
         BinomialRegression.fit_from_df(
             pd.DataFrame({"failures": Y, "demands": M}), Z_cols=["temp"]
         )

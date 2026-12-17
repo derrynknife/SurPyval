@@ -38,7 +38,7 @@ import os
 from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, cast
 
 import numpy as np
 
@@ -1402,6 +1402,436 @@ def with_unit_line(text: str, unit: str) -> str:
     return text + "\nUnit : " + unit
 
 
+# -- Declared dictionaries ---------------------------------------------------
+#
+# Most of a model's dictionary is a list of its attributes, each written as
+# plain JSON and read back as the type the model holds. A class using
+# :class:`SerialisableMixin` declares that list once, in ``_fields``, with
+# its ``_model_tag``, and gets its ``to_dict`` and ``from_dict`` from it
+# (:func:`declared_to_dict`, :func:`declared_from_dict`). What is not an
+# attribute -- a nested model, a block of keys written together -- is an
+# :class:`Entry` of its own, in the same list.
+
+
+class Codec:
+    """How a :class:`Field`'s value is written to a dictionary (``dump``)
+    and read back (``load``). ``None`` is written as it is, and a
+    ``null`` read as ``null`` (``nan`` say) where it is given."""
+
+    def __init__(
+        self,
+        dump: Callable[[Any], Any],
+        load: Callable[[Any], Any],
+        null: Any = None,
+        entry: Callable[[dict, str], Any] | None = None,
+    ) -> None:
+        self.dump = dump
+        self.load = load
+        self.null = null
+        # Reads the entry from the dictionary and its key, where reading
+        # needs the key (to name it in a refusal).
+        self.entry = entry
+
+    def reading(self, load: Callable[[Any], Any]) -> "Codec":
+        """This codec, reading with ``load``: ``RAW.reading(float)``
+        writes a number as it is and reads it as a float."""
+        return Codec(self.dump, load, self.null)
+
+    def numbers(self, matrix: bool = False) -> "Codec":
+        """This codec, reading the entry with :func:`dict_numbers`: a
+        float array (a square one with ``matrix``), refusing anything
+        else with an error that names the entry."""
+        return Codec(
+            self.dump,
+            self.load,
+            self.null,
+            lambda model_dict, key: dict_numbers(model_dict, key, matrix),
+        )
+
+
+def _float_list(value: Any) -> Any:
+    return np.asarray(value, dtype=float).tolist()
+
+
+def _float_array(value: Any) -> np.ndarray:
+    return np.array(value, dtype=float)
+
+
+def _square(value: Any) -> np.ndarray:
+    # (reshaped, so that an empty covariance is 0 x 0)
+    return np.array(value, dtype=float).reshape(len(value), len(value))
+
+
+def _same(value: Any) -> Any:
+    return value
+
+
+def _nan_as_null(value: Any) -> float | None:
+    return None if np.isnan(value) else float(value)
+
+
+def _int_array(value: Any) -> np.ndarray:
+    return np.array(value, dtype=int)
+
+
+def _float_or_none_list(value: Any) -> list:
+    return [float(v) for v in value]
+
+
+#: The value as it is: text, a flag, or plain lists and numbers already.
+RAW = Codec(_same, _same)
+#: A number, written and read as a float.
+FLOAT = Codec(float, float)
+#: A count, written and read as an int.
+INT = Codec(int, int)
+#: A flag, written and read as a bool.
+BOOL = Codec(bool, bool)
+#: Text, written and read as a str.
+STR = Codec(str, str)
+#: An array of floats, written as (nested) lists, read as a float array.
+ARRAY = Codec(_float_list, _float_array)
+#: A square matrix of floats (a covariance), read as a 2-D float array
+#: even where it is empty.
+SQUARE = Codec(_float_list, _square)
+#: Floats, written as a list of floats and read as a list.
+FLOATS = Codec(_float_or_none_list, list)
+#: Numpy scalars and arrays as native types (:func:`to_native`), read as
+#: they were written.
+NATIVE = Codec(lambda value: to_native(value), _same)
+#: A sequence, written and read as a list.
+LIST = Codec(list, list)
+#: An array written in its own type (``array.tolist()``), read as floats.
+TOLIST = Codec(lambda value: np.asarray(value).tolist(), _float_array)
+#: An array of whole numbers (indices), read as an int array.
+INTS = Codec(lambda value: np.asarray(value).tolist(), _int_array)
+#: A float that may be ``nan`` (a time not reached), written as ``null``
+#: and read back as ``nan``.
+NAN = Codec(_nan_as_null, float, null=math.nan)
+
+
+def rows_codec(*names: str) -> Codec:
+    """A tuple of float arrays (a model's data, say ``(Y, delta, Z, w)``),
+    written as a dictionary of lists under ``names``, in order."""
+
+    def dump(value: Any) -> dict:
+        return {name: _float_list(v) for name, v in zip(names, value)}
+
+    def load(value: dict) -> tuple:
+        return tuple(_float_array(value[name]) for name in names)
+
+    return Codec(dump, load)
+
+
+# A field with no default: a dictionary without it is refused.
+_REQUIRED: Any = object()
+# An optional field's default: where a dictionary has no entry, the
+# attribute is left as the class builds it.
+_UNSET: Any = object()
+
+
+class Entry:
+    """One part of a model's dictionary, declared in its class's
+    ``_fields``: :meth:`write` adds it to the dictionary ``to_dict``
+    builds, in the order the parts are declared (the order of the keys).
+    Reading is in two steps: :meth:`read` collects what the model is built
+    from, by attribute, and :meth:`restore` sets the rest on the built
+    model."""
+
+    #: The keys the entry writes, for the documentation of ``to_dict``.
+    keys: tuple[str, ...] = ()
+
+    def write(self, model: Any, out: dict) -> None:
+        raise NotImplementedError
+
+    def read(self, model_dict: dict, values: dict[str, Any]) -> None:
+        """Put what the model is built from into ``values``."""
+
+    def restore(self, model: Any, model_dict: dict) -> None:
+        """Set what is read onto the built ``model``."""
+
+    def schema(self, model_dict: dict) -> int:
+        """The oldest schema version that reads this entry as written in
+        ``model_dict``."""
+        return _SCHEMA_WITHOUT_NON_FINITE
+
+
+class Field(Entry):
+    """An attribute of the model, stored under one key.
+
+    Parameters
+    ----------
+    key : str
+        The key in the dictionary.
+    codec : Codec, optional
+        How the value is written and read; :data:`RAW` by default.
+    attr : str, optional
+        The attribute, where it is not named as the key.
+    optional : bool, optional
+        Leave the key out where the attribute is ``None`` (or missing),
+        and the attribute as the class builds it where a dictionary has no
+        entry, or ``null`` (unless ``default`` is given). Without it,
+        ``None`` is written as ``null``.
+    null_unset : bool, optional
+        Read a ``null`` as the attribute left as the class builds it (or
+        ``default``), for a model that tells a missing value by the
+        attribute's absence; implied by ``optional``.
+    default : optional
+        The value read where a dictionary has no entry (one written before
+        the field was stored). Without it, and not ``optional``, such a
+        dictionary is refused, naming the key.
+    old_keys : tuple of str, optional
+        Keys older versions wrote the value under, read where ``key`` is
+        missing.
+    get : callable, optional
+        The value to write, from the model, where it is not the attribute
+        as it is (a covariance computed on demand, say).
+    restore : callable, optional
+        ``restore(model, model_dict)`` reads the entry back onto the
+        built model, where it is not set as the attribute (one whose
+        reading depends on other entries); the field then adds nothing to
+        what the model is built from.
+    since : int, optional
+        The schema version that introduced the field: a dictionary that
+        holds it is stamped at least this version, so an older release
+        refuses it rather than ignore it.
+    read : bool, optional
+        ``False`` for a key written for other readers only (a value the
+        class holds already, or one derived from the others): nothing is
+        read back from it.
+    """
+
+    def __init__(
+        self,
+        key: str,
+        codec: Codec = RAW,
+        *,
+        attr: str | None = None,
+        optional: bool = False,
+        default: Any = _REQUIRED,
+        null_unset: bool = False,
+        old_keys: tuple[str, ...] = (),
+        get: Callable[[Any], Any] | None = None,
+        restore: Callable[[Any, dict], None] | None = None,
+        since: int = _SCHEMA_WITHOUT_NON_FINITE,
+        read: bool = True,
+    ) -> None:
+        self.key = key
+        self.reads = read
+        self.keys = (key,)
+        self.codec = codec
+        self.attr = key if attr is None else attr
+        self.optional = optional
+        if default is _REQUIRED and optional:
+            default = _UNSET
+        self.default = default
+        self.null_unset = null_unset or optional
+        self.old_keys = old_keys
+        self.get = get
+        self._restore = restore
+        self.since = since
+
+    def __repr__(self) -> str:
+        return f"Field({self.key!r})"
+
+    def write(self, model: Any, out: dict) -> None:
+        if self.get is not None:
+            value = self.get(model)
+        elif self.optional:
+            value = getattr(model, self.attr, None)
+        else:
+            value = getattr(model, self.attr)
+        if value is not None:
+            out[self.key] = self.codec.dump(value)
+        elif not self.optional:
+            out[self.key] = None
+
+    def read(self, model_dict: dict, values: dict[str, Any]) -> None:
+        if self._restore is not None or not self.reads:
+            return
+        for key in (self.key, *self.old_keys):
+            if key in model_dict:
+                value = model_dict[key]
+                if value is not None and self.codec.entry is not None:
+                    values[self.attr] = self.codec.entry(model_dict, key)
+                elif value is not None:
+                    values[self.attr] = self.codec.load(value)
+                elif not self.null_unset:
+                    values[self.attr] = self.codec.null
+                elif self.default is not _UNSET and (
+                    self.default is not _REQUIRED
+                ):
+                    values[self.attr] = self.default
+                return
+        if self.default is _REQUIRED:
+            raise KeyError(self.key)
+        if self.default is not _UNSET:
+            values[self.attr] = self.default
+
+    def restore(self, model: Any, model_dict: dict) -> None:
+        if self._restore is not None:
+            self._restore(model, model_dict)
+
+    def schema(self, model_dict: dict) -> int:
+        if model_dict.get(self.key) is None:
+            return _SCHEMA_WITHOUT_NON_FINITE
+        return self.since
+
+
+class Maximum(Entry):
+    """The ``"maximum"`` a likelihood fit reached
+    (:func:`~surpyval.utils.no_maximum.maximum_entry`): left out where it
+    is ``"unknown"``, and read as ``default`` from a dictionary saved
+    before it was stored."""
+
+    keys = ("maximum",)
+
+    def __init__(self, default: str = "unknown") -> None:
+        self.default = default
+
+    def write(self, model: Any, out: dict) -> None:
+        from surpyval.utils.no_maximum import maximum_entry
+
+        out.update(maximum_entry(model.maximum))
+
+    def read(self, model_dict: dict, values: dict[str, Any]) -> None:
+        from surpyval.utils.no_maximum import restored_maximum
+
+        values["maximum"] = restored_maximum(model_dict, self.default)
+
+
+class Weighted(Entry):
+    """A fit with sampling weights: ``"weighted": true`` and its
+    ``"effective_n"``, which an older reader that does not know weights
+    refuses (see :func:`required_schema`); nothing for an unweighted
+    fit, whose ``weighted`` is left as the class builds it."""
+
+    keys = ("weighted", "effective_n")
+
+    def write(self, model: Any, out: dict) -> None:
+        if model.weighted:
+            out["weighted"] = True
+            out["effective_n"] = model.effective_n
+
+    def read(self, model_dict: dict, values: dict[str, Any]) -> None:
+        if model_dict.get("weighted") is True:
+            values["weighted"] = True
+            values["effective_n"] = model_dict.get("effective_n")
+
+
+class Constant(Entry):
+    """A key every dictionary of the class holds with the same value (a
+    tag for readers that dispatch on it); nothing is read back."""
+
+    def __init__(self, key: str, value: Any) -> None:
+        self.keys = (key,)
+        self.value = value
+
+    def write(self, model: Any, out: dict) -> None:
+        out[self.keys[0]] = self.value
+
+
+class Hooks(Entry):
+    """Keys a model writes and reads with methods of its own: ``write``
+    names the method that returns them (a dictionary, merged into the
+    model's), ``restore`` the one that reads them back from the
+    dictionary onto the built model. For a block several classes share
+    (a penalty's settings, say)."""
+
+    def __init__(
+        self, write: str, restore: str, keys: tuple[str, ...] = ()
+    ) -> None:
+        self._write = write
+        self._restore = restore
+        self.keys = keys
+
+    def write(self, model: Any, out: dict) -> None:
+        out.update(getattr(model, self._write)())
+
+    def restore(self, model: Any, model_dict: dict) -> None:
+        getattr(model, self._restore)(model_dict)
+
+
+def declared_to_dict(model: Any) -> dict:
+    """The dictionary of ``model``, from its class's declaration: its
+    ``"model"`` tag, then each entry of ``_fields`` in order, finished by
+    :func:`stamp_schema` and stamped at least the class's
+    ``_schema_version`` and each entry's (a field's ``since``)."""
+    cls = type(model)
+    out: dict[str, Any] = {"model": cls._model_tag}
+    for entry in cls._fields:
+        entry.write(model, out)
+    stamp_schema(out)
+    least = max(
+        [cls._schema_version] + [entry.schema(out) for entry in cls._fields]
+    )
+    if least > out["schema"]:
+        out["schema"] = least
+    return out
+
+
+def declared_from_dict(cls: Any, model_dict: dict) -> Any:
+    """The model a dictionary written by :func:`declared_to_dict` holds:
+    its tag checked, the values of ``_fields`` read (by attribute), the
+    model built by ``cls._from_fields(values)``, which takes from
+    ``values`` what it builds the model from, each value left set as an
+    attribute, then each entry's :meth:`Entry.restore` applied in order.
+    A missing entry without a default raises a ``KeyError``, which the
+    checked readers turn into a ``ValueError`` naming it."""
+    require_model_tag(model_dict, cls._model_tag, cls._model_kind)
+    values: dict[str, Any] = {}
+    for entry in cls._fields:
+        entry.read(model_dict, values)
+    model = cls._from_fields(values)
+    for name, value in values.items():
+        setattr(model, name, value)
+    for entry in cls._fields:
+        entry.restore(model, model_dict)
+    return model
+
+
+def _declared_methods(owner: Any) -> None:
+    """Give ``owner``, a class which declares its ``_fields``, the
+    ``to_dict`` and ``from_dict`` made from them, where it does not write
+    its own; their documentation lists the keys."""
+    keys = ", ".join(
+        f"``{key}``" for entry in owner._fields for key in entry.keys
+    )
+    notes = owner.__dict__.get("_dict_notes")
+    notes = "" if not notes else inspect.cleandoc(notes) + "\n\n"
+
+    def to_dict(self: Any) -> dict:
+        return declared_to_dict(self)
+
+    def from_dict(cls: Any, model_dict: dict) -> Any:
+        return declared_from_dict(cls, model_dict)
+
+    to_dict.__doc__ = (
+        "Serialise the model to a plain, JSON-serialisable dictionary,\n"
+        "which :meth:`from_dict` reads back.\n\n"
+        + notes
+        + f"Its entries: ``model`` (``{owner._model_tag!r}``), {keys}, and\n"
+        "the ``schema`` version that reads it.\n\n"
+        "See Also\n--------\nfrom_dict, to_json, from_json\n"
+    )
+    from_dict.__doc__ = (
+        f"Rebuild {owner._model_kind} from a :meth:`to_dict` dictionary.\n\n"
+        "See Also\n--------\nto_dict, to_json, from_json\n"
+    )
+    # (signed as a hand-written pair would be)
+    to_dict.__annotations__ = {"return": "dict"}
+    from_dict.__annotations__ = {
+        "model_dict": "dict",
+        "return": owner.__name__,
+    }
+    for method in (to_dict, from_dict):
+        method.__qualname__ = f"{owner.__qualname__}.{method.__name__}"
+        method.__module__ = owner.__module__
+    if "to_dict" not in owner.__dict__:
+        setattr(owner, "to_dict", _writes_unit(to_dict))
+    if "from_dict" not in owner.__dict__:
+        setattr(owner, "from_dict", classmethod(checked_from_dict(from_dict)))
+
+
 class SerialisableMixin:
     """Shared ``to_json`` / ``from_json`` plumbing for serialisable
     models: every class keeps only its ``to_dict`` / ``from_dict``
@@ -1411,7 +1841,25 @@ class SerialisableMixin:
     :func:`checked_from_dict` when the class is created, so calling it
     directly checks the dictionary exactly as ``surpyval.from_dict``
     does; it used to skip the schema check and let a missing entry
-    escape as a bare ``KeyError``."""
+    escape as a bare ``KeyError``.
+
+    A class that declares its dictionary -- its ``_model_tag``, its
+    ``_model_kind`` (how a refusal names it) and its ``_fields``, the
+    :class:`Entry` objects in the order of their keys -- writes no
+    ``to_dict`` or ``from_dict``: both are made from the declaration
+    (:func:`declared_to_dict`, :func:`declared_from_dict`). It builds
+    the model it reads with ``_from_fields`` (by default the class
+    called with no arguments, each value then set as an attribute), and
+    ``_schema_version`` is the oldest schema that reads its dictionary
+    (1, the default, for a layout every release since schema 1 reads).
+    ``_dict_notes`` adds to the documentation of the ``to_dict`` made
+    for it."""
+
+    _model_tag: ClassVar[str]
+    _model_kind: ClassVar[str]
+    _fields: ClassVar[tuple[Entry, ...]] = ()
+    _schema_version: ClassVar[int] = _SCHEMA_WITHOUT_NON_FINITE
+    _dict_notes: ClassVar[str] = ""
 
     #: The unit of the data the model describes (#845): a label, set by
     #: ``unit=`` on ``fit``, ``fit_from_df`` and ``from_params``, shown
@@ -1422,6 +1870,8 @@ class SerialisableMixin:
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
+        if "_fields" in cls.__dict__:
+            _declared_methods(cls)
         own = cls.__dict__.get("from_dict")
         if isinstance(own, classmethod):
             setattr(
@@ -1447,6 +1897,16 @@ class SerialisableMixin:
 
         @classmethod
         def from_dict(cls, model_dict: dict) -> Any: ...
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> Any:
+        """The model :func:`declared_from_dict` builds from the values it
+        read (by attribute), before it sets those left in ``values`` as
+        its attributes: the class called with no arguments. A class built
+        otherwise (by a constructor that needs some of them, or
+        ``from_params``) overrides it, taking (``values.pop``) what
+        it builds the model from."""
+        return cls()
 
     def to_json(
         self, fp: str | os.PathLike | None = None, with_data: bool = False
