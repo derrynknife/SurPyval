@@ -157,22 +157,37 @@ v0.34 (unreleased)
   quantile, a growth model's intensity) no longer stop, without a warning,
   at a point of the region's boundary where the function still rises
   along it. Every answer of the search, the quick one from the traced
-  region included, must now be a constrained stationary point of the
+  region included, is now tested as a constrained stationary point of the
   function (the Karush-Kuhn-Tucker conditions, with the region's boundary,
-  the model's support and the box); where it is not, the search goes on
-  from there, and where it still cannot show one, the bound warns that it
-  may fall short and names ``method='wald'``. Intentional changes, each
-  checked against an independent calculation (#1864): ``GoelOkumoto``'s
-  two-sided upper bound on ``iif(50)`` at ``alpha_ci=9e-11`` (the
-  conformance fixture) moves from 0.29468 to 0.327660, and the
-  ``mtbf(50)`` lower bound from 3.3935 to 3.0519, the constant-rate
-  limit's own bounds; and a ``WeibullAH``'s two-sided lower bound on
-  ``qf(0.95)`` at ``Z = [0, 0.1]`` moves from 7.67467 (no warning) to
-  7.652478 at ``9e-11``, from 10.4598 to 9.73954 at ``1e-6`` and from
-  10.4930 to 8.59876 at ``1e-8``, the first crossings of an independent
-  profile of the quantile (the last two still warn, as on ``dev``). Its
-  ``1e-9`` bound, 9.0933, is still short of the profile's 8.1127 and
-  warns, as it did.
+  the model's support and the box as its constraints); where it is not,
+  the search goes on from there, and where a step along the boundary
+  still finds the function further out, the bound warns that it may fall
+  short and names ``method='wald'``. Intentional changes, every one
+  outward (each new bound is a point of the region, or the limit below),
+  and checked against an independent calculation where one is named
+  (#1864): ``GoelOkumoto``'s upper bound on ``iif(50)`` (the conformance
+  fixture) at ``alpha_ci=9e-11`` two-sided moves from 0.29468 to 0.327660
+  and at ``1e-10`` one-sided from 0.28749 to 0.320068, and its
+  ``mtbf(50)`` lower bounds with them (3.3935 to 3.0519, 3.4784 to
+  3.1243), the constant-rate limit's bounds in closed form; a
+  ``WeibullAH``'s two-sided lower bound on ``qf(0.95)`` at ``Z = [0,
+  0.1]`` moves from 10.4598 to 9.73954 at ``1e-6``, from 10.4930 to
+  8.59876 at ``1e-8`` and from 7.67467 (no warning) to 7.652478 at
+  ``9e-11``, the first crossings of an independent profile of the
+  quantile (the first two still warn, as they did); its ``1e-9`` bound,
+  9.0933, is still short of that profile's 8.1127 and warns, as it did.
+  At the ordinary levels one bound moves: a ``WeibullAH``'s 95% lower
+  bound on ``hf(2)`` at ``Z = [0, 1.8]``, from 0.0043609 to 0.0043501,
+  towards the 0.0041836 an independent profile puts the region's extreme
+  at (the earlier value has deviance 0.136 inside the critical value).
+  At extreme levels (``1e-6`` to ``1e-12``) a cause-specific NHPP's
+  upper bounds on ``cif`` and ``total_cif`` move out by up to 18%, and
+  a gamma-frailty Cox-Lewis model's on ``cif`` at its later times from
+  values below its earlier times' (a cumulative intensity's upper bound
+  cannot fall with time) to above them; seven bounds of a ``WeibullAH``
+  (its window hazard below ``1e-6``, a quantile and the mean at
+  ``1e-12``) now warn that they may fall short, where they ended before,
+  or ran for minutes, without saying so.
 - The growth models' likelihood-ratio bounds now take their limiting
   process as a candidate, as the offset families take theirs: the
   constant rate a ``GoelOkumoto`` or ``InflectionS`` model tends to as
@@ -186,7 +201,11 @@ v0.34 (unreleased)
   only approach down a valley: the ``GoelOkumoto`` fixture's ``iif(50)``
   upper bound is now the constant rate's own bound in closed form to
   4e-15 at every level from ``1e-8`` to ``1e-12`` (it was up to 2e-11
-  short where the search happened to run down the valley). Bounds at the
+  short where the search happened to run down the valley); its upper
+  bound on the faults left is ``inf`` from ``1e-6`` on (it was 1e307, a
+  point far down the valley), and its lower bound on the reliability
+  over the next stretch (``next_failure_sf_cb``) moves out to the
+  limit's (0.2755 to 0.2018 one-sided at ``1e-10``). Bounds at the
   ordinary levels do not move.
 
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
