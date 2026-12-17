@@ -231,6 +231,11 @@ class InducedFailureDistribution(SerialisableMixin):
 
     _model_tag = "InducedFailureDistribution"
     _model_kind = "an induced failure-time distribution"
+    _dict_notes = """
+        The Monte-Carlo samples (the ``inf`` never-fails draws are
+        written as ``null`` so the result is valid JSON), the threshold
+        and the path model's name.
+    """
     _fields = (
         # A unit that never fails is stored as null
         Field("samples", Codec(_finite_or_none, _infinite_if_none)),

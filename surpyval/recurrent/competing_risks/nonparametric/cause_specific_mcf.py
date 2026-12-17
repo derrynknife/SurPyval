@@ -172,6 +172,9 @@ class CauseSpecificMCF(SerialisableMixin):
 
     _model_tag = "CauseSpecificMCF"
     _model_kind = "a cause-specific MCF"
+    _dict_notes = """
+        The list of event types and each cause's per-cause MCF estimate.
+    """
     _fields = (
         # JSON writes a tuple label as a list; it is read back as a tuple.
         Field("event_types", Codec(_native_list, _labels)),

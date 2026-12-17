@@ -264,6 +264,13 @@ class NonParametricCounting(
 
     _model_tag = "NonParametricCounting"
     _model_kind = "an MCF estimate"
+    _dict_notes = """
+        The step arrays that ``mcf``/``mcf_cb`` read: the event times
+        ``x``, the estimate ``mcf_hat`` and its variance ``var`` (the
+        Lawless-Nadeau robust variance for a fitted MCF). The raw
+        ``data`` is not stored (it is only needed to re-fit or to plot
+        raw counts).
+    """
     _fields = (
         Field("x", ARRAY),
         Field("mcf_hat", ARRAY),

@@ -663,7 +663,7 @@ Readers and helpers
 Declaring a model's dictionary
 ------------------------------
 
-Most model classes do not write their ``to_dict`` and ``from_dict``:
+Many model classes do not write their ``to_dict`` and ``from_dict``:
 they declare their dictionary's entries on ``SerialisableMixin`` and
 both are made from the declaration (see "A model's DataFrame entry point
 and its saved dictionary" in :doc:`Contributing`). The dictionaries are

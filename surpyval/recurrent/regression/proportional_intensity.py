@@ -208,6 +208,18 @@ class ProportionalIntensityModel(
 
     _model_tag = "ProportionalIntensityModel"
     _model_kind = "a proportional-intensity model"
+    _dict_notes = """
+        The base-rate intensity model's name, the base-rate ``params``
+        and the covariate ``coeffs``; the reloaded model reproduces
+        ``cif``/``iif`` (``Lambda_0(t; params) * exp(Z . coeffs)``)
+        exactly. A fit's parameter covariance is stored too
+        (``"covariance"``), so the reloaded model gives the same
+        ``covariance()``, ``standard_errors()``, ``summary()``,
+        ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
+        ``cb_tvc``). The data and the likelihood are not stored: the
+        likelihood, the information criteria and the diagnostics need a
+        refit, and say so.
+    """
     _fields = (
         Field("kind"),
         Field("parameterization"),

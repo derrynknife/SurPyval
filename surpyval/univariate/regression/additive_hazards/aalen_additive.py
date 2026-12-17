@@ -1456,6 +1456,13 @@ class AalenAdditiveModel(
 
     _model_tag = "AalenAdditiveModel"
     _model_kind = "an Aalen additive model"
+    _dict_notes = """
+        The event times, ``B``, its variances and covariances, the
+        penalty, the aliased columns and the covariates' names (or
+        formula). Every prediction and bound round-trips exactly; the
+        fitted rows, which :meth:`constant_effects_test` and
+        :meth:`concordance` without data need, are not stored.
+    """
     _fields = (
         Field("x", ARRAY),
         Field("B", ARRAY),

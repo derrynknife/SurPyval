@@ -663,6 +663,15 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
     _model_tag = "DestructiveDegradationModel"
     _model_kind = "a destructive degradation model"
+    _dict_notes = """
+        The fit data ``(x, y, c)`` is stored along with the fitted
+        parameters -- as ``DegradationModel`` stores its raw data -- so
+        the restored model reproduces the original's predictions *and*
+        its bootstrap :meth:`cb` (with the same ``random_state``,
+        exactly). Dictionaries written before the fit data was stored
+        still load; the model they give predicts, but its :meth:`cb`
+        raises because there is no data to resample.
+    """
     _fields = (
         Field("distribution", Codec(_name, _resolve_distribution)),
         Field("transform"),

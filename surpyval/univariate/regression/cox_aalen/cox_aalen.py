@@ -1263,6 +1263,13 @@ class CoxAalenModel(
 
     _model_tag = "CoxAalenModel"
     _model_kind = "a Cox-Aalen model"
+    _dict_notes = """
+        The event times, ``A`` and its covariances, ``beta`` and its
+        covariances, the additive and multiplicative columns, the
+        aliased columns and the covariates' names. Every prediction and
+        bound round-trips; the fitted rows (for :meth:`concordance`
+        without data) are not stored.
+    """
     _fields = (
         Field("x", ARRAY),
         Field("A", ARRAY),
