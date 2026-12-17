@@ -1895,9 +1895,14 @@ class _PsiBoundSearch:
             bound = settled if direction * (settled - further) > 0 else further
             x = self.settled_at
             if x is None:
+                # (the point it was found at; none for an answer a check
+                # took as one already checked out, ``checks_out``)
                 x = next(
-                    u for psi, u in reversed(self.known) if psi == further
+                    (u for psi, u in reversed(self.known) if psi == further),
+                    None,
                 )
+                if x is None:
+                    return bound
         if x is not None and not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
