@@ -180,6 +180,29 @@ def pytest_addoption(parser):
         ),
     )
     parser.addoption(
+        "--skip-listed",
+        default=None,
+        metavar="PATH",
+        help=(
+            "deselect the tests whose ids are listed in this file, one a "
+            "line (# starts a comment); the release run's 3.11 and 3.13 "
+            "jobs skip the long tests (.github/long_tests.txt), which 3.12 "
+            "runs. A missing file is an error"
+        ),
+    )
+    parser.addoption(
+        "--conformance-sample",
+        action="store_true",
+        default=False,
+        help=(
+            "in surpyval/tests/conformance, keep one parametrisation of "
+            "each test per registered case (the one whose id has the "
+            "smallest CRC-32), so every model meets every conformance "
+            "test once; the release run's 3.11 and 3.13 jobs run this "
+            "sample, and 3.12 the whole suite"
+        ),
+    )
+    parser.addoption(
         "--calibration-smoke",
         action="store_true",
         default=False,
@@ -472,6 +495,77 @@ def pytest_xdist_make_scheduler(config, log):
     return SharedUnits(config, log)
 
 
+def _listed(path):
+    """The test ids listed in ``path``, one a line; ``#`` starts a
+    comment."""
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        raise pytest.UsageError(f"--skip-listed {path}: {e}")
+    return {
+        line.split("#", 1)[0].strip()
+        for line in lines
+        if line.split("#", 1)[0].strip()
+    }
+
+
+CONFORMANCE = "surpyval/tests/conformance/"
+
+
+def _sampled_out(items):
+    """The conformance tests ``--conformance-sample`` leaves out: of each
+    test function's parametrisations with a registered ``case``, all but
+    the one whose parametrize id has the smallest CRC-32, for each case.
+    Tests with no ``case`` parameter are all kept. Read from the ids and
+    the parameters alone, so every process makes the same choice."""
+    chosen = {}
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if not item.nodeid.startswith(CONFORMANCE) or callspec is None:
+            continue
+        case = callspec.params.get("case")
+        name = getattr(case, "name", None)
+        if not isinstance(name, str):
+            continue
+        key = (item.nodeid.split("[", 1)[0], name)
+        rank = (zlib.crc32(callspec.id.encode()), callspec.id)
+        if key not in chosen or rank < chosen[key][0]:
+            chosen[key] = (rank, item.nodeid)
+    keep = {nodeid for _, nodeid in chosen.values()}
+    out = set()
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if (
+            item.nodeid.startswith(CONFORMANCE)
+            and callspec is not None
+            and isinstance(
+                getattr(callspec.params.get("case"), "name", None), str
+            )
+            and item.nodeid not in keep
+        ):
+            out.add(item.nodeid)
+    return out
+
+
+def _subset(config, items):
+    """``--skip-listed`` and ``--conformance-sample``: drop what they
+    leave out, before the parts are chosen."""
+    drop = set()
+    path = config.getoption("--skip-listed")
+    if path:
+        drop |= _listed(path)
+    if config.getoption("--conformance-sample"):
+        drop |= _sampled_out(items)
+    if not drop:
+        return
+    keep = [item for item in items if item.nodeid not in drop]
+    gone = [item for item in items if item.nodeid in drop]
+    if gone:
+        config.hook.pytest_deselected(items=gone)
+    items[:] = keep
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """``--shard K/N``: keep the tests in part K of N.
@@ -487,6 +581,7 @@ def pytest_collection_modifyitems(config, items):
     times the part's slowest units run first (``_slowest_first``); the
     order depends only on the ids and the times, so every process has
     the same collection."""
+    _subset(config, items)
     shard = config.getoption("--shard")
     if not shard:
         return

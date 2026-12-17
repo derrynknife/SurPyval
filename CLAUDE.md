@@ -42,6 +42,12 @@ this summary, and fix them, not this file, when they are wrong.
   run in full is in `BY_HAND` (run by hand; in the smoke run all the same).
   A calibration-marked test too long for a release job (not a study) is
   in `WEEKLY_ONLY`: the weekly run only, never a smoke job.
+- The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
+  (`.github/long_tests.txt`) and run a sample of the conformance suite
+  (one parametrisation per test and case), and run in full weekly
+  (`DECISIONS.md`, 17 Dec 2026). After refreshing
+  `.github/test_durations.json`, regenerate the list
+  (`python scripts/long_tests.py > .github/long_tests.txt`).
 
 ## Running things
 
