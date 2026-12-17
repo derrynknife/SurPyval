@@ -203,6 +203,23 @@ v0.34 (unreleased)
   covariate held at its value at 0 would be below 0, though the value
   along the path, which is what is returned, is above 0 there. Only the
   value along the path is now checked (#1661).
+- ``method='lr'`` on a ``Beta4`` fit with no finite maximum is now
+  refused: ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb`` and ``cs_cb`` raise a ``ValueError``, and
+  ``likelihood_contour`` too, where they returned numbers. The
+  four-parameter Beta's likelihood is unbounded (a shape below 1 makes
+  the density infinite at its end of the support), and such a fit is one
+  whose search ran an end onto the smallest or largest observation; it
+  already warned "No finite maximum" and recorded it in
+  ``model.maximum``. A likelihood-ratio region is measured from the
+  maximum, so there was no region, and the bounds returned were where
+  the searches stopped: on the conformance fixture they moved by up to 3
+  on the logit scale between two builds whose critical values differed
+  in the last bits, at ``alpha_ci=0.05`` too. The refusal names the end,
+  the shape and the alternatives: ``how='MPS'`` with its bootstrap
+  bounds, or the ends fixed where they are known. A fit with both ends
+  outside the data (``model.maximum`` is ``"verified"``) keeps its
+  likelihood-ratio bounds, unchanged (#1862).
 
 **Maintenance.**
 

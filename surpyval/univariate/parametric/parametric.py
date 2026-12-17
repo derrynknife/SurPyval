@@ -2372,6 +2372,31 @@ class Parametric(
             t=self.data["t"],
         )
 
+    def _lr_no_maximum(self) -> tuple[str, str] | None:
+        """Why this fit has no likelihood-ratio bounds because it is not a
+        maximum of its likelihood, which is unbounded where the search
+        stopped, and what to use instead, as ``(why, use)``; ``None``
+        otherwise. The family says (``_lr_no_maximum``: a Beta4 end run
+        onto its extreme observation, #1862); an offset run onto the
+        first failure is refused by the offset's searches (#1689)."""
+        family = getattr(self.dist, "_lr_no_maximum", None)
+        if (
+            family is None
+            or self.method != "MLE"
+            or self.data is None
+            or self.offset
+        ):
+            return None
+        self._ensure_surv_data()
+        names = list(self.dist.parameter_names)
+        fixed = {
+            name
+            for name, i in self.param_map.items()
+            if i in self._user_fixed_idx()
+        }
+        with np.errstate(all="ignore"):
+            return family(self.surv_data, self.params[: len(names)], fixed)
+
     def _is_fixed_param(self, name: str) -> bool:
         """Whether ``name`` was fixed at fit time."""
         # fixed_idx indexes param_map (which leads with gamma for an
@@ -5112,7 +5137,11 @@ class Parametric(
                     use,
                 ),
             )
-        offered: tuple[str, ...] = ("wald", "lr")
+        # A fit that is not a maximum, its likelihood unbounded where it
+        # stopped (a Beta4 end on an observation, #1862), has no
+        # likelihood region to bound
+        no_maximum = self._lr_no_maximum()
+        offered: tuple[str, ...] = ("wald",) if no_maximum else ("wald", "lr")
         refused: Any = None
         if bootstrap and self._bootstrap_refusal is not None:
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
@@ -5144,6 +5173,7 @@ class Parametric(
             name,
             method,
             offered,
+            lr=no_maximum,
             exact=exact,
             bootstrap=refused,
             bca=refused,
