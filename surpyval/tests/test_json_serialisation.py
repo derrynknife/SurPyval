@@ -441,8 +441,9 @@ def _build(name):
             lfp=True,
             zi=True,
         ),
+        # with counts (n > 1), so a reader that loses them shows
         "parametric_offset": lambda: Weibull.fit(
-            [13, 14, 15, 16, 17, 18], offset=True
+            [13, 14, 15, 16, 17, 18], n=[1, 2, 1, 3, 1, 2], offset=True
         ),
         "kaplan_meier": lambda: KaplanMeier.fit(X0, C0),
         # every unit dies: H ends at inf, the Greenwood term at nan
@@ -1004,8 +1005,9 @@ def _each_ranking_once():
     a restored model whose data are the original's, bit for bit, gets
     the ranking the original got, which a fresh call would give too; a
     restored model whose data differ in any bit misses and is ranked
-    afresh, so a lost or altered value still shows. Each caller gets its
-    own copy."""
+    afresh, and ``_same`` compares the two reports whole (their
+    ``to_dict()``), so a lost or altered value shows in ``diagnose``
+    too. Each caller gets its own copy."""
     real = surpyval.fit_best
 
     def fit_best(*args, **kwargs):
@@ -1255,6 +1257,10 @@ def _same(a, b):
         return a.shape == b.shape and all(
             _same(x, y) for x, y in zip(a.ravel(), b.ravel())
         )
+    if type(a).__name__ == "Diagnosis" and type(b) is type(a):
+        # diagnose(): the whole report (its rows, advice and notes), not
+        # only that one came back
+        return _same(a.to_dict(), b.to_dict())
     # other objects (fitted sub-models, result records): same type
     return type(a) is type(b)
 
@@ -1332,6 +1338,9 @@ _EVERY_METHOD_WITH_DATA = (
 def test_json_round_trip_reproduces_every_public_method(name, models):
     model = models[name]
     expected = {}
+    if name in _EVERY_METHOD_WITH_DATA:
+        # the strict check below needs the with-data dict to exist
+        assert "with_data" in _dicts(model)
     for kind, d in _dicts(model).items():
         text = json.dumps(d, allow_nan=False)
         restored = surpyval.from_dict(_strict_loads(text))
