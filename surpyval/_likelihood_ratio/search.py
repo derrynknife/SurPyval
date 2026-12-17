@@ -112,10 +112,11 @@ _LR_FD_COARSE = 1e-5
 # of that hazard.)
 _LR_WITNESS = 1e-8
 # A constraint of the model's support is active where it is within this
-# distance of 0 in the search coordinates (to first order: its value over
-# the length of its gradient), as the searches hold it to SLSQP's
-# tolerance (a WeibullAH's quantile bounds end 1e-6 to 1e-4 of the
-# support's value inside it, #1864).
+# distance of 0 in the coordinates the searches run in, the search
+# coordinates over their Wald standard errors (to first order: its value
+# over the length of its gradient there, ``_PsiBoundSearch._reach``), as
+# the searches hold it to SLSQP's tolerance (a WeibullAH's quantile
+# bounds end 1e-6 to 1e-4 of the support's value inside it, #1864).
 _LR_ACTIVE = 1e-4
 
 
@@ -1927,7 +1928,7 @@ class _PsiBoundSearch:
             return bound
         if self.__dict__.get("_narrower_of") is not None:
             # (the narrower region's answer is a point of the wider one,
-            # which is settled and checked there, ``_from_narrower``)
+            # which is settled and checked there, ``_narrower``)
             return bound
         if x is None:
             # (the point it was found at, where settling kept it as it
@@ -2125,35 +2126,13 @@ class _PsiBoundSearch:
         normals = self._active_normals(x)
         if normals is None:
             return False
-        # The constraints of the edges (the model's support, the box)
-        # active at x: their weights are unbounded, so the share of psi's
-        # gradient the conditions leave is measured against the part of
-        # the gradient along the directions they leave free (its
-        # projection onto their null space), not against the whole of it,
-        # which an edge's normal can dominate. (A WeibullAH's 1e-6
-        # two-sided lower bound on hf(2) ended on the boundary and the
-        # support's edge with a residual of 4.9e-8 of the gradient, which
-        # the edge's normal made; along the corner of the two the hazard
-        # fell 1.6e-6 of itself further, #1879.)
-        edges = (
-            normals[1:] if self.dev_u(x) >= self.crit - _LR_SHORT else normals
-        )
-        free = None
-        if edges:
-            E = onp.column_stack(edges)
-            _, sv, vt = onp.linalg.svd(E.T)
-            rank = int(onp.sum(sv > 1e-10 * max(1.0, float(sv[0]))))
-            free = vt[rank:]
 
         def kkt_holds(g: npt.NDArray, slack: float) -> bool:
             g = onp.asarray(g, dtype=float)
-            if free is None:
-                size = float(onp.sqrt(g @ g))
-            else:
-                along = free @ g
-                size = float(onp.sqrt(along @ along))
-            residual = self._kkt_residual(normals, g)
-            return residual == 0.0 or residual <= _LR_KKT * size + slack
+            size = float(onp.sqrt(g @ g))
+            return size == 0.0 or (
+                self._kkt_residual(normals, g) <= _LR_KKT * size + slack
+            )
 
         g = direction * central_gradient(self.psi_u, x, _LR_FD_STEP)
         if not onp.all(onp.isfinite(g)):

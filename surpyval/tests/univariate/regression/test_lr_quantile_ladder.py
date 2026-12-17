@@ -69,7 +69,7 @@ def test_weibull_ah_quantile_bound_is_the_extreme_or_warns():
 # with the hazard below the old bound, and a value the profile of the
 # hazard puts outside the region (Nelder-Mead over beta, c0, c1 with
 # alpha solved from hf, from the witness and starts about it), between
-# which the bound must lie unless it warns.
+# which the bound must lie, and does not warn.
 HF_CASES = [
     # (alpha_ci, bound, witness theta, its hf, a value outside)
     (
@@ -136,7 +136,7 @@ HF_CASES = [
 @pytest.mark.parametrize(
     "alpha_ci, bound, witness, witness_hf, outside", HF_CASES
 )
-def test_weibull_ah_hazard_bound_reaches_its_witness_or_warns(
+def test_weibull_ah_hazard_bound_reaches_its_witness(
     alpha_ci, bound, witness, witness_hf, outside
 ):
     from surpyval._likelihood_ratio.search import critical_value
@@ -168,3 +168,111 @@ def test_weibull_ah_hazard_bound_reaches_its_witness_or_warns(
     warned = any("likelihood-ratio" in str(w.message) for w in caught)
     assert lower >= outside
     assert warned or lower <= witness_hf
+    # Each is reached and checked: the search follows the corner of the
+    # boundary and the support's edge out to the extreme (without the
+    # probes' steps taken one after another, ``_crawl``, every case
+    # stops short and warns)
+    assert not warned
+
+
+# A WeibullAH's bounds on ff(2), Hf(2) and sf(2) at Z = [0, 1.8] (#1879).
+# An additive model's H can fall below 0 inside the region; a bound on a
+# probability then ends at the end of its range, ff and Hf at 0 and sf
+# at 1, and the searches' scale (-H) ends there (dev: 6.7e-5 and 7.14e-5,
+# short, with no warning). Each witness is a point of the region (its
+# deviance at least 1e-6 below the critical value and every support
+# constraint at least 1e-9, checked here with the model's own likelihood)
+# with H(2) < 0, found by SLSQP from 20 starts on a likelihood and
+# support written independently of the package's. The 99% one-sided
+# region is inside the two-sided one, so its witness is a point of both.
+NEGATIVE_H = {
+    (0.05, "lower"): [
+        9.25865024192042,
+        1.7458340621195925,
+        0.06995405714457933,
+        -0.019461532078482363,
+    ],
+    (0.01, "lower"): [
+        8.047381148164183,
+        1.5104164338200365,
+        0.06072955113985969,
+        -0.03478685411695761,
+    ],
+    (0.01, "two-sided"): [
+        7.476203748601969,
+        1.4588065062105233,
+        0.05487580889574854,
+        -0.04169171757031525,
+    ],
+}
+
+
+def _in_region(model, theta, alpha_ci, bound):
+    from surpyval._likelihood_ratio.search import critical_value
+    from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+    search = lr_search(model, reported=True)
+    neg_ll = search._lr_problem().full_neg_ll
+    theta = np.asarray(theta, dtype=float)
+    deviance = 2.0 * (neg_ll(theta) - neg_ll(np.asarray(search.params)))
+    support = np.asarray(search._lr_support()(theta))
+    return deviance <= critical_value(alpha_ci, bound) and np.all(support >= 0)
+
+
+def _cumulative_hazard(theta, x=2.0, z=(0.0, 1.8)):
+    alpha, beta, c0, c1 = theta
+    return (x / alpha) ** beta + x * (z[0] * c0 + z[1] * c1)
+
+
+@pytest.mark.parametrize("alpha_ci, bound", list(NEGATIVE_H))
+def test_weibull_ah_probability_bounds_reach_the_end_of_their_range(
+    alpha_ci, bound
+):
+    case = reg.CASE_BY_NAME["WeibullAH"]
+    model = case.fit(case.data())
+    witness = NEGATIVE_H[(alpha_ci, bound)]
+    assert _in_region(model, witness, alpha_ci, bound)
+    assert _cumulative_hazard(witness) < -1e-3
+    side = {"ff": 0, "Hf": 0, "sf": -1}
+    expected = {"ff": 0.0, "Hf": 0.0, "sf": 1.0}
+    for on in ("ff", "Hf", "sf"):
+        # (sf's bound at the range's end is its upper one)
+        this = "upper" if (on == "sf" and bound == "lower") else bound
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            cb = model.cb(
+                np.array([2.0]),
+                case.Z[:1],
+                on=on,
+                method="lr",
+                alpha_ci=alpha_ci,
+                bound=this,
+            )
+        value = float(np.asarray(cb).reshape(-1)[side[on]])
+        assert value == expected[on]
+        # (0.0, not -0.0)
+        assert not np.signbit(value)
+
+
+def test_weibull_ah_unsettled_probability_bound_warns():
+    # At 1e-6 the region holds the 99% one-sided witness above (H(2) <
+    # 0), so the lower bound on ff(2) is 0; where the search ends short
+    # of it, it must say so.
+    case = reg.CASE_BY_NAME["WeibullAH"]
+    model = case.fit(case.data())
+    witness = NEGATIVE_H[(0.01, "lower")]
+    assert _in_region(model, witness, 1e-6, "lower")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cb = model.cb(
+            np.array([2.0]),
+            case.Z[:1],
+            on="ff",
+            method="lr",
+            alpha_ci=1e-6,
+            bound="lower",
+        )
+    value = float(np.asarray(cb).reshape(-1)[0])
+    warned = any("did not converge" in str(w.message) for w in caught)
+    assert value >= 0.0
+    assert value == 0.0 or warned

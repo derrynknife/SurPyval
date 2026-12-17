@@ -92,6 +92,33 @@ def test_goel_okumoto_mtbf_bound_is_the_limits(alpha_ci):
     assert mtbf == pytest.approx(reference, rel=1e-9)
 
 
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+def test_goel_okumoto_faults_left_run_off_where_the_limit_is_inside(bound):
+    # The constant rate's least negative log-likelihood is n - n log(n /
+    # S), at c = n / S (25 failures over an exposure of 180): its
+    # deviance from the fit is below the critical value at 1e-6 and above
+    # it at 0.01. Where it is inside, the region holds members as near
+    # the limit as any, along b -> 0 with a b held near c, and their
+    # faults left, (c / b) e^{-b T}, run off to infinity; where it is
+    # not, the bound is finite. (Without the limit as a candidate the
+    # 1e-6 bound was 1.0133e307, where the members' search stopped.)
+    model = _fit("GoelOkumoto")
+    n, exposure = 25.0, 180.0
+    limit_nll = n - n * np.log(n / exposure)
+    deviance = 2.0 * (limit_nll - model._neg_ll(np.asarray(model.params)))
+    assert critical_value(0.01, bound) < deviance < critical_value(1e-6, bound)
+    found = {}
+    for alpha_ci in (0.01, 1e-6):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            cb = model.remaining_faults_cb(
+                60.0, alpha_ci=alpha_ci, method="lr", bound=bound
+            )
+        found[alpha_ci] = float(np.asarray(cb).reshape(-1)[-1])
+    assert np.isfinite(found[0.01])
+    assert found[1e-6] == np.inf
+
+
 def _ladder(name, function, bound):
     """The bounds (rows of ``[lower, upper]``, or one side) on
     ``function(50)`` across ``LADDER``, each from a fit of its own, and
