@@ -100,6 +100,17 @@ _LR_KKT = 1e-3
 # How many times a side's search goes on from where it ended at a point
 # that is not stationary (``_PsiBoundSearch.stationary_side``).
 _LR_RESUME = 3
+# The most steps of the probes beside an answer that is not checked
+# (``_PsiBoundSearch._crawl``), and the coarser step of the differences
+# against which their noise is measured (``stationary``).
+_LR_CRAWL = 200
+_LR_FD_COARSE = 1e-5
+# How much further out (relative to psi) a probe's point must be to be a
+# witness that an answer is not the extreme (``_witness``): far below the
+# 7e-5 a WeibullAH's 95% one-sided lower bound on ``hf(2)`` was short,
+# far above rounding. (The checks' hair, 1e-6 of psi beyond 1, is 1.6e-4
+# of that hazard.)
+_LR_WITNESS = 1e-8
 # A constraint of the model's support is active where it is within this
 # distance of 0 in the search coordinates (to first order: its value over
 # the length of its gradient), as the searches hold it to SLSQP's
@@ -604,6 +615,43 @@ def central_gradient(
     return grad
 
 
+def finite_gradient(
+    f: Callable[..., Any], u: npt.NDArray, rel_step: float = 1e-6
+) -> npt.NDArray:
+    """The gradient of ``f`` at ``u`` by differences, in steps of
+    ``rel_step`` and then a hundredth of the step before, until two
+    agree to 1e-4 (down to 1e-6 of ``rel_step``), with one-sided
+    differences (forward, else backward) in a coordinate where the
+    central one is not finite. Near the edge of a model's support the
+    likelihood bends so sharply that differences in steps of 1e-8 cross
+    the edge or are off by their own size (a WeibullAH whose hazard at a
+    failure is 4e-8 from 0): steps that resolve the bend agree."""
+    f0 = None
+    previous: npt.NDArray | None = None
+    h_rel = rel_step
+    grad = onp.full(len(u), onp.nan)
+    for _ in range(4):
+        grad = central_gradient(f, u, h_rel)
+        for j in onp.flatnonzero(~onp.isfinite(grad)):
+            h = h_rel * max(1.0, abs(u[j]))
+            if f0 is None:
+                f0 = f(onp.asarray(u, dtype=float))
+            for sign in (1.0, -1.0):
+                moved = onp.array(u, dtype=float)
+                moved[j] += sign * h
+                slope = (f(moved) - f0) / (sign * h)
+                if onp.isfinite(slope):
+                    grad[j] = slope
+                    break
+        if previous is not None and onp.all(onp.isfinite(grad)):
+            size = float(onp.linalg.norm(grad))
+            if float(onp.linalg.norm(grad - previous)) <= 1e-4 * size:
+                return grad
+        previous = grad
+        h_rel = h_rel / 100.0
+    return grad
+
+
 def central_jacobian(
     f: Callable[..., Any], u: npt.NDArray, rel_step: float = 1e-6
 ) -> npt.NDArray:
@@ -941,14 +989,25 @@ class _PsiBoundSearch:
         )
 
     def dev_gradient(
-        self, u: npt.NDArray, h: float = _LR_FD_FINE
+        self, u: npt.NDArray, h: float = _LR_FD_FINE, resolved: bool = True
     ) -> npt.NDArray:
         """The gradient of ``dev_u`` at ``u``: the model's exact one
         (``nll_grad_u``) where it gives one, else central differences in
-        steps of ``h``."""
+        steps of ``h``; on a model with a support (``resolved``), or where
+        those are not finite, in steps that resolve the bend of the
+        likelihood near the edge of the support (``finite_gradient``).
+        (Settled so, a WeibullAH's 1e-6 one-sided lower bound on
+        ``hf(2)`` reached 7.36025e-5, the region's extreme; in steps of
+        1e-8 it stopped at 7.36062e-5, a corner of the support beside
+        it.)"""
         g = self.nll_grad_u(u)
         if g is None:
-            return central_gradient(self.dev_u, u, h)
+            if resolved and self.support is not None:
+                return finite_gradient(self.dev_u, u, h)
+            g = central_gradient(self.dev_u, u, h)
+            if not onp.all(onp.isfinite(g)):
+                return finite_gradient(self.dev_u, u, h)
+            return g
         return 2.0 * g
 
     def dev_grad_u(self, u: npt.NDArray) -> npt.NDArray | None:
@@ -1850,25 +1909,49 @@ class _PsiBoundSearch:
     def stationary_side(self, direction: float, bound: float) -> float:
         """``bound``, a side's settled answer, held to the rule every
         answer is (the extreme of psi over the region's piece that holds
-        the estimate, #1739): where it ended at a point of the region
-        (``settled_at``) that is not a constrained stationary point of psi
-        (``stationary``), better points are reachable from there, and the
-        search goes on from it (``extreme_far``, its end taken back into
-        the region and settled), for as long as that moves it out; where
-        it still does not end at a stationary point, the side is
-        unsettled (``warn_unsettled``), never returned as if it were the
-        extreme. (A GoelOkumoto's 9e-11 upper bound on ``iif(50)`` was a
-        point of the boundary at ``b`` = 0.0084 where the intensity was
-        still rising along it, 0.29468 for the region's 0.32766, #1864.)
+        the estimate, #1739): it is checked (``stationary``: on the
+        boundary, a constrained stationary point of psi, and no point of
+        the region found further out by the probes beside it), or the
+        search goes on from it (``direct``, ``extreme_far`` and the
+        probes' own steps, ``_crawl``), settled again, and where it still
+        is not checked the side is unsettled (``warn_unsettled``), never
+        returned as if it were the extreme. (A GoelOkumoto's 9e-11 upper
+        bound on ``iif(50)`` was a point of the boundary at ``b`` = 0.0084
+        where the intensity was still rising along it, 0.29468 for the
+        region's 0.32766, #1864; a WeibullAH's lower bounds on ``hf(2)``
+        ended where the model's support and the boundary meet, with the
+        hazard still falling along both, 0.0043501 for 0.0041835.)
         """
         x = self.settled_at
-        if x is None or not np.isfinite(bound):
+        if not np.isfinite(bound):
             return bound
+        if x is None:
+            # (the point it was found at, where settling kept it as it
+            # was, taken into the region where the searches' tolerance
+            # left it a hair outside)
+            at = next(
+                (u for psi, u in reversed(self.known) if psi == bound), None
+            )
+            x = None if at is None else self._restore(at)
+        # A bound with no point of its own (a root of the profile walk
+        # whose point was not solved) is not checked: the search goes on
+        # from the most extreme point of the region known, and the bound
+        # is checked only where that ends beyond it.
+        unchecked = x is None
+        if x is None:
+            inside = [
+                (psi, u)
+                for psi, u in self.known
+                if np.isfinite(psi) and self._in_region(u)
+            ]
+            if not inside:
+                self.unsettled_sides.add(direction)
+                return bound
+            x = max(inside, key=lambda k: direction * k[0])[1]
         for _ in range(_LR_RESUME):
-            # (searched on wherever the differences say it is not
-            # stationary; said to be unsettled only where a step along
-            # the boundary shows it, below)
-            if self.stationary(direction, x, confirm=False):
+            if self.stationary(direction, x):
+                if unchecked:
+                    self.unsettled_sides.add(direction)
                 return bound
             found = []
             more = self.direct(direction, x)
@@ -1882,14 +1965,20 @@ class _PsiBoundSearch:
                     if back is not None
                     else self.onto_boundary(x, y, self.crit)
                 )
-            if y is not None and np.isfinite(self.psi_u(y)):
-                self.known.append((self.psi_u(y), y))
-                found.append(self.psi_u(y))
+            for w in (y, self._crawl(direction, x)):
+                if w is not None and self._in_region(w):
+                    self.known.append((self.psi_u(w), w))
+                    found.append(self.psi_u(w))
             found = [
-                v for v in found if direction * (v - bound) > _lr_hair(bound)
+                v
+                for v in found
+                if np.isfinite(v)
+                and direction * (v - bound)
+                > _LR_WITNESS * max(abs(bound), 1e-6)
             ]
             if not found:
                 break
+            unchecked = False
             further = max(found, key=lambda v: direction * v)
             settled = self.settle(direction, further)
             bound = settled if direction * (settled - further) > 0 else further
@@ -1902,21 +1991,22 @@ class _PsiBoundSearch:
                     None,
                 )
                 if x is None:
+                    self.unsettled_sides.add(direction)
                     return bound
-        if x is not None and not self.stationary(direction, x):
+        if unchecked or not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
 
     def settles(self, direction: float, answer: float) -> bool:
-        """Whether ``answer`` settles (``settle``) at a constrained
-        stationary point of psi (``stationary``), or at no point known
-        (a root of the profile walk); where it does not, the settled point
-        is kept among the points known, so that the bound must reach it."""
+        """Whether ``answer`` settles (``settle``) at a point that checks
+        out (``stationary``); where it does not, the settled point is kept
+        among the points known, so that the bound must reach it. (A root
+        of the profile walk, with no point, does not settle.)"""
         settled = self.settle(direction, answer)
         x = self.settled_at
-        if x is None or self.stationary(direction, x):
+        if x is not None and self.stationary(direction, x):
             return True
-        if np.isfinite(settled):
+        if x is not None and np.isfinite(settled):
             self.known.append((settled, x))
         return False
 
@@ -1924,16 +2014,17 @@ class _PsiBoundSearch:
         self, direction: float, x: npt.NDArray, confirm: bool = True
     ) -> bool:
         """Whether ``x``, a point of the region where a side's search
-        ended, is a constrained stationary point of ``direction * psi``:
-        its gradient a combination, with weights of at least 0, of the
-        outward normals of the constraints active at ``x`` (the deviance
-        at ``crit``; a constraint of the model's support at 0; a face of
-        the box), to within ``_LR_KKT`` of its length (the
-        Karush-Kuhn-Tucker conditions, by non-negative least squares).
-        ``True`` where that cannot be told (a gradient not finite).
-        ``confirm``: where the differences say it is not, it is not only
-        where a step along the boundary finds psi further out
-        (``_rises_along``); without it, the differences decide.
+        ended, checks out as the extreme of ``direction * psi`` near it:
+        the gradient of psi is a combination, with weights of at least 0,
+        of the outward normals of the constraints active at ``x`` (the
+        deviance at ``crit``; each constraint of the model's support at 0,
+        with a weight of its own; a face of the box), to within ``_LR_KKT``
+        of its length or the differences' own noise (the Karush-Kuhn-
+        Tucker conditions, by non-negative least squares); and, with
+        ``confirm``, a probe a step along the directions the active
+        constraints leave open (``_witness``) finds no point of the region
+        further out. ``False`` where an active constraint's normal or
+        psi's gradient is not finite: the point cannot be checked.
 
         A point where psi still rises along the boundary is not the
         extreme: the searches' checks (``checks_out``) look for a point a
@@ -1941,83 +2032,213 @@ class _PsiBoundSearch:
         and miss one along a boundary that curves away (#1864)."""
         normals = self._active_normals(x)
         if normals is None:
-            return True
-        # The gradient of psi in steps of 1e-6 and of 1e-8: either may be
-        # lost in the rounding of a psi computed to fewer digits (a gamma
-        # process's survival function, whose 1e-8 differences were off by
-        # 1%, an angle of 0.006 to a boundary it was stationary on), so
-        # the point is stationary if it is so by either.
-        for h in (_LR_FD_STEP, _LR_FD_FINE):
-            g = direction * central_gradient(self.psi_u, x, h)
-            size = float(np.sqrt(g @ g))
-            if not (np.isfinite(size) and onp.all(onp.isfinite(g))):
-                return True
+            return False
+        grads = {
+            h: direction * central_gradient(self.psi_u, x, h)
+            for h in (_LR_FD_STEP, _LR_FD_COARSE, _LR_FD_FINE)
+        }
+        if not all(onp.all(onp.isfinite(g)) for g in grads.values()):
+            return False
+        # (the differences' noise: how far the gradient moves with its
+        # step; a Wiener process's survival function is computed to so few
+        # digits that it moves by 3% of its length)
+        noise = float(
+            onp.linalg.norm(grads[_LR_FD_STEP] - grads[_LR_FD_COARSE])
+        )
+        kkt = False
+        for h, slack in ((_LR_FD_STEP, noise), (_LR_FD_FINE, 0.0)):
+            g = onp.asarray(grads[h], dtype=float)
+            size = float(onp.sqrt(g @ g))
             if size == 0.0:
-                return True
-            if not normals:
-                continue
-            A = onp.column_stack(normals)
-            _, residual = nnls(A, onp.asarray(g, dtype=float))
-            if residual <= _LR_KKT * size:
-                return True
-        # The differences say it is not; held to what the function does:
-        # a point of the region a step along the boundary (along psi's
-        # gradient inside it) where psi is out by more than the checks'
-        # hair. (A Wiener process's survival function is computed to so
-        # few digits that its differences pointed off the boundary at a
-        # point where it fell along it both ways.)
-        return confirm and not self._rises_along(direction, x, g)
+                kkt = True
+                break
+            residual = self._kkt_residual(normals, g)
+            if residual <= _LR_KKT * size + slack:
+                kkt = True
+                break
+        if not kkt:
+            return False
+        return not confirm or self._witness(direction, x) is None
 
-    def _rises_along(
-        self, direction: float, x: npt.NDArray, g: npt.NDArray
-    ) -> bool:
-        """Whether a point of the region a step from ``x`` along ``g``,
-        psi's gradient (taken onto the boundary along the deviance's
-        normal where ``x`` is on it), has ``direction * psi`` further out
-        than at ``x`` by more than the checks' hair (``_lr_hair``)."""
+    @staticmethod
+    def _kkt_residual(normals: list, g: npt.NDArray) -> float:
+        """How far ``g`` is from the cone of ``normals`` (non-negative
+        least squares); ``|g|`` without normals."""
+        if not normals:
+            return float(onp.sqrt(g @ g))
+        _, residual = nnls(onp.column_stack(normals), g)
+        return float(residual)
+
+    def _witness(self, direction: float, x: npt.NDArray) -> npt.NDArray | None:
+        """A point of the region near ``x`` where ``direction * psi`` is
+        further out than at ``x`` by more than ``_LR_WITNESS`` of psi, or
+        ``None``: steps of 1e-2 down to 1e-7 (of the coordinates beyond 1)
+        along the part of psi's gradient the active constraints leave open
+        (its residual from their cone of normals), and both ways along
+        each direction they leave free (the null space of their normals:
+        along the boundary and the support's edge where both are active,
+        where the function can fall away to second order from a point the
+        first-order conditions hold at), each taken back into the region
+        (``_restore``)."""
         psi0 = self.psi_u(x)
-        if not np.isfinite(psi0):
-            return False
-        on = self.dev_u(x) >= self.crit - _LR_SHORT
-        t = onp.asarray(g, dtype=float)
-        normal, slope = None, 0.0
-        if on:
-            gd = onp.asarray(self.dev_gradient(x), dtype=float)
-            slope = float(onp.sqrt(gd @ gd))
-            if not (onp.isfinite(slope) and slope > 0):
-                return False
-            normal = gd / slope
-            t = t - (t @ normal) * normal
+        normals = self._active_normals(x)
+        if normals is None or not np.isfinite(psi0):
+            return None
+        g = onp.asarray(
+            direction * central_gradient(self.psi_u, x, _LR_FD_STEP), float
+        )
+        if not onp.all(onp.isfinite(g)):
+            return None
+        directions = []
+        if normals:
+            A = onp.column_stack(normals)
+            weights, _ = nnls(A, g)
+            t = g - A @ weights
+            # (the directions the constraints that bind, those with a
+            # weight, leave free: one near its edge with none is not in
+            # the way)
+            binding = A[:, weights > 1e-12 * max(float(weights.max()), 1e-300)]
+            if binding.shape[1] == 0:
+                binding = A
+            _, sv, vt = onp.linalg.svd(binding.T)
+            rank = int(onp.sum(sv > 1e-10 * max(1.0, float(sv[0]))))
+            for v in vt[rank:]:
+                # (the way psi's gradient leans first)
+                lean = 1.0 if float(v @ g) >= 0 else -1.0
+                directions += [lean * v, -lean * v]
+        else:
+            t = g
         size = float(onp.sqrt(t @ t))
-        if not (onp.isfinite(size) and size > 0):
-            return False
-        t = t / size
+        if onp.isfinite(size) and size > 0:
+            directions.insert(0, t / size)
         scale = max(1.0, float(onp.max(onp.abs(x))))
-        for step in (1e-5, 1e-4, 1e-3, 1e-2):
-            moved = x + step * scale * t
-            y: npt.NDArray | None = (
-                self._onto_boundary_along(moved, normal, slope)
-                if normal is not None
-                else self.model._lr_start(moved, self.box)
-            )
-            if y is None or not self.dev_u(y) <= self.crit:
-                continue
-            if self.support is not None:
+        gain = _LR_WITNESS * max(abs(psi0), 1e-6)
+        steps = [
+            (d, step * scale)
+            for d in directions
+            for step in (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7)
+        ]
+        # Onto the edge of each support constraint taken as active, the
+        # distance it is from it: a point 4e-8 from the edge where the
+        # extreme is on it (a WeibullAH's 95% one-sided lower bound on
+        # hf(2), 8e-6 short).
+        if self.support is not None:
+            support = self.support
+
+            def edge(u: npt.NDArray) -> npt.NDArray:
                 with np.errstate(all="ignore"):
-                    edge = onp.asarray(self.support(self.theta_of(y)), float)
-                if not onp.all(edge >= 0):
+                    return onp.asarray(support(self.theta_of(u)), dtype=float)
+
+            at = edge(x)
+            rows = central_jacobian(edge, x, _LR_FD_FINE)
+            with np.errstate(all="ignore"):
+                lengths = onp.sqrt(onp.sum(rows * rows, axis=1))
+                reach = at / lengths
+            on = self.dev_u(x) >= self.crit - _LR_SHORT
+            gd = (
+                onp.asarray(self.dev_gradient(x, resolved=True), dtype=float)
+                if on
+                else None
+            )
+            for k in onp.flatnonzero((reach > 0) & (reach <= _LR_ACTIVE)):
+                if not (onp.all(onp.isfinite(rows[k])) and lengths[k] > 0):
                     continue
-            if direction * (self.psi_u(y) - psi0) > _lr_hair(psi0):
-                return True
-        return False
+                # (the least move that takes constraint k to 0 and keeps
+                # the deviance as it is, to first order)
+                M = onp.vstack([rows[k]] + ([gd] if gd is not None else []))
+                rhs = onp.array([-at[k]] + ([0.0] if gd is not None else []))
+                if not onp.all(onp.isfinite(M)):
+                    continue
+                move = onp.linalg.lstsq(M, rhs, rcond=None)[0]
+                size = float(onp.sqrt(move @ move))
+                if onp.isfinite(size) and size > 0:
+                    steps += [(move / size, f * size) for f in (1.0, 0.5)]
+        for d, length in steps:
+            y = self._restore(x + length * d)
+            if y is not None and direction * (self.psi_u(y) - psi0) > gain:
+                return y
+        return None
+
+    def _crawl(self, direction: float, x: npt.NDArray) -> npt.NDArray | None:
+        """The probes' steps (``_witness``) taken one after another from
+        ``x`` for as long as each finds a point further out, at most
+        ``_LR_CRAWL`` of them: where the searches stall at the corner of
+        the boundary and the model's support, the way out along both. The
+        last point, or ``None`` where the first step finds none."""
+        y = None
+        at = x
+        for _ in range(_LR_CRAWL):
+            step = self._witness(direction, at)
+            if step is None:
+                break
+            y = at = step
+        return y
+
+    def _in_region(self, y: npt.NDArray) -> bool:
+        """Whether ``y`` is a point of the region: its deviance at most
+        ``crit`` and, where the model has one, on its support."""
+        if not self.dev_u(y) <= self.crit:
+            return False
+        if self.support is not None:
+            with np.errstate(all="ignore"):
+                edge = onp.asarray(self.support(self.theta_of(y)), float)
+            if not onp.all(edge >= 0):
+                return False
+        return True
+
+    def _restore(self, y: npt.NDArray) -> npt.NDArray | None:
+        """``y`` taken back into the region by Gauss-Newton steps on the
+        constraints it breaks (the deviance above ``crit``, each
+        constraint of the model's support below 0) together, the least
+        move that meets them all to first order, so that a step along
+        their edges comes back onto them rather than off along one alone;
+        ``None`` where eight steps do not."""
+        y = self.model._lr_start(onp.asarray(y, dtype=float), self.box)
+        support = self.support
+
+        def edge(u: npt.NDArray) -> npt.NDArray:
+            assert support is not None
+            with np.errstate(all="ignore"):
+                return onp.asarray(support(self.theta_of(u)), dtype=float)
+
+        for _ in range(8):
+            if self._in_region(y):
+                return y
+            rows, values = [], []
+            if support is not None:
+                at = edge(y)
+                broken = onp.flatnonzero(~(at >= 0))
+                if broken.size:
+                    jac = central_jacobian(edge, y, _LR_FD_FINE)
+                    for k in broken:
+                        rows.append(-jac[k])
+                        values.append(-at[k] + 1e-12)
+            excess = self.dev_u(y) - self.crit
+            if not rows or (onp.isfinite(excess) and excess > 0):
+                if not onp.isfinite(excess):
+                    return None
+                if excess > 0:
+                    rows.append(
+                        onp.asarray(self.dev_gradient(y, resolved=True), float)
+                    )
+                    values.append(excess + 1e-13)
+            if not rows:
+                return None
+            J = onp.vstack(rows)
+            if not onp.all(onp.isfinite(J)):
+                return None
+            move = onp.linalg.lstsq(J, onp.asarray(values), rcond=None)[0]
+            y = self.model._lr_start(y - 1.000001 * move, self.box)
+        return y if self._in_region(y) else None
 
     def _active_normals(self, x: npt.NDArray) -> list | None:
         """The outward normals of the constraints active at ``x`` (see
-        ``stationary``), or ``None`` where one is not finite (a deviance
-        whose gradient runs off at the edge of the model's support)."""
+        ``stationary``), or ``None`` where one is not finite."""
         normals = []
         if self.dev_u(x) >= self.crit - _LR_SHORT:
-            normals.append(self.dev_gradient(x))
+            normals.append(
+                onp.asarray(self.dev_gradient(x, resolved=True), dtype=float)
+            )
         if self.support is not None:
             support = self.support
 
@@ -2032,8 +2253,7 @@ class _PsiBoundSearch:
                 # coordinates, to first order)
                 reach = at / onp.sqrt(onp.sum(rows * rows, axis=1))
             for i in onp.flatnonzero(~(reach > _LR_ACTIVE)):
-                if onp.all(onp.isfinite(rows[i])):
-                    normals.append(-rows[i])
+                normals.append(-onp.asarray(rows[i], dtype=float))
         for k, (b_lo, b_hi) in enumerate(self.box):
             if b_lo is not None and x[k] <= b_lo:
                 normals.append(-onp.eye(len(x))[k])
@@ -2407,15 +2627,6 @@ class _PsiBoundSearch:
         quick = self._retry_beyond(direction, tips)
         if quick is not None:
             return quick
-        if quick is not None:
-            # The traced answer did not settle at a stationary point and
-            # nothing found since checks out: the most extreme point of
-            # the region known, from which the side's search goes on and
-            # which it says is unsettled where that does not end at a
-            # stationary point (``stationary_side``). The profile walk
-            # from there took 40 times the band's time to end at the same
-            # point (a WeibullAH's 1e-6 lower bound on its window hazard).
-            return max((k[0] for k in self.known), key=lambda v: direction * v)
         return self.walk_profile(direction)
 
     def _best_direct(self, direction: float, tips: list) -> float | None:
@@ -2495,6 +2706,17 @@ class _PsiBoundSearch:
             d_hat=self.dev_u(far_u),
         )
         if status == "root":
+            # The point of the region at the root (its profile's least
+            # likelihood with psi there), so that the root is settled and
+            # checked as every answer is (``stationary_side``); a root
+            # with no such point is not checked, and says so.
+            nll, u = self.solve(w, path.starts(w))
+            if u is not None and self.dev_u(u) <= self.crit + _LR_NOISE:
+                at = self.psi_u(u)
+                if np.isfinite(at):
+                    self.known.append((at, u))
+                    return at
+            self.unsettled.add(w)
             return w
         if status in ("edge", "above"):
             # (above the fitted maximum: the region runs on to the edge,

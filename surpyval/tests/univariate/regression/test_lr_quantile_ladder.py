@@ -57,3 +57,92 @@ def test_weibull_ah_quantile_bound_is_the_extreme_or_warns():
             assert value == pytest.approx(REFERENCE[alpha_ci], rel=1e-7)
     settled = [found[a][0] for a in REFERENCE if not found[a][1]]
     assert np.all(np.diff(settled) <= 0)
+
+
+# A WeibullAH's lower bounds on hf(2) at Z = [0, 1.8] (#1864, review of
+# #1879). The extreme lies where the region's boundary meets the model's
+# support (a hazard at a failure next to 0), where the deviance's
+# differences in steps of 1e-8 are not finite; the search ended short
+# there and passed the point as checked (dev: 0.0043501, 0.0060782,
+# 8.6188e-5). Each case gives a witness, a point of the region (its
+# deviance and support checked here with the model's own likelihood)
+# with the hazard below the old bound, and a value the profile of the
+# hazard puts outside the region (Nelder-Mead over beta, c0, c1 with
+# alpha solved from hf, from the witness and starts about it), between
+# which the bound must lie unless it warns.
+HF_CASES = [
+    # (alpha_ci, bound, witness theta, its hf, a value outside)
+    (
+        0.05,
+        "two-sided",
+        [
+            12.085344501076484,
+            3.071923134893972,
+            0.11306125755714522,
+            -0.0010739030509255383,
+        ],
+        0.0041835,
+        0.004183497,
+    ),
+    (
+        0.05,
+        "lower",
+        [
+            11.792177369194897,
+            2.8336126387800706,
+            0.10727037618622107,
+            -0.001782355856141944,
+        ],
+        0.0060778,
+        0.00607779,
+    ),
+    (
+        1e-6,
+        "lower",
+        [
+            13.45851117730008,
+            5.420268058937394,
+            0.1408449661860609,
+            -8.076636020529046e-06,
+        ],
+        7.3605e-5,
+        7.36e-5,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "alpha_ci, bound, witness, witness_hf, outside", HF_CASES
+)
+def test_weibull_ah_hazard_bound_reaches_its_witness_or_warns(
+    alpha_ci, bound, witness, witness_hf, outside
+):
+    from surpyval._likelihood_ratio.search import critical_value
+    from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+    case = reg.CASE_BY_NAME["WeibullAH"]
+    model = case.fit(case.data())
+    search = lr_search(model, reported=True)
+    neg_ll = search._lr_problem().full_neg_ll
+    theta = np.array(witness)
+    deviance = 2.0 * (neg_ll(theta) - neg_ll(np.asarray(search.params)))
+    assert deviance <= critical_value(alpha_ci, bound)
+    assert np.all(np.asarray(search._lr_support()(theta)) >= 0)
+    alpha, beta, c0, c1 = theta
+    z = np.array([0.0, 1.8])
+    hf = beta / alpha * (2.0 / alpha) ** (beta - 1) + z @ [c0, c1]
+    assert hf == pytest.approx(witness_hf, rel=1e-9)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cb = model.cb(
+            np.array([2.0]),
+            case.Z[:1],
+            on="hf",
+            method="lr",
+            alpha_ci=alpha_ci,
+            bound=bound,
+        )
+    lower = float(np.asarray(cb).reshape(-1)[0])
+    warned = any("likelihood-ratio" in str(w.message) for w in caught)
+    assert lower >= outside
+    assert warned or lower <= witness_hf

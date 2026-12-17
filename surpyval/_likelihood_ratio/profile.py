@@ -130,10 +130,13 @@ def _widen(
     out (``_lr_widen``; ``LimitFit``: a growth model's limiting process,
     #1864): the extreme over the region is the more extreme of its
     members' and its limit's, which the members approach only down a
-    valley. A side the limit replaced is the limit's bound, and is not
-    said to be unsettled."""
+    valley. A side the members' search did not check (``unsure``) stays
+    unsettled, whatever the limit gives (the members may reach further);
+    a side the limit replaced is unsettled where the limit's own search
+    did not check it."""
     if not region._lr_limit_fits():
         return found
+    theirs_unsure: set[float] = set()
 
     def theirs(searches: Any, c: float) -> Any:
         on_limit = searches.__dict__.get("_lr_limit_function")
@@ -148,13 +151,15 @@ def _widen(
             True,
             ends,
             *searches._lr_region(free, c),
+            unsettled=theirs_unsure,
         )
 
     widened = region._lr_widen(np.array([found]), crit, "two-sided", theirs)
     out = (float(widened[0, 0]), float(widened[0, 1]))
     for side, a, b in zip((-1.0, 1.0), found, out):
         if a != b and not (np.isnan(a) and np.isnan(b)):
-            unsure.discard(side)
+            if side in theirs_unsure:
+                unsure.add(side)
     return out
 
 
