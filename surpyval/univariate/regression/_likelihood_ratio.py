@@ -393,16 +393,24 @@ class StableHalfLimit:
         self.held = set(held)
         self.theta_idx = theta_idx
 
-    def _lr_limit_nlls(
-        self, neg_ll: Any, params: Any, data: Any = None
-    ) -> dict:
+    def _fit(self, params: Any) -> tuple[float, npt.NDArray] | None:
+        """The limit's least negative log-likelihood and its parameters
+        (``theta`` at 1/2), from the fit ``params``, kept for the fit;
+        ``None`` where its search found no finite likelihood."""
+        key = np.asarray(params, dtype=float).tobytes()
+        kept = self.__dict__.get("_kept")
+        if kept is not None and kept[0] == key:
+            return kept[1]
         j = self.theta_idx
         start = np.array(params, dtype=float)
         start[j] = 0.5
-        bounds = list(self.bounds)
-        bounds[j] = (0, 1)
         stable = LikelihoodRegion(
-            self.stable_neg_ll, start, self.names, bounds, self.held, None
+            self.stable_neg_ll,
+            start,
+            self.names,
+            self._limit_bounds(),
+            self.held,
+            None,
         )
         from scipy.optimize import minimize
 
@@ -411,10 +419,13 @@ class StableHalfLimit:
         coords, _ = stable._lr_coords()
         free = [i for i in range(start.size) if i != j and i not in self.held]
 
-        def at(u: npt.NDArray) -> float:
+        def point(u: npt.NDArray) -> npt.NDArray:
             theta = start.copy()
             theta[free] = [coords[i].from_u(v) for i, v in zip(free, u)]
-            nll = float(self.stable_neg_ll(theta))
+            return theta
+
+        def at(u: npt.NDArray) -> float:
+            nll = float(self.stable_neg_ll(point(u)))
             return nll if np.isfinite(nll) else np.inf
 
         # The profile's search, then Nelder-Mead from its answer until it
@@ -422,22 +433,91 @@ class StableHalfLimit:
         # within 1e-3 of its deviance (``_lr_walk``), which the gradient
         # search alone stopped short of by 0.8 (a shared-frailty Weibull)
         path = LRPath()
+        out: tuple[float, npt.NDArray] | None = None
         with ignoring_warnings(), np.errstate(all="ignore"):
             nll = float(stable._profile_neg_ll(j, 0.5, path=path))
-            if not path.u:
-                return {}
-            u = np.asarray(path.u[-1], dtype=float)
-            for _ in range(20):
-                res = minimize(
-                    at,
-                    u,
-                    method="Nelder-Mead",
-                    options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000},
-                )
-                if not res.fun < nll - 1e-12:
-                    break
-                nll, u = float(res.fun), np.asarray(res.x)
-        return {(j, 1.0): nll} if np.isfinite(nll) else {}
+            if path.u:
+                u = np.asarray(path.u[-1], dtype=float)
+                for _ in range(20):
+                    res = minimize(
+                        at,
+                        u,
+                        method="Nelder-Mead",
+                        options={
+                            "xatol": 1e-10,
+                            "fatol": 1e-12,
+                            "maxiter": 20000,
+                        },
+                    )
+                    if not res.fun < nll - 1e-12:
+                        break
+                    nll, u = float(res.fun), np.asarray(res.x)
+                if np.isfinite(nll):
+                    out = (nll, point(u))
+        self.__dict__["_kept"] = (key, out)
+        return out
+
+    def _limit_bounds(self) -> list[tuple[Any, Any]]:
+        bounds = list(self.bounds)
+        bounds[self.theta_idx] = (0, 1)
+        return bounds
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        found = self._fit(params)
+        return {} if found is None else {(self.theta_idx, 1.0): found[0]}
+
+    def limit_fit(
+        self,
+        region: LikelihoodRegion,
+        on_limit: Callable[[Callable], Callable[[npt.NDArray], float]],
+    ) -> list[LimitFit]:
+        """The limit as a ``LimitFit`` of ``region`` (the inverse Gaussian
+        frailty model's), for the bounds on a function of the parameters:
+        its path ``theta``'s upper side, and its function
+        ``on_limit(psi)``, ``psi`` (a function of the model's parameters)
+        on the limit, as a function of the limit's parameters, which the
+        model that knows its functions gives (a shared frailty's
+        cumulative intensity runs to infinity there, #1863). None where
+        the limit has no finite likelihood."""
+        found = self._fit(region.params)
+        if found is None:
+            return []
+        return [
+            LimitFit(
+                StableHalfFit(self, found, on_limit), (self.theta_idx, 1.0)
+            )
+        ]
+
+
+class StableHalfFit:
+    """The fit of an inverse Gaussian frailty's limit, the positive
+    stable frailty of index 1/2 (``StableHalfLimit``), as the model of a
+    ``LimitFit``: ``_neg_ll`` its least negative log-likelihood, and
+    ``_lr_searches()`` the likelihood-ratio searches over its parameters
+    (``theta`` held at 1/2), with the function on the limit
+    (``_lr_limit_function``) its model gives."""
+
+    def __init__(
+        self,
+        limit: StableHalfLimit,
+        found: tuple[float, npt.NDArray],
+        on_limit: Callable[[Callable], Callable[[npt.NDArray], float]],
+    ) -> None:
+        self._neg_ll = float(found[0])
+        self.region = LikelihoodRegion(
+            limit.stable_neg_ll,
+            np.array(found[1], dtype=float),
+            limit.names,
+            limit._limit_bounds(),
+            limit.held | {limit.theta_idx},
+            None,
+        )
+        self.region.__dict__["_lr_limit_function"] = on_limit
+
+    def _lr_searches(self) -> LikelihoodRegion:
+        return self.region
 
 
 class RegressionProblem(RegionProblem):

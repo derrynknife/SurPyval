@@ -32,6 +32,12 @@ At the edges:
   the boundary: the bound is open (the boundary), with a warning naming
   the deviance reached. (At ``c`` or above at the boundary, the crossing
   between the last step and it is solved.)
+* A function that runs to infinity on the way to a limit of the model
+  inside the region (``LimitFit``, whose function on the limit is
+  infinite: a shared inverse Gaussian frailty's cumulative intensity as
+  its variance grows, #1863): the bound is that infinity, open, with a
+  warning naming the limit's deviance and the levels at which the region
+  stops short of it.
 * A numerical failure: ``nan``, with a warning saying so.
 """
 
@@ -91,6 +97,7 @@ def profile_bounds(
     if isinstance(psi, str):
         return _parameter_bounds(region, psi, crit, want, fixed)
     free = region._free()
+    ran_off: dict[float, float] = {}
     with np.errstate(all="ignore"):
         unsure: set[float] = set()
         found = region._cb_lr_psi_bounds(
@@ -103,7 +110,10 @@ def profile_bounds(
             *region._lr_region(free, crit),
             unsettled=unsure,
         )
-        found = _widen(region, psi, found, crit, ends, unsure)
+        found = _widen(region, psi, found, crit, ends, unsure, ran_off)
+    for side in sorted(ran_off):
+        if want[side > 0]:
+            _warn_ran_off(side, ran_off[side], crit, bound)
     if unsure:
         warn_unsettled("on the function")
     if any(w and np.isnan(v) for w, v in zip(want, found)):
@@ -125,6 +135,7 @@ def _widen(
     crit: float,
     ends: tuple[float, float],
     unsure: set[float],
+    ran_off: dict[float, float] | None = None,
 ) -> tuple[float, float]:
     """The bounds ``found`` on ``psi``, each taken out to the same bound
     on each limit of the likelihood in the region where that is further
@@ -134,15 +145,30 @@ def _widen(
     valley. A side the members' search did not check (``unsure``) stays
     unsettled (the members may reach further), unless their answer has
     run out onto the limit's checked bound; a side the limit replaced is
-    unsettled where the limit's own search did not check it."""
+    unsettled where the limit's own search did not check it.
+
+    A function infinite on a limit inside the region (at the limit's own
+    fit, so in the region's closure) has that infinity as its bound on
+    that side: the members run to it along the path to the limit, and
+    there is nothing beyond it to search for. The side is open, and is
+    reported in ``ran_off`` (``{side: the limit's deviance}``) for its
+    warning, not as unsettled."""
     if not region._lr_limit_fits():
         return found
     theirs_unsure: set[float] = set()
+    infinite: dict[float, float] = {}
 
     def theirs(searches: Any, c: float) -> Any:
         on_limit = searches.__dict__.get("_lr_limit_function")
         if on_limit is None:
             return [np.nan, np.nan]
+        g = on_limit(psi)
+        at_fit = float(g(np.asarray(searches.params, dtype=float)))
+        if np.isinf(at_fit):
+            # (``crit - c`` is the limit's deviance, ``_lr_limit_deviance``)
+            side = float(np.sign(at_fit))
+            infinite[side] = min(infinite.get(side, np.inf), crit - c)
+            return [np.nan, at_fit] if side > 0 else [at_fit, np.nan]
         free = searches._free()
         return searches._cb_lr_psi_bounds(
             on_limit(psi),
@@ -169,7 +195,42 @@ def _widen(
             # GoelOkumoto's 9e-11 upper bound on iif(50): the members at
             # 0.327659587, the constant rate's bound 0.3276595867.)
             unsure.discard(side)
+    for side, d in infinite.items():
+        if out[side > 0] == side * np.inf and found[side > 0] != out[side > 0]:
+            unsure.discard(side)
+            if ran_off is not None:
+                ran_off[side] = d
     return out
+
+
+def _warn_ran_off(
+    side: float, deviance: float, crit: float, bound: str
+) -> None:
+    """Warn that the bound on the function's side ``side`` is open: the
+    region reaches a limit of the model (``deviance`` from the fit, below
+    ``crit``) along which the function runs to infinity."""
+    from scipy.stats import chi2, norm
+
+    end = "upper" if side > 0 else "lower"
+    value = "inf" if side > 0 else "-inf"
+    level = (
+        float(chi2.sf(deviance, 1))
+        if bound == "two-sided"
+        else float(norm.sf(np.sqrt(max(deviance, 0.0))))
+    )
+    warnings.warn(
+        f"The likelihood-ratio bound on the function has no {end} end: "
+        "the likelihood-ratio region at this level reaches a limit of the "
+        f"model, whose deviance from the fit, {deviance:.6g}, is below "
+        f"the critical value {crit:.4g}, and the function runs to "
+        f"{value} on the way to it. The bound is open: {value} is "
+        f"returned for it. At alpha_ci above {level:.3g} ({bound}) the "
+        "region stops short of the limit and the bound is finite; "
+        "method='wald' or method='bootstrap' gives a finite bound in its "
+        "place.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _parameter_bounds(
