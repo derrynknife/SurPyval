@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The calibration studies' jobs: the full studies' groups (the weekly
-run on ``dev``, ``calibration-weekly.yml``), the smoke run's jobs (the
+run on ``main``, ``calibration-weekly.yml``), the smoke run's jobs (the
 release run, ``actions.yml``'s ``calibration`` job), and which studies a
 change touches.
 
