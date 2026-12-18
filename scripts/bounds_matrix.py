@@ -337,7 +337,10 @@ def _extra_args(case, model, method):
             continue
         if p.default is not p.empty:
             break
-        if name in ("x", "t", "times", "s", "tau", "age", "x_new", "given"):
+        if name == "s":
+            # (a landmark: the first of the query, inside the landmarks)
+            args.append(x[0])
+        elif name in ("x", "t", "times", "tau", "age", "x_new", "given"):
             args.append(mid)
         elif name in ("p", "q", "prob", "probability"):
             args.append(0.5)
@@ -2680,9 +2683,19 @@ STATE_ORDER = (OFFERED, REFUSED, NOT_FEASIBLE, "slow", UNEXPLAINED)
 def _merge(parts):
     """One cell from a param_cb's calls, one a parameter (a fixed
     parameter's left out)."""
+    skipped = [p[3] for p in parts if p[0] == SKIPPED]
     estimated = [p for p in parts if p[0] not in (NOT_APPLICABLE, SKIPPED)]
-    if not estimated and any(p[0] == SKIPPED for p in parts):
-        estimated = [("slow",) + p[1:] for p in parts if p[0] == SKIPPED]
+    if skipped and not any(p[0] == UNEXPLAINED for p in estimated):
+        # (not determined: an earlier parameter ran out of time, so these
+        # were not called)
+        return (
+            "slow",
+            "not called for "
+            + ", ".join(repr(p) for p in skipped)
+            + ": an earlier parameter's call ran out of time",
+            "",
+            skipped,
+        )
     parts = estimated or parts[:1]
     states = [p[0] for p in parts]
     for state in (UNEXPLAINED, "slow"):
@@ -3204,7 +3217,9 @@ def feasibility(cls, names, function, kind):
     """Whether a kind of bound missing from a bound function is feasible,
     as (level, reason), or None: the judgement behind the gap list."""
     lik = likelihood_of(cls)
-    if function == "band" or lik in ("posterior", "none"):
+    if function in ("band", "bootstrap_cb") or lik in ("posterior", "none"):
+        # (a band is no pointwise bound; bootstrap_cb is the deprecated
+        # name of cb(method='bootstrap'))
         return None
     if kind == "exact":
         if cls not in ("Parametric", "ParametricRecurrenceModel"):
@@ -3365,6 +3380,14 @@ class _Lister:
         judged = None
         if state == REFUSED and kind in KINDS:
             judged = feasibility(cls, names, row["function"], kind)
+            if all(
+                c["state"] in (REFUSED, NOT_FEASIBLE)
+                for c in row["cells"].values()
+            ):
+                # every kind refused: the function itself does not apply
+                # to this fit (a stub naming another method), no gap of a
+                # kind
+                judged = None
             if (
                 judged is not None
                 and cell.get("sub") == "by design"
@@ -3862,6 +3885,9 @@ def render(data):
         f"{data['settings']['retime_cap_seconds']:g} s."
     )
     add("")
+    untimed = sum(
+        1 for i in data["lists"]["slow"] if "still running after" in i["what"]
+    )
     add("What this page does not cover")
     add("-----------------------------")
     add("")
@@ -3875,7 +3901,12 @@ def render(data):
         "the query, so a bound offered at some times and refused or NaN at "
         'others can show either way. "Still running at the limit" depends '
         "on the machine and its load: the calls were made on a shared "
-        "machine, and the same call can finish under the limit elsewhere. "
+        "machine, and the same call can finish under the limit elsewhere; "
+        "a call still running at the limit was timed again alone, up to "
+        f"{data['settings']['retime_cap_seconds']:g} s, except "
+        f"{untimed} "
+        "listed below as still running after the limit (the joint models' "
+        "mostly, not timed again for want of machine time). "
         "The evidence marks (r, c) are recorded by hand, in the script's "
         "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
         "as references are added: a cell with none says that none is "
