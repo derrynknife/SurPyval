@@ -87,6 +87,8 @@ from .probability_plotting import (
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
+    from ._coverage_check import CoverageCheck
+
 # Shared inputs for the confidence-bound computations: the fitted parameter
 # vector ``phi_hat`` (core params plus any LFP/ZI parameters), its covariance
 # ``cov``, and ``n_core`` (the number of leading core parameters). These three
@@ -1776,7 +1778,7 @@ class Parametric(
         n_boot: int = 200,
         bound_options: dict | None = None,
         random_state: Any = None,
-    ) -> Any:
+    ) -> CoverageCheck:
         r"""
         Check the coverage of one of this model's bounds by simulation,
         with this model as the truth.
@@ -1865,12 +1867,16 @@ class Parametric(
         Warns
         -----
         UserWarning
-            After the first replicate, where the bound is nested (a
-            bootstrap, BCa or pivotal bound, with fits of its own in each
-            replicate) or the check is estimated to take over a minute:
-            the number of fits and the estimated time, from the first
-            replicate's. At the end, where replicates failed, gave a
-            ``nan`` bound or did not reach a verified maximum.
+            After the second replicate (the first carries the warm-up),
+            where the bound is nested (a bootstrap, BCa or pivotal bound,
+            with fits of its own in each replicate) or the check is
+            estimated to take over a minute: the number of fits and the
+            estimated time, from the second replicate's. When the design
+            is read as type II: every censored unit at the last failure
+            could also be a test stopped at that time with a failure on
+            it (``design=`` that time). At the end, where replicates
+            failed, gave a ``nan`` bound, did not reach a verified maximum
+            or warned.
 
         Raises
         ------
@@ -1880,9 +1886,23 @@ class Parametric(
             limited-failure or zero-inflated model, a discrete or custom
             distribution, a model without its data -- saying why and
             what to do instead (simulate by hand with :meth:`random`, or
-            use a bootstrap bound); for an argument it does not take;
-            and, before simulating anything, whatever the bound itself
-            refuses on this model.
+            use a bootstrap bound); for an argument it does not take (a
+            censoring time outside the model's support, a fixed
+            parameter); before simulating anything, whatever the bound
+            itself refuses on this model; when the bound refuses a
+            simulated data set (its own ``ValueError``: the bound does not
+            exist for data of that design, so it has no coverage there);
+            and when every replicate failed.
+
+        Notes
+        -----
+        Which failures are misses: a replicate whose simulation or refit
+        raises, whose bound raises anything but a ``ValueError`` (or
+        raises ``NoFiniteMaximumError``), or whose bound is ``nan``, is a
+        miss in the denominator -- the method did not produce a bound
+        on that data set. A ``ValueError`` from the bound is its refusal
+        of the data, and the check refuses with it, rather than count a
+        bound that does not exist as one that did not cover.
 
         Examples
         --------

@@ -42,10 +42,14 @@ v0.34 (unreleased)
   a ``CoverageCheck``: the coverage at each point with its Monte Carlo
   standard error, the misses below and above, ``nan`` bounds and failed
   replicates (each a counted miss, with a warning), the truth and the
-  design. It measures the coverage at the fitted parameters, not at the
+  design. A bound that refuses a simulated data set (its own
+  ``ValueError``: no such bound for data of that design) refuses the
+  check, as does a check whose every replicate failed; data read as
+  type II (every censored unit at the last failure) are warned of as
+  ambiguous with type I. It measures the coverage at the fitted parameters, not at the
   unknown true ones. A nested (bootstrap, BCa, pivotal) bound, or a
   check estimated to take over a minute, warns of its fits and time
-  after the first replicate. Left- and interval-censored and truncated
+  after the second replicate. Left- and interval-censored and truncated
   data, weighted fits, limited-failure and zero-inflated models,
   discrete and custom distributions and models without their data are
   refused, saying why and what to do instead. The calibration studies

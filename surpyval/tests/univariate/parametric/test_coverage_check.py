@@ -93,6 +93,10 @@ def test_it_measures_the_level_asked_not_the_usual_one(exponential):
     assert abs(check.coverage[0] - 0.5) <= 3 * rate_se(0.5, n_sim)
     # and the misses fall on both sides
     assert check.below[0] > 100 and check.above[0] > 100
+    # the standard error is at the coverage observed, not the nominal
+    c = check.coverage[0]
+    assert c != 0.5
+    assert check.standard_error[0] == np.sqrt(c * (1 - c) / n_sim)
 
 
 def test_agrees_with_the_studies_engine_on_the_exact_study(exponential):
@@ -165,15 +169,25 @@ def test_type_two_censoring_is_read_and_reproduced():
     model = surv.Weibull.fit(
         [4, 7, 9, 12, 13, 15, 15], c=[0] * 6 + [1], n=[1] * 6 + [4]
     )
-    design = _detected(model)
+    # ambiguous with a type I test stopped at 15 with a failure on it:
+    # read as type II, with a warning saying so and how to say type I
+    with pytest.warns(
+        UserWarning, match=r"all 4 censored units are at 15.*" r"design=15"
+    ):
+        design = _detected(model)
     assert (design.name, design.failures, design.n) == ("type2", 6, 10)
     x, c, n = _coverage_check._simulate(
         model, design, np.random.default_rng(1)
     )
     assert n[c == 0].sum() == 6 and n[c == 1].tolist() == [4]
     assert x[c == 1][0] == x[c == 0].max()
-    check = model.coverage_check([10.0], n_sim=20, random_state=1)
+    with pytest.warns(UserWarning, match="ambiguous"):
+        check = model.coverage_check([10.0], n_sim=20, random_state=1)
     assert check.design == "type2" and check.failures == 6
+    # saying so is not warned of; the time itself is type I
+    explicit = _quiet(_detected, model, design="type2")
+    assert explicit.failures == 6
+    assert _quiet(_detected, model, design=15.0).name == "type1"
 
 
 def test_random_censoring_draws_from_the_reverse_kaplan_meier():
@@ -223,7 +237,9 @@ def test_design_can_be_overridden():
     [
         ("type3", "'design' must be one of"),
         ([1.0, 2.0], "one censoring time per unit, 10"),
-        (-1.0, "above 0"),
+        (-1.0, "above the start of the model's support"),
+        (0.0, "above the start of the model's support"),
+        (-np.ones(10), "above the start of the model's support"),
         ("abc", "'design' must be one of"),
         ([np.nan] * 10, "design must be one of"),
     ],
@@ -460,3 +476,180 @@ def test_an_argument_it_does_not_take_is_refused(exponential, kwargs, words):
 
 def test_refusal_is_none_for_a_plain_fit(exponential):
     assert _coverage_check.refusal(exponential) is None
+
+
+# -- review of 18 December 2026 -----------------------------------------------
+
+#: Fixed before the first run of the tests below (18 December 2026).
+SEED_REVIEW = 20261219
+
+
+def test_random_censoring_probabilities_match_the_hand_reverse_km():
+    """The reverse Kaplan-Meier of the data below, by hand: the censored
+    units at 3, 6 and 8 are its events (at risk 9, 6 and 4 after the
+    failures before them), so it puts 1/9 at 3, 4/27 at 6, 5/27 at 8,
+    and leaves 5/9, which goes to the largest observation, 11. Each unit
+    draws its own time: 1000 replicates of 10 units, each frequency
+    within 4 standard errors of its probability (fixed beforehand)."""
+    x = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    c = [0, 1, 0, 0, 1, 0, 1, 0, 0, 0]
+    model = surv.Weibull.fit(x, c=c)
+    design = _detected(model)
+    rng = np.random.default_rng(SEED_REVIEW)
+    draws = np.array(
+        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+    )
+    assert draws.shape == (1000, 10)
+    expected = {3.0: 1 / 9, 6.0: 4 / 27, 8.0: 5 / 27, 11.0: 5 / 9}
+    assert set(np.unique(draws)) == set(expected)
+    for time_, p in expected.items():
+        freq = float(np.mean(draws == time_))
+        print(f"P({time_}) {freq:.4f} against {p:.4f}")
+        assert abs(freq - p) <= 4 * rate_se(p, draws.size)
+    # one time per unit, not one per data set: all ten equal has
+    # probability sum(p ** 10) < 0.003
+    all_equal = float(np.mean((draws == draws[:, :1]).all(axis=1)))
+    assert all_equal < 0.05
+
+
+def test_random_censoring_respects_the_counts():
+    """With counts: 3 failures at 2, 2 censored at 3, 1 failure at 5 and
+    4 censored at 8 are 10 units, and the reverse Kaplan-Meier puts 2/7
+    at 3 (2 of 7 at risk) and 5/7 at 8 (1/3 and 2/3 if the counts were
+    ignored). 1000 replicates, 4 standard errors."""
+    model = surv.Weibull.fit([2, 3, 5, 8], c=[0, 1, 0, 1], n=[3, 2, 1, 4])
+    design = _detected(model)
+    assert design.name == "random" and design.n == 10
+    rng = np.random.default_rng(SEED_REVIEW + 1)
+    draws = np.array(
+        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+    )
+    assert draws.shape == (1000, 10)
+    for time_, p in {3.0: 2 / 7, 8.0: 5 / 7}.items():
+        freq = float(np.mean(draws == time_))
+        print(f"P({time_}) {freq:.4f} against {p:.4f}")
+        assert abs(freq - p) <= 4 * rate_se(p, draws.size)
+
+
+def test_unverified_refits_are_counted():
+    """An ExpoWeibull fit to ten points: some refits do not reach a
+    verified maximum; the check counts them, as a loop over its own
+    replicates finds them."""
+    x = [2.1, 3.4, 4.0, 5.5, 6.2, 7.9, 8.8, 9.6, 11.0, 13.5]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.ExpoWeibull.fit(x)
+    with pytest.warns(UserWarning, match="did not reach a verified maximum"):
+        check = model.coverage_check([5.0], n_sim=20, random_state=1)
+    design = _detected(model)
+    root = np.random.SeedSequence(as_generator(1).integers(2**63 - 1, size=4))
+    unverified = 0
+    for seed in root.spawn(20):
+        g = np.random.default_rng(seed)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            xs, cs, ns = _coverage_check._simulate(model, design, g)
+            refit = _coverage_check._refit(model, xs, cs, ns)
+        unverified += refit.maximum != "verified"
+    print(f"unverified {check.unverified} of 20")
+    assert check.unverified == unverified > 0
+
+
+def test_refits_keep_fixed_parameters():
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118]
+    model = surv.Weibull.fit(x, fixed={"beta": 2.0})
+    design = _detected(model)
+    for seed in range(3):
+        xs, cs, ns = _coverage_check._simulate(
+            model, design, np.random.default_rng(seed)
+        )
+        refit = _coverage_check._refit(model, xs, cs, ns)
+        assert refit.params[1] == 2.0 and refit._user_fixed_idx() == {1}
+    # a fixed parameter has no bound to check
+    with pytest.raises(ValueError, match="'beta' is fixed"):
+        model.coverage_check("beta", on="param", n_sim=5)
+
+
+# -- the bound's refusal is the check's; failures are misses ------------------
+
+#: The reviewer's data: type II-looking (every censored unit at the last
+#: failure), simulated as type I at 3, where the exact bound does not
+#: exist.
+S1_DATA = dict(
+    x=[0.4, 1.0, 1.7, 2.5, 3.0, 3.0], c=[0, 0, 0, 0, 0, 1], n=[1] * 5 + [7]
+)
+
+
+def test_a_bound_that_refuses_the_simulated_design_refuses_the_check():
+    model = surv.Exponential.fit(**S1_DATA)
+    with pytest.raises(ValueError, match="the bound refused the data") as e:
+        model.coverage_check(
+            "failure_rate",
+            on="param",
+            method="exact",
+            n_sim=50,
+            random_state=701,
+            design=3.0,
+        )
+    message = str(e.value)
+    assert "no exact bound" in message and "design=" in message
+    # the type II design it reads has the exact bound
+    with pytest.warns(UserWarning, match="ambiguous"):
+        check = model.coverage_check(
+            "failure_rate",
+            on="param",
+            method="exact",
+            n_sim=50,
+            random_state=701,
+        )
+    assert check.design == "type2" and check.failed == 0
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        RuntimeError("numerical"),
+        np.linalg.LinAlgError("singular"),
+        "no maximum",
+    ],
+)
+def test_a_bound_that_fails_numerically_is_a_miss(
+    exponential, monkeypatch, error
+):
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    cb = surv.Parametric.cb
+    calls = {"k": 0}
+
+    def flaky(self, x, *args, **kwargs):
+        if self is not exponential:
+            calls["k"] += 1
+            if calls["k"] % 5 == 0:
+                if error == "no maximum":
+                    raise NoFiniteMaximumError("no maximum")
+                raise error
+        return cb(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(surv.Parametric, "cb", flaky)
+    with pytest.warns(UserWarning, match="8 of 40 replicates' refit"):
+        check = exponential.coverage_check([1.0], n_sim=40, random_state=1)
+    assert check.failed == 8
+
+
+def test_every_replicate_failing_refuses(exponential, monkeypatch):
+    def broken(model, x, c, n):
+        raise RuntimeError("forced")
+
+    monkeypatch.setattr(_coverage_check, "_refit", broken)
+    with pytest.raises(ValueError, match="every one of the 10 replicates"):
+        exponential.coverage_check([1.0], n_sim=10, random_state=1)
+
+
+def test_a_censoring_time_below_zero_is_taken_where_the_support_allows():
+    x = [-12.1, -10.5, -9.7, -8.8, -8.1, -7.6, -6.7, -6.0]
+    model = surv.Normal.fit(x)
+    check = _quiet(
+        model.coverage_check, [-9.0], n_sim=20, design=-6.5, random_state=2
+    )
+    assert (check.design, check.censor_time) == ("type1", -6.5)
+    assert check.failed == 0

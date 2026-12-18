@@ -43,3 +43,10 @@ def test_the_studies_count_with_the_package_engine():
     assert (
         cov.tolist() == (coverage_counts(lower, upper, 0.0).hits / 50).tolist()
     )
+
+
+def test_a_bound_at_the_truth_covers():
+    """An end equal to the truth holds it (a closed interval)."""
+    counts = coverage_counts([0.5, 0.2, 0.5], [0.9, 0.5, 0.5], 0.5)
+    assert counts.hits.tolist() == [3]
+    assert covered([0.5], [0.5], 0.5).tolist() == [True]

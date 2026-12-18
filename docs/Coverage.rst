@@ -68,12 +68,20 @@ What the result means
   coverage within two or three standard errors of the nominal
   ``1 - alpha_ci``; 1000 replicates (the default) measure a 95% coverage
   to about 0.007.
-- **A replicate whose refit or bound failed, or whose bound is** ``nan``,
-  **is counted as a miss**: a bound the method did not produce did not
-  cover. The result counts them (``failed``, ``nan_bounds``), and a
-  warning at the end says how many, with the first replicate's message.
-  The misses below and above the truth are counted too (``below``,
-  ``above``), so a bound that is short on one side shows it.
+- **A replicate whose simulation or refit failed, whose bound failed
+  numerically, or whose bound is** ``nan`` **is counted as a miss**: a
+  bound the method did not produce did not cover. The result counts them
+  (``failed``, ``nan_bounds``), and a warning at the end says how many,
+  with the first replicate's message. The misses below and above the
+  truth are counted too (``below``, ``above``), so a bound that is short
+  on one side shows it.
+- **A bound that refuses a simulated data set refuses the check.** A
+  bound's own ``ValueError`` (other than a fit with no finite maximum or
+  a singular matrix) says the bound does not exist for those data -- an
+  exact interval on type I censored data, say -- so it has no coverage
+  there, and the check raises it, saying to choose another method or
+  design, rather than count it as a miss. If every replicate fails, the
+  check refuses too: there is no coverage to report.
 - It checks one bound at one design. It does not replace the package's
   own correctness tests.
 
@@ -91,6 +99,21 @@ likelihood-ratio bound, which takes longer):
                                  n_sim=200, random_state=2)
     print(check.coverage, check.standard_error)
 
+This is what the check is for: with 22 units, 19 of them failures, the
+Wald lower bound on the B10 life covers 0.885 here, about three of its
+standard errors short of the nominal 0.95. The Wald bound on a quantile
+far in the tail is a quadratic approximation that small samples do not
+support; the likelihood-ratio bound (``method="lr"``) is the one to try
+next, and the same call checks it.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(check.coverage[0]), 3) == 0.885, check.coverage
+    assert round(float((0.95 - check.coverage[0])
+                       / check.standard_error[0])) == 3, check
+
 How the design is reproduced
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -103,7 +126,10 @@ which it simulated (``check.design``):
   draw past that time is censored there;
 - **type II**: every censored unit at the last failure, a test stopped at
   its ``r``-th failure: each data set keeps its first ``r`` draws and
-  censors the rest there;
+  censors the rest there. The same data could be a test stopped at that
+  time with a failure falling on it (type I), so the check warns that it
+  read them as type II; ``design=`` that time simulates type I, and
+  ``design="type2"`` says it was type II;
 - **random** censoring, anything else: each unit's censoring time is
   drawn from the Kaplan-Meier estimate of the censoring distribution (the
   reverse Kaplan-Meier, the censored units as its events). Where that
@@ -112,7 +138,9 @@ which it simulated (``check.design``):
 
 ``design=`` overrides it: one of ``"complete"``, ``"type1"``,
 ``"type2"`` and ``"random"``, a censoring time (type I there), or one
-censoring time per unit. Left- and interval-censored and truncated data,
+censoring time per unit. A censoring time must lie above the start of
+the model's support (above 0 for a lifetime distribution, any number
+for one on the whole line, such as the Normal). Left- and interval-censored and truncated data,
 weighted fits, limited-failure and zero-inflated models and discrete or
 custom distributions are refused for now, with the reason and what to do
 instead: simulate data sets by hand with ``model.random`` and refit each,
@@ -124,10 +152,11 @@ The cost
 A check is ``n_sim`` refits and ``n_sim`` bounds. A bootstrap or BCa
 bound is nested: each replicate's bound is ``n_boot`` refits of its own
 (and the jackknife's one per unit for BCa), so ``n_sim=1000`` with
-``n_boot=200`` is two hundred thousand fits. After its first replicate
-the check warns of a nested bound's cost, and of any check it estimates
-will take over a minute, with the number of fits and the time it
-expects; interrupt it and pass a smaller ``n_sim`` (or ``n_boot``) for a
+``n_boot=200`` is two hundred thousand fits. After its second replicate
+(the first carries one-off start-up costs) the check warns of a nested
+bound's cost, and of any check it estimates will take over a minute,
+with the number of fits and the time it expects from the second
+replicate's; interrupt it and pass a smaller ``n_sim`` (or ``n_boot``) for a
 quicker, less precise check. ``check.fits`` and ``check.seconds`` record
 what a check did.
 

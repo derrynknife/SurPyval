@@ -54,6 +54,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils._coverage import coverage_counts
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -361,8 +362,25 @@ def _detect(model: Any) -> _Design:
         if times[0] > last:
             return _Design("type1", total, censor_time=float(times[0]))
         if times[0] == last:
-            return _Design("type2", total, failures=int(n[failed].sum()))
+            r = int(n[failed].sum())
+            _warn_ambiguous(int(n[censored].sum()), float(times[0]), r)
+            return _Design("type2", total, failures=r)
     return _reverse_km(x, c, n)
+
+
+def _warn_ambiguous(censored: int, time_: float, r: int) -> None:
+    """Every censored unit at the last failure: a test stopped at that
+    failure (type II), or a test stopped at that time with a failure on
+    it (type I). The check simulates type II, and says so."""
+    warnings.warn(
+        f"coverage_check: all {censored} censored units are at {time_:g}, "
+        f"the time of the last failure, so the design is ambiguous: a test "
+        f"stopped at its failure {r} (type II), or one stopped at time "
+        f"{time_:g} with a failure on it (type I). It is simulated as type "
+        f"II; pass design={time_:g} if the test stopped at a time, or "
+        "design='type2' to say it was type II (and not be warned).",
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _design(model: Any, design: Any) -> _Design:
@@ -405,19 +423,22 @@ def _design(model: Any, design: Any) -> _Design:
             "'random', a censoring time (type I), or one censoring time "
             f"per unit ({total}); got {design!r}."
         )
-    if values.ndim == 0:
-        if not values > 0:
-            raise ValueError(
-                f"design: a type I censoring time must be above 0; got "
-                f"{float(values)}."
-            )
-        return _Design("type1", total, censor_time=float(values))
-    if values.shape != (total,):
+    if values.ndim != 0 and values.shape != (total,):
         raise ValueError(
             f"design: give one censoring time per unit, {total} (the "
             f"data's units, the sum of n); got an array of shape "
             f"{values.shape}."
         )
+    low = float(np.asarray(model.support, dtype=float)[0])
+    if not (values > low).all():
+        raise ValueError(
+            f"design: a censoring time must be above the start of the "
+            f"model's support, {low:g} (a unit censored there is never "
+            f"observed to fail); got {np.min(values):g}. Pass censoring "
+            "times inside the support."
+        )
+    if values.ndim == 0:
+        return _Design("type1", total, censor_time=float(values))
     return _Design("fixed", total, times=values)
 
 
@@ -443,17 +464,23 @@ def _simulate(
             np.r_[np.zeros(r, dtype=int), 1],
             np.r_[np.ones(r), design.n - r],
         )
-    if design.name == "type1":
-        limit: Any = design.censor_time
-    elif design.name == "fixed":
-        limit = design.times
-    else:
-        limit = np.asarray(
-            design.censoring.random(design.n, random_state=rng), dtype=float
-        )
-        limit = np.where(np.isfinite(limit), limit, design.tau)
+    limit = _censoring_times(design, rng)
     c = (life > limit).astype(int)
     return np.minimum(life, limit), c, ones
+
+
+def _censoring_times(design: _Design, rng: np.random.Generator) -> Any:
+    """Each unit's censoring time under a type I, fixed or random design:
+    for random censoring, one independent draw per unit from the reverse
+    Kaplan-Meier, its leftover probability at ``tau``."""
+    if design.name == "type1":
+        return design.censor_time
+    if design.name == "fixed":
+        return design.times
+    limit = np.asarray(
+        design.censoring.random(design.n, random_state=rng), dtype=float
+    )
+    return np.where(np.isfinite(limit), limit, design.tau)
 
 
 # -- the bound --------------------------------------------------------------
@@ -497,6 +524,14 @@ def _target(
             raise ValueError(
                 "x: name the parameter to check for on='param', one of "
                 f"{_param_names(model)}; got {x!r}."
+            )
+        from . import _bootstrap
+
+        if x in _bootstrap._fixed(model):
+            raise ValueError(
+                f"x: {x!r} is fixed (fixed= at fit), not estimated, so it has "
+                "no bound to check. Check another parameter, or refit with "
+                f"{x!r} free."
             )
         if x == "gamma" and model.offset:
             value = float(model.gamma)
@@ -632,6 +667,14 @@ def _refit(model: Any, x: Any, c: Any, n: Any) -> Any:
     )
 
 
+class _BoundRefused(Exception):
+    """The bound refused a replicate's data (its own ``ValueError``)."""
+
+    def __init__(self, error: ValueError) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
 def _replicate(
     model: Any,
     design: _Design,
@@ -658,15 +701,24 @@ def _replicate(
                 call = dict(kwargs)
                 if seeded:
                     call["random_state"] = int(rng.integers(2**63 - 1))
-                lower, upper = _ends(
-                    bound_of(refit, **call), kwargs["bound"], size
-                )
+                try:
+                    out = bound_of(refit, **call)
+                except ValueError as error:
+                    if not isinstance(
+                        error, (NoFiniteMaximumError, np.linalg.LinAlgError)
+                    ):
+                        # the bound refuses these data: not a miss
+                        raise _BoundRefused(error) from error
+                    raise
+                lower, upper = _ends(out, kwargs["bound"], size)
                 status = (
                     "unverified"
                     if refit.method == "MLE"
                     and getattr(refit, "maximum", "verified") != "verified"
                     else "ok"
                 )
+            except _BoundRefused:
+                raise
             except Exception as error:  # a failed replicate: a counted miss
                 lower, upper, status = nan, nan, "failed"
                 first = f"{type(error).__name__}: {error}"
@@ -732,17 +784,37 @@ def coverage_check(
     fits = n_sim * (1 + _inner_fits(method, n_boot, plan.n, options))
     start = time.perf_counter()
     for k, seed in enumerate(seeds):
-        lower[k], upper[k], s, first = _replicate(
-            model, plan, seed, bound_of, kwargs, seeded, truth.size
-        )
+        began = time.perf_counter()
+        try:
+            lower[k], upper[k], s, first = _replicate(
+                model, plan, seed, bound_of, kwargs, seeded, truth.size
+            )
+        except _BoundRefused as refused:
+            raise ValueError(
+                f"coverage_check: the bound refused the data of replicate "
+                f"{k + 1} of {n_sim}, simulated with the {plan.name} "
+                f"design, so it has no coverage to measure there: "
+                f"{refused.error} Choose a method the bound has for this "
+                "design, or another design (design=)."
+            ) from refused.error
         status.append(s)
         if first and not said:
             said.append(first)
-        if k == 0:
-            _warn_cost(time.perf_counter() - start, n_sim, fits, method)
+        if k == 1:
+            # the second replicate's time: the first carries the warm-up
+            _warn_cost(time.perf_counter() - began, n_sim, fits, method)
     seconds = time.perf_counter() - start
 
     failed = np.array([s.startswith("failed") for s in status])
+    if failed.all():
+        raise ValueError(
+            f"coverage_check: every one of the {n_sim} replicates failed "
+            f"(its refit or bound raised), so no coverage can be measured; "
+            f"the first said: {said[0] if said else ''!r}. Check the design "
+            f"({plan.name}): with too few failures a data set cannot be "
+            "fitted. Pass another design (design=), or simulate one data "
+            "set with model.random and fit it to see why."
+        )
     counts = coverage_counts(lower[~failed], upper[~failed], truth)
     hits = counts.hits
     coverage = np.asarray(hits / n_sim, dtype=float)
@@ -776,8 +848,9 @@ def coverage_check(
 
 
 def _warn_cost(first: float, n_sim: int, fits: int, method: Any) -> None:
-    """After the first replicate: warn of a nested bound's cost, or of
-    any run estimated past ``LONG_RUN``."""
+    """After the second replicate (the first carries the warm-up): warn
+    of a nested bound's cost, or of any run estimated past
+    ``LONG_RUN``, from the second replicate's time."""
     estimate = first * n_sim
     if method not in NESTED and estimate <= LONG_RUN:
         return
@@ -789,8 +862,8 @@ def _warn_cost(first: float, n_sim: int, fits: int, method: Any) -> None:
             if method in NESTED
             else ""
         )
-        + f"); the first took {first:.2g} s, so the check should take "
-        f"about {_duration(estimate)}. Interrupt it and pass a smaller "
+        + f"); a replicate takes about {first:.2g} s, so the check should "
+        f"take about {_duration(estimate)}. Interrupt it and pass a smaller "
         "n_sim (or n_boot) for a quicker, less precise check: the Monte "
         "Carlo standard error is sqrt(c (1 - c) / n_sim), 0.0154 at a "
         "coverage of 0.95 with n_sim=200.",
