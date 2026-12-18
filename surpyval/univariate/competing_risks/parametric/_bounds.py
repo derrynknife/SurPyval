@@ -71,7 +71,7 @@ def no_data_error(
             others.append("method='wald'")
         except ValueError:
             pass
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             try:
                 model._lr_region()
                 others.append("method='lr'")
@@ -263,11 +263,12 @@ def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
     )
 
 
-def check_rows(model: Any) -> None:
-    """Refuse the bootstrap of a model that holds no rows to resample."""
+def check_rows(model: Any, method: str = "bootstrap") -> None:
+    """Refuse the bootstrap (``method``, ``"bootstrap"`` or ``"bca"``) of
+    a model that holds no rows to resample."""
     if model._fit_rows is None:
         raise no_data_error(
-            "bootstrap",
+            method,
             "this model holds no rows to resample (it was assembled with "
             "from_fitted, built from parameters or restored with "
             "from_dict)",
@@ -281,7 +282,7 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     (``_fit_rows["n"]``), each refitted by ``model._refit(counts)``. Kept
     on the model for an integer seed, so bounds at other times or on
     other functions reuse them."""
-    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+    from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
     check_rows(model)
     n_boot = check_n_boot(n_boot)
@@ -294,14 +295,49 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
-    rows = model._fit_rows
-    assert rows is not None
-    counts = np.asarray(rows["n"])
-    rs = Resampling(counts, lambda r: model._refit(r.counts), multinomial=True)
-    found = bootstrap_draws(rs, None, n_boot, random_state)
+    found = bootstrap_draws(resampling(model), None, n_boot, random_state)
     if key is not None:
         kept[key] = found
     return found
+
+
+def resampling(model: Any) -> Any:
+    """What the case bootstrap of ``model`` draws (a multinomial of the
+    units over the rows of its fit, ``_fit_rows["n"]``) and how it refits
+    (``model._refit(counts)``)."""
+    from surpyval._bootstrap import Resampling
+
+    rows = model._fit_rows
+    assert rows is not None
+    counts = np.asarray(rows["n"])
+    return Resampling(
+        counts, lambda r: model._refit(r.counts), multinomial=True
+    )
+
+
+def bca(
+    model: Any,
+    draws: npt.NDArray,
+    estimate: npt.ArrayLike,
+    value: Any,
+    alpha_ci: float,
+    bound: str,
+) -> npt.NDArray:
+    """Efron's BCa interval (:func:`surpyval.univariate._refit_bounds.
+    bca_bounds`) of the case bootstrap's ``draws`` (one refit a row) about
+    ``estimate``, the acceleration from the jackknife over the same units
+    (each row of count ``n`` left out once, standing for its ``n`` units),
+    ``value(refit)`` of each leave-one-out refit. The jackknife's refits
+    are kept on the model with the bootstrap's."""
+    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    rs = resampling(model)
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if "jackknife" not in kept:
+        kept["jackknife"] = jackknife_fits(rs)
+    jack, weights = jackknife_draws(rs, value, kept["jackknife"])
+    return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
 
 
 def refit_value(fit: Refit, what: str, t: npt.NDArray, event: Any) -> Any:

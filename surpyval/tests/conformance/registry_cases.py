@@ -6193,10 +6193,15 @@ def _copula_bounds(case):
     # The case bootstrap (percentiles of refits to resampled units):
     # the calls with one n_boot and seed share one set of refits.
     boot = dict(kwargs={"method": "bootstrap", **_BOOT}, wald=False, slow=True)
+    # and the BCa interval of the same refits, its acceleration from the
+    # jackknife over the rows
+    bca = dict(kwargs={"method": "bca", **_BOOT}, wald=False, slow=True)
     bootstrap = (
         Bound("cb", on=("sf",), label="cb[bootstrap]", **boot),
         Bound("cb", on=("ff",), label="cb[ff, bootstrap]", **boot),
         Bound("param_cb", kind="param", label="param_cb[bootstrap]", **boot),
+        Bound("cb", on=("sf",), label="cb[bca]", **bca),
+        Bound("param_cb", kind="param", label="param_cb[bca]", **bca),
     )
     # The rank correlations' bounds (the independence copula's are its
     # measures, 0, at every level).
@@ -7267,6 +7272,16 @@ def _bounds(case):
                 slow=True,
                 label="cb[bootstrap]",
             ),
+            # the BCa interval of the same refits (the jackknife over the
+            # units)
+            Bound(
+                "cb",
+                on=_ON_SURVIVAL,
+                kwargs={"method": "bca", "n_boot": 10, "random_state": 1},
+                wald=False,
+                slow=True,
+                label="cb[bca]",
+            ),
             Bound(
                 "predict_rul",
                 kind="rul",
@@ -7292,7 +7307,8 @@ def _bounds(case):
         )
     if cls == "DestructiveDegradationModel":
         # Every bootstrap call refits the model n_boot times; the Wald and
-        # likelihood-ratio bounds are on z(t) (#1633).
+        # likelihood-ratio bounds are on z(t) (#1633); the BCa interval
+        # of the same refits, with the jackknife over the specimens.
         return (
             Bound(
                 "cb",
@@ -7300,6 +7316,14 @@ def _bounds(case):
                 kwargs={"n_boot": 10, "random_state": 1},
                 wald=False,
                 slow=True,
+            ),
+            Bound(
+                "cb",
+                on=("sf", "ff"),
+                kwargs={"method": "bca", "n_boot": 10, "random_state": 1},
+                wald=False,
+                slow=True,
+                label="cb[bca]",
             ),
             Bound(
                 "cb",
@@ -7608,6 +7632,19 @@ def _induced_bounds(case):
             wald=False,
             slow=True,
             label="induced_cb[bootstrap]",
+        ),
+        Bound(
+            "induced_cb",
+            point="induced_ff",
+            kwargs={
+                "on": "ff",
+                "method": "bca",
+                "n_boot": 10,
+                "random_state": 1,
+            },
+            wald=False,
+            slow=True,
+            label="induced_cb[bca]",
         ),
     )
 

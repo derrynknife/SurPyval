@@ -1,0 +1,225 @@
+"""The bounds coverage matrix of the documentation (``docs/Bounds
+Matrix.rst``), written by ``scripts/bounds_matrix.py`` from
+``docs/_data/bounds_matrix.json``: the committed page is what the
+committed data renders to, and the data covers every model of the
+conformance registry. (Calling every bound again takes an hour or more,
+so the data is not regenerated here; ``docs/Contributing.rst`` says when
+to regenerate it.)"""
+
+import ast
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "bounds_matrix.py"
+
+
+@pytest.fixture(scope="module")
+def matrix():
+    spec = importlib.util.spec_from_file_location("bounds_matrix", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["bounds_matrix"] = module
+    try:
+        spec.loader.exec_module(module)
+        yield module
+    finally:
+        sys.modules.pop("bounds_matrix", None)
+
+
+@pytest.fixture(scope="module")
+def data(matrix):
+    return json.loads(matrix.JSON_PATH.read_text())
+
+
+def test_the_committed_page_is_the_data_rendered(matrix, data):
+    page = matrix.PAGE_PATH.read_text()
+    assert page == matrix.render(data), (
+        "docs/Bounds Matrix.rst is not what docs/_data/bounds_matrix.json "
+        "renders to: run python scripts/bounds_matrix.py render"
+    )
+    assert matrix.main(["--check"]) == 0
+
+
+def test_every_registry_model_is_in_the_data(matrix, data):
+    from surpyval.tests.conformance.registry import CASES
+
+    cases = {case["case"]: case for case in data["cases"]}
+    missing = sorted(case.name for case in CASES if case.name not in cases)
+    assert not missing, (
+        "registry cases missing from docs/_data/bounds_matrix.json: "
+        f"{missing}; collect them alone and rebuild "
+        "(docs/Contributing.rst, The bounds matrix): "
+        "python scripts/bounds_matrix.py collect --case NAME, then extras, "
+        "recheck and recall with --case NAME, then build --commit <dev sha>"
+    )
+    classes = {row["model"] for row in matrix.survey_view(data)["rows"]}
+    absent = sorted(
+        {c.model_class.rsplit(".", 1)[-1] for c in CASES} - classes
+    )
+    assert not absent, f"model classes missing from the survey view: {absent}"
+
+
+def test_check_fails_on_a_stale_page(matrix, data, monkeypatch, tmp_path):
+    stale = tmp_path / "page.rst"
+    stale.write_text(matrix.render(data) + "an edit by hand\n")
+    monkeypatch.setattr(matrix, "PAGE_PATH", stale)
+    assert matrix.main(["--check"]) == 1
+
+
+def _defined_tests(path):
+    """The test functions a module defines, at its top level or in a
+    class."""
+    tree = ast.parse(path.read_text())
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            names.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names |= {
+                f"{node.name}::{n.name}"
+                for n in node.body
+                if isinstance(n, ast.FunctionDef)
+            }
+    return names
+
+
+def test_every_recorded_reference_and_study_exists(matrix):
+    # (read, not run: a node id whose test is renamed or removed fails)
+    nodes = set(matrix.REFERENCE_TESTS.values())
+    nodes |= set(matrix.COVERAGE_STUDIES.values())
+    missing = []
+    for node in sorted(nodes):
+        path, _, name = node.partition("::")
+        name = name.split("[")[0]
+        file = ROOT / path
+        if not file.exists() or name not in _defined_tests(file):
+            missing.append(node)
+    assert not missing, (
+        "REFERENCE_TESTS / COVERAGE_STUDIES name tests that do not exist: "
+        f"{missing}"
+    )
+    assert len(matrix.REFERENCE_TESTS) >= 40
+
+
+#: Refusals and the class the rule gives them (the review's examples, and
+#: six cells sampled in review).
+REFUSALS = [
+    # "are built for X, not for this model": not built
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap', 'bca' or "
+        "'parametric_bootstrap'; got 'exact'. CoxLewis.next_failure_sf_cb "
+        "has no exact bound: exact bounds are built for a CrowAMSAA model "
+        "(Crow's) and an HPP (chi-square), not for this model. Use "
+        "method='wald' (the default).",
+        "not built",
+    ),
+    # "no closed-form (exact) interval is built ..." whatever its ending
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. Weibull.mean_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. LogNormal.mrl_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. LogNormal.cs_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "Weibull.mean_cb, method='exact', has no exact bound: no "
+        "closed-form (exact) interval is built for the mean. Use "
+        "method='lr' or method='wald'.",
+        "not built",
+    ),
+    (
+        "Weibull.cb(on='hf'), method='exact', has no exact bound: no "
+        "closed-form (exact) interval is built for the hazard of a family "
+        "of two parameters. Use method='wald'.",
+        "not built",
+    ),
+    (
+        "'method' must be 'wald'; got 'exact'. Model.cb has no exact "
+        "bound: no closed-form (exact) interval is built for it. Use "
+        "method='wald' (the default).",
+        "not built",
+    ),
+    # a reason the bound does not exist: by design
+    (
+        "'method' must be one of 'wald' or 'bootstrap'; got 'lr'. "
+        "SemiParametricRegressionModel.cb has no likelihood-ratio bound: "
+        "the baseline has no likelihood of its own to profile (the partial "
+        "likelihood does not hold it). Use method='wald' (the default).",
+        "by design",
+    ),
+    (
+        "A vine copula has no closed form for its joint survival function "
+        "or CDF, so no bound on them: it is the integral of the density "
+        "over all the series, which SurPyval does not compute. Estimate it "
+        "from draws (the proportion of `model.random(size, random_state)` "
+        "in the region), or fit a Gaussian or Student-t copula, which has "
+        "it.",
+        "by design",
+    ),
+    (
+        "'method' must be one of 'bootstrap', 'bca' or 'pivotal'; got "
+        "'exact'. LogNormal.param_cb has no exact bound: it is built for a "
+        "maximum-likelihood fit (how='MLE'), whose estimate it holds. Use "
+        "method='bootstrap', 'bca' or 'pivotal'.",
+        "by design",
+    ),
+    # the generic reasons of check_bound_method
+    (
+        "'method' must be 'wald'; got 'lr'. Model.cb has no "
+        "likelihood-ratio bound: a likelihood-ratio search is not built "
+        "for it. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be 'wald'; got 'parametric_bootstrap'. Model.cb has "
+        "no parametric bootstrap bound: the parametric bootstrap (data "
+        "simulated from the fit and refitted) is not built for this bound. "
+        "Use method='wald' (the default).",
+        "not built",
+    ),
+]
+
+
+@pytest.mark.parametrize("message, expected", REFUSALS)
+def test_refusal_class(matrix, message, expected):
+    assert matrix.refusal_class(message) == expected
+
+
+def test_a_decision_closes_only_a_refusal_giving_its_reason(matrix):
+    vine = (
+        "A vine copula has no closed form for its joint survival function "
+        "or CDF, so no bound on them: it is the integral of the density "
+        "over all the series, which SurPyval does not compute."
+    )
+    ifm = (
+        "ClaytonCopula.cb has no likelihood-ratio bound: the two-stage "
+        "(IFM) estimate does not maximise the joint likelihood of the "
+        "copula and the margins it estimated."
+    )
+    args = ("cb", "lr")
+    assert (
+        matrix.closing_decision("VineCopula[D=3]", "CopulaModel", *args, vine)
+        is None
+    )
+    assert matrix.closing_decision("ClaytonCopula", "CopulaModel", *args, ifm)

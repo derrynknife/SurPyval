@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The calibration studies' jobs: the full studies' groups (the weekly
-run on ``dev``, ``calibration-weekly.yml``), the smoke run's jobs (the
+run on ``main``, ``calibration-weekly.yml``), the smoke run's jobs (the
 release run, ``actions.yml``'s ``calibration`` job), and which studies a
 change touches.
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026; DECISIONS.md). The full studies run weekly
-on ``dev``, in ``GROUPS``: the studies under
+on ``main``, in ``GROUPS``: the studies under
 ``surpyval/tests/calibration``, the tests elsewhere that carry the
 ``calibration`` mark (``ELSEWHERE``, and the conformance suite's
 likelihood-ratio sweeps), and the scenario cards. A red weekly run is a

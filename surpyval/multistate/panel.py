@@ -74,7 +74,7 @@ OBSTYPES = ("panel", "exact", "exact_entry")
 _PANEL, _EXACT, _ENTRY = 0, 1, 2
 
 #: The kinds of bound ``param_cb``, ``cb`` and ``sojourn_cb`` offer.
-_METHODS = ("wald", "lr", "bootstrap")
+_METHODS = ("wald", "lr", "bootstrap", "bca")
 # A log intensity (in units of the mean gap between visits) below this,
 # or a standardised coefficient beyond _RUNAWAY_BETA, has run off: the
 # likelihood has no finite maximum in that direction.
@@ -1493,7 +1493,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         percentile interval over ``n_boot`` refits to the subjects drawn
         with replacement, each with every visit it has (seeded by
         ``random_state``; the refits are kept on the model for each
-        ``n_boot`` and integer seed).
+        ``n_boot`` and integer seed); ``'bca'`` is Efron's
+        bias-corrected and accelerated (BCa) interval of the same refits
+        (Efron 1987), its acceleration from the jackknife over the
+        subjects (each left out once).
 
         Examples
         --------
@@ -1809,8 +1812,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> Any:
-        """A bound by ``method='lr'`` (``lr()``) or ``'bootstrap'`` (the
-        percentile interval of ``value_of(refit)``; :mod:`._panel_bounds`)."""
+        """A bound by ``method='lr'`` (``lr()``), ``'bootstrap'`` (the
+        percentile interval of ``value_of(refit)``) or ``'bca'`` (the BCa
+        interval of the same refits; :mod:`._panel_bounds`)."""
         from surpyval.multistate import _panel_bounds
 
         check_alpha_ci(alpha_ci)
@@ -1818,7 +1822,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if method == "lr":
             return lr()
         out = _panel_bounds.bootstrap(
-            self, est, value_of, alpha_ci, bound, n_boot, random_state
+            self, est, value_of, alpha_ci, bound, n_boot, random_state, method
         )
         if np.ndim(est) == 0:
             return out[0] if bound == "two-sided" else float(out[0])
@@ -1837,8 +1841,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """``cb`` by ``method='lr'`` or ``'bootstrap'``, at the times ``x``
-        (covariate row ``rows[j]`` at ``x[j]``)."""
+        """``cb`` by ``method='lr'``, ``'bootstrap'`` or ``'bca'``, at the
+        times ``x`` (covariate row ``rows[j]`` at ``x[j]``)."""
         from surpyval.multistate import _panel_bounds
 
         start = self._start(s)
@@ -1872,7 +1876,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> Any:
-        """``sojourn_cb`` by ``method='lr'`` or ``'bootstrap'``."""
+        """``sojourn_cb`` by ``method='lr'``, ``'bootstrap'`` or ``'bca'``."""
         from surpyval.multistate import _panel_bounds
 
         if np.any(~np.isfinite(rows)):
@@ -2580,7 +2584,7 @@ class PanelMultiState(_PanelMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald', 'lr', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of
@@ -2590,7 +2594,9 @@ class PanelMultiState(_PanelMultiStateBase):
             refits to the subjects drawn with replacement, each with every
             visit it has, every refit read from the same start and
             (without misclassification) the shares of the first states
-            seen. ``bound_type`` is the Wald bound's alone.
+            seen; ``'bca'`` the BCa interval of the same refits, as
+            :meth:`param_cb` describes. ``bound_type`` is the Wald bound's
+            alone.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -2664,7 +2670,8 @@ class PanelMultiState(_PanelMultiStateBase):
         parameter, searched on the log, and ``'bootstrap'`` the
         percentile interval over ``n_boot`` refits to the subjects drawn
         with replacement, each with every visit it has (seeded by
-        ``random_state``).
+        ``random_state``), and ``'bca'`` the BCa interval of the same
+        refits, as :meth:`param_cb` describes.
 
         Examples
         --------

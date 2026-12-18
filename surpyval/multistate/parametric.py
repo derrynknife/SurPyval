@@ -33,7 +33,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_bound_method, check_option
 
 _CLOCKS = ("forward", "reset")
-_METHODS = ("wald", "lr", "bootstrap")
+_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 
 def _check_clock(clock: str) -> None:
@@ -494,14 +494,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
         random_state: Any,
     ) -> npt.NDArray:
         """``cb`` (``what="P"``) or ``length_of_stay_cb`` (``"los"``) by
-        ``method="lr"`` or ``"bootstrap"`` (:mod:`._bounds`)."""
+        ``method="lr"``, ``"bootstrap"`` or ``"bca"`` (:mod:`._bounds`)."""
         from surpyval.multistate import _bounds
 
         if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = _bounds.likelihood_region(self)
         else:
-            _bounds.check_rows(self)
+            _bounds.check_rows(self, method)
         x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         args = () if Z is None else (Z,)
@@ -514,7 +514,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
 
         est = value_all(self)
         span = np.ones(x_arr.size) if what == "P" else x_arr - start
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             p0 = self._p0(start, from_state)[self.transitions.index(state)]
 
             def value_boot(m: Any) -> npt.NDArray:
@@ -525,7 +525,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 return np.where(x_arr >= start, v, np.nan)
 
             return _bounds.bootstrap_bounds(
-                self, est, value_boot, alpha_ci, bound, n_boot, random_state
+                self,
+                est,
+                value_boot,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method,
             )
         rows = None
         if Z is not None and not _tvc.is_path(Z):
@@ -1800,7 +1807,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald', 'lr', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of
@@ -1818,9 +1825,14 @@ class ParametricMultiState(_ParametricMultiStateBase):
             panel models), each subject comes with all its visits and
             every resample is refitted with every transition, as one
             with no move seen can still be made unseen between visits.
-            ``bound_type`` is the Wald bound's
+            ``'bca'`` is Efron's bias-corrected and accelerated (BCa)
+            interval of the same refits (Efron 1987; Davison & Hinkley
+            1997 §5.3), its acceleration from the jackknife over the same
+            units (each subject left out once, its refits kept with the
+            bootstrap's). ``bound_type`` is the Wald bound's
             alone. A model restored with ``from_dict`` refuses
-            ``'bootstrap'``, and ``'lr'`` where it keeps no data.
+            ``'bootstrap'`` and ``'bca'``, and ``'lr'`` where it keeps no
+            data.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -1956,11 +1968,12 @@ class ParametricMultiState(_ParametricMultiStateBase):
 
         ``method`` is the kind of bound: ``'wald'`` (the default), the
         delta-method interval described above; ``'lr'``, the
-        profile-likelihood interval, and ``'bootstrap'``, the percentile
-        interval over refits to the subjects drawn with replacement, as
-        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
-        fraction of ``x - s`` spent in the state). ``n_boot`` and
-        ``random_state`` are the bootstrap's.
+        profile-likelihood interval; ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, and
+        ``'bca'``, the BCa interval of the same refits, as for :meth:`cb`
+        (searched, for ``'lr'``, on the logit of the fraction of ``x - s``
+        spent in the state). ``n_boot`` and ``random_state`` are the
+        bootstrap's.
 
         Examples
         --------
@@ -2905,9 +2918,9 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         ``method``, ``n_boot`` and ``random_state`` as for
         :meth:`ParametricMultiState.cb`: ``'wald'`` (the default),
         ``'lr'`` (the profile-likelihood interval over every
-        transition's parameters and coefficients) or ``'bootstrap'``
+        transition's parameters and coefficients), ``'bootstrap'``
         (refits to the subjects drawn with replacement, with their
-        covariates).
+        covariates) or ``'bca'`` (the BCa interval of the same refits).
 
         Examples
         --------
@@ -3018,11 +3031,12 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
 
         ``method`` is the kind of bound: ``'wald'`` (the default), the
         delta-method interval described above; ``'lr'``, the
-        profile-likelihood interval, and ``'bootstrap'``, the percentile
-        interval over refits to the subjects drawn with replacement, as
-        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
-        fraction of ``x - s`` spent in the state). ``n_boot`` and
-        ``random_state`` are the bootstrap's.
+        profile-likelihood interval; ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, and
+        ``'bca'``, the BCa interval of the same refits, as for :meth:`cb`
+        (searched, for ``'lr'``, on the logit of the fraction of ``x - s``
+        spent in the state). ``n_boot`` and ``random_state`` are the
+        bootstrap's.
         """
         method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")

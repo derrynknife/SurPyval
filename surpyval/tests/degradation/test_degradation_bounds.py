@@ -265,3 +265,71 @@ def test_analytic_is_the_wald_bound_renamed():
         m.cb(x, method="lr")
     # a documented gap (#1729): the refusal names no issue
     assert "#" not in str(no.value)
+
+
+# -- the BCa interval of the two-stage bootstrap -----------------------------
+def _refit_units(x, y, i, thr, units):
+    """The analysis refitted by the public fitter to ``units`` (codes into
+    the model's units, in order, a unit drawn twice twice)."""
+    rows = [np.flatnonzero(i == u) for u in units]
+    ids = np.concatenate([np.full(len(r), n) for n, r in enumerate(rows)])
+    every = np.concatenate(rows)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return DegradationAnalysis.fit(
+            x[every],
+            y[every],
+            ids,
+            threshold=thr,
+            path="linear",
+            distribution=Weibull,
+        )
+
+
+def test_bca_is_the_textbook_interval_of_the_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from the analysis
+    # refitted here to the resamples of the units the engine draws (a
+    # generator seeded as asked, the 20 units at a time) and to the units
+    # with each left out, is cb(method="bca")'s.
+    from surpyval.tests._helpers import textbook_bca
+
+    x, y, i, thr, _ = _linear_degradation(6)
+    m, _ = _fit(6)
+    K = len(m.units)
+    rng = np.random.default_rng(4)
+    refits = [
+        _refit_units(x, y, i, thr, m.units[rng.integers(0, K, size=K)])
+        for _ in range(100)
+    ]
+    jack = [
+        _refit_units(x, y, i, thr, np.delete(m.units, k)) for k in range(K)
+    ]
+    for t in (30.0, 60.0):
+        expected = textbook_bca(
+            [float(np.ravel(r.sf(t))[0]) for r in refits],
+            float(np.ravel(m.sf(t))[0]),
+            [float(np.ravel(r.sf(t))[0]) for r in jack],
+        )
+        got = m.cb([t], method="bca", n_boot=100, random_state=4)[0]
+        np.testing.assert_allclose(got, expected, rtol=1e-5)
+
+
+def test_bca_contract():
+    m, _ = _fit(6)
+    kw = dict(method="bca", n_boot=40, random_state=5)
+    t = np.array([30.0, 45.0, 60.0])
+    two = m.cb(t, alpha_ci=0.2, **kw)
+    lower = m.cb(t, alpha_ci=0.1, bound="lower", **kw)
+    upper = m.cb(t, alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (3, 2) and lower.shape == (3,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(two, m.cb(t, alpha_ci=0.2, **kw))
+    sf = m.sf(t)
+    assert np.all((two[:, 0] <= sf) & (sf <= two[:, 1]))
+    # a missing time is nan there alone, as the percentile bound's
+    out = m.cb(np.array([30.0, np.nan]), **kw)
+    assert np.isfinite(out[0]).all() and np.isnan(out[1]).all()
+    with pytest.raises(ValueError, match="n_boot"):
+        m.cb(t, method="bca", n_boot=1)
+    with pytest.raises(ValueError, match="no exact bound"):
+        m.cb(t, method="exact")
