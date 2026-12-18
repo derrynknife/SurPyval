@@ -266,7 +266,10 @@ class PathLimit:
             try:
                 H = np.atleast_2d(nd.Hessian(self.neg_ll)(params))
                 cov = np.linalg.inv(H)
-            except (ValueError, np.linalg.LinAlgError):
+            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+                # (a member computed in Python floats that overflows near
+                # the limit: no Wald scale, and the searches go on
+                # without it, rather than the limit being dropped)
                 return None
         ok = np.all(np.isfinite(cov)) and np.all(np.diag(cov) > 0)
         return cov if ok else None

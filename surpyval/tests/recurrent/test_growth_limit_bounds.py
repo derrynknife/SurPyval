@@ -221,3 +221,20 @@ def test_the_limit_is_fitted_within_its_budget(name):
     with counted_work(max_lines=LIMIT_FIT_LINES):
         fits = region._lr_limit_fits()
     assert len(fits) == 1
+
+
+def test_a_limit_whose_likelihood_overflows_has_no_wald_scale():
+    # A member computed in Python floats that overflows beside the
+    # limit's fit (``float ** 2``) leaves the limit without a Wald scale,
+    # which its searches go on without; it is not dropped by an
+    # OverflowError out of the Hessian (#1879's CI run: an overflow in a
+    # likelihood raised through a bound).
+    from surpyval.recurrent.parametric._bounds import PathLimit
+
+    limit = object.__new__(PathLimit)
+
+    def neg_ll(lim):
+        return float(np.asarray(lim, float)[0]) ** 1000
+
+    limit.neg_ll = neg_ll
+    assert limit._covariance(np.array([2.0])) is None
