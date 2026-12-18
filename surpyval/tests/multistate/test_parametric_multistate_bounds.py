@@ -379,3 +379,119 @@ def test_regression_occupancy_bound_is_where_the_deviance_is_crit():
             options={"ftol": 1e-13, "maxiter": 500},
         )
         assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)
+
+
+# -- the BCa interval of the bootstrap --------------------------------------
+def _jackknife_by_hand(x, e, state, tl, ids, value):
+    """``value`` of the model refitted with each subject left out in turn
+    (a transition no remaining subject makes left out of the refit)."""
+    out = []
+    for j in np.unique(ids):
+        keep = ids != j
+        made = [p for p in ID.transitions if np.any(
+            (state[keep] == p[0]) & (e[keep] == p[1])
+        )]  # fmt: skip
+        tm = TransitionMatrix(made, states=ID.states)
+        m = _fit(
+            x[keep], e[keep], state[keep], tl=tl[keep], i=ids[keep],
+            transitions=tm,
+        )  # fmt: skip
+        out.append(value(m))
+    return np.array(out)
+
+
+def test_bca_is_the_textbook_interval_of_subject_refits(illness):
+    # Efron's BCa interval (_helpers.textbook_bca), from the model refitted
+    # here to the engine's resamples of the subjects and to the subjects
+    # with each left out, is method="bca"'s: on an occupation probability
+    # and a length of stay.
+    from surpyval.tests._helpers import textbook_bca
+
+    t = 6.0
+    kw = dict(s=0.0, from_state="healthy", method="bca", n_boot=40)
+    checks = (
+        (
+            lambda m: float(m.occupancy([t], "ill", 0.0, "healthy")[0]),
+            lambda: illness.cb([t], "ill", random_state=8, **kw)[0],
+        ),
+        (
+            lambda m: float(m.length_of_stay([t], "ill", 0.0, "healthy")[0]),
+            lambda: illness.length_of_stay_cb(
+                [t], "ill", random_state=8, **kw
+            )[0],
+        ),
+    )
+    for value, got in checks:
+        expected = textbook_bca(
+            _by_hand(XI, EI, SI, TLI, II, 40, 8, value),
+            value(illness),
+            _jackknife_by_hand(XI, EI, SI, TLI, II, value),
+        )
+        np.testing.assert_allclose(got(), expected, rtol=1e-6)
+
+
+def test_bca_contract(illness):
+    kw = dict(s=0.0, from_state="healthy", method="bca", n_boot=40)
+    t = np.array([2.0, 6.0, 10.0])
+    two = illness.cb(t, "ill", alpha_ci=0.2, random_state=3, **kw)
+    lower = illness.cb(
+        t, "ill", alpha_ci=0.1, bound="lower", random_state=3, **kw
+    )
+    upper = illness.cb(
+        t, "ill", alpha_ci=0.1, bound="upper", random_state=3, **kw
+    )
+    assert two.shape == (3, 2) and lower.shape == (3,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(
+        two, illness.cb(t, "ill", alpha_ci=0.2, random_state=3, **kw)
+    )
+    occ = illness.occupancy(t, "ill", 0.0, "healthy")
+    assert np.all((two[:, 0] <= occ) & (occ <= two[:, 1]))
+    back = ParametricMultiState.from_dict(illness.to_dict())
+    with pytest.raises(ValueError, match="method='bca'.*from_dict"):
+        back.cb(5.0, "ill", method="bca")
+    with pytest.raises(ValueError, match="n_boot"):
+        illness.cb(5.0, "ill", method="bca", n_boot=1)
+
+
+def test_regression_bca_is_the_textbook_interval_of_subject_refits():
+    # The regression's BCa interval, as the textbook forms it from the
+    # model refitted here to the engine's resamples of the units (no
+    # subject ids: each row its own unit) and to each unit left out.
+    from surpyval import ExponentialPH
+    from surpyval.multistate import ParametricMultiStateRegression
+    from surpyval.tests._helpers import textbook_bca
+
+    rng = np.random.default_rng(11)
+    z = rng.binomial(1, 0.5, 40).astype(float)
+    t_ev = rng.exponential(5.0, 40) * np.exp(-0.7 * z)
+    x = np.round(np.minimum(t_ev, 8.0), 4)
+    e = np.where(t_ev < 8.0, "dead", None).astype(object)
+
+    def fit(keep, n=None):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return ParametricMultiStateRegression.fit(
+                x[keep], z[keep, None], e[keep], ["alive"] * int(keep.sum()),
+                n=None if n is None else n[keep], transitions=TWO,
+                model=ExponentialPH,
+            )  # fmt: skip
+
+    every = np.ones(40, bool)
+    model = fit(every)
+
+    def value(m):
+        return float(np.ravel(m.occupancy([4.0], [1.0], "alive"))[0])
+
+    rng = as_generator(12)
+    draws = []
+    for _ in range(40):
+        rows = rng.integers(0, 40, size=40)
+        n = np.bincount(rows, minlength=40)
+        draws.append(value(fit(n > 0, n)))
+    jack = [value(fit(np.arange(40) != j)) for j in range(40)]
+    got = model.cb(4.0, [1.0], "alive", method="bca", n_boot=40,
+                   random_state=12)  # fmt: skip
+    np.testing.assert_allclose(
+        np.ravel(got), textbook_bca(draws, value(model), jack), rtol=1e-6
+    )

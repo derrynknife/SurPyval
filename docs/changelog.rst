@@ -30,6 +30,38 @@ v0.34 (unreleased)
 
 **Added.**
 
+- **BCa bootstrap bounds where the case bootstrap was offered.**
+  ``method="bca"``, Efron's bias-corrected and accelerated interval of
+  the case bootstrap's refits (Efron 1987; Efron & Tibshirani 1993,
+  ch. 14), its acceleration from the jackknife over the same units, on
+  the shared engine (``surpyval._bootstrap``), now on:
+  ``CopulaModel.param_cb``, ``cb``, ``kendall_tau_cb`` and
+  ``spearman_rho_cb`` (the jackknife over the rows; a measure's interval
+  is the BCa interval of the measure itself);
+  ``DestructiveDegradationModel.cb`` (over the specimens);
+  ``DiscreteTimeRegressionModel.param_cb`` (over the units);
+  ``ParametricCompetingRisks.cb`` and ``rmtl``, and
+  ``ParametricCompetingRisksRegression.cb`` (over the units);
+  ``DegradationModel.cb`` and ``induced_cb`` (over the units, the whole
+  pipeline rerun; ``induced_cb`` refuses it where it refuses the
+  percentile bootstrap); the parametric multi-state models'
+  (``ParametricMultiState``, ``ParametricMultiStateRegression``,
+  ``ParametricPanelMultiState``, ``ParametricPanelMultiStateRegression``)
+  ``cb`` and ``length_of_stay_cb``, and the Markov panel models'
+  (``PanelMultiState``, ``PanelMultiStateRegression``) ``cb``,
+  ``param_cb`` and ``sojourn_cb`` (over the subjects). The jackknife's
+  refits are kept with the bootstrap's; a jackknife refit that fails is
+  left out and counted in a warning. Each is checked against the
+  textbook formula computed from refits made by hand. The percentile
+  bootstrap's numbers are unchanged.
+- ``DiscreteTimeRegressionModel.cb(method="bca")``,
+  ``JelinskiMorandaModel``'s and ``LittlewoodVerrallModel``'s
+  ``method="bca"`` stay refused, now saying why: the discrete-time
+  ``cb`` bootstrap reads each refit's curve at covariates scaled as the
+  fit scaled them (its ``param_cb`` has BCa); one software test campaign
+  is one series with no units for BCa's jackknife, so the parametric
+  bootstrap's percentile interval is named instead.
+
 - **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
   took right, left and interval censoring in at most two series, which
   it kept at the ends of the vine's order (a D-vine's first and last

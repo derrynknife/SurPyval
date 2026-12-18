@@ -281,13 +281,15 @@ def test_cb_refusals_name_the_bound_it_offers(fits, name):
     # With non-parametric margins cb refuses the Wald bound too, so every
     # other refusal names the case bootstrap, never the Wald bound.
     model = fits[name]
-    for kind in ("parametric_bootstrap", "bca", "exact", "lr"):
+    for kind in ("parametric_bootstrap", "exact", "lr"):
         with pytest.raises(ValueError, match=r"\.cb has no") as caught:
             model.cb([8.0, 18.0], method=kind)
         note = str(caught.value).split("Use ")[-1]
         assert note.startswith("method='bootstrap'"), (kind, note)
         assert "wald" not in note
     model.cb([8.0, 18.0], method="bootstrap", n_boot=5, random_state=0)
+    # (the BCa interval of the same refits is offered as well)
+    model.cb([8.0, 18.0], method="bca", n_boot=5, random_state=0)
 
 
 def test_bootstrap_needs_data(fits):

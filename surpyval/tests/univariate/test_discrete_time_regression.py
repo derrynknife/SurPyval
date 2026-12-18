@@ -426,3 +426,97 @@ def test_issue_1832_lr_one_sided_at_or_below_half_unchanged(
         for b in ("lower", "upper")
     ]
     assert_allclose(got, expected, rtol=1e-9)
+
+
+# -- the BCa interval of the case bootstrap ----------------------------------
+
+
+def _larger():
+    """60 lives, a binary and a continuous covariate, a constant baseline:
+    every resample of it has a finite maximum."""
+    rng = np.random.default_rng(11)
+    z = np.column_stack([np.tile([0.0, 1.0], 30), np.linspace(-1, 1, 60)])
+    p = 1.0 - np.exp(-np.exp(-1.5 + 0.6 * z[:, 0] - 0.4 * z[:, 1]))
+    life = rng.geometric(p)
+    cens = rng.integers(3, 9, size=60)
+    return np.minimum(life, cens).astype(float), z, (life > cens).astype(int)
+
+
+def _refits(x, z, c, n_boot, seed):
+    """The public fits to the case bootstrap's resamples, drawn here as
+    the model draws them: one multinomial of the units over the rows, from
+    a generator seeded ``seed``."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n_boot):
+        n = rng.multinomial(x.size, np.full(x.size, 1 / x.size))
+        keep = n > 0
+        out.append(
+            DiscreteTimeRegression.fit(
+                x[keep], z[keep], c[keep], n=n[keep], baseline="constant"
+            )
+        )
+    return out
+
+
+def test_bca_param_cb_is_the_textbook_interval_of_the_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from refits to the
+    # resamples drawn here and a jackknife fitted here (each life left
+    # out), is param_cb(method="bca")'s, on each parameter.
+    from surpyval.tests._helpers import textbook_bca
+
+    x, z, c = _larger()
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    refits = _refits(x, z, c, 200, 5)
+    jack = [
+        DiscreteTimeRegression.fit(
+            np.delete(x, i),
+            np.delete(z, i, axis=0),
+            np.delete(c, i),
+            baseline="constant",
+        )
+        for i in range(60)
+    ]
+    kw = dict(method="bca", n_boot=200, random_state=5)
+    for j, name in enumerate(m.parameter_names):
+        expected = textbook_bca(
+            [r.params[j] for r in refits],
+            m.params[j],
+            [r.params[j] for r in jack],
+        )
+        assert_allclose(m.param_cb(name, **kw), expected, rtol=1e-6)
+
+
+def test_bca_moves_the_interval_the_way_its_bias_goes():
+    # On 60 lives coef_0's refits are skewed: 0.54 of them below the
+    # estimate (z0 > 0), so BCa reads both ends at higher levels than the
+    # percentile interval does, and moves the interval up (0.371 to 0.402
+    # and 1.492 to 1.658: the upper more, its acceleration positive).
+    x, z, c = _larger()
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    draws = np.array([r.beta[0] for r in _refits(x, z, c, 200, 5)])
+    assert np.mean(draws < m.beta[0]) > 0.5
+    kw = dict(n_boot=200, random_state=5)
+    pct = m.param_cb("coef_0", method="bootstrap", **kw)
+    bca = m.param_cb("coef_0", method="bca", **kw)
+    assert bca[0] > pct[0] and bca[1] > pct[1]
+
+
+def test_bca_contract():
+    x, z, c = _larger()
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    kw = dict(method="bca", n_boot=60, random_state=7)
+    two = m.param_cb("coef_1", alpha_ci=0.2, **kw)
+    lower = m.param_cb("coef_1", alpha_ci=0.1, bound="lower", **kw)
+    upper = m.param_cb("coef_1", alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (2,) and np.ndim(lower) == 0
+    assert_allclose(two, [lower, upper], rtol=0)
+    assert_allclose(two, m.param_cb("coef_1", alpha_ci=0.2, **kw), rtol=0)
+    assert two[0] < m.beta[1] < two[1]
+    with pytest.raises(ValueError, match="n_boot"):
+        m.param_cb("coef_1", method="bca", n_boot=1)
+    # cb refuses it, saying why and what to use
+    with pytest.raises(ValueError, match="no BCa bound: not built for cb"):
+        m.cb(3, z[0], method="bca")
+    with pytest.raises(ValueError, match="no exact bound"):
+        m.param_cb("coef_1", method="exact")

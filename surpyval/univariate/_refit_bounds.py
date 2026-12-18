@@ -123,25 +123,50 @@ class RefitBounds:
         jack, weights = jackknife_draws(
             self.resampling(), jack_value, self.jackknife()
         )
-        if not (missing or np.isnan(jack).any()):
-            a = jackknife_acceleration(jack, weights)
-            return bca_interval(
-                draws, est, a.reshape(est.shape), alpha_ci, bound
-            )
-        flat, e = draws.reshape(draws.shape[0], -1), est.reshape(-1)
-        refused = past_half(np.sum(np.isnan(flat), axis=0), flat.shape[0])
-        refused &= ~np.isnan(e)
-        out = []
-        for j in range(e.size):
-            if refused[j]:
-                out.append(np.full(2 if bound == "two-sided" else (), np.nan))
-                continue
-            d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
-            a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
-            out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
-        cb = np.array(out, dtype=float)
-        cb = refuse_past_half(flat, cb, bound, estimate=e, names=names)
-        return cb.reshape(est.shape + cb.shape[1:])
+        return bca_bounds(draws, est, jack, weights, alpha_ci, bound, names)
+
+
+def bca_bounds(
+    draws: npt.ArrayLike,
+    estimate: npt.ArrayLike,
+    jack: npt.ArrayLike,
+    weights: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str,
+    names: Any = None,
+) -> npt.NDArray:
+    """The BCa interval (:func:`surpyval._bootstrap.bca_interval`) of
+    each value of ``draws`` (one refit a row, shaped as ``estimate``
+    after it) about its ``estimate``, the acceleration from the jackknife
+    values ``jack`` (one leave-one-unit-out refit a row, flattened, each
+    standing for ``weights`` units: :func:`jackknife_draws`).
+
+    A value a refit does not define is ``nan`` in its row: each value is
+    read from the refits (and its acceleration from the jackknife refits)
+    that define it, and its bound is refused past half
+    (:func:`surpyval._bootstrap.refuse_past_half`, naming it by
+    ``names``)."""
+    draws = np.asarray(draws, dtype=float)
+    est = np.asarray(estimate, dtype=float)
+    jack = np.asarray(jack, dtype=float)
+    weights = np.asarray(weights, dtype=float)
+    if not (np.isnan(draws).any() or np.isnan(jack).any()):
+        a = jackknife_acceleration(jack, weights)
+        return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
+    flat, e = draws.reshape(draws.shape[0], -1), est.reshape(-1)
+    refused = past_half(np.sum(np.isnan(flat), axis=0), flat.shape[0])
+    refused &= ~np.isnan(e)
+    out = []
+    for j in range(e.size):
+        if refused[j]:
+            out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+            continue
+        d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
+        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+        out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
+    cb = np.array(out, dtype=float)
+    cb = refuse_past_half(flat, cb, bound, estimate=e, names=names)
+    return cb.reshape(est.shape + cb.shape[1:])
 
 
 def warn_absent(counts: dict, n_refits: int) -> None:

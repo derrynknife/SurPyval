@@ -196,3 +196,81 @@ def test_the_model_pickles_after_a_likelihood_ratio_bound():
     lr = model.cb(T, method="lr")
     back = pickle.loads(pickle.dumps(model))
     np.testing.assert_allclose(back.cb(T, method="lr"), lr)
+
+
+# -- the BCa interval of the case bootstrap ---------------------------------
+def _resample_fits(x, y, n_boot, seed):
+    """The fits to the case bootstrap's resamples of the specimens, drawn
+    here as the model draws them: ``n`` specimens with replacement from a
+    generator seeded ``seed``."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, x.size, size=x.size)
+        out.append(DestructiveDegradation.fit(x[idx], y[idx], threshold=20))
+    return out
+
+
+def test_bca_is_the_textbook_interval_of_the_refits():
+    # Efron's BCa interval of sf(t), from refits and a jackknife (each
+    # specimen left out in turn) fitted here, by the textbook formula
+    # (_helpers.textbook_bca), is cb(method="bca")'s.
+    from surpyval.tests._helpers import textbook_bca
+
+    x, y = _strength()
+    model = DestructiveDegradation.fit(x, y, threshold=20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        refits = _resample_fits(x, y, 200, 3)
+        jack = [
+            DestructiveDegradation.fit(
+                np.delete(x, i), np.delete(y, i), threshold=20
+            )
+            for i in range(x.size)
+        ]
+    for on in ("sf", "Hf"):
+        for t in T:
+            expected = textbook_bca(
+                [getattr(m, on)(t) for m in refits],
+                getattr(model, on)(t),
+                [getattr(m, on)(t) for m in jack],
+            )
+            got = model.cb(t, on=on, method="bca", n_boot=200, random_state=3)
+            np.testing.assert_allclose(got, expected, rtol=1e-9)
+
+
+def test_bca_differs_from_the_percentile_interval_as_its_bias_goes():
+    # sf(50) is 0.496 on 24 specimens, and its refits are skewed: 0.565
+    # of them above the estimate (z0 < 0), so BCa reads both ends at lower
+    # levels than the percentile interval, and moves it down.
+    x, y = _strength()
+    model = DestructiveDegradation.fit(x, y, threshold=20)
+    kw = dict(n_boot=200, random_state=3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        draws = np.array([m.sf(50.0) for m in _resample_fits(x, y, 200, 3)])
+    assert np.mean(draws < model.sf(50.0)) < 0.45
+    pct = model.cb(50.0, method="bootstrap", **kw)
+    bca = model.cb(50.0, method="bca", **kw)
+    assert bca[0] < pct[0] and bca[1] < pct[1]
+
+
+def test_bca_contract():
+    x, y = _strength()
+    model = DestructiveDegradation.fit(x, y, threshold=20)
+    kw = dict(method="bca", n_boot=50, random_state=4)
+    two = model.cb(T, alpha_ci=0.2, **kw)
+    lower = model.cb(T, alpha_ci=0.1, bound="lower", **kw)
+    upper = model.cb(T, alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (2, 2) and lower.shape == (2,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(two, model.cb(T, alpha_ci=0.2, **kw))
+    assert np.all(two[:, 0] <= model.sf(T)) and np.all(
+        model.sf(T) <= two[:, 1]
+    )
+    with pytest.raises(ValueError, match="n_boot"):
+        model.cb(T, method="bca", n_boot=1)
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.cb(T, alpha_ci=0.0, **kw)
+    with pytest.raises(ValueError, match="no exact bound"):
+        model.cb(T, method="exact")
