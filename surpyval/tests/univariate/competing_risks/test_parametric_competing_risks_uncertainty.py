@@ -338,7 +338,7 @@ def test_cb_refusals(model):
     with pytest.raises(ValueError, match="pass `event`"):
         model.cb(TIMES)
     with pytest.raises(ValueError, match="'method'.*'bootstrap'"):
-        model.cb(TIMES, 1, method="bca")
+        model.cb(TIMES, 1, method="parametric_bootstrap")
     with pytest.raises(ValueError, match="'on'"):
         model.cb(TIMES, 1, on="hf")
     with pytest.raises(ValueError, match="'method'"):

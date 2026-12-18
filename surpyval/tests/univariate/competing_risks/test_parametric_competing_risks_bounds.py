@@ -387,11 +387,12 @@ def test_weighted_causes_refuse_the_likelihood_ratio():
         built.cb(5.0, "a", method="lr")
 
 
-def test_bca_is_refused_by_name(expo):
-    with pytest.raises(ValueError, match="method='bca'.*method='bootstrap'"):
-        expo.cb(5.0, "a", method="bca")
+def test_exact_is_refused_by_name(expo):
+    # (method="bca" is offered: the BCa tests below)
+    with pytest.raises(ValueError, match="no exact bound"):
+        expo.cb(5.0, "a", method="exact")
     with pytest.raises(ValueError, match="method"):
-        expo.rmtl("a", tau=5.0, method="bca")
+        expo.rmtl("a", tau=5.0, method="exact")
 
 
 def test_a_fixed_parameter_of_an_offset_cause_is_the_one_held():
@@ -459,3 +460,79 @@ def test_a_resample_with_failures_of_unknown_cause_and_none_of_a_cause():
         _bounds.refit_rows(model, counts)
     gone = _bounds.refit_rows(model, np.array([0, 0, 0, 0, 0, 0, 0, 3]))
     assert gone.model is None and gone.maximum == "no finite maximum"
+
+
+# -- the BCa interval of the case bootstrap --------------------------------
+X40 = np.arange(1.0, 41.0)
+E40 = np.tile(E[:8], 5)
+
+
+def test_bca_is_the_textbook_interval_of_the_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from the public fits
+    # to the resamples drawn here and a jackknife fitted here (each unit
+    # left out), is method="bca"'s: on a cause's incidence, the all-cause
+    # sf and the time lost to a cause.
+    from surpyval.tests._helpers import textbook_bca
+
+    model = _fit(X40, E40)
+    by_hand = _refits_by_hand(X40, E40, 200, 9)
+    assert all(m is not None for m in by_hand)
+    jack = [_fit(np.delete(X40, i), np.delete(E40, i)) for i in range(40)]
+    kw = dict(method="bca", n_boot=200, random_state=9)
+    statistics = (
+        ("two-sided", lambda m: m.cif(6.0, "a"), {"event": "a"}),
+        ("upper", lambda m: m.sf(12.0), {"on": "sf"}),
+    )
+    for side, statistic, how in statistics:
+        expected = textbook_bca(
+            [float(np.ravel(statistic(m))[0]) for m in by_hand],
+            float(np.ravel(statistic(model))[0]),
+            [float(np.ravel(statistic(m))[0]) for m in jack],
+            bound=side,
+        )
+        got = model.cb(12.0 if "on" in how else 6.0, bound=side, **how, **kw)
+        np.testing.assert_allclose(np.ravel(got), expected, rtol=1e-6)
+    res = model.rmtl("b", tau=8.0, **kw)
+    expected = textbook_bca(
+        [m._rmtl_at("b", 8.0) for m in by_hand],
+        model._rmtl_at("b", 8.0),
+        [m._rmtl_at("b", 8.0) for m in jack],
+    )
+    np.testing.assert_allclose(
+        [res["lower"], res["upper"]], expected, rtol=1e-6
+    )
+
+
+def test_bca_differs_from_the_percentile_interval():
+    # On 16 units the incidence of cause b at 3 is small (0.06) and its
+    # refits are skewed to the right: BCa and the percentile interval read
+    # the same refits at different levels.
+    model = _fit()
+    kw = dict(n_boot=200, random_state=9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        pct = model.cb(3.0, "b", method="bootstrap", **kw)
+        bca = model.cb(3.0, "b", method="bca", **kw)
+    assert not np.allclose(pct, bca)
+
+
+def test_bca_contract():
+    model = _fit(X40, E40)
+    kw = dict(method="bca", n_boot=60, random_state=4)
+    t = np.array([3.0, 8.0, 15.0])
+    two = model.cb(t, "a", alpha_ci=0.2, **kw)
+    lower = model.cb(t, "a", alpha_ci=0.1, bound="lower", **kw)
+    upper = model.cb(t, "a", alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (3, 2) and lower.shape == (3,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(two, model.cb(t, "a", alpha_ci=0.2, **kw))
+    cif = model.cif(t, "a")
+    assert np.all((two[:, 0] <= cif) & (cif <= two[:, 1]))
+    for on in ("sf", "ff", "Hf"):
+        assert model.cb(t, on=on, **kw).shape == (3, 2)
+    with pytest.raises(ValueError, match="n_boot"):
+        model.cb(t, "a", method="bca", n_boot=1)
+    # a model with no rows refuses it, naming the Wald bound
+    built = ParametricCompetingRisks.from_fitted(model.models)
+    with pytest.raises(ValueError, match="method='wald'"):
+        built.cb(5.0, "a", method="bca")
