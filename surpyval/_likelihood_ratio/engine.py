@@ -54,6 +54,7 @@ from surpyval._likelihood_ratio.search import (
     central_gradient,
     central_jacobian,
     critical_value,
+    guarded_support,
     lr_gradient_in,
     signed_side,
     warn_unsettled,
@@ -128,8 +129,12 @@ class LikelihoodRatioSearches:
 
     def _lr_support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
         """``LikelihoodProblem.support`` (none for every univariate
-        model)."""
-        return self._lr_problem().support()
+        model), guarded (``guarded_support``) so that a constraint that
+        overflows far out reads as off the support and never raises."""
+        support = self._lr_problem().support()
+        if support is None:
+            return None
+        return guarded_support(support, onp.asarray(self.params, float))
 
     def _lr_extended(self) -> Any:
         """The searches over every fitted parameter of an offset,
@@ -442,10 +447,18 @@ class LikelihoodRatioSearches:
         before = problem.guard_count()
         with np.errstate(all="ignore"):
             lean = self._lr_lean_data()
-            if lean is not None:
-                nll = problem.lean_neg_ll(lean, theta)
-            else:
-                nll = self._lr_full_neg_ll(theta)
+            try:
+                if lean is not None:
+                    nll = problem.lean_neg_ll(lean, theta)
+                else:
+                    nll = self._lr_full_neg_ll(theta)
+            except ArithmeticError:
+                # A likelihood computed in Python floats that overflows
+                # far out (a joint model's ``sigma ** 2``, where numpy
+                # gives inf): no value there, as for a nan, so that no
+                # search raises (a joint model's 95% bound on the
+                # survival raised OverflowError, #1879's CI run).
+                nll = np.nan
         if len(kept) >= _LR_MEMO_SIZE:
             kept.clear()
             guarded.clear()

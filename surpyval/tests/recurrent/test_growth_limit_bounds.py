@@ -29,7 +29,6 @@ then checked to move outward as the level shrinks, ``1e-6`` to ``1e-12``.
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -50,13 +49,16 @@ def _fit(name):
 def _limit_upper(model, alpha_ci, bound):
     """The constant-rate limit's upper bound on its rate, in closed form
     (the module's docstring), for the Goel-Okumoto fixture: 25 failures
-    of three systems each observed to 60."""
-    mp.mp.dps = 40
-    n, exposure = mp.mpf(25), mp.mpf(180)
-    nll_hat = mp.mpf(float(model._neg_ll(np.asarray(model.params))))
-    K = nll_hat + mp.mpf(critical_value(alpha_ci, bound)) / 2
-    w = mp.lambertw(-(exposure / n) * mp.exp(-K / n), -1).real
-    return float(-w * n / exposure)
+    of three systems each observed to 60. (mpmath is a test extra, not
+    a dependency: the installed suite runs without it, and these tests
+    are skipped there.)"""
+    mp = pytest.importorskip("mpmath")
+    with mp.workdps(40):
+        n, exposure = mp.mpf(25), mp.mpf(180)
+        nll_hat = mp.mpf(float(model._neg_ll(np.asarray(model.params))))
+        K = nll_hat + mp.mpf(critical_value(alpha_ci, bound)) / 2
+        w = mp.lambertw(-(exposure / n) * mp.exp(-K / n), -1).real
+        return float(-w * n / exposure)
 
 
 def test_the_fixture_is_the_one_the_reference_is_worked_for():

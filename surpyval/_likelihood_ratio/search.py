@@ -668,6 +668,26 @@ def central_jacobian(
     return np.column_stack(cols)
 
 
+def guarded_support(
+    support: Callable[[npt.NDArray], npt.NDArray], theta_hat: npt.NDArray
+) -> Callable[[npt.NDArray], npt.NDArray]:
+    """``support`` with nan in every entry where it raises an
+    ``ArithmeticError`` (a constraint computed in Python floats that
+    overflows far out), so that every check of a point against it reads
+    such a point as off the support, as it reads a nan, and never
+    raises. (The entries are as many as at the estimate,
+    ``theta_hat``.)"""
+    size = len(onp.atleast_1d(onp.asarray(support(theta_hat), dtype=float)))
+
+    def guarded(theta: npt.NDArray) -> npt.NDArray:
+        try:
+            return support(theta)
+        except ArithmeticError:
+            return onp.full(size, onp.nan)
+
+    return guarded
+
+
 def lr_gradient_in(
     model: Any,
     theta: npt.NDArray,
@@ -678,7 +698,11 @@ def lr_gradient_in(
     ``theta`` (``_lr_neg_ll_gradient``) in the search coordinates
     ``coords`` of the parameters ``free``; ``None`` where it gives none,
     or where it is not finite."""
-    g = model._lr_neg_ll_gradient(theta)
+    try:
+        g = model._lr_neg_ll_gradient(theta)
+    except ArithmeticError:
+        # (computed in Python floats, overflowing far out: none there)
+        return None
     if g is None:
         return None
     slopes = np.array([c.slope(theta[j]) for c, j in zip(coords, free)])
@@ -1953,10 +1977,12 @@ class _PsiBoundSearch:
                 self.unsettled_sides.add(direction)
                 return bound
             x = max(inside, key=lambda k: direction * k[0])[1]
-        if self._at_range_end(direction, bound, x):
-            return bound
         narrowed = False
         for _ in range(_LR_RESUME):
+            # (at the end of psi's range, the bound however it was
+            # reached: the first answer, or one the search went on to)
+            if self._at_range_end(direction, bound, x):
+                return bound
             if self.stationary(direction, x):
                 if unchecked:
                     # (the most extreme point known checks out: the bound
@@ -2018,6 +2044,8 @@ class _PsiBoundSearch:
                 if x is None:
                     self.unsettled_sides.add(direction)
                     return bound
+        if self._at_range_end(direction, bound, x):
+            return bound
         if unchecked or not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
@@ -2073,12 +2101,20 @@ class _PsiBoundSearch:
         (``ends``: a survival function of 1 where the cumulative hazard at
         the time reaches 0) at ``x``, a point of the region (taken into
         it where the searches' tolerance left it a hair outside): an
-        honest edge, which nothing is beyond."""
+        honest edge, which nothing is beyond. To the probes' resolution
+        (``_LR_WITNESS`` of the end, where the end is finite), as a
+        witness is: no point of the region can be further out than the
+        end by more. (A degradation model's ``induced_cb`` on ``ff``,
+        searched on ``arctan(z)``, ended 3.7e-11 short of pi/2, where
+        ``ff`` is 1.0 exactly, and was said not to have converged; the
+        test that its ends of 0 and 1 give no warning failed, #1879's CI
+        run.)"""
         end = self.ends[1] if direction > 0 else self.ends[0]
-        if not direction * (bound - end) >= 0:
+        slack = _LR_WITNESS * max(abs(end), 1e-6) if np.isfinite(end) else 0.0
+        if not direction * (bound - end) >= -slack:
             return False
         y = x if self._in_region(x) else self._restore(x)
-        return y is not None and direction * (self.psi_u(y) - end) >= 0
+        return y is not None and direction * (self.psi_u(y) - end) >= -slack
 
     def settles(self, direction: float, answer: float) -> bool:
         """Whether ``answer`` settles (``settle``) at a point that checks
