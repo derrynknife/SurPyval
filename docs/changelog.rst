@@ -109,6 +109,15 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A likelihood-ratio bound no longer raises ``OverflowError`` where the
+  likelihood, its gradient or a model's support is computed in Python
+  floats and overflows at a point the search evaluates far out (a joint
+  model's ``sigma ** 2``, where numpy gives ``inf``): such a point has no
+  value, as a ``nan`` has, and the search goes on without it, as it
+  already did for the function bounded. Bounds the search found before
+  are unchanged; a ``WeibullJointPH``'s 95% bound on ``sf`` raised it
+  where #1879 first made the searches probe beside their answer (#1879's
+  CI run).
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took
