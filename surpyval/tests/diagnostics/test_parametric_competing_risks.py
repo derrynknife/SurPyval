@@ -145,9 +145,9 @@ def test_cif_steps_agree_with_cif():
                 )
 
 
-# One cause a case: the parametric incidence on the dense grid takes about
-# five minutes a cause (each of its 4001 points integrated on its own), so
-# the causes run apart. The cases are the model's causes, in order.
+# One cause a case: the parametric incidence on the dense grid takes
+# minutes a cause (each of its 4001 points integrated on its own), so the
+# causes run apart. The cases are the model's causes, in order.
 @pytest.mark.parametrize("k", ["a", "b"])
 def test_incidence_distance_is_the_largest_gap(right, k):
     assert list(right.causes) == ["a", "b"]
