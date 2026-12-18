@@ -76,6 +76,17 @@ class RayleighDefects(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
 
+    # K (1 - exp(-t**2 / (2 c**2))) -> K t**2 / (2 c**2) as c grows with
+    # K / c**2 held: c's upper side leads to the limit, and K's runs to it
+    _lr_limit_path = (1, 1.0)
+
+    def _lr_limit_of(self, params: Any) -> npt.NDArray:
+        return np.array([params[0] / (2.0 * params[1] ** 2)])
+
+    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> npt.NDArray:
+        c = float(ref[1]) / eps
+        return np.array([2.0 * lim[0] * c**2, c])
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         K, c = params
         return -K * np.expm1(-0.5 * (x / c) ** 2)

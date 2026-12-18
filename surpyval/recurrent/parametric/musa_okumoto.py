@@ -63,6 +63,16 @@ class MusaOkumoto(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
 
+    # log(1 + lambda0 theta t) / theta -> lambda0 t as theta falls to 0,
+    # lambda0 staying as it is: no other side runs to the limit
+    _lr_limit_sides = ()
+
+    def _lr_limit_of(self, params: Any) -> npt.NDArray:
+        return np.array([params[0]])
+
+    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> npt.NDArray:
+        return np.array([lim[0], eps * float(ref[1])])
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params
         return np.log1p(lambda0 * theta * x) / theta
