@@ -74,14 +74,6 @@ class GoelOkumoto(GrowthNHPPFitter):
     def log_iif(self, x: Boxable, *params: Boxable) -> Boxable:
         return np.log(params[0]) + np.log(params[1]) - params[1] * x
 
-    def _lr_limit_of(self, params: Any) -> npt.NDArray:
-        # a (1 - exp(-b t)) -> a b t as b falls to 0 with a b held
-        return np.array([params[0] * params[1]])
-
-    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> npt.NDArray:
-        b = eps * float(ref[1])
-        return np.array([lim[0] / b, b])
-
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:
         share = np.asarray(N, dtype=float) / params[0]
         reached = share < 1.0

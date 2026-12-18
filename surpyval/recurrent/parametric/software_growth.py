@@ -116,26 +116,6 @@ class GrowthNHPPFitter(NHPPFitter):
     #: The parameter that is the expected number of faults in all, for a
     #: model that has one (``None``: the faults are not finite).
     total_parameter: str | None = "a"
-    #: The limiting process ``c t**p`` (``_limit_power``) as the
-    #: likelihood-ratio searches reach it (#1864): the side ``(index,
-    #: direction)`` of the parameter whose edge leads there, the other
-    #: sides that run to it, or ``None`` for a model whose edge is not one
-    #: such process. Its members near it are ``_lr_limit_member``.
-    _lr_limit_path: tuple[int, float] | None = (1, -1.0)
-    _lr_limit_sides: tuple[tuple[int, float], ...] = ((0, 1.0),)
-
-    def _lr_limit_of(self, params: Any) -> np.ndarray:
-        """The limit's parameters ``[c]`` that the member ``params`` is
-        nearest (its curve's ``c t**p`` as ``t -> 0``)."""
-        raise NotImplementedError
-
-    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> np.ndarray:
-        """The member of the family at the relative distance ``eps`` from
-        its limit ``c t**p`` (``lim = [c]``) along the path its edge
-        follows, ``ref`` the fit's parameters (the scale of the path):
-        its curve is the limit's to a relative ``O(eps)`` over the times
-        of the data."""
-        raise NotImplementedError
 
     def _has_selection(self, s: dict) -> bool:
         return bool(np.size(s["sel_to"]) or np.size(s["gap_to"]))

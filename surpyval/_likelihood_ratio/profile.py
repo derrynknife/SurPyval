@@ -46,7 +46,6 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
-    LR_WITNESS,
     critical_value,
     signed_side,
     warn_unsettled,
@@ -103,7 +102,6 @@ def profile_bounds(
             *region._lr_region(free, crit),
             unsettled=unsure,
         )
-        found = _widen(region, psi, found, crit, ends, unsure)
     if unsure:
         warn_unsettled("on the function")
     if any(w and np.isnan(v) for w, v in zip(want, found)):
@@ -116,60 +114,6 @@ def profile_bounds(
             stacklevel=caller_stacklevel(),
         )
     return np.array([v for w, v in zip(want, found) if w])
-
-
-def _widen(
-    region: LikelihoodRegion,
-    psi: Callable[[npt.NDArray], float],
-    found: tuple[float, float],
-    crit: float,
-    ends: tuple[float, float],
-    unsure: set[float],
-) -> tuple[float, float]:
-    """The bounds ``found`` on ``psi``, each taken out to the same bound
-    on each limit of the likelihood in the region where that is further
-    out (``_lr_widen``; ``LimitFit``: a growth model's limiting process,
-    #1864): the extreme over the region is the more extreme of its
-    members' and its limit's, which the members approach only down a
-    valley. A side the members' search did not check (``unsure``) stays
-    unsettled (the members may reach further), unless their answer has
-    run out onto the limit's checked bound; a side the limit replaced is
-    unsettled where the limit's own search did not check it."""
-    if not region._lr_limit_fits():
-        return found
-    theirs_unsure: set[float] = set()
-
-    def theirs(searches: Any, c: float) -> Any:
-        on_limit = searches.__dict__.get("_lr_limit_function")
-        if on_limit is None:
-            return [np.nan, np.nan]
-        free = searches._free()
-        return searches._cb_lr_psi_bounds(
-            on_limit(psi),
-            free,
-            c,
-            True,
-            True,
-            ends,
-            *searches._lr_region(free, c),
-            unsettled=theirs_unsure,
-        )
-
-    widened = region._lr_widen(np.array([found]), crit, "two-sided", theirs)
-    out = (float(widened[0, 0]), float(widened[0, 1]))
-    for side, a, b in zip((-1.0, 1.0), found, out):
-        if a == b or (np.isnan(a) and np.isnan(b)):
-            continue
-        if side in theirs_unsure:
-            unsure.add(side)
-        elif side in unsure and abs(b - a) <= LR_WITNESS * max(abs(b), 1e-6):
-            # The members' unchecked answer ran out along the valley onto
-            # the limit's checked bound (to the probes' resolution): the
-            # limit is the extreme they approach, and is checked. (A
-            # GoelOkumoto's 9e-11 upper bound on iif(50): the members at
-            # 0.327659587, the constant rate's bound 0.3276595867.)
-            unsure.discard(side)
-    return out
 
 
 def _parameter_bounds(

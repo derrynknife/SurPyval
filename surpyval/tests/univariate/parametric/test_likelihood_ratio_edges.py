@@ -1516,9 +1516,6 @@ def test_a_side_settles_from_the_answer_and_from_the_point_inside():
     s = _toy_search()
     _seen(s, (0.6, 0.0))
     s._solve_side = lambda direction: 0.3
-    # (the check of the settled answer, ``stationary_side``, is not this
-    # test's: the toy has no points for it)
-    s.stationary_side = lambda direction, bound: bound
     settled = {0.3: 0.65, 0.6: 0.6}
     s.settle = lambda direction, answer: settled[answer]
     assert s.solve_side(1.0) == 0.65

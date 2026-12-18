@@ -97,14 +97,6 @@ class YamadaDelayedS(GrowthNHPPFitter):
         b = params[1]
         return np.log(params[0]) + 2.0 * np.log(b) + np.log(x) - b * x
 
-    def _lr_limit_of(self, params: Any) -> npt.NDArray:
-        # a (1 - (1 + b t) exp(-b t)) -> a b**2 t**2 / 2 as b falls to 0
-        return np.array([params[0] * params[1] ** 2 / 2.0])
-
-    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> npt.NDArray:
-        b = eps * float(ref[1])
-        return np.array([2.0 * lim[0] / b**2, b])
-
     def inv_cif(self, N: Boxable, *params: Boxable) -> Boxable:
         # (1 + u) exp(-u) = 1 - N / a has the root u = -1 - W(-(1 - N / a)
         # / e) on the lower branch of Lambert's W. W loses digits near its
