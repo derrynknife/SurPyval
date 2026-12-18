@@ -2,16 +2,27 @@
 distribution's formulas without its checks, the functions its ``qf`` and
 ``sf`` reach after them (#1695): the same values, bit for bit, as over the
 models' own functions, and the models' own functions for any cause that
-is not a plain continuous distribution."""
+is not a plain continuous distribution.
+
+A vector call integrates each time on its own but shares the integrand's
+evaluations over every time (#1898): each time's value is its single
+call's, bit for bit, against the closed forms of exponential causes and of
+Weibull causes with a common shape, and an integral stopped before its
+target warns."""
 
 import functools
 import warnings
 
 import numpy as np
 import pytest
+from scipy.integrate import IntegrationWarning
 
 import surpyval as sp
-from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.competing_risks import (
+    ParametricCompetingRisks,
+    ParametricCompetingRisksRegression,
+    _assembly,
+)
 from surpyval.univariate.competing_risks._assembly import (
     incidence_on_probability_scale,
 )
@@ -185,3 +196,128 @@ def test_any_other_cause_takes_its_own_functions(kind, build):
     model = build()
     for name in ("qf", "sf"):
         assert pcr._formula(model, name) == getattr(model, name), kind
+
+
+# Times unsorted, repeated, at 0, in the far tail and infinite.
+TIMES_1898 = np.array([7.0, 0.3, 7.0, 0.0, 2.5, 0.3, 40.0, 1e3, np.inf, 1.1])
+
+
+def _closed_form_1898(rate, total, t):
+    """CIF_k(t) of causes with proportional hazards: the cause's share
+    ``rate / total`` of the all-cause failure probability
+    ``1 - exp(-total t)`` (``t`` already on the hazards' scale)."""
+    return rate / total * -np.expm1(-total * t)
+
+
+@pytest.mark.parametrize(
+    "rates", [(0.2, 0.05), (1.0, 2.0, 0.5)], ids=["two", "three"]
+)
+def test_issue_1898_exponential_causes_have_the_closed_form(rates):
+    model = ParametricCompetingRisks.from_fitted(
+        {k: sp.Exponential.from_params([r]) for k, r in enumerate(rates)}
+    )
+    total = sum(rates)
+    for k, rate in enumerate(rates):
+        got = model.cif(TIMES_1898, k)
+        np.testing.assert_allclose(
+            got,
+            _closed_form_1898(rate, total, TIMES_1898),
+            rtol=1e-10,
+            atol=0,
+        )
+        # each time its single call's value, bit for bit
+        single = np.array([model.cif(t, k) for t in TIMES_1898])
+        np.testing.assert_array_equal(got, single)
+
+
+def test_issue_1898_weibull_causes_with_a_common_shape():
+    # h_k = beta t^(beta - 1) / alpha_k^beta: proportional hazards, the
+    # cause's share alpha_k^-beta of their sum.
+    beta, alphas = 1.7, (10.0, 6.0)
+    model = ParametricCompetingRisks.from_fitted(
+        {k: sp.Weibull.from_params([a, beta]) for k, a in enumerate(alphas)}
+    )
+    shares = [a**-beta for a in alphas]
+    total = sum(shares)
+    for k, share in enumerate(shares):
+        got = model.cif(TIMES_1898, k)
+        np.testing.assert_allclose(
+            got,
+            _closed_form_1898(share, total, TIMES_1898**beta),
+            rtol=1e-10,
+            atol=0,
+        )
+        single = np.array([model.cif(t, k) for t in TIMES_1898])
+        np.testing.assert_array_equal(got, single)
+
+
+def test_issue_1898_regression_pairs_are_their_single_calls():
+    rng = np.random.default_rng(3)
+    n = 120
+    Z = rng.normal(size=(n, 1))
+    t_a = 10 * rng.weibull(2.0, n) * np.exp(-0.4 * Z[:, 0])
+    t_b = rng.exponential(15, n)
+    x = np.minimum(t_a, t_b)
+    e = np.where(t_a < t_b, "a", "b").astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(x, Z, e)
+    t = np.array([3.0, 0.5, 3.0, 12.0, 0.0, 40.0])
+    rows = np.array([[0.0], [1.0], [0.0], [1.0], [0.0], [-0.5]])
+    for k in ("a", "b"):
+        got = model.cif(t, rows, k)
+        single = np.array(
+            [model.cif(ti, row[None, :], k) for ti, row in zip(t, rows)]
+        )
+        np.testing.assert_array_equal(got, single)
+        np.testing.assert_array_equal(got[0], got[2])
+
+
+def test_issue_1898_a_vector_call_shares_the_evaluations():
+    # Two exponential causes, rates 1 and 2: each of 200 times is
+    # integrated on its own, but the integrand is called once a step over
+    # every time, not once a node a time.
+    calls = []
+
+    def quantile(p):
+        calls.append(np.size(p))
+        return -np.log1p(-p)
+
+    t = np.linspace(0.01, 5.0, 200)
+    got = incidence_on_probability_scale(
+        -np.expm1(-t), quantile, [lambda s: np.exp(-2 * s)]
+    )
+    np.testing.assert_allclose(got, -np.expm1(-3 * t) / 3, rtol=1e-11)
+    assert len(calls) < 200
+
+
+def test_issue_1898_an_integral_stopped_at_its_limit_warns(monkeypatch):
+    # Starved: no subinterval may be split. Each point's value is then the
+    # rule's first estimate, which must not be returned silently.
+    monkeypatch.setattr(_assembly, "_LIMIT", 1)
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "a": sp.Weibull.from_params([10.0, 2.0]),
+            "b": sp.LogNormal.from_params([2.5, 0.6]),
+        }
+    )
+    with pytest.warns(IntegrationWarning, match=r"at 3 of 3 point\(s\)"):
+        model.cif(np.array([2.0, 8.0, 30.0]), "a")
+    with pytest.warns(IntegrationWarning, match="limit of 1 subintervals"):
+        incidence_on_probability_scale(
+            np.array([0.5]),
+            lambda p: -np.log1p(-p),
+            [lambda s: np.exp(-2 * s)],
+        )
+
+
+def test_issue_1898_an_integral_that_settles_does_not_warn():
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "a": sp.Weibull.from_params([10.0, 2.0]),
+            "b": sp.LogNormal.from_params([2.5, 0.6]),
+        }
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.cif(np.linspace(0.0, 60.0, 50), "a")
