@@ -597,6 +597,9 @@ def test_method_contract(name, what):
             swept=(),
             offered=("wald", "lr", "parametric_bootstrap", "bootstrap"),
             same=("wald",),
+            # (each kind must reach its engine: 'bootstrap' the
+            # parametric one's while it is read as that)
+            renamed={"bootstrap": "parametric_bootstrap"},
         )
     assert problems == []
 

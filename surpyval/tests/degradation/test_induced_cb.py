@@ -250,6 +250,9 @@ def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
 
 
 @pytest.mark.slow
+# (each end a case: the reference's constrained search takes minutes an
+# end, so the two ends run apart)
+@pytest.mark.parametrize("side", ["lower", "upper"])
 @pytest.mark.parametrize(
     "name, t",
     [
@@ -259,12 +262,14 @@ def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
         ("quadratic_falling", 900.0),
     ],
 )
-def test_each_end_is_where_the_profile_deviance_is_critical(name, t, request):
+def test_each_end_is_where_the_profile_deviance_is_critical(
+    name, t, side, request
+):
     model, ref = _reference(name, request)
     lo, hi = model.induced_cb(t, on="ff")
     assert lo < float(model.induced_ff(t)) < hi
-    for end in (lo, hi):
-        assert ref.deviance(t, end) == pytest.approx(CRIT, abs=D_TOL)
+    end = {"lower": lo, "upper": hi}[side]
+    assert ref.deviance(t, end) == pytest.approx(CRIT, abs=D_TOL)
 
 
 # -- the bound's own rules -----------------------------------------------

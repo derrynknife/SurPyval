@@ -29,17 +29,20 @@ rather than the mutation, and fail the clean run mutmut starts with:
 
 Two more things make mutmut's bookkeeping match the suite:
 
-- the conformance suite caches each case's fitted model
-  (``registry._fitted``) and each uncertainty method's result
-  (``test_options._CACHE``) for the session. mutmut records which tests
-  reach a function in one clean run, and runs a mutant against those
-  tests only; with the caches, only the first test to fit a case or
-  compute a bound reaches the code, so a mutant is tried against a
+- the conformance suite shares fits and results between tests: each
+  case's fitted model (``registry._fitted``) and the shared fits'
+  fingerprints (``shared.shared_fit``), the results of a unit of
+  ``test_options.py``'s bound tests (``test_options.UNIT_RESULTS``) and
+  its probes' fit (``test_options._PROBE_FIT``). mutmut records which
+  tests reach a function in one clean run, and runs a mutant against
+  those tests only; with the caches, only the first test to fit a case
+  or compute a bound reaches the code, so a mutant is tried against a
   fraction of the tests that would catch it (``cb`` ignoring
   ``alpha_ci`` "survived", yet fails 12 of the Kaplan-Meier option
   checks). A mutant tried in a worker forked after the caches were
-  filled would not reach the code at all. This plugin empties both
-  caches before every test;
+  filled would not reach the code at all. This plugin empties every one
+  of them before every test (``shared.clear_caches``, which
+  ``test_mutmut_plugin.py`` checks);
 - ``MUTATION_CASES`` (a comma-separated list of conformance case names,
   set by ``run.sh``) keeps only the conformance tests of those cases:
   the others exercise other modules and cost time.
@@ -192,7 +195,7 @@ def pytest_runtest_setup(item):
     # Every test fits its models and computes its bounds afresh (see the
     # module docstring).
     for name, module in list(sys.modules.items()):
-        if name.endswith("tests.conformance.registry"):
+        if name.endswith("tests.conformance.shared"):
+            module.clear_caches()
+        elif name.endswith("tests.conformance.registry"):
             module._fitted.cache_clear()
-        elif name.endswith("tests.conformance.test_options"):
-            module._CACHE.clear()
