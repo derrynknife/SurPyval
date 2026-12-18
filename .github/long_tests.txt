@@ -2,7 +2,7 @@
 # 3.13 run them weekly (DECISIONS.md, 17 Dec 2026). Written by
 # scripts/long_tests.py from .github/test_durations.json (over 60 s,
 # conformance tests left out); do not edit by hand.
-# 127 tests, 6.6 hours of recorded time.
+# 129 tests, 6.6 hours of recorded time.
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[PromotionTimeCure(Exponential)]
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[ZeroInflated(Exponential)]
 surpyval/tests/bayes/test_fit_regression.py::test_a_belief_about_a_life_at_given_covariates
@@ -17,9 +17,10 @@ surpyval/tests/bayes/test_royston_parmar_bayes.py::test_units_and_origins_do_not
 surpyval/tests/bayes/test_royston_parmar_bayes.py::test_units_and_origins_do_not_change_a_regressions_posterior[odds]
 surpyval/tests/bayes/test_tail_precision.py::test_random_follows_the_predictive[grid-Beta]
 surpyval/tests/degradation/test_induced_cb.py::test_a_second_maximum_is_not_the_fit
-surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[common_intercept-1200.0]
-surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[linear-1200.0]
-surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[quadratic_falling-900.0]
+surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[linear-1200.0-lower]
+surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[linear-1200.0-upper]
+surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[quadratic_falling-900.0-lower]
+surpyval/tests/degradation/test_induced_cb.py::test_each_end_is_where_the_profile_deviance_is_critical[quadratic_falling-900.0-upper]
 surpyval/tests/degradation/test_induced_cb.py::test_small_noise_is_noise
 surpyval/tests/degradation/test_induced_cb.py::test_the_estimate_is_the_closed_form_at_the_ml_fit[common_intercept]
 surpyval/tests/degradation/test_induced_cb.py::test_the_estimate_is_the_closed_form_at_the_ml_fit[linear]
@@ -28,7 +29,8 @@ surpyval/tests/degradation/test_induced_cb.py::test_the_wald_bound_is_the_delta_
 surpyval/tests/degradation/test_induced_cb.py::test_two_readings_a_unit_have_the_ml_fit
 surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_cif_steps_agree_with_cif
 surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_delayed_entry_checks_each_cause_and_the_incidence_from_entry
-surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_incidence_distance_is_the_largest_gap
+surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_incidence_distance_is_the_largest_gap[a]
+surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_incidence_distance_is_the_largest_gap[b]
 surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_plot_draws_by_cause
 surpyval/tests/diagnostics/test_parametric_competing_risks.py::test_right_truncation_is_not_compared_with_aalen_johansen
 surpyval/tests/ml/forest/test_competing_risks_forest.py::test_cause_specific_mortality_and_score
