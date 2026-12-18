@@ -11,6 +11,8 @@ parameters (``sf``, ``ff``, ``df``, ``hf``, ``Hf``, ``qf``, ``cs``,
 ``mean``, ``var``, ``moment``, ``entropy``, ``random``, ``random_data``),
 the same model with other parameters (``with_params``, ``extras``),
 its bootstrap refits (``bootstrap``, a ``ParametricBootstrap``),
+a check of a bound's coverage by simulation from the fitted model
+(``coverage_check``, a ``CoverageCheck``),
 a maximum-likelihood fit's reduced bias adjustment (``rba``),
 confidence bounds
 on those functions (``cb``, with ``method="pivotal"`` for a
@@ -26,4 +28,7 @@ serialisation. How to use it is shown in
    :members:
 
 .. autoclass:: surpyval.univariate.parametric.ParametricBootstrap
+   :members:
+
+.. autoclass:: surpyval.univariate.parametric.CoverageCheck
    :members:
