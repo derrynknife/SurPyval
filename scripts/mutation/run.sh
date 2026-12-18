@@ -141,7 +141,7 @@ VIRTUAL_ENV="$venv" uv pip install -q --no-deps -e "$copy"
     echo "    conftest.py"
     echo "    mutmut_plugin.py"
     echo "    stubs/"
-    # -m "not slow": the pull-request selection of the conformance suite.
+    # -m "not slow": the quick selection of the conformance suite.
     # The property tests run their default ("fast") profile.
     printf "pytest_add_cli_args=\n    -p\n    mutmut_plugin\n"
     printf "    -p\n    no:cacheprovider\n    -m\n    not slow\n"

@@ -43,8 +43,8 @@ The smoke run
 The release pull request runs each study as a *smoke run*: the same
 study, seeds and code, at a handful of replicates, to show that it runs
 and that nothing is grossly wrong -- an implementation bug, not a
-statistical shortfall. The full studies run weekly on ``dev``; the
-maintainer's decision of 15 December 2026 (DECISIONS.md). The switch is
+statistical shortfall. The full studies run weekly on ``main``; the
+maintainer's decisions of 15 and 18 December 2026 (DECISIONS.md). The switch is
 the environment variable ``SURPYVAL_CALIBRATION_SMOKE=1`` (or pytest's
 ``--calibration-smoke``, which sets it); without it every study runs
 exactly as written.
@@ -146,7 +146,7 @@ SMOKE_RULE = (
     "chi-square band at {:g}, at least {:g} to {:g}; a mean curve only "
     "beyond max({:g}, t) standard errors plus slack; a variance ratio only "
     "outside its chi-square band, at least 0.25 to 4. These are not "
-    "coverage results: the full studies run weekly on dev."
+    "coverage results: the full studies run weekly on main."
 ).format(
     SMOKE_ENV,
     SMOKE_REPS,

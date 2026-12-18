@@ -250,6 +250,9 @@ def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
 
 
 @pytest.mark.slow
+# (each end a case: the reference's constrained search takes minutes an
+# end, so the two ends run apart)
+@pytest.mark.parametrize("side", ["lower", "upper"])
 @pytest.mark.parametrize(
     "name, t",
     [
@@ -259,12 +262,14 @@ def test_the_estimate_is_the_closed_form_at_the_ml_fit(name, request):
         ("quadratic_falling", 900.0),
     ],
 )
-def test_each_end_is_where_the_profile_deviance_is_critical(name, t, request):
+def test_each_end_is_where_the_profile_deviance_is_critical(
+    name, t, side, request
+):
     model, ref = _reference(name, request)
     lo, hi = model.induced_cb(t, on="ff")
     assert lo < float(model.induced_ff(t)) < hi
-    for end in (lo, hi):
-        assert ref.deviance(t, end) == pytest.approx(CRIT, abs=D_TOL)
+    end = {"lower": lo, "upper": hi}[side]
+    assert ref.deviance(t, end) == pytest.approx(CRIT, abs=D_TOL)
 
 
 # -- the bound's own rules -----------------------------------------------
@@ -353,7 +358,7 @@ def test_readings_with_no_noise_are_refused():
     assert "path_param_mean and path_param_cov" in message
 
 
-@pytest.mark.parametrize("method", ["exact", "bca"])
+@pytest.mark.parametrize("method", ["exact", "parametric_bootstrap"])
 def test_the_other_kinds_of_bound_are_refused_by_name(method, linear):
     model, _ = linear
     with pytest.raises(ValueError, match="'method' must be one of") as e:
@@ -921,3 +926,49 @@ def test_the_units_of_time_do_not_matter():
             out.append(np.array(z))
         np.testing.assert_allclose(out[1], out[0], atol=1e-6)
         np.testing.assert_allclose(out[2], out[0], atol=1e-6)
+
+
+# -- the BCa interval of the bootstrap -------------------------------------
+def test_the_bca_interval_is_the_textbook_one_of_the_units_refitted(linear):
+    # Efron's BCa interval (_helpers.textbook_bca), from the analysis
+    # refitted here to the engine's resamples of the units (a generator
+    # seeded 11, eight units at a time) and to the units with each left
+    # out, by the public DegradationAnalysis.fit, is method="bca"'s.
+    from surpyval.tests._helpers import textbook_bca
+
+    model, (x, y, i) = linear
+    t = 1500.0
+
+    def refit(units):
+        rows = [np.flatnonzero(i == u) for u in units]
+        ids = np.concatenate([np.full(len(r), n) for n, r in enumerate(rows)])
+        every = np.concatenate(rows)
+        again = _fit((x[every], y[every], ids), threshold=THRESHOLD)
+        return float(np.ravel(again.induced_ff(t))[0])
+
+    rng = np.random.default_rng(11)
+    draws = [refit(model.units[rng.integers(0, 8, size=8)]) for _ in range(99)]
+    jack = [refit(np.delete(model.units, k)) for k in range(8)]
+    estimate = float(np.ravel(model.induced_ff(t))[0])
+    for side in ("two-sided", "lower", "upper"):
+        got = model.induced_cb(
+            t, on="ff", bound=side, method="bca", n_boot=99, random_state=11
+        )
+        np.testing.assert_allclose(
+            np.ravel(got),
+            np.ravel(textbook_bca(draws, estimate, jack, bound=side)),
+            rtol=1e-6,
+        )
+    sf = model.induced_cb(t, method="bca", n_boot=99, random_state=11)
+    np.testing.assert_allclose(
+        np.ravel(sf),
+        1.0 - textbook_bca(draws, estimate, jack)[::-1],
+        rtol=1e-6,
+    )
+
+
+def test_the_bca_interval_is_refused_on_the_edge(common_intercept):
+    model, _ = common_intercept
+    with pytest.raises(ValueError, match="Andrews 2000") as e:
+        model.induced_cb(1500.0, method="bca", n_boot=5)
+    assert "Use method='lr'" in str(e.value)

@@ -49,7 +49,12 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    jackknife_draws,
+)
 from surpyval.serialisation import (
     FLOAT,
     RAW,
@@ -577,6 +582,12 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         is rerun, folding the estimation uncertainty into the band.
         Percentile bounds are returned.
 
+        ``method="bca"``: Efron's bias-corrected and accelerated (BCa)
+        interval of the same refits (Efron 1987; Efron & Tibshirani 1993,
+        ch. 14), its bias correction from the share of refits below the
+        estimate, its acceleration from the jackknife over the same units
+        (the fit rerun with each unit left out in turn).
+
         ``method="wald"`` and ``method="lr"``: with a location-scale
         degradation distribution the failure probability depends on the
         parameters only through the standardised distance to the threshold,
@@ -604,20 +615,20 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
-        method : {'bootstrap', 'wald', 'lr'}, optional
+        method : {'bootstrap', 'wald', 'lr', 'bca'}, optional
             The kind of bound, as above. Default ``'bootstrap'``.
         """
         # 'R' and 'F' are the aliases every other ``cb`` takes; they
         # were refused here (#416).
         method = check_bound_method(
-            self, "cb", method, ("bootstrap", "wald", "lr")
+            self, "cb", method, ("bootstrap", "wald", "lr", "bca")
         )
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        if method != "bootstrap":
+        if method not in ("bootstrap", "bca"):
             from . import _destructive_bounds
 
             return _destructive_bounds.cb(self, x, on, method, alpha_ci, bound)
@@ -657,7 +668,13 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             advice="treat the bounds as rough; more specimens, or more of "
             "them failing within the test, would settle them",
         )
-        return percentile_bounds(draws, alpha_ci, bound)
+        if method == "bootstrap":
+            return percentile_bounds(draws, alpha_ci, bound)
+        from surpyval.univariate._refit_bounds import bca_bounds
+
+        jack, weights = jackknife_draws(rs, lambda m: getattr(m, on)(x))
+        estimate = getattr(self, on)(x)
+        return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
 
     # -- serialisation ----------------------------------------------------
 

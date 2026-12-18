@@ -37,8 +37,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap",),
     },
     "CopulaModel": {
-        "kendall_tau_cb": ("bootstrap",),
-        "spearman_rho_cb": ("bootstrap",),
+        "kendall_tau_cb": ("bootstrap", "bca"),
+        "spearman_rho_cb": ("bootstrap", "bca"),
+    },
+    # BCa on the parameters (the jackknife over the units); cb refuses it
+    "DiscreteTimeRegressionModel": {
+        "param_cb": ("bca",),
     },
     "CoxFrailtyModel": {
         "param_cb": ("wald", "bca"),
@@ -109,37 +113,37 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bootstrap",),
     },
     "PanelMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "sojourn_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "PanelMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "sojourn_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisks": {
-        "cb": ("lr", "bootstrap"),
-        "rmtl": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "rmtl": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisksRegression": {
-        "cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), swept on CrowAMSAA and GoelOkumoto, and the parametric
@@ -337,9 +341,9 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     # cases are IFM fits that estimated their margins, and refuse them)
     "IndependenceCopula": {
         "cb": ("lr",),
-        "kendall_tau_cb": ("lr", "bootstrap"),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr",),
-        "spearman_rho_cb": ("lr", "bootstrap"),
+        "spearman_rho_cb": ("lr", "bootstrap", "bca"),
     },
     "LogNormalAFT": {
         "cs_cb": ("bootstrap", "bca"),
@@ -401,10 +405,10 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("bootstrap", "bca"),
     },
     "VineCopula[D=3]": {
-        "param_cb": ("bootstrap",),
+        "param_cb": ("bootstrap", "bca"),
     },
     "VineCopula[D=3,censored]": {
-        "param_cb": ("bootstrap",),
+        "param_cb": ("bootstrap", "bca"),
     },
     "Weibull": {
         "cb": ("bootstrap", "bca"),

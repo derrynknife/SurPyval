@@ -304,6 +304,10 @@ def test_wald_bounds_and_refusals(fitted):
     for name in fitted.parameter_names:
         with pytest.raises(ValueError, match="one series of failures"):
             fitted.param_cb(name, method="bootstrap")
+        # BCa's acceleration is the case jackknife's: none on one series
+        with pytest.raises(ValueError, match="no independent units") as e:
+            fitted.param_cb(name, method="bca")
+        assert "method='parametric_bootstrap'" in str(e.value)
     with pytest.raises(ValueError, match="name"):
         fitted.param_cb("psi")
     given = LittlewoodVerrall.from_params(TRUTH, n=20)

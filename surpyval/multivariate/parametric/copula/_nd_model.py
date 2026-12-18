@@ -231,8 +231,8 @@ class MultivariateCopulaModel(CopulaModel):
     ) -> npt.NDArray:
         """Confidence bounds on the joint ``sf`` or ``ff``, as
         :meth:`CopulaModel.cb` (its arguments, and its ``method``:
-        ``'wald'``, the default, ``'lr'`` or ``'bootstrap'``, each
-        offered or refused by name as there). A vine has neither
+        ``'wald'``, the default, ``'lr'``, ``'bootstrap'`` or ``'bca'``,
+        each offered or refused by name as there). A vine has neither
         function, so it refuses, saying what to use, whatever else the
         model has."""
         if hasattr(self.copula, "_no_joint_probability"):

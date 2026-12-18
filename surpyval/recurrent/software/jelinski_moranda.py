@@ -82,6 +82,16 @@ _NO_BOOTSTRAP = (
 )
 
 #: Why a model without its failure times has no parametric bootstrap.
+#: Why one campaign has no BCa bound.
+_NO_BCA = (
+    "BCa's acceleration is the jackknife over the units the case "
+    "bootstrap resamples, and one campaign is one series of failures with "
+    "no independent units to leave out; the parametric bootstrap simulates "
+    "campaigns instead, and its interval is the percentile one (the "
+    "jackknife of a simulation is not defined)"
+)
+
+
 _NO_SIMULATION = (
     "it simulates the campaign again as it was run (to its last failure, "
     "or to the end of testing), and this model does not hold its failure "
@@ -822,12 +832,16 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     def _check_method(self, method: str, what: str) -> str:
         offered: tuple[str, ...] = ("lr", "wald")
-        refusals: dict[str, Any] = {"bootstrap": _NO_BOOTSTRAP}
+        refusals: dict[str, Any] = {
+            "bootstrap": _NO_BOOTSTRAP,
+            "bca": (_NO_BCA, _NO_BOOTSTRAP[1]),
+        }
         if self._can_simulate():
             offered += ("parametric_bootstrap",)
         else:
             # (the case bootstrap's refusal names only what this model has)
             refusals["bootstrap"] = (_NO_BOOTSTRAP[0], _NO_SIMULATION[1])
+            refusals["bca"] = (_NO_BCA, _NO_SIMULATION[1])
             refusals["parametric_bootstrap"] = _NO_SIMULATION
         return check_bound_method(self, what, method, offered, **refusals)
 
