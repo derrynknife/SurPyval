@@ -27,11 +27,13 @@ Every growth model's intensity, cumulative intensity and MTBF bounds are
 then checked to move outward as the level shrinks, ``1e-6`` to ``1e-12``.
 """
 
+import re
 import warnings
 
 import mpmath as mp
 import numpy as np
 import pytest
+from scipy.stats import chi2, norm
 
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.tests.conformance import registry as reg
@@ -129,22 +131,89 @@ def test_goel_okumoto_faults_left_run_off_where_the_limit_is_inside(bound):
     # the limit as any, along b -> 0 with a b held near c, and their
     # faults left, (c / b) e^{-b T}, run off to infinity; where it is
     # not, the bound is finite. (Without the limit as a candidate the
-    # 1e-6 bound was 1.0133e307, where the members' search stopped.)
+    # 1e-6 bound was 1.0133e307, where the members' search stopped.) The
+    # open side says so (#1863); the finite one is silent.
     model = _fit("GoelOkumoto")
     n, exposure = 25.0, 180.0
     limit_nll = n - n * np.log(n / exposure)
     deviance = 2.0 * (limit_nll - model._neg_ll(np.asarray(model.params)))
     assert critical_value(0.01, bound) < deviance < critical_value(1e-6, bound)
+    # The open side's level: above it the region stops short of the limit
+    level = (
+        chi2.sf(deviance, 1)
+        if bound == "two-sided"
+        else norm.sf(np.sqrt(deviance))
+    )
     found = {}
     for alpha_ci in (0.01, 1e-6):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            cb = model.remaining_faults_cb(
+                60.0, alpha_ci=alpha_ci, method="lr", bound=bound
+            )
+        if alpha_ci == 0.01:
+            assert not caught, [str(w.message) for w in caught]
+        else:
+            _assert_open_upper(caught, deviance, alpha_ci, bound, level)
+        found[alpha_ci] = float(np.asarray(cb).reshape(-1)[-1])
+    assert np.isfinite(found[0.01])
+    assert found[1e-6] == np.inf
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+@pytest.mark.parametrize("name", ["GoelOkumoto", "EffortClock", "ChangePoint"])
+def test_faults_left_is_silent_at_ordinary_levels_and_open_at_1e6(name, bound):
+    # The models whose faults left run off on their constant-rate limit:
+    # at 80% to 99% the region stops short of it (the limit's deviance is
+    # 16.99, 15.68 and 6.639: the change point's is just above the 0.01
+    # two-sided critical value, 6.635), and the bound is finite and
+    # silent; at 1e-6 it reaches it, and the open side warns (#1863).
+    model = _fit(name)
+    for alpha_ci in (0.2, 0.1, 0.05, 0.01):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             cb = model.remaining_faults_cb(
                 60.0, alpha_ci=alpha_ci, method="lr", bound=bound
             )
-        found[alpha_ci] = float(np.asarray(cb).reshape(-1)[-1])
-    assert np.isfinite(found[0.01])
-    assert found[1e-6] == np.inf
+        assert np.all(np.isfinite(cb)), (alpha_ci, cb)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        cb = model.remaining_faults_cb(
+            60.0, alpha_ci=1e-6, method="lr", bound=bound
+        )
+    assert float(np.asarray(cb).reshape(-1)[-1]) == np.inf
+    # the limit's deviance as the warning gives it: below the critical
+    # value, and above the 0.01 one (so the level it names is below 0.01)
+    found = re.search(
+        r"deviance from the fit, ([0-9.e+-]+),", str(caught[0].message)
+    )
+    assert found, [str(w.message) for w in caught]
+    deviance = float(found.group(1))
+    assert critical_value(0.01, bound) < deviance < critical_value(1e-6, bound)
+    level = (
+        chi2.sf(deviance, 1)
+        if bound == "two-sided"
+        else norm.sf(np.sqrt(deviance))
+    )
+    _assert_open_upper(caught, deviance, 1e-6, bound, level)
+
+
+def _assert_open_upper(caught, deviance, alpha_ci, bound, level):
+    """The warnings ``caught`` are one open upper side's (#1863): a
+    ``RuntimeWarning`` saying what happened (no upper end: the region
+    reaches the limit, whose deviance is below the critical value, and
+    ``inf`` is returned) and what to do (the level above which the bound
+    is finite; ``method='wald'`` or ``method='bootstrap'``)."""
+    assert caught, "the open side did not warn"
+    for w in caught:
+        m = str(w.message)
+        assert issubclass(w.category, RuntimeWarning), (w.category, m)
+        assert "has no upper end" in m, m
+        assert f"deviance from the fit, {deviance:.6g}" in m, m
+        assert f"critical value {critical_value(alpha_ci, bound):.4g}" in m
+        assert "inf is returned" in m, m
+        assert f"alpha_ci above {level:.3g} ({bound})" in m, m
+        assert "method='wald'" in m and "method='bootstrap'" in m, m
 
 
 def _ladder(name, function, bound):

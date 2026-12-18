@@ -52,6 +52,7 @@ is what they return.
 
 from __future__ import annotations
 
+import functools
 import warnings
 from collections.abc import Mapping
 from typing import Any
@@ -835,6 +836,23 @@ def fit_shared_frailty(
 # ---------------------------------------------------------------------------
 
 
+def _infinite(lim: npt.NDArray) -> float:
+    return float(np.inf)
+
+
+def _runs_off(psi: Any) -> Any:
+    """A function the model bounds, ``psi`` (the log of ``cif``, ``iif``
+    or ``mcf``, the population's or a cluster's of frailty ``u > 0``), on
+    the inverse Gaussian frailty's limit as ``theta`` grows
+    (``StableHalfLimit``): ``inf``. On the way to the limit the baseline's
+    cumulative intensity is ``theta / 2`` times the limit's (the Laplace
+    transform ``exp((1 - sqrt(1 + 2 theta s)) / theta)`` at ``s = theta
+    S / 2`` tends to ``exp(-sqrt(S))``), and the frailty's mean stays 1,
+    so each of these, the baseline's intensity or cumulative intensity
+    times a positive constant, grows in proportion to ``theta`` (#1863)."""
+    return _infinite
+
+
 def _coefficients(model: Any) -> npt.NDArray:
     """The model's coefficients, ``nan`` where aliased."""
     return np.asarray(model.coeffs, dtype=float)
@@ -1282,12 +1300,18 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
                 stable = _Likelihood(
                     lik.dist, lik.layout, lik.Z, "positive_stable"
                 )
-                region.dist = StableHalfLimit(
+                limit = StableHalfLimit(
                     _FloatLikelihood(stable),
                     list(self.parameter_names),
                     self._parameter_bounds(),
                     held,
                     len(self.dist.parameter_names),
+                )
+                region.dist = limit
+                # and as a limit of the region (``LimitFit``), on which
+                # the functions run off (``_runs_off``, #1863)
+                region.__dict__["_lr_limit_source"] = functools.partial(
+                    limit.limit_fit, on_limit=_runs_off
                 )
             self._lr_region = region
         return region

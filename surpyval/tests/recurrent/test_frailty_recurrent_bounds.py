@@ -440,3 +440,216 @@ def test_a_joint_model_from_parameters_refuses_wald_parameter_bounds():
         model.param_cb("theta")
     with pytest.raises(ValueError, match="carry no data"):
         model.param_cb("alpha", method="wald", bound="lower")
+
+
+# -- #1863: the inverse Gaussian frailty's open side -----------------------
+#
+# The registry's fleet (``frailty_recurrent_data``: ten systems to 60)
+# with an inverse Gaussian frailty of mean 1 and variance theta. As theta
+# grows with the baseline's cumulative intensity scaled by theta / 2, the
+# frailty's Laplace transform exp((1 - sqrt(1 + 2 theta s)) / theta)
+# tends to exp(-sqrt(S)), the Levy frailty (positive stable, index 1/2),
+# whose likelihood stays finite while every cif, iif and mcf, the
+# baseline's times a constant, grows with theta. The likelihood of that
+# limit is below the fit's by a deviance D: at levels whose critical
+# value is above D the region reaches it, and the upper bound on the
+# cumulative intensity has no end. The reference D is computed here from
+# the two marginal likelihoods written from the frailty densities
+# (``E[u^n e^{-uL}]`` as a Bessel K), not from the package's: 10.0954178
+# (the same to 10 digits at 50 digits in mpmath, profiling theta out to
+# 1e16, where the profile rises to it monotonically).
+
+
+def _ig_fleet():
+    from surpyval.tests.conformance.registry_fixtures import (
+        frailty_recurrent_data,
+    )
+
+    return frailty_recurrent_data()
+
+
+def _event_ages():
+    d = _ig_fleet()
+    x, i, c = d["x"], d["i"], d["c"]
+    return [x[(i == k) & (c == 0)] for k in np.unique(i)]
+
+
+def _log_moments(n, L, family, theta=None):
+    """log E[u^n exp(-u L)]: the inverse Gaussian of mean 1 and variance
+    theta, or the Levy frailty with Laplace transform exp(-sqrt(s)), from
+    int u^(nu - 1) exp(-a u - b / u) du = 2 (b / a)^(nu / 2) K_nu(2
+    sqrt(a b)), nu = n - 1/2."""
+    from scipy.special import kve
+
+    nu = n - 0.5
+    if family == "levy":
+        a, b, const = L, 0.25, -0.5 * np.log(np.pi) - np.log(2.0)
+    else:
+        lam = 1.0 / theta
+        a, b = lam / 2 + L, lam / 2
+        const = 0.5 * np.log(lam / (2 * np.pi)) + lam
+    z = 2 * np.sqrt(a * b)
+    return (
+        const + np.log(2.0) + nu / 2 * np.log(b / a) + np.log(kve(nu, z)) - z
+    )
+
+
+def _ig_reference_deviance():
+    """The deviance of the Levy limit from the inverse Gaussian fit, each
+    maximised over CrowAMSAA's (alpha, beta), cif = (t / alpha)^beta."""
+    ages = _event_ages()
+    n = np.array([len(e) for e in ages], dtype=float)
+    log_sum = np.array([np.log(e).sum() for e in ages])
+
+    def ll(v, family):
+        alpha, beta = np.exp(v[0]), np.exp(v[1])
+        L = (60.0 / alpha) ** beta
+        theta = np.exp(v[2]) if family == "ig" else None
+        events = n * (np.log(beta) - beta * v[0]) + (beta - 1) * log_sum
+        return float(np.sum(events + _log_moments(n, L, family, theta)))
+
+    def best(family, start):
+        v, top = np.asarray(start, dtype=float), -np.inf
+        for _ in range(5):
+            res = minimize(
+                lambda w: -ll(w, family),
+                v,
+                method="Nelder-Mead",
+                options={"xatol": 1e-12, "fatol": 1e-13, "maxiter": 20000},
+            )
+            if not -res.fun > top + 1e-13:
+                break
+            v, top = res.x, -res.fun
+        return top
+
+    fit = best("ig", np.log([16.6, 1.31, 0.3]))
+    limit = best("levy", np.log([16.1, 1.31]))
+    return 2 * (fit - limit)
+
+
+@pytest.fixture(scope="module")
+def ig_model():
+    d = _ig_fleet()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return CrowAMSAA.fit(
+            d["x"], d["i"], d["c"], d["n"], frailty="inverse_gaussian"
+        )
+
+
+@pytest.fixture(scope="module")
+def ig_deviance():
+    return _ig_reference_deviance()
+
+
+def _lr_call(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = np.asarray(call(), dtype=float)
+    # (the open side's warning is a RuntimeWarning, as every bound's is)
+    assert all(issubclass(w.category, RuntimeWarning) for w in caught), [
+        (w.category, str(w.message)) for w in caught
+    ]
+    return out, [str(w.message) for w in caught]
+
+
+def test_issue_1863_the_reference_limit_is_between_the_levels(ig_deviance):
+    assert ig_deviance == pytest.approx(10.0954178, abs=1e-6)
+    # so the two-sided region reaches it at 0.001, and not at 0.002
+    assert chi2.isf(0.002, 1) < ig_deviance < chi2.isf(0.001, 1)
+
+
+def _assert_open(messages, deviance):
+    open_side = [m for m in messages if "has no upper end" in m]
+    assert open_side, messages
+    for m in open_side:
+        assert f"{deviance:.6g}" in m
+        assert "inf is returned" in m
+        assert "method='wald'" in m and "method='bootstrap'" in m
+    # (open, not a search that fell short)
+    assert not [m for m in messages if "did not converge" in m], messages
+
+
+@pytest.mark.parametrize("alpha_ci", [1e-3, 1e-6, 1e-10])
+def test_issue_1863_inverse_gaussian_cif_upper_is_open(
+    ig_model, ig_deviance, alpha_ci
+):
+    # The upper bound was where the search stopped, 1e151 to 1e154 (at
+    # 1e-3, 1.46e154 at 55), with at most a warning that the search had
+    # not converged there.
+    out, messages = _lr_call(
+        lambda: ig_model.cif_cb(55.0, alpha_ci=alpha_ci, method="lr")
+    )
+    lower, upper = out
+    assert upper == np.inf
+    assert 0 < lower < float(ig_model.cif(55.0))
+    _assert_open(messages, ig_deviance)
+
+
+def test_issue_1863_every_function_and_side_runs_off(ig_model, ig_deviance):
+    # one side at 1e-4 (critical value 13.8 > D); iif and mcf, and a
+    # cluster's cif given its frailty, at 1e-6
+    calls = [
+        lambda: ig_model.cif_cb(
+            40.0, alpha_ci=1e-4, bound="upper", method="lr"
+        ),
+        lambda: ig_model.iif_cb(40.0, alpha_ci=1e-6, method="lr")[1],
+        lambda: ig_model.mcf_cb(40.0, alpha_ci=1e-6, method="lr")[1],
+        lambda: ig_model.cif_cb(40.0, alpha_ci=1e-6, frailty=2.0, method="lr")[
+            1
+        ],
+    ]
+    for call in calls:
+        upper, messages = _lr_call(call)
+        assert upper == np.inf
+        _assert_open(messages, ig_deviance)
+
+
+def test_issue_1863_short_of_the_limit_the_bound_is_finite(ig_model):
+    # At 0.002 two-sided (critical value 9.55 < D) the region stops
+    # short of the limit, at theta 33.1: the upper bound on cif(55) is
+    # 92.74448, the extreme found by an independent search over the
+    # marginal likelihood written as above (theta profiled on a grid,
+    # SLSQP over alpha and beta), with no warning. The one-sided upper
+    # bound at 0.001 has the same critical value.
+    for call in (
+        lambda: ig_model.cif_cb(55.0, alpha_ci=0.002, method="lr")[1],
+        lambda: ig_model.cif_cb(
+            55.0, alpha_ci=0.001, bound="upper", method="lr"
+        ),
+    ):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            upper = float(np.asarray(call()))
+        assert upper == pytest.approx(92.74448, rel=1e-6)
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.1, 0.05, 0.01])
+@pytest.mark.parametrize(
+    "name, family",
+    [
+        ("CrowAMSAA", "inverse_gaussian"),
+        ("CrowAMSAA", "gamma"),
+        ("CoxLewis", "gamma"),
+        ("Duane", "lognormal"),
+    ],
+)
+def test_issue_1863_ordinary_levels_do_not_warn(name, family, alpha_ci):
+    # 80% to 99%: every region stops short of any limit, and no side is
+    # open (the inverse Gaussian's limit is at 0.00149 two-sided)
+    import surpyval.recurrent as rc
+
+    d = _ig_fleet()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = getattr(rc, name).fit(
+            d["x"], d["i"], d["c"], d["n"], frailty=family
+        )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        out = np.asarray(
+            model.cif_cb([5.0, 55.0], alpha_ci=alpha_ci, method="lr")
+        )
+    assert np.all(np.isfinite(out))
+    assert np.all(out[:, 0] < model.cif([5.0, 55.0]))
+    assert np.all(model.cif([5.0, 55.0]) < out[:, 1])

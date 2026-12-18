@@ -109,6 +109,45 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- **A shared inverse Gaussian frailty's open likelihood-ratio side is
+  ``inf``, with a warning (#1863).** As the frailty's variance ``theta``
+  grows with the baseline's scale following it, the model's likelihood
+  tends to the Levy (positive stable, index 1/2) frailty's, while every
+  ``cif``, ``iif`` and ``mcf`` it gives grows in proportion to
+  ``theta``. Where that limit is inside the likelihood-ratio region, the
+  upper bound has no end, and ``cif_cb``, ``iif_cb`` and ``mcf_cb`` with
+  ``method='lr'`` returned wherever the search had stopped, 1e151 to
+  1e154, with at most a warning that it had not converged. The limit is
+  now a limit of the region the bounds widen onto (as a growth model's
+  is, #1864): such a side is ``inf``, with a warning naming the limit's
+  deviance, the level above which the bound is finite, and
+  ``method='wald'`` or ``method='bootstrap'`` for a finite bound. On the
+  conformance fixture (``CrowAMSAA[frailty=inverse_gaussian]``: ten
+  systems to 60) the limit's deviance is 10.0954178, from the two
+  marginal likelihoods written independently (Bessel K closed forms):
+  the two-sided upper bound on ``cif(55)`` is ``inf`` from
+  ``alpha_ci`` 0.00149 down, where it was 1.46e154 at 1e-3, 1.63e154 at
+  1e-4 (lower bound 1.7056), 1.61e154 at 1e-6 and 1.96e154 at 1e-10
+  (the bounds at the six registry ages were 6.8e151 to 1.5e154 at 1e-3,
+  8.5e151 to 1.6e154 at 1e-6). Every lower bound, and every bound at
+  0.2, 0.05, 0.01 and 0.002, is unchanged (the upper bound on
+  ``cif(55)`` at 0.002 is 92.74448, the independent search's to 7
+  digits); so is every bound of the gamma and log-normal frailty
+  variants. The new warning is a ``RuntimeWarning``: "The
+  likelihood-ratio bound on the function has no upper end: the
+  likelihood-ratio region at this level reaches a limit of the model,
+  whose deviance from the fit, D, is below the critical value c ... At
+  alpha_ci above L the region stops short of the limit and the bound is
+  finite; method='wald' or method='bootstrap' gives a finite bound in
+  its place." It replaces the warning that the search had not
+  converged. Any other function bound a limit takes to infinity warns
+  the same way: the upper bound of ``remaining_faults_cb`` of a
+  ``GoelOkumoto`` and of one on an ``EffortClock`` or a ``ChangePoint``,
+  ``inf`` at ``alpha_ci`` 1e-6 as before (unchanged, both two-sided and
+  one-sided), now says so (on the conformance fixtures the limit's
+  deviance is 16.9851, 15.6803 and 6.6388, so the bound is finite and
+  silent above 3.77e-5, 7.5e-5 and 0.00998 two-sided). No bound at 0.2,
+  0.05 or 0.01 moved or warned.
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took
