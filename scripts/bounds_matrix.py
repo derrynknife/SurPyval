@@ -1,54 +1,76 @@
 #!/usr/bin/env python3
 """The bounds coverage matrix of the documentation
 (``docs/Bounds Matrix.rst``): every model of the conformance registry,
-every bound function it has, every kind of bound, as the code answers
+every bound method its fit has, every kind of bound, as the code answers
 today.
 
-Three steps, each repeatable:
+The steps, each repeatable and each resuming where it stopped (the
+results go to one JSON-lines file a case under ``--cache``, written call
+by call):
 
 ``collect``
-    calls every (case, bound function, kind) of the conformance registry
-    (``surpyval/tests/conformance/registry.py``) on the case's own fit
-    and records what each call did: returned a bound (finite or not),
-    refused it with a ``ValueError`` (and its message), raised something
-    else, or was still running at the time limit. One subprocess a case
-    (``--jobs`` at a time), a time limit a call (``--timeout``, 60 s; a
-    call that does not answer to the alarm is killed and recorded as
-    still running), the bootstraps at 5 replicates and seeded, a
-    function at the case's first query time, every parameter of a
-    ``param_cb``, the default ``alpha_ci``. Results go to one JSON-lines
-    file a case under ``--cache``, written call by call, so a run that is
-    stopped resumes where it stopped. This step takes an hour or more.
-
+    calls every (case, declared bound function, kind) of the conformance
+    registry (``surpyval/tests/conformance/registry.py``) on the case's
+    own fit and records what each call did: returned a bound (finite or
+    not), refused it with a ``ValueError`` (and its message), raised
+    something else, or was still running at the time limit. One
+    subprocess a case (``--jobs`` at a time), a time limit a call
+    (``--timeout``, 60 s; a call that does not answer to the alarm is
+    killed and recorded as still running), the bootstraps at 5 replicates
+    and seeded, a function at the middle time of the case's query, every
+    parameter of a ``param_cb``, the default ``alpha_ci``, two-sided. An
+    hour or more for the registry; ``--case NAME`` collects one case
+    again from the start.
+``extras``
+    the same for every public bound method of each fit that the registry
+    does not declare (found by name: ``*_cb``, ``*_cri``, ``cb``,
+    ``band``, ``rmst``, ``rmtl``, ``cri``), called with arguments made
+    from its signature; what it cannot call is recorded with the reason.
+``recheck``
+    calls again, at two other levels, a kind whose bounds equalled the
+    default call's (``method=`` ignored, or a coincidence of the level).
+``recall``
+    calls again, at the registry's ``n_boot`` (200 where it sets none), a
+    bootstrap that gave no finite number at 5 replicates.
+``retime``
+    calls each call still running at the limit again, alone, up to
+    ``--cap`` seconds (300), recording how long it took. Run it with the
+    machine to itself.
 ``build``
     joins the calls with what the registry declares
     (``registry_bound_methods.py`` and each case's swept ``Bound``\\ s),
-    the evidence the tests hold (see :func:`evidence_index`) and the
-    decisions of ``DECISIONS.md`` that close a bound, classifies every
-    cell, and writes ``docs/_data/bounds_matrix.json``. Seconds.
-
+    the evidence recorded by hand (:data:`REFERENCE_TESTS`,
+    :data:`COVERAGE_STUDIES` and the plain families' study's own
+    declarations) and the decisions of ``DECISIONS.md`` that close a bound
+    (:data:`CLOSED_BY_DECISION`), classifies every cell, and writes
+    ``docs/_data/bounds_matrix.json`` and the page. ``--commit`` names the
+    ``dev`` commit the calls were made on (on a branch, ``HEAD`` is not).
 ``render``
-    writes ``docs/Bounds Matrix.rst`` from the JSON alone. ``--check``
-    renders it in memory and fails when the committed page differs:
-    ``surpyval/tests/test_bounds_matrix.py`` runs it.
+    writes ``docs/Bounds Matrix.rst`` from the JSON alone (the lists, the
+    totals and the survey's view are derived here). ``--check`` renders
+    it in memory and fails when the committed page differs:
+    ``surpyval/tests/test_bounds_matrix.py`` runs it. ``survey`` prints
+    the survey's view (a row a model class, a column a bound type).
 
-    python scripts/bounds_matrix.py collect --cache build/bounds_matrix
-    python scripts/bounds_matrix.py build --cache build/bounds_matrix
-    python scripts/bounds_matrix.py render
+    python scripts/bounds_matrix.py collect --cache build/bm --jobs 2
+    python scripts/bounds_matrix.py extras --cache build/bm
+    python scripts/bounds_matrix.py recheck --cache build/bm
+    python scripts/bounds_matrix.py recall --cache build/bm
+    python scripts/bounds_matrix.py retime --cache build/bm
+    python scripts/bounds_matrix.py build --cache build/bm --commit SHA
     python scripts/bounds_matrix.py --check
 
 Each cell is one of OFFERED (the call returned a bound), REFUSED (a
-``ValueError`` saying why), NOT FEASIBLE (refused, and a decision in
-``DECISIONS.md`` closes it) or UNEXPLAINED (anything else: another
-exception, no finite number, ``method=`` ignored, still running past the
-limit). The page lists the gaps and the disagreements with the registry's
-declarations.
+``ValueError`` saying why: by design, or not built where its words say
+so), NOT FEASIBLE (refused, and a decision in ``DECISIONS.md`` closes it)
+or UNEXPLAINED (anything else: another exception, no finite number,
+``method=`` ignored), or still running at the limit. The page lists the
+gaps and the disagreements with the registry's declarations.
 """
 
 from __future__ import annotations
 
 import argparse
-import ast
 import json
 import os
 import re
@@ -167,6 +189,13 @@ def _call_once(case, spec, model, fname, event, part, kwargs, whole=False):
         return method(part, **kw)
     if spec.kind == "coef":
         return method(**kw)
+    if spec.kind == "extra":
+        out = method(*spec.query[0], **kw)
+        if isinstance(out, dict) and "lower" in out:
+            return (out["lower"], out["upper"])
+        if hasattr(out, "select_dtypes"):  # a table of bounds
+            return out.select_dtypes("number").to_numpy(dtype=float)
+        return out
     out = method(*spec.query[0], **kw)
     if spec.kind == "rul":
         return out.rul_interval
@@ -265,6 +294,181 @@ def _rows(case, model):
                 }
             )
     return rows
+
+
+#: What a bound method is, by name: the methods ``extras`` looks for on
+#: every fitted model, beside those the registry declares.
+BOUND_NAME = re.compile(r"(_cb|_cri)$|^(cb|cri|band|rmst|rmtl)$")
+
+
+class _ExtraSpec:
+    """A stand-in for a registry ``Bound`` of a method the case does not
+    declare: called with arguments made from its signature."""
+
+    kind = "extra"
+    on = ()
+    per_cause = False
+    nan_ok = False
+    level = "alpha_ci"
+
+    def __init__(self, method, args):
+        self.method = method
+        self.query = (tuple(args),)
+        self.kwargs = {}
+        self.name = method
+
+
+def _extra_args(case, model, method):
+    """The positional arguments of an undeclared bound method, made from
+    its signature and the case's query, or a reason it cannot be
+    called."""
+    import inspect
+
+    import numpy as np
+
+    from surpyval.tests.conformance import test_options as T
+
+    params = inspect.signature(method).parameters
+    x = np.asarray(case.x)
+    mid = x[len(x) // 2] if len(x) else None
+    args = []
+    for name, p in params.items():
+        if p.kind not in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD):
+            continue
+        if p.default is not p.empty:
+            break
+        if name in ("x", "t", "times", "s", "tau", "age", "x_new", "given"):
+            args.append(mid)
+        elif name in ("p", "q", "prob", "probability"):
+            args.append(0.5)
+        elif name in ("name", "param", "parameter"):
+            try:
+                names = T._parameters(model)[0]
+            except Exception:  # noqa: BLE001 - reason recorded
+                names = list(getattr(model, "parameter_names", []))
+            if not names:
+                return None, "no parameter to name"
+            args.append(names[0])
+        elif name in ("Z", "z", "covariates", "row"):
+            if case.Z is None:
+                return None, f"needs {name!r} and the case has none"
+            args.append(np.asarray(case.Z)[len(x) // 2 if len(x) else 0])
+        elif name in ("event", "cause", "e", "state", "to_state", "k"):
+            if not case.events:
+                return None, f"needs {name!r} and the case has no causes"
+            args.append(case.events[0])
+        elif name in ("fn", "func", "function"):
+            args.append(lambda m: float(np.ravel(m.params)[0]))
+        else:
+            return None, f"needs the argument {name!r}, which is not made"
+    return args, None
+
+
+def extra_rows(case, model, declared):
+    """The public bound methods of ``model`` that ``case`` does not
+    declare: (rows to call, {name: why not called})."""
+    import inspect
+    import warnings
+
+    rows, not_called = [], {}
+    for name in sorted(dir(model)):
+        if name.startswith("_") or name in declared:
+            continue
+        if not BOUND_NAME.search(name):
+            continue
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                method = getattr(model, name)
+            except Exception as error:  # noqa: BLE001 - recorded
+                not_called[name] = f"reading it raised {type(error).__name__}"
+                continue
+        if not callable(method):
+            continue
+        try:
+            params = inspect.signature(method).parameters
+        except (TypeError, ValueError):
+            not_called[name] = "no signature to call it by"
+            continue
+        args, why = _extra_args(case, model, method)
+        if args is None:
+            not_called[name] = why
+            continue
+        takes = "method" in params
+        default = (params["method"].default or "wald") if takes else None
+        rows.append(
+            {
+                "function": name,
+                "target": None,
+                "event": None,
+                "spec": _ExtraSpec(name, args),
+                "by_kind": {},
+                "parts": [""],
+                "takes_method": takes,
+                "default": default,
+                "swept": [],
+                "variants": [],
+                "params": list(params),
+                "kind_of_bound": "extra",
+            }
+        )
+    return rows, not_called
+
+
+def extras_case(name, out_path, timeout):
+    """Call every undeclared bound method of case ``name``, appending to
+    ``out_path`` (the case's cache file)."""
+    import warnings
+
+    import numpy as np
+
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+    from surpyval.tests.conformance.registry_bound_methods import also_offered
+
+    case = CASE_BY_NAME[name]
+    done, stalled = set(), set()
+    if os.path.exists(out_path):
+        with open(out_path) as handle:
+            for line in handle:
+                record = json.loads(line)
+                if record["type"] == "call":
+                    done.add(record["key"])
+                if record["type"] == "extras_done":
+                    return
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+    declared = {spec.method for spec in case.bounds}
+    rows, not_called = extra_rows(case, model, declared)
+    with open(out_path, "a") as handle:
+        if "extras" not in done:
+            _emit(
+                handle,
+                {
+                    "type": "call",
+                    "key": "extras",
+                    "status": "returned",
+                    "not_called": not_called,
+                    "rows": [
+                        {
+                            k: v
+                            for k, v in row.items()
+                            if k not in ("spec", "params", "by_kind")
+                        }
+                        | {
+                            "also_offered": list(
+                                also_offered(case, row["function"])
+                            ),
+                            "nan_ok": False,
+                            "label": row["function"],
+                            "args": _jsonable(list(row["spec"].query[0])),
+                        }
+                        for row in rows
+                    ],
+                },
+            )
+        _probe_rows(handle, case, model, rows, done, stalled, timeout)
+        _emit(handle, {"type": "extras_done"})
 
 
 def _spec_for(row, kind):
@@ -565,7 +769,7 @@ def recheck_case(name, out_path, timeout, keys):
 
     case = CASE_BY_NAME[name]
     model = case.fit(case.data())
-    rows = {(r["function"], str(r["target"])): r for r in _rows(case, model)}
+    rows = _all_rows(case, model)
     with open(out_path, "a") as handle:
         for key in keys:
             fn, target, kind, part = key.split("|")
@@ -591,6 +795,198 @@ def recheck_case(name, out_path, timeout, keys):
                     == got[1]["result"].get("values")
                 )
             _emit(handle, {"type": "recheck", "key": key, "equal_at": equal})
+
+
+def _all_rows(case, model):
+    """The declared rows and the undeclared bound methods' rows, by
+    (function, target)."""
+    rows = _rows(case, model)
+    declared = {spec.method for spec in case.bounds}
+    rows += extra_rows(case, model, declared)[0]
+    return {(r["function"], str(r["target"])): r for r in rows}
+
+
+def _registry_n_boot(case, function, kind):
+    """The ``n_boot`` the registry's sweep of ``kind`` on ``function``
+    uses, or 200 (the package's default)."""
+    for spec in case.bounds:
+        if spec.method == function and spec.kwargs.get("method") == kind:
+            if "n_boot" in spec.kwargs:
+                return int(spec.kwargs["n_boot"])
+    return 200
+
+
+def recall_case(name, out_path, timeout, keys):
+    """Call again, at the registry's ``n_boot`` (200 where it sets none),
+    the resampled kinds that gave no finite number at 5 replicates."""
+    import warnings
+
+    import numpy as np
+
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+    rows = _all_rows(case, model)
+    with open(out_path, "a") as handle:
+        for key in keys:
+            fn, target, kind, part = key.split("|")
+            n_boot = _registry_n_boot(case, fn, kind)
+            record = _probe_one(
+                case,
+                model,
+                rows[(fn, target)],
+                kind,
+                part,
+                timeout,
+                extra={"n_boot": n_boot, "random_state": 0},
+            )
+            _emit(
+                handle,
+                {"type": "recall", "key": key, "n_boot": n_boot}
+                | {"record": record},
+            )
+
+
+def retime_one(name, out_path, cap, key):
+    """Call one cell alone with a limit of ``cap`` seconds and record how
+    long it took."""
+    import warnings
+
+    import numpy as np
+
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        model = case.fit(case.data())
+    rows = _all_rows(case, model)
+    fn, target, kind, part = key.split("|")
+    record = _probe_one(
+        case,
+        model,
+        rows[(fn, target)],
+        None if kind == "None" else kind,
+        part,
+        cap,
+    )
+    with open(out_path, "a") as handle:
+        _emit(
+            handle,
+            {"type": "retime", "key": key, "cap": cap, "record": record},
+        )
+
+
+def _cases_with(cache, select):
+    """{case: [keys]} of the cached calls ``select(call)`` picks."""
+    out = {}
+    for name, data in _load_cache(cache).items():
+        keys = [
+            key
+            for key, call in data["calls"].items()
+            if key.count("|") == 3 and select(call)
+        ]
+        if keys:
+            out[name] = keys
+    return out
+
+
+def _run_cases(args, worker, todo, limit):
+    """Run ``worker`` on each case's keys, one process at a time."""
+    for name, keys in todo.items():
+        print(f"  {name}: {len(keys)}", flush=True)
+        try:
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(Path(__file__).resolve()),
+                    worker,
+                    name,
+                    str(Path(args.cache) / _file_name(name)),
+                    str(limit),
+                    json.dumps(keys),
+                ],
+                timeout=limit * len(keys) + 300,
+                cwd=str(ROOT),
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"  {name}: stopped at its limit", flush=True)
+
+
+def recall(args):
+    def nan_resample(call):
+        result = call.get("result") or {}
+        return (
+            call.get("status") == "returned"
+            and call.get("kind") in RESAMPLED
+            and result.get("size")
+            and not result.get("finite")
+            and result.get("nan")
+        )
+
+    todo = {}
+    for name, keys in _cases_with(args.cache, nan_resample).items():
+        recalled = _load_cache(args.cache)[name]["recalls"]
+        keys = [k for k in keys if k not in recalled]
+        if keys:
+            todo[name] = keys
+    _run_cases(args, "_recall", todo, args.timeout)
+
+
+def retime(args):
+    """Each call still running at the limit, alone, up to ``--cap``
+    seconds: one process at a time, the caller holding the machine."""
+
+    def stalled(call):
+        return call.get("status") in ("timeout", "killed")
+
+    cache = _load_cache(args.cache)
+    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
+    env["OPENBLAS_NUM_THREADS"] = "1"
+    for name, keys in _cases_with(args.cache, stalled).items():
+        if getattr(args, "case", None) and name not in args.case:
+            continue
+        timed = cache[name]["retimes"]
+        for key in keys:
+            if key in timed:
+                continue
+            path = Path(args.cache) / _file_name(name)
+            started = time.time()
+            try:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve()),
+                        "_retime",
+                        name,
+                        str(path),
+                        str(args.cap),
+                        key,
+                    ],
+                    timeout=args.cap + 120,
+                    cwd=str(ROOT),
+                    env=env,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                with open(path, "a") as handle:
+                    _emit(
+                        handle,
+                        {
+                            "type": "retime",
+                            "key": key,
+                            "cap": args.cap,
+                            "record": {
+                                "status": "killed",
+                                "seconds": round(time.time() - started, 1),
+                            },
+                        },
+                    )
+            print(f"  {name} {key}: {time.time() - started:.0f} s", flush=True)
 
 
 def _jsonable(value):
@@ -639,22 +1035,36 @@ def _finish_killed(out_path, seconds):
     return key
 
 
-def _is_done(path):
+def _is_done(path, marker="done"):
     if not path.exists():
         return False
     with open(path) as handle:
-        return any(json.loads(line)["type"] == "done" for line in handle)
+        return any(json.loads(line)["type"] == marker for line in handle)
 
 
-def collect(args):
+def _selected(args):
     from surpyval.tests.conformance.registry import CASES
 
+    names = [c.name for c in CASES]
+    if getattr(args, "case", None):
+        missing = sorted(set(args.case) - set(names))
+        if missing:
+            raise SystemExit(f"no registry case named {missing}")
+        return [n for n in names if n in args.case]
+    return [n for n in names if not args.only or re.search(args.only, n)]
+
+
+def collect(args, worker="_worker", marker="done"):
     cache = Path(args.cache)
     cache.mkdir(parents=True, exist_ok=True)
-    names = [
-        c.name for c in CASES if not args.only or re.search(args.only, c.name)
-    ]
-    todo = [n for n in names if not _is_done(cache / _file_name(n))]
+    names = _selected(args)
+    if getattr(args, "case", None) and worker == "_worker":
+        # a case collected again from the start (its model changed)
+        for name in names:
+            path = cache / _file_name(name)
+            if path.exists():
+                path.unlink()
+    todo = [n for n in names if not _is_done(cache / _file_name(n), marker)]
     print(f"{len(names)} cases, {len(todo)} to do", flush=True)
     running: dict[str, tuple[subprocess.Popen, float, int]] = {}
     queue = list(todo)
@@ -670,7 +1080,7 @@ def collect(args):
                 [
                     sys.executable,
                     str(Path(__file__).resolve()),
-                    "_worker",
+                    worker,
                     name,
                     str(path),
                     str(args.timeout),
@@ -687,7 +1097,7 @@ def collect(args):
             path = cache / _file_name(name)
             if proc.poll() is not None:
                 del running[name]
-                if not _is_done(path):
+                if not _is_done(path, marker):
                     # crashed (a segfault, an exit): record the call and go on
                     key = _finish_killed(path, None)
                     print(f"  {name}: worker ended in {key}", flush=True)
@@ -695,7 +1105,7 @@ def collect(args):
                         queue.insert(0, name)
                     elif key == "fit" or key is None:
                         with open(path, "a") as handle:
-                            _emit(handle, {"type": "done"})
+                            _emit(handle, {"type": marker})
                 else:
                     print(
                         f"  {name} done ({time.time() - started:.0f} s)",
@@ -713,9 +1123,9 @@ def collect(args):
                 key = _finish_killed(path, round(time.time() - since))
                 print(f"  {name}: killed in {key}", flush=True)
                 del running[name]
-                if key == "fit":
+                if key == "fit" or key is None:
                     with open(path, "a") as handle:
-                        _emit(handle, {"type": "done"})
+                        _emit(handle, {"type": marker})
                 else:
                     queue.insert(0, name)
     print(f"collected in {time.time() - started:.0f} s", flush=True)
@@ -951,6 +1361,8 @@ def _load_cache(cache):
     for path in sorted(Path(cache).glob("*.jsonl")):
         meta: dict[str, Any] = {}
         calls: dict[str, dict] = {}
+        recalls: dict[str, dict] = {}
+        retimes: dict[str, dict] = {}
         with open(path) as handle:
             for line in handle:
                 record = json.loads(line)
@@ -960,8 +1372,17 @@ def _load_cache(cache):
                     calls[record["key"]] = record
                 elif record["type"] == "recheck" and record["key"] in calls:
                     calls[record["key"]]["equal_at"] = record["equal_at"]
+                elif record["type"] == "recall":
+                    recalls[record["key"]] = record
+                elif record["type"] == "retime":
+                    retimes[record["key"]] = record
         if meta:
-            cases[meta["case"]] = {"meta": meta, "calls": calls}
+            cases[meta["case"]] = {
+                "meta": meta,
+                "calls": calls,
+                "recalls": recalls,
+                "retimes": retimes,
+            }
     return cases
 
 
@@ -995,6 +1416,23 @@ _REASONS_1637C = (
     "Refusal reasons: a source for each, and two reasons corrected "
     "(11 Dec 2026, #1637 part c)"
 )
+_EL_1638 = (
+    "Empirical-likelihood bounds of the non-parametric estimates "
+    "(10 Dec 2026, #1638)"
+)
+#: Refusals a decision records the wording of but does not close: the
+#: maintainer is to rule whether the kind is to be built. (model class or
+#: case, bound function or "*", kind) -> what is open.
+NEEDS_RULING: dict[tuple[str, str, str], str] = {
+    ("QuantileRegressionModel", "*", "wald"): (
+        "#1637 part c records why the refusal is worded as it is (neither "
+        "Peng and Huang 2008 nor Portnoy 2003 estimate the conditional "
+        "density the covariance needs; both resample), not that a Wald "
+        "bound cannot be built (a kernel estimate of the density would "
+        "give one)"
+    ),
+}
+
 CLOSED_BY_DECISION: dict[tuple[str, str, str], str] = {
     # the case's or the class's name, the bound function, the kind
     ("Beta4", "*", "lr"): (
@@ -1012,20 +1450,18 @@ CLOSED_BY_DECISION: dict[tuple[str, str, str], str] = {
     ("BuckleyJamesModel", "*", "lr"): _REASONS_1637C,
     ("RankAFTModel", "*", "lr"): _REASONS_1637C,
     ("QuantileRegressionModel", "*", "lr"): _REASONS_1637C,
-    ("QuantileRegressionModel", "*", "wald"): _REASONS_1637C,
     ("CompetingRisks[interval]", "cb", "lr"): _REASONS_1637C,
     ("CompetingRisks[interval]", "cb", "wald"): _REASONS_1637C,
-    ("MultiStateProportionalHazards[reset]", "cb", "wald"): _REASONS_1637C,
     ("CoxPH[interval]", "cb", "wald"): (
         "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
     ),
     ("CoxPH[interval, causes]", "cb", "wald"): (
         "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
     ),
-    ("Turnbull", "*", "lr"): (
-        "Empirical-likelihood bounds of the non-parametric estimates "
-        "(10 Dec 2026, #1638)"
-    ),
+    # (#1638 covers cb, quantile_cb and median_cb; cs_cb is not in it)
+    ("Turnbull", "cb", "lr"): _EL_1638,
+    ("Turnbull", "quantile_cb", "lr"): _EL_1638,
+    ("Turnbull", "median_cb", "lr"): _EL_1638,
     ("JelinskiMorandaModel", "*", "bootstrap"): (
         "The parametric bootstrap, `method='parametric_bootstrap'` "
         "(12 Dec 2026, #1730)"
@@ -1085,170 +1521,1012 @@ def _decision_for(decisions, names, kind, function):
     return None
 
 
-#: Words that mark a test as checking against an independent reference.
-REFERENCE = re.compile(
-    r"\breference\b|\bR's\b|\bR \w+ package|survival::|\bflexsurv|"
-    r"\blifelines\b|\bmpmath\b|\bFraction\b|closed[- ]form|"
-    r"\bWeibullR\b|\breda\b|\btimereg\b|\bmstate\b|\bcmprsk\b|"
-    r"\bMeeker\b|\bLawless\b|\bNelson \(|\bKlein\b|\bCollett\b|"
-    r"\bpublished\b|\btextbook\b|\bClopper|\bCrow \(|\bstatsmodels\b|"
-    r"\bby hand\b|\bindependent\b|\bbrute[- ]force\b",
-    re.IGNORECASE,
+# ---------------------------------------------------------------------------
+# Evidence: hand-kept tables, each entry read and confirmed
+# ---------------------------------------------------------------------------
+_T = "surpyval/tests/"
+_P = _T + "univariate/parametric/"
+_R = _T + "reference/"
+
+#: (case, bound function, target or None or "*", kind) -> the test that
+#: compares that kind of bound, for that model, with an independent
+#: reference: a closed form, exact arithmetic, another package's
+#: published value, an independent profile or the ideal bootstrap
+#: enumerated exactly. Each entry was opened and read; a test that only
+#: checks a bound is finite, inside the range, or equal to another of the
+#: package's own bounds is not one. Filled in as references are added; a
+#: cell with none is "offered, no reference recorded", which says nothing
+#: about whether one exists.
+REFERENCE_TESTS: dict[tuple[str, str, Any, str], str] = {}
+
+
+def _ref(cases, function, target, kind, node):
+    for case in cases if isinstance(cases, tuple) else (cases,):
+        REFERENCE_TESTS[(case, function, target, kind)] = node
+
+
+_EXP = _P + "test_exact_intervals.py::"
+# chi-square interval of the rate and the mean, complete data
+_ref(
+    ("Exponential", "Exponential[complete]"),
+    "param_cb",
+    None,
+    "exact",
+    _EXP + "test_exponential_complete_is_the_chi_square_interval",
+)
+_ref(
+    ("Exponential", "Exponential[complete]"),
+    "mean_cb",
+    None,
+    "exact",
+    _EXP + "test_exponential_complete_is_the_chi_square_interval",
+)
+# every function at the ends of the rate's interval, in closed form
+for _on in ("sf", "ff", "Hf", "hf"):
+    _ref(
+        ("Exponential", "Exponential[complete]"),
+        "cb",
+        _on,
+        "exact",
+        _EXP + "test_functions_are_the_function_at_the_parameter_ends",
+    )
+for _fn, _on in (
+    ("quantile_cb", "qf"),
+    ("mrl_cb", "mrl"),
+    ("rmst_cb", None),
+    ("cs_cb", None),
+):
+    _ref(
+        ("Exponential", "Exponential[complete]"),
+        _fn,
+        _on,
+        "exact",
+        _EXP + "test_functions_are_the_function_at_the_parameter_ends",
+    )
+_ref(
+    "Rayleigh",
+    "param_cb",
+    None,
+    "exact",
+    _EXP + "test_rayleigh_is_the_chi_square_interval",
+)
+_EX2 = _P + "test_exact_two_parameter.py::"
+_ref(
+    "Normal",
+    "param_cb",
+    None,
+    "exact",
+    _EX2 + "test_normal_mu_and_sigma_are_t_and_chi_square",
+)
+_ref(
+    "Normal",
+    "mean_cb",
+    None,
+    "exact",
+    _EX2 + "test_normal_mu_and_sigma_are_t_and_chi_square",
+)
+# one-sided tolerance factors, Natrella (1963) Table A-7
+_ref(
+    "Normal",
+    "quantile_cb",
+    "qf",
+    "exact",
+    _EX2 + "test_normal_lower_quantile_bound_is_the_tolerance_factor",
+)
+_ref(
+    "Uniform",
+    "param_cb",
+    None,
+    "exact",
+    _EX2 + "test_uniform_ends_are_the_beta_pivots",
+)
+# Clopper-Pearson, against scipy's binomtest
+_ref(
+    ("Bernoulli", "Binomial", "FixedEventProbability"),
+    "param_cb",
+    None,
+    "exact",
+    _P + "test_binomial.py::test_580_exact_bounds_are_clopper_pearson",
+)
+# the binomial deviance in closed form at the bounds
+_ref(
+    ("Bernoulli", "Binomial", "FixedEventProbability"),
+    "param_cb",
+    None,
+    "lr",
+    _P + "test_binomial.py::test_580_lr_bounds_sit_on_the_deviance_contour",
+)
+# the Exponential's likelihood-ratio interval by Lambert W
+_ref(
+    ("Exponential", "Exponential[complete]"),
+    "param_cb",
+    None,
+    "lr",
+    _P + "test_profile_bounds.py::"
+    "test_exponential_fit_agrees_with_the_front_door",
+)
+# a saturated ExponentialPH: each group's exponential deviance, brentq
+_ref(
+    "ExponentialPH",
+    "rmst_cb",
+    None,
+    "lr",
+    _P + "test_rmst.py::"
+    "test_1632_regression_rmst_lr_is_the_closed_form_profile",
+)
+# flexsurv's RMST and its interval on the lung data
+for _case in ("Weibull", "Exponential", "LogNormal", "LogLogistic", "Gamma"):
+    _ref(
+        _case,
+        "rmst_cb",
+        None,
+        "wald",
+        _R + "test_rmst.py::test_univariate_rmst_matches_r",
+    )
+# the proportional-intensity HPP's coefficient and group rate, by brentq
+for _fn, _on in (("param_cb", None), ("cif_cb", "cif"), ("iif_cb", "iif")):
+    _ref(
+        "ProportionalIntensityHPP",
+        _fn,
+        _on,
+        "lr",
+        _T + "recurrent/test_regression_recurrent_bounds.py::"
+        "test_pi_coefficient_and_group_rate_are_the_closed_forms",
+    )
+# the ideal bootstrap of an HPP's rate, enumerated in fractions
+_ref(
+    "HPP",
+    "param_cb",
+    None,
+    "bootstrap",
+    _T + "recurrent/test_parametric_recurrence_bounds.py::"
+    "test_hpp_bootstrap_against_its_exact_distribution",
+)
+# the HPP's growth answers at the ends of the rate's interval
+for _fn in ("expected_events_cb", "next_failure_sf_cb"):
+    _ref(
+        "HPP",
+        _fn,
+        None,
+        "lr",
+        _T + "recurrent/test_growth_answers.py::"
+        "test_lr_bounds_on_an_hpp_are_the_rate_intervals_ends",
+    )
+# the degradation processes' profiles in closed form
+_ref(
+    "WienerProcess",
+    "param_cb",
+    None,
+    "lr",
+    _T + "degradation/test_process_bounds.py::"
+    "test_wiener_drift_profile_is_the_closed_form",
+)
+_ref(
+    "GammaProcess",
+    "param_cb",
+    None,
+    "lr",
+    _T + "degradation/test_process_bounds.py::"
+    "test_gamma_shape_profile_is_the_closed_form",
+)
+# the delta method written out against a dense reference fit
+_ref(
+    "DegradationAnalysis[linear]",
+    "induced_cb",
+    "*",
+    "wald",
+    _T + "degradation/test_induced_cb.py::"
+    "test_the_wald_bound_is_the_delta_method_by_hand",
+)
+# independent exponential margins: the profile by its closed form
+_ref(
+    "IndependenceCopula",
+    "cb",
+    "sf",
+    "lr",
+    _T + "multivariate/test_copula_likelihood_ratio.py::"
+    "test_joint_sf_of_independent_exponentials",
+)
+# R's survival::survfit (log-log) and km.ci's interval types
+_ref(
+    "KaplanMeier",
+    "cb",
+    "sf",
+    "wald",
+    _R + "test_nonparametric.py::test_kaplan_meier_matches_survfit",
+)
+_ref(
+    "NelsonAalen",
+    "cb",
+    "sf",
+    "wald",
+    _R + "test_km_ci_types.py::test_pointwise_interval_matches_r",
+)
+_ref(
+    "KaplanMeier",
+    "quantile_cb",
+    "qf",
+    "wald",
+    _R + "test_nonparametric.py::"
+    "test_kaplan_meier_median_and_interval_match_survfit",
+)
+_ref(
+    "KaplanMeier",
+    "median_cb",
+    None,
+    "wald",
+    _T + "univariate/nonparametric/test_median_cb.py::"
+    "test_median_cb_matches_r_on_aml",
+)
+_ref(
+    "NonParametricCounting",
+    "mcf_cb",
+    "*",
+    "wald",
+    _R + "test_nonparametric.py::test_mcf_matches_survfit_with_id",
+)
+# the Nelson-Aalen empirical likelihood, by brentq on its closed form
+_ref(
+    "NelsonAalen",
+    "cb",
+    "Hf",
+    "lr",
+    _T + "univariate/nonparametric/test_empirical_likelihood.py::"
+    "test_nelson_aalen_ties_weigh_each_event",
+)
+# the ideal bootstrap of a Kaplan-Meier fit, enumerated in fractions
+_NPB = _T + "univariate/nonparametric/"
+_ref(
+    "KaplanMeier",
+    "cb",
+    "sf",
+    "bootstrap",
+    _NPB + "test_cb_bootstrap.py::"
+    "test_bootstrap_cb_is_the_ideal_bootstraps_percentile_interval",
+)
+_ref(
+    "KaplanMeier",
+    "quantile_cb",
+    "qf",
+    "bootstrap",
+    _NPB + "test_summary_bootstrap.py::"
+    "test_quantile_cb_is_the_ideal_bootstraps_percentile_interval",
+)
+_ref(
+    "KaplanMeier",
+    "rmst",
+    None,
+    "bootstrap",
+    _NPB + "test_summary_bootstrap.py::"
+    "test_rmst_is_the_ideal_bootstraps_percentile_interval",
+)
+_ref(
+    "KaplanMeier",
+    "band",
+    "sf",
+    "bootstrap",
+    _NPB + "test_bands_and_hazard.py::"
+    "test_bootstrap_band_critical_value_is_the_exact_bootstrap_quantile",
+)
+# survival::coxph's survfit curve and its bounds
+_ref(
+    "CoxPH", "cb", "sf", "wald", _R + "test_cox_curve.py::test_bounds_match_r"
+)
+# R's survival in reversed time (Keiding and Gill)
+_ref(
+    "CoxPH[right-truncated]",
+    "cb",
+    "ff",
+    "wald",
+    _T + "univariate/regression/test_cox_npmle_wald.py::"
+    "test_wald_is_r_survival_in_reversed_time",
+)
+# cmprsk::cuminc's Aalen variance
+_ref(
+    "CompetingRisks[Kaplan-Meier]",
+    "cb",
+    "cif",
+    "wald",
+    _R + "test_competing_risks.py::"
+    "test_cumulative_incidence_variance_matches_cuminc",
+)
+# the ideal bootstrap of an Aalen-Johansen estimate, in fractions
+_ref(
+    "CompetingRisks[Kaplan-Meier]",
+    "cb",
+    "cif",
+    "bootstrap",
+    _R + "test_aj_bootstrap.py::"
+    "test_competing_risks_percentile_is_the_ideal_quantile",
+)
+# survival's robust standard errors of the recurrent Cox curves
+for _case in (
+    "AndersenGill",
+    "PrenticeWilliamsPeterson",
+    "PrenticeWilliamsPeterson[gap]",
+    "WeiLinWeissfeld",
+):
+    _ref(
+        _case,
+        "cif_cb",
+        "*",
+        "wald",
+        _R + "test_recurrent_cox_bounds.py::"
+        "test_robust_standard_error_matches_r",
+    )
+for _fn in ("cif_cb", "total_cif_cb"):
+    _ref(
+        "CauseSpecificAndersenGill",
+        _fn,
+        "*",
+        "wald",
+        _R + "test_recurrent_cause_cox.py::"
+        "test_curves_and_their_robust_standard_errors",
+    )
+# msm's mean sojourn interval and profile intervals
+_ref(
+    "PanelMultiState",
+    "sojourn_cb",
+    None,
+    "wald",
+    _R + "test_multistate_panel.py::test_panel_mean_sojourn",
+)
+_ref(
+    "PanelMultiState",
+    "param_cb",
+    None,
+    "lr",
+    _T + "multistate/test_panel_bounds.py::"
+    "test_intensity_lr_bounds_are_msms_profile",
+)
+_ref(
+    "PanelMultiStateRegression",
+    "param_cb",
+    None,
+    "lr",
+    _T + "multistate/test_panel_bounds.py::"
+    "test_coefficient_lr_bounds_are_msms_profile",
+)
+# two states: the binomial deviance's roots in closed form
+for _fn, _on in (("cb", "occupancy"), ("sojourn_cb", None)):
+    _ref(
+        "PanelMultiState",
+        _fn,
+        _on,
+        "lr",
+        _T + "multistate/test_panel_bounds.py::"
+        "test_two_states_lr_bounds_are_the_binomial_deviance_roots",
+    )
+# two states: the bootstrap's refits in closed form
+for _fn, _on in (("cb", "occupancy"), ("length_of_stay_cb", "*")):
+    _ref(
+        "ParametricPanelMultiState",
+        _fn,
+        _on,
+        "bootstrap",
+        _T + "multistate/test_parametric_panel_bootstrap.py::"
+        "test_two_states_bootstrap_is_the_closed_form_refits",
+    )
+# the ideal bootstrap of the net survival, in fractions
+_ref(
+    "RelativeSurvival",
+    "cb",
+    "sf",
+    "bootstrap",
+    _T + "univariate/test_relative_survival_bootstrap.py::"
+    "test_bootstrap_is_the_ideal_bootstraps_percentile_interval",
+)
+# R's likelihood-ratio interval of a discrete-time coefficient
+_ref(
+    "DiscreteTimeRegression",
+    "param_cb",
+    None,
+    "lr",
+    _R + "test_discrete_time_regression.py::"
+    "test_likelihood_ratio_bounds_on_a_coefficient",
+)
+# R's Buckley-James variance (rms::bj)
+_ref(
+    "BuckleyJames",
+    "param_cb",
+    None,
+    "wald",
+    _T + "univariate/regression/test_buckley_james.py::"
+    "test_buckley_james_wald_bound_is_coef_plus_or_minus_z_se",
+)
+# flexsurvcure's cure fraction and its Wald bounds
+_ref(
+    "WeibullPromotionTimeCure",
+    "param_cb",
+    None,
+    "wald",
+    _T + "univariate/regression/test_promotion_time_cure.py::"
+    "test_against_flexsurvcure",
+)
+
+_C = _T + "calibration/"
+
+#: (case, bound function, target, kind) -> the calibration study that
+#: measures its coverage, as the study declares it (its model, function
+#: and method in ``docs/_data/coverage_design.csv``, written from the
+#: study's code). ``test_coverage_plain_families`` declares its own in
+#: code and is read from there (:func:`_plain_family_studies`).
+COVERAGE_STUDIES: dict[tuple[str, str, Any, str], str] = {}
+
+
+def _cov(cases, functions, kind, node):
+    for case in cases if isinstance(cases, tuple) else (cases,):
+        for function, target in functions:
+            COVERAGE_STUDIES[(case, function, target, kind)] = _C + node
+
+
+_SF = ("cb", "sf")
+_PARAM = ("param_cb", None)
+_Q = ("quantile_cb", "qf")
+for _d in ("Weibull", "LogNormal"):
+    _cov(
+        _d,
+        (_PARAM, _SF, _Q),
+        "bootstrap",
+        f"test_coverage_bootstrap.py::test_bootstrap_coverage[{_d}-100]",
+    )
+    _cov(
+        _d,
+        (_PARAM, _SF, _Q),
+        "bca",
+        f"test_coverage_bootstrap.py::test_bca_coverage[{_d}-30]",
+    )
+    _cov(
+        _d,
+        (_PARAM, _SF, _Q, ("mean_cb", None)),
+        "wald",
+        f"test_coverage_parametric.py::test_wald_coverage[{_d}]",
+    )
+    _cov(
+        _d,
+        (_PARAM, _SF),
+        "lr",
+        f"test_coverage_parametric.py::test_likelihood_ratio_coverage[{_d}]",
+    )
+for _d in ("Gompertz", "InverseGaussian"):
+    _cov(
+        _d,
+        (_SF, _Q, ("mean_cb", None), _PARAM),
+        "wald",
+        f"test_coverage_new_families.py::test_wald_coverage[{_d}]",
+    )
+    _cov(
+        _d,
+        (_PARAM,),
+        "lr",
+        f"test_coverage_new_families.py::test_likelihood_ratio_coverage[{_d}]",
+    )
+_cov(
+    "GeneralizedGamma",
+    (_SF, _Q, ("mean_cb", None), _PARAM),
+    "wald",
+    "test_coverage_generalized_gamma.py::test_wald_coverage",
+)
+_cov(
+    "GeneralizedGamma",
+    (_PARAM,),
+    "lr",
+    "test_coverage_generalized_gamma.py::test_likelihood_ratio_coverage",
+)
+for _case, _id in (
+    ("Exponential[complete]", "Exponential[complete]"),
+    ("Rayleigh", "Rayleigh[complete]"),
+    ("Weibull[complete]", "Weibull[complete]"),
+    ("Normal", "Normal[complete]"),
+    ("Uniform", "Uniform[complete]"),
+    ("LogNormal[complete]", "LogNormal[complete]"),
+    ("Gumbel[complete]", "Gumbel[complete]"),
+):
+    _cov(
+        _case,
+        (_PARAM, _Q, _SF),
+        "exact",
+        "test_coverage_exact.py::test_exact_bounds_cover_at_their_level"
+        f"[{_id}]",
+    )
+_cov(
+    ("Poisson", "HPP"),
+    (_PARAM,),
+    "exact",
+    "test_coverage_exact.py::test_exact_bounds_cover_at_their_level",
+)
+_cov(
+    ("Weibull[MPP]",),
+    (_Q, _SF),
+    "pivotal",
+    "test_coverage_pivotal.py::test_pivotal_bounds_cover",
+)
+_X = "test_coverage_extra_parameters.py::"
+_cov(
+    ("Weibull[lfp]", "Weibull[zi]", "Weibull[offset]"),
+    (_PARAM, _SF),
+    "lr",
+    _X + "test_likelihood_ratio_coverage",
+)
+_cov(
+    ("Weibull[lfp]", "Weibull[zi]"),
+    (_PARAM, _SF, _Q),
+    "bootstrap",
+    _X + "test_bootstrap_coverage",
+)
+_cov(
+    ("Weibull[lfp]", "LogNormal[lfp]"),
+    (_PARAM, _SF, _Q),
+    "bca",
+    _X + "test_bca_coverage",
+)
+_D = "test_coverage_distributional.py::"
+_cov(
+    "WeibullDistributional",
+    (_SF, _PARAM),
+    "wald",
+    _D + "test_wald_coverage_weibull_scale_and_shape",
+)
+_cov(
+    "WeibullDistributional",
+    (_PARAM,),
+    "lr",
+    _D + "test_likelihood_ratio_coverage_of_the_coefficients",
+)
+_cov(
+    "WeibullDistributional",
+    (_PARAM,),
+    "bootstrap",
+    _D + "test_bootstrap_coverage_of_the_shape_coefficient",
+)
+_cov(
+    "LogNormalDistributional",
+    (_PARAM,),
+    "wald",
+    _D + "test_wald_coverage_lognormal_location_and_spread",
+)
+_cov(
+    "WeibullEquivalence",
+    (_PARAM,),
+    "wald",
+    "test_coverage_equivalence.py::test_coverage_and_bias_of_k",
+)
+_cov(
+    "WeibullEquivalence",
+    (_PARAM,),
+    "lr",
+    "test_coverage_equivalence.py::test_coverage_and_bias_of_k",
+)
+_cov(
+    "RelativeSurvival",
+    (_SF,),
+    "wald",
+    "test_coverage_relative_survival.py::test_relative_survival_coverage",
+)
+_cov(
+    "ExcessHazard",
+    (_PARAM,),
+    "wald",
+    "test_coverage_relative_survival.py::test_relative_survival_coverage",
+)
+_cov(
+    "WeibullZeroInflated",
+    (_SF, _PARAM),
+    "wald",
+    "test_coverage_zero_inflated.py::test_wald_coverage_two_stage",
+)
+_cov(
+    "WeibullMixtureCure",
+    (_SF, _PARAM),
+    "wald",
+    "test_coverage_mixture_cure.py::test_wald_coverage_of_both_parts",
+)
+_cov(
+    "WeibullPromotionTimeCure",
+    (_SF, _PARAM),
+    "wald",
+    "test_coverage_promotion_time_cure.py::test_wald_coverage",
+)
+_cov(
+    "PanelCountMCF",
+    (("mcf_cb", "*"),),
+    "bootstrap",
+    "test_coverage_panel_count.py::test_mcf_bootstrap_coverage",
+)
+_cov(
+    "PanelCountRegression",
+    (_PARAM,),
+    "bootstrap",
+    "test_coverage_panel_count.py::test_regression_bootstrap_coverage",
+)
+_cov(
+    "Dabrowska",
+    (_SF,),
+    "wald",
+    "test_coverage_dabrowska.py::test_dabrowska_wald_coverage",
+)
+_cov(
+    "Dabrowska",
+    (_SF,),
+    "bootstrap",
+    "test_coverage_dabrowska.py::test_dabrowska_bootstrap_coverage",
+)
+_cov(
+    "Dabrowska[prentice-cai]",
+    (_SF,),
+    "wald",
+    "test_coverage_dabrowska_pc_ly.py::test_prentice_cai_wald_coverage",
+)
+_cov(
+    "Dabrowska[lin-ying]",
+    (_SF,),
+    "wald",
+    "test_coverage_dabrowska_pc_ly.py::test_lin_ying_wald_coverage",
+)
+for _c in ("Clayton", "Gumbel", "Frank", "Gaussian", "Joe", "AMH", "StudentT"):
+    _cov(
+        f"{_c}Copula",
+        (_PARAM, _SF),
+        "wald",
+        f"test_coverage_copula.py::test_copula_bound_coverage[{_c}-IFM]",
+    )
+_cov(
+    "ClaytonCopula[margins=KaplanMeier]",
+    (_PARAM,),
+    "wald",
+    "test_coverage_copula.py::test_rank_based_bound_coverage",
+)
+_cov(
+    "ClaytonCopula[margins=KaplanMeier]",
+    (_PARAM, _SF),
+    "bootstrap",
+    "test_coverage_copula.py::test_case_bootstrap_coverage_censored",
+)
+_cov(
+    (
+        "GaussianCopula[D=3]",
+        "GaussianCopula[D=3,exchangeable]",
+        "StudentTCopula[D=3]",
+    ),
+    (_PARAM, _SF),
+    "wald",
+    "test_coverage_copula_nd.py::test_copula_of_three_series_bound_coverage",
+)
+_cov(
+    "VineCopula[D=3,censored]",
+    (_PARAM,),
+    "wald",
+    "test_coverage_vine_censored.py::"
+    "test_vine_censored_in_its_ends_bound_coverage",
+)
+_NP = "test_coverage_nonparametric.py::"
+for _d in ("KaplanMeier", "NelsonAalen", "FlemingHarrington"):
+    _cov(_d, (_SF,), "wald", _NP + f"test_pointwise_coverage[{_d}]")
+    _cov(
+        _d,
+        (_SF,),
+        "lr",
+        _NP + f"test_pointwise_coverage_empirical_likelihood[{_d}]",
+    )
+_cov(
+    "Turnbull",
+    (_SF,),
+    "lr",
+    _NP + "test_current_status_coverage_empirical_likelihood",
+)
+_cov(
+    "KaplanMeier",
+    (("band", "sf"),),
+    "hall-wellner",
+    _NP + "test_band_coverage[hall-wellner]",
+)
+_cov(
+    "KaplanMeier", (("band", "sf"),), "nair", _NP + "test_band_coverage[nair]"
+)
+_cov(
+    "KaplanMeier",
+    (("band", "sf"),),
+    "bootstrap",
+    _NP + "test_bootstrap_band_coverage[100]",
+)
+_cov(
+    "CompetingRisks[Kaplan-Meier]",
+    (("cb", "cif"),),
+    "wald",
+    _NP + "test_competing_risks_cif_coverage",
+)
+_cov(
+    "CompetingRisks[Kaplan-Meier]",
+    (("rmtl", None),),
+    "wald",
+    _NP + "test_competing_risks_rmtl_coverage",
+)
+_cov(
+    "ParametricCompetingRisks",
+    (("rmtl", None),),
+    "wald",
+    _NP + "test_parametric_competing_risks_rmtl_coverage",
+)
+_RC = "test_coverage_recurrent.py::"
+for _d in ("CrowAMSAA", "CoxLewis", "GoelOkumoto", "MusaOkumoto"):
+    _cov(
+        _d,
+        (("cif_cb", "*"), ("iif_cb", "*"), _PARAM),
+        "wald",
+        _RC + f"test_nhpp_cif_cb_and_param_cb[{_d}]",
+    )
+_cov("Duane", (_PARAM,), "wald", _RC + "test_duane_param_cb_in_hours")
+_cov(
+    "CauseSpecificNHPP",
+    (("total_cif_cb", "*"), ("total_iif_cb", "*")),
+    "wald",
+    _RC + "test_cause_specific_total_bounds",
+)
+_cov(
+    "CrowAMSAA",
+    (("mtbf_cb", "*"),),
+    "exact",
+    _RC + "test_578_crow_demonstrated_mtbf_bounds",
+)
+_cov(
+    "AalenAdditive",
+    (("cumulative_coefficients_cb", None),),
+    "wald",
+    "test_coverage_aalen.py::test_aalen_bias_and_coverage",
+)
+_cov(
+    "CoxAalen",
+    (_PARAM, ("cumulative_coefficients_cb", None)),
+    "wald",
+    "test_coverage_cox_aalen.py::test_cox_aalen_bias_and_coverage",
+)
+_cov(
+    "ParametricCompetingRisks[interval]",
+    (("cb", "cif"), _SF),
+    "wald",
+    "test_coverage_competing_risks_interval.py::"
+    "test_wald_coverage_with_inspection_data",
+)
+_cov(
+    "IntervalCoxPH",
+    (_PARAM,),
+    "wald",
+    "test_coverage_interval_cox.py::test_wald_coverage",
+)
+_cov(
+    "IntervalCoxPH",
+    (_PARAM,),
+    "lr",
+    "test_coverage_interval_cox.py::test_likelihood_ratio_coverage",
+)
+_cov(
+    ("ParametricMultiState",),
+    (("cb", "occupancy"),),
+    "wald",
+    "test_coverage_multistate_parametric.py::"
+    "test_coverage_of_the_occupancy_bounds",
+)
+_cov(
+    "ParametricMultiStateRegression",
+    (("cb", "occupancy"),),
+    "wald",
+    "test_coverage_multistate_parametric.py::"
+    "test_coverage_of_the_regression_occupancy_bounds",
+)
+_cov(
+    "ParametricMultiState[reset]",
+    (("cb", "occupancy"), ("length_of_stay_cb", "*")),
+    "wald",
+    "test_coverage_semimarkov.py::"
+    "test_coverage_of_occupancy_and_length_of_stay_bounds",
+)
+_cov(
+    "FineGray[tl]",
+    (("cb", "cif"),),
+    "wald",
+    "test_coverage_fine_gray_entry.py::"
+    "test_fine_gray_entry_cif_wald_coverage",
+)
+_cov(
+    "FineGray[tl]",
+    (("cb", "cif"),),
+    "bootstrap",
+    "test_coverage_fine_gray_entry.py::"
+    "test_fine_gray_entry_cif_bootstrap_coverage",
+)
+_cov(
+    "DegradationAnalysis[linear]",
+    (_SF,),
+    "wald",
+    "test_coverage_degradation.py::test_two_stage_band_coverage",
+)
+_LF = "test_coverage_laplace_frailty.py::"
+_cov(
+    "WeibullFrailty[inverse_gaussian]",
+    (_PARAM,),
+    "wald",
+    _LF + "test_parametric_inverse_gaussian",
+)
+_cov(
+    "WeibullFrailty[positive_stable]",
+    (_PARAM,),
+    "wald",
+    _LF + "test_parametric_positive_stable",
+)
+_cov(
+    "CoxFrailty[inverse_gaussian]",
+    (_PARAM,),
+    "wald",
+    _LF + "test_cox_inverse_gaussian",
+)
+_cov(
+    "CoxFrailty[positive_stable]",
+    (_PARAM,),
+    "wald",
+    _LF + "test_cox_positive_stable",
+)
+_cov(
+    "CrowAMSAA[frailty=inverse_gaussian]",
+    (_PARAM,),
+    "wald",
+    _LF + "test_recurrent_inverse_gaussian",
+)
+_cov(
+    "CrowAMSAA[frailty=gamma]",
+    (_PARAM, ("cif_cb", "*")),
+    "wald",
+    "test_coverage_shared_frailty.py::test_gamma_recovery_and_coverage",
+)
+_cov(
+    "CrowAMSAA[frailty=gamma]",
+    (_PARAM,),
+    "lr",
+    "test_coverage_shared_frailty.py::test_gamma_recovery_and_coverage",
+)
+_RG = "test_coverage_regression.py::"
+_cov(
+    "FineGray",
+    (("cb", "cif"),),
+    "wald",
+    _RG + "test_fine_gray_cif_wald_coverage",
+)
+_cov(
+    "FineGray",
+    (("cb", "cif"),),
+    "bootstrap",
+    _RG + "test_fine_gray_cif_bootstrap_coverage",
+)
+_cov(
+    "ProportionalOdds",
+    (_PARAM,),
+    "wald",
+    _RG + "test_proportional_odds_coefficient_coverage",
+)
+for _d in (
+    "WeibullPH",
+    "WeibullAFT",
+    "LogNormalAFT",
+    "WeibullPO",
+    "WeibullAH",
+):
+    _cov(
+        _d,
+        (_PARAM,),
+        "wald",
+        _RG + f"test_parametric_regression_param_cb[{_d}]",
+    )
+_cov(
+    ("RankAFT", "RankAFT[logrank]"),
+    (_PARAM,),
+    "wald",
+    "test_coverage_rank_aft.py::test_rank_aft_bias_and_coverage",
+)
+_cov(
+    "PanelMultiState",
+    (_PARAM, ("cb", "occupancy"), ("sojourn_cb", None)),
+    "wald",
+    "test_coverage_multistate_panel.py::"
+    "test_coverage_of_the_panel_model_bounds",
+)
+_cov(
+    "PanelMultiState[misclassification]",
+    (_PARAM, ("cb", "occupancy"), ("sojourn_cb", None)),
+    "wald",
+    "test_coverage_multistate_panel_misclassification.py::"
+    "test_coverage_of_the_misclassification_model_bounds",
+)
+_cov(
+    "GoelOkumoto",
+    tuple(
+        (f, "*")
+        for f in (
+            "remaining_faults_cb",
+            "next_failure_sf_cb",
+            "time_to_intensity_cb",
+            "time_to_reliability_cb",
+            "release_time_cb",
+        )
+    ),
+    "wald",
+    "test_coverage_growth_answers.py::test_growth_answers_coverage",
+)
+_cov(
+    "CoxMixedEffects",
+    (_PARAM,),
+    "wald",
+    "test_coverage_cox_mixed_effects.py::"
+    "test_coverage_of_the_coefficient_and_the_variance",
+)
+_cov(
+    "LandmarkCox",
+    (("cb", "ff"),),
+    "wald",
+    "test_coverage_landmark.py::test_coverage_of_the_robust_intervals",
 )
 
 
-def evidence_index(functions, kinds):
-    """Each test function outside the conformance suite that calls a
-    bound function by name: (path, test, function, kind or None for the
-    default, the names it mentions, whether it is a calibration study,
-    whether it marks an independent reference).
+def _plain_family_studies():
+    """The cells ``test_coverage_plain_families`` studies, read from its
+    own declarations (``_studies``, ``_targets``, ``BCA_STUDIES``,
+    ``PROBABILITY_METHODS``)."""
+    import importlib
 
-    Read from the source (``ast``), not run: a call ``m.cb(...,
-    method='lr')`` gives kind ``'lr'``; a ``method=`` that is a variable
-    gives every kind written as a string in the test and its decorators;
-    no ``method=`` gives the default. The names a test mentions are the
-    identifiers and strings in it and in its module's top level (where
-    the fixtures are fitted). A heuristic, so the page lists where each
-    piece of evidence is.
-    """
-    index = []
-    for path in sorted(TESTS.rglob("test_*.py")):
-        rel = path.relative_to(ROOT).as_posix()
-        if "/conformance/" in rel:
-            continue
-        try:
-            source = path.read_text()
-            tree = ast.parse(source)
-        except (SyntaxError, UnicodeDecodeError):
-            continue
-        top = set()
-        for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and node.name.startswith(
-                "test"
-            ):
-                continue
-            # the fixtures, helpers and data at the top level
-            top |= _names(node)
-        calibration = "/calibration/" in rel
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            if not node.name.startswith("test"):
-                continue
-            text = ast.get_source_segment(source, node) or ""
-            for deco in node.decorator_list:
-                text += "\n" + (ast.get_source_segment(source, deco) or "")
-            consts = {
-                c.value
-                for c in ast.walk(node)
-                if isinstance(c, ast.Constant) and isinstance(c.value, str)
-            }
-            for deco in node.decorator_list:
-                consts |= {
-                    c.value
-                    for c in ast.walk(deco)
-                    if isinstance(c, ast.Constant) and isinstance(c.value, str)
-                }
-            mentioned = _names(node) | top | consts
-            if "refus" in node.name:
-                # a test of a refusal checks no bound
-                continue
-            raising = _raising_lines(node)
-            reference = bool(REFERENCE.search(text)) or "reference" in rel
-            for call in ast.walk(node):
-                if not isinstance(call, ast.Call) or call.lineno in raising:
-                    continue
-                called = _called(call, functions, consts)
-                if not called:
-                    continue
-                found = [None]
-                for kw in call.keywords:
-                    if kw.arg != "method":
-                        continue
-                    if isinstance(kw.value, ast.Constant):
-                        found = [str(kw.value.value).lower()]
-                    else:
-                        found = sorted(k for k in consts if k in kinds)
-                for kind, fn in [(k, f) for k in found for f in called]:
-                    index.append(
-                        {
-                            "path": rel,
-                            "test": node.name,
-                            "function": fn,
-                            "kind": kind,
-                            "names": mentioned,
-                            "calibration": calibration,
-                            "reference": reference,
-                        }
-                    )
-    return index
-
-
-def _called(call, functions, consts):
-    """The bound functions a call calls: ``m.cb(...)``, or
-    ``getattr(m, name)(...)`` with the name written or parametrized."""
-    func = call.func
-    if isinstance(func, ast.Attribute):
-        return [func.attr] if func.attr in functions else []
-    if (
-        isinstance(func, ast.Call)
-        and getattr(func.func, "id", "") == "getattr"
-        and len(func.args) >= 2
-    ):
-        name = func.args[1]
-        if isinstance(name, ast.Constant):
-            return [name.value] if name.value in functions else []
-        return sorted(c for c in consts if c in functions)
-    return []
-
-
-def _raising_lines(node):
-    """The lines inside a ``with pytest.raises(...)`` block of ``node``."""
-    lines = set()
-    for sub in ast.walk(node):
-        if not isinstance(sub, ast.With):
-            continue
-        for item in sub.items:
-            call = item.context_expr
-            if isinstance(call, ast.Call) and getattr(
-                call.func, "attr", getattr(call.func, "id", "")
-            ) in ("raises", "warns_or_raises"):
-                end = sub.end_lineno or sub.lineno
-                lines |= set(range(sub.lineno, end + 1))
-    return lines
-
-
-def _names(node):
-    out = set()
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Name):
-            out.add(sub.id)
-        elif isinstance(sub, ast.Attribute):
-            out.add(sub.attr)
-        elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-            out.update(re.findall(r"[A-Za-z_]\w*", sub.value))
+    module = importlib.import_module(
+        "surpyval.tests.calibration.test_coverage_plain_families"
+    )
+    node = _C + "test_coverage_plain_families.py::"
+    names = {
+        "wald": "test_wald_coverage",
+        "lr": "test_likelihood_ratio_coverage",
+        "bootstrap": "test_bootstrap_coverage",
+        "bca": "test_bca_coverage",
+    }
+    studies = [tuple(s) for s in module._studies()]
+    studies += [(n, d, "bca") for n, d in module.BCA_STUDIES]
+    out = {}
+    for name, data, method in studies:
+        cases = [name] + ([f"{name}[complete]"] if data == "complete" else [])
+        for label in module._targets(name, method):
+            head = label.split("@")[0]
+            if head.startswith("param:"):
+                key = ("param_cb", None)
+            elif head in module.ON:
+                key = ("cb", head)
+            else:
+                key = {
+                    "quantile": ("quantile_cb", "qf"),
+                    "mean": ("mean_cb", None),
+                    "cs": ("cs_cb", None),
+                    "rmst": ("rmst_cb", None),
+                    "mrl": ("mrl_cb", "mrl"),
+                }[head]
+            for case in cases:
+                out.setdefault(
+                    (case, *key, method),
+                    node + f"{names[method]}[{name}-{data}]",
+                )
+    for name in module.PROBABILITY:
+        for method in module.PROBABILITY_METHODS:
+            out.setdefault(
+                (name, "param_cb", None, method),
+                node + f"test_probability_models[{name}]",
+            )
     return out
 
 
-def _evidence(index, names, function, kind, default):
-    """(sub-state, locations) of an offered cell."""
-    coverage, reference = [], []
-    for item in index:
-        if item["function"] != function:
-            continue
-        asked = default if item["kind"] is None else item["kind"]
-        if asked != kind or not (names & item["names"]):
-            continue
-        where = f"{item['path']}::{item['test']}"
-        if item["calibration"]:
-            coverage.append(where)
-        elif item["reference"]:
-            reference.append(where)
-    if reference:
-        return "reference-tested", sorted(set(reference))[:2]
-    if coverage:
-        return "coverage study", sorted(set(coverage))[:2]
-    return "no independent reference found", []
+def evidence_for(case, function, target, kind, coverage):
+    """("reference" | "coverage", node) for a cell, or (None, None)."""
+    for table, label in (
+        (REFERENCE_TESTS, "reference"),
+        (coverage, "coverage"),
+    ):
+        for key in (
+            (case, function, target, kind),
+            (case, function, "*", kind),
+        ):
+            if key in table:
+                return label, table[key]
+    return None, None
 
 
 def _default_kind(calls, prefix, row):
@@ -1365,17 +2643,14 @@ def _classify(call, row, default_call, problem_of):
     if status == "valueerror":
         message = call.get("message", "")
         generic = any(g in message for g in GENERIC_REASONS)
+        generic = generic or bool(NOT_BUILT_TEXT.search(_reason(message)))
         problem = problem_of(message, kind) if kind in KINDS else None
         sub = "not built" if generic else "by design"
         return REFUSED, sub, problem or ""
     if status in ("timeout", "killed"):
         return "slow", f"still running after {TIMEOUT:g} s", ""
     if status == "skipped":
-        return (
-            "slow",
-            "not called: another parameter's call ran out of time",
-            "",
-        )
+        return SKIPPED, "not called: another parameter's ran out of time", ""
     if status == "error":
         return (
             UNEXPLAINED,
@@ -1385,14 +2660,29 @@ def _classify(call, row, default_call, problem_of):
     return UNEXPLAINED, f"not called ({status})", ""
 
 
+#: A refusal whose own words say the bound is not built (a gap), however
+#: the message is put together: "is not built", "not implemented", "no
+#: pivot of its own", "built for X, not for Y".
+NOT_BUILT_TEXT = re.compile(
+    r"not built|not implemented|not yet (?:built|offered)|"
+    r"\bno\b[^.;:]*\bof its own\b|\bis built for\b[^.;]*\bnot for\b",
+    re.IGNORECASE,
+)
+#: A parameter's call not made because an earlier parameter's ran out of
+#: time (dropped from its cell when another parameter's was made).
+SKIPPED = "skipped"
+
 TIMEOUT = 60.0
+RETIME_CAP = 300.0
 STATE_ORDER = (OFFERED, REFUSED, NOT_FEASIBLE, "slow", UNEXPLAINED)
 
 
 def _merge(parts):
     """One cell from a param_cb's calls, one a parameter (a fixed
     parameter's left out)."""
-    estimated = [p for p in parts if p[0] != NOT_APPLICABLE]
+    estimated = [p for p in parts if p[0] not in (NOT_APPLICABLE, SKIPPED)]
+    if not estimated and any(p[0] == SKIPPED for p in parts):
+        estimated = [("slow",) + p[1:] for p in parts if p[0] == SKIPPED]
     parts = estimated or parts[:1]
     states = [p[0] for p in parts]
     for state in (UNEXPLAINED, "slow"):
@@ -1411,31 +2701,28 @@ class _Builder:
     """The JSON from the cached calls, a case, a row and a cell at a
     time."""
 
-    def __init__(self, cache, refusal_problem):
+    def __init__(self, cache, test_options):
         self.cache = cache
-        self.refusal_problem = refusal_problem
+        self.T = test_options
         self.decisions = _decisions(ROOT / "DECISIONS.md")
-        functions, extra = set(), set()
-        for data in cache.values():
-            for row in data["calls"].get("rows", {}).get("rows", []):
-                functions.add(row["function"])
-                extra |= set(row["swept"])
-        self.index = evidence_index(functions, set(KINDS) | extra)
+        self.coverage = {**_plain_family_studies(), **COVERAGE_STUDIES}
         self.reasons: list[str] = []
         self._reason_id: dict[str, int] = {}
         #: refusals by design that DECISIONS.md may close, for review
         self.candidates: set[tuple] = set()
-        #: the tests a cell's evidence is in, by index
-        self.locations: list[str] = []
-        self._location_id: dict[str, int] = {}
+        #: the tests and studies cited, by index
+        self.sources: list[str] = []
+        self._source_id: dict[str, int] = {}
+        #: the table entries that matched a row
+        self.used: set[tuple] = set()
+        self.rows_seen: set[tuple] = set()
         self.current = ""
 
-    def locate(self, where):
-        """The index of a test (``path::test``) in ``locations``."""
-        if where not in self._location_id:
-            self._location_id[where] = len(self.locations)
-            self.locations.append(where)
-        return self._location_id[where]
+    def source(self, node):
+        if node not in self._source_id:
+            self._source_id[node] = len(self.sources)
+            self.sources.append(node)
+        return self._source_id[node]
 
     def keep(self, text):
         if text not in self._reason_id:
@@ -1445,6 +2732,7 @@ class _Builder:
 
     def case(self, name, data):
         meta, calls = data["meta"], data["calls"]
+        self.recalls, self.retimes = data["recalls"], data["retimes"]
         cls = _short(meta["model_class"])
         entry: dict[str, Any] = {
             "case": name,
@@ -1463,18 +2751,33 @@ class _Builder:
             entry["rows"] = []
             return entry
         listing = calls.get("rows", {})
+        extras = calls.get("extras")
+        if extras is None:
+            entry["extras"] = "not collected (run extras)"
         if listing.get("undeclared"):
             entry["undeclared"] = listing["undeclared"]
-        entry["not_probed"] = sorted(listing.get("not_probed", {}))
-        names = {cls} | {_short(f) for f in meta["fitters"]}
         self.current = name
-        entry["rows"] = [
-            self.row(row, calls, cls, names) for row in listing.get("rows", [])
+        rows = [dict(r, undeclared=False) for r in listing.get("rows", [])]
+        rows += [
+            dict(r, undeclared=True) for r in (extras or {}).get("rows", [])
         ]
+        called = {r["function"] for r in rows}
+        not_called = dict((extras or {}).get("not_called", {}))
+        for attr, reason in listing.get("not_probed", {}).items():
+            if attr not in called and attr not in not_called:
+                not_called[attr] = (
+                    "left out of the conformance sweep (NOT_SWEPT): " + reason
+                )
+        if not_called:
+            entry["not_called"] = {
+                k: self.keep(v) for k, v in sorted(not_called.items())
+            }
+        entry["rows"] = [self.row(row, calls, cls) for row in rows]
         return entry
 
-    def row(self, row, calls, cls, names):
+    def row(self, row, calls, cls):
         fn, target = row["function"], row["target"]
+        self.rows_seen.add((self.current, fn, target))
         prefix = f"{fn}|{target}|"
         out: dict[str, Any] = {
             "function": fn,
@@ -1486,13 +2789,13 @@ class _Builder:
                 set(_swept_at(self.current, fn, target, row))
                 | set(row["also_offered"])
             ),
-            "declared_any": sorted(
-                set(_swept_at(self.current, fn, None, row))
-                | set(row["also_offered"])
-            ),
             "cells": {},
         }
+        if row["undeclared"]:
+            out["undeclared"] = True
         if row["variants"]:
+            # (the first is the one called; the others are swept by the
+            # conformance suite)
             out["variants"] = row["variants"]
         if row.get("event") is not None:
             out["event"] = row["event"]
@@ -1504,7 +2807,7 @@ class _Builder:
         else:
             kinds = [None]
         for kind in kinds:
-            cell = self.cell(row, out, calls, prefix, kind, cls, names)
+            cell = self.cell(row, out, calls, prefix, kind, cls)
             if cell is not None:
                 out["cells"][str(kind) if kind else "default"] = cell
         unknown = _unknown_method(calls, prefix, row["parts"])
@@ -1512,30 +2815,51 @@ class _Builder:
             out["unknown_method"] = unknown
         return out
 
-    def cell(self, row, out, calls, prefix, kind, cls, names):
-        parts, texts, messages = [], {}, {}
+    def _call(self, calls, key, cell_notes):
+        """The call of ``key``, as recalled or retimed where it was."""
+        call = calls.get(key)
+        if call is None:
+            return None
+        if key in self.recalls:
+            again = self.recalls[key]
+            cell_notes["n_boot"] = again["n_boot"]
+            call = {**again["record"], "kind": call.get("kind")}
+        if key in self.retimes and call.get("status") in ("timeout", "killed"):
+            again = self.retimes[key]
+            record = again["record"]
+            cell_notes["seconds"] = record.get("seconds")
+            if record.get("status") in ("timeout", "killed"):
+                cell_notes["did_not_finish"] = again["cap"]
+            else:
+                call = {**record, "kind": call.get("kind")}
+        return call
+
+    def cell(self, row, out, calls, prefix, kind, cls):
+        parts, texts, messages, notes = [], {}, {}, {}
         for part in row["parts"]:
-            call = calls.get(f"{prefix}{kind}|{part}")
+            call = self._call(calls, f"{prefix}{kind}|{part}", notes)
             if call is None:
                 parts.append((UNEXPLAINED, "not called (no record)", "", part))
                 continue
-            # (the default may differ by parameter, as documented for a
-            # Littlewood-Verrall fit's: the likelihood ratio on alpha, Wald
-            # on the betas)
             own = _part_default(calls, prefix, row, part)
             state = _classify(
                 call,
                 out if own is None else {**out, "default": own},
                 calls.get(f"{prefix}None|{part}"),
-                self.refusal_problem,
+                self.T._refusal_problem,
             )
             if state[0] == REFUSED and kind in KINDS:
                 cited = closing_decision(
                     self.current, cls, row["function"], kind
                 )
+                ruling = needs_ruling(self.current, cls, row["function"], kind)
                 if cited:
                     state = (NOT_FEASIBLE, cited, state[2])
+                elif ruling:
+                    state = (REFUSED, "by design", state[2])
+                    notes["needs_ruling"] = self.keep(ruling)
                 elif state[1] == "by design":
+                    names = {cls, self.current}
                     found = _decision_for(
                         self.decisions, sorted(names), kind, row["function"]
                     )
@@ -1544,7 +2868,7 @@ class _Builder:
                             (cls, row["function"], kind, found)
                         )
             parts.append((*state, part))
-            if state[0] in (UNEXPLAINED, "slow"):
+            if state[0] in (UNEXPLAINED, "slow", SKIPPED):
                 texts[part] = _call_text(row, call, part)
             if call.get("status") == "valueerror":
                 messages[part] = call["message"]
@@ -1558,22 +2882,71 @@ class _Builder:
             cell["detail"] = self.keep(detail)
         if refused_parts:
             cell["refused_for"] = refused_parts
+        for key in ("n_boot", "seconds", "did_not_finish", "needs_ruling"):
+            if key in notes:
+                cell[key] = notes[key]
         if state in (UNEXPLAINED, "slow"):
             cell["call"] = next(iter(texts.values()), "")
         if messages and state in (REFUSED, NOT_FEASIBLE):
-            cell["reason"] = self.keep(_reason(next(iter(messages.values()))))
+            message = next(iter(messages.values()))
+            cell["reason"] = self.keep(_reason(message))
+            if kind in KINDS:
+                alt = self.alternative(message, kind, row, calls, prefix)
+                if alt is not None:
+                    cell["alternative"] = alt
         if state == OFFERED:
-            evidence, where = _evidence(
-                self.index,
-                names,
+            evidence, node = evidence_for(
+                self.current,
                 row["function"],
-                kind or "",
-                out["default"] or "credible",
+                row["target"],
+                str(kind) if kind else (out["default"] or "default"),
+                self.coverage,
             )
-            cell["evidence"] = evidence
-            if where:
-                cell["where"] = [self.locate(w) for w in where]
+            if evidence:
+                cell["evidence"] = evidence
+                cell["source"] = self.source(node)
+        self._mark_used(row, kind, out)
         return cell
+
+    def _mark_used(self, row, kind, out):
+        k = str(kind) if kind else (out["default"] or "default")
+        for target in (row["target"], "*"):
+            self.used.add((self.current, row["function"], target, k))
+
+    def alternative(self, message, kind, row, calls, prefix):
+        """The first alternative a refusal names, and whether it gave a
+        finite bound on this fit (its call in the matrix): ``[what,
+        True | False | None]``, None where the matrix has no such call."""
+        named = self.T._named_method(message, kind)
+        part = row["parts"][0] if row["parts"] else ""
+        if named:
+            call = calls.get(f"{prefix}{named}|{part}")
+            what = f"method={named!r}"
+        else:
+            functions = self.T._named_functions(message)
+            if not functions:
+                return None
+            name = functions[0]
+            what = f"{name}(...)"
+            call = None
+            for key, value in calls.items():
+                if key.startswith(f"{name}|") and key.split("|")[2] == "None":
+                    call = value
+                    break
+        if call is None:
+            return [what, None]
+        result = call.get("result") or {}
+        ok = call.get("status") == "returned" and bool(result.get("finite"))
+        return [what, ok]
+
+
+def needs_ruling(case, cls, function, kind):
+    for name in (case, cls):
+        for fn in (function, "*"):
+            found = NEEDS_RULING.get((name, fn, kind))
+            if found:
+                return found
+    return None
 
 
 def _swept_at(case_name, function, target, row):
@@ -1623,42 +2996,63 @@ def build(args):
 
     global TIMEOUT
     TIMEOUT = args.timeout
-    builder = _Builder(_load_cache(args.cache), T._refusal_problem)
+    builder = _Builder(_load_cache(args.cache), T)
     out_cases = [
         builder.case(name, data) for name, data in builder.cache.items()
     ]
+    # every evidence entry names a row of the matrix (a misspelt case or
+    # target would credit nothing, silently)
+    tables = {**REFERENCE_TESTS, **COVERAGE_STUDIES}
+    stray = sorted(
+        str(key)
+        for key in tables
+        if (key[0], key[1]) not in {(c, f) for c, f, _ in builder.rows_seen}
+        or (
+            key[2] != "*" and (key[0], key[1], key[2]) not in builder.rows_seen
+        )
+    )
+    if stray:
+        raise SystemExit(
+            "evidence entries that match no row of the matrix: "
+            + "; ".join(stray)
+        )
     data = {
         "about": (
             "The bounds coverage matrix: every case of the conformance "
-            "registry, every bound function it declares, every kind of "
+            "registry, every bound method its fit has, every kind of "
             "bound, as the code answered when called. Written by "
             "scripts/bounds_matrix.py build; docs/Bounds Matrix.rst is "
-            "rendered from it."
+            "rendered from it (the lists, totals and the survey's view "
+            "are derived when rendering: bounds_matrix.py survey prints "
+            "the last)."
         ),
         "commit": args.commit or _git("rev-parse", "HEAD"),
         "date": args.date or time.strftime("%Y-%m-%d"),
         "settings": {
             "timeout_seconds": TIMEOUT,
+            "retime_cap_seconds": RETIME_CAP,
             "n_boot": N_BOOT,
+            "n_boot_recalled": (
+                "the registry's n_boot for that bound, or 200 where it "
+                "sets none"
+            ),
             "random_state": 0,
             "alpha_ci": "the default",
             "query": (
                 "a function at the middle time of the case's query (every "
                 "time of it where the middle gives no finite number); "
                 "param_cb of every parameter; a summary with the first "
-                "argument tuple"
+                "argument tuple; an undeclared method with arguments made "
+                "from its signature"
             ),
         },
         "kinds": list(KINDS),
         "groups": {g: list(k) for g, k in GROUPS.items()},
         "families": list(FAMILIES),
         "reasons": builder.reasons,
-        "locations": builder.locations,
+        "sources": builder.sources,
         "cases": out_cases,
     }
-    data["lists"] = _lists(data)
-    data["survey_view"] = survey_view(data)
-    data["totals"] = _totals(data)
     JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
     JSON_PATH.write_text(dump(data))
     print(f"wrote {JSON_PATH.relative_to(ROOT)}")
@@ -1863,15 +3257,26 @@ def _label(row):
     return fn
 
 
-def _lists(data):
-    reasons = data["reasons"]
-    gaps: dict[tuple, dict] = {}
-    lacking: dict[tuple, dict] = {}
-    unreferenced: dict[tuple, dict] = {}
-    unexplained = []
-    slow = []
-    disagreements = []
-    for case, row, kind, cell in _iter_cells(data):
+class _Lister:
+    """The page's lists, a cell and a case at a time."""
+
+    def __init__(self, data):
+        self.reasons = data["reasons"]
+        self.gaps: dict[tuple, dict] = {}
+        self.lacking: dict[tuple, dict] = {}
+        self.unreferenced: dict[tuple, dict] = {}
+        self.broken: dict[tuple, dict] = {}
+        self.unchecked: dict[tuple, dict] = {}
+        self.checked: set = set()
+        self.ruling: dict[tuple, dict] = {}
+        self.took: list = []
+        self.recalled: list = []
+        self.unexplained = []
+        self.slow = []
+        self.disagreements = []
+        self.undeclared, self.not_called = [], []
+
+    def cell(self, case, row, kind, cell):
         cls = case["model_class"]
         names = {cls} | {_short(f) for f in case["fitters"]}
         label = _label(row)
@@ -1885,9 +3290,73 @@ def _lists(data):
                 "call": cell.get("call", ""),
             }
             if "detail" in cell:
-                item["detail"] = reasons[cell["detail"]]
-            (slow if state == "slow" else unexplained).append(item)
-        reason = reasons[cell["reason"]] if "reason" in cell else ""
+                item["detail"] = self.reasons[cell["detail"]]
+            if "n_boot" in cell:
+                item["n_boot"] = cell["n_boot"]
+            if "did_not_finish" in cell:
+                item["what"] = (
+                    f"did not finish in {cell['did_not_finish']:g} s"
+                )
+            elif "seconds" in cell and state == "slow":
+                item["what"] += f"; alone: {cell['seconds']:.0f} s"
+            (self.slow if state == "slow" else self.unexplained).append(item)
+        if "seconds" in cell and state != "slow":
+            self.took.append(
+                {
+                    "case": case["case"],
+                    "function": label,
+                    "kind": kind,
+                    "seconds": cell["seconds"],
+                    "state": state,
+                }
+            )
+        if "n_boot" in cell and state != UNEXPLAINED:
+            self.recalled.append(
+                {
+                    "case": case["case"],
+                    "function": label,
+                    "kind": kind,
+                    "n_boot": cell["n_boot"],
+                    "state": state,
+                }
+            )
+        alt = cell.get("alternative")
+        if alt is not None and state in (REFUSED, NOT_FEASIBLE):
+            bucket = (
+                self.broken
+                if alt[1] is False
+                else (self.unchecked if alt[1] is None else None)
+            )
+            if bucket is not None:
+                key = (case["case"], row["function"], kind, alt[0])
+                bucket.setdefault(
+                    key,
+                    {
+                        "case": case["case"],
+                        "function": label,
+                        "kind": kind,
+                        "alternative": alt[0],
+                    },
+                )
+            self.checked.add((cls, row["function"], kind, alt[0]))
+        if "needs_ruling" in cell:
+            item = self.ruling.setdefault(
+                (cls, kind, cell["needs_ruling"]),
+                {
+                    "model_class": cls,
+                    "kind": kind,
+                    "why": self.reasons[cell["needs_ruling"]],
+                    "functions": [],
+                    "cases": [],
+                },
+            )
+            for field, value in (
+                ("functions", label),
+                ("cases", case["case"]),
+            ):
+                if value not in item[field]:
+                    item[field].append(value)
+        reason = self.reasons[cell["reason"]] if "reason" in cell else ""
         judged = None
         if state == REFUSED and kind in KINDS:
             judged = feasibility(cls, names, row["function"], kind)
@@ -1903,7 +3372,7 @@ def _lists(data):
             if cell.get("sub") == "by design":
                 level = LEVELS[min(LEVELS.index(level) + 1, 2)]
             key = (cls, kind, level, cell.get("sub"))
-            gap = gaps.setdefault(
+            gap = self.gaps.setdefault(
                 key,
                 {
                     "level": level,
@@ -1924,25 +3393,22 @@ def _lists(data):
                 if value and value not in gap[field]:
                     gap[field].append(value)
         if state in (REFUSED, NOT_FEASIBLE) and cell.get("detail") is not None:
-            key = (cls, row["function"], kind, reasons[cell["detail"]])
-            item = lacking.setdefault(
+            key = (cls, row["function"], kind, self.reasons[cell["detail"]])
+            item = self.lacking.setdefault(
                 key,
                 {
                     "model_class": cls,
                     "function": row["function"],
                     "kind": kind,
-                    "problem": reasons[cell["detail"]],
+                    "problem": self.reasons[cell["detail"]],
                     "cases": [],
                 },
             )
             if case["case"] not in item["cases"]:
                 item["cases"].append(case["case"])
-        if (
-            state == OFFERED
-            and cell.get("evidence") == "no independent reference found"
-        ):
+        if state == OFFERED and not cell.get("evidence"):
             key = (cls, label, kind)
-            item = unreferenced.setdefault(
+            item = self.unreferenced.setdefault(
                 key,
                 {
                     "model_class": cls,
@@ -1953,9 +3419,43 @@ def _lists(data):
             )
             if case["case"] not in item["cases"]:
                 item["cases"].append(case["case"])
-    for case in data["cases"]:
+
+    def case(self, case):
+        for name, why in case.get("not_called", {}).items():
+            self.not_called.append(
+                {
+                    "case": case["case"],
+                    "function": name,
+                    "why": self.reasons[why],
+                }
+            )
+        declared_any: dict[str, set] = {}
         for row in case["rows"]:
-            if not row["takes_method"]:
+            declared_any.setdefault(row["function"], set()).update(
+                row["declared"]
+            )
+        for row in case["rows"]:
+            if row.get("undeclared"):
+                states = Counter(c["state"] for c in row["cells"].values())
+                self.undeclared.append(
+                    {
+                        "case": case["case"],
+                        "function": row["function"],
+                        "states": dict(sorted(states.items())),
+                    }
+                )
+            if not row["takes_method"] or row.get("undeclared"):
+                if row.get("unknown_method"):
+                    self.unexplained.append(
+                        {
+                            "case": case["case"],
+                            "function": _label(row),
+                            "kind": UNKNOWN,
+                            "what": row["unknown_method"],
+                            "call": f"model.{row['function']}(..., "
+                            f"method={UNKNOWN!r})",
+                        }
+                    )
                 continue
             declared = set(row["declared"])
             for kind in KINDS:
@@ -1968,8 +3468,8 @@ def _lists(data):
                     if cell.get("sub"):
                         what += f" ({cell['sub']})"
                     if "reason" in cell:
-                        what += ": " + data["reasons"][cell["reason"]]
-                    disagreements.append(
+                        what += ": " + self.reasons[cell["reason"]]
+                    self.disagreements.append(
                         {
                             "case": case["case"],
                             "function": _label(row),
@@ -1978,10 +3478,8 @@ def _lists(data):
                             "observed": what,
                         }
                     )
-                elif offered and kind not in set(
-                    row.get("declared_any", declared)
-                ):
-                    disagreements.append(
+                elif offered and kind not in declared_any[row["function"]]:
+                    self.disagreements.append(
                         {
                             "case": case["case"],
                             "function": _label(row),
@@ -1991,7 +3489,7 @@ def _lists(data):
                         }
                     )
             if row.get("unknown_method"):
-                unexplained.append(
+                self.unexplained.append(
                     {
                         "case": case["case"],
                         "function": _label(row),
@@ -2001,29 +3499,48 @@ def _lists(data):
                         f"method={UNKNOWN!r})",
                     }
                 )
-    ranked = sorted(
-        gaps.values(),
-        key=lambda g: (
-            LEVELS.index(g["level"]),
-            KIND_VALUE[g["kind"]],
-            -len(g["cases"]) * len(g["functions"]),
-            g["model_class"],
-        ),
-    )
-    return {
-        "gaps": ranked,
-        "refusals_lacking": sorted(
-            lacking.values(),
-            key=lambda i: (i["model_class"], i["function"], i["kind"]),
-        ),
-        "offered_without_reference": sorted(
-            unreferenced.values(),
-            key=lambda i: (i["model_class"], i["function"], i["kind"]),
-        ),
-        "unexplained": unexplained,
-        "slow": slow,
-        "disagreements": disagreements,
-    }
+
+    def result(self):
+        ranked = sorted(
+            self.gaps.values(),
+            key=lambda g: (
+                LEVELS.index(g["level"]),
+                KIND_VALUE[g["kind"]],
+                -len(g["cases"]) * len(g["functions"]),
+                g["model_class"],
+            ),
+        )
+        return {
+            "gaps": ranked,
+            "refusals_lacking": sorted(
+                self.lacking.values(),
+                key=lambda i: (i["model_class"], i["function"], i["kind"]),
+            ),
+            "offered_without_reference": sorted(
+                self.unreferenced.values(),
+                key=lambda i: (i["model_class"], i["function"], i["kind"]),
+            ),
+            "unexplained": self.unexplained,
+            "slow": self.slow,
+            "disagreements": self.disagreements,
+            "alternative_fails": list(self.broken.values()),
+            "alternative_unchecked": list(self.unchecked.values()),
+            "alternatives_checked": len(self.checked),
+            "needs_ruling": list(self.ruling.values()),
+            "undeclared": self.undeclared,
+            "not_called": self.not_called,
+            "finished_alone": self.took,
+            "recalled": self.recalled,
+        }
+
+
+def _lists(data):
+    lister = _Lister(data)
+    for case, row, kind, cell in _iter_cells(data):
+        lister.cell(case, row, kind, cell)
+    for case in data["cases"]:
+        lister.case(case)
+    return lister.result()
 
 
 # ---------------------------------------------------------------------------
@@ -2163,6 +3680,13 @@ def survey_view(data):
     return {"columns": list(SURVEY_COLUMNS), "rows": rows}
 
 
+EVIDENCE_LABEL = {
+    "reference": "reference recorded",
+    "coverage": "coverage study recorded",
+    None: "no reference recorded",
+}
+
+
 def _totals(data):
     totals: dict[str, Counter] = defaultdict(Counter)
     for _case, _row, kind, cell in _iter_cells(data):
@@ -2170,7 +3694,7 @@ def _totals(data):
         if state == REFUSED:
             state = f"refused ({cell.get('sub')})"
         if state == OFFERED:
-            state = f"offered ({cell.get('evidence')})"
+            state = "offered (" + EVIDENCE_LABEL[cell.get("evidence")] + ")"
         totals[GROUP_OF.get(kind, "other")][state] += 1
         totals["all"][state] += 1
     return {g: dict(sorted(c.items())) for g, c in sorted(totals.items())}
@@ -2218,13 +3742,18 @@ SYMBOLS = (
         "unexplained: another exception, no finite number, or method= "
         "ignored (see the list below)",
     ),
-    ("⧗", "still running at the time limit"),
+    ("⧗", "still running at the time limit, and alone up to the cap"),
     (
         "r",
-        "(after a symbol) a test checks it against an independent "
-        "reference",
+        "(after a symbol) a reference is recorded: a test in the script's "
+        "REFERENCE_TESTS compares it with an independent reference",
     ),
-    ("c", "(after a symbol) a calibration study measures its coverage"),
+    (
+        "c",
+        "(after a symbol) a coverage study is recorded: a calibration "
+        "study declares it (COVERAGE_STUDIES, or the plain families' "
+        "study's own declarations)",
+    ),
     ("·", "not a kind this function takes"),
 )
 
@@ -2269,9 +3798,9 @@ def _symbol(cells):
     else:
         return "?"
     evidence = {c.get("evidence") for c in cells}
-    if "reference-tested" in evidence:
+    if "reference" in evidence:
         base += "r"
-    elif "coverage study" in evidence:
+    elif "coverage" in evidence:
         base += "c"
     if UNEXPLAINED in states:
         base += "?"
@@ -2288,6 +3817,7 @@ def _cases_text(cases, limit=6):
 
 
 def render(data):
+    data = {**data, "lists": _lists(data), "totals": _totals(data)}
     out = []
     add = out.append
     title = "Bounds Matrix"
@@ -2304,8 +3834,10 @@ def render(data):
     )
     add("")
     add(
-        "Every model of the conformance registry, every bound function it "
-        "declares and every kind of bound, as the code answered when each "
+        "Every model of the conformance registry, every bound method its "
+        "fit has (those the registry declares, and the others found on the "
+        "fitted model by name) and every kind of bound, as the code "
+        "answered when each "
         "was called on the registry's own fit of the model: the default "
         "level, two-sided, "
         f"{data['settings']['query']}, the bootstraps at "
@@ -2318,7 +3850,31 @@ def render(data):
         "use instead. Where the registry's declarations "
         "(``registry_bound_methods.py`` and each case's swept bounds) and "
         "the calls disagree, the calls are what is shown, and the "
-        "disagreement is listed."
+        "disagreement is listed. A bootstrap that gave no finite number at "
+        f"{data['settings']['n_boot']} replicates was called again at "
+        f"{data['settings']['n_boot_recalled']}, and a call still running "
+        "at the limit was timed again alone, up to "
+        f"{data['settings']['retime_cap_seconds']:g} s."
+    )
+    add("")
+    add("What this page does not cover")
+    add("-----------------------------")
+    add("")
+    add(
+        "Only two-sided bounds are called: a one-sided bound (``bound="
+        "'lower'`` or ``'upper'``) is not, though the conformance suite "
+        "checks it is the matching end of the two-sided bound at twice the "
+        "level. Only the first ``bound_type=`` / ``variance=`` / "
+        "``interp=`` variant a row lists is called; the others are the "
+        "conformance suite's sweeps. A function is called at one time of "
+        "the query, so a bound offered at some times and refused or NaN at "
+        'others can show either way. "Still running at the limit" depends '
+        "on the machine and its load: the calls were made on a shared "
+        "machine, and the same call can finish under the limit elsewhere. "
+        "The evidence marks (r, c) are recorded by hand, in the script's "
+        "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
+        "as references are added: a cell with none says that none is "
+        "recorded, not that none exists."
     )
     add("")
     add("Legend")
@@ -2372,11 +3928,18 @@ def render(data):
     add(
         f"Gaps: {len(lists['gaps'])}; refusals that do not name the "
         f"argument, the reason or an alternative: "
-        f"{len(lists['refusals_lacking'])}; offered with no independent "
-        f"reference found: {len(lists['offered_without_reference'])}; "
+        f"{len(lists['refusals_lacking'])}; refusals whose named "
+        "alternative gives no finite bound on the same fit: "
+        f"{len(lists['alternative_fails'])} (of "
+        f"{lists['alternatives_checked']} distinct alternatives checked); "
+        "offered with no reference recorded: "
+        f"{len(lists['offered_without_reference'])}; "
         f"unexplained cells: {len(lists['unexplained'])}; still running at "
         f"the limit: {len(lists['slow'])}; disagreements with the "
-        f"registry: {len(lists['disagreements'])}."
+        f"registry: {len(lists['disagreements'])}; bound methods the "
+        f"registry does not declare: {len(lists['undeclared'])}; not "
+        f"called: {len(lists['not_called'])}; for the maintainer's "
+        f"ruling: {len(lists['needs_ruling'])}."
     )
     add("")
     _render_tables(data, add)
@@ -2395,8 +3958,11 @@ def _table_rows(data):
         fam = by_family.setdefault(case["family"], OrderedDict())
         own: OrderedDict[str, dict] = OrderedDict()
         for row in case["rows"]:
+            fn = row["function"] + (
+                " (undeclared)" if row.get("undeclared") else ""
+            )
             item = own.setdefault(
-                row["function"], {"cells": defaultdict(list), "targets": []}
+                fn, {"cells": defaultdict(list), "targets": []}
             )
             if row["target"] is not None and row["target"] not in (
                 item["targets"]
@@ -2523,15 +4089,15 @@ def _render_lists(data, add):
             f"Cases: {_rst(_cases_text(item['cases']))}."
         )
     add("")
-    add("Offered, with no independent reference found")
-    add("---------------------------------------------")
+    add("Offered, with no reference recorded")
+    add("-----------------------------------")
     add("")
     add(
-        "An offered kind with no test outside the conformance suite that "
-        "calls the function with that kind, names the model and marks an "
-        "independent reference (R, lifelines, mpmath, a closed form, a "
-        "published value, ...), and no calibration study that does. Read "
-        "from the tests' source, not run: a lead, not a verdict."
+        "An offered kind with no entry in ``REFERENCE_TESTS`` or "
+        "``COVERAGE_STUDIES``: no test or study is recorded for it yet. "
+        "The tables are filled in by hand as each reference is opened and "
+        "confirmed, so this list is an upper bound on what lacks one. By "
+        "model class, each function and kind with its number of cases."
     )
     add("")
     groups: OrderedDict[str, list] = OrderedDict()
@@ -2595,6 +4161,8 @@ def _render_lists(data, add):
             )
             if item.get("detail"):
                 text += f" ({_rst(item['detail'][:200])})"
+            if item.get("n_boot"):
+                text += f" [at n_boot = {item['n_boot']}]"
             add(text)
         add("")
     add("Still running at the limit")
@@ -2603,7 +4171,10 @@ def _render_lists(data, add):
     if not lists["slow"]:
         add("None.")
     for item in lists["slow"]:
-        add(f"- {item['case']}: {_literal(item['call'])}")
+        add(
+            f"- {_rst(item['case'])}: {_literal(item['call'])}: "
+            f"{_rst(item['what'])}"
+        )
     add("")
     add("Disagreements with the registry")
     add("-------------------------------")
@@ -2624,6 +4195,102 @@ def _render_lists(data, add):
             f"{_rst(item['observed'])}."
         )
     add("")
+    _render_more(data, add)
+
+
+def _render_more(data, add):
+    lists = data["lists"]
+    reasons = data["reasons"]
+
+    def section(title, intro, items, line):
+        add(title)
+        add("-" * len(title))
+        add("")
+        if intro:
+            add(intro)
+            add("")
+        if not items:
+            add("None.")
+        for item in items:
+            add("- " + line(item))
+        add("")
+
+    section(
+        "Refusals whose alternative does not work here",
+        "The first alternative a refusal names (another ``method=``, or "
+        "another bound method), looked up among this fit's own calls: "
+        "these gave no finite bound on the same fit.",
+        lists["alternative_fails"],
+        lambda i: f"{_rst(i['case'])}: {_rst(i['function'])} "
+        f"``method='{i['kind']}'`` names {_literal(i['alternative'])}",
+    )
+    section(
+        "Alternatives not checked",
+        "The alternative a refusal names is not a call the matrix makes "
+        "(a method with arguments it does not make, or not a bound), so "
+        "whether it works on this fit is not known here.",
+        lists["alternative_unchecked"],
+        lambda i: f"{_rst(i['case'])}: {_rst(i['function'])} "
+        f"``method='{i['kind']}'`` names {_literal(i['alternative'])}",
+    )
+    section(
+        "For the maintainer's ruling",
+        "Refused by design, and the decision it cites records the "
+        "refusal's wording, not that the kind cannot be built.",
+        lists["needs_ruling"],
+        lambda i: f"{i['model_class']}, ``method='{i['kind']}'`` on "
+        f"{_rst(', '.join(i['functions']))}: {_rst(i['why'])}. Cases: "
+        f"{_rst(_cases_text(i['cases']))}.",
+    )
+    section(
+        "Bound methods the registry does not declare",
+        "Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, "
+        "``band``, ``rmst``, ``rmtl``, ``cri``) and called with arguments "
+        "made from their signatures; their cells are in the tables above "
+        "and the totals. By case, the states of each method's cells.",
+        lists["undeclared"],
+        lambda i: f"{_rst(i['case'])}: ``{i['function']}`` ("
+        + ", ".join(f"{k} {v}" for k, v in i["states"].items())
+        + ")",
+    )
+    grouped: OrderedDict[tuple, list] = OrderedDict()
+    for item in sorted(
+        lists["not_called"], key=lambda i: (i["function"], i["why"])
+    ):
+        grouped.setdefault((item["function"], item["why"]), []).append(
+            item["case"]
+        )
+    section(
+        "Not called",
+        "Public methods of a fit that take a level or are named like a "
+        "bound, that the matrix does not call, and why: a method the "
+        "conformance suite leaves out of its sweep (its reason, from "
+        "``test_options.NOT_SWEPT``), or a bound method whose arguments "
+        "the matrix does not make. By method and reason, with the cases.",
+        list(grouped.items()),
+        lambda i: f"``{i[0][0]}`` ({len(i[1])} cases: "
+        f"{_rst(_cases_text(i[1], 4))}): {_rst(i[0][1])}",
+    )
+    section(
+        "Finished when timed alone",
+        "Calls still running at the limit during the collection that "
+        "finished when called again alone, and how long they took; their "
+        "cells show what they returned.",
+        lists["finished_alone"],
+        lambda i: f"{_rst(i['case'])}: {_rst(i['function'])} "
+        f"``{i['kind']}``: {i['seconds']:.0f} s, {i['state']}",
+    )
+    section(
+        "Bootstraps called again with more replicates",
+        "A resampled kind that gave no finite number at "
+        f"{data['settings']['n_boot']} replicates, called again at "
+        f"{data['settings']['n_boot_recalled']}; its cell shows the "
+        "second call.",
+        lists["recalled"],
+        lambda i: f"{_rst(i['case'])}: {_rst(i['function'])} "
+        f"``{i['kind']}`` at n_boot = {i['n_boot']}: {i['state']}",
+    )
+    del reasons
 
 
 def _rst_keep(text):
@@ -2651,11 +4318,19 @@ def check():
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] == "_worker":
-        probe_case(argv[1], argv[2], float(argv[3]))
-        return 0
-    if argv and argv[0] == "_recheck":
-        recheck_case(argv[1], argv[2], float(argv[3]), json.loads(argv[4]))
+    workers = {
+        "_worker": lambda a: probe_case(a[0], a[1], float(a[2])),
+        "_extras": lambda a: extras_case(a[0], a[1], float(a[2])),
+        "_recheck": lambda a: recheck_case(
+            a[0], a[1], float(a[2]), json.loads(a[3])
+        ),
+        "_recall": lambda a: recall_case(
+            a[0], a[1], float(a[2]), json.loads(a[3])
+        ),
+        "_retime": lambda a: retime_one(a[0], a[1], float(a[2]), a[3]),
+    }
+    if argv and argv[0] in workers:
+        workers[argv[0]](argv[1:])
         return 0
     parser = argparse.ArgumentParser(
         description="The bounds coverage matrix (docs/Bounds Matrix.rst)."
@@ -2666,36 +4341,75 @@ def main(argv=None):
         help="fail when the committed page is not the JSON's rendering",
     )
     sub = parser.add_subparsers(dest="step")
-    p = sub.add_parser("collect", help="call every bound (an hour or more)")
-    p.add_argument("--cache", default=str(ROOT / "build" / "bounds_matrix"))
-    p.add_argument("--jobs", type=int, default=1)
-    p.add_argument("--timeout", type=float, default=TIMEOUT)
-    p.add_argument("--only", default="", help="a regex of case names")
-    r = sub.add_parser(
+    cache = str(ROOT / "build" / "bounds_matrix")
+
+    def calling(name, text):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--cache", default=cache)
+        p.add_argument("--jobs", type=int, default=1)
+        p.add_argument("--timeout", type=float, default=TIMEOUT)
+        p.add_argument("--only", default="", help="a regex of case names")
+        p.add_argument(
+            "--case",
+            action="append",
+            help="a registry case by its exact name (again for more); "
+            "with collect, the case is collected again from the start",
+        )
+        return p
+
+    calling("collect", "call every declared bound (an hour or more)")
+    calling("extras", "call every undeclared bound method of each fit")
+    calling(
         "recheck",
-        help="call again, at two other levels, the kinds whose "
+        "call again, at two other levels, the kinds whose "
         "bounds equalled the default's",
     )
-    r.add_argument("--cache", default=str(ROOT / "build" / "bounds_matrix"))
-    r.add_argument("--timeout", type=float, default=TIMEOUT)
+    calling(
+        "recall",
+        "call again, at the registry's n_boot, the "
+        "bootstraps that gave NaN at 5 replicates",
+    )
+    t = calling(
+        "retime",
+        "time each call still running at the limit "
+        "alone, up to --cap seconds (hold the machine)",
+    )
+    t.add_argument("--cap", type=float, default=300.0)
     b = sub.add_parser("build", help="classify the calls; write the JSON")
-    b.add_argument("--cache", default=str(ROOT / "build" / "bounds_matrix"))
+    b.add_argument("--cache", default=cache)
     b.add_argument("--timeout", type=float, default=TIMEOUT)
-    b.add_argument("--commit", default="", help="the dev commit called")
+    b.add_argument(
+        "--commit",
+        default="",
+        help="the dev commit the calls were made on (default: HEAD, "
+        "which on a branch is not dev's)",
+    )
     b.add_argument("--date", default="", help="the date of the calls")
     sub.add_parser("render", help="write the page from the JSON")
+    sub.add_parser(
+        "survey", help="print the survey's view (a row a model class)"
+    )
     args = parser.parse_args(argv)
     if args.check:
         return check()
     if args.step == "collect":
         collect(args)
+    elif args.step == "extras":
+        collect(args, worker="_extras", marker="extras_done")
     elif args.step == "recheck":
         recheck(args)
+    elif args.step == "recall":
+        recall(args)
+    elif args.step == "retime":
+        retime(args)
     elif args.step == "build":
         build(args)
         PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
     elif args.step == "render":
         PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
+    elif args.step == "survey":
+        data = json.loads(JSON_PATH.read_text())
+        print(json.dumps(survey_view(data), indent=1))
     else:
         parser.print_help()
     return 0

@@ -6,6 +6,7 @@ conformance registry. (Calling every bound again takes an hour or more,
 so the data is not regenerated here; ``docs/Contributing.rst`` says when
 to regenerate it.)"""
 
+import ast
 import importlib.util
 import json
 import sys
@@ -43,16 +44,19 @@ def test_the_committed_page_is_the_data_rendered(matrix, data):
     assert matrix.main(["--check"]) == 0
 
 
-def test_every_registry_model_is_in_the_data(data):
+def test_every_registry_model_is_in_the_data(matrix, data):
     from surpyval.tests.conformance.registry import CASES
 
     cases = {case["case"]: case for case in data["cases"]}
     missing = sorted(case.name for case in CASES if case.name not in cases)
     assert not missing, (
         "registry cases missing from docs/_data/bounds_matrix.json: "
-        f"{missing}; regenerate it (docs/Contributing.rst)"
+        f"{missing}; collect them alone and rebuild "
+        "(docs/Contributing.rst, The bounds matrix): "
+        "python scripts/bounds_matrix.py collect --case NAME, then extras, "
+        "recheck and recall with --case NAME, then build --commit <dev sha>"
     )
-    classes = {row["model"] for row in data["survey_view"]["rows"]}
+    classes = {row["model"] for row in matrix.survey_view(data)["rows"]}
     absent = sorted(
         {c.model_class.rsplit(".", 1)[-1] for c in CASES} - classes
     )
@@ -64,3 +68,38 @@ def test_check_fails_on_a_stale_page(matrix, data, monkeypatch, tmp_path):
     stale.write_text(matrix.render(data) + "an edit by hand\n")
     monkeypatch.setattr(matrix, "PAGE_PATH", stale)
     assert matrix.main(["--check"]) == 1
+
+
+def _defined_tests(path):
+    """The test functions a module defines, at its top level or in a
+    class."""
+    tree = ast.parse(path.read_text())
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            names.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            names |= {
+                f"{node.name}::{n.name}"
+                for n in node.body
+                if isinstance(n, ast.FunctionDef)
+            }
+    return names
+
+
+def test_every_recorded_reference_and_study_exists(matrix):
+    # (read, not run: a node id whose test is renamed or removed fails)
+    nodes = set(matrix.REFERENCE_TESTS.values())
+    nodes |= set(matrix.COVERAGE_STUDIES.values())
+    missing = []
+    for node in sorted(nodes):
+        path, _, name = node.partition("::")
+        name = name.split("[")[0]
+        file = ROOT / path
+        if not file.exists() or name not in _defined_tests(file):
+            missing.append(node)
+    assert not missing, (
+        "REFERENCE_TESTS / COVERAGE_STUDIES name tests that do not exist: "
+        f"{missing}"
+    )
+    assert len(matrix.REFERENCE_TESTS) >= 40
