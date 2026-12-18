@@ -25,6 +25,7 @@ from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
+    LimitFit,
     central_gradient,
     critical_value,
     signed_side,
@@ -119,6 +120,15 @@ class RegionProblem(LikelihoodProblem):
                     dtype=float,
                 )
         return kept[key]
+
+    def limit_fits(self) -> list[LimitFit]:
+        """The models the likelihood tends to at the edges of its
+        parameters' space, from the model the region is of (its
+        ``_lr_limit_source``, given the region: a growth model's limiting
+        process, ``recurrent.parametric._bounds.path_limits``); none
+        without one."""
+        source = self.region.__dict__.get("_lr_limit_source")
+        return [] if source is None else list(source(self.region))
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         return self.region._bounds
@@ -899,18 +909,22 @@ def _survival_scale(
     whose ``H`` can be negative (documented): there a bound on ``sf``,
     ``ff`` or ``Hf`` that reaches past the range of a probability
     (parameters in the region with a negative ``H``) ends at it, as the
-    Wald bound keeps inside it."""
+    Wald bound keeps inside it, so the scale ends at ``-H = 0``: a
+    search that reaches it has the bound, whatever lies beyond."""
     value: Callable[[Any], Any]
     if additive:
 
         def to_psi(H: float) -> float:
             return -H
 
+        # (``0.0 -``, not ``-``: at the end of the scale, 0, the bound is
+        # 0.0, not -0.0)
         value = {
             "sf": lambda v: np.exp(min(v, 0.0)),
-            "ff": lambda v: -np.expm1(min(v, 0.0)),
-            "Hf": lambda v: -min(v, 0.0),
+            "ff": lambda v: 0.0 - np.expm1(min(v, 0.0)),
+            "Hf": lambda v: 0.0 - min(v, 0.0),
         }[on]
+        return to_psi, (_LN_TINY, 0.0), value
     else:
 
         def to_psi(H: float) -> float:

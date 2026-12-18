@@ -44,6 +44,7 @@ only.
 
 from __future__ import annotations
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -122,8 +123,205 @@ def lr_region(
         cov,
         point=point,
     )
+    dist: Any = getattr(model, "dist", None)
+    if getattr(dist, "_lr_limit_path", None) is not None and len(
+        dist.parameter_names
+    ) == len(model.parameter_names):
+        # (the family's limiting process, a candidate of the bounds' own:
+        # ``path_limits``; a ``_lr_`` attribute, which does not pickle)
+        region.__dict__["_lr_limit_source"] = functools.partial(
+            path_limits, dist
+        )
     model.__dict__["_lr_region_kept"] = region
     return region
+
+
+#: The relative distances from a growth model's limiting process at which
+#: a function of its members is evaluated to find the function's value
+#: on the limit (``PathLimit.function``): the value at the last, where the
+#: three agree as a function that converges does (each change a ten
+#: thousandth of the one before, or below rounding); infinite where they
+#: run off as one that does not (the faults left, ``a e^{-b T}``, as ``b
+#: -> 0`` with ``a b`` held).
+_LIMIT_EPS = (1e-8, 1e-12, 1e-16)
+#: The limit's fit (``PathLimit``): Nelder-Mead in the log of ``c`` (and
+#: the model's own parameters the limit keeps), to ``_LIMIT_XATOL`` in
+#: them and to the rounding of the likelihood there (``_LIMIT_NOISE`` of
+#: it), at most ``_LIMIT_MAXITER`` iterations a run and
+#: ``_LIMIT_RESTARTS`` runs while a run gains more than that rounding.
+_LIMIT_XATOL = 1e-12
+_LIMIT_NOISE = 1e-14
+_LIMIT_MAXITER = 2000
+_LIMIT_RESTARTS = 5
+
+
+class PathLimit:
+    """The limiting process ``c t**p`` a growth model tends to at the edge
+    of its parameters (``GrowthNHPPFitter._limit_power``), fitted to the
+    same data, as the model of a ``LimitFit`` (``path_limits``): a
+    Goel-Okumoto's constant rate as ``b -> 0`` with ``a b`` held, Musa-
+    Okumoto's as ``theta -> 0``, a Yamada delayed S-shaped and a Rayleigh
+    model's rate rising in proportion to time (#1864).
+
+    Its likelihood and its functions are the family's at its members
+    near it, along the path the family's edge follows
+    (``dist._lr_limit_member``, at the relative distance
+    ``_LIMIT_EPS[-1]``), so that it is the same likelihood (every kind of
+    data the family's takes, on its clock) and the same functions (the
+    caller's own, of the family's parameters). Its parameters are ``c``
+    and those of the model's own that the limit keeps (a change point's
+    ratio). ``_neg_ll`` is its least negative log-likelihood, and
+    ``_lr_searches()`` the ``LikelihoodRegion`` of its parameters."""
+
+    def __init__(self, dist: Any, region: Any) -> None:
+        from scipy.optimize import minimize
+
+        from surpyval.univariate.regression._likelihood_ratio import (
+            LikelihoodRegion,
+        )
+
+        self.dist = dist
+        self.ref = np.array(region.params, dtype=float)
+        self.family_neg_ll = region.neg_ll
+        start = np.asarray(dist._lr_limit_of(self.ref), dtype=float)
+        k = len(region.names) - (start.size - 1)
+        if any(i < k for i in region._held_idx):
+            # (a parameter the path moves is held: the limit is not
+            # reached)
+            raise ValueError("held")
+        names = ["c", *region.names[k:]]
+        bounds = [(0, None), *region._bounds[k:]]
+        held = {1 + i - k for i in region._held_idx}
+        free = [j for j in range(start.size) if j not in held]
+        logged = [bounds[j][0] == 0 and bounds[j][1] is None for j in free]
+
+        def at(v: npt.NDArray) -> float:
+            lim = start.copy()
+            lim[free] = [np.exp(x) if lg else x for x, lg in zip(v, logged)]
+            with np.errstate(all="ignore"):
+                nll = self.neg_ll(lim)
+            return nll if np.isfinite(nll) else np.inf
+
+        v = np.array(
+            [
+                np.log(start[j]) if lg else start[j]
+                for j, lg in zip(free, logged)
+            ]
+        )
+        best = at(v)
+        # (the likelihood at members 1e-16 from the limit is computed to
+        # about 2e-15 of itself, the rounding of parameters near 1e32: a
+        # simplex held to less than that, or restarted for a gain within
+        # it, ran to its 20,000 iterations on that noise, 120,000
+        # likelihoods for a YamadaDelayedS on an EffortClock, #1879)
+        noise = _LIMIT_NOISE * max(1.0, abs(best)) if np.isfinite(best) else 0
+        for _ in range(_LIMIT_RESTARTS):
+            res = minimize(
+                at,
+                v,
+                method="Nelder-Mead",
+                options={
+                    "xatol": _LIMIT_XATOL,
+                    "fatol": max(1e-14, noise),
+                    "maxiter": _LIMIT_MAXITER,
+                },
+            )
+            if not res.fun < best - max(1e-14, noise):
+                if res.fun < best:
+                    best, v = float(res.fun), np.asarray(res.x, dtype=float)
+                break
+            best, v = float(res.fun), np.asarray(res.x, dtype=float)
+        params = start.copy()
+        params[free] = [np.exp(x) if lg else x for x, lg in zip(v, logged)]
+        if not np.isfinite(best):
+            raise ValueError("no finite likelihood at the limit")
+        self.params = params
+        self._neg_ll = float(best)
+        self.region = LikelihoodRegion(
+            self.neg_ll, params, names, bounds, held, self._covariance(params)
+        )
+        self.region.__dict__["_lr_limit_function"] = self.function
+
+    def member(self, lim: Any, eps: float) -> npt.NDArray:
+        """The family's member at the relative distance ``eps`` from the
+        limit with parameters ``lim``."""
+        return np.asarray(
+            self.dist._lr_limit_member(
+                np.asarray(lim, dtype=float), eps, self.ref
+            ),
+            dtype=float,
+        )
+
+    def neg_ll(self, lim: Any) -> float:
+        """The limit's negative log-likelihood at its parameters ``lim``."""
+        return float(self.family_neg_ll(self.member(lim, _LIMIT_EPS[-1])))
+
+    def _covariance(self, params: npt.NDArray) -> npt.NDArray | None:
+        """The inverse of the Hessian of ``neg_ll`` at ``params`` (the
+        searches' Wald scale), or ``None`` where it is not positive
+        definite."""
+        import numdifftools as nd  # type: ignore[import-untyped]
+
+        with np.errstate(all="ignore"):
+            try:
+                H = np.atleast_2d(nd.Hessian(self.neg_ll)(params))
+                cov = np.linalg.inv(H)
+            except (ValueError, np.linalg.LinAlgError):
+                return None
+        ok = np.all(np.isfinite(cov)) and np.all(np.diag(cov) > 0)
+        return cov if ok else None
+
+    def function(
+        self, psi: Callable[[npt.NDArray], float]
+    ) -> Callable[[npt.NDArray], float]:
+        """``psi``, a function of the family's parameters, as a function
+        of the limit's: its value along the path to the limit
+        (``_LIMIT_EPS``), ``inf`` or ``-inf`` where it runs off that way,
+        ``nan`` where it does neither."""
+
+        def on_limit(lim: npt.NDArray) -> float:
+            with np.errstate(all="ignore"):
+                p1, p2, p3 = (
+                    float(psi(self.member(lim, e))) for e in _LIMIT_EPS
+                )
+            if np.isnan(p1) or np.isnan(p2) or np.isnan(p3):
+                return np.nan
+            if np.isinf(p3):
+                return p3 if p2 == p3 or np.isfinite(p2) else np.nan
+            if not np.isfinite(p2):
+                return np.nan
+            d1, d2 = p2 - p1, p3 - p2
+            if abs(d2) <= 1e-3 * abs(d1) + 1e-13 * max(1.0, abs(p3)):
+                return p3
+            if d1 * d2 > 0 and abs(d2) >= 0.5 * abs(d1):
+                return float(np.sign(d2) * np.inf)
+            return np.nan
+
+        return on_limit
+
+    def _lr_searches(self) -> Any:
+        return self.region
+
+
+def path_limits(dist: Any, region: Any) -> list:
+    """The family's limiting process (``PathLimit``) as a ``LimitFit`` of
+    ``region``: its path the side of ``dist._lr_limit_path``, its other
+    sides ``dist._lr_limit_sides``; none where the family declares none,
+    a parameter its path moves is held, or it cannot be fitted."""
+    from surpyval._likelihood_ratio.search import LimitFit
+
+    with np.errstate(all="ignore"):
+        try:
+            limit = PathLimit(dist, region)
+        except (ValueError, ArithmeticError, NotImplementedError):
+            return []
+    return [
+        LimitFit(
+            limit,
+            tuple(dist._lr_limit_path),
+            tuple(tuple(side) for side in dist._lr_limit_sides),
+        )
+    ]
 
 
 def lr_param_cb(

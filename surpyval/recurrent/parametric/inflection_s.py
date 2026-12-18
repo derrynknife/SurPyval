@@ -75,6 +75,19 @@ class InflectionS(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None), (-1, None))
         self.support = (0.0, np.inf)
 
+    # Of its two limits, the constant rate is reached along ``b``'s lower
+    # side, a growing with a b / (1 + psi) held, psi as it is (any psi
+    # gives the same limit); the exponentially rising one (as a and psi
+    # grow together) only where the data's rate rises, which growth data's
+    # does not, and is not declared to the searches.
+
+    def _lr_limit_of(self, params: Any) -> npt.NDArray:
+        return np.array([params[0] * params[1] / (1.0 + params[2])])
+
+    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> npt.NDArray:
+        b, psi = eps * float(ref[1]), float(ref[2])
+        return np.array([lim[0] * (1.0 + psi) / b, b, psi])
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         a, b, psi = params
         return -a * np.expm1(-b * x) / (1.0 + psi * np.exp(-b * x))
