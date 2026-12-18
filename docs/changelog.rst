@@ -109,6 +109,16 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
+  (#1904). A model built with ``hr=`` got the gaps of the model without
+  it, so the cumulative hazard over each gap rose by ``hr`` times
+  ``-log(u)``: ``Weibull.from_params([1000, 2], hr=4)`` at ages 0 and 300
+  and ``u = 0.5`` gave gaps of [832.55, 584.96], where they are
+  [416.28, 213.11], those of Weibull(500, 2). The gap now solves
+  ``H(a + x) - H(a) = -log(u)`` with the model's own ``H``, as it did
+  already for an offset, a limited-failure proportion and zero
+  inflation. The renewal models' simulations are unchanged: their
+  lifetimes have no hazard ratio.
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took
