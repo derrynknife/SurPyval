@@ -2,8 +2,8 @@
 
 The release pull request runs every study as a smoke run, a few
 replicates failing only on a grossly wrong result; the full studies run
-weekly on ``dev`` (the maintainer's decision of 15 December 2026,
-DECISIONS.md). These tests hold the switch to two promises:
+weekly on ``main`` (the maintainer's decisions of 15 and 18 December
+2026, DECISIONS.md). These tests hold the switch to two promises:
 
 - without it, nothing changes: ``smoke_reps(n) == n`` and every check
   passes, fails and prints exactly as the full rule does. For

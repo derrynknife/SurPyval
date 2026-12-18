@@ -424,6 +424,7 @@ Contents:
    surpyval
    Speed
    Coverage
+   Bounds Matrix
    changelog
    Deprecation Policy
 
