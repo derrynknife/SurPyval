@@ -112,6 +112,10 @@ from multiprocessing.context import BaseContext
 
 import numpy as np
 
+# The coverage count and a rate's Monte Carlo standard error are the
+# package's own (``Parametric.coverage_check`` uses them): one engine.
+from surpyval.utils._coverage import covered, rate_se
+
 Z_TOL = 3.0
 
 #: The environment variable that switches every study to its smoke run.
@@ -270,11 +274,6 @@ def check_variance_ratio(ratio: float, reps: int, label: str) -> float:
     return float(ratio)
 
 
-def rate_se(p: float, reps: int) -> float:
-    """Monte Carlo standard error of a proportion estimated from ``reps``."""
-    return math.sqrt(p * (1.0 - p) / reps)
-
-
 def _report(label: str, value: float, target: float, tol: float) -> str:
     return "{}: {:.4f} (target {:.4f}, tolerance +/- {:.4f})".format(
         label, value, target, tol
@@ -341,7 +340,9 @@ def check_coverage(
     lower = np.asarray(lower, dtype=float)
     upper = np.asarray(upper, dtype=float)
     reps = lower.shape[0]
-    hit = (lower <= truth) & (truth <= upper)
+    # the package's own count (``surpyval.utils._coverage``), which the
+    # coverage check a user runs on a fitted model uses too
+    hit = covered(lower, upper, truth)
     cov = np.atleast_1d(hit.mean(axis=0))
     if smoke_run():
         tol = smoke_tolerance(nominal, reps, slack)
