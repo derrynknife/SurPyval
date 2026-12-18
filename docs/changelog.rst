@@ -5,6 +5,21 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- **A parametric competing-risks incidence at many times is much
+  faster, with the same values bit for bit (#1898).**
+  ``ParametricCompetingRisks.cif`` and
+  ``ParametricCompetingRisksRegression.cif``, and everything built on
+  them (``probability_of_cause``, ``cb(on="cif")`` by every method,
+  ``rmtl``), still integrate each time on its own, step for step as a
+  call with that time alone (so ``cif(t) == cif(times)[i]``, #1802), but
+  evaluate the integrand once a step over every time's nodes, instead of
+  once a node for each time. On one machine 4001 times of two causes
+  took TIMING_4001 (280 s before) and a regression's Wald ``cb`` on three
+  rows TIMING_CB (19 s). A regression shares the evaluations between the
+  times of one covariate row. An integral that stops at the integrator's
+  limit (2,000 subintervals) or on a value that is not finite now warns
+  (``IntegrationWarning``, with the number of times affected); it was
+  returned silently.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software

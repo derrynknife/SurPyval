@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-18
 
+### The cumulative incidence's vector calls share the integrand's evaluations (18 Dec 2026, #1898, #1802)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `incidence_on_probability_scale` integrates each point exactly as a one-point call did (scipy's `quad_vec` steps, rebuilt in `_quad_vec_points`: the same initial split, the same 128-interval pops, the same Gauss-Kronrod sums, error estimates, cache and stopping rule, and the same bisection, probes and log pieces at each piece's ends), but evaluates the integrand once a step over every point's nodes. Each point's value is the one-point call's bit for bit (checked against dev's one-point calls on every public path, and against the closed forms of exponential causes and Weibull causes with a common shape), so `cif(t) == cif(times)[i]` is kept (#1802's two goals). Not a cumulative integral over the sorted times (#1898's suggestion): it would move values at the quadrature's tolerance and make a time's value depend on the other times asked for, against the 13 Dec 2026 ruling (option A, "Exact will do"). A regression's pairs share evaluations only within one covariate row, as a row's linear predictor computed with other rows can differ in its last bit. | proposed | Same numbers, much faster: 280 to 1 s for 4001 times, 19 to 0.6 s for a three-row Wald `cb`. | done |
+| An integral that stops at the integrator's limit (2,000 subintervals) or on a value that is not finite now warns (`IntegrationWarning`, with the count of points and what to check); before, `quad_vec`'s status was not read and such a value was returned silently. Stopping at the rounding floor (scipy's status 2: the error estimate below the rounding error) is not a failure and does not warn. | principle 13 | Failure is never silent. | done |
+
 ### BCa where the case bootstrap is offered (18 Dec 2026, the bounds matrix's high gaps)
 
 | Decision | By | Reason | Status |
