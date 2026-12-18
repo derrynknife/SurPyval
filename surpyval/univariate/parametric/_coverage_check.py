@@ -480,7 +480,8 @@ def _censoring_times(design: _Design, rng: np.random.Generator) -> Any:
     limit = np.asarray(
         design.censoring.random(design.n, random_state=rng), dtype=float
     )
-    return np.where(np.isfinite(limit), limit, design.tau)
+    tau = float(design.tau if design.tau is not None else np.inf)
+    return np.where(np.isfinite(limit), limit, tau)
 
 
 # -- the bound --------------------------------------------------------------
