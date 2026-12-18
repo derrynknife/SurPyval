@@ -16,6 +16,8 @@ of ``mu`` in closed form: ``ybar +- s sqrt(exp(c / n) - 1)``, reached at
 ``sigma**2 = s**2 + (mu - ybar)**2`` (Meeker and Escobar 1998 §8.3.2).
 """
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy.optimize import brentq
@@ -121,3 +123,64 @@ def test_a_walk_root_is_settled_at_its_point_of_the_region(direction):
     assert at == value
     assert s.dev_u(u) <= _CRIT + search._LR_NOISE
     assert value not in s.unsettled
+
+
+def test_an_unsettled_narrower_answer_is_checked_by_the_outer_search(
+    monkeypatch,
+):
+    # The narrower region's search (``_narrower``) runs with its warnings
+    # off; its answer is only a point of this region that the outer
+    # search goes on from, settles and checks itself, so an inner search
+    # that stopped short cannot end the outer one silently. Here the
+    # inner search reports a point well inside the region, not
+    # stationary, and says it did not converge: the outer bound is still
+    # the region's extreme (the closed form), checked, or it warns.
+    s = _search()
+    s.run(False, False, [], None)
+    start = _on_boundary(s, _MU + 0.5 * _HALF)
+    s.settled_at = start
+    bound = float(start[0])
+    inner = np.array([_MU + 0.6 * _HALF, s.u_hat[1]])
+    asked = []
+    run = search._PsiBoundSearch.run
+
+    def stopped_short(self, want_lower, want_upper, seeds, trace):
+        if self.__dict__.get("_narrower_of") is None:
+            return run(self, want_lower, want_upper, seeds, trace)
+        asked.append(True)
+        self.settled_at = None
+        self.known = [(float(inner[0]), inner)]
+        self.unsettled_sides.add(1.0)
+        return np.nan, float(inner[0])
+
+    monkeypatch.setattr(search._PsiBoundSearch, "run", stopped_short)
+    value = s.stationary_side(1.0, bound)
+    assert asked
+    if 1.0 not in s.unsettled_sides:
+        assert value == pytest.approx(_MU + _HALF, rel=1e-7)
+    assert value >= bound
+
+
+def test_a_least_squares_stopped_at_its_cap_checks_nothing(monkeypatch):
+    # ``nnls`` raises RuntimeError at its iteration cap: the KKT test
+    # then does not hold (the point is not shown stationary), and the
+    # probes go on along the whole gradient; nothing raises, and the
+    # public bound is the closed form or warns.
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    def capped(A, b, **kw):
+        raise RuntimeError("Maximum number of iterations reached.")
+
+    monkeypatch.setattr(search, "nnls", capped)
+    s = _search()
+    x = np.array(
+        [_MU + _HALF, s.free_coords[1].to_u(np.sqrt(_S**2 + _HALF**2))]
+    )
+    assert not s.stationary(1.0, x, confirm=False)
+    assert s._witness(1.0, x) is None
+    region = s.model
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = profile_bounds(region, lambda th: float(th[0]), 0.05, "upper")
+    warned = any("did not converge" in str(w.message) for w in caught)
+    assert warned or got[0] == pytest.approx(_MU + _HALF, rel=1e-7)

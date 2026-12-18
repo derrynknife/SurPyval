@@ -238,3 +238,33 @@ def test_a_limit_whose_likelihood_overflows_has_no_wald_scale():
 
     limit.neg_ll = neg_ll
     assert limit._covariance(np.array([2.0])) is None
+
+
+@pytest.mark.parametrize("call", ["iif_cb", "param_cb"])
+def test_a_limit_fit_stopped_at_its_cap_warns(call, monkeypatch):
+    # Starved (one iteration a run), the limit's fit stops short of its
+    # least negative log-likelihood; a bound that takes the limit as a
+    # candidate then says so, never a silent number (principle 13).
+    from surpyval.recurrent.parametric import _bounds
+
+    monkeypatch.setattr(_bounds, "_LIMIT_MAXITER", 1)
+    model = _fit("GoelOkumoto")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        if call == "iif_cb":
+            value = model.iif_cb([50.0], alpha_ci=0.05, method="lr")
+        else:
+            value = model.param_cb("b", alpha_ci=0.05, method="lr")
+    said = [
+        str(w.message) for w in caught if "stopped after" in str(w.message)
+    ]
+    assert said, [str(w.message) for w in caught]
+    assert "iterations each" in said[0] and "method='wald'" in said[0]
+    assert np.all(np.isfinite(np.asarray(value, float)) | np.isnan(value))
+
+
+def test_a_settled_limit_fit_does_not_warn():
+    model = _fit("GoelOkumoto")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.iif_cb([50.0], alpha_ci=0.05, method="lr")

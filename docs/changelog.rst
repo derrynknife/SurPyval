@@ -242,7 +242,9 @@ v0.34 (unreleased)
   likelihood, a few hundred likelihoods a fit, so a bound at an ordinary
   level costs what it did (``iif_cb([50])`` at 0.05: 0.1 to 0.3 s on a
   ``YamadaDelayedS``, ``EffortClock`` or ``ChangePoint``); bounds at the
-  ordinary levels do not move.
+  ordinary levels do not move, and a limit whose fit stops at its iteration caps
+  while still gaining warns (``RuntimeWarning``, with the gain and the
+  caps) rather than being taken as fitted.
 
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
   proportional hazards or proportional odds model with a baseline defined

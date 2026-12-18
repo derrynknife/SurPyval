@@ -668,6 +668,21 @@ def central_jacobian(
     return np.column_stack(cols)
 
 
+def _cone_weights(
+    A: npt.NDArray, g: npt.NDArray
+) -> tuple[npt.NDArray, float] | None:
+    """The non-negative least squares of ``g`` on the columns of ``A``
+    (``scipy.optimize.nnls``): the weights and the residual, or ``None``
+    where it stops at its iteration cap without them (it raises
+    ``RuntimeError`` there), so that a caller never takes an unfinished
+    fit as a stationary point."""
+    try:
+        weights, residual = nnls(A, g)
+    except RuntimeError:
+        return None
+    return weights, float(residual)
+
+
 def guarded_support(
     support: Callable[[npt.NDArray], npt.NDArray], theta_hat: npt.NDArray
 ) -> Callable[[npt.NDArray], npt.NDArray]:
@@ -2073,6 +2088,13 @@ class _PsiBoundSearch:
             self.model, self.psi_of, self.free, crit, self.ends, self.box
         )
         narrow.__dict__["_narrower_of"] = self
+        # (its warnings are off, and whether it converged is not passed
+        # up, because its answer decides nothing here: it is a point of
+        # this region, which ``stationary_side`` goes on from, settles
+        # and checks itself, or warns; or, at the end of psi's range, a
+        # point of the region there, which nothing is beyond.
+        # ``test_an_unsettled_narrower_answer_is_checked_by_the_outer_
+        # search``)
         with ignoring_warnings(), np.errstate(all="ignore"):
             lower, upper = narrow.run(
                 direction < 0, direction > 0, self.seeds, None
@@ -2201,8 +2223,12 @@ class _PsiBoundSearch:
         least squares); ``|g|`` without normals."""
         if not normals:
             return float(onp.sqrt(g @ g))
-        _, residual = nnls(onp.column_stack(normals), g)
-        return float(residual)
+        fitted = _cone_weights(onp.column_stack(normals), g)
+        if fitted is None:
+            # (the least squares stopped at its iteration cap: the point
+            # is not shown to be stationary, so it is not checked)
+            return np.inf
+        return float(fitted[1])
 
     def _witness(self, direction: float, x: npt.NDArray) -> npt.NDArray | None:
         """A point of the region near ``x`` where ``direction * psi`` is
@@ -2227,8 +2253,12 @@ class _PsiBoundSearch:
         directions = []
         if normals:
             A = onp.column_stack(normals)
-            weights, _ = nnls(A, g)
-            t = g - A @ weights
+            fitted = _cone_weights(A, g)
+            # (where the least squares stopped at its iteration cap, every
+            # constraint is taken as binding and the whole gradient is
+            # probed along: more probes, never fewer)
+            weights = fitted[0] if fitted is not None else onp.ones(A.shape[1])
+            t = g - A @ weights if fitted is not None else g
             # (the directions the constraints that bind, those with a
             # weight, leave free: one near its edge with none is not in
             # the way)

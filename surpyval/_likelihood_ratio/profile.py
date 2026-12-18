@@ -89,7 +89,9 @@ def profile_bounds(
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     if isinstance(psi, str):
-        return _parameter_bounds(region, psi, crit, want, fixed)
+        out = _parameter_bounds(region, psi, crit, want, fixed)
+        _warn_limit_shortfall(region)
+        return out
     free = region._free()
     with np.errstate(all="ignore"):
         unsure: set[float] = set()
@@ -106,6 +108,7 @@ def profile_bounds(
         found = _widen(region, psi, found, crit, ends, unsure)
     if unsure:
         warn_unsettled("on the function")
+    _warn_limit_shortfall(region)
     if any(w and np.isnan(v) for w, v in zip(want, found)):
         warnings.warn(
             "The likelihood-ratio bound on the function could not be "
@@ -116,6 +119,33 @@ def profile_bounds(
             stacklevel=caller_stacklevel(),
         )
     return np.array([v for w, v in zip(want, found) if w])
+
+
+def _warn_limit_shortfall(region: LikelihoodRegion) -> None:
+    """Warn where a limit of the likelihood the bounds take as a candidate
+    (``_lr_limit_fits``: a growth model's limiting process) was not
+    fitted to its least negative log-likelihood: its fit stopped at its
+    caps (``PathLimit.shortfall``) still gaining. Its likelihood is then
+    too high, so the limit can be put outside the region, or given too
+    small a region of its own, and a bound that reaches it can fall
+    short; that is said, never returned in silence."""
+    for fit in region._lr_limit_fits():
+        short = getattr(fit.model, "shortfall", None)
+        if not short:
+            continue
+        warnings.warn(
+            "The fit of the limit the model tends to at the edge of its "
+            "parameters (taken as a candidate for the likelihood-ratio "
+            f"bound) stopped after {short['runs']:d} run(s) of at most "
+            f"{short['cap']:d} iterations each, its last run still "
+            f"lowering the negative log-likelihood by {short['gain']:.3g}; "
+            "the bound may fall short of the region's extreme where the "
+            "region reaches that limit. method='wald' gives a bound in its "
+            "place, and a fit with more data moves the estimate away from "
+            "the limit.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
 
 def _widen(

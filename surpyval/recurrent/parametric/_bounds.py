@@ -215,7 +215,16 @@ class PathLimit:
         # it, ran to its 20,000 iterations on that noise, 120,000
         # likelihoods for a YamadaDelayedS on an EffortClock, #1879)
         noise = _LIMIT_NOISE * max(1.0, abs(best)) if np.isfinite(best) else 0
+        # The fit is settled where a run converges (``res.success``)
+        # without gaining more than the rounding; otherwise it stopped at
+        # its caps, and ``shortfall`` keeps what the last run still
+        # gained, for the bounds that take the limit as a candidate to
+        # warn of (``limit_shortfalls``): a limit whose likelihood is not
+        # its least is placed outside the region, or given too small a
+        # region of its own, and the bound would fall short silently.
+        settled, gain, runs = False, np.inf, 0
         for _ in range(_LIMIT_RESTARTS):
+            runs += 1
             res = minimize(
                 at,
                 v,
@@ -226,11 +235,18 @@ class PathLimit:
                     "maxiter": _LIMIT_MAXITER,
                 },
             )
+            gain = float(best - res.fun) if np.isfinite(res.fun) else 0.0
             if not res.fun < best - max(1e-14, noise):
                 if res.fun < best:
                     best, v = float(res.fun), np.asarray(res.x, dtype=float)
+                settled = bool(res.success)
                 break
             best, v = float(res.fun), np.asarray(res.x, dtype=float)
+        self.shortfall: dict[str, float] | None = (
+            None
+            if settled
+            else {"gain": max(gain, 0.0), "runs": runs, "cap": _LIMIT_MAXITER}
+        )
         params = start.copy()
         params[free] = [np.exp(x) if lg else x for x, lg in zip(v, logged)]
         if not np.isfinite(best):
