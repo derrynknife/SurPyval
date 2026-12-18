@@ -11,7 +11,7 @@ Every model of the conformance registry, every bound method its fit has (those t
 What this page does not cover
 -----------------------------
 
-Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the calls were made on a shared machine, and the same call can finish under the limit elsewhere; a call still running at the limit was timed again alone, up to 300 s, except 19 listed below as still running after the limit (the joint models' mostly, not timed again for want of machine time). The evidence marks (r, c) are recorded by hand, in the script's ``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in as references are added: a cell with none says that none is recorded, not that none exists.
+Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the calls were made on a shared machine, and the same call can finish under the limit elsewhere; a call still running at the limit was timed again alone, up to 300 s, except 36: 19 listed below as still running after the limit, and 17 whose later parameters were not called because an earlier one ran out of time (the joint models', not timed again for want of machine time, and four RoystonParmar cells whose timing overlapped another job on the machine and was set aside). The evidence marks (r, c) are recorded by hand, in the script's ``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in as references are added: a cell with none says that none is recorded, not that none exists.
 
 Legend
 ------
@@ -27,9 +27,9 @@ Legend
    * - ◐
      - offered by some cases or targets, not others
    * - ○
-     - refused by design: a ValueError with a reason of its own
+     - refused by design: a ValueError whose reason says why the bound does not exist for this fit (no likelihood to profile, a cube-root limit, no pivot, ...)
    * - ◌
-     - refused as not built: check_bound_method's generic reason
+     - refused as not built: a ValueError whose reason says the bound is not built for this fit ("is not built", "not implemented", "no ... is built" or "offered", "built for X, not for Y"; check_bound_method's generic reasons among them; the script's refusal_class)
    * - ⊘
      - not feasible: refused, and a decision in DECISIONS.md closes it
    * - ?
@@ -65,14 +65,14 @@ Cells, one per case, bound function and target, and kind:
      - all
    * - not feasible
      - 10
-     - 118
+     - 116
      - 0
      - 5
      - 0
      - 0
      - 0
      - 0
-     - 133
+     - 131
    * - offered (coverage study recorded)
      - 369
      - 222
@@ -104,25 +104,25 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 65
    * - refused (by design)
-     - 115
-     - 131
-     - 337
+     - 112
+     - 143
+     - 125
      - 106
      - 39
      - 0
      - 0
      - 69
-     - 797
+     - 594
    * - refused (not built)
-     - 0
-     - 24
-     - 1366
+     - 3
+     - 14
+     - 1578
      - 1559
      - 291
      - 0
      - 0
      - 0
-     - 3240
+     - 3445
    * - slow
      - 0
      - 33
@@ -144,7 +144,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 41
 
-Gaps: 79; refusals that do not name the argument, the reason or an alternative: 64; refusals whose named alternative gives no finite bound on the same fit: 70 (of 463 distinct alternatives checked); offered with no reference recorded: 736; unexplained cells: 42; still running at the limit: 49; disagreements with the registry: 41; bound methods the registry does not declare: 261; not called: 1216; for the maintainer's ruling: 1.
+Gaps: 77 (by class and kind); refusals that do not name the argument, the reason or an alternative: 64 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 70 (by case, function, kind and alternative, of 463 distinct alternatives checked); offered with no reference recorded: 736 (by class, function and kind); unexplained: 41 cells, and 1 row whose method= is not checked; still running at the limit: 49 cells; disagreements with the registry: 41 cells; bound methods the registry does not declare: 261; not called: 1216 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -300,7 +300,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+5 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+6 more)
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -336,7 +336,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[zi], GeneralizedF (+1 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+8 more)
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -348,7 +348,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Exponential, Normal, Rayleigh
+     - Exponential, Rayleigh
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -364,18 +364,6 @@ Parametric univariate
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[offset], LogNormal[zi] (+2 more)
-   * - Parametric
-     - cb (sf, ff, Hf, hf, df)
-     - ●
      - ?
      - ◌
      - ·
@@ -384,19 +372,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
-   * - Parametric
-     - cb (sf, ff, Hf, hf, df)
-     - ●c
-     - ●c
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Gumbel, Poisson
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -413,7 +389,7 @@ Parametric univariate
      - cb (sf, ff, Hf, hf, df)
      - ●c
      - ●c
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -437,7 +413,7 @@ Parametric univariate
      - cb (sf, ff, Hf, hf, df)
      - ●
      - ●
-     - ○
+     - ◌
      - ·
      - ●
      - ◌
@@ -445,6 +421,30 @@ Parametric univariate
      - ·
      - ·
      - LogNormal[lfp]
+   * - Parametric
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ◌
+     - ·
+     - ●c
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Normal
+   * - Parametric
+     - cb (sf, ff, Hf, hf, df)
+     - ●c
+     - ●c
+     - ○
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Poisson
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ○
@@ -485,7 +485,7 @@ Parametric univariate
      - cb (sf, ff, Hf, hf, df)
      - ●
      - ●c
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -496,20 +496,8 @@ Parametric univariate
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●
-     - ?
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Weibull[offset]
-   * - Parametric
-     - cb (sf, ff, Hf, hf, df)
-     - ●
      - ●c
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -576,7 +564,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[zi], GeneralizedF (+2 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+11 more)
    * - Parametric
      - cs_cb
      - ●c
@@ -604,18 +592,6 @@ Parametric univariate
    * - Parametric
      - cs_cb
      - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[lfp], LogNormal[offset] (+4 more)
-   * - Parametric
-     - cs_cb
-     - ●
      - ?
      - ◌
      - ·
@@ -624,7 +600,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - cs_cb
      - ●
@@ -637,18 +613,6 @@ Parametric univariate
      - ·
      - ·
      - Uniform
-   * - Parametric
-     - cs_cb
-     - ●
-     - ?
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Weibull[offset]
    * - Parametric
      - cs_cb (undeclared)
      - ○
@@ -684,7 +648,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+7 more)
+     - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+11 more)
    * - Parametric
      - mean_cb
      - ●c
@@ -720,7 +684,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[zi], GeneralizedF (+1 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+11 more)
    * - Parametric
      - mean_cb
      - ●c
@@ -732,7 +696,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Exponential, Gumbel, Gumbel[complete], Normal, Poisson (+3 more)
+     - Exponential, Normal, Poisson, Rayleigh
    * - Parametric
      - mean_cb
      - ●c
@@ -748,18 +712,6 @@ Parametric univariate
    * - Parametric
      - mean_cb
      - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[lfp], LogNormal[offset] (+5 more)
-   * - Parametric
-     - mean_cb
-     - ●
      - ?
      - ◌
      - ·
@@ -768,7 +720,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - mean_cb
      - ○
@@ -781,18 +733,6 @@ Parametric univariate
      - ·
      - ·
      - Uniform
-   * - Parametric
-     - mean_cb
-     - ●
-     - ?
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Weibull[offset]
    * - Parametric
      - mean_cb (undeclared)
      - ○
@@ -852,7 +792,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[zi], Hypoexponential (+1 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+10 more)
    * - Parametric
      - mrl_cb
      - ●c
@@ -904,18 +844,6 @@ Parametric univariate
    * - Parametric
      - mrl_cb
      - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[lfp], LogNormal[offset] (+4 more)
-   * - Parametric
-     - mrl_cb
-     - ●
      - ?
      - ◌
      - ·
@@ -924,7 +852,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - mrl_cb
      - ●
@@ -985,18 +913,6 @@ Parametric univariate
      - ·
      - ·
      - Weibull, Weibull[complete]
-   * - Parametric
-     - mrl_cb
-     - ●
-     - ?
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Weibull[offset]
    * - Parametric
      - mrl_cb (undeclared)
      - ○
@@ -1080,7 +996,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[offset], Gamma[zi] (+1 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+7 more)
    * - Parametric
      - param_cb
      - ●c
@@ -1105,18 +1021,6 @@ Parametric univariate
      - ·
      - ·
      - Exponential[complete]
-   * - Parametric
-     - param_cb
-     - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[offset], LogNormal[zi] (+2 more)
    * - Parametric
      - param_cb
      - ●
@@ -1193,7 +1097,7 @@ Parametric univariate
      - param_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ·
      - ●
      - ◌
@@ -1241,7 +1145,7 @@ Parametric univariate
      - param_cb
      - ●
      - ●c
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -1253,7 +1157,7 @@ Parametric univariate
      - param_cb
      - ●
      - ●c
-     - ○
+     - ◌
      - ·
      - ●
      - ◌
@@ -1264,8 +1168,20 @@ Parametric univariate
    * - Parametric
      - param_cb
      - ●
-     - ●c
+     - ●
      - ○
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Weibull[xcnt]
+   * - Parametric
+     - param_cb
+     - ●
+     - ●c
+     - ◌
      - ·
      - ●c
      - ◌
@@ -1332,7 +1248,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Discretize(Weibull), Gamma[lfp], Gamma[zi], GeneralizedF (+1 more)
+     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+7 more)
    * - Parametric
      - quantile_cb
      - ●c
@@ -1360,18 +1276,6 @@ Parametric univariate
    * - Parametric
      - quantile_cb
      - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[offset], LogNormal[zi] (+2 more)
-   * - Parametric
-     - quantile_cb
-     - ●
      - ?
      - ◌
      - ·
@@ -1380,7 +1284,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - quantile_cb
      - ●c
@@ -1433,7 +1337,7 @@ Parametric univariate
      - quantile_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ·
      - ●
      - ◌
@@ -1481,7 +1385,7 @@ Parametric univariate
      - quantile_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -1492,7 +1396,7 @@ Parametric univariate
    * - Parametric
      - quantile_cb
      - ●
-     - ?
+     - ●
      - ○
      - ·
      - ●
@@ -1500,12 +1404,12 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Weibull[offset]
+     - Weibull[xcnt]
    * - Parametric
      - quantile_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ·
      - ●c
      - ◌
@@ -1584,7 +1488,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - ConformanceGompertz, Gamma[lfp], Gamma[zi], Hypoexponential, Weibull[xcnt]
+     - ConformanceGompertz, Exponential[lfp], Exponential[offset], Exponential[zi], Gamma[lfp] (+9 more)
    * - Parametric
      - rmst_cb
      - ●c
@@ -1623,18 +1527,6 @@ Parametric univariate
      - Exponential[complete]
    * - Parametric
      - rmst_cb
-     - ●
-     - ●
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Exponential[lfp], Exponential[offset], Exponential[zi], LogNormal[lfp], LogNormal[offset] (+4 more)
-   * - Parametric
-     - rmst_cb
      - ●r
      - ●
      - ◌
@@ -1656,7 +1548,7 @@ Parametric univariate
      - ●
      - ·
      - ·
-     - Gamma[offset]
+     - Gamma[offset], Weibull[offset]
    * - Parametric
      - rmst_cb
      - ●
@@ -1729,18 +1621,6 @@ Parametric univariate
      - ·
      - ·
      - Weibull[complete]
-   * - Parametric
-     - rmst_cb
-     - ●
-     - ?
-     - ○
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - Weibull[offset]
    * - Parametric
      - rmst_cb (undeclared)
      - ○
@@ -2611,7 +2491,7 @@ Semi-parametric
    * - SemiParametricRegressionModel
      - cb (sf, ff, Hf)
      - ●r
-     - ◌
+     - ○
      - ◌
      - ●
      - ◌
@@ -2621,7 +2501,7 @@ Semi-parametric
    * - SemiParametricRegressionModel
      - cb (sf, ff, Hf)
      - ●
-     - ◌
+     - ○
      - ◌
      - ●
      - ◌
@@ -2675,7 +2555,7 @@ Recurrent
      - cif_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2907,7 +2787,7 @@ Recurrent
      - NonParametricCounting
    * - PanelCountMCF
      - mcf_cb
-     - ○
+     - ◌
      - ○
      - ◌
      - ●c
@@ -2916,7 +2796,7 @@ Recurrent
      - PanelCountMCF
    * - PanelCountRegression
      - mcf_cb
-     - ○
+     - ◌
      - ○
      - ◌
      - ●
@@ -2936,7 +2816,7 @@ Recurrent
      - cif_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2945,7 +2825,7 @@ Recurrent
      - cif_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2963,7 +2843,7 @@ Recurrent
      - expected_events_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2972,7 +2852,7 @@ Recurrent
      - expected_events_cb
      - ●
      - ●r
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2981,7 +2861,7 @@ Recurrent
      - iif_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -2990,7 +2870,7 @@ Recurrent
      - iif_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3017,7 +2897,7 @@ Recurrent
      - mtbf_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3044,7 +2924,7 @@ Recurrent
      - next_failure_sf_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3053,7 +2933,7 @@ Recurrent
      - next_failure_sf_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3062,7 +2942,7 @@ Recurrent
      - next_failure_sf_cb
      - ●
      - ●r
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3071,7 +2951,7 @@ Recurrent
      - param_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3080,7 +2960,7 @@ Recurrent
      - param_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3116,7 +2996,7 @@ Recurrent
      - remaining_faults_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3125,7 +3005,7 @@ Recurrent
      - remaining_faults_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3143,7 +3023,7 @@ Recurrent
      - time_to_intensity_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3152,7 +3032,7 @@ Recurrent
      - time_to_intensity_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3161,7 +3041,7 @@ Recurrent
      - time_to_reliability_cb
      - ●
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3170,7 +3050,7 @@ Recurrent
      - time_to_reliability_cb
      - ●c
      - ●
-     - ○
+     - ◌
      - ●
      - ●
      - ●
@@ -3232,7 +3112,7 @@ Recurrent
    * - RecurrentCoxModel
      - cif_cb
      - ●r
-     - ◌
+     - ○
      - ◌
      - ●
      - ◌
@@ -3436,7 +3316,7 @@ Multistate / competing risks
      - MultiStateProportionalHazards, MultiStateProportionalHazards[shared]
    * - MultiStateProportionalHazards
      - cb (occupancy)
-     - ○
+     - ◌
      - ○
      - ◌
      - ●
@@ -3786,7 +3666,7 @@ Copulas / multivariate
    * - CopulaModel
      - cb (undeclared)
      - ○
-     - ⊘
+     - ○
      - ○
      - ○
      - ○
@@ -4620,6 +4500,9 @@ Gaps
 
 A kind that a bound function refuses and that is feasible, ranked by how feasible (high, medium, low), then by kind (Wald, LR, bootstrap, BCa, parametric bootstrap, exact) and by the number of cases. Feasible means: Wald where there is a Hessian or a variance, LR where there is a likelihood to profile (an empirical likelihood for a non-parametric estimate, the partial likelihood for a Cox model's coefficients), the bootstraps where the units can be resampled or the fit simulated, exact where a pivot or closed form exists. A refusal by design moves a gap one level down: its reason may be why the kind is not feasible, and is quoted. A Bayesian fit, a tree and a simultaneous band have no gaps in the frequentist kinds.
 
+- **high**: MultiStateProportionalHazards, ``method='wald'`` on cb(on='occupancy'): a sandwich or information variance. Refused (not built). Cases: MultiStateProportionalHazards[reset].
+- **high**: PanelCountMCF, ``method='wald'`` on mcf_cb: a Greenwood-type variance. Refused (not built). Cases: PanelCountMCF.
+- **high**: PanelCountRegression, ``method='wald'`` on mcf_cb: a sandwich or information variance. Refused (not built). Cases: PanelCountRegression.
 - **high**: CopulaModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), kendall_tau_cb, param_cb, spearman_rho_cb: the case bootstrap with a jackknife. Refused (not built). Cases: AMHCopula, ClaytonCopula, ClaytonCopula[margins=KaplanMeier], ClaytonCopula[rotation=180], FrankCopula, GaussianCopula (+9 more).
 - **high**: DegradationModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), induced_cb: the case bootstrap with a jackknife. Refused (not built). Cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline].
 - **high**: DiscreteTimeRegressionModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), param_cb: the case bootstrap with a jackknife. Refused (not built). Cases: DiscreteTimeRegression, DiscreteTimeRegression[logit,constant].
@@ -4637,11 +4520,9 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: QuantileRegressionModel, ``method='wald'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: a sandwich or information variance. Refused (by design: the coefficients' asymptotic covariance involves the conditional density of the life at the quantile, and neither Peng and Huang (2008) nor Portnoy (2003) estim). Cases: QuantileRegression, QuantileRegression[portnoy].
 - **medium**: BivariateNonParametric, ``method='wald'`` on kendall_tau_cb: a Greenwood-type variance. Refused (by design: no closed-form variance exists for Kendall's tau of the Dabrowska estimate). Cases: Dabrowska, Dabrowska[lin-ying], Dabrowska[prentice-cai].
 - **medium**: CopulaModel, ``method='wald'`` on cb(on='sf'), cb(on='ff'): a likelihood with a Hessian: the delta method. Refused (by design: The Wald bound on the joint sf carries every margin's parameter covariance into a delta method, and a non-parametric margin is a step function with none. Use th; The Wald bound on the joint ff carries every margin's parameter covariance into a delta method, and a non-parametric margin is a step function with none. Use th). Cases: ClaytonCopula[margins=KaplanMeier].
-- **medium**: MultiStateProportionalHazards, ``method='wald'`` on cb(on='occupancy'): a sandwich or information variance. Refused (by design: with clock='reset' the model is semi-Markov, and the Aalen-Johansen variance of the occupation probabilities (Andersen, Borgan, Gill and Keiding 1993) holds onl). Cases: MultiStateProportionalHazards[reset].
 - **medium**: NonParametric, ``method='wald'`` on cs_cb: a Greenwood-type variance. Refused (by design: on interval-censored data the numbers at risk and of events are the EM's fractional masses, not counts of units, and a Greenwood-type sum over them is not the v). Cases: Turnbull.
 - **medium**: PanelCountRegression, ``method='wald'`` on param_cb: a sandwich or information variance. Refused (by design: the coefficients are root-n normal (Wellner and Zhang 2007, Theorem 3.3), but their variance has no closed form and no estimator of it is given for these step-f). Cases: PanelCountRegression.
 - **medium**: NonParametric, ``method='lr'`` on cs_cb: an empirical likelihood (Thomas-Grunkemeier). Refused (not built). Cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull.
-- **medium**: ParametricRegressionModel, ``method='lr'`` on mean_cb: a likelihood to profile. Refused (by design: use method='wald' or method='bootstrap'.). Cases: GumbelAH, LogisticAH, NormalAH.
 - **medium**: NonParametric, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cs_cb, mean_cb, median_cb, quantile_cb, rmst: the case bootstrap with a jackknife. Refused (not built). Cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull.
 - **medium**: CompetingRisks, ``method='bca'`` on cb(on='cif'), cb(on='sf'), cb(on='ff'), cb(on='Hf'), rmtl: the case bootstrap with a jackknife. Refused (not built). Cases: CompetingRisks[Kaplan-Meier], CompetingRisks[Nelson-Aalen], CompetingRisks[interval], CompetingRisks[tl].
 - **medium**: CoxNPMLEModel, ``method='bca'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, cb(on='cif'): the case bootstrap with a jackknife. Refused (not built). Cases: CoxPH[interval], CoxPH[interval, causes], CoxPH[right-truncated].
@@ -4689,16 +4570,13 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: ParametricPanelMultiState, ``method='parametric_bootstrap'`` on cb(on='occupancy'), length_of_stay_cb: simulate from the fit and refit. Refused (not built). Cases: ParametricPanelMultiState.
 - **medium**: ParametricPanelMultiStateRegression, ``method='parametric_bootstrap'`` on cb(on='occupancy'), length_of_stay_cb: simulate from the fit and refit. Refused (not built). Cases: ParametricPanelMultiStateRegression.
 - **medium**: Parametric, ``method='exact'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, mrl_cb, param_cb, quantile_cb, rmst_cb: a pivot exists: the negative-binomial tail (Clopper-Pearson's). Refused (not built). Cases: Geometric, Gumbel, LogNormal, Normal, Weibull.
+- **medium**: ParametricRecurrenceModel, ``method='exact'`` on cif_cb, expected_events_cb, next_failure_sf_cb, param_cb, time_to_intensity_cb, time_to_reliability_cb: a pivot exists: Crow's (1982) interval at the end of a test. Refused (not built). Cases: CrowAMSAA, HPP.
 - **low**: CoxNPMLEModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='cif'): a profile over the baseline as well. Refused (by design: with left- or interval-censored rows that are not current-status data (case 2 or mixed censoring), or with truncation, no limit of the likelihood ratio at a poi; its chi-square limit is proved for the Kaplan-Meier estimate (one cause, no covariate, no truncation term: Thomas and Grunkemeier 1975), and no theorem for the ). Cases: CoxPH[interval], CoxPH[interval, causes], CoxPH[right-truncated].
 - **low**: FineGrayModel, ``method='lr'`` on cb(on='cif'), cb(on='sf'): a profile over the baseline as well. Refused (by design: its baseline is estimated without a likelihood to profile). Cases: FineGray, FineGray[cluster], FineGray[strata], FineGray[tl].
 - **low**: BivariateNonParametric, ``method='lr'`` on cb(on='sf'), cb(on='ff'): an empirical likelihood (Thomas-Grunkemeier). Refused (by design: a likelihood-ratio bound needs a likelihood, which a non-parametric joint survival does not have (a copula, surpyval.multivariate.Clayton and the others, has on). Cases: Dabrowska, Dabrowska[lin-ying], Dabrowska[prentice-cai].
 - **low**: NonParametric, ``method='lr'`` on mean_cb, rmst: an empirical likelihood (Thomas-Grunkemeier). Refused (by design: the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),; the empirical likelihood of a mean here is of the masses of a distribution of right-censored data, whose maximum is the Kaplan-Meier estimate (Zhou, Theorem 1),). Cases: FlemingHarrington, NelsonAalen, Turnbull.
-- **low**: SemiParametricRegressionModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'): a profile over the baseline as well. Refused (not built). Cases: CoxPH, CoxPH[strata].
-- **low**: RecurrentCoxModel, ``method='lr'`` on cif_cb: a profile over the baseline as well. Refused (not built). Cases: AndersenGill, PrenticeWilliamsPeterson, PrenticeWilliamsPeterson[gap], WeiLinWeissfeld.
 - **low**: IntervalCoxPHModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'): a profile over the baseline as well. Refused (by design: with left- or interval-censored rows that are not current-status data (case 2 or mixed censoring), or with truncation, no limit of the likelihood ratio at a poi). Cases: IntervalCoxPH.
 - **low**: MultiStateProportionalHazards, ``method='lr'`` on cb(on='occupancy'): a profile over the baseline as well. Refused (by design: its baseline hazards are estimated without a likelihood to profile). Cases: MultiStateProportionalHazards, MultiStateProportionalHazards[reset], MultiStateProportionalHazards[shared].
-- **low**: ParametricRecurrenceModel, ``method='exact'`` on cif_cb, expected_events_cb, next_failure_sf_cb, param_cb, time_to_intensity_cb, time_to_reliability_cb: a pivot exists: Crow's (1982) interval at the end of a test. Refused (by design: exact bounds are built for a CrowAMSAA model (Crow's) and an HPP (chi-square), not for this model). Cases: CrowAMSAA, HPP.
-- **low**: Parametric, ``method='exact'`` on cb(on='hf'), mean_cb: a pivot exists: Lawless's conditional pivot (complete or type II). Refused (by design: no closed-form (exact) interval is built for the hazard of a family of two parameters; no closed-form (exact) interval is built for the mean). Cases: Gumbel, LogNormal, Normal, Weibull.
 
 Refusals that leave something out
 ---------------------------------
@@ -4878,7 +4756,7 @@ A call that raised something other than a ``ValueError``, returned no finite num
 - Gamma[offset]: ``model.mrl_cb(x, method='lr', on='mrl')``: returned no finite number (NaN), with a warning (["nan", "nan", "nan", "nan"]; RuntimeWarning: The likelihood-ratio region of this offset model at this level reaches the first failure with its offset, where the likelihood is unbounded (the density a)
 - Gamma[offset]: ``model.quantile_cb(x, method='lr')``: returned no finite number (NaN), with a warning (["nan", "nan", "nan", "nan"]; RuntimeWarning: The likelihood-ratio region of this offset model at this level reaches the first failure with its offset, where the likelihood is unbounded (the density a)
 - Gamma[offset]: ``model.rmst_cb(*args, method='lr')``: returned no finite number (NaN), with a warning (["nan", "nan"]; RuntimeWarning: The likelihood-ratio region of this offset model at this level reaches the first failure with its offset, where the likelihood is unbounded (the density at the offset i)
-- GeneralizedF: ``model.param_cb('mu', method='bootstrap', n_boot=200, random_state=0)``: returned no finite number (NaN), with a warning (["nan", "nan"]; BootstrapRefitWarning: 4 of the 5 bootstrap refits did not reach a verified maximum of the likelihood: 4 with no finite maximum, kept at the estimate they reached (a parameter running) [at n_boot = 200]
+- GeneralizedF: ``model.param_cb('P', method='bootstrap', n_boot=5, random_state=0)``: returned no finite number (NaN), with a warning (["nan", "nan"]; BootstrapRefitWarning: 4 of the 5 bootstrap refits did not reach a verified maximum of the likelihood: 4 with no finite maximum, kept at the estimate they reached (a parameter running)
 - GeneralizedF: ``model.param_cb('mu', method='bca', n_boot=5, random_state=0)``: returned no finite number (NaN), with a warning (["nan", "nan"]; BootstrapRefitWarning: 4 of the 5 bootstrap refits did not reach a verified maximum of the likelihood: 4 with no finite maximum, kept at the estimate they reached (a parameter running)
 - GeneralizedRenewal: ``model.param_cb('q', method='wald')``: returned no finite number (NaN), with a warning (["nan", "nan"]; RuntimeWarning: The Wald confidence bound on the parameter 'q' is undefined: its variance from the inverse observed information is nan, so the information matrix is not positive defini)
 - GeneralizedRenewal[kijima ii]: ``model.param_cb('q', method='wald')``: returned no finite number (NaN), with a warning (["nan", "nan"]; RuntimeWarning: The Wald confidence bound on the parameter 'q' is undefined: its variance from the inverse observed information is nan, so the information matrix is not positive defini)
@@ -4914,7 +4792,7 @@ Still running at the limit
 - GeneralizedGamma: ``model.rmst_cb(*args, method='lr')``: did not finish in 300 s
 - PanelMultiStateRegression: ``model.param_cb('healthy -> ill: z0')``: not called for 'healthy -> ill: z0', 'healthy -> dead: z0', 'ill -> healthy: z0', 'ill -> dead: z0': an earlier parameter's call ran out of time; alone: 156 s
 - PanelMultiStateRegression[misclassification]: ``model.param_cb('ill -> healthy: intensity')``: not called for 'ill -> healthy: intensity', 'ill -> dead: intensity', 'healthy -> ill: z0', 'healthy -> dead: z0', 'ill -> healthy: z0', 'ill -> dead: z0', 'healthy recorded as ill: probability', 'ill: initial probability': an earlier parameter's call ran out of time; alone: 98 s
-- PanelMultiState[misclassification]: ``model.param_cb('ill -> healthy: intensity', method='lr')``: did not finish in 300 s
+- PanelMultiState[misclassification]: ``model.param_cb('ill -> dead: intensity')``: not called for 'ill -> dead: intensity', 'healthy recorded as ill: probability', 'ill: initial probability': an earlier parameter's call ran out of time; that one did not finish in 300 s alone
 - ParametricMultiState: ``model.cb(x, bound_type='log-log', method='lr', on='occupancy')``: did not finish in 300 s
 - ParametricMultiState: ``model.length_of_stay_cb(x, method='lr', on='length_of_stay')``: did not finish in 300 s
 - ParametricMultiStateRegression: ``model.cb(x, bound_type='log-log', method='lr', on='occupancy')``: did not finish in 300 s
@@ -4923,38 +4801,38 @@ Still running at the limit
 - RoystonParmarPH: ``model.rmst_cb(*args, method='lr')``: still running after 60 s
 - RoystonParmarPO: ``model.mean_cb(*args, method='lr')``: still running after 60 s
 - RoystonParmarPO: ``model.rmst_cb(*args, method='lr')``: still running after 60 s
-- WeibullJointAFT: ``model.param_cb('a', method='lr')``: not called for 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH: ``model.param_cb('a', method='lr')``: not called for 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointAFT: ``model.param_cb('b')``: not called for 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH: ``model.param_cb('beta')``: not called for 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[causes]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
-- WeibullJointPH[causes]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[cumulative]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[diagonal]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[lag]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[causes]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[cumulative]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[diagonal]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[lag]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
 - WeibullJointPH[markers]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[markers]: ``model.param_cb('vibration.a', method='lr')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[markers]: ``model.param_cb('vibration.a', method='bca', n_boot=5, random_state=0)``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[markers]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[markers]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'alpha', 'beta', 'coef_0', 'vibration.marker_effect', 'temperature.marker_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='sf')``: still running after 60 s
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='lr', on='ff')``: still running after 60 s
 - WeibullJointPH[markers+causes]: ``model.cb(x, given=400.0, markers={'temperature': {'0.0': 61.0, '180.0': 63.0, '360.0': 64.5}, 'vibration': {'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a', method='lr')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a', method='bca', n_boot=5, random_state=0)``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[slope]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'slope_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[markers+causes]: ``model.param_cb('vibration.a_coef_0')``: not called for 'vibration.a_coef_0', 'vibration.b', 'vibration.b_coef_0', 'temperature.a', 'temperature.a_coef_0', 'temperature.b', 'temperature.b_coef_0', 'sd_vibration.a', 'sd_temperature.a', 'corr_vibration.a_temperature.a', 'vibration.sd_noise', 'temperature.sd_noise', 'a: alpha', 'a: beta', 'a: coef_0', 'a: vibration.marker_effect', 'a: temperature.marker_effect', 'b: alpha', 'b: beta', 'b: coef_0', 'b: vibration.marker_effect', 'b: temperature.marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'slope_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
 - WeibullJointPH[spline]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[spline]: ``model.param_cb('level', method='lr')``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[spline]: ``model.param_cb('level', method='bca', n_boot=5, random_state=0)``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[value+slope]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[spline]: ``model.param_cb('level_coef_0')``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[spline]: ``model.param_cb('level_coef_0')``: not called for 'level_coef_0', 'rate', 'rate_coef_0', 's1', 's1_coef_0', 'sd_level', 'sd_rate', 'corr_level_rate', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[value+slope]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'marker_effect', 'slope_effect': an earlier parameter's call ran out of time
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='sf')``: still running after 60 s
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='sf', random_state=0)``: still running after 60 s
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='sf', random_state=0)``: still running after 60 s
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='lr', on='ff')``: still running after 60 s
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bootstrap', n_boot=5, on='ff', random_state=0)``: still running after 60 s
 - WeibullJointPH[weight]: ``model.cb(x, given=400.0, markers={'0.0': 3.1, '120.0': 3.4, '240.0': 3.6, '360.0': 3.9}, method='bca', n_boot=5, on='ff', random_state=0)``: still running after 60 s
-- WeibullJointPH[weight]: ``model.param_cb('a', method='lr')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[weight]: ``model.param_cb('a', method='bootstrap', n_boot=5, random_state=0)``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
-- WeibullJointPH[weight]: ``model.param_cb('a', method='bca', n_boot=5, random_state=0)``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
+- WeibullJointPH[weight]: ``model.param_cb('a_coef_0')``: not called for 'a_coef_0', 'b', 'b_coef_0', 'sd_a', 'sd_b', 'corr_a_b', 'sd_noise', 'alpha', 'beta', 'coef_0', 'cumulative_effect': an earlier parameter's call ran out of time
 
 Disagreements with the registry
 -------------------------------
@@ -5102,7 +4980,12 @@ For the maintainer's ruling
 
 Refused by design, and the decision it cites records the refusal's wording, not that the kind cannot be built.
 
+- AalenAdditiveModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cumulative_coefficients_cb: the estimating-equation fits' likelihood-ratio rows are closed by #1637 part c, a decision about how the refusal is worded; an empirical-likelihood bound exists in the literature for the rank estimator (Zhou 2005, Biometrika) and may for the others: is the kind to be built?. Cases: AalenAdditive.
+- BuckleyJamesModel, ``method='lr'`` on param_cb: the estimating-equation fits' likelihood-ratio rows are closed by #1637 part c, a decision about how the refusal is worded; an empirical-likelihood bound exists in the literature for the rank estimator (Zhou 2005, Biometrika) and may for the others: is the kind to be built?. Cases: BuckleyJames.
+- CoxAalenModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, cumulative_coefficients_cb: the estimating-equation fits' likelihood-ratio rows are closed by #1637 part c, a decision about how the refusal is worded; an empirical-likelihood bound exists in the literature for the rank estimator (Zhou 2005, Biometrika) and may for the others: is the kind to be built?. Cases: CoxAalen.
 - QuantileRegressionModel, ``method='wald'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: #1637 part c records why the refusal is worded as it is (neither Peng and Huang 2008 nor Portnoy 2003 estimate the conditional density the covariance needs; both resample), not that a Wald bound cannot be built (a kernel estimate of the density would give one). Cases: QuantileRegression, QuantileRegression[portnoy].
+- QuantileRegressionModel, ``method='lr'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), param_cb, quantile_cb: the estimating-equation fits' likelihood-ratio rows are closed by #1637 part c, a decision about how the refusal is worded; an empirical-likelihood bound exists in the literature for the rank estimator (Zhou 2005, Biometrika) and may for the others: is the kind to be built?. Cases: QuantileRegression, QuantileRegression[portnoy].
+- RankAFTModel, ``method='lr'`` on param_cb: the estimating-equation fits' likelihood-ratio rows are closed by #1637 part c, a decision about how the refusal is worded; an empirical-likelihood bound exists in the literature for the rank estimator (Zhou 2005, Biometrika) and may for the others: is the kind to be built?. Cases: RankAFT, RankAFT[logrank].
 
 Bound methods the registry does not declare
 -------------------------------------------
@@ -5298,10 +5181,10 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - Turnbull: ``band`` (refused 6)
 - Turnbull: ``bootstrap_cb`` (offered 1, refused 5)
 - Uniform: ``rmst`` (refused 1)
-- VineCopula[D=3]: ``cb`` (not feasible 1, refused 5)
+- VineCopula[D=3]: ``cb`` (refused 6)
 - VineCopula[D=3]: ``kendall_tau_cb`` (not feasible 1, refused 5)
 - VineCopula[D=3]: ``spearman_rho_cb`` (not feasible 1, refused 5)
-- VineCopula[D=3,censored]: ``cb`` (not feasible 1, refused 5)
+- VineCopula[D=3,censored]: ``cb`` (refused 6)
 - VineCopula[D=3,censored]: ``kendall_tau_cb`` (not feasible 1, refused 5)
 - VineCopula[D=3,censored]: ``spearman_rho_cb`` (not feasible 1, refused 5)
 - Weibull: ``rmst`` (offered 1)
@@ -5429,4 +5312,11 @@ Bootstraps called again with more replicates
 
 A resampled kind that gave no finite number at 5 replicates, called again at the registry's n_boot for that bound, or 200 where it sets none; its cell shows the second call.
 
-None.
+- CoxPH[right-truncated]: param_cb ``bootstrap`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- GeneralizedF: param_cb ``bootstrap`` at n_boot = 200: called again for 'Q' (did not finish), 'mu' (did not finish), 'sigma' (did not finish); the others not (the run was stopped); the cell shows unexplained
+- GumbelAH: mean_cb ``bootstrap`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- GumbelAH: mean_cb ``bca`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- LogisticAH: mean_cb ``bootstrap`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- LogisticAH: mean_cb ``bca`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- NormalAH: mean_cb ``bootstrap`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)
+- NormalAH: mean_cb ``bca`` at n_boot = 200: unexplained (returned no finite number (NaN), with a warning)

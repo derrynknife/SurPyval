@@ -103,3 +103,123 @@ def test_every_recorded_reference_and_study_exists(matrix):
         f"{missing}"
     )
     assert len(matrix.REFERENCE_TESTS) >= 40
+
+
+#: Refusals and the class the rule gives them (the review's examples, and
+#: six cells sampled in review).
+REFUSALS = [
+    # "are built for X, not for this model": not built
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap', 'bca' or "
+        "'parametric_bootstrap'; got 'exact'. CoxLewis.next_failure_sf_cb "
+        "has no exact bound: exact bounds are built for a CrowAMSAA model "
+        "(Crow's) and an HPP (chi-square), not for this model. Use "
+        "method='wald' (the default).",
+        "not built",
+    ),
+    # "no closed-form (exact) interval is built ..." whatever its ending
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. Weibull.mean_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. LogNormal.mrl_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be one of 'wald', 'lr', 'bootstrap' or 'bca'; got "
+        "'exact'. LogNormal.cs_cb has no exact bound: an offset, "
+        "limited-failure proportion, zero-inflation fraction or hazard "
+        "ratio is a second parameter, and no closed-form (exact) interval "
+        "is built with one. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "Weibull.mean_cb, method='exact', has no exact bound: no "
+        "closed-form (exact) interval is built for the mean. Use "
+        "method='lr' or method='wald'.",
+        "not built",
+    ),
+    (
+        "Weibull.cb(on='hf'), method='exact', has no exact bound: no "
+        "closed-form (exact) interval is built for the hazard of a family "
+        "of two parameters. Use method='wald'.",
+        "not built",
+    ),
+    (
+        "'method' must be 'wald'; got 'exact'. Model.cb has no exact "
+        "bound: no closed-form (exact) interval is built for it. Use "
+        "method='wald' (the default).",
+        "not built",
+    ),
+    # a reason the bound does not exist: by design
+    (
+        "'method' must be one of 'wald' or 'bootstrap'; got 'lr'. "
+        "SemiParametricRegressionModel.cb has no likelihood-ratio bound: "
+        "the baseline has no likelihood of its own to profile (the partial "
+        "likelihood does not hold it). Use method='wald' (the default).",
+        "by design",
+    ),
+    (
+        "A vine copula has no closed form for its joint survival function "
+        "or CDF, so no bound on them: it is the integral of the density "
+        "over all the series, which SurPyval does not compute. Estimate it "
+        "from draws (the proportion of `model.random(size, random_state)` "
+        "in the region), or fit a Gaussian or Student-t copula, which has "
+        "it.",
+        "by design",
+    ),
+    (
+        "'method' must be one of 'bootstrap', 'bca' or 'pivotal'; got "
+        "'exact'. LogNormal.param_cb has no exact bound: it is built for a "
+        "maximum-likelihood fit (how='MLE'), whose estimate it holds. Use "
+        "method='bootstrap', 'bca' or 'pivotal'.",
+        "by design",
+    ),
+    # the generic reasons of check_bound_method
+    (
+        "'method' must be 'wald'; got 'lr'. Model.cb has no "
+        "likelihood-ratio bound: a likelihood-ratio search is not built "
+        "for it. Use method='wald' (the default).",
+        "not built",
+    ),
+    (
+        "'method' must be 'wald'; got 'parametric_bootstrap'. Model.cb has "
+        "no parametric bootstrap bound: the parametric bootstrap (data "
+        "simulated from the fit and refitted) is not built for this bound. "
+        "Use method='wald' (the default).",
+        "not built",
+    ),
+]
+
+
+@pytest.mark.parametrize("message, expected", REFUSALS)
+def test_refusal_class(matrix, message, expected):
+    assert matrix.refusal_class(message) == expected
+
+
+def test_a_decision_closes_only_a_refusal_giving_its_reason(matrix):
+    vine = (
+        "A vine copula has no closed form for its joint survival function "
+        "or CDF, so no bound on them: it is the integral of the density "
+        "over all the series, which SurPyval does not compute."
+    )
+    ifm = (
+        "ClaytonCopula.cb has no likelihood-ratio bound: the two-stage "
+        "(IFM) estimate does not maximise the joint likelihood of the "
+        "copula and the margins it estimated."
+    )
+    args = ("cb", "lr")
+    assert (
+        matrix.closing_decision("VineCopula[D=3]", "CopulaModel", *args, vine)
+        is None
+    )
+    assert matrix.closing_decision("ClaytonCopula", "CopulaModel", *args, ifm)

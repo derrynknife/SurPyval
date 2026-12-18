@@ -1337,17 +1337,6 @@ NOT_PARAMETRIC = {
     "SurvivalTree": "none",
 }
 
-#: The reasons ``check_bound_method`` gives where a method gives none of
-#: its own: the bound is not built (a gap), not refused by design.
-GENERIC_REASONS = (
-    "a variance of the estimate is not built for it",
-    "a likelihood-ratio search is not built for it",
-    "a bootstrap is not built for it",
-    "no closed-form (exact) interval is built for it",
-    "is not built for this bound",
-    "method='bca' is offered by the bootstrap bounds of",
-)
-
 #: How DECISIONS.md names each kind.
 KIND_WORDS = {
     "wald": r"\bWald\b|delta method",
@@ -1436,54 +1425,92 @@ NEEDS_RULING: dict[tuple[str, str, str], str] = {
     ),
 }
 
-CLOSED_BY_DECISION: dict[tuple[str, str, str], str] = {
-    # the case's or the class's name, the bound function, the kind
+_EE = (
+    "the estimating-equation fits' likelihood-ratio rows are closed by "
+    "#1637 part c, a decision about how the refusal is worded; an "
+    "empirical-likelihood bound exists in the literature for the rank "
+    "estimator (Zhou 2005, Biometrika) and may for the others: is the "
+    "kind to be built?"
+)
+for _cls in (
+    "AalenAdditiveModel",
+    "CoxAalenModel",
+    "BuckleyJamesModel",
+    "RankAFTModel",
+    "QuantileRegressionModel",
+):
+    NEEDS_RULING[(_cls, "*", "lr")] = _EE
+
+_1636 = "Copula profile-likelihood bounds (11 Dec 2026, #1636)"
+_1641D = "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
+_1730 = (
+    "The parametric bootstrap, `method='parametric_bootstrap'` "
+    "(12 Dec 2026, #1730)"
+)
+#: (case or class, bound function or "*", kind) -> (the decision's
+#: heading, words its refusal must have): a cell is closed only where its
+#: refusal gives the decision's own reason, so a key cannot close a cell
+#: refused for another reason (the vines' cb, whose refusal is that the
+#: joint sf is not computed, is not #1636's).
+CLOSED_BY_DECISION: dict[tuple[str, str, str], tuple[str, str]] = {
     ("Beta4", "*", "lr"): (
         "A Beta4 fit with no finite maximum refuses its likelihood-ratio "
-        "bounds (17 Dec 2026, #1862)"
+        "bounds (17 Dec 2026, #1862)",
+        r"likelihood is unbounded",
     ),
     ("CopulaModel", "*", "lr"): (
-        "Copula profile-likelihood bounds (11 Dec 2026, #1636)"
+        _1636,
+        r"two-stage \(IFM\)|pseudo-likelihood of the ranks",
     ),
     ("DegradationModel", "cb", "lr"): (
-        "Degradation bounds (11 Dec 2026, #1633 part c1)"
+        "Degradation bounds (11 Dec 2026, #1633 part c1)",
+        r"pseudo failure times",
     ),
-    ("AalenAdditiveModel", "*", "lr"): _REASONS_1637C,
-    ("CoxAalenModel", "*", "lr"): _REASONS_1637C,
-    ("BuckleyJamesModel", "*", "lr"): _REASONS_1637C,
-    ("RankAFTModel", "*", "lr"): _REASONS_1637C,
-    ("QuantileRegressionModel", "*", "lr"): _REASONS_1637C,
-    ("CompetingRisks[interval]", "cb", "lr"): _REASONS_1637C,
-    ("CompetingRisks[interval]", "cb", "wald"): _REASONS_1637C,
-    ("CoxPH[interval]", "cb", "wald"): (
-        "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
+    ("AalenAdditiveModel", "*", "lr"): (_REASONS_1637C, r"least-squares"),
+    ("CoxAalenModel", "*", "lr"): (_REASONS_1637C, r"score equations"),
+    ("BuckleyJamesModel", "*", "lr"): (
+        _REASONS_1637C,
+        r"estimating equation",
     ),
-    ("CoxPH[interval, causes]", "cb", "wald"): (
-        "No Wald bound on the CoxNPMLE curves (10 Dec 2026, #1641 part d)"
+    ("RankAFTModel", "*", "lr"): (_REASONS_1637C, r"estimating equation"),
+    ("QuantileRegressionModel", "*", "lr"): (
+        _REASONS_1637C,
+        r"estimating equations",
     ),
+    ("CompetingRisks[interval]", "cb", "lr"): (
+        _REASONS_1637C,
+        r"no likelihood-ratio limit is known",
+    ),
+    ("CompetingRisks[interval]", "cb", "wald"): (
+        _REASONS_1637C,
+        r"n\^\(1/3\)",
+    ),
+    ("CoxPH[interval]", "cb", "wald"): (_1641D, r"n\^\(1/3\)"),
+    ("CoxPH[interval, causes]", "cb", "wald"): (_1641D, r"n\^\(1/3\)"),
     # (#1638 covers cb, quantile_cb and median_cb; cs_cb is not in it)
-    ("Turnbull", "cb", "lr"): _EL_1638,
-    ("Turnbull", "quantile_cb", "lr"): _EL_1638,
-    ("Turnbull", "median_cb", "lr"): _EL_1638,
-    ("JelinskiMorandaModel", "*", "bootstrap"): (
-        "The parametric bootstrap, `method='parametric_bootstrap'` "
-        "(12 Dec 2026, #1730)"
-    ),
-    ("LittlewoodVerrallModel", "*", "bootstrap"): (
-        "The parametric bootstrap, `method='parametric_bootstrap'` "
-        "(12 Dec 2026, #1730)"
-    ),
+    ("Turnbull", "cb", "lr"): (_EL_1638, r"Banerjee and Wellner"),
+    ("Turnbull", "quantile_cb", "lr"): (_EL_1638, r"Banerjee and Wellner"),
+    ("Turnbull", "median_cb", "lr"): (_EL_1638, r"Banerjee and Wellner"),
+    ("JelinskiMorandaModel", "*", "bootstrap"): (_1730, r"one campaign"),
+    ("LittlewoodVerrallModel", "*", "bootstrap"): (_1730, r"one campaign"),
 }
+#: the keys that closed a cell in the last build (one that closes none is
+#: reported)
+CLOSED_USED: set = set()
 
 
-def closing_decision(case, cls, function, kind):
+def closing_decision(case, cls, function, kind, message=""):
     """The DECISIONS.md heading that closes ``kind`` on ``function`` of
-    case ``case`` (of class ``cls``), or None."""
+    case ``case`` (of class ``cls``) where the refusal ``message`` gives
+    the decision's reason, or None."""
+    text = " ".join(message.split())
     for name in (case, cls):
         for fn in (function, "*"):
-            found = CLOSED_BY_DECISION.get((name, fn, kind))
-            if found:
-                return found
+            key = (name, fn, kind)
+            found = CLOSED_BY_DECISION.get(key)
+            if found and re.search(found[1], text):
+                CLOSED_USED.add(key)
+                return found[0]
     return None
 
 
@@ -2583,7 +2610,7 @@ def _reason(message):
     """The why of a refusal: the clause after "has no ... bound", or the
     message after the list of values ``check_option`` gives."""
     found = re.search(r"has no [^:]*?bound[^:]*?: (.*?)(?:\. Use |$)", message)
-    if found:
+    if found and not found.group(1).lower().startswith("use "):
         text = found.group(1)
     else:
         text = re.sub(r"^'method' must be .*?; got [^.]*?\.\s*", "", message)
@@ -2645,10 +2672,8 @@ def _classify(call, row, default_call, problem_of):
         return OFFERED, "", ""
     if status == "valueerror":
         message = call.get("message", "")
-        generic = any(g in message for g in GENERIC_REASONS)
-        generic = generic or bool(NOT_BUILT_TEXT.search(_reason(message)))
         problem = problem_of(message, kind) if kind in KINDS else None
-        sub = "not built" if generic else "by design"
+        sub = refusal_class(message)
         return REFUSED, sub, problem or ""
     if status in ("timeout", "killed"):
         return "slow", f"still running after {TIMEOUT:g} s", ""
@@ -2663,21 +2688,61 @@ def _classify(call, row, default_call, problem_of):
     return UNEXPLAINED, f"not called ({status})", ""
 
 
-#: A refusal whose own words say the bound is not built (a gap), however
-#: the message is put together: "is not built", "not implemented", "no
-#: pivot of its own", "built for X, not for Y".
+#: The rule that splits a refusal: it is NOT BUILT (a gap) where its own
+#: words say the bound has not been built or computed for this model
+#: (check_bound_method's generic reasons among them), and BY DESIGN where
+#: they give a reason the bound does not exist for it (no likelihood to
+#: profile, a cube-root limit, no pivot, ...). Read on the refusal's
+#: reason, the message less its list of values and its "Use ..."
+#: alternative. :func:`refusal_class` applies it; the test holds examples.
 NOT_BUILT_TEXT = re.compile(
-    r"not built|not implemented|not yet (?:built|offered)|"
-    r"\bno\b[^.;:]*\bof its own\b|\bis built for\b[^.;]*\bnot for\b",
+    r"\b(?:is|are) not (?:yet )?built\b"
+    r"|\bnot (?:yet )?implemented\b"
+    r"|\bno\b[^.;]*?\b(?:is|are) (?:built|offered)\b"
+    r"|\b(?:is|are) built (?:only )?for\b[^.;]*\bnot for\b"
+    r"|\bmethod='bca' is offered by\b",
     re.IGNORECASE,
 )
+
+
+#: Refusals the words of the rule do not settle, classed by hand with
+#: the reason: reason text -> class.
+REFUSAL_CLASS_BY_HAND = {
+    # it is built for one kind of cause and not for this one, as the
+    # recurrence models' "built for a CrowAMSAA model ..., not for this
+    # model" says in full
+    "an exact cif_cb is built for an HPP cause": "not built",
+}
+
+
+def refusal_class(message):
+    """ "not built" or "by design": the class of a refusal, by the rule
+    of :data:`NOT_BUILT_TEXT`, read on its reason (the clause after "has
+    no ... bound:", or the message less its list of values) less its "Use
+    ..." alternative."""
+    text = " ".join(message.split())
+    found = re.search(r"\bhas no [^:]*?\bbound\b[^:]*?: (.*)$", text)
+    if found:
+        text = found.group(1)
+    else:
+        text = re.sub(r"^'method' must be .*?; got [^.]*?\.\s*", "", text)
+    text = " ".join(
+        part
+        for part in re.split(r"(?<=[.;])\s+", text)
+        if not part.startswith(("Use ", "A bound is "))
+    )
+    for words, kind in REFUSAL_CLASS_BY_HAND.items():
+        if words in text:
+            return kind
+    return "not built" if NOT_BUILT_TEXT.search(text) else "by design"
+
+
 #: A parameter's call not made because an earlier parameter's ran out of
 #: time (dropped from its cell when another parameter's was made).
 SKIPPED = "skipped"
 
 TIMEOUT = 60.0
 RETIME_CAP = 300.0
-STATE_ORDER = (OFFERED, REFUSED, NOT_FEASIBLE, "slow", UNEXPLAINED)
 
 
 def _merge(parts):
@@ -2837,6 +2902,8 @@ class _Builder:
             again = self.recalls[key]
             cell_notes["n_boot"] = again["n_boot"]
             call = {**again["record"], "kind": call.get("kind")}
+            if call.get("status") in ("timeout", "killed"):
+                cell_notes["did_not_finish"] = call.get("seconds", 300.0)
         if key in self.retimes and call.get("status") in ("timeout", "killed"):
             again = self.retimes[key]
             record = again["record"]
@@ -2849,8 +2916,11 @@ class _Builder:
 
     def cell(self, row, out, calls, prefix, kind, cls):
         parts, texts, messages, notes = [], {}, {}, {}
+        by_part: dict = {}
         for part in row["parts"]:
-            call = self._call(calls, f"{prefix}{kind}|{part}", notes)
+            own_notes: dict = {}
+            call = self._call(calls, f"{prefix}{kind}|{part}", own_notes)
+            by_part[part] = own_notes
             if call is None:
                 parts.append((UNEXPLAINED, "not called (no record)", "", part))
                 continue
@@ -2861,16 +2931,20 @@ class _Builder:
                 calls.get(f"{prefix}None|{part}"),
                 self.T._refusal_problem,
             )
+            if kind in KINDS:
+                ruling = needs_ruling(self.current, cls, row["function"], kind)
+                if ruling and state[0] == REFUSED:
+                    notes["needs_ruling"] = self.keep(ruling)
             if state[0] == REFUSED and kind in KINDS:
                 cited = closing_decision(
-                    self.current, cls, row["function"], kind
+                    self.current,
+                    cls,
+                    row["function"],
+                    kind,
+                    call.get("message", ""),
                 )
-                ruling = needs_ruling(self.current, cls, row["function"], kind)
                 if cited:
                     state = (NOT_FEASIBLE, cited, state[2])
-                elif ruling:
-                    state = (REFUSED, "by design", state[2])
-                    notes["needs_ruling"] = self.keep(ruling)
                 elif state[1] == "by design":
                     names = {cls, self.current}
                     found = _decision_for(
@@ -2895,11 +2969,15 @@ class _Builder:
             cell["detail"] = self.keep(detail)
         if refused_parts:
             cell["refused_for"] = refused_parts
+        shown = refused_parts[0] if refused_parts else row["parts"][0]
+        _shown_notes(cell, notes, by_part, shown, sub, row)
         for key in ("n_boot", "seconds", "did_not_finish", "needs_ruling"):
             if key in notes:
                 cell[key] = notes[key]
         if state in (UNEXPLAINED, "slow"):
-            cell["call"] = next(iter(texts.values()), "")
+            # (the call of the part whose state and detail the cell shows)
+            first = refused_parts[0] if refused_parts else None
+            cell["call"] = texts.get(first) or next(iter(texts.values()), "")
         if messages and state in (REFUSED, NOT_FEASIBLE):
             message = next(iter(messages.values()))
             cell["reason"] = self.keep(_reason(message))
@@ -2956,6 +3034,30 @@ class _Builder:
             or (result.get("size") and not result.get("nan"))
         )
         return [what, ok]
+
+
+def _shown_notes(cell, notes, by_part, shown, sub, row):
+    """Add to ``notes`` those of the part the cell shows (its state, call
+    and detail are that part's), and the timing of the parameter that ran
+    out of time where later ones were not called; mark a cell some of
+    whose parts were called again."""
+    notes.update(by_part.get(shown, {}))
+    if sub.startswith("not called for"):
+        for n in by_part.values():
+            for key in ("seconds", "did_not_finish"):
+                if key in n:
+                    notes[key] = n[key]
+    again = {
+        part: (
+            "did not finish"
+            if "did_not_finish" in n
+            else ("shown" if part == shown else "called again")
+        )
+        for part, n in by_part.items()
+        if "n_boot" in n
+    }
+    if again and (len(row["parts"]) > 1 or "n_boot" not in notes):
+        cell["recalled_parts"] = again
 
 
 def needs_ruling(case, cls, function, kind):
@@ -3071,6 +3173,11 @@ def build(args):
         "sources": builder.sources,
         "cases": out_cases,
     }
+    unused = sorted(str(k) for k in set(CLOSED_BY_DECISION) - CLOSED_USED)
+    if unused:
+        print(
+            "CLOSED_BY_DECISION keys that closed no cell: " + "; ".join(unused)
+        )
     JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
     JSON_PATH.write_text(dump(data))
     print(f"wrote {JSON_PATH.relative_to(ROOT)}")
@@ -3296,29 +3403,40 @@ class _Lister:
         self.disagreements = []
         self.undeclared, self.not_called = [], []
 
+    def _item(self, case, label, kind, cell):
+        """A cell of the unexplained or the slow list."""
+        state = cell["state"]
+        item = {
+            "case": case["case"],
+            "function": label,
+            "kind": kind,
+            "what": cell.get("sub", ""),
+            "call": cell.get("call", ""),
+        }
+        if "detail" in cell:
+            item["detail"] = self.reasons[cell["detail"]]
+        if "n_boot" in cell:
+            item["n_boot"] = cell["n_boot"]
+        if "did_not_finish" in cell and item["what"].startswith(
+            "not called for"
+        ):
+            item["what"] += (
+                "; that one did not finish in "
+                f"{cell['did_not_finish']:g} s alone"
+            )
+        elif "did_not_finish" in cell:
+            item["what"] = f"did not finish in {cell['did_not_finish']:g} s"
+        elif "seconds" in cell and state == "slow":
+            item["what"] += f"; alone: {cell['seconds']:.0f} s"
+        return item
+
     def cell(self, case, row, kind, cell):
         cls = case["model_class"]
         names = {cls} | {_short(f) for f in case["fitters"]}
         label = _label(row)
         state = cell["state"]
         if state == UNEXPLAINED or state == "slow":
-            item = {
-                "case": case["case"],
-                "function": label,
-                "kind": kind,
-                "what": cell.get("sub", ""),
-                "call": cell.get("call", ""),
-            }
-            if "detail" in cell:
-                item["detail"] = self.reasons[cell["detail"]]
-            if "n_boot" in cell:
-                item["n_boot"] = cell["n_boot"]
-            if "did_not_finish" in cell:
-                item["what"] = (
-                    f"did not finish in {cell['did_not_finish']:g} s"
-                )
-            elif "seconds" in cell and state == "slow":
-                item["what"] += f"; alone: {cell['seconds']:.0f} s"
+            item = self._item(case, label, kind, cell)
             (self.slow if state == "slow" else self.unexplained).append(item)
         if "seconds" in cell and state != "slow":
             self.took.append(
@@ -3330,14 +3448,35 @@ class _Lister:
                     "state": state,
                 }
             )
-        if "n_boot" in cell and state != UNEXPLAINED:
+        if "recalled_parts" in cell and "n_boot" not in cell:
+            parts = cell["recalled_parts"]
+            self.recalled.append(
+                {
+                    "case": case["case"],
+                    "function": label,
+                    "kind": kind,
+                    "n_boot": 200,
+                    "state": "called again for "
+                    + ", ".join(
+                        f"{p!r} ({v})" for p, v in sorted(parts.items())
+                    )
+                    + "; the others not (the run was stopped); the cell "
+                    f"shows {state}",
+                }
+            )
+        if "n_boot" in cell:
             self.recalled.append(
                 {
                     "case": case["case"],
                     "function": label,
                     "kind": kind,
                     "n_boot": cell["n_boot"],
-                    "state": state,
+                    "state": state
+                    + (
+                        f" ({cell['sub']})"
+                        if cell.get("sub") and state != OFFERED
+                        else ""
+                    ),
                 }
             )
         alt = cell.get("alternative")
@@ -3762,8 +3901,20 @@ HEADER = {
 SYMBOLS = (
     ("●", "offered by every case and target"),
     ("◐", "offered by some cases or targets, not others"),
-    ("○", "refused by design: a ValueError with a reason of its own"),
-    ("◌", "refused as not built: check_bound_method's generic reason"),
+    (
+        "○",
+        "refused by design: a ValueError whose reason says why the bound "
+        "does not exist for this fit (no likelihood to profile, a "
+        "cube-root limit, no pivot, ...)",
+    ),
+    (
+        "◌",
+        "refused as not built: a ValueError whose reason says the bound is "
+        'not built for this fit ("is not built", "not implemented", '
+        '"no ... is built" or "offered", "built for X, not for Y"; '
+        "check_bound_method's generic reasons among them; the script's "
+        "refusal_class)",
+    ),
     ("⊘", "not feasible: refused, and a decision in DECISIONS.md closes it"),
     (
         "?",
@@ -3885,8 +4036,15 @@ def render(data):
         f"{data['settings']['retime_cap_seconds']:g} s."
     )
     add("")
-    untimed = sum(
-        1 for i in data["lists"]["slow"] if "still running after" in i["what"]
+    after_limit = sum(
+        1
+        for i in data["lists"]["slow"]
+        if "still running after" in i["what"] and "alone" not in i["what"]
+    )
+    uncalled = sum(
+        1
+        for i in data["lists"]["slow"]
+        if i["what"].startswith("not called for") and "alone" not in i["what"]
     )
     add("What this page does not cover")
     add("-----------------------------")
@@ -3904,9 +4062,12 @@ def render(data):
         "machine, and the same call can finish under the limit elsewhere; "
         "a call still running at the limit was timed again alone, up to "
         f"{data['settings']['retime_cap_seconds']:g} s, except "
-        f"{untimed} "
-        "listed below as still running after the limit (the joint models' "
-        "mostly, not timed again for want of machine time). "
+        f"{after_limit + uncalled}: {after_limit} listed below as still "
+        f"running after the limit, and {uncalled} whose later parameters "
+        "were not called because an earlier one ran out of time (the "
+        "joint models', not timed again for want of machine time, and four "
+        "RoystonParmar cells whose timing overlapped another job on the "
+        "machine and was set aside). "
         "The evidence marks (r, c) are recorded by hand, in the script's "
         "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
         "as references are added: a cell with none says that none is "
@@ -3961,21 +4122,24 @@ def render(data):
             add(f"     - {totals.get(g, {}).get(state, 0)}")
     add("")
     lists = data["lists"]
+    row_level = sum(1 for u in lists["unexplained"] if u["kind"] == UNKNOWN)
     add(
-        f"Gaps: {len(lists['gaps'])}; refusals that do not name the "
-        f"argument, the reason or an alternative: "
-        f"{len(lists['refusals_lacking'])}; refusals whose named "
-        "alternative gives no finite bound on the same fit: "
-        f"{len(lists['alternative_fails'])} (of "
-        f"{lists['alternatives_checked']} distinct alternatives checked); "
-        "offered with no reference recorded: "
-        f"{len(lists['offered_without_reference'])}; "
-        f"unexplained cells: {len(lists['unexplained'])}; still running at "
-        f"the limit: {len(lists['slow'])}; disagreements with the "
-        f"registry: {len(lists['disagreements'])}; bound methods the "
-        f"registry does not declare: {len(lists['undeclared'])}; not "
-        f"called: {len(lists['not_called'])}; for the maintainer's "
-        f"ruling: {len(lists['needs_ruling'])}."
+        f"Gaps: {len(lists['gaps'])} (by class and kind); refusals that do "
+        "not name the argument, the reason or an alternative: "
+        f"{len(lists['refusals_lacking'])} (by class, function and kind); "
+        "refusals whose named alternative gives no finite bound on the same "
+        f"fit: {len(lists['alternative_fails'])} (by case, function, kind "
+        f"and alternative, of {lists['alternatives_checked']} distinct "
+        "alternatives checked); offered with no reference recorded: "
+        f"{len(lists['offered_without_reference'])} (by class, function "
+        "and kind); unexplained: "
+        f"{len(lists['unexplained']) - row_level} cells, and {row_level} "
+        "row whose method= is not checked; still running at the limit: "
+        f"{len(lists['slow'])} cells; disagreements with the registry: "
+        f"{len(lists['disagreements'])} cells; bound methods the registry "
+        f"does not declare: {len(lists['undeclared'])}; not called: "
+        f"{len(lists['not_called'])} (case and method); for the "
+        f"maintainer's ruling: {len(lists['needs_ruling'])}."
     )
     add("")
     _render_tables(data, add)
