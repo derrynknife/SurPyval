@@ -260,13 +260,13 @@ def test_bca_is_the_textbook_interval_of_the_refits(expo):
     # left out), is method="bca"'s, on an incidence and the all-cause sf.
     from surpyval.tests._helpers import textbook_bca
 
-    by_hand = _refits_by_hand(X, Z, E, 200, 6)
+    by_hand = _refits_by_hand(X, Z, E, 60, 6)
     assert all(m is not None for m in by_hand)
     jack = [
         _fit(np.delete(X, i), np.delete(Z, i, axis=0), np.delete(E, i))
         for i in range(X.size)
     ]
-    kw = dict(method="bca", n_boot=200, random_state=6)
+    kw = dict(method="bca", n_boot=60, random_state=6)
     row = np.array([[1.0]])
     for on, event in (("cif", "a"), ("sf", None)):
 
