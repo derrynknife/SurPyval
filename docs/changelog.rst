@@ -30,6 +30,29 @@ v0.34 (unreleased)
 
 **Added.**
 
+- **A coverage check a user can run on a fitted model (plain parametric
+  models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
+  bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted
+  model as the truth, simulates ``n_sim`` data sets from it with the
+  data's design (the same units and censoring: complete, type I, type II,
+  or random censoring drawn from the reverse Kaplan-Meier estimate,
+  detected from the data or given with ``design=``), refits each, computes
+  the bound asked for (``cb`` on any function, ``param_cb``,
+  ``quantile_cb`` or ``mean_cb``, any method, level and side) and returns
+  a ``CoverageCheck``: the coverage at each point with its Monte Carlo
+  standard error, the misses below and above, ``nan`` bounds and failed
+  replicates (each a counted miss, with a warning), the truth and the
+  design. It measures the coverage at the fitted parameters, not at the
+  unknown true ones. A nested (bootstrap, BCa, pivotal) bound, or a
+  check estimated to take over a minute, warns of its fits and time
+  after the first replicate. Left- and interval-censored and truncated
+  data, weighted fits, limited-failure and zero-inflated models,
+  discrete and custom distributions and models without their data are
+  refused, saying why and what to do instead. The calibration studies
+  count coverage with the same engine, now in the package
+  (``surpyval/utils/_coverage.py``); their results are unchanged. See
+  :doc:`Coverage`, "Checking a bound's coverage yourself".
+
 - **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
   took right, left and interval censoring in at most two series, which
   it kept at the ends of the vine's order (a D-vine's first and last

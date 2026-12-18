@@ -194,12 +194,12 @@ class CoverageCheck:
             f"{self.unverified} unverified maxima)",
             "Measured at the fitted parameters, not the unknown true ones.",
             "",
-            "point        truth   coverage   MC se  below  above   nan",
+            "point          truth   coverage   MC se  below  above   nan",
         ]
         labels = _labels(self.on, self.x, self.truth.size)
         for k, label in enumerate(labels):
             lines.append(
-                f"{label:<10} {self.truth[k]:>8.4g} {self.coverage[k]:>9.4f}"
+                f"{label:<12} {self.truth[k]:>8.4g} {self.coverage[k]:>9.4f}"
                 f" {self.standard_error[k]:>7.4f} {self.below[k]:>6d}"
                 f" {self.above[k]:>6d} {self.nan_bounds[k]:>5d}"
             )
