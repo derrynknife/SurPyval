@@ -294,8 +294,8 @@ v0.34 (unreleased)
   jackknife, so the steps after the draws are checked, and spellings
   are compared by their bounds. A likelihood-ratio kind's spellings, and
   ``method=None`` against the default, are compared by the engine's
-  arguments and by their bounds from real calls (the kind's first call
-  searches; the others read what it kept on the model). An
+  arguments and by their bounds from real calls, each spelling making
+  its own search, as before. An
   offered kind that no case sweeps, and the alternative a refusal names,
   are still run once for real under the limit. The bounds with an engine
   of their own (``OWN_ENGINES``) are also still called for real under

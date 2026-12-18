@@ -71,13 +71,7 @@ from surpyval.tests.conformance.registry import (
     skip_without_finite_maximum,
 )
 from surpyval.tests.conformance.registry_bound_methods import also_offered
-from surpyval.tests.conformance.routing import (
-    ENGINE_OF_KIND,
-    Routed,
-    Tape,
-    routing,
-    taped,
-)
+from surpyval.tests.conformance.routing import ENGINE_OF_KIND, Routed, routing
 from surpyval.tests.conformance.shared import (
     UnitResults,
     fresh_fit,
@@ -1559,7 +1553,6 @@ class _Probe:
         # in a worker under --dist loadgroup, so they share the refits a
         # bound keeps, as on the shared fit before.)
         self.model, self.engines = _probe_fit(case, name)
-        self.tapes: dict = {}
         self.params = inspect.signature(getattr(self.model, name)).parameters
         self.specs = [spec for spec in case.bounds if spec.method == name]
         self.base = self.specs[0]
@@ -1648,18 +1641,6 @@ class _Probe:
         """The call outside the routing, under the time limit."""
         with _time_limit(_PROBE_SECONDS):
             return self.run(self.spec(how))
-
-    def taped(self, how, spec=None):
-        """The call outside the routing, under the time limit, with the
-        likelihood-ratio searches of the kind ``how`` asks for made once
-        in the probe (:class:`routing.Tape`): its first call searches,
-        and a later one is given the same searches' answers where it asks
-        the same, so that the steps after the search run in each call
-        and are compared by value at the cost of one search."""
-        tape = self.tapes.setdefault(_kind_of(how, self.default), Tape())
-        spec = self.spec(how) if spec is None else spec
-        with taped(tape), _time_limit(_PROBE_SECONDS):
-            return self.run(spec)
 
     def other(self, function):
         # Another method a refusal names: there (an AttributeError
@@ -2003,33 +1984,6 @@ def test_routing_records_without_stopping():
     assert "lr" in {engine for engine, _ in reached}
     np.testing.assert_array_equal(got, expected)
     assert not hasattr(search.critical_value, "__wrapped__")
-
-
-def test_a_tape_gives_a_search_again_and_searches_what_differs():
-    from surpyval import Weibull
-    from surpyval.tests.conformance.routing import Tape
-    from surpyval.tests.conformance.routing import taped as taping
-
-    def fit():
-        return Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0, 21.0], c=[0] * 5 + [1])
-
-    tape = Tape()
-    with taping(tape):
-        first = fit().cb(10.0, method="lr")
-    assert tape.complete and tape.answers and not tape.replays
-    # a fit with no kept searches is given the recorded answer ...
-    with taping(tape):
-        again = fit().cb(10.0, method="lr")
-    assert tape.replays
-    # (to the last bits: the steps after the search start from what the
-    # model has kept, as a method's second call does)
-    np.testing.assert_allclose(again, first, rtol=1e-12)
-    # ... and searches where it asks another search (the bound at another
-    # time: the parameters' profiles, the same, are given again)
-    with taping(tape):
-        other = fit().cb(14.0, method="lr")
-    assert not np.allclose(other, first)
-    np.testing.assert_allclose(other, fit().cb(14.0, method="lr"), rtol=1e-12)
 
 
 def test_cb_method_property_observes_a_real_call():
@@ -2576,11 +2530,11 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     )
     # A kind the routing stops at its engine is compared by its engine and
     # arguments above; what the method does with the engine's answer is
-    # compared here, by value, from real calls under the time limit: the
-    # kind's first call searches, and the others are given its searches'
-    # answers where they ask the same (Probe.taped)
+    # compared here, by value, from real calls under the time limit, as on
+    # dev: each spelling makes its own search (one the model kept from the
+    # kind's call is read again, as a second call of the kind reads it)
     problems += spelling_problems(
-        probe.taped, _routed_kinds(probe, kinds), not_compared, unfinished
+        probe.real, _routed_kinds(probe, kinds), not_compared, unfinished
     )
     # None is the default: where the signature's default is a value
     # ("wald"), method=None gives what leaving it out does (a method that
@@ -2599,7 +2553,8 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
             return probe.call(None, default_spec(explicit_none))
 
         def real_default(explicit_none):
-            return probe.taped(None, default_spec(explicit_none))
+            with _time_limit(_PROBE_SECONDS):
+                return probe.run(default_spec(explicit_none))
 
         omitted = _outcome(call_default, False)
         none = _outcome(call_default, True)
