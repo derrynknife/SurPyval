@@ -81,10 +81,10 @@ GROUPS: OrderedDict[str, tuple[str, ...]] = OrderedDict(
     [
         ("wald", ("wald",)),
         ("lr", ("lr",)),
-        ("exact", ("exact", "pivotal")),
+        ("exact", ("exact",)),
         ("bootstrap", ("bootstrap", "parametric_bootstrap")),
         ("bca", ("bca",)),
-        ("credible", ("credible", "jeffreys")),
+        ("credible", ("credible",)),
         ("band", ("hall-wellner", "nair")),
     ]
 )
@@ -1279,6 +1279,25 @@ def _default_kind(calls, prefix, row):
     return row["default"]
 
 
+def _part_default(calls, prefix, row, part):
+    """The kind whose bounds of parameter ``part`` the default call's
+    equal, or None."""
+    first = calls.get(f"{prefix}None|{part}", {})
+    values = (first.get("result") or {}).get("values")
+    if first.get("status") != "returned" or not values:
+        return None
+    if len(set(map(str, values))) < 2:
+        return None
+    for kind in ["wald", *[k for k in KINDS if k != "wald"], *row["swept"]]:
+        other = calls.get(f"{prefix}{kind}|{part}", {})
+        if (
+            other.get("status") == "returned"
+            and (other.get("result") or {}).get("values") == values
+        ):
+            return kind
+    return None
+
+
 def _reason(message):
     """The why of a refusal: the clause after "has no ... bound", or the
     message after the list of values ``check_option`` gives."""
@@ -1306,7 +1325,7 @@ def _classify(call, row, default_call, problem_of):
             and result.get("finite") == 2
             and len(values) == 2
             and values[0] == values[1]
-            and len(first.get("values") or []) == 2
+            and first.get("finite") == 2
             and first["values"][0] == first["values"][1]
         ):
             # a parameter held fixed: [v, v] whatever the kind
@@ -1467,6 +1486,10 @@ class _Builder:
                 set(_swept_at(self.current, fn, target, row))
                 | set(row["also_offered"])
             ),
+            "declared_any": sorted(
+                set(_swept_at(self.current, fn, None, row))
+                | set(row["also_offered"])
+            ),
             "cells": {},
         }
         if row["variants"]:
@@ -1496,9 +1519,13 @@ class _Builder:
             if call is None:
                 parts.append((UNEXPLAINED, "not called (no record)", "", part))
                 continue
+            # (the default may differ by parameter, as documented for a
+            # Littlewood-Verrall fit's: the likelihood ratio on alpha, Wald
+            # on the betas)
+            own = _part_default(calls, prefix, row, part)
             state = _classify(
                 call,
-                out,
+                out if own is None else {**out, "default": own},
                 calls.get(f"{prefix}None|{part}"),
                 self.refusal_problem,
             )
@@ -1563,9 +1590,11 @@ def _swept_at(case_name, function, target, row):
     for spec in case.bounds:
         if spec.method != function:
             continue
-        if spec.kind == "function" and target not in [
-            f for f, _ in T._functions(case, spec)
-        ]:
+        if (
+            target is not None
+            and spec.kind == "function"
+            and target not in [f for f, _ in T._functions(case, spec)]
+        ):
             continue
         swept.add(str(spec.kwargs.get("method", row["default"])))
     return sorted(swept)
@@ -1750,6 +1779,22 @@ EXACT_PIVOT = {
 }
 
 
+#: A refusal by design whose reason is a mathematical one: the kind
+#: cannot be had for this estimate (a cube-root limit, no likelihood to
+#: profile, a non-regular family, a fit that is no likelihood's maximum),
+#: so the refusal is no gap.
+INFEASIBLE = re.compile(
+    r"n\^\(1/3\)|not asymptotically normal|non-regular|"
+    r"no likelihood|not a maximum|not maximum-likelihood|"
+    r"not a maximum-likelihood|estimating equation|least[- ]squares|"
+    r"no likelihood-ratio limit|not chi-squared|pseudo-likelihood|"
+    r"carries no parameter covariance|not monotone in the parameter|"
+    r"no pivot|is for complete|type II censored|one campaign|"
+    r"Only MLE has|the two-stage|singular|no finite maximum|unbounded",
+    re.IGNORECASE,
+)
+
+
 def likelihood_of(cls):
     return NOT_PARAMETRIC.get(cls) or LIKELIHOOD.get(
         FAMILY.get(cls, "other"), "none"
@@ -1763,6 +1808,10 @@ def feasibility(cls, names, function, kind):
     if function == "band" or lik in ("posterior", "none"):
         return None
     if kind == "exact":
+        if cls not in ("Parametric", "ParametricRecurrenceModel"):
+            # (a regression's, a copula's or a frailty's margin is no
+            # pivot of the model's)
+            return None
         pivots = [EXACT_PIVOT[n] for n in sorted(names) if n in EXACT_PIVOT]
         if pivots:
             return "medium", f"a pivot exists: {pivots[0]}"
@@ -1838,30 +1887,42 @@ def _lists(data):
             if "detail" in cell:
                 item["detail"] = reasons[cell["detail"]]
             (slow if state == "slow" else unexplained).append(item)
+        reason = reasons[cell["reason"]] if "reason" in cell else ""
+        judged = None
         if state == REFUSED and kind in KINDS:
             judged = feasibility(cls, names, row["function"], kind)
-            if judged is not None:
-                level, why = judged
-                if cell.get("sub") == "by design":
-                    level = LEVELS[min(LEVELS.index(level) + 1, 2)]
-                key = (cls, label, kind)
-                gap = gaps.setdefault(
-                    key,
-                    {
-                        "model_class": cls,
-                        "function": label,
-                        "kind": kind,
-                        "level": level,
-                        "why_feasible": why,
-                        "refusal": cell.get("sub"),
-                        "reason": (
-                            reasons[cell["reason"]] if "reason" in cell else ""
-                        ),
-                        "cases": [],
-                    },
-                )
-                if case["case"] not in gap["cases"]:
-                    gap["cases"].append(case["case"])
+            if (
+                judged is not None
+                and cell.get("sub") == "by design"
+                and INFEASIBLE.search(reason)
+            ):
+                # the refusal's own reason is why the kind cannot be had
+                judged = None
+        if judged is not None:
+            level, why = judged
+            if cell.get("sub") == "by design":
+                level = LEVELS[min(LEVELS.index(level) + 1, 2)]
+            key = (cls, kind, level, cell.get("sub"))
+            gap = gaps.setdefault(
+                key,
+                {
+                    "level": level,
+                    "model_class": cls,
+                    "kind": kind,
+                    "why_feasible": why,
+                    "refusal": cell.get("sub"),
+                    "functions": [],
+                    "reasons": [],
+                    "cases": [],
+                },
+            )
+            for field, value in (
+                ("functions", label),
+                ("cases", case["case"]),
+                ("reasons", reason if cell.get("sub") == "by design" else ""),
+            ):
+                if value and value not in gap[field]:
+                    gap[field].append(value)
         if state in (REFUSED, NOT_FEASIBLE) and cell.get("detail") is not None:
             key = (cls, row["function"], kind, reasons[cell["detail"]])
             item = lacking.setdefault(
@@ -1902,7 +1963,7 @@ def _lists(data):
                 if cell is None:
                     continue
                 offered = cell["state"] == OFFERED
-                if kind in declared and not offered:
+                if kind in declared and cell["state"] not in (OFFERED, "slow"):
                     what = cell["state"]
                     if cell.get("sub"):
                         what += f" ({cell['sub']})"
@@ -1917,7 +1978,9 @@ def _lists(data):
                             "observed": what,
                         }
                     )
-                elif offered and kind not in declared:
+                elif offered and kind not in set(
+                    row.get("declared_any", declared)
+                ):
                     disagreements.append(
                         {
                             "case": case["case"],
@@ -1943,9 +2006,8 @@ def _lists(data):
         key=lambda g: (
             LEVELS.index(g["level"]),
             KIND_VALUE[g["kind"]],
-            -len(g["cases"]),
+            -len(g["cases"]) * len(g["functions"]),
             g["model_class"],
-            g["function"],
         ),
     )
     return {
@@ -1969,12 +2031,12 @@ def _lists(data):
 # ---------------------------------------------------------------------------
 SURVEY_COLUMNS = OrderedDict(
     [
-        ("exact", ("exact", "pivotal")),
+        ("exact", ("exact",)),
         ("wald", ("wald",)),
         ("lr", ("lr",)),
         ("bootstrap", ("bootstrap",)),
         ("band", ()),
-        ("credible", ("credible", "jeffreys")),
+        ("credible", ("credible",)),
         ("bca", ("bca",)),
         ("parametric_bootstrap", ("parametric_bootstrap",)),
     ]
@@ -2001,7 +2063,9 @@ def survey_view(data):
     feasible elsewhere), ``none`` (offered by none, and not built, or
     unexplained), ``refused`` (refused by design everywhere) or ``n/a``.
     ``bca`` and ``parametric_bootstrap`` are columns the survey does not
-    have."""
+    have; ``pivotal`` and ``jeffreys`` are a row's ``also_offers``, as the
+    survey shows them. A cell still running at the time limit is left
+    out of its column's status and listed under ``slow``."""
     by_class: OrderedDict[str, list] = OrderedDict()
     for case in sorted(
         data["cases"],
@@ -2017,6 +2081,7 @@ def survey_view(data):
         for column, kinds in SURVEY_COLUMNS.items():
             good, design, bad = 0, 0, 0
             missing: dict[str, list] = {}
+            slow: dict[str, list] = {}
             for case in cases:
                 for row in case["rows"]:
                     if column == "band":
@@ -2035,6 +2100,9 @@ def survey_view(data):
                             and row["cells"][k]["state"] != NOT_APPLICABLE
                         ]
                     if not found:
+                        continue
+                    if all(c["state"] == "slow" for c in found):
+                        slow.setdefault(_label(row), []).append(case["case"])
                         continue
                     if any(c["state"] == OFFERED for c in found):
                         good += 1
@@ -2067,7 +2135,21 @@ def survey_view(data):
                     )
                     for fn, names in sorted(missing.items())
                 ]
+            if slow:
+                cell["slow"] = [
+                    f"{fn} [{', '.join(sorted(set(names)))}]"
+                    for fn, names in sorted(slow.items())
+                ]
             cells[column] = cell
+        also = sorted(
+            {
+                kind
+                for case in cases
+                for row in case["rows"]
+                for kind, c in row["cells"].items()
+                if kind in ("pivotal", "jeffreys") and c["state"] == OFFERED
+            }
+        )
         rows.append(
             {
                 "model": cls,
@@ -2075,6 +2157,7 @@ def survey_view(data):
                 "cases": len(cases),
                 "bound_methods": functions,
                 "cells": cells,
+                "also_offers": also,
             }
         )
     return {"columns": list(SURVEY_COLUMNS), "rows": rows}
@@ -2410,12 +2493,13 @@ def _render_lists(data, add):
         add("")
     for gap in lists["gaps"]:
         text = (
-            f"**{gap['level']}**: {gap['model_class']}.{gap['function']}, "
-            f"``method='{gap['kind']}'``: {gap['why_feasible']}. Refused "
-            f"({gap['refusal']}"
+            f"**{gap['level']}**: {gap['model_class']}, "
+            f"``method='{gap['kind']}'`` on "
+            f"{', '.join(gap['functions'])}: {gap['why_feasible']}. "
+            f"Refused ({gap['refusal']}"
         )
-        if gap["reason"] and gap["refusal"] == "by design":
-            text += f": {gap['reason']}"
+        if gap["reasons"]:
+            text += ": " + "; ".join(r[:160] for r in gap["reasons"][:2])
         text += f"). Cases: {_cases_text(gap['cases'])}."
         add("- " + _rst_keep(text))
     add("")
@@ -2468,21 +2552,51 @@ def _render_lists(data, add):
     add(
         "A call that raised something other than a ``ValueError``, returned "
         "no finite number, returned the default method's bounds for another "
-        "kind (``method=`` ignored), or returned a bound for a value that is "
-        "no kind of bound. The call is on the case's own fit, at the time "
-        "given above."
+        "kind (``method=`` ignored, checked at two other levels and at every "
+        "time of the query), or returned a bound for a value that is no kind "
+        "of bound. The call is on the case's own fit, at the point given "
+        "above; a bootstrap's NaN at 5 replicates may be the small count "
+        "(fewer than two usable refits). Grouped by what happened."
     )
     add("")
+    groups = OrderedDict(
+        [
+            ("Raised another exception", []),
+            ("NaN with no warning (silent)", []),
+            ("NaN with a warning saying why", []),
+            ("method= ignored or not checked", []),
+            ("Other", []),
+        ]
+    )
+    for item in lists["unexplained"]:
+        what = item["what"]
+        if what.startswith("raised"):
+            groups["Raised another exception"].append(item)
+        elif "no warning" in what:
+            groups["NaN with no warning (silent)"].append(item)
+        elif "with a warning" in what:
+            groups["NaN with a warning saying why"].append(item)
+        elif "default" in what or item["kind"] == UNKNOWN:
+            groups["method= ignored or not checked"].append(item)
+        else:
+            groups["Other"].append(item)
     if not lists["unexplained"]:
         add("None.")
-    for item in lists["unexplained"]:
-        text = (
-            f"- {item['case']}: {_literal(item['call'])}: {_rst(item['what'])}"
-        )
-        if item.get("detail"):
-            text += f" ({_rst(item['detail'][:200])})"
-        add(text)
-    add("")
+        add("")
+    for title, items in groups.items():
+        if not items:
+            continue
+        add(f"**{title}** ({len(items)})")
+        add("")
+        for item in items:
+            text = (
+                f"- {_rst(item['case'])}: {_literal(item['call'])}: "
+                f"{_rst(item['what'])}"
+            )
+            if item.get("detail"):
+                text += f" ({_rst(item['detail'][:200])})"
+            add(text)
+        add("")
     add("Still running at the limit")
     add("--------------------------")
     add("")
@@ -2497,7 +2611,8 @@ def _render_lists(data, add):
     add(
         "Where ``registry_bound_methods.py`` and the cases' swept bounds "
         "declare a kind offered and the call did not offer it, or the call "
-        "offered a kind they do not declare."
+        "offered a kind they do not declare. A kind declared offered that "
+        "was still running at the limit is listed above, not here."
     )
     add("")
     if not lists["disagreements"]:
