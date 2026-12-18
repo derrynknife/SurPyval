@@ -1485,16 +1485,39 @@ def smoke_jobs() -> list[dict[str, str | int]]:
     return out
 
 
+def weekly_split() -> (
+    tuple[list[dict[str, str | int]], list[dict[str, str | int]]]
+):
+    """The weekly run's two halves of ``all``: the studies (every group
+    but the weekly-only ones), run on ``main`` so that
+    docs/Coverage.rst reports the released code, and the weekly-only
+    groups (``WEEKLY_ONLY``: correctness tests, not studies), run on
+    ``dev`` so that they run before a release (the maintainer's decision
+    of 18 December 2026; DECISIONS.md)."""
+    studies = [job(g, g.tests) for g in GROUPS if not g.weekly_only]
+    weekly = [job(g, g.tests) for g in GROUPS if g.weekly_only]
+    return studies, weekly
+
+
 def main(argv: list[str]) -> None:
     if argv == ["all"]:
         jobs, reasons = plan(None)
+    elif argv == ["studies"]:
+        jobs = weekly_split()[0]
+        reasons = [f"every study, no weekly-only group: {len(jobs)} groups"]
+    elif argv == ["weekly-only"]:
+        jobs = weekly_split()[1]
+        reasons = [f"the weekly-only groups: {len(jobs)} groups"]
     elif argv == ["smoke"]:
         jobs = smoke_jobs()
         reasons = [f"every study, as a smoke run: {len(jobs)} jobs"]
     elif argv[:1] == ["since"] and len(argv) == 3:
         jobs, reasons = plan(changed_files(argv[1], argv[2]))
     else:
-        sys.exit("usage: calibration_plan.py all | smoke | since BASE HEAD")
+        sys.exit(
+            "usage: calibration_plan.py all | studies | weekly-only | smoke"
+            " | since BASE HEAD"
+        )
     for reason in reasons:
         print(reason, file=sys.stderr)
     print(json.dumps({"include": jobs}))

@@ -296,6 +296,21 @@ def test_all_runs_every_group(plan):
     json.dumps(jobs)
 
 
+def test_the_weekly_run_splits_all_into_studies_and_weekly_only(plan):
+    """The weekly run's studies (on main) and weekly-only groups (on
+    dev) are ``all`` between them, each group in exactly one."""
+    studies, weekly = plan.weekly_split()
+    everything, _ = plan.plan(None)
+    assert sorted(studies + weekly, key=lambda j: str(j["group"])) == sorted(
+        everything, key=lambda j: str(j["group"])
+    )
+    weekly_names = {g.name for g in plan.GROUPS if g.weekly_only}
+    assert weekly_names and {j["group"] for j in weekly} == weekly_names
+    assert not weekly_names & {j["group"] for j in studies}
+    json.dumps(studies)
+    json.dumps(weekly)
+
+
 def _since(plan, changed):
     jobs, _ = plan.plan(changed)
     return {j["group"]: j["args"] for j in jobs}
