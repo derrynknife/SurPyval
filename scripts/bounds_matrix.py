@@ -2936,7 +2936,12 @@ class _Builder:
         if call is None:
             return [what, None]
         result = call.get("result") or {}
-        ok = call.get("status") == "returned" and bool(result.get("finite"))
+        # (an infinite bound, as of a limited-failure population's mean, is
+        # an answer; no number at all, or a NaN, is not)
+        ok = call.get("status") == "returned" and bool(
+            result.get("finite")
+            or (result.get("size") and not result.get("nan"))
+        )
         return [what, ok]
 
 
