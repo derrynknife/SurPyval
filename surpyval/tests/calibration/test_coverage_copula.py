@@ -25,6 +25,14 @@ case bootstrap's percentile interval (200 refits): the Clayton's
 ``param_cb`` and ``cb`` of the joint survival at n = 100, 200
 replications. The seeds, sizes and replication counts were fixed before
 any of these were run.
+
+The BCa interval of the case bootstrap (``method="bca"``, #1890's gap
+list): a Clayton (``theta = 2``) with Weibull margins fitted by IFM to
+n = 60 complete rows, 200 refits a replicate (the jackknife over the
+60 rows for the acceleration), the 90% and 95% two-sided intervals of
+``theta`` (``param_cb``), of the joint survival at ``POINT`` (``cb``)
+and of Kendall's tau (``kendall_tau_cb``), 200 replications, seed
+5700. Fixed before its first run (18 Dec 2026).
 """
 
 import warnings
@@ -36,6 +44,7 @@ from surpyval import KaplanMeier, Weibull
 from surpyval import multivariate as mv
 from surpyval.tests.calibration._montecarlo import (
     check_coverage,
+    process_pool,
     smoke_reps,
 )
 
@@ -189,3 +198,66 @@ def test_case_bootstrap_coverage_censored():
             level,
             label + " cb(sf)",
         )
+
+
+def _bca_replicate(job):
+    """One replicate of the BCa study: the data, the fit and its bounds
+    (each from one set of refits and one jackknife)."""
+    seed, n, n_boot, truth = job
+    rng = np.random.default_rng(seed)
+    true_model = mv.Clayton.from_params([truth], MARGINS)
+    X = true_model.random(n, random_state=rng)
+    boot = int(rng.integers(2**31))
+    out = []
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
+        warnings.simplefilter("ignore")
+        model = mv.Clayton.fit(X, margins=[Weibull, Weibull])
+        for level in LEVELS:
+            kw = {
+                "alpha_ci": 1 - level,
+                "method": "bca",
+                "n_boot": n_boot,
+                "random_state": boot,
+            }
+            out.append(
+                np.r_[
+                    model.param_cb("theta", **kw),
+                    model.cb(POINT, **kw)[0],
+                    model.kendall_tau_cb(**kw),
+                ]
+            )
+    return np.array(out)
+
+
+def bca_study(reps, n=60, n_boot=200, truth=2.0, seed=5700, workers=None):
+    """The BCa study's bounds, ``(reps, levels, 6)``: ``theta``'s, the
+    joint survival's and Kendall's tau's ends, each replicate from its
+    own seed (``seed`` and its index), so which process ran it changes
+    nothing."""
+    jobs = [(seed * 1000 + r, n, n_boot, truth) for r in range(reps)]
+    with process_pool(workers) as pool:
+        return np.array(list(pool.map(_bca_replicate, jobs)))
+
+
+def test_case_bca_coverage():
+    # A replicate is 200 refits and a 60-row jackknife, about 10 s
+    # locally: eight in a smoke run.
+    REPS = smoke_reps(200, smoke=8)
+    truth = 2.0
+    true_model = mv.Clayton.from_params([truth], MARGINS)
+    ends = bca_study(REPS, truth=truth, workers=4)
+    label = "Clayton (Weibull margins, IFM, n=60) BCa"
+    targets = (
+        ("param_cb", truth),
+        ("cb(sf)", float(true_model.sf(POINT)[0])),
+        ("kendall_tau_cb", float(true_model.kendall_tau())),
+    )
+    for i, level in enumerate(LEVELS):
+        for j, (what, target) in enumerate(targets):
+            check_coverage(
+                ends[:, i, 2 * j],
+                ends[:, i, 2 * j + 1],
+                target,
+                level,
+                f"{label} {what}",
+            )
