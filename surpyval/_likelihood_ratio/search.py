@@ -1982,7 +1982,7 @@ class _PsiBoundSearch:
             # (at the end of psi's range, the bound however it was
             # reached: the first answer, or one the search went on to)
             if self._at_range_end(direction, bound, x):
-                return bound
+                return self._range_end(direction)
             if self.stationary(direction, x):
                 if unchecked:
                     # (the most extreme point known checks out: the bound
@@ -2002,7 +2002,7 @@ class _PsiBoundSearch:
                 if narrow is not None:
                     value, at = narrow
                     if self._at_range_end(direction, value, at):
-                        return value
+                        return self._range_end(direction)
                     self.known.append((value, at))
                     found.append(value)
             more = self.direct(direction, x)
@@ -2045,7 +2045,7 @@ class _PsiBoundSearch:
                     self.unsettled_sides.add(direction)
                     return bound
         if self._at_range_end(direction, bound, x):
-            return bound
+            return self._range_end(direction)
         if unchecked or not self.stationary(direction, x):
             self.unsettled_sides.add(direction)
         return bound
@@ -2093,6 +2093,13 @@ class _PsiBoundSearch:
         if at is None or not self._in_region(at):
             return None
         return value, at
+
+    def _range_end(self, direction: float) -> float:
+        """The end of psi's range on the side ``direction``: the bound
+        where ``_at_range_end`` holds (within the probes' resolution of
+        it, the end itself, which the region reaches as far as they can
+        tell)."""
+        return float(self.ends[1] if direction > 0 else self.ends[0])
 
     def _at_range_end(
         self, direction: float, bound: float, x: npt.NDArray
