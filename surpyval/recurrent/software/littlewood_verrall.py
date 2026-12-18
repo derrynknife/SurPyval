@@ -57,7 +57,6 @@ from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
-    BCA_OFFERED,
     BOUNDS,
     check_bound_method,
     check_option,
@@ -76,6 +75,15 @@ _ONE_SERIES = (
     "resamples independent units, of which a single series has none: "
     "its failures are one dependent sequence (Efron and Tibshirani 1993, "
     "ch. 8; Davison and Hinkley 1997, section 8.2)"
+)
+
+#: Why one campaign has no BCa bound.
+_NO_BCA = (
+    "BCa's acceleration is the jackknife over the units the case "
+    "bootstrap resamples, and one campaign is one series of failures with "
+    "no independent units to leave out; the parametric bootstrap simulates "
+    "campaigns instead, and its interval is the percentile one (the "
+    "jackknife of a simulation is not defined)"
 )
 
 #: Why a model without its failure times has no parametric bootstrap.
@@ -1064,8 +1072,14 @@ class LittlewoodVerrallModel(SerialisableMixin):
             ),
             parametric_bootstrap=None if simulates else _NO_SIMULATION,
             bca=(
-                f"method='bca' is offered by {BCA_OFFERED}",
-                "method='wald' or method='lr'",
+                _NO_BCA,
+                (
+                    "method='parametric_bootstrap' (campaigns simulated "
+                    "from the fit and refitted, conditional on the model), "
+                    "method='wald' or method='lr'"
+                    if simulates
+                    else "method='wald' or method='lr'"
+                ),
             ),
             exact=(
                 "no closed-form (exact) interval is built for it",
