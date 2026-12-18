@@ -64,10 +64,14 @@ This file is CI configuration (it lives in ``.github/``): it uses only
 the standard library, so the plan job needs no installation.
 
     python .github/calibration_plan.py all
+    python .github/calibration_plan.py studies
+    python .github/calibration_plan.py weekly-only
     python .github/calibration_plan.py smoke
     python .github/calibration_plan.py since BASE HEAD
 
-``all`` prints every full group, ``smoke`` the smoke run's jobs, and
+``all`` prints every full group, ``studies`` those but the weekly-only
+groups (the weekly run's, on ``main``), ``weekly-only`` the weekly-only
+groups (the weekly run's, on ``dev``), ``smoke`` the smoke run's jobs, and
 ``since`` the full groups of the studies whose code changed between the
 commits ``BASE`` and ``HEAD``, each as a GitHub Actions matrix (JSON) on
 stdout, with the reasons on stderr.

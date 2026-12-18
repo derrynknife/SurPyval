@@ -152,4 +152,4 @@ jobs:
           name: calibration-${{ inputs.mode }}-${{ matrix.group }}
           path: pytest.log
           if-no-files-found: ignore
-          retention-days: ${{ inputs.mode == 'full' && 90 || 14 }}
+          retention-days: ${{ inputs.mode != 'smoke' && 90 || 14 }}

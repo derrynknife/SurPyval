@@ -1,8 +1,10 @@
 name: calibration-weekly
 
 # The full calibration studies, weekly, on ``main``: every study at its
-# full size (.github/calibration_plan.py's ``all`` groups, their
-# timeouts unchanged), through calibration.yml with ``mode: full``.
+# full size (.github/calibration_plan.py's ``studies`` groups, ``all``
+# but the weekly-only ones, their timeouts unchanged), through
+# calibration.yml with ``mode: studies``; and the weekly-only groups on
+# ``dev`` (``mode: weekly-only``).
 # Calibration reports; it does not gate releases (the maintainer's
 # decision of 15 December 2026; DECISIONS.md). This run gates nothing:
 # each job's summary holds every check's line and the pooled coverage,
@@ -24,6 +26,8 @@ name: calibration-weekly
 # next release. The studies check out ``main`` explicitly, and the
 # weekly-only tests and the suite below ``dev``, whichever branch the run
 # starts from.
+# Until that release, a run by hand of this file from ``dev`` fails its
+# studies job: ``main``'s calibration_plan.py has no ``studies`` mode yet.
 #
 # A study that cannot fit GitHub's six hours in one job is to be sharded
 # here (the same seeds and design, its replicates split over jobs and
