@@ -612,8 +612,9 @@ in that release run (or locally when the maintainer asks for it).
        build
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
-       study in full on ``main`` (the released code), and the whole test
-       suite on 3.11 and 3.13 on ``dev``. It reports; it gates nothing
+       study in full on ``main`` (the released code), and on ``dev`` the
+       whole test suite on 3.11 and 3.13 and the weekly-only tests
+       (``WEEKLY_ONLY``). It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -725,7 +726,9 @@ decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
 20 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
-``.github/calibration_plan.py`` (``all``). They run on ``main``, not
+``.github/calibration_plan.py`` (``studies``: ``all`` but the
+weekly-only groups, which run on ``dev`` so that those correctness tests
+run before a release). They run on ``main``, not
 ``dev``, so that ``docs/Coverage.rst`` reports the coverage of the
 released code (the maintainer's decision of 18 December 2026): each
 weekly result reaches the docs through a pull request into ``dev`` that
