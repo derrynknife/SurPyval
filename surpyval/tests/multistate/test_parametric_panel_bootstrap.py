@@ -344,3 +344,51 @@ def test_coarsened_covariates_are_coarsened_again_in_each_resample():
     np.testing.assert_allclose(
         band, percentile_interval(np.array(draws), 0.05), rtol=1e-6
     )
+
+
+# -- the BCa interval ---------------------------------------------------------
+def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from models fitted
+    # here to the drawn subjects' visits and to the subjects with each
+    # left out, is method="bca"'s, for the model and its regression.
+    from surpyval.tests._helpers import textbook_bca
+
+    d, z = _illness_death(40, 11)
+    t = np.array([3.0])
+    for regression in (False, True):
+        rows_d = dict(d, Z=z) if regression else d
+        if regression:
+            fit = ParametricPanelMultiStateRegression.fit
+            extra = dict(model=ExponentialPH)
+            args = (t, [1.0])
+        else:
+            fit = ParametricPanelMultiState.fit
+            extra = dict(dist=Exponential)
+            args = (t,)
+
+        def fitted(rows):
+            return _quiet(lambda: fit(**rows, transitions=ID, **extra))
+
+        def value(m):
+            return float(
+                np.ravel(m.occupancy(*args, "ill", 0.0, "healthy"))[0]
+            )
+
+        model = fitted(rows_d)
+        draws = [
+            value(fitted(_rows_of(rows_d, drawn)))
+            for drawn in _draws(40, 30, 7)
+        ]
+        jack = [
+            value(fitted(_rows_of(rows_d, np.setdiff1d(np.arange(40), [j]))))
+            for j in range(40)
+        ]
+        band = model.cb(
+            *args, "ill", s=0.0, from_state="healthy", method="bca",
+            n_boot=30, random_state=7,
+        )  # fmt: skip
+        np.testing.assert_allclose(
+            np.ravel(band), textbook_bca(draws, value(model), jack), rtol=1e-6
+        )
+        # the jackknife's refits are kept with the bootstrap's
+        assert "jackknife" in model._boot_refits
