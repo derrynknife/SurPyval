@@ -1290,6 +1290,12 @@ short of its level, inside the Monte Carlo error of 200 samples, 7.4).
     print("theta 95%, bootstrap:", semi.param_cb("theta", **kw).round(3))
     print("joint sf 95%, bootstrap:", semi.cb([8.0, 12.0], **kw).round(3))
 
+``method="bca"`` on ``param_cb``, ``cb`` and the dependence measures'
+bounds gives Efron's bias-corrected and accelerated (BCa) interval of the
+same refits instead of the percentile one: its bias correction from the
+share of refits below the estimate, its acceleration from the jackknife
+over the same units (the model refitted with each row left out once).
+
 Refits that fail are left out and counted in a warning. A restored model
 keeps the covariance of its fit and how it was worked out
 (``"covariance_method"`` in its dictionary), but no data, so it has no

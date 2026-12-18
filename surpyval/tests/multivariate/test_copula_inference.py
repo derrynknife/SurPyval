@@ -30,7 +30,7 @@ from surpyval.multivariate import (
     Independence,
     StudentT,
 )
-from surpyval.tests._helpers import WEIBULL_MARGINS
+from surpyval.tests._helpers import WEIBULL_MARGINS, textbook_bca
 
 Z = norm.ppf(0.975)
 PTS = np.array([[5.0, 15.0], [10.0, 20.0], [14.0, 12.0]])
@@ -348,3 +348,165 @@ def test_540_a_parameter_on_its_bound_has_no_wald_bound():
         joint = model.cb(PTS)
     assert np.isnan(joint).all()
     assert len(caught) == 1 and caught[0].filename == __file__
+
+
+# -- the BCa interval of the case bootstrap ---------------------------------
+@pytest.fixture(scope="module")
+def small():
+    """A Clayton copula fitted to 40 rows (IFM, Weibull margins): its
+    refits are quick, and its bootstrap distribution of theta skewed."""
+    X = Clayton.from_params([2.0], WEIBULL_MARGINS).random(40, random_state=3)
+    return X, Clayton.fit(X, margins=[Weibull, Weibull])
+
+
+def _leave_one_out(X, model, statistic):
+    """``statistic`` of the IFM fit to the rows without each one in turn
+    (every row of the fixture has count 1), fitted here by the public
+    fitter, its search started from the estimate as every refit is (a
+    search from elsewhere stops within its tolerance, ~1e-5, of it)."""
+    out = []
+    for i in range(len(X)):
+        refit = Clayton.fit(
+            np.delete(X, i, axis=0), margins=[Weibull] * 2, init=model.params
+        )
+        out.append(statistic(refit))
+    return np.array(out)
+
+
+def test_bca_is_the_textbook_interval_of_the_refits(small):
+    # Efron's BCa interval, from the model's own bootstrap refits and a
+    # jackknife fitted here, by the textbook formula (_helpers), is
+    # method="bca"'s, on the parameter, a measure and a joint probability.
+    X, model = small
+    kw = dict(n_boot=200, random_state=4)
+    refits = model._refits(**kw).models
+    point = np.array([[8.0, 15.0]])
+    statistics = {
+        "theta": (
+            lambda m: m.params[0],
+            lambda: model.param_cb("theta", **kw),
+        ),
+        "tau": (
+            lambda m: float(m.kendall_tau()),
+            lambda: model.kendall_tau_cb(**kw),
+        ),
+        "sf": (
+            lambda m: float(m.sf(point)[0]),
+            lambda: model.cb(point, **kw)[0],
+        ),
+    }
+    for name, (statistic, bca) in statistics.items():
+        kw["method"] = "bca"
+        expected = textbook_bca(
+            [statistic(m) for m in refits],
+            statistic(model),
+            _leave_one_out(X, model, statistic),
+        )
+        np.testing.assert_allclose(bca(), expected, rtol=1e-6, err_msg=name)
+        kw.pop("method")
+
+
+def test_bca_moves_a_skewed_interval_the_way_its_bias_goes(small):
+    # On 40 rows theta's refits are skewed: 0.565 of them above the
+    # estimate (its bias correction z0 < 0, as the textbook formula reads
+    # it), so BCa reads both ends at lower levels than the percentile
+    # interval does, and moves the interval down, by more than rounding.
+    _, model = small
+    kw = dict(n_boot=200, random_state=4)
+    draws = np.array([m.params[0] for m in model._refits(**kw).models])
+    assert np.mean(draws > model.params[0]) > 0.55
+    pct = model.param_cb("theta", method="bootstrap", **kw)
+    bca = model.param_cb("theta", method="bca", **kw)
+    assert bca[0] < pct[0] - 0.05 and bca[1] < pct[1] - 0.05
+
+
+def test_bca_is_near_the_percentile_interval_of_a_symmetric_statistic():
+    # A Gaussian copula's rho at 0 on 150 rows: its bootstrap distribution
+    # is near symmetric and unbiased, so BCa's corrections are small.
+    X = Gaussian.from_params([0.0], WEIBULL_MARGINS).random(
+        150, random_state=5
+    )
+    model = Gaussian.fit(X, margins=[Weibull, Weibull])
+    kw = dict(n_boot=200, random_state=6)
+    pct = model.param_cb("rho", method="bootstrap", **kw)
+    bca = model.param_cb("rho", method="bca", **kw)
+    assert np.all(np.abs(bca - pct) < 0.1 * (pct[1] - pct[0]))
+
+
+def test_bca_contract(small):
+    _, model = small
+    kw = dict(method="bca", n_boot=60, random_state=7)
+    two = model.param_cb("theta", alpha_ci=0.2, **kw)
+    lower = model.param_cb("theta", alpha_ci=0.1, bound="lower", **kw)
+    upper = model.param_cb("theta", alpha_ci=0.1, bound="upper", **kw)
+    # the one-sided bounds at alpha are the two-sided ends at 2 alpha
+    np.testing.assert_array_equal(np.r_[lower, upper], two)
+    assert lower.shape == (1,) and two.shape == (2,)
+    assert np.all(
+        np.diff(np.r_[model.param_cb("theta", alpha_ci=0.05, **kw)]) > 0
+    )
+    # wider at a higher level, and the estimate inside
+    wide = model.param_cb("theta", alpha_ci=0.05, **kw)
+    assert wide[0] <= two[0] and wide[1] >= two[1]
+    assert two[0] < model.params[0] < two[1]
+    # shapes: one row per point, and the same seed the same bounds
+    pts = np.array([[5.0, 15.0], [10.0, 20.0], [14.0, 12.0]])
+    assert model.cb(pts, **kw).shape == (3, 2)
+    assert model.cb(pts, bound="upper", **kw).shape == (3,)
+    np.testing.assert_array_equal(model.cb(pts, **kw), model.cb(pts, **kw))
+    fresh = Clayton.fit(small[0], margins=[Weibull, Weibull])
+    np.testing.assert_array_equal(fresh.cb(pts, **kw), model.cb(pts, **kw))
+    with pytest.raises(ValueError, match="alpha_ci"):
+        model.param_cb("theta", alpha_ci=1.5, **kw)
+    with pytest.raises(ValueError, match="n_boot"):
+        model.param_cb("theta", method="bca", n_boot=1)
+
+
+def test_bca_counts_the_refits_it_left_out(small, monkeypatch):
+    # A refit that fails is left out of the bootstrap and of the
+    # jackknife, each counted in one warning; the bound is from the rest.
+    X, _ = small
+    model = Clayton.fit(X, margins=[Weibull, Weibull])
+    fit = type(model.copula).fit
+    calls = {"n": 0}
+
+    def flaky(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] % 5 == 0:
+            raise ValueError("a refit that fails")
+        return fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(model.copula), "fit", flaky)
+    with pytest.warns(Warning) as record:
+        out = model.param_cb("theta", method="bca", n_boot=40, random_state=8)
+    messages = " ".join(str(w.message) for w in record)
+    assert "of the 40 bootstrap refits" in messages
+    assert "jackknife refits (one unit left out) failed" in messages
+    assert np.isfinite(out).all()
+
+
+def test_bca_with_too_few_refits_is_nan_and_warned(small, monkeypatch):
+    X, _ = small
+    model = Clayton.fit(X, margins=[Weibull, Weibull])
+    fit = type(model.copula).fit
+    calls = {"n": 0}
+
+    def all_but_one(self, *args, **kwargs):
+        # (the first refit is the bootstrap's; the rest fail)
+        calls["n"] += 1
+        if calls["n"] > 1:
+            raise ValueError("a refit that fails")
+        return fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(model.copula), "fit", all_but_one)
+    with pytest.warns(Warning, match="at least 2"):
+        out = model.param_cb("theta", method="bca", n_boot=5, random_state=9)
+    assert np.isnan(out).all()
+
+
+def test_bca_refusals_are_unchanged_where_the_model_has_no_bootstrap():
+    given = Clayton.from_params([2.0], WEIBULL_MARGINS)
+    with pytest.raises(ValueError, match="`from_params`"):
+        given.param_cb("theta", method="bca")
+    with pytest.raises(ValueError, match=r"has no exact bound"):
+        given.param_cb("theta", method="exact")
