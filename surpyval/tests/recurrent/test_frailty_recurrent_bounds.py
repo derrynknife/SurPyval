@@ -546,6 +546,10 @@ def _lr_call(call):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         out = np.asarray(call(), dtype=float)
+    # (the open side's warning is a RuntimeWarning, as every bound's is)
+    assert all(issubclass(w.category, RuntimeWarning) for w in caught), [
+        (w.category, str(w.message)) for w in caught
+    ]
     return out, [str(w.message) for w in caught]
 
 
@@ -620,6 +624,7 @@ def test_issue_1863_short_of_the_limit_the_bound_is_finite(ig_model):
         assert upper == pytest.approx(92.74448, rel=1e-6)
 
 
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.1, 0.05, 0.01])
 @pytest.mark.parametrize(
     "name, family",
     [
@@ -629,7 +634,9 @@ def test_issue_1863_short_of_the_limit_the_bound_is_finite(ig_model):
         ("Duane", "lognormal"),
     ],
 )
-def test_issue_1863_ordinary_levels_do_not_warn(name, family):
+def test_issue_1863_ordinary_levels_do_not_warn(name, family, alpha_ci):
+    # 80% to 99%: every region stops short of any limit, and no side is
+    # open (the inverse Gaussian's limit is at 0.00149 two-sided)
     import surpyval.recurrent as rc
 
     d = _ig_fleet()
@@ -640,7 +647,9 @@ def test_issue_1863_ordinary_levels_do_not_warn(name, family):
         )
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = np.asarray(model.cif_cb([5.0, 55.0], method="lr"))
+        out = np.asarray(
+            model.cif_cb([5.0, 55.0], alpha_ci=alpha_ci, method="lr")
+        )
     assert np.all(np.isfinite(out))
     assert np.all(out[:, 0] < model.cif([5.0, 55.0]))
     assert np.all(model.cif([5.0, 55.0]) < out[:, 1])

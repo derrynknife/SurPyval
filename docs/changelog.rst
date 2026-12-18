@@ -132,9 +132,22 @@ v0.34 (unreleased)
   8.5e151 to 1.6e154 at 1e-6). Every lower bound, and every bound at
   0.2, 0.05, 0.01 and 0.002, is unchanged (the upper bound on
   ``cif(55)`` at 0.002 is 92.74448, the independent search's to 7
-  digits). Any other function bound a limit takes to infinity warns the
-  same way: ``GoelOkumoto.remaining_faults_cb``'s upper bound, ``inf``
-  at ``alpha_ci`` 1e-6 and below as before, now says so.
+  digits); so is every bound of the gamma and log-normal frailty
+  variants. The new warning is a ``RuntimeWarning``: "The
+  likelihood-ratio bound on the function has no upper end: the
+  likelihood-ratio region at this level reaches a limit of the model,
+  whose deviance from the fit, D, is below the critical value c ... At
+  alpha_ci above L the region stops short of the limit and the bound is
+  finite; method='wald' or method='bootstrap' gives a finite bound in
+  its place." It replaces the warning that the search had not
+  converged. Any other function bound a limit takes to infinity warns
+  the same way: the upper bound of ``remaining_faults_cb`` of a
+  ``GoelOkumoto`` and of one on an ``EffortClock`` or a ``ChangePoint``,
+  ``inf`` at ``alpha_ci`` 1e-6 as before (unchanged, both two-sided and
+  one-sided), now says so (on the conformance fixtures the limit's
+  deviance is 16.9851, 15.6803 and 6.6388, so the bound is finite and
+  silent above 3.77e-5, 7.5e-5 and 0.00998 two-sided). No bound at 0.2,
+  0.05 or 0.01 moved or warned.
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took
