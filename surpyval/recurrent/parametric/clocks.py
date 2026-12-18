@@ -317,34 +317,6 @@ class _ClockFitter(NHPPFitter):
         k = len(self.base.parameter_names)
         return params[:k], params[k:]
 
-    # The base model's limiting process (``GrowthNHPPFitter``), on this
-    # model's clock, for the likelihood-ratio searches (#1864): its
-    # parameters are the base's limit's and this model's own (a change
-    # point's ratio), carried as they are.
-    @property
-    def _lr_limit_path(self) -> tuple[int, float] | None:
-        return getattr(self.base, "_lr_limit_path", None)
-
-    @property
-    def _lr_limit_sides(self) -> tuple[tuple[int, float], ...]:
-        return getattr(self.base, "_lr_limit_sides", ())
-
-    def _lr_limit_of(self, params: Any) -> onp.ndarray:
-        own, extra = self._split(tuple(params))
-        return onp.concatenate(
-            [self.base._lr_limit_of(own), onp.asarray(extra, dtype=float)]
-        )
-
-    def _lr_limit_member(self, lim: Any, eps: float, ref: Any) -> onp.ndarray:
-        own, extra = self._split(tuple(ref))
-        k = len(lim) - len(extra)
-        return onp.concatenate(
-            [
-                self.base._lr_limit_member(lim[:k], eps, own),
-                onp.asarray(lim[k:], dtype=float),
-            ]
-        )
-
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         own, extra = self._split(params)
         return self.base.cif(self._clock(x, *extra)[0], *own)
