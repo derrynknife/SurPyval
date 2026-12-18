@@ -582,7 +582,7 @@ in that release run (or locally when the maintainer asks for it).
      - none
    * - Pull request into ``main`` (the release)
      - lint, the test suite with the conformance suite: in full on 3.12
-       (ten parts that run at once; it measures coverage), and on 3.11
+       (eight parts that run at once; it measures coverage), and on 3.11
        and 3.13 without the long tests and with a sample of the
        conformance suite (four parts each; see "The 3.11 and 3.13
        subsets" below), the docstring examples on each interpreter, every
@@ -646,8 +646,9 @@ recorded times, regenerate the list too and commit both
 (``python scripts/long_tests.py > .github/long_tests.txt``);
 ``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
 times of 17 December the subsets take about 12 test-hours an interpreter
-against about 28 for the whole suite, and the release run about an hour
-instead of two.
+against about 28 for the whole suite. The first run so split took 1 h 56
+min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
+interpreter; what would shorten it further is in DECISIONS.md (17 Dec).
 
 The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
