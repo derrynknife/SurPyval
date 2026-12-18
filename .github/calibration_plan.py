@@ -6,7 +6,7 @@ change touches.
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026; DECISIONS.md). The full studies run weekly
-on ``dev``, in ``GROUPS``: the studies under
+on ``main``, in ``GROUPS``: the studies under
 ``surpyval/tests/calibration``, the tests elsewhere that carry the
 ``calibration`` mark (``ELSEWHERE``, and the conformance suite's
 likelihood-ratio sweeps), and the scenario cards. A red weekly run is a

@@ -66,7 +66,7 @@ and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
 cores now, so run a study, not all of them), which run in full weekly
-on ``dev`` and as a smoke run in the release run (see "Calibration
+on ``main`` and as a smoke run in the release run (see "Calibration
 studies: weekly in full, a smoke run in the release" below;
 ``--calibration-smoke`` runs them as the release does). Each coverage
 check prints one line per cell (``-rP`` shows them for
@@ -754,7 +754,8 @@ the switch nothing changes. The studies run by hand in full
 (``BY_HAND``) are in the smoke run too.
 ``python .github/calibration_plan.py since BASE HEAD`` lists the full
 groups of the studies a change between two commits touches: run those
-locally, in full, before the weekly run does.
+locally, in full, before the release: the weekly run measures them only
+once they are on ``main``.
 
 A study's code is its own file, the test modules it imports, the shared
 code, and what it declares in ``MODULES`` near its top, a tuple of paths:

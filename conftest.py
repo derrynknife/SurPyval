@@ -23,7 +23,7 @@ SurPyval does not install:
     The simulation studies under ``surpyval/tests/calibration``: coverage
     of confidence intervals, test size and power, estimator bias. They
     check that the answers are statistically right rather than that the
-    code runs, and take hours. They run in full weekly on ``dev``, as a
+    code runs, and take hours. They run in full weekly on ``main``, as a
     smoke run (``--calibration-smoke``: a few replicates each, failing
     only on a grossly wrong result) in the release pull request's run
     (see ``.github/calibration_plan.py`` and
