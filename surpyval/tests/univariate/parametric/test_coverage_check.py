@@ -348,13 +348,14 @@ def test_failed_refits_are_counted_as_misses(exponential, monkeypatch):
         return refit(model, x, c, n)
 
     monkeypatch.setattr(_coverage_check, "_refit", flaky)
-    with pytest.warns(UserWarning, match="10 of 40 replicates' refit"):
+    with pytest.warns(UserWarning, match="10 of 40 replicates' refit raised"):
         check = exponential.coverage_check(
             "failure_rate", on="param", n_sim=40, random_state=1
         )
     assert check.failed == 10
     assert check.covered[0] <= 30
     total = check.covered + check.below + check.above + check.nan_bounds
+    assert check.bound_failed == 0
     assert (total + check.failed).tolist() == [40]
     assert check.coverage[0] == check.covered[0] / 40
 
@@ -580,9 +581,13 @@ S1_DATA = dict(
 )
 
 
-def test_a_bound_that_refuses_the_simulated_design_refuses_the_check():
+def test_a_bound_with_no_data_of_the_design_refuses_by_failing_everywhere():
+    """The review's example: data read as type II, simulated as type I at
+    3, where the exact bound refuses every data set. Every replicate's
+    bound fails, so the check refuses; the type II design it reads has
+    the bound."""
     model = surv.Exponential.fit(**S1_DATA)
-    with pytest.raises(ValueError, match="the bound refused the data") as e:
+    with pytest.raises(ValueError, match="every one of the 50") as e:
         model.coverage_check(
             "failure_rate",
             on="param",
@@ -592,8 +597,7 @@ def test_a_bound_that_refuses_the_simulated_design_refuses_the_check():
             design=3.0,
         )
     message = str(e.value)
-    assert "no exact bound" in message and "design=" in message
-    # the type II design it reads has the exact bound
+    assert "50 bounds raised" in message and "no exact bound" in message
     with pytest.warns(UserWarning, match="ambiguous"):
         check = model.coverage_check(
             "failure_rate",
@@ -603,6 +607,73 @@ def test_a_bound_that_refuses_the_simulated_design_refuses_the_check():
             random_state=701,
         )
     assert check.design == "type2" and check.failed == 0
+    assert check.bound_failed == 0
+
+
+def test_a_bound_the_users_fit_does_not_have_refuses_before_simulating():
+    """An exact bound on type I data: refused by the call on the user's
+    own fit, with the bound's own message, before anything is
+    simulated."""
+    model = surv.Exponential.fit(
+        [0.4, 1.0, 1.7, 2.5, 3.0], c=[0, 0, 0, 0, 1], n=[1, 1, 1, 1, 6]
+    )
+    with pytest.raises(ValueError, match="no exact bound") as e:
+        model.coverage_check(
+            "failure_rate", on="param", method="exact", n_sim=5
+        )
+    assert "coverage_check" not in str(e.value)
+
+
+#: The second review's examples (18 Dec 2026): offset Weibull fits whose
+#: bound exists for the user's data and raises a plain ValueError on some
+#: simulated data sets of the same design.
+OFFSET_WALD = 20 + surv.Weibull.random(
+    20, 30.0, 3.0, random_state=np.random.default_rng(1)
+)
+OFFSET_LR = 20 + surv.Weibull.random(
+    15, 30.0, 1.5, random_state=np.random.default_rng(4)
+)
+
+
+def test_an_offset_wald_check_reports_its_bound_failures():
+    """The Wald bound on the offset needs a shape above 2: it exists for
+    the fit, and refuses the refits whose shape is below 2. Those are
+    misses, counted apart from refit failures, not a refusal."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(OFFSET_WALD, offset=True)
+        assert model.param_cb("gamma").shape == (2,)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        check = model.coverage_check(
+            "gamma", on="param", n_sim=40, random_state=1
+        )
+    said = [str(w.message) for w in caught]
+    # the bound's own warning on the user's fit passes through; the end
+    # of the check counts the replicates whose bound raised
+    assert any("Wald upper bound on gamma" in m for m in said)
+    assert any("replicates' bound raised" in m for m in said)
+    print(check)
+    assert 0 < check.bound_failed < 40 and check.failed == 0
+    total = check.covered + check.below + check.above + check.nan_bounds
+    assert (total + check.bound_failed).tolist() == [40]
+    assert check.coverage[0] == check.covered[0] / 40
+
+
+def test_an_offset_likelihood_ratio_check_reports_its_bound_failures():
+    """The likelihood-ratio bound of an offset fit whose refit has a
+    shape below 1 (an unbounded likelihood): a miss, not a refusal."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(OFFSET_LR, offset=True)
+        assert model.param_cb("beta", method="lr").shape == (2,)
+    with pytest.warns(UserWarning, match="The first bound to fail said"):
+        check = model.coverage_check(
+            "beta", on="param", method="lr", n_sim=20, random_state=9
+        )
+    print(check)
+    assert 0 < check.bound_failed < 20
+    assert check.coverage[0] == check.covered[0] / 20
 
 
 @pytest.mark.parametrize(
@@ -610,10 +681,11 @@ def test_a_bound_that_refuses_the_simulated_design_refuses_the_check():
     [
         RuntimeError("numerical"),
         np.linalg.LinAlgError("singular"),
+        ValueError("a plain refusal of these data"),
         "no maximum",
     ],
 )
-def test_a_bound_that_fails_numerically_is_a_miss(
+def test_a_bound_that_raises_on_a_replicate_is_a_miss(
     exponential, monkeypatch, error
 ):
     from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -631,18 +703,48 @@ def test_a_bound_that_fails_numerically_is_a_miss(
         return cb(self, x, *args, **kwargs)
 
     monkeypatch.setattr(surv.Parametric, "cb", flaky)
-    with pytest.warns(UserWarning, match="8 of 40 replicates' refit"):
+    with pytest.warns(UserWarning, match="8 of 40 replicates' bound raised"):
         check = exponential.coverage_check([1.0], n_sim=40, random_state=1)
-    assert check.failed == 8
+    assert check.bound_failed == 8 and check.failed == 0
 
 
 def test_every_replicate_failing_refuses(exponential, monkeypatch):
+    refit = _coverage_check._refit
+    calls = {"k": 0}
+
+    def all_but_one(model, x, c, n):
+        calls["k"] += 1
+        if calls["k"] > 1:
+            raise RuntimeError("forced")
+        return refit(model, x, c, n)
+
+    monkeypatch.setattr(_coverage_check, "_refit", all_but_one)
+    # one replicate survives: a coverage of at most 1 in 10, reported
+    with pytest.warns(UserWarning, match="9 of 10 replicates' refit raised"):
+        check = exponential.coverage_check([1.0], n_sim=10, random_state=1)
+    assert check.failed == 9 and check.covered[0] == 1
+    assert check.coverage[0] == 0.1
+
     def broken(model, x, c, n):
         raise RuntimeError("forced")
 
     monkeypatch.setattr(_coverage_check, "_refit", broken)
     with pytest.raises(ValueError, match="every one of the 10 replicates"):
         exponential.coverage_check([1.0], n_sim=10, random_state=1)
+
+
+def test_design_corner_values():
+    model = surv.Weibull.fit([4, 7, 9, 12, 15, 21])
+    with pytest.raises(ValueError, match="design must be one of"):
+        model.coverage_check([10.0], n_sim=5, design=True)
+    with pytest.raises(ValueError, match="design must be one of"):
+        model.coverage_check([10.0], n_sim=5, design=[True] * 6)
+    # censored at infinity: nothing is censored, the complete design
+    assert _detected(model, design=np.inf).name == "complete"
+    check = model.coverage_check(
+        [10.0], n_sim=5, design=np.inf, random_state=1
+    )
+    assert check.design == "complete" and check.censor_time is None
 
 
 def test_a_censoring_time_below_zero_is_taken_where_the_support_allows():

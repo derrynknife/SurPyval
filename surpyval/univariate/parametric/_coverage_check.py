@@ -54,7 +54,6 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils._coverage import coverage_counts
-from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -108,10 +107,15 @@ class CoverageCheck:
         Counts of replicates, per point: the bound held the value; the
         whole bound lay below it (its upper end short); the whole bound
         lay above it (its lower end too high); the bound came back
-        ``nan``. Replicates whose refit or bound failed are in
-        ``failed``, not here; the five counts add up to ``n_sim``.
+        ``nan``. Replicates whose refit or bound raised are in
+        ``failed`` and ``bound_failed``, not here; the six counts add up
+        to ``n_sim``.
     failed : int
-        Replicates whose refit or bound raised: counted as misses.
+        Replicates whose simulation or refit raised: counted as misses.
+    bound_failed : int
+        Replicates whose refit succeeded and whose bound raised (on data
+        like these the bound could not be computed, whether it refused
+        them or failed numerically): counted as misses.
     unverified : int
         Replicates whose refit did not reach a verified maximum (it warned
         so): kept, as the user's own fit would be, and its bound counted.
@@ -171,6 +175,7 @@ class CoverageCheck:
     above: npt.NDArray
     nan_bounds: npt.NDArray
     failed: int
+    bound_failed: int
     unverified: int
     warned: int
     fits: int
@@ -191,7 +196,8 @@ class CoverageCheck:
             f"method={self.method or 'default'}, alpha_ci={self.alpha_ci:g}",
             f"Nominal          : {self.nominal:.6g}",
             f"Design           : {design}, {self.n} units",
-            f"Replicates       : {self.n_sim} ({self.failed} failed, "
+            f"Replicates       : {self.n_sim} ({self.failed} refits and "
+            f"{self.bound_failed} bounds failed, "
             f"{self.unverified} unverified maxima)",
             "Measured at the fitted parameters, not the unknown true ones.",
             "",
@@ -412,12 +418,13 @@ def _design(model: Any, design: Any) -> _Design:
                 "itself as design=T."
             )
         return _Design("type1", total, censor_time=float(x[c == 1].max()))
-    times = np.asarray(design, dtype=object)
     try:
+        kind = np.asarray(design).dtype.kind
         values = np.asarray(design, dtype=float)
     except (TypeError, ValueError):
-        values = None
-    if values is None or times.dtype.kind in "USb" or np.isnan(values).any():
+        kind, values = "O", None
+    # numbers only: a bool (True is 1.0) or a string is not a time
+    if values is None or kind not in "iuf" or np.isnan(values).any():
         raise ValueError(
             "design must be one of 'complete', 'type1', 'type2' or "
             "'random', a censoring time (type I), or one censoring time "
@@ -438,6 +445,9 @@ def _design(model: Any, design: Any) -> _Design:
             "times inside the support."
         )
     if values.ndim == 0:
+        if np.isinf(values):
+            # censored at infinity: nothing is censored
+            return _Design("complete", total)
         return _Design("type1", total, censor_time=float(values))
     return _Design("fixed", total, times=values)
 
@@ -668,14 +678,6 @@ def _refit(model: Any, x: Any, c: Any, n: Any) -> Any:
     )
 
 
-class _BoundRefused(Exception):
-    """The bound refused a replicate's data (its own ``ValueError``)."""
-
-    def __init__(self, error: ValueError) -> None:
-        super().__init__(str(error))
-        self.error = error
-
-
 def _replicate(
     model: Any,
     design: _Design,
@@ -686,13 +688,15 @@ def _replicate(
     size: int,
 ) -> tuple[npt.NDArray, npt.NDArray, str, str]:
     """One replicate's ``(lower, upper, status, first)``: ``status`` is
-    ``"failed"`` (the refit or bound raised; the ends ``nan``),
+    ``"failed"`` (the simulation or the refit raised; the ends ``nan``),
+    ``"bound_failed"`` (the bound raised on the refit; the ends ``nan``),
     ``"unverified"`` or ``"ok"``, with ``"+warned"`` where anything
-    warned; ``first`` the first warning's message (or the error's), or
+    warned; ``first`` the error's message (or the first warning's), or
     ``""``."""
     rng = np.random.default_rng(seed)
     nan = np.full(size, np.nan)
     first = ""
+    fitted = False
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         with np.errstate(all="ignore"):
@@ -702,27 +706,23 @@ def _replicate(
                 call = dict(kwargs)
                 if seeded:
                     call["random_state"] = int(rng.integers(2**63 - 1))
-                try:
-                    out = bound_of(refit, **call)
-                except ValueError as error:
-                    if not isinstance(
-                        error, (NoFiniteMaximumError, np.linalg.LinAlgError)
-                    ):
-                        # the bound refuses these data: not a miss
-                        raise _BoundRefused(error) from error
-                    raise
-                lower, upper = _ends(out, kwargs["bound"], size)
-                status = (
-                    "unverified"
-                    if refit.method == "MLE"
-                    and getattr(refit, "maximum", "verified") != "verified"
-                    else "ok"
-                )
-            except _BoundRefused:
-                raise
-            except Exception as error:  # a failed replicate: a counted miss
+                fitted = True
+            except Exception as error:  # a failed refit: a counted miss
                 lower, upper, status = nan, nan, "failed"
                 first = f"{type(error).__name__}: {error}"
+            if fitted:
+                try:
+                    out = bound_of(refit, **call)
+                    lower, upper = _ends(out, kwargs["bound"], size)
+                    status = (
+                        "unverified"
+                        if refit.method == "MLE"
+                        and getattr(refit, "maximum", "verified") != "verified"
+                        else "ok"
+                    )
+                except Exception as error:  # the bound failed: a miss
+                    lower, upper, status = nan, nan, "bound_failed"
+                    first = f"{type(error).__name__}: {error}"
     if caught:
         status += "+warned"
         first = first or str(caught[0].message)
@@ -781,40 +781,38 @@ def coverage_check(
     lower = np.empty((n_sim, truth.size))
     upper = np.empty((n_sim, truth.size))
     status: list[str] = []
-    said: list[str] = []
+    #: the first message of each kind: a failed refit, a failed bound, a
+    #: warning
+    said: dict[str, str] = {}
     fits = n_sim * (1 + _inner_fits(method, n_boot, plan.n, options))
     start = time.perf_counter()
     for k, seed in enumerate(seeds):
         began = time.perf_counter()
-        try:
-            lower[k], upper[k], s, first = _replicate(
-                model, plan, seed, bound_of, kwargs, seeded, truth.size
-            )
-        except _BoundRefused as refused:
-            raise ValueError(
-                f"coverage_check: the bound refused the data of replicate "
-                f"{k + 1} of {n_sim}, simulated with the {plan.name} "
-                f"design, so it has no coverage to measure there: "
-                f"{refused.error} Choose a method the bound has for this "
-                "design, or another design (design=)."
-            ) from refused.error
+        lower[k], upper[k], s, first = _replicate(
+            model, plan, seed, bound_of, kwargs, seeded, truth.size
+        )
         status.append(s)
-        if first and not said:
-            said.append(first)
+        if first:
+            said.setdefault(s.split("+")[0], first)
         if k == 1:
             # the second replicate's time: the first carries the warm-up
             _warn_cost(time.perf_counter() - began, n_sim, fits, method)
     seconds = time.perf_counter() - start
 
-    failed = np.array([s.startswith("failed") for s in status])
+    refit_failed = np.array([s.startswith("failed") for s in status])
+    bound_failed = np.array([s.startswith("bound_failed") for s in status])
+    failed = refit_failed | bound_failed
     if failed.all():
+        first_said = said.get("failed") or said.get("bound_failed", "")
         raise ValueError(
             f"coverage_check: every one of the {n_sim} replicates failed "
-            f"(its refit or bound raised), so no coverage can be measured; "
-            f"the first said: {said[0] if said else ''!r}. Check the design "
+            f"({int(refit_failed.sum())} refits and "
+            f"{int(bound_failed.sum())} bounds raised), so no coverage can "
+            f"be measured; the first said: {first_said!r}. Check the design "
             f"({plan.name}): with too few failures a data set cannot be "
-            "fitted. Pass another design (design=), or simulate one data "
-            "set with model.random and fit it to see why."
+            "fitted, and a bound may not exist for data like these. Pass "
+            "another design (design=) or method, or simulate one data set "
+            "with model.random and fit it to see why."
         )
     counts = coverage_counts(lower[~failed], upper[~failed], truth)
     hits = counts.hits
@@ -838,13 +836,14 @@ def coverage_check(
         below=counts.below,
         above=counts.above,
         nan_bounds=counts.missing,
-        failed=int(failed.sum()),
+        failed=int(refit_failed.sum()),
+        bound_failed=int(bound_failed.sum()),
         unverified=sum(s.startswith("unverified") for s in status),
         warned=sum(s.endswith("+warned") for s in status),
         fits=fits,
         seconds=seconds,
     )
-    _warn_misses(result, said[0] if said else "")
+    _warn_misses(result, said)
     return result
 
 
@@ -872,26 +871,35 @@ def _warn_cost(first: float, n_sim: int, fits: int, method: Any) -> None:
     )
 
 
-def _warn_misses(result: CoverageCheck, first: str) -> None:
+def _warn_misses(result: CoverageCheck, said: dict[str, str]) -> None:
     """One warning, at the end, counting the replicates whose bound was
-    not produced (counted as misses), the refits not at a verified
-    maximum (kept) and the replicates that warned, with the first
-    replicate's message."""
+    not produced (counted as misses: refits and bounds that raised, and
+    ``nan`` bounds), the refits not at a verified maximum (kept) and the
+    replicates that warned, with the first message of each kind."""
     nan = int(result.nan_bounds.max(initial=0))
-    if not (result.failed or nan or result.unverified or result.warned):
+    if not (
+        result.failed
+        or result.bound_failed
+        or nan
+        or result.unverified
+        or result.warned
+    ):
         return
+    n_sim = result.n_sim
+    text = "coverage_check: "
     parts = []
     if result.failed:
+        parts.append(f"{result.failed} of {n_sim} replicates' refit raised")
+    if result.bound_failed:
         parts.append(
-            f"{result.failed} of {result.n_sim} replicates' refit or bound "
-            "raised"
+            f"{result.bound_failed} of {n_sim} replicates' bound raised on "
+            "the refit"
         )
     if nan:
         parts.append(
-            f"{nan} of {result.n_sim} replicates gave a nan bound (at the "
-            "point with the most)"
+            f"{nan} of {n_sim} replicates gave a nan bound (at the point "
+            "with the most)"
         )
-    text = "coverage_check: "
     if parts:
         text += (
             " and ".join(parts) + "; each is counted as a miss, since a "
@@ -899,19 +907,28 @@ def _warn_misses(result: CoverageCheck, first: str) -> None:
         )
     if result.unverified:
         text += (
-            f"{result.unverified} of {result.n_sim} refits did not reach a "
+            f"{result.unverified} of {n_sim} refits did not reach a "
             "verified maximum; their bounds are counted as computed. "
         )
     if result.warned:
         text += (
-            f"{result.warned} of {result.n_sim} replicates' refit or bound "
-            "warned. "
+            f"{result.warned} of {n_sim} replicates' refit or bound warned. "
         )
-    if first:
-        text += f"The first replicate to warn or fail said: {first!r}. "
+    if "failed" in said:
+        text += f"The first refit to fail said: {said['failed']!r}. "
+    if "bound_failed" in said:
+        text += f"The first bound to fail said: {said['bound_failed']!r}. "
+    first_warning = next(
+        (v for k, v in said.items() if k not in ("failed", "bound_failed")),
+        "",
+    )
+    if first_warning and not ("failed" in said or "bound_failed" in said):
+        text += f"The first replicate to warn said: {first_warning!r}. "
     text += (
-        "Simulated data sets with few failures cause most of these: check "
-        "the design (result.design), or simulate one data set with "
-        "model.random and fit it to see why."
+        "Simulated data sets with few failures cause most refit failures: "
+        "check the design (result.design). A bound that fails on many "
+        "data sets of this design is one to be wary of here; check "
+        "another method (method=) the same way, or simulate one data set "
+        "with model.random, fit it and call the bound to see why."
     )
     warnings.warn(text, stacklevel=caller_stacklevel())

@@ -1889,20 +1889,23 @@ class Parametric(
             use a bootstrap bound); for an argument it does not take (a
             censoring time outside the model's support, a fixed
             parameter); before simulating anything, whatever the bound
-            itself refuses on this model; when the bound refuses a
-            simulated data set (its own ``ValueError``: the bound does not
-            exist for data of that design, so it has no coverage there);
-            and when every replicate failed.
+            itself refuses on this model (its own message: the bound is
+            not offered for this fit); and when every replicate failed.
 
         Notes
         -----
-        Which failures are misses: a replicate whose simulation or refit
-        raises, whose bound raises anything but a ``ValueError`` (or
-        raises ``NoFiniteMaximumError``), or whose bound is ``nan``, is a
-        miss in the denominator -- the method did not produce a bound
-        on that data set. A ``ValueError`` from the bound is its refusal
-        of the data, and the check refuses with it, rather than count a
-        bound that does not exist as one that did not cover.
+        Which failures are misses: the bound is called once on this
+        model, with the same arguments, before anything is simulated, and
+        what it raises there refuses the check. After that, a replicate
+        whose simulation or refit raises (``failed``), whose bound raises
+        on the refit (``bound_failed``: any exception, a ``ValueError``,
+        ``NoFiniteMaximumError`` or ``LinAlgError`` alike -- the package's
+        bounds refuse data and fail numerically with the same
+        ``ValueError``), or whose bound is ``nan`` (``nan_bounds``) is a
+        miss in the denominator: the method did not produce a bound on
+        that data set. Each kind is counted, and a warning at the end
+        gives the counts and the first message of each. Only a check
+        whose every replicate failed refuses.
 
         Examples
         --------

@@ -68,20 +68,22 @@ What the result means
   coverage within two or three standard errors of the nominal
   ``1 - alpha_ci``; 1000 replicates (the default) measure a 95% coverage
   to about 0.007.
-- **A replicate whose simulation or refit failed, whose bound failed
-  numerically, or whose bound is** ``nan`` **is counted as a miss**: a
-  bound the method did not produce did not cover. The result counts them
-  (``failed``, ``nan_bounds``), and a warning at the end says how many,
-  with the first replicate's message. The misses below and above the
-  truth are counted too (``below``, ``above``), so a bound that is short
-  on one side shows it.
-- **A bound that refuses a simulated data set refuses the check.** A
-  bound's own ``ValueError`` (other than a fit with no finite maximum or
-  a singular matrix) says the bound does not exist for those data -- an
-  exact interval on type I censored data, say -- so it has no coverage
-  there, and the check raises it, saying to choose another method or
-  design, rather than count it as a miss. If every replicate fails, the
-  check refuses too: there is no coverage to report.
+- **A replicate whose simulation or refit failed, whose bound raised on the
+  refit, or whose bound is** ``nan`` **is counted as a miss**: a bound the
+  method did not produce did not cover. The package's bounds refuse data they
+  have no bound for and fail numerically with the same ``ValueError``, so the
+  check does not try to tell the two apart: each is a miss. The result counts
+  them by kind (``failed`` for the refits, ``bound_failed`` for the bounds,
+  ``nan_bounds``), and a warning at the end says how many, with the first
+  message of each kind. A bound that fails on many data sets of your design is
+  itself a finding: check another ``method`` the same way. The misses below and
+  above the truth are counted too (``below``, ``above``), so a bound that is
+  short on one side shows it.
+- **What refuses the check.** Before simulating anything the check calls the
+  bound once on your own fit, with the same arguments; if the bound refuses
+  there (an exact interval on type I censored data, say), the check refuses
+  with the bound's own message: the bound is not offered for this fit. If every
+  replicate fails, the check refuses too: there is no coverage to report.
 - It checks one bound at one design. It does not replace the package's
   own correctness tests.
 
@@ -136,29 +138,28 @@ which it simulated (``check.design``):
   estimate does not reach 0 (the largest observation is a failure), what
   it leaves is put at the largest observation, the end of follow-up.
 
-``design=`` overrides it: one of ``"complete"``, ``"type1"``,
-``"type2"`` and ``"random"``, a censoring time (type I there), or one
-censoring time per unit. A censoring time must lie above the start of
-the model's support (above 0 for a lifetime distribution, any number
-for one on the whole line, such as the Normal). Left- and interval-censored and truncated data,
-weighted fits, limited-failure and zero-inflated models and discrete or
-custom distributions are refused for now, with the reason and what to do
-instead: simulate data sets by hand with ``model.random`` and refit each,
-or use a bootstrap bound, which resamples the data as they are.
+``design=`` overrides it: one of ``"complete"``, ``"type1"``, ``"type2"`` and
+``"random"``, a censoring time (type I there), or one censoring time per unit.
+A censoring time must lie above the start of the model's support (above 0 for a
+lifetime distribution, any number for one on the whole line, such as the
+Normal). Left- and interval-censored and truncated data, weighted fits,
+limited-failure and zero-inflated models and discrete or custom distributions
+are refused for now, with the reason and what to do instead: simulate data sets
+by hand with ``model.random`` and refit each, or use a bootstrap bound, which
+resamples the data as they are.
 
 The cost
 ~~~~~~~~
 
-A check is ``n_sim`` refits and ``n_sim`` bounds. A bootstrap or BCa
-bound is nested: each replicate's bound is ``n_boot`` refits of its own
-(and the jackknife's one per unit for BCa), so ``n_sim=1000`` with
-``n_boot=200`` is two hundred thousand fits. After its second replicate
-(the first carries one-off start-up costs) the check warns of a nested
-bound's cost, and of any check it estimates will take over a minute,
-with the number of fits and the time it expects from the second
-replicate's; interrupt it and pass a smaller ``n_sim`` (or ``n_boot``) for a
-quicker, less precise check. ``check.fits`` and ``check.seconds`` record
-what a check did.
+A check is ``n_sim`` refits and ``n_sim`` bounds. A bootstrap or BCa bound is
+nested: each replicate's bound is ``n_boot`` refits of its own (and the
+jackknife's one per unit for BCa), so ``n_sim=1000`` with ``n_boot=200`` is two
+hundred thousand fits. After its second replicate (the first carries one-off
+start-up costs) the check warns of a nested bound's cost, and of any check it
+estimates will take over a minute, with the number of fits and the time it
+expects from the second replicate's; interrupt it and pass a smaller ``n_sim``
+(or ``n_boot``) for a quicker, less precise check. ``check.fits`` and
+``check.seconds`` record what a check did.
 
 How to read a table
 -------------------
