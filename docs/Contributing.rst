@@ -70,7 +70,7 @@ and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
 cores now, so run a study, not all of them), which run in full weekly
-on ``dev`` and as a smoke run in the release run (see "Calibration
+on ``main`` and as a smoke run in the release run (see "Calibration
 studies: weekly in full, a smoke run in the release" below;
 ``--calibration-smoke`` runs them as the release does). Each coverage
 check prints one line per cell (``-rP`` shows them for
@@ -612,8 +612,8 @@ in that release run (or locally when the maintainer asks for it).
        build
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
-       study in full, and the whole test suite on 3.11 and 3.13, on
-       ``dev``. It reports; it gates nothing
+       study in full on ``main`` (the released code), and the whole test
+       suite on 3.11 and 3.13 on ``dev``. It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -722,13 +722,22 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``dev``
+20 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
-``.github/calibration_plan.py`` (``all``). Each job's summary lists every
+``.github/calibration_plan.py`` (``all``). They run on ``main``, not
+``dev``, so that ``docs/Coverage.rst`` reports the coverage of the
+released code (the maintainer's decision of 18 December 2026): each
+weekly result reaches the docs through a pull request into ``dev`` that
+regenerates the page with ``scripts/coverage_tables.py`` and names the
+release and the ``main`` commit it measured. A scheduled run uses
+``main``'s copy of the workflow, so a change to it takes effect from the
+next release. Each job's summary lists every
 check's line and the pooled coverage, and its log is kept for 90 days. A
 red weekly job is a finding: report it with its numbers and investigate
-it on ``dev``; it blocks no release. Coverage is documented per method
+it on ``dev``; it blocks no release. A change on ``dev`` is measured by
+the weekly run only once it is released, so run the studies it touches
+in full locally (below). Coverage is documented per method
 from the latest full results.
 
 The release pull request runs every study as a **smoke run**
@@ -753,7 +762,8 @@ the switch nothing changes. The studies run by hand in full
 (``BY_HAND``) are in the smoke run too.
 ``python .github/calibration_plan.py since BASE HEAD`` lists the full
 groups of the studies a change between two commits touches: run those
-locally, in full, before the weekly run does.
+locally, in full, before the release: the weekly run measures them only
+once they are on ``main``.
 
 A study's code is its own file, the test modules it imports, the shared
 code, and what it declares in ``MODULES`` near its top, a tuple of paths:

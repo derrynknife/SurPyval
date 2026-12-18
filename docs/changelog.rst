@@ -282,6 +282,13 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The weekly coverage run measures the released code: the calibration
+  studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
+  so ``docs/Coverage.rst`` reports the coverage of the version a user
+  installs. Each result reaches the docs through a pull request into
+  ``dev`` that regenerates the page. The weekly test suite on 3.11 and
+  3.13 stays on ``dev``. In effect on the schedule from the next release
+  (``DECISIONS.md``, 18 Dec 2026).
 - The option sweep's ``method=`` probes (``conformance/test_options.py``)
   first call a likelihood-ratio kind inside a routing that stops it where
   it reaches the search (``conformance/routing.py``), and compare its

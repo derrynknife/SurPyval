@@ -21,7 +21,7 @@ name: calibration
 #   that raises still fails. The rule in full:
 #   surpyval/tests/calibration/README.md. The jobs are
 #   .github/calibration_plan.py's ``smoke`` (minutes each).
-# - ``full``, by the weekly run on dev (calibration-weekly.yml): every
+# - ``full``, by the weekly run on main (calibration-weekly.yml): every
 #   study at its full size, in the plan's ``all`` groups (hours). It
 #   reports: its job summaries hold each check's line and the pooled
 #   coverage, and the logs are kept as artifacts.
