@@ -67,8 +67,10 @@ mutmut:
   documentation, option conventions) see mutmut's copies of every method
   and are left out: they check the API, not numbers;
 - **the conformance suite's session caches are emptied before every
-  test.** The suite fits each case once (`registry._fitted`) and computes
-  each bound once (`test_options._CACHE`). mutmut associates a test with
+  test.** The suite fits each case once (`registry._fitted`) and keeps
+  the bounds of a unit of tests and the probes' fit
+  (`test_options.UNIT_RESULTS`, `test_options._PROBE_FIT`), emptied with
+  the shared fits' fingerprints by `shared.clear_caches()`. mutmut associates a test with
   a function only if the test reaches it in the clean run, so with the
   caches only the first test to fit a case or compute a bound was
   associated, and a mutant was tried against a fraction of the tests that
