@@ -145,16 +145,20 @@ def test_cif_steps_agree_with_cif():
                 )
 
 
-def test_incidence_distance_is_the_largest_gap(right):
+# One cause a case: the parametric incidence on the dense grid takes
+# minutes a cause (each of its 4001 points integrated on its own), so the
+# causes run apart. The cases are the model's causes, in order.
+@pytest.mark.parametrize("k", ["a", "b"])
+def test_incidence_distance_is_the_largest_gap(right, k):
+    assert list(right.causes) == ["a", "b"]
     data = pcr_data(right)
     out = incidence_distance(right, data["x"], data["e"], data["c"], data["n"])
     aj = sp.CompetingRisks.fit(data["x"], data["e"], c=data["c"])
     t = np.linspace(0, data["x"].max(), 4001)
-    for k in right.causes:
-        dense = np.max(np.abs(right.cif(t, k) - aj.cif(t, k)))
-        # The supremum over a dense grid can only approach it from below.
-        assert dense <= out[k]["D"] + 1e-7
-        assert dense >= out[k]["D"] - 0.01
+    dense = np.max(np.abs(right.cif(t, k) - aj.cif(t, k)))
+    # The supremum over a dense grid can only approach it from below.
+    assert dense <= out[k]["D"] + 1e-7
+    assert dense >= out[k]["D"] - 0.01
 
 
 def test_pcr_data_rebuilds_the_data():
