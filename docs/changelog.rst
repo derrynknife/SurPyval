@@ -223,7 +223,32 @@ v0.34 (unreleased)
   ``induced_cb`` upper side now warns, and a ``GammaProcess``'s lower
   bound on ``ff`` moves from 4.55e-15 to 4.44e-15; at 95% a
   ``WienerProcess`` band's lower bound on ``ff(120)`` moves from
-  4.039712e-12 to 4.039433e-12.
+  4.039712e-12 to 4.039433e-12. Also moved, each outward, measured
+  against ``dev`` on x86-64 Linux (#1891; the review of #1879 checked
+  each against an independent search of the region unless noted): a
+  ``WeibullAH``'s bounds at ``x = 2``, ``Z = [0, 1]`` on ``ff`` (95%
+  two-sided lower from 0.0020329 to 0.0018241, one-sided from
+  0.0029711 to 0.0029698; 99% from 0.00071527 to 0.00071498 and from
+  0.0010484 to 0.0010473; 80% two-sided from 0.005662023 to
+  0.005662015; ``1e-6`` from 6.635e-5 to 1.244e-5, now with a warning,
+  and from 7.615e-5 to 1.635e-5), on ``Hf`` with them (95% two-sided
+  lower from 0.0020350 to 0.0018258), on ``sf`` (upper: 95% two-sided
+  from 0.997967 to 0.998176, one-sided from 0.9970289 to 0.9970302, 99%
+  one-sided from 0.9989516 to 0.9989527; ``1e-6`` from 0.9999336 to
+  0.9999876, now with a warning, and from 0.9999239 to 0.9999837), and
+  at ``1e-6`` on ``hf(2)`` (lower: 6.23593e-5 to 6.23580e-5 two-sided,
+  8.15021e-5 to 8.00621e-5 one-sided) and ``df(2)`` (1.10996e-4 to
+  6.23573e-5 and 9.49229e-5 to 8.00608e-5); its ``1e-6`` one-sided lower
+  bound on ``df(8)`` at ``Z = [0, 1.8]`` from 0.016507761 to
+  0.016507709. At ``1e-6``: a ``RayleighDefects``'s two-sided lower
+  bound on the faults left from 1.230178e-9 to 1.229920e-9; an
+  ``EffortClock``'s and a ``ChangePoint``'s upper bounds on the faults
+  left from 1.01e306 and 2.93e307 to ``inf`` (their limits' deviances,
+  15.68 and 6.64, are inside the region); a ``ChangePoint``'s lower
+  bound on them from 6.331780e-8 to 6.331772e-8 (no independent
+  reference); and a cause-specific NHPP's two-sided upper bound on cause
+  ``a``'s ``cif(10)`` from 5.682499, with a warning, to 5.688640,
+  without one.
 - The growth models' likelihood-ratio bounds now take their limiting
   process as a candidate, as the offset families take theirs: the
   constant rate a ``GoelOkumoto`` or ``InflectionS`` model tends to as
