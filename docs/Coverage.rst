@@ -10,8 +10,8 @@ often it holds the truth. That share is the interval's *observed
 coverage* at that design.
 
 SurPyval's calibration studies (``surpyval/tests/calibration``) do this
-for the package's bounds. The full studies run weekly on the development
-branch (and by hand, where noted below); the release run executes only a
+for the package's bounds. The full studies run weekly on the released code
+(and by hand, where noted below); the release run executes only a
 quick smoke version of each, which checks that the study runs and is not
 a coverage result. This page tabulates what a full run of every study
 printed (named just below): one row per checked cell, with the design it

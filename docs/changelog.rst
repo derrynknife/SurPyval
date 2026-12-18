@@ -282,6 +282,13 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The weekly coverage run measures the released code: the calibration
+  studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
+  so ``docs/Coverage.rst`` reports the coverage of the version a user
+  installs. Each result reaches the docs through a pull request into
+  ``dev`` that regenerates the page. The weekly test suite on 3.11 and
+  3.13 stays on ``dev``. In effect on the schedule from the next release
+  (``DECISIONS.md``, 18 Dec 2026).
 - ``fit_from_df`` is written from its signature: the methods above end
   in ``fit_from_columns(self, locals())`` (``surpyval.utils.dataframe``),
   which reads each ``<name>_col`` argument as ``fit``'s ``<name>`` and

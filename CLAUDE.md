@@ -35,7 +35,9 @@ this summary, and fix them, not this file, when they are wrong.
   (`SURPYVAL_CALIBRATION_SMOKE=1`, `--calibration-smoke` locally): a few
   replicates each, failing only on a grossly wrong result
   (`surpyval/tests/calibration/README.md`). The full studies run weekly on
-  `dev` (`calibration-weekly.yml`) and report. A new study passes every
+  `main` (`calibration-weekly.yml`; the released code, `DECISIONS.md`,
+  18 Dec 2026) and report; a pull request into `dev` regenerates
+  `docs/Coverage.rst` from each result. A new study passes every
   replicate count through `smoke_reps`.
   `python .github/calibration_plan.py since BASE HEAD` lists the studies a
   change touches; run those in full locally. A study no hosted runner can

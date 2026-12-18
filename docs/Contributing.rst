@@ -604,8 +604,8 @@ in that release run (or locally when the maintainer asks for it).
        build
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
-       study in full, and the whole test suite on 3.11 and 3.13, on
-       ``dev``. It reports; it gates nothing
+       study in full on ``main`` (the released code), and the whole test
+       suite on 3.11 and 3.13 on ``dev``. It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -714,13 +714,22 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``dev``
+20 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
-``.github/calibration_plan.py`` (``all``). Each job's summary lists every
+``.github/calibration_plan.py`` (``all``). They run on ``main``, not
+``dev``, so that ``docs/Coverage.rst`` reports the coverage of the
+released code (the maintainer's decision of 18 December 2026): each
+weekly result reaches the docs through a pull request into ``dev`` that
+regenerates the page with ``scripts/coverage_tables.py`` and names the
+release and the ``main`` commit it measured. A scheduled run uses
+``main``'s copy of the workflow, so a change to it takes effect from the
+next release. Each job's summary lists every
 check's line and the pooled coverage, and its log is kept for 90 days. A
 red weekly job is a finding: report it with its numbers and investigate
-it on ``dev``; it blocks no release. Coverage is documented per method
+it on ``dev``; it blocks no release. A change on ``dev`` is measured by
+the weekly run only once it is released, so run the studies it touches
+in full locally (below). Coverage is documented per method
 from the latest full results.
 
 The release pull request runs every study as a **smoke run**

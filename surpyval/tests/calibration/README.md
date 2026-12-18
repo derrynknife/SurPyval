@@ -9,7 +9,7 @@ in `.github/calibration_plan.py`.
 **Calibration reports; it does not gate releases** (the maintainer's
 decision of 15 December 2026; `DECISIONS.md`).
 
-## The full studies: weekly, on `dev`
+## The full studies: weekly, on `main`
 
 `.github/workflows/calibration-weekly.yml` runs every study at its full
 size every Saturday at 14:00 UTC (and by hand from the Actions tab),
@@ -17,7 +17,10 @@ about 20 runner-hours, in the plan's `all` groups. Each job's summary
 lists every check's line and the pooled coverage; the logs are kept for
 90 days. A red weekly job is a finding: report it with its numbers and
 investigate it on `dev`. It blocks no release. Coverage is documented
-per method from the latest full results.
+per method from the latest full results. The studies run on `main`, the
+released code (the maintainer's decision of 18 December 2026), so a
+change on `dev` is measured weekly only once it is released: run the
+studies it touches in full locally.
 
 A few calibration-marked tests that are not studies run in the weekly
 run only (the plan's `WEEKLY_ONLY`, each with its reason): they take
