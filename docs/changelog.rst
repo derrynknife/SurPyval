@@ -283,9 +283,10 @@ v0.34 (unreleased)
 **Maintenance.**
 
 - The option sweep's ``method=`` probes (``conformance/test_options.py``)
-  stop a likelihood-ratio bound where it reaches the search
-  (``conformance/routing.py``), instead of running it until a 20-second
-  limit. A probe checks that each kind is offered or refused by name,
+  first call a likelihood-ratio kind inside a routing that stops it where
+  it reaches the search (``conformance/routing.py``), and compare its
+  spellings by the search's arguments; every spelling is then also run
+  for real under the 20-second limit, as before. A probe checks that each kind is offered or refused by name,
   that each spelling runs what the kind runs, and that a kind reaches its
   own engine, in its own call: a kind that falls back to another kind
   now fails, swept kinds included, and the same check reads the engines

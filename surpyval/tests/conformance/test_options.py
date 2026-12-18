@@ -59,6 +59,7 @@ from surpyval.tests.conformance.checks import (
 from surpyval.tests.conformance.registry import (
     ALPHAS,
     BIVARIATE,
+    CASE_BY_NAME,
     CASES,
     KNOWN_INCONSISTENCIES,
     NON_STRICT,
@@ -1518,10 +1519,6 @@ OWN_ENGINES: dict[tuple[str, str, str], str] = {
 #: The engines a computed kind's call reaches and is not stopped at.
 _DRAWING_ENGINES = {"bootstrap", "parametric_bootstrap"}
 
-#: The kinds whose probe calls compute the bound (the bootstrap's draws
-#: are made, not stopped: routing.py), under the time limit.
-_COMPUTED_KINDS = ("bootstrap", "bca", "parametric_bootstrap")
-
 
 def _kind_of(how, default):
     """The kind ``how`` asks for (``None`` the default), as every bound
@@ -1602,16 +1599,15 @@ class _Probe:
         if self.unrouted or kind in self.own:
             with _time_limit(_PROBE_SECONDS):
                 return self.run(spec)
-        # (a bootstrap is computed, five refits: under the limit)
-        limit = (
-            _time_limit(_PROBE_SECONDS)
-            if kind in _COMPUTED_KINDS
-            else contextlib.nullcontext()
-        )
+        # Every call under the limit, as on dev: a bootstrap is computed
+        # (five refits), a bound computed in place (Wald, exact, ...) runs
+        # to its end, and a spelling of either that is still running at
+        # the limit, where the kind itself was quick, ran something else
+        # (spelling_problems); a likelihood-ratio call stops at its engine.
         with routing() as reached:
             self.last = reached
             try:
-                with limit:
+                with _time_limit(_PROBE_SECONDS):
                     return self.run(spec)
             finally:
                 self.engines[kind] = {engine for engine, _ in reached}
@@ -2474,6 +2470,42 @@ def test_spelling_property_counts_what_it_did_not_compare(monkeypatch):
     not_compared = []
     assert spelling_problems(counted, ("lr",), not_compared, unfinished) == []
     assert unfinished == ["lr"] and not_compared == [] and calls == ["lr"]
+
+
+@pytest.mark.parametrize(
+    "case_name, name, kind, slow",
+    [
+        ("Weibull", "cb", "wald", "Wald"),
+        ("Exponential[complete]", "param_cb", "exact", "EXACT"),
+    ],
+)
+def test_probe_spelling_of_a_bound_computed_in_place_is_timed(
+    case_name, name, kind, slow, monkeypatch
+):
+    # A Wald or exact bound is computed in place (it reaches no engine):
+    # a spelling of it still running at the probe's limit, where the kind
+    # itself was quick, fails, rather than running on unwatched.
+    case = CASE_BY_NAME[case_name]
+    probe = _Probe(case, name)
+    model = probe.model
+    method = getattr(model, name)
+
+    def sleeps(*args, **kwargs):
+        if kwargs.get("method") == slow:
+            time.sleep(2.0)
+        return method(*args, **kwargs)
+
+    monkeypatch.setattr(model, name, sleeps)
+    monkeypatch.setattr(sys.modules[__name__], "_PROBE_SECONDS", 1.0)
+    try:
+        problems = spelling_problems(probe.call, (kind,))
+    finally:
+        _PROBE_FIT.clear()
+    assert any(
+        f"method={slow!r} still ran after" in p
+        and "must run what the kind runs" in p
+        for p in problems
+    ), problems
 
 
 def test_spelling_property_reads_the_echo_in_context():
