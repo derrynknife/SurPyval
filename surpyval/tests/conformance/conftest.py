@@ -1,8 +1,9 @@
 """Configuration of the conformance suite (see ``registry.py``).
 
-The pull-request job runs this directory with ``-m "not slow"``; the
+``-m "not slow"`` runs this directory quickly (a local check); the
 properties marked ``slow`` (refits of the less common variants, whose
-fast counterparts already run) are left to the full suite.
+fast counterparts already run) are left to the full suite, which the
+release run's Python 3.12 parts run (``.github/workflows/actions.yml``).
 
 Every test also fails if a raw numerical warning leaks out of the
 package while it runs (a numpy "divide by zero", an overflow inside
@@ -23,7 +24,7 @@ from surpyval.tests.conformance import leaks
 def pytest_configure(config):
     config.addinivalue_line(
         "markers",
-        "slow: a conformance check left out of the pull-request job "
+        "slow: a conformance check left out of the quick local run "
         "(-m 'not slow'); the full suite runs it",
     )
 
