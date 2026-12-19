@@ -420,6 +420,18 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
+  ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
+  twelve parts (from eight), and 3.11 and 3.13 in one part each: the
+  conformance sample of the tests not marked slow and the modules a
+  difference between interpreters has broken before. It runs no
+  calibration smoke run. A pull request into ``main`` that is not a draft
+  (the release) runs everything: the twelve parts, the four-part 3.11
+  and 3.13 sample and, after the test parts, the calibration smoke run.
+  A nightly run on ``dev`` runs the four-part sample and the smoke run,
+  from the next release (a schedule runs ``main``'s copy of the
+  workflow). The recorded test times are refreshed from a dev run of 19
+  December (``.github/test_durations.json``; 133 long tests, from 129).
 - The weekly coverage run measures the released code: the calibration
   studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
   so ``docs/Coverage.rst`` reports the coverage of the version a user

@@ -4,6 +4,7 @@ the conformance sample keeps one parametrisation of each test per case."""
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,6 +33,29 @@ def test_the_committed_list_is_what_the_script_writes():
     assert committed == script.render(
         durations
     ), "regenerate it: python scripts/long_tests.py > .github/long_tests.txt"
+
+
+def test_the_recorded_times_are_seconds_and_the_list_is_recorded():
+    """Every recorded time is a finite, non-negative number of seconds (the
+    balance and the list are computed from them), and every test the list
+    names has a recorded time."""
+    durations = _recorded()
+    bad = {
+        k: v
+        for k, v in durations.items()
+        if isinstance(v, bool)
+        or not isinstance(v, (int, float))
+        or not math.isfinite(v)
+        or v < 0
+    }
+    assert not bad, f"not a time in seconds: {sorted(bad.items())[:5]}"
+    text = (ROOT / ".github" / "long_tests.txt").read_text()
+    listed = [
+        line for line in text.splitlines() if line and not line.startswith("#")
+    ]
+    assert listed, "the list names no test"
+    missing = [i for i in listed if i not in durations]
+    assert not missing, f"listed but not recorded: {missing[:5]}"
 
 
 def test_the_list_leaves_out_conformance_and_short_tests():
@@ -209,15 +233,16 @@ def test_the_registered_modules_exist(pytestconfig):
 
 
 @pytest.mark.parametrize(
-    "n, subset", [(8, False), (4, True)], ids=["3.12-full", "subset"]
+    "n, subset", [(12, False), (4, True)], ids=["3.12-full", "subset"]
 )
 def test_the_parts_of_the_recorded_tests_hold_each_once(
     pytestconfig, n, subset
 ):
-    """The release run's layouts on the recorded test ids, through the
-    collection hook: eight parts of every test (3.12), and four of the
-    tests left after ``--skip-listed`` (3.11 and 3.13; the conformance
-    sample needs the collected parameters, so it is not applied here).
+    """The CI layouts on the recorded test ids, through the collection
+    hook: twelve parts of every test (3.12, on a push and the release),
+    and four of the tests left after ``--skip-listed`` (3.11 and 3.13,
+    nightly and on the release; the conformance sample needs the
+    collected parameters, so it is not applied here).
     Every test is in exactly one part, and each unit of
     ``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in one."""
     conftest = _root_conftest(pytestconfig)
