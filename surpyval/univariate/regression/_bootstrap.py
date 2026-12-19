@@ -123,10 +123,15 @@ class Refits:
                 stacklevel=caller_stacklevel(),
             )
             return
+        lr_gap = getattr(self.model, "_lr_gap", lambda: None)()
+        compare = (
+            ""
+            if lr_gap is not None
+            else ", and compare them with method='lr', which needs no refits"
+        )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits" + note
+            "treat the bounds as rough" + compare + note
         )
 
 
@@ -143,7 +148,12 @@ def _refuse_unresamplable(model: Any) -> None:
             "Bootstrap bounds are not available for a model fitted to "
             "time-varying covariates: a resample would need each "
             "subject's covariate path, which the fit does not keep. "
-            "Use method='wald' or method='lr'."
+            + (
+                "Use method='wald' or method='lr'."
+                if getattr(model, "_lr_gap", lambda: None)() is None
+                else "Use method='wald' (the default), which is "
+                "approximate in small samples."
+            )
         )
 
 

@@ -1229,6 +1229,67 @@ def offered_without_data(
 ) -> tuple[tuple[str, ...], dict]:
     """The bound methods a regression model can run, and the reasons for
     :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
+    bound the model refuses as a documented gap (its ``_lr_gap``, a
+    ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    offered, reasons = _offered_by_data(owner, name, offered)
+    lr_gap = getattr(owner, "_lr_gap", None)
+    gap = lr_gap() if callable(lr_gap) and "lr" in offered else None
+    if gap is None:
+        return offered, reasons
+    reasons = {**reasons, "lr": gap}
+    gone = {"lr"}
+    if getattr(owner, "is_tvc", False):
+        # (a fit to time-varying covariates has no bootstrap either, and
+        # with the likelihood-ratio bound refused only the Wald bound runs)
+        why = (
+            "a resample would need each subject's covariate path, which a "
+            "fit to time-varying covariates does not keep"
+        )
+        for kind in ("bootstrap", "bca"):
+            if kind in offered:
+                reasons[kind] = (why, gap[1])
+                gone.add(kind)
+    return tuple(kind for kind in offered if kind not in gone), reasons
+
+
+def lr_gaps(parts: Any) -> tuple[str, str] | None:
+    """The documented likelihood-ratio gap of a model built on others (a
+    competing-risks regression's causes, a multi-state model's
+    transitions), as ``(why, use)`` for
+    :func:`~surpyval.utils.validation.check_bound_method`, or ``None``
+    where none of ``parts`` (``(label, model)`` pairs) has one: each
+    part's own ``_lr_gap``, so a composite refuses ``method='lr'`` with
+    its parts' reason."""
+    from surpyval.utils.validation import bound_owner
+
+    found = []
+    for label, part in parts:
+        lr_gap = getattr(part, "_lr_gap", None)
+        gap = lr_gap() if callable(lr_gap) else None
+        if gap is not None:
+            found.append((label, bound_owner(part), gap))
+    if not found:
+        return None
+    grouped: dict = {}
+    for label, owner, gap in found:
+        grouped.setdefault((owner, gap), []).append(label)
+    clauses = []
+    for (owner, gap), labels in grouped.items():
+        if len(labels) == 1:
+            clauses.append(f"the model of {labels[0]} is a {owner}")
+        else:
+            named = ", ".join(labels[:-1]) + f" and {labels[-1]}"
+            clauses.append(f"the models of {named} are each a {owner}")
+        clauses[-1] += f", and {gap[0]}"
+    return "; ".join(clauses), found[0][2][1]
+
+
+def _offered_by_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
     cannot: ``offered`` itself for a model that holds its data. A model
     without them (restored from a dict, or built from parameters) runs
     the Wald bound alone, from a stored covariance; one with no

@@ -1012,7 +1012,7 @@ class ParametricCompetingRisksRegression(
         check_option("on", on, _CB_ON)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(self, "cb", method, _CB_METHODS)
+        method = self._bound_method("cb", method)
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:
@@ -1068,6 +1068,21 @@ class ParametricCompetingRisksRegression(
             else:
                 out = self._cb_all_cause(t, rows, on, alpha_ci, bound)
         return restore(out)
+
+    def _bound_method(self, name: str, method: Any) -> str:
+        """``method`` of the bound method ``name``, checked: the
+        likelihood ratio is refused where a cause's model refuses it as a
+        documented gap (``lr_gaps``: an additive hazards model on a
+        Weibull baseline), with that model's reason."""
+        from surpyval.univariate.regression._inference import lr_gaps
+
+        gap = lr_gaps(
+            (f"cause {k!r}", m) for k, m in getattr(self, "models", {}).items()
+        )
+        if gap is None:
+            return check_bound_method(self, name, method, _CB_METHODS)
+        offered = tuple(m for m in _CB_METHODS if m != "lr")
+        return check_bound_method(self, name, method, offered, lr=gap)
 
     def _lr_region(self) -> Any:
         """The model's likelihood over every cause's parameters, in the

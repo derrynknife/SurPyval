@@ -123,6 +123,20 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+``WeibullAH`` (and ``AH(Weibull)``) has no likelihood-ratio bounds, a
+known gap: its likelihood-ratio region can hold a second optimum at a large
+shape, and the search can stop at the first, short of the region's extreme
+with no warning (a 95% bound on the hazard was found 7.8% short), so
+``method='lr'`` on any of its bounds raises a ``ValueError`` (and on a
+competing-risks or multi-state model with a ``WeibullAH`` cause or
+transition). Use ``method='bootstrap'`` or ``method='bca'``. The other
+baselines keep their likelihood-ratio bounds.
+
+The Wald bounds (the default) of an additive hazards model are
+approximate in small samples, those on the baseline's parameters and on
+the hazard most: with a few dozen units they can cover well below their
+level. Compare them with the bootstrap there.
+
 Pre-built instances: ``ExponentialAH``, ``NormalAH``, ``WeibullAH``,
 ``GumbelAH``, ``LogisticAH``, ``LogNormalAH``, ``GammaAH``.
 
