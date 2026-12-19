@@ -76,7 +76,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
-from .._aliasing import expand, fit_columns
+from .._aliasing import aliased_bound, expand, fit_columns
 from .._fit_skeleton import covariate_center
 from .._prediction import (
     ConditionalSurvivalMixin,
@@ -1256,6 +1256,9 @@ class CoxMixedEffectsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         idx = self.parameter_names.index(name)
         if method == "lr":
             return self._lr_param_cb(name, alpha_ci, bound)

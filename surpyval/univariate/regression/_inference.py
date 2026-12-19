@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import warn_no_covariance
 
+from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound
 
 if TYPE_CHECKING:
@@ -683,11 +684,14 @@ class InferenceMixin:
                     ", ".join(names[self.k_dist :]),
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if lr:
             return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
-            check_option("bound", bound, BOUNDS)
             return param_cb_bootstrap(
                 self, idx, alpha_ci, bound, n_boot, random_state, method
             )

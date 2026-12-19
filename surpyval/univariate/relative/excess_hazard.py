@@ -73,6 +73,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     aliased_columns,
     constant_columns,
     dataframe_covariates,
@@ -1062,6 +1063,9 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
                 f"Unknown parameter {name!r}; the model's parameters are "
                 f"{self._names}."
             )
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         j = self._names.index(name)
         if method != "wald":
             if method == "lr":

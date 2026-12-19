@@ -204,6 +204,26 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``param_cb`` on a coefficient the fit aliased (``nan``, listed in
+  ``model.aliased``) now says so (#1936). It was ``[nan, nan]`` by every
+  method, silently by ``method='lr'`` (and, on many models, by Wald and
+  the bootstrap too), and otherwise with a warning that did not say why:
+  the Wald one blamed a nan variance and pointed to the profile and
+  bootstrap bounds, which were nan as well, and the bootstrap one blamed
+  too few refits. It is still ``nan`` (the coefficient was not
+  estimated, so it has no bound), now with one ``UserWarning``, the
+  same for every method, naming the coefficient and saying to remove
+  the column from ``Z`` (or combine it with the columns it repeats) and
+  refit. On the parametric proportional hazards, accelerated failure
+  time, proportional odds, additive hazards, Royston-Parmar,
+  distributional, cure and zero-inflated regressions, ``CoxPH`` with
+  interval-censored or truncated data, ``IntervalCoxPH``,
+  ``ProportionalOdds``, the frailty, Cox frailty and Cox mixed-effects
+  models, ``BuckleyJames``, ``RankAFT``, ``CoxAalen`` (a named
+  coefficient), the joint models, ``ExcessHazard``,
+  ``DiscreteTimeRegression``, ``JointFrailty`` and the recurrent shared
+  frailty models. Every other bound is unchanged.
+
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs

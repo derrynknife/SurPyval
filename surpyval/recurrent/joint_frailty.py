@@ -65,6 +65,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     covariate_columns,
     dataframe_covariates,
     fit_columns,
@@ -3327,6 +3328,9 @@ class JointFrailtyModel(
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:

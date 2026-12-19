@@ -84,7 +84,10 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.univariate.regression._aliasing import fit_columns
+from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
+    fit_columns,
+)
 from surpyval.univariate.regression.frailty.families import (
     LAPLACE_FAMILIES,
     laplace_log_integral,
@@ -1816,6 +1819,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:

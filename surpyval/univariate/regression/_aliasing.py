@@ -264,6 +264,43 @@ def warn_aliased(columns: "npt.ArrayLike", how: str) -> None:
     )
 
 
+def aliased_bound(model: Any, name: str, bound: str) -> Any:
+    """``param_cb``'s answer on a coefficient the fit aliased, or ``None``
+    for any other parameter. An aliased coefficient was not estimated --
+    the fit reports it as ``nan`` and lists its column in
+    ``model.aliased`` -- so it has no bound by any method: ``nan`` on
+    each side asked for (``bound``), with one warning that says so and
+    what to do, the same whatever ``method``. Called by each
+    regression's ``param_cb`` once ``name`` and ``bound`` are checked and
+    before any method runs, so no method's own nan (a Wald variance, a
+    held parameter's profile, bootstrap refits with no value) answers in
+    its place."""
+    aliased = getattr(model, "aliased", None)
+    if aliased is None or np.size(aliased) == 0:
+        return None
+    names = list(model.parameter_names)
+    params = np.ravel(np.asarray(model.params, dtype=float))
+    if params.size != len(names):
+        return None
+    idx = names.index(name)
+    if not np.isnan(params[idx]) or name in (
+        getattr(model, "fixed", None) or ()
+    ):
+        return None
+    warnings.warn(
+        "The coefficient {!r} was not estimated: its covariate column is "
+        "aliased (constant, or a combination of the other columns; see "
+        "model.aliased), so the data say nothing about it and it has no "
+        "confidence bound by any method. nan is returned. Remove the "
+        "column from Z, or combine it with the columns it repeats, and "
+        "refit to bound the other coefficients without this "
+        "warning.".format(name),
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+    return np.full(2 if bound == "two-sided" else 1, np.nan)
+
+
 def expand(values: npt.ArrayLike, kept: npt.NDArray, p: int) -> Any:
     """``values`` for the ``kept`` columns placed in a length-``p`` vector
     with ``nan`` at the aliased ones."""

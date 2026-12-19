@@ -23,11 +23,18 @@ The fit without the column is the fixture's fit, so the tolerance is
 tight: the aliased fit solves the same problem from the same start.
 """
 
+import importlib
+
 import numpy as np
 import pytest
 
 from surpyval.tests.conformance.leaks import deliberate, quiet
-from surpyval.tests.conformance.registry import cases_for, fitted, predictions
+from surpyval.tests.conformance.registry import (
+    CASES,
+    cases_for,
+    fitted,
+    predictions,
+)
 
 RTOL = 1e-6
 
@@ -82,3 +89,100 @@ def test_repeated_column_is_aliased(case):
 @pytest.mark.parametrize("case", cases_for("aliasing_constant"))
 def test_constant_column_is_aliased(case):
     _check(case, lambda Z: np.ones(Z.shape[0]))
+
+
+# The models with coefficients whose ``param_cb`` does not bound a
+# coefficient by name from ``parameter_names`` and ``params``, with why.
+# Each is still to be brought under the rule below.
+PARAM_CB_NOT_COVERED = {
+    "QuantileRegression": "param_cb takes the quantile level; no names",
+    "QuantileRegression[portnoy]": "param_cb takes the quantile level",
+    "ProportionalIntensityHPP": "params holds the base rate only",
+    "ProportionalIntensityNHPP": "params holds the base rate only",
+    "PanelMultiStateRegression": "an aliased coefficient is not nan",
+    "PanelMultiStateRegression[misclassification]": (
+        "an aliased coefficient is not nan"
+    ),
+    "PanelCountRegression": "its coefficients are not in params",
+}
+
+
+def _has_param_cb(case):
+    module, name = case.model_class.rsplit(".", 1)
+    cls = getattr(importlib.import_module(module), name)
+    return hasattr(cls, "param_cb") and case.name not in PARAM_CB_NOT_COVERED
+
+
+def _aliased_bounds(model, name):
+    """``param_cb(name)`` by every method the model offers: ``{method:
+    (bounds, deliberate warnings)}``; a method it refuses by name is left
+    out."""
+    out = {}
+    for method in ("wald", "lr", "bootstrap", "bca"):
+        kwargs = {}
+        if method in ("bootstrap", "bca"):
+            kwargs = {"n_boot": 20, "random_state": 0}
+        with deliberate() as caught:
+            try:
+                got = model.param_cb(name, method=method, **kwargs)
+            except ValueError as error:
+                assert "'method'" in str(error), str(error)
+                continue
+        out[method] = (np.asarray(got, dtype=float), caught)
+    return out
+
+
+def _says_aliased(name, found):
+    assert set(found) and all(np.isnan(v).all() for v, _ in found.values())
+    for method, (bounds, caught) in found.items():
+        assert bounds.shape == (2,), (method, bounds)
+        texts = [text for _, text in caught]
+        assert len(texts) == 1, (method, texts)
+        assert texts[0].startswith(
+            f"The coefficient {name!r} was not estimated: its covariate "
+            "column is aliased"
+        ), (method, texts[0])
+        assert "Remove the column from Z" in texts[0], texts[0]
+
+
+@pytest.mark.parametrize("case", cases_for("aliasing", where=_has_param_cb))
+def test_bound_on_an_aliased_coefficient_says_so(case):
+    """Principles 13 and 22: a bound asked on a coefficient the fit
+    aliased is nan by every method, with one warning, the same for every
+    method, that says the coefficient was not estimated and what to do;
+    no method answers with its own nan (silent from the likelihood-ratio
+    search, which holds the coefficient; a Wald variance; bootstrap refits
+    with no value)."""
+    data = case.data()
+    Z = np.asarray(data[case.covariates], dtype=float)
+    with quiet():
+        model = case.fit({**data, case.covariates: np.c_[Z, Z[:, -1]]})
+    names = list(model.parameter_names)
+    params = np.ravel(np.asarray(model.params, dtype=float))
+    assert params.size == len(names)
+    nan = [n for n, v in zip(names, params) if np.isnan(v)]
+    assert nan, "no aliased coefficient in params"
+    _says_aliased(nan[-1], _aliased_bounds(model, nan[-1]))
+    # The other coefficients' bounds are the method's own (no warning of
+    # aliasing): the helper answers for the aliased one only.
+    other = [n for n, v in zip(names, params) if not np.isnan(v)][-1]
+    with deliberate() as caught:
+        got = model.param_cb(other)
+    assert not any("was not estimated" in t for _, t in caught)
+    assert np.isfinite(got).any()
+
+
+def test_bound_on_the_right_truncated_cox_fixture_coefficient():
+    """The case of the report: ``CoxPH`` on right-truncated data with
+    one covariate, a column of zeros, aliased by design. ``param_cb`` by
+    the likelihood-ratio method was nan with no warning, the Wald and
+    bootstrap ones nan with warnings that did not say why."""
+    (case,) = [c for c in CASES if c.name == "CoxPH[right-truncated]"]
+    model = fitted(case)
+    np.testing.assert_array_equal(model.aliased, [0])
+    _says_aliased("coef_0", _aliased_bounds(model, "coef_0"))
+    for bound in ("lower", "upper"):
+        with deliberate() as caught:
+            got = model.param_cb("coef_0", bound=bound, method="lr")
+        assert got.shape == (1,) and np.isnan(got).all()
+        assert len(caught) == 1 and "was not estimated" in caught[0][1]

@@ -151,7 +151,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 
-from .._aliasing import expand, warn_aliased
+from .._aliasing import aliased_bound, expand, warn_aliased
 from .._residual_aft import ResidualAFTModel, residual_km
 from .._summary import coefficient_table
 from ..buckley_james.buckley_james import aliased_design_columns
@@ -863,6 +863,10 @@ class RankAFTModel(ResidualAFTModel):
                 f"Unknown coefficient {name!r}; this model's coefficients "
                 f"are {names}."
             )
+        if name is not None:
+            aliased = aliased_bound(self, name, bound)
+            if aliased is not None:
+                return aliased
         if method == "bootstrap":
             boot = self._bootstrap_draws(n_boot, random_state)
             out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
