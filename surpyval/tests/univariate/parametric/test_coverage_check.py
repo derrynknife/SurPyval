@@ -797,8 +797,10 @@ def test_bound_failures_are_counted_by_type(exponential, monkeypatch):
     def mixed(self, x, *args, **kwargs):
         if self is not exponential:
             calls["k"] += 1
-            if calls["k"] in (2, 4):
+            if calls["k"] == 2:
                 raise ValueError("first kind")
+            if calls["k"] == 4:
+                raise ValueError("later of the first type")
             if calls["k"] == 6:
                 raise RuntimeError("SECOND KIND")
         return cb(self, x, *args, **kwargs)
@@ -814,6 +816,8 @@ def test_bound_failures_are_counted_by_type(exponential, monkeypatch):
     assert len(end) == 1
     assert "ValueError 2 times" in end[0] and "first kind" in end[0]
     assert "RuntimeError 1 times" in end[0] and "SECOND KIND" in end[0]
+    # the first message of each type is kept, not the last
+    assert "later of the first type" not in end[0]
 
 
 def test_no_replicate_producing_a_bound_refuses(exponential, monkeypatch):
@@ -842,10 +846,89 @@ def test_a_bound_option_the_bound_does_not_take_is_refused(exponential):
         ValueError, match="bound_options: foo is not a keyword"
     ):
         exponential.coverage_check([1.0], n_sim=5, bound_options={"foo": 1})
-    with pytest.raises(ValueError, match="bound_options: n_sim is not"):
+    with pytest.raises(ValueError, match="bound_options: n_sim is not") as e:
         exponential.coverage_check(
             on="mean", n_sim=5, bound_options={"n_sim": 9}
         )
+    # mean_cb takes nothing further, and says so
+    assert "it takes no further keywords" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "on, x, key",
+    [
+        ("sf", [1.0], "x"),
+        ("sf", [1.0], "on"),
+        ("param", "failure_rate", "name"),
+        ("quantile", [0.1], "p"),
+    ],
+)
+def test_the_target_in_bound_options_is_refused(exponential, on, x, key):
+    """What the check bounds is its own x and on, not a bound option."""
+    with pytest.raises(ValueError, match=f"bound_options: {key} is what"):
+        exponential.coverage_check(x, on=on, n_sim=5, bound_options={key: 1.0})
+    # and a bad key's message does not offer the target as a keyword
+    with pytest.raises(ValueError, match="bound_options: foo") as e:
+        exponential.coverage_check(x, on=on, n_sim=5, bound_options={"foo": 1})
+    offered = str(e.value).split("; ", 1)[1].split(" (beside")[0]
+    for name in ("x", "on", "name", "p"):
+        assert name not in offered.replace("it takes ", "").split(", ")
+
+
+@pytest.mark.parametrize("where", ["_simulate", "_refit"])
+def test_a_programming_error_in_the_simulation_or_refit_propagates(
+    exponential, monkeypatch, where
+):
+    original = getattr(_coverage_check, where)
+    calls = {"k": 0}
+
+    def buggy(*args, **kwargs):
+        calls["k"] += 1
+        if calls["k"] == 3:
+            raise TypeError("bug in " + where)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_coverage_check, where, buggy)
+    with pytest.raises(TypeError, match="bug in " + where):
+        exponential.coverage_check([1.0], n_sim=10, random_state=1)
+
+
+def test_a_point_with_a_bound_is_a_bound_produced(exponential, monkeypatch):
+    """At two points, one always nan: every replicate produced a bound at
+    the other, so the check reports (it refuses only when every point of
+    every replicate is nan or raised)."""
+    cb = surv.Parametric.cb
+
+    def half(self, x, *args, **kwargs):
+        out = np.array(cb(self, x, *args, **kwargs), dtype=float)
+        if self is not exponential:
+            out[1] = np.nan
+        return out
+
+    monkeypatch.setattr(surv.Parametric, "cb", half)
+    with pytest.warns(UserWarning, match="gave a nan bound"):
+        check = exponential.coverage_check(
+            [1.0, 2.0], n_sim=10, random_state=1
+        )
+    assert check.nan_bounds.tolist() == [0, 10]
+    assert check.coverage[1] == 0.0 and check.coverage[0] > 0
+
+
+def test_an_all_nan_refusal_says_only_what_happened(exponential, monkeypatch):
+    cb = surv.Parametric.cb
+
+    def nan(self, x, *args, **kwargs):
+        out = cb(self, x, *args, **kwargs)
+        if self is not exponential:
+            return np.full(np.shape(out), np.nan)
+        return out
+
+    monkeypatch.setattr(surv.Parametric, "cb", nan)
+    with pytest.raises(ValueError, match="10 bounds were nan") as e:
+        exponential.coverage_check([1.0], n_sim=10, random_state=1)
+    message = str(e.value)
+    assert "said: ''" not in message and "first to raise" not in message
+    assert "too few failures" not in message
 
 
 def test_infinite_censoring_times_are_the_complete_design():

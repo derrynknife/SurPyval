@@ -306,3 +306,167 @@ def test_unmarked_data_render_without_the_check(matrix, data):
     assert "What a user can check" not in matrix.render(data)
     rows = matrix.survey_view(data)["rows"]
     assert all("user_check" not in r for r in rows)
+
+
+def test_annotate_writes_the_reasons_and_replaces_stale_marks(
+    matrix, data, tmp_path, monkeypatch
+):
+    """``annotate(path)`` on a copy cut to a few cases, twice: the reasons
+    it marks are written into the JSON's own list, and a second run gives
+    the same JSON (a stale mark is replaced, not kept)."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] in CHECK_CASES]
+    # a stale mark on a cell the check cannot take, to be replaced
+    for case in small["cases"]:
+        if case["case"] == "AMHCopula":
+            for row in case["rows"]:
+                for cell in row["cells"].values():
+                    if cell["state"] == "offered":
+                        cell["check"] = "yes"
+        if case["case"] == "Weibull":
+            for row in case["rows"]:
+                if (row["function"], row["target"]) == ("cb", "sf"):
+                    # a stale reason on a checkable cell, and a stale mark
+                    # on a cell that is not offered
+                    row["cells"]["wald"]["check_reason"] = 0
+                    row["cells"]["exact"]["check"] = "yes"
+    path = matrix.ROOT / "build" / f"annotate-test-{tmp_path.name}.json"
+    path.parent.mkdir(exist_ok=True)
+    try:
+        path.write_text(matrix.dump(small))
+        matrix.annotate(path)
+        first = path.read_text()
+        once = json.loads(first)
+        marked = [
+            cell
+            for _c, _r, _k, cell in matrix._iter_cells(once)
+            if "check" in cell
+        ]
+        assert marked
+        for cell in marked:
+            if cell["check"] == "no":
+                assert 0 <= cell["check_reason"] < len(once["reasons"])
+        copula = [
+            cell
+            for case, _r, _k, cell in matrix._iter_cells(once)
+            if case["case"] == "AMHCopula" and "check" in cell
+        ]
+        assert copula and all(c["check"] == "no" for c in copula)
+        cells = _cells(once, "Weibull")
+        assert cells[("cb", "sf", "wald")]["check"] == "yes"
+        assert "check_reason" not in cells[("cb", "sf", "wald")]
+        assert "check" not in cells[("cb", "sf", "exact")]
+        matrix.annotate(path)
+        assert path.read_text() == first
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def test_a_fixture_that_raises_is_not_checkable(matrix, data):
+    def broken():
+        raise RuntimeError("the fixture broke")
+
+    reason = matrix.case_check("Weibull", "Parametric", fit=broken)
+    assert reason and "RuntimeError: the fixture broke" in reason
+    row = {"function": "cb", "target": "sf"}
+    assert matrix.cell_check(reason, row, {"state": "offered"}) == (
+        "no",
+        reason,
+    )
+
+
+def test_the_page_section_gives_the_counts(matrix, checked):
+    page = matrix.render(checked)
+    section = page[page.index("What a user can check") :]
+    view = matrix.check_view(checked)
+    for cls, entry in view.items():
+        line = (
+            f"- {cls}: {entry['checkable']} of {entry['offered']} "
+            "offered cells"
+        )
+        assert line in section, line
+    # counted from the marks, by hand
+    weibull = [c for c in _cells(checked, "Weibull").values() if "check" in c]
+    para = [
+        c
+        for case in checked["cases"]
+        if case["model_class"] == "Parametric"
+        for row in case["rows"]
+        for c in row["cells"].values()
+        if "check" in c
+    ]
+    assert view["Parametric"]["offered"] == len(para)
+    assert view["Parametric"]["checkable"] == sum(
+        c["check"] == "yes" for c in para
+    )
+    assert (
+        sum(c["check"] == "yes" for c in weibull)
+        == view["Parametric"]["checkable"]
+    )
+    # classes in order of name
+    order = [
+        line.split(":")[0][2:]
+        for line in section.splitlines()
+        if line.startswith("- ")
+    ]
+    assert order == sorted(order)
+
+
+# build imports the conformance suite's option sweep, whose marks the
+# conformance conftest registers
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnknownMarkWarning")
+def test_build_marks_what_a_user_can_check(
+    matrix, data, monkeypatch, tmp_path
+):
+    """``build`` annotates the cases it builds (its calls replaced by the
+    committed rows of two cases)."""
+    import argparse
+    import copy
+
+    cases = {
+        c["case"]: copy.deepcopy(c)
+        for c in data["cases"]
+        if c["case"] in ("Weibull", "AMHCopula")
+    }
+
+    class Builder:
+        def __init__(self, cache, test_options):
+            self.cache = cache
+            self.reasons, self.sources = [], []
+            self.candidates, self.rows_seen = set(), set()
+
+        def case(self, name, _data):
+            return cases[name]
+
+        def keep(self, text):
+            if text not in self.reasons:
+                self.reasons.append(text)
+            return self.reasons.index(text)
+
+    monkeypatch.setattr(matrix, "_Builder", Builder)
+    monkeypatch.setattr(
+        matrix, "_load_cache", lambda cache: {n: None for n in cases}
+    )
+    monkeypatch.setattr(matrix, "REFERENCE_TESTS", {})
+    monkeypatch.setattr(matrix, "COVERAGE_STUDIES", {})
+    out = tmp_path / "bm.json"
+    monkeypatch.setattr(matrix, "JSON_PATH", out)
+    monkeypatch.setattr(matrix, "ROOT", tmp_path)
+    args = argparse.Namespace(
+        cache="unused", timeout=60.0, commit="abc", date="2026-12-19"
+    )
+    matrix.build(args)
+    built = json.loads(out.read_text())
+    states = {
+        case["case"]: {c["check"] for c in _iter(case) if "check" in c}
+        for case in built["cases"]
+    }
+    assert "yes" in states["Weibull"]
+    assert states["AMHCopula"] == {"no"}
+
+
+def _iter(case):
+    for row in case["rows"]:
+        yield from row["cells"].values()

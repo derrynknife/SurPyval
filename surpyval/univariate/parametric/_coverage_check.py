@@ -640,6 +640,10 @@ _RESERVED = ("alpha_ci", "bound", "method", "random_state", "n_boot")
 #: would hide them. They propagate.
 PROGRAMMING_ERRORS = (TypeError, AttributeError, NameError)
 
+#: The bound methods' arguments that say what is bounded: coverage_check
+#: sets them from its own ``x`` and ``on``.
+_TARGET_ARGUMENTS = ("x", "on", "name", "p")
+
 #: The bound method ``on`` calls, for the keywords it takes.
 BOUND_METHOD = {
     **{f: "cb" for f in FUNCTIONS},
@@ -675,14 +679,29 @@ def _bound_options(
 
         name = BOUND_METHOD[on]
         takes = set(inspect.signature(getattr(Parametric, name)).parameters)
-        takes -= {"self", *_RESERVED}
+        # the check sets these itself: the target (x, name, p) and on
+        takes -= {"self", *_RESERVED, *_TARGET_ARGUMENTS}
+        target = sorted(
+            str(k) for k in bound_options if k in _TARGET_ARGUMENTS
+        )
+        if target:
+            raise ValueError(
+                f"bound_options: {', '.join(target)} is what the check "
+                f"bounds, set by coverage_check's own x and on; pass it "
+                "there, not in bound_options."
+            )
         unknown = sorted(str(k) for k in bound_options if k not in takes)
         if unknown:
+            offered = (
+                f"it takes {', '.join(sorted(takes))}"
+                if takes
+                else "it takes no further keywords"
+            )
             raise ValueError(
                 f"bound_options: {', '.join(unknown)} is not a keyword of "
-                f"{name}, the bound on={on!r} checks; it takes "
-                f"{', '.join(sorted(takes))} (and coverage_check's own "
-                "alpha_ci, bound, method, n_boot and random_state)."
+                f"{name}, the bound on={on!r} checks; {offered} (beside "
+                "coverage_check's own alpha_ci, bound, method, n_boot and "
+                "random_state)."
             )
         options.update(bound_options)
     if method is not None:
@@ -849,17 +868,26 @@ def coverage_check(
     all_nan = (np.isnan(lower) | np.isnan(upper)).all(axis=1) & ~failed
     if (failed | all_nan).all():
         first_said = said.get("failed") or said.get("bound_failed", "")
-        raise ValueError(
+        text = (
             f"coverage_check: no replicate of the {n_sim} produced a bound "
             f"({int(refit_failed.sum())} refits and "
             f"{int(bound_failed.sum())} bounds raised, and "
             f"{int(all_nan.sum())} bounds were nan), so no coverage can "
-            f"be measured; the first said: {first_said!r}. Check the design "
-            f"({plan.name}): with too few failures a data set cannot be "
-            "fitted, and a bound may not exist for data like these. Pass "
-            "another design (design=) or method, or simulate one data set "
-            "with model.random and fit it to see why."
+            "be measured. "
         )
+        if first_said:
+            text += f"The first to raise said: {first_said!r}. "
+        if refit_failed.any():
+            text += (
+                f"Check the design ({plan.name}): with too few failures a "
+                "data set cannot be fitted. "
+            )
+        text += (
+            "The bound may not exist for data like these: pass another "
+            "method or design (design=), or simulate one data set with "
+            "model.random, fit it and call the bound to see why."
+        )
+        raise ValueError(text)
     counts = coverage_counts(lower[~failed], upper[~failed], truth)
     hits = counts.hits
     coverage = np.asarray(hits / n_sim, dtype=float)

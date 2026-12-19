@@ -4671,10 +4671,14 @@ def _render_checks(data, add):
         "coverage yourself\"): it simulates data sets of the fit's design "
         "from the fit, refits each and counts the bounds that hold the "
         "fit's value. By model class, the offered cells, those it can "
-        "check, and why it cannot check the others (with the cases)."
+        "check, and why it cannot check the others (with the cases). A "
+        "mark is per bound function and kind, as the matrix's rows are: "
+        "the check itself may still refuse a particular parameter or time "
+        "with the bound's own message (a Wald bound on an Exponential "
+        "offset's ``gamma``, say), as the bound does on the fit."
     )
     add("")
-    for cls, entry in check_view(data).items():
+    for cls, entry in sorted(check_view(data).items()):
         add(
             f"- {_rst(cls)}: {entry['checkable']} of {entry['offered']} "
             "offered cells"
