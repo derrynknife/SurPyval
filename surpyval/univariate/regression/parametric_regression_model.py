@@ -1400,7 +1400,9 @@ class ParametricRegressionModel(
             "is negative at {} of the {} queried points: they are outside "
             "the model's support for those covariates, where it is not a "
             "distribution (sf would exceed 1, or fall and rise again), and "
-            "the values there are nan. The fit keeps every observed point "
+            "the values there are nan. A bound there is nan too: the "
+            "model's value at that covariate row is undefined, so query "
+            "rows inside the support. The fit keeps every observed point "
             "inside the support; a proportional hazards model (e.g. {}PH) "
             "has no such limit.".format(count, size, self.distribution.name),
             RuntimeWarning,

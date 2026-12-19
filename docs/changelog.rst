@@ -28,7 +28,10 @@ v0.34 (unreleased)
   coverage of each bound method in a small-sample study. The bootstrap's warning about refits that did not reach a
   maximum no longer suggests ``method='lr'`` on such a fit. The other
   additive hazards baselines keep their likelihood-ratio bounds. The
-  issue tracking the search (#1884) stays open.
+  issue tracking the search (#1884) stays open. The additive hazards
+  models' warning of a point outside their support now says that a bound
+  there is nan too, the model's value at that covariate row being
+  undefined, and to query rows inside the support.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
