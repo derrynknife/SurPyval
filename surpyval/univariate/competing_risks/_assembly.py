@@ -47,6 +47,7 @@ def incidence_on_probability_scale(
     others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
     ends: Sequence[float] | None = None,
     kinks: Any = None,
+    times: Any = None,
 ) -> npt.NDArray:
     r"""
     The cumulative incidence of one cause at several points at once,
@@ -86,8 +87,9 @@ def incidence_on_probability_scale(
     whatever else is evaluated in the same call. numpy's elementwise
     functions are; a solver that iterates until every value of the batch
     has settled, or applies a fallback to the whole batch, is not (the
-    InverseGaussian, Hypoexponential and GeneralizedGamma quantiles were
-    not, until each value stopped on its own, #1898).
+    InverseGaussian, Hypoexponential and GeneralizedGamma quantiles and
+    the large-shape incomplete gamma were not, until each value stopped
+    on its own, #1898).
 
     Parameters
     ----------
@@ -109,6 +111,9 @@ def incidence_on_probability_scale(
         The probabilities :math:`F_k(t)` at the known times where
         :math:`g` can jump or kink (a support's end, an offset, a mass at
         0), the same for every point or one row per point. Default none.
+    times : array, optional
+        The time of each point, which a warning names (else its
+        :math:`F_k`).
 
     Returns
     -------
@@ -139,10 +144,26 @@ def incidence_on_probability_scale(
     >>> np.allclose(cif, -np.expm1(-3 * t) / 3, rtol=1e-12)
     True
     """
+    out, failed = incidence_with_failures(upper, quantile, others, ends, kinks)
+    warn_unsettled_incidence(failed, upper if times is None else times)
+    return out
+
+
+def incidence_with_failures(
+    upper: npt.NDArray,
+    quantile: Callable[[npt.NDArray], npt.ArrayLike],
+    others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
+    ends: Sequence[float] | None = None,
+    kinks: Any = None,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`incidence_on_probability_scale` without its warning: the
+    incidence at each point, and whether each point's integral stopped
+    before its accuracy target, for a caller that gathers several calls
+    into one warning (:func:`warn_unsettled_incidence`)."""
     upper = np.asarray(upper, dtype=float).ravel()
     n = upper.shape[0]
     if n == 0:
-        return np.zeros(0)
+        return np.zeros(0), np.zeros(0, dtype=bool)
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
     def survivals(p: npt.NDArray) -> npt.NDArray:
@@ -172,21 +193,29 @@ def incidence_on_probability_scale(
         out[part], failed[part] = _incidence_points(
             upper[part], survivals, known[part]
         )
-    if failed.any():
-        warnings.warn(
-            f"The cumulative incidence's integral did not reach its "
-            f"accuracy target (about 1e-11 relative) at {int(failed.sum())} "
-            f"of {n} point(s), the first at F_k = "
-            f"{float(upper[failed][0]):.6g}: the integrator stopped at its "
-            f"limit of {_LIMIT} subintervals or met a value that is not "
-            "finite, and the value there may be inaccurate. Check the "
-            "causes' models at those times (a density with a spike or a "
-            "support that ends there), or compare with the Aalen-Johansen "
-            "estimate (CompetingRisks.fit).",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    return out
+    return out, failed
+
+
+def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
+    """One warning for the points of a call whose incidence integral
+    stopped before its target (``failed``), with their count; ``at`` is
+    each point's time (or its F_k), the first such named."""
+    failed = np.asarray(failed, dtype=bool).ravel()
+    if not failed.any():
+        return
+    first = float(np.asarray(at, dtype=float).ravel()[failed][0])
+    warnings.warn(
+        f"The cumulative incidence's integral did not reach its accuracy "
+        f"target (about 1e-11 relative) at {int(failed.sum())} of "
+        f"{failed.size} point(s), the first at {first:.6g}: the integrator "
+        f"stopped at its limit of {_LIMIT} subintervals or met a value "
+        "that is not finite, and the value there may be inaccurate. Check "
+        "the causes' models at those times (a density with a spike or a "
+        "support that ends there), or compare with the Aalen-Johansen "
+        "estimate (CompetingRisks.fit).",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 #: The most points integrated together (see

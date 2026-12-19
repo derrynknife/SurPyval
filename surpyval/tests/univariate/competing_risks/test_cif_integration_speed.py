@@ -556,3 +556,66 @@ def test_issue_1898_the_incidence_is_the_one_point_rule_bit_for_bit(name):
                     pcr._known_points(own, [rival]),
                 )[0]
         np.testing.assert_array_equal(got, want, err_msg=event)
+
+
+def _all_warned(call):
+    """Every incidence warning ``call`` raised."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        call()
+    return [
+        w
+        for w in caught
+        if "cumulative incidence's integral" in str(w.message)
+    ]
+
+
+def test_issue_1898_chunks_carry_the_count_into_one_warning(monkeypatch):
+    # Failures spread over several chunks: one warning, with the count of
+    # every chunk's, naming the first time that stopped.
+    monkeypatch.setattr(_assembly, "_LIMIT", 4)
+    model = ParametricCompetingRisks.from_fitted(
+        {
+            "a": sp.Weibull.from_params([10.0, 2.0]),
+            "b": sp.LogNormal.from_params([2.5, 0.6]),
+        }
+    )
+    t = np.array([100.0, 0.01, 30.0, 0.1, 1.0, 2.0, 8.0, 100.0, 0.5])
+    alone = np.array(
+        [_warned(lambda v=v: model.cif(v, "a")) is not None for v in t]
+    )
+    monkeypatch.setattr(_assembly, "_CHUNK", 2)
+    found = _all_warned(lambda: model.cif(t, "a"))
+    stopped = np.flatnonzero(alone)
+    # (failures in more than one chunk of two)
+    assert len(set(stopped // 2)) > 1
+    assert len(found) == 1
+    message = str(found[0].message)
+    assert f"at {stopped.size} of {t.size} point(s)" in message
+    assert f"the first at {t[stopped[0]]:.6g}:" in message
+
+
+def test_issue_1898_a_regression_warns_once_a_call(monkeypatch):
+    # Pairs over several covariate rows, each row integrated apart: one
+    # warning for the call, with the count over every row.
+    rng = np.random.default_rng(3)
+    n = 120
+    Z = rng.normal(size=(n, 1))
+    t_a = 10 * rng.weibull(2.0, n) * np.exp(-0.4 * Z[:, 0])
+    t_b = rng.exponential(15, n)
+    x = np.minimum(t_a, t_b)
+    e = np.where(t_a < t_b, "a", "b").astype(object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(x, Z, e)
+    monkeypatch.setattr(_assembly, "_LIMIT", 4)
+    t = np.array([3.0, 40.0, 0.5, 40.0, 12.0])
+    rows = np.array([[0.0], [0.0], [1.0], [1.0], [-0.5]])
+    alone = [
+        _warned(lambda ti=ti, r=r: model.cif(ti, r[None, :], "a")) is not None
+        for ti, r in zip(t, rows)
+    ]
+    found = _all_warned(lambda: model.cif(t, rows, "a"))
+    assert sum(alone) > 0
+    assert len(found) == 1
+    assert f"at {sum(alone)} of {t.size} point(s)" in str(found[0].message)

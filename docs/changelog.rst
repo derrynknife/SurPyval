@@ -18,35 +18,53 @@ v0.34 (unreleased)
   times and rows 0.4 s (12 s). A regression shares the evaluations
   between the times of one covariate row, and the times are taken 256
   at a time, so memory stays flat however many are asked (200 MB at
-  20,001 times). The values are those of the integral before, bit for
-  bit, for every cause whose functions give each value the same however
-  many are asked with it, which is now every distribution (next entry).
-  An integral that stops at the integrator's limit (2,000 subintervals)
-  or on a value that is not finite now warns (``RuntimeWarning``, with
-  the number of times affected); it was returned silently. The rebuilt
-  integrator follows SciPy's ``quad_vec`` step for step and carries
-  SciPy's BSD-3-Clause notice.
-- **``InverseGaussian.qf``, ``Hypoexponential.qf`` and
-  ``GeneralizedGamma.qf`` give each value the same whatever else is
-  asked with it (intentional numerical change, #1898).** Each solver
-  stopped when every value of the call had settled (and the
-  InverseGaussian's polish after its bisection ran on every value when
-  any one needed it), so a value's last bits depended on the others
-  asked with it. Each value now stops on its own, as ``solve_log_tails``
-  does, and has the value it had when asked alone, which a value asked
-  alone keeps bit for bit. A quantile asked in an array moves by up to
-  5.7e-14 relative (the GeneralizedGamma of the conformance fixture);
-  for example ``InverseGaussian(10, 20).qf(0.53814331321927822)`` in a
-  batch of 600 was 8.573294252603887 and is 8.573294252603878,
-  ``Hypoexponential(0.5, 1.5).qf`` at 1 - 3.06e-13 was 58.442185912396496
-  and is 58.442185912396525, and ``GeneralizedGamma(0, 1, -0.7).qf`` at
-  1 - 2.4e-14 was 5736583422.024807 and is 5736583422.024786. Both are
-  within the solvers' accuracy: against mpmath at 50 digits the new
-  value is the closer at 81 of 181, 88 of 349 and 91 of 232 moved
-  values, the old one at the rest but those equal. Draws of a fitted
-  model of these families, which go through ``qf``, can move in their
-  last bits likewise. A conformance check now holds every
-  distribution's ``qf``, ``sf`` and ``ff`` to this.
+  20,001 times). Each time's value is the integral's value before, bit
+  for bit, alone or with other times, given that each cause's functions
+  give each value the same however many are asked with it; every
+  distribution's checked now does (next entry). An integral that stops at the
+  integrator's limit (2,000 subintervals) or on a value that is not
+  finite now warns, once a call, naming the first such time
+  (``RuntimeWarning``, with the number of times affected); it was
+  returned silently. The rebuilt integrator follows SciPy's ``quad_vec``
+  step for step and carries SciPy's BSD-3-Clause notice.
+- **A distribution's function gives each value the same, bit for bit,
+  whatever else is asked with it (intentional numerical change,
+  #1898).** Several iterations stopped when every value of the call had
+  settled, so a value's last bits depended on the others asked with it:
+  the quantiles of ``InverseGaussian``, ``Hypoexponential`` and
+  ``GeneralizedGamma`` (the InverseGaussian's polish after its bisection
+  also ran on every value when any one needed it), and the series and
+  continued fractions of the incomplete gamma for a shape of 100 or more
+  (``Gamma`` with ``alpha >= 100``, ``GeneralizedGamma`` with ``|Q| <
+  0.1``), of the Gamma hazard's tail, of the deviance ``bd0``, of the
+  incomplete gamma's lower tail below 1e-280, and of the Poisson and
+  Negative Binomial tails. Each value now stops on its own, as
+  ``solve_log_tails`` does. A value asked alone is unchanged, bit for bit
+  (19,981 values over 29 parameter sets of 13 families checked against
+  the code before this change); a value asked in an array now has that value, where before it
+  could differ in its last bits by up to 1.14e-13 relative. For example
+  ``GeneralizedGamma.qf(3.5149263497076714e-254, 2, 3, 0.3)`` is
+  1.7769338509750488e-231 alone, as before, and was
+  1.776933850975251e-231 in one array of 112 probabilities;
+  ``Gamma.sf(62.564224359396825, 150, 10)`` is 2.99680034956703e-116
+  alone and was 2.9968003495668595e-116 in an array of 93 times. Moved
+  in arrays: ``qf`` and ``isf`` of the three families (up to 1.14e-13),
+  ``sf``, ``Hf`` and ``hf`` of a large-shape ``Gamma`` (up to 5.7e-14),
+  ``hf`` of a ``GeneralizedGamma``; and so a seeded ``random`` draw of a
+  fitted model of these families (up to about 2.9e-14), which goes
+  through ``qf``, and the probability-plot transform ``mpp_y_transform``
+  (at most 5e-16 in ``ln x``). Against mpmath both values are within the
+  functions' accuracy: for the InverseGaussian and GeneralizedGamma
+  quantiles neither is closer on balance, while for the Hypoexponential
+  the batch value was the closer at about three in four moved values
+  (the median error rises from about 1.5e-16 to 3.6e-16 relative, the
+  worst is unchanged). A parametric competing-risks incidence with such
+  a cause or rival had a vector call that differed from its single
+  calls; it no longer does, and its values are those before this
+  change. Conformance checks hold every registered distribution's
+  functions to this at its fixture, and 21 parameter points that reach
+  these branches. (Not changed: the derivatives in the shape of the
+  incomplete gamma, which a fit's gradient takes, not a value.)
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software

@@ -889,7 +889,7 @@ class ParametricCompetingRisks(
             # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
             out[todo] = incidence_on_probability_scale(
-                upper, quantile, survivals, ends, known
+                upper, quantile, survivals, ends, known, times=flat[todo]
             )
         if np.ndim(x) == 0:
             return float(out[0])

@@ -487,10 +487,14 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
         at, xt = a_arr[tail], x_arr[tail]
         total = np.ones_like(xt)
         term = np.ones_like(xt)
+        # (each value stops on its own, so that its answer does not
+        # depend on the others asked with it, #1898)
+        done = np.zeros(xt.shape, dtype=bool)
         for k in range(1, 2000):
             term = term * xt / (at + k)
-            total = total + term
-            if np.all(term <= 1e-17 * total):
+            total = np.where(done, total, total + term)
+            done = done | (term <= 1e-17 * total)
+            if np.all(done):
                 break
         out[tail] = (
             at * np.log(xt) - xt - _sc_gammaln(at + 1.0) + np.log(total)

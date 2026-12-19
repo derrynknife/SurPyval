@@ -185,3 +185,118 @@ def test_model_isf_refuses_a_probability_outside_the_unit_interval():
     with pytest.warns(UserWarning):
         out = model.isf([-0.1, 0.5, 1.2])
     assert np.isnan(out[0]) and np.isnan(out[2]) and np.isfinite(out[1])
+
+
+# The quantiles solved numerically, against their solvers as they were
+# before #1898 (``_solver_reference``, run one value at a time): each value,
+# asked alone or in an array, by ``qf`` or ``isf``, is that value bit for
+# bit. Parameter sets where the InverseGaussian's Newton misses and its
+# bisection and polish run (1, 1e4), (3.7, 1e8) and (0.1, 1e-6), and
+# probabilities into both tails.
+def _probabilities_1898():
+    rng = np.random.default_rng(1898)
+    return np.sort(
+        np.concatenate(
+            [
+                rng.uniform(0, 1, 30),
+                10 ** -rng.uniform(1, 300, 15),
+                1 - 10 ** -rng.uniform(1, 16, 15),
+                [5e-324, 1e-300, 2.1e-11, 0.5, 1 - 1e-16],
+            ]
+        )
+    )
+
+
+def _same_1898(got, want, what):
+    got, want = np.asarray(got, float), np.asarray(want, float)
+    same = (got == want) | (np.isnan(got) & np.isnan(want))
+    assert same.all(), (what, np.flatnonzero(~same), got[~same], want[~same])
+
+
+@pytest.mark.parametrize(
+    "mu, lam",
+    [(10.0, 20.0), (1.0, 1e4), (3.7, 1e8), (0.1, 1e-6), (1.0, 0.05)],
+)
+def test_issue_1898_inverse_gaussian_quantiles_are_as_before(mu, lam):
+    from surpyval.tests.univariate.parametric import (
+        _solver_reference as reference,
+    )
+
+    p = _probabilities_1898()
+    ig = sp.InverseGaussian
+    with np.errstate(all="ignore"):
+        want_qf = np.array(
+            [
+                reference.ig_solve(
+                    ig, np.array([v]), np.array([1 - v]), mu, lam
+                )[0]
+                for v in p
+            ]
+        )
+        want_isf = np.array(
+            [
+                reference.ig_solve(
+                    ig, np.array([1 - v]), np.array([v]), mu, lam
+                )[0]
+                for v in p
+            ]
+        )
+        _same_1898(ig.qf(p, mu, lam), want_qf, "qf, an array")
+        _same_1898([ig.qf(v, mu, lam) for v in p], want_qf, "qf, alone")
+        _same_1898(ig.isf(p, mu, lam), want_isf, "isf, an array")
+        _same_1898([ig.isf(v, mu, lam) for v in p], want_isf, "isf, alone")
+
+
+@pytest.mark.parametrize("Q", [2.0, 0.3, 0.05, -0.08, 1e-4, 30.0, -5.0])
+def test_issue_1898_generalized_gamma_quantiles_are_as_before(Q):
+    from surpyval.tests.univariate.parametric import (
+        _solver_reference as reference,
+    )
+    from surpyval.univariate.parametric.distributions import (
+        generalized_gamma,
+    )
+
+    p = _probabilities_1898()
+    with np.errstate(all="ignore"):
+        want = np.array(
+            [
+                reference.gg_std_quantile(np.array([v]), np.array([1 - v]), Q)[
+                    0
+                ]
+                for v in p
+            ]
+        )
+        _same_1898(
+            generalized_gamma._std_quantile(p, 1 - p, Q), want, "an array"
+        )
+        _same_1898(
+            [generalized_gamma._std_quantile(v, 1 - v, Q) for v in p],
+            want,
+            "alone",
+        )
+        # and through the model's qf: x = exp(mu + sigma w)
+        mu, sigma = 2.0, 3.0
+        _same_1898(
+            sp.GeneralizedGamma.qf(p, mu, sigma, Q),
+            [sp.GeneralizedGamma.qf(v, mu, sigma, Q) for v in p],
+            "qf, an array against alone",
+        )
+
+
+@pytest.mark.parametrize(
+    "rates", [(0.5, 1.5), (0.5, 1.5, 3.0), (1.0, 1.0000001)]
+)
+def test_issue_1898_hypoexponential_quantiles_are_as_before(rates):
+    from surpyval.tests.univariate.parametric import (
+        _solver_reference as reference,
+    )
+
+    p = _probabilities_1898()
+    with np.errstate(all="ignore"):
+        want = np.array(
+            [reference.hypo_qf(np.array([v]), *rates)[0] for v in p]
+        )
+        _same_1898(sp.Hypoexponential.qf(p, *rates), want, "an array")
+        _same_1898(
+            [sp.Hypoexponential.qf(v, *rates) for v in p], want, "alone"
+        )

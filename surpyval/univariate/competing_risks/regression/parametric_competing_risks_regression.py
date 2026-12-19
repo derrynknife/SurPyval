@@ -62,10 +62,11 @@ from surpyval.univariate.competing_risks._assembly import (
     block_diagonal,
     delta_variance,
     first_failures,
-    incidence_on_probability_scale,
+    incidence_with_failures,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+    warn_unsettled_incidence,
 )
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
@@ -533,10 +534,13 @@ class ParametricCompetingRisksRegression(
             groups: dict[bytes, list[int]] = {}
             for i in np.flatnonzero(todo):
                 groups.setdefault(rows[i].tobytes(), []).append(int(i))
+            failed = np.zeros(len(t), dtype=bool)
             for members in groups.values():
-                out[members] = _incidence_at(
+                out[members], failed[members] = _incidence_at(
                     own, others, top[members], rows[members[0]]
                 )
+            # one warning for the call, over every row (principle 22)
+            warn_unsettled_incidence(failed[todo], t[todo])
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -1699,9 +1703,10 @@ class ParametricCompetingRisksRegression(
 
 def _incidence_at(
     own: Any, others: list[Any], upper: npt.NDArray, row: Any
-) -> npt.NDArray:
+) -> tuple[npt.NDArray, npt.NDArray]:
     """A cause's incidence at times of one covariate row, from its own
-    F_k(t) at each (``upper``), each as a call with that time alone."""
+    F_k(t) at each (``upper``), each as a call with that time alone, and
+    whether each one's integral stopped before its target."""
     at = np.asarray(row, dtype=float).reshape(1, -1)
 
     def quantile(p: npt.NDArray) -> npt.NDArray:
@@ -1719,7 +1724,7 @@ def _incidence_at(
     # known kink is passed; a kink where another cause's support starts
     # within the cause's, as a positive-support cause against one on the
     # whole line, is left to the rule)
-    return incidence_on_probability_scale(
+    return incidence_with_failures(
         np.asarray(upper, dtype=float),
         quantile,
         [survival(m) for m in others],
