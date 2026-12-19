@@ -2054,9 +2054,11 @@ class ParametricRegressionModel(
         >>> check.truth.round(3)
         array([0.61])
         """
-        from surpyval.univariate.parametric import _coverage_check
+        from surpyval.univariate.parametric._coverage_check import (
+            coverage_check,
+        )
 
-        return _coverage_check.coverage_check(
+        return coverage_check(
             self,
             x,
             on,
