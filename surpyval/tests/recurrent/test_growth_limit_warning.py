@@ -19,7 +19,7 @@ from scipy.stats import chi2
 from surpyval.recurrent.parametric._bounds import limit_deviance
 from surpyval.tests._helpers import fresh_conformance_fit
 
-_LIMIT = "limiting process is inside the likelihood-ratio region"
+_LIMIT = "is inside the likelihood-ratio region at this level"
 
 
 def _call(f):
@@ -101,5 +101,51 @@ def test_no_limit_warning_where_the_limit_is_outside_the_region():
     assert limit_deviance(model) > chi2.ppf(1 - 2e-6, 1)
     _, messages = _call(
         lambda: model.iif_cb([50.0], alpha_ci=1e-6, method="lr", bound="upper")
+    )
+    assert not [m for m in messages if _LIMIT in m], messages
+
+
+@pytest.fixture(scope="module")
+def inverse_gaussian_frailty():
+    from surpyval import CrowAMSAA
+    from surpyval.tests.conformance.registry_fixtures import (
+        frailty_recurrent_data,
+    )
+
+    d = frailty_recurrent_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return CrowAMSAA.fit(
+            d["x"], d["i"], d["c"], d["n"], frailty="inverse_gaussian"
+        )
+
+
+@pytest.mark.parametrize("alpha_ci", [1e-3, 1e-6])
+def test_inverse_gaussian_frailty_bound_with_its_limit_inside_warns(
+    inverse_gaussian_frailty, alpha_ci
+):
+    # #1863: the upper bound on the cumulative incidence at 55 is where
+    # the search stopped, 1.6e154 at 1e-3; the limit of the likelihood as
+    # theta grows has a deviance of 10.0954 (the review of #1888, from
+    # the Laplace transforms in closed form), inside the two-sided region
+    # from about 0.0015.
+    out, messages = _call(
+        lambda: inverse_gaussian_frailty.cif_cb(
+            55.0, alpha_ci=alpha_ci, method="lr"
+        )
+    )
+    found = [m for m in messages if _LIMIT in m]
+    assert len(found) == 1, messages
+    assert "10.1" in found[0]
+    assert "method='bootstrap'" in found[0]
+
+
+def test_inverse_gaussian_frailty_bound_at_95_percent_does_not_warn(
+    inverse_gaussian_frailty,
+):
+    _, messages = _call(
+        lambda: inverse_gaussian_frailty.cif_cb(
+            55.0, alpha_ci=0.05, method="lr"
+        )
     )
     assert not [m for m in messages if _LIMIT in m], messages

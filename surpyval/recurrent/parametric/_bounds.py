@@ -228,39 +228,58 @@ def limit_deviance(model: Any) -> float | None:
 
 
 def warn_limit_inside(model: Any, alpha_ci: float, bound: str) -> None:
-    """Warn that a likelihood-ratio bound below the ordinary levels
-    (``alpha_ci`` under 0.01) of a growth model is not confirmed where
-    the model's limiting process is inside the likelihood-ratio region
-    there (its deviance, ``limit_deviance``, at most the critical value):
-    the searches run over the model's parameters, which only approach the
-    limit, so a bound whose extreme is at the limit (the faults left,
-    which are infinite there, or a parameter that grows without bound) is
-    short of it, and a check of the bound's point cannot see it (the
+    """Warn that a growth model's likelihood-ratio bound below the
+    ordinary levels is not confirmed where its limiting process is inside
+    the region there (``limit_deviance``; ``warn_limit_deviance``)."""
+    if not alpha_ci < 0.01:
+        return
+    name = getattr(getattr(model, "dist", None), "name", "growth model")
+    warn_limit_deviance(
+        limit_deviance(model),
+        alpha_ci,
+        bound,
+        f"this {name} fit",
+        "the model's limiting process",
+        "method='parametric_bootstrap' (or method='bootstrap' with "
+        "several systems)",
+    )
+
+
+def warn_limit_deviance(
+    deviance: float | None,
+    alpha_ci: float,
+    bound: str,
+    fit: str,
+    limit: str,
+    instead: str,
+) -> None:
+    """Warn that a likelihood-ratio bound at ``alpha_ci`` below 0.01 is
+    not confirmed where a limit of the model's likelihood at the edge of
+    its parameters is inside the region there (its ``deviance`` against
+    the fit at most the critical value): the searches run over the
+    model's parameters, which only approach the limit, so a bound whose
+    extreme is at the limit (the faults left, which are infinite there,
+    or a parameter that grows without bound) is short of it, and the
+    check of the bound's point (``check.check_side``) cannot see it (the
     maintainer, 19 Dec 2026: no bound ships silent at any level)."""
     from surpyval._likelihood_ratio.search import (
         critical_value,
         signed_side,
     )
 
-    if not alpha_ci < 0.01:
-        return
-    deviance = limit_deviance(model)
-    if deviance is None:
+    if deviance is None or not alpha_ci < 0.01:
         return
     level, side = signed_side(alpha_ci, bound)
     crit = critical_value(level, side)
     if not deviance <= crit:
         return
-    name = getattr(model.dist, "name", "growth model")
     warnings.warn(
-        f"The likelihood-ratio bound of this {name} fit at "
-        f"alpha_ci={alpha_ci:g} ({bound}) is not confirmed: the model's "
-        f"limiting process is inside the likelihood-ratio region at this "
-        f"level (its deviance, {deviance:.4g}, is at most the critical "
-        f"value, {crit:.4g}), and the search over the model's parameters "
-        "only approaches it, so the bound may fall short of the region's "
-        "extreme. Use method='parametric_bootstrap' (or "
-        "method='bootstrap' with several systems).",
+        f"The likelihood-ratio bound of {fit} at alpha_ci={alpha_ci:g} "
+        f"({bound}) is not confirmed: {limit} is inside the "
+        "likelihood-ratio region at this level (its deviance, "
+        f"{deviance:.4g}, is at most the critical value, {crit:.4g}), and "
+        "the search over the model's parameters only approaches it, so the "
+        f"bound may fall short of the region's extreme. Use {instead}.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )

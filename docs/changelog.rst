@@ -36,7 +36,13 @@ v0.34 (unreleased)
   faults left, infinite there; an ``InflectionS``'s ``a``, which grows
   without bound towards it). The warning names the limit's deviance and
   the critical value, and says to use ``method='parametric_bootstrap'``
-  (or ``method='bootstrap'`` with several systems). No bound changes.
+  (or ``method='bootstrap'`` with several systems). A recurrence model
+  with an inverse Gaussian frailty warns alike where the limit of its
+  likelihood as the frailty's variance grows (a positive stable frailty
+  of index 1/2) is inside the region: the upper bound on ``cif(55)`` of
+  the conformance fleet, about 1.6e154 at ``alpha_ci=1e-3``, where the
+  search stopped (#1863; the limit's deviance is 10.0954), now warns and
+  says to use ``method='bootstrap'``. No bound changes.
 
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
