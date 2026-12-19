@@ -1,6 +1,7 @@
 """MultivariateSurpyvalData with any number of axes of 2 or more, axis
 names, serialisation, and the fitters that say how many axes they take."""
 
+import importlib
 import json
 import os
 import subprocess
@@ -176,10 +177,10 @@ def _vector_paths():
     """numpy's environment for each of the vector-instruction paths this
     machine has: as it is, and (where numpy dispatches to them here) with
     its AVX-512 kernels switched off, as on a CPU without them."""
-    from numpy._core._multiarray_umath import (
-        __cpu_dispatch__,
-        __cpu_features__,
-    )
+    # By name: the module has no type stubs in some numpy releases.
+    umath = importlib.import_module("numpy._core._multiarray_umath")
+    __cpu_dispatch__ = umath.__cpu_dispatch__
+    __cpu_features__ = umath.__cpu_features__
 
     paths = {"default": {}}
     wide = [
