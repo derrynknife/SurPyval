@@ -2118,7 +2118,6 @@ class LikelihoodRatioSearches:
                 f"on {what} for {len(at)} of {len(fns)} value(s)",
                 alpha_ci,
                 bound,
-                {side for i, side in unsettled if i in at},
             )
         return out
 
@@ -2328,7 +2327,6 @@ class LikelihoodRatioSearches:
                 f"at t = {sorted({float(t[i]) for i in at})}",
                 alpha_ci,
                 bound,
-                {side for i, side in unsettled if i in at},
             )
         return band
 

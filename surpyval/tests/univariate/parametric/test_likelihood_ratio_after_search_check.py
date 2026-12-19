@@ -170,7 +170,9 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
     assert lower - reference > 3e-4
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
-    assert "alpha_ci=0.05 (lower side)" in found[0]
+    assert (
+        "alpha_ci=0.05 (one or both sides of the two-sided bound)" in found[0]
+    )
     assert "method='bootstrap'" in found[0]
     assert "coverage_check" in found[0]
 
@@ -295,7 +297,9 @@ def test_change_point_expected_events_upper_at_99_percent_warns():
     assert upper == pytest.approx(1.175126238, rel=1e-8)  # as on dev
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
-    assert "alpha_ci=0.01 (upper side)" in found[0]
+    assert (
+        "alpha_ci=0.01 (one or both sides of the two-sided bound)" in found[0]
+    )
 
 
 def test_a_release_time_at_its_floor_is_confirmed():

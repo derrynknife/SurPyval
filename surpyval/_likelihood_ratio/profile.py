@@ -103,7 +103,7 @@ def profile_bounds(
             unsettled=unsure,
         )
     if unsure:
-        warn_unsettled("on the function", alpha_ci, bound, unsure)
+        warn_unsettled("on the function", alpha_ci, bound)
     if any(w and np.isnan(v) for w, v in zip(want, found)):
         warnings.warn(
             "The likelihood-ratio bound on the function could not be "

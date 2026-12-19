@@ -59,25 +59,22 @@ _PROBE_STEPS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7)
 
 
 def warn_unsettled(
-    where: str,
-    alpha_ci: float | None = None,
-    bound: str | None = None,
-    sides: Any = (),
+    where: str, alpha_ci: float | None = None, bound: str | None = None
 ) -> None:
     """Warn, once at the caller, that a likelihood-ratio bound is the
     most extreme point of the likelihood region its search found, but is
     not confirmed as the region's extreme (#601): its search did not
-    converge there, or the check after it (``check.check_side``) found a
-    point of the region further out. Names the level and the side where
-    the caller gives them, and what to use instead."""
-    side = {(-1.0,): "lower", (1.0,): "upper", (-1.0, 1.0): "lower and upper"}
-    named = side.get(tuple(sorted({float(s) for s in sides})), bound)
+    converge there, or the check after it (``check_side``) found a point
+    of the region further out. Names the level and the bound asked for
+    where the caller gives them (the side as the caller asked for it: the
+    searches' own side is of the function they search, which can run the
+    other way, a survival function searched as its cumulative hazard),
+    and what to use instead."""
     at = "" if alpha_ci is None else f" at alpha_ci={alpha_ci:g}"
-    if named == "two-sided":
-        named = "a side of the two-sided bound"
-    elif named is not None:
-        named = f"{named} side"
-    at += "" if named is None else f" ({named})"
+    if bound == "two-sided":
+        at += " (one or both sides of the two-sided bound)"
+    elif bound is not None:
+        at += f" (the {bound} bound)"
     warnings.warn(
         f"The likelihood-ratio bound {where}{at} is the most extreme point "
         "of the likelihood region its search found, but it is not "
