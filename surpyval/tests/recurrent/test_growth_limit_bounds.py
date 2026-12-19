@@ -349,3 +349,17 @@ def test_change_point_expected_events_99_upper_is_the_profile_crossing():
     )
     assert reference == pytest.approx(1.4927655, rel=1e-6)
     assert float(cb[1]) == pytest.approx(reference, rel=1e-6)
+
+
+def test_a_release_time_at_its_floor_is_checked():
+    # The release time is never before the end of the test (40 for the
+    # EffortClock fixture), so it is flat there: its 80% one-sided lower
+    # bound is 40, a point of the region where psi does not move to the
+    # probes' resolution, and checked, not warned (the review of #1895).
+    model = _fit("EffortClock")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = model.release_time_cb(
+            5.0, 10.0, 180.0, method="lr", alpha_ci=0.2, bound="lower"
+        )
+    assert float(lower) == pytest.approx(40.0, rel=1e-12)

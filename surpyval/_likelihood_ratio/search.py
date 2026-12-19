@@ -2280,6 +2280,16 @@ class _PsiBoundSearch:
             if len(self.box) == len(x)
             else onp.full(len(x), np.inf)
         )
+        # (and no wider than the region's Wald extent, 2 sqrt(crit)
+        # standard errors, where the fit has a covariance; else a unit
+        # of the search coordinates, logs where a parameter is positive:
+        # a release time's floor at the end of the test, flat to 2e-9 of
+        # psi = log 40 over an unbounded box, warned at 0.2)
+        if self.chol is not None:
+            sd = onp.sqrt(onp.sum(onp.asarray(self.chol, float) ** 2, axis=1))
+            if len(sd) == len(x) and onp.all(onp.isfinite(sd)):
+                widths = onp.minimum(widths, 2.0 * onp.sqrt(self.crit) * sd)
+        widths = onp.where(onp.isfinite(widths), widths, 1.0)
         flat = _LR_WITNESS * max(abs(float(self.psi_u(x))), 1e-6)
 
         def kkt_holds(g: npt.NDArray, slack: float) -> bool:
