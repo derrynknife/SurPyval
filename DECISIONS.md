@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-19
+
+### The incomplete beta keeps its recent results (19 Dec 2026, #1899)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `_beta_logs` (log I_x(a, b) and its complement) and `_beta_log_shape_grad` (their derivatives in the shapes) keep their last 64 results each (`_ShapeMemo`: keyed by the flag and each input's shape and exact bytes after `asarray(float)`, under a lock, values copied in and out; inputs of more than 4,096 values not kept). A repeated point gets the call's value bit for bit, so every fit is unchanged. It replaces the one-entry, unlocked cache of the shape derivatives. Not done: a cheaper continued fraction (its loops are vectorised already; the time was repeats, not the loop: in a `GeneralizedF` fit to eight left-truncated points the fraction was called 70,238 times for 25,178 distinct points and its derivative 32,052 times for 5,536), and fewer candidates or starts in `fit_best` (it would change its table). A numpy warning a first call raises (outside the functions' own `errstate`) is not raised again on a repeat. | proposed | Same numbers, faster: the repeats are the cost. | done |
+
 ## 2026-12-18
 
 ### Test time: tests that share an expensive fixture run in one part and one worker (18 Dec 2026)
