@@ -15,13 +15,18 @@ A model's functions are elementwise in the query, and keep its shape
   integrated Brier score);
 - with covariates, the rows are independent: evaluating several rows
   together gives what each gives alone, and one vector broadcasts over
-  every time (the survival-tree routing bug).
+  every time (the survival-tree routing bug);
+- a distribution's ``qf``, ``sf`` and ``ff`` give each value the same,
+  bit for bit, whether it is asked alone or with others (#1898: a solved
+  quantile that stopped when the whole batch had settled moved a
+  competing-risks incidence that shares its evaluations over times).
 """
 
 import numpy as np
 import pytest
 
 from surpyval.tests.conformance.registry import (
+    UNIVARIATE,
     WITH_COVARIATES,
     call,
     call_native,
@@ -144,3 +149,157 @@ def test_covariate_rows_are_independent(case):
             float,
         )
         np.testing.assert_allclose(one, tiled, rtol=1e-12, atol=0)
+
+
+def _plain_distribution(case):
+    return case.interface == UNIVARIATE and (
+        case.model_class == "surpyval.Parametric"
+    )
+
+
+def _batch_queries(model):
+    """Probabilities into both tails for ``qf``, and times around and far
+    beyond the model's quartiles for ``sf`` and ``ff``."""
+    rng = np.random.default_rng(1898)
+    p = np.sort(
+        np.concatenate(
+            [
+                rng.uniform(0, 1, 120),
+                10 ** -rng.uniform(1, 300, 30),
+                1 - 10 ** -rng.uniform(1, 15, 30),
+                [0.0, 0.5, 1.0],
+            ]
+        )
+    )
+    with np.errstate(all="ignore"):
+        try:
+            q = np.asarray(model.qf(np.array([0.01, 0.5, 0.99])), float)
+        except Exception:
+            q = np.array([1.0, 2.0, 3.0])
+    q = q[np.isfinite(q)]
+    lo, hi = (q.min(), q.max()) if q.size else (0.0, 10.0)
+    span = max(hi - lo, 1.0)
+    x = np.sort(
+        np.concatenate(
+            [
+                np.linspace(lo - span, hi + 2 * span, 120),
+                lo + span * 10 ** -rng.uniform(0, 12, 30),
+                [-1.0, 0.0, 1e300, np.inf],
+            ]
+        )
+    )
+    return {"qf": p, "sf": x, "ff": x}
+
+
+@pytest.mark.parametrize(
+    "case", cases_for("query_order", where=_plain_distribution)
+)
+def test_issue_1898_each_value_is_its_own(case):
+    # Each value of qf, sf and ff is the one it has asked alone, bit for
+    # bit: no iteration stops, or fallback applies, on the whole batch.
+    model = fitted(case)
+    for fname, x in _batch_queries(model).items():
+        if fname not in case.functions and fname != "qf":
+            continue
+        f = getattr(model, fname, None)
+        if f is None:
+            continue
+        with np.errstate(all="ignore"):
+            try:
+                together = np.asarray(f(x), float)
+            except (ValueError, NotImplementedError):
+                continue
+            alone = np.array(
+                [
+                    np.asarray(f(x[i : i + 1]), float).ravel()[0]
+                    for i in range(x.size)
+                ]
+            )
+        np.testing.assert_array_equal(together, alone, err_msg=fname)
+
+
+#: Parameter points that reach each family's special branches: large
+#: shapes (the incomplete gamma's saddle-point forms past a shape of 100,
+#: a GeneralizedGamma with |Q| below 0.1), the solved quantiles where
+#: they bisect, discrete tails, and heavy or bounded tails.
+HARD_POINTS_1898 = [
+    ("Gamma", [150.0, 10.0]),
+    ("Gamma", [1e4, 100.0]),
+    ("Gamma", [0.05, 1.0]),
+    ("GeneralizedGamma", [2.0, 0.3, 0.05]),
+    ("GeneralizedGamma", [2.0, 0.3, -0.08]),
+    ("GeneralizedGamma", [2.0, 0.3, 1e-4]),
+    ("GeneralizedGamma", [0.0, 1.0, 3.0]),
+    ("GeneralizedGamma", [0.0, 1.0, 30.0]),
+    ("Beta", [200.0, 300.0]),
+    ("GeneralizedF", [1.0, 0.5, 0.05, 200.0]),
+    ("BirnbaumSaunders", [0.01, 5.0]),
+    ("ExpoWeibull", [5.0, 3.0, 50.0]),
+    ("LogNormal", [2.0, 2.5]),
+    ("InverseGaussian", [1.0, 1e4]),
+    ("InverseGaussian", [3.7, 1e8]),
+    ("InverseGaussian", [0.1, 1e-6]),
+    ("Hypoexponential", [0.5, 1.5]),
+    ("Hypoexponential", [1.0, 1.0000001]),
+    ("Poisson", [50.0]),
+    ("Gamma", [99.5, 1.0]),
+    ("NegativeBinomial", [1e3, 1e-6]),
+]
+
+
+@pytest.mark.parametrize(
+    "name, params", HARD_POINTS_1898, ids=lambda v: str(v)
+)
+def test_issue_1898_each_value_is_its_own_at_hard_parameters(name, params):
+    # As above, at parameters that reach the branches a fixture does not,
+    # with probabilities and times deep in both tails, and isf.
+    import surpyval as sp
+
+    model = getattr(sp, name).from_params(params)
+    rng = np.random.default_rng(1898)
+    p = np.sort(
+        np.concatenate(
+            [
+                rng.uniform(0, 1, 40),
+                10 ** -rng.uniform(1, 300, 20),
+                1 - 10 ** -rng.uniform(1, 16, 20),
+                [5e-324],
+            ]
+        )
+    )
+    with np.errstate(all="ignore"):
+        q = np.array(
+            [
+                float(np.ravel(model.qf(np.array([v])))[0])
+                for v in (1e-6, 0.5, 1 - 1e-6)
+            ]
+        )
+    q = q[np.isfinite(q)]
+    lo, hi = (q.min(), q.max()) if q.size else (0.0, 10.0)
+    span = max(hi - lo, 1.0)
+    x = np.sort(
+        np.concatenate(
+            [
+                np.linspace(max(lo - span, 0.0), hi + 5 * span, 70),
+                hi + span * 10 ** rng.uniform(0, 3, 20),
+                [0.0, 1e300, np.inf],
+            ]
+        )
+    )
+    if name in ("Poisson", "NegativeBinomial"):
+        x = np.floor(x)
+    names = ("qf", "isf", "sf", "ff", "df", "hf", "Hf", "log_sf", "log_ff")
+    for fname in names:
+        f = getattr(model, fname, None)
+        if f is None:
+            continue
+        arg = p if fname in ("qf", "isf") else x
+        with np.errstate(all="ignore"):
+            together = np.asarray(f(arg), float)
+            alone = np.array(
+                [
+                    np.asarray(f(arg[i : i + 1]), float).ravel()[0]
+                    for i in range(arg.size)
+                ]
+            )
+        np.testing.assert_array_equal(together, alone, err_msg=fname)

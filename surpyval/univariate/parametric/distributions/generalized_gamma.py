@@ -273,6 +273,10 @@ def _std_quantile(p: Any, s: Any, Q: Any) -> npt.NDArray:
         )
         w = onp.where(near, w_near, (log_u - onp.log(q)) / Q_far)
         w = onp.where(onp.isfinite(w), w, 0.0)
+        # each value stops on its own (after the step that settles it), so
+        # that its answer does not depend on the other values asked for
+        # with it (#1898)
+        done = onp.zeros(w.shape, dtype=bool)
         for _ in range(60):
             log_s, log_f = _log_tails(w, Q)
             log_s = onp.asarray(log_s, dtype=float)
@@ -287,8 +291,11 @@ def _std_quantile(p: Any, s: Any, Q: Any) -> npt.NDArray:
             # tails are close to linear or quadratic in w
             limit = onp.maximum(1.0, onp.abs(w))
             step = onp.clip(step, -limit, limit)
-            w = w - step
-            if onp.all(onp.abs(step) <= 4e-16 * onp.maximum(1.0, onp.abs(w))):
+            w = onp.where(done, w, w - step)
+            done = done | (
+                onp.abs(step) <= 4e-16 * onp.maximum(1.0, onp.abs(w))
+            )
+            if onp.all(done):
                 break
     out = onp.where(p <= 0, -onp.inf, onp.where(s <= 0, onp.inf, w))
     return onp.where(onp.isnan(p) | onp.isnan(s), onp.nan, out)

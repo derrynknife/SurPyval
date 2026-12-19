@@ -164,9 +164,10 @@ _COMPLEX_STEP = 1e-20
 
 def _fraction_value(a: Any, y: Any) -> Any:
     """The fraction's tail ``g`` (:func:`_hazard_over_rate`) by the
-    modified Lentz method (Numerical Recipes, ``gcf``), until every
-    point's has converged. ``a`` may be complex (a complex step,
-    :func:`_fraction_jet`): the imaginary parts must have converged
+    modified Lentz method (Numerical Recipes, ``gcf``), each point until
+    its own has converged, so that its value does not depend on the
+    other points asked with it (#1898). ``a`` may be complex (a complex
+    step, :func:`_fraction_jet`): the imaginary parts must have converged
     too."""
     tiny = 1e-300
     b = y + 3.0 - a
@@ -174,6 +175,8 @@ def _fraction_value(a: Any, y: Any) -> Any:
     d = 1.0 / b
     g = d
     stepped = onp.iscomplexobj(g)
+    scalar = onp.ndim(g) == 0
+    done = onp.zeros(onp.shape(g), dtype=bool)
     with onp.errstate(all="ignore"):
         for i in range(2, _FRACTION_TERMS):
             an = -i * (i - a)
@@ -184,12 +187,18 @@ def _fraction_value(a: Any, y: Any) -> Any:
             c = onp.where(onp.abs(c) < tiny, tiny, c)
             d = 1.0 / d
             delta = d * c
-            last, g = g, g * delta
-            if onp.all(onp.abs(delta - 1.0) <= _FRACTION_TOL) and (
-                not stepped or _settled(last.imag, g.imag)
-            ):
+            last, new = g, g * delta
+            g = onp.where(done, last, new)
+            settled = onp.abs(delta - 1.0) <= _FRACTION_TOL
+            if stepped:
+                settled = settled & (
+                    onp.abs(new.imag - last.imag)
+                    <= _FRACTION_TOL * onp.abs(new.imag)
+                )
+            done = done | settled
+            if onp.all(done):
                 break
-    return g
+    return g[()] if scalar else g
 
 
 def _fraction_second(a: Any, y: Any) -> tuple:

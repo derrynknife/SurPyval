@@ -62,10 +62,11 @@ from surpyval.univariate.competing_risks._assembly import (
     block_diagonal,
     delta_variance,
     first_failures,
-    incidence_on_probability_scale,
+    incidence_with_failures,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+    warn_unsettled_incidence,
 )
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
@@ -525,12 +526,21 @@ class ParametricCompetingRisksRegression(
         out = np.where(missing, np.nan, 0.0)
         todo = (top > 0) & ~missing
         if todo.any():
-            # Each (time, row) pair on its own, as a call with that pair
-            # alone: a vector call gives each the same value, bit for bit.
-            out[todo] = [
-                _incidence_at(own, others, u, row)
-                for u, row in zip(top[todo], rows[todo])
-            ]
+            # Each (time, row) pair integrated on its own, as a call with
+            # that pair alone: a vector call gives each the same value, bit
+            # for bit. The pairs of one row share the integrand's
+            # evaluations (the row's linear predictor computed once, as for
+            # the pair alone); rows are not evaluated together.
+            groups: dict[bytes, list[int]] = {}
+            for i in np.flatnonzero(todo):
+                groups.setdefault(rows[i].tobytes(), []).append(int(i))
+            failed = np.zeros(len(t), dtype=bool)
+            for members in groups.values():
+                out[members], failed[members] = _incidence_at(
+                    own, others, top[members], rows[members[0]]
+                )
+            # one warning for the call, over every row (principle 22)
+            warn_unsettled_incidence(failed[todo], t[todo])
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -1692,9 +1702,11 @@ class ParametricCompetingRisksRegression(
 
 
 def _incidence_at(
-    own: Any, others: list[Any], upper: float, row: Any
-) -> float:
-    """A cause's incidence at one (time, row) pair, from its own F_k(t)."""
+    own: Any, others: list[Any], upper: npt.NDArray, row: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """A cause's incidence at times of one covariate row, from its own
+    F_k(t) at each (``upper``), each as a call with that time alone, and
+    whether each one's integral stopped before its target."""
     at = np.asarray(row, dtype=float).reshape(1, -1)
 
     def quantile(p: npt.NDArray) -> npt.NDArray:
@@ -1712,8 +1724,8 @@ def _incidence_at(
     # known kink is passed; a kink where another cause's support starts
     # within the cause's, as a positive-support cause against one on the
     # whole line, is left to the rule)
-    return float(
-        incidence_on_probability_scale(
-            np.array([upper]), quantile, [survival(m) for m in others]
-        )[0]
+    return incidence_with_failures(
+        np.asarray(upper, dtype=float),
+        quantile,
+        [survival(m) for m in others],
     )

@@ -1122,6 +1122,9 @@ turnbull_estimator, hr, stages
             m, r_min = len(r), float(np.min(r))
             lo = np.maximum(-log_1mu / r_min, _SMALLEST)
             hi = (m / r_min) * (np.log(m) - log_1mu)
+            # each value stops on its own bracket, so that its answer does
+            # not depend on the other values asked for with it (#1898)
+            done = np.zeros(u_in.shape, dtype=bool)
             for _ in range(400):
                 # a geometric mid-point until the bracket is within a
                 # factor of 2, so a quantile of 1e-150 takes a few dozen
@@ -1136,9 +1139,10 @@ turnbull_estimator, hr, stages
                 too_small = np.where(
                     low, p["log_ff"] < log_u, p["log_sf"] > log_1mu
                 )
-                lo = np.where(too_small, mid, lo)
-                hi = np.where(too_small, hi, mid)
-                if np.all(hi - lo <= 4.0 * np.finfo(float).eps * hi):
+                lo = np.where(done | ~too_small, lo, mid)
+                hi = np.where(done | too_small, hi, mid)
+                done = done | (hi - lo <= 4.0 * np.finfo(float).eps * hi)
+                if np.all(done):
                     break
             out[inside] = lo + 0.5 * (hi - lo)
         return out[0] if scalar else out

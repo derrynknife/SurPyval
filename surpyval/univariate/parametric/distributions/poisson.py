@@ -111,10 +111,14 @@ class Poisson_(OptimisedFitMixin, DiscreteParametricFitter):
             kt = np.where(tail, k, 2.0 * mu + 1.0)
             total = np.ones_like(kt)
             term = np.ones_like(kt)
+            # (each value stops on its own, so that its answer does not
+            # depend on the others asked with it, #1898)
+            done = np.zeros(kt.shape, dtype=bool)
             for n in range(1, 200):
                 term = term * mu / (kt + n)
-                total = total + term
-                if np.all(term <= 1e-17 * total):
+                total = np.where(done, total, total + term)
+                done = done | (term <= 1e-17 * total)
+                if np.all(done):
                     break
             log_hf = np.where(tail, -np.log(total), log_hf)
         return np.exp(log_hf)
