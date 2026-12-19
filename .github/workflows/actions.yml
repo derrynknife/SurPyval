@@ -17,8 +17,9 @@ run-name: SurPyval CI
 # run at once), the PyMC helpers with PyMC installed, the torch helpers
 # with PyTorch installed, the wheel check and the documentation build.
 # Publishing a release (publish.yml) checks that this run passed, the
-# smoke run included. The full calibration studies, and the whole suite
-# on 3.11 and 3.13, run weekly on dev (calibration-weekly.yml).
+# smoke run included. The full calibration studies run weekly on main,
+# and the whole suite on 3.11 and 3.13 and the weekly-only tests weekly
+# on dev (calibration-weekly.yml).
 #
 # Every job has a time limit (``timeout-minutes``) of about twice its time
 # on the 0.26 release run (31 October 2026), so a job that hangs fails
@@ -315,7 +316,7 @@ jobs:
   # grossly wrong result (an implementation bug, not a statistical
   # shortfall; the rule is in calibration.yml's header and
   # surpyval/tests/calibration/README.md). The full studies run weekly on
-  # dev (calibration-weekly.yml) and report.
+  # main (calibration-weekly.yml) and report.
   calibration:
     permissions:
       contents: read

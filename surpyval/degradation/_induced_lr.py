@@ -37,7 +37,10 @@ Bates 2000, section 2.4.2). The bounds on ``F(t)``:
   resampled with replacement, each resample refitted (Davison & Hinkley
   1997, sections 3.8 and 5.2.2); refused where the fit's ``Sigma`` is
   singular, where the percentile bootstrap is not consistent (Andrews
-  2000).
+  2000);
+* ``bca``: Efron's BCa interval of the same refits (Efron 1987; Davison &
+  Hinkley 1997, section 5.3), its acceleration from the jackknife over
+  the units; refused where ``bootstrap`` is.
 """
 
 from __future__ import annotations
@@ -55,6 +58,7 @@ from surpyval._bootstrap import (
     Resample,
     Resampling,
     bootstrap_draws,
+    jackknife_draws,
     percentile_interval,
 )
 from surpyval._likelihood_ratio.profile import profile_bounds
@@ -640,7 +644,7 @@ def induced_cb(
     ``F(t)`` (``on="ff"``) or ``1 - F(t)`` (``on="sf"``) at each ``x``."""
     fit = InducedFit.of(model)
     fit.warn_unconverged()
-    if method == "bootstrap" and fit.on_boundary():
+    if method in ("bootstrap", "bca") and fit.on_boundary():
         raise ValueError(
             f"induced_cb(method={(given or method)!r}) needs a between-unit "
             f"covariance and noise variance inside their range, but at the "
@@ -656,9 +660,17 @@ def induced_cb(
     finite = np.all(np.isfinite(xt), axis=1)
     width = 2 if bound == "two-sided" else 1
     out = np.full((len(t), width), np.nan)
-    if method == "bootstrap":
+    if method in ("bootstrap", "bca"):
         out[finite] = _bootstrap(
-            model, fit, t[finite], on, alpha_ci, bound, n_boot, random_state
+            model,
+            fit,
+            t[finite],
+            on,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            method,
         ).reshape(-1, width)
     else:
         # z rises with F and falls with the survival
@@ -735,10 +747,12 @@ def _bootstrap(
     bound: str,
     n_boot: int,
     random_state: Any,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
     """The percentile interval of ``on`` at ``t`` over ``n_boot``
     resamples of the units, each refitted by maximum likelihood from the
-    fit's own estimates."""
+    fit's own estimates; or (``kind="bca"``) Efron's BCa interval of the
+    same refits, its acceleration from the jackknife over the units."""
     mu, Sigma, sigma2 = fit.estimates()
     start = (Sigma, sigma2)
 
@@ -775,4 +789,9 @@ def _bootstrap(
     fits = bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
     fits.warn(advice="treat the bounds as rough, or use method='lr'")
     estimate = _ff_of(on, fit.z(fit.theta, fit.design_at(t)))
-    return percentile_interval(fits.values, alpha_ci, bound, estimate)
+    if kind == "bootstrap":
+        return percentile_interval(fits.values, alpha_ci, bound, estimate)
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    jack, weights = jackknife_draws(rs, lambda f: f.curve)
+    return bca_bounds(fits.values, estimate, jack, weights, alpha_ci, bound)

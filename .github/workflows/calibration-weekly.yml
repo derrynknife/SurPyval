@@ -1,8 +1,10 @@
 name: calibration-weekly
 
 # The full calibration studies, weekly, on ``main``: every study at its
-# full size (.github/calibration_plan.py's ``all`` groups, their
-# timeouts unchanged), through calibration.yml with ``mode: full``.
+# full size (.github/calibration_plan.py's ``studies`` groups, ``all``
+# but the weekly-only ones, their timeouts unchanged), through
+# calibration.yml with ``mode: studies``; and the weekly-only groups on
+# ``dev`` (``mode: weekly-only``).
 # Calibration reports; it does not gate releases (the maintainer's
 # decision of 15 December 2026; DECISIONS.md). This run gates nothing:
 # each job's summary holds every check's line and the pooled coverage,
@@ -14,12 +16,18 @@ name: calibration-weekly
 # page (scripts/coverage_tables.py) and names the release and the main
 # commit it measured. The release pull request runs the studies as a
 # smoke run instead (actions.yml). The tests in the plan's WEEKLY_ONLY
-# (too long for a release job, #1837) run here only.
+# (correctness tests too long for a release job, not studies, #1837) run
+# here only, on ``dev`` (the ``weekly-only`` job), so that they run
+# before a release, not after (the maintainer's decision of 18 December
+# 2026; DECISIONS.md).
 #
 # GitHub runs a scheduled workflow from the default branch's copy of
 # this file, so a change to it takes effect on the schedule from the
-# next release. The studies check out ``main`` explicitly and the suite
-# below ``dev``, whichever branch the run starts from.
+# next release. The studies check out ``main`` explicitly, and the
+# weekly-only tests and the suite below ``dev``, whichever branch the run
+# starts from.
+# Until that release, a run by hand of this file from ``dev`` fails its
+# studies job: ``main``'s calibration_plan.py has no ``studies`` mode yet.
 #
 # A study that cannot fit GitHub's six hours in one job is to be sharded
 # here (the same seeds and design, its replicates split over jobs and
@@ -44,8 +52,17 @@ jobs:
       contents: read
     uses: ./.github/workflows/calibration.yml
     with:
-      mode: full
+      mode: studies
       ref: main
+
+  # The weekly-only groups (correctness tests, not studies) on ``dev``.
+  weekly-only:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/calibration.yml
+    with:
+      mode: weekly-only
+      ref: dev
 
   # The whole test suite on Python 3.11 and 3.13, which the release run
   # tests without the long tests and with a sample of the conformance

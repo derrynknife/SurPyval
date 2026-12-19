@@ -286,12 +286,12 @@ def likelihood_region(model: Any) -> Any:
     return joint_region(names, np.concatenate(starts), parts, cov)
 
 
-def check_rows(model: Any) -> None:
-    """Refuse the bootstrap of a model that does not hold how it was
-    fitted."""
+def check_rows(model: Any, method: str = "bootstrap") -> None:
+    """Refuse the bootstrap (``method``, ``"bootstrap"`` or ``"bca"``) of
+    a model that does not hold how it was fitted."""
     if getattr(model, "_fitters", None) is None:
         raise no_data_error(
-            "bootstrap",
+            method,
             "this model does not hold how it was fitted (a model restored "
             "with from_dict)",
             model,
@@ -412,7 +412,7 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     """The case-bootstrap refits of ``model``, the subjects drawn with
     replacement (``surpyval._bootstrap``). Kept on the model for an
     integer seed."""
-    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+    from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
     check_rows(model)
     n_boot = check_n_boot(n_boot)
@@ -425,6 +425,18 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
+    found = bootstrap_draws(resampling(model), None, n_boot, random_state)
+    if key is not None:
+        kept[key] = found
+    return found
+
+
+def resampling(model: Any) -> Any:
+    """What the case bootstrap of ``model`` draws (the subjects, each
+    with every row or visit it has; without ``i`` each row's ``n``
+    units, each on its own) and how it refits (:func:`refit`)."""
+    from surpyval._bootstrap import Resampling
+
     if getattr(model, "_panel", None) is not None:
         # (the subjects, each with every visit it has)
         counts = np.ones(model._panel.size)
@@ -439,13 +451,9 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
             if data.ids_given
             else None
         )
-    rs = Resampling(
+    return Resampling(
         counts, lambda r: refit(model, r.counts, r.drawn), units=units
     )
-    found = bootstrap_draws(rs, None, n_boot, random_state)
-    if key is not None:
-        kept[key] = found
-    return found
 
 
 def logit_bounds(
@@ -489,19 +497,38 @@ def bootstrap_bounds(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    method: str = "bootstrap",
 ) -> npt.NDArray:
     """The percentile bound over the refits of ``value_of(m)``: the values
     at every point of ``model`` with a refit's transition models
     (:func:`at_models`), or ``value_of(None)`` for a refit with no
-    transition (every hazard at 0)."""
+    transition (every hazard at 0). With ``method="bca"``, Efron's BCa
+    interval of the same refits, its acceleration from the jackknife over
+    the same units (each subject left out once; without ``i``, each row
+    of count ``n`` once, standing for its ``n`` units), its refits kept
+    on the model with the bootstrap's."""
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
     # (a refit whose hazard runs to 0 is the model without it: its limit)
     found.warn(advice=refit_advice(model), at_limit=True)
+
+    def value(fit: Any) -> npt.NDArray:
+        m = None if fit.model is None else at_models(model, fit.model)
+        return np.ravel(value_of(m))
+
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):
-            m = None if fit.model is None else at_models(model, fit.model)
-            draws[b] = np.ravel(value_of(m))
-    return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+            draws[b] = value(fit)
+    if method == "bootstrap":
+        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    rs = resampling(model)
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if "jackknife" not in kept:
+        kept["jackknife"] = jackknife_fits(rs)
+    jack, weights = jackknife_draws(rs, value, kept["jackknife"])
+    return bca_bounds(draws, est, jack, weights, alpha_ci, bound)

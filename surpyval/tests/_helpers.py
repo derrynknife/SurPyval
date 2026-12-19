@@ -554,3 +554,36 @@ def without(unit, n_units, n_with, n_without, other=None):
         other = 1 if unit == 0 else 0
     out = [np.where(np.arange(n_units) == unit, other, np.arange(n_units))]
     return out * n_without + [np.arange(n_units)] * n_with
+
+
+def textbook_bca(draws, estimate, jackknife, alpha_ci=0.05, bound="two-sided"):
+    """Efron's BCa interval of one statistic, written from the textbook
+    and nothing of the package's: ``draws`` the bootstrap replicates,
+    ``estimate`` the statistic on the data, ``jackknife`` the statistic
+    with each unit left out in turn (one value per unit, repeated for a
+    row of count ``n``).
+
+    Efron (1987, JASA 82); Efron & Tibshirani (1993), eq. 14.10 and
+    14.15: ``z0 = Phi^-1(#{theta* < theta_hat} / B)``, ``a = sum (mean -
+    theta_i)^3 / (6 [sum (mean - theta_i)^2]^(3/2))``, each end the
+    replicates' quantile at ``Phi(z0 + (z0 + z) / (1 - a (z0 + z)))``,
+    read at the ``(B + 1) p``-th smallest (Davison & Hinkley 1997,
+    section 5.2.2; numpy's ``"weibull"`` rule)."""
+    from scipy.stats import norm
+
+    draws = np.asarray(draws, dtype=float)
+    jackknife = np.asarray(jackknife, dtype=float)
+    z0 = norm.ppf(np.mean(draws < estimate))
+    d = jackknife.mean() - jackknife
+    a = np.sum(d**3) / (6.0 * np.sum(d**2) ** 1.5)
+    tails = {
+        "two-sided": [alpha_ci / 2, 1 - alpha_ci / 2],
+        "lower": [alpha_ci],
+        "upper": [1 - alpha_ci],
+    }[bound]
+    out = []
+    for tail in tails:
+        z = z0 + norm.ppf(tail)
+        level = norm.cdf(z0 + z / (1 - a * z))
+        out.append(np.quantile(draws, level, method="weibull"))
+    return np.array(out) if bound == "two-sided" else out[0]

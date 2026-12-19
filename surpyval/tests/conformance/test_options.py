@@ -151,6 +151,10 @@ NOT_SWEPT = {
     "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
     "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
+    "coverage_check": "a simulation of the coverage of one of the model's "
+    "bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and "
+    "bound are passed on to that bound, not an interval of its own; "
+    "checked in univariate/parametric/test_coverage_check.py",
     "diagnose": "checks of the model's assumptions: alpha_ci is the level "
     "each check's test is judged at, not an interval's; checked in "
     "tests/diagnostics",

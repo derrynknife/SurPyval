@@ -22,6 +22,148 @@ other sample sizes or models.
 
 .. include:: coverage/run.rst.inc
 
+Checking a bound's coverage yourself
+------------------------------------
+
+The studies are a representative set: they check the package's methods
+and catch regressions, but they cannot cover every model, function,
+method, level and design. A fitted parametric model can check one of its
+own bounds at your design with ``coverage_check``. It takes the fitted
+model as the truth, simulates ``n_sim`` data sets from it with your
+design (the same number of units and the same censoring), refits the
+model to each with its own options, computes the bound you ask for on
+each refit, and reports the share that hold the fitted model's value,
+with its Monte Carlo standard error :math:`\sqrt{c(1 - c)/n_{sim}}`.
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118,
+         150, 54, 103, 110, 56, 150, 150]
+    c = [0] * 15 + [1] + [0] * 4 + [1, 1]
+    model = surv.Weibull.fit(x, c=c)
+    check = model.coverage_check([50, 100], on="sf", n_sim=200,
+                                 random_state=1)
+    print(check)
+
+The three units still running at 150 are read as a test stopped at that
+time (type I censoring), and every simulated data set is censored there
+too.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (check.design, check.censor_time) == ("type1", 150.0), check
+
+What the result means
+~~~~~~~~~~~~~~~~~~~~~
+
+- **It is the coverage at the fitted parameters**, not at the unknown
+  true ones. Where a bound's coverage changes slowly with the parameters
+  and the fit is good, the two are close; near the edge of a parameter's
+  space, or with very few failures, they may not be.
+- **It is a Monte Carlo estimate.** A bound that holds its level gives a
+  coverage within two or three standard errors of the nominal
+  ``1 - alpha_ci``; 1000 replicates (the default) measure a 95% coverage
+  to about 0.007.
+- **A replicate whose simulation or refit failed, whose bound raised on the
+  refit, or whose bound is** ``nan`` **is counted as a miss**: a bound the
+  method did not produce did not cover. The package's bounds refuse data they
+  have no bound for and fail numerically with the same ``ValueError``, so the
+  check does not try to tell the two apart: each is a miss. The result counts
+  them by kind (``failed`` for the refits, ``bound_failed`` for the bounds,
+  ``nan_bounds``), and a warning at the end says how many, with the first
+  message of each kind (the bound failures by exception type). A bound that
+  fails on many data sets of your design is itself a finding: check another
+  ``method`` the same way. The misses below and above the truth are counted too
+  (``below``, ``above``), so a bound that is short on one side shows it.
+- **What refuses the check.** Before simulating anything the check calls the
+  bound once on your own fit, with the same arguments; if the bound refuses
+  there (an exact interval on type I censored data, say), the check refuses
+  with the bound's own message: the bound is not offered for this fit. If no
+  replicate produced a bound (every one failed or gave ``nan``), the check
+  refuses too: there is no coverage to report. A ``TypeError``,
+  ``AttributeError`` or ``NameError`` on a replicate is an error in code, not
+  in the data: it is raised, not counted.
+- It checks one bound at one design. It does not replace the package's
+  own correctness tests.
+
+Any bound of the model can be checked: ``on="sf"``, ``"ff"``, ``"Hf"``,
+``"hf"`` or ``"df"`` (``cb``), ``on="param"`` with the parameter's name
+as ``x`` (``param_cb``), ``on="quantile"`` with the probabilities as
+``x`` (``quantile_cb``) and ``on="mean"`` (``mean_cb``), with any
+``method``, ``alpha_ci`` and ``bound`` the bound takes. The lower 95%
+bound on the B10 life, by the Wald method (pass ``method="lr"`` for the
+likelihood-ratio bound, which takes longer):
+
+.. jupyter-execute::
+
+    check = model.coverage_check(0.1, on="quantile", bound="lower",
+                                 n_sim=200, random_state=2)
+    print(check.coverage, check.standard_error)
+
+This is what the check is for: with 22 units, 19 of them failures, the
+Wald lower bound on the B10 life covers 0.885 here, about three of its
+standard errors short of the nominal 0.95. The Wald bound on a quantile
+far in the tail is a quadratic approximation that small samples do not
+support; the likelihood-ratio bound (``method="lr"``) is the one to try
+next, and the same call checks it.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(check.coverage[0]), 3) == 0.885, check.coverage
+    assert round(float((0.95 - check.coverage[0])
+                       / check.standard_error[0])) == 3, check
+
+How the design is reproduced
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The check reads the censoring from the data (``design=None``), and says
+which it simulated (``check.design``):
+
+- **complete** data: each data set is as many draws as the data have
+  units (the sum of the counts ``n``);
+- **type I**: every censored unit at one time above every failure: each
+  draw past that time is censored there;
+- **type II**: every censored unit at the last failure, a test stopped at
+  its ``r``-th failure: each data set keeps its first ``r`` draws and
+  censors the rest there. The same data could be a test stopped at that
+  time with a failure falling on it (type I), so the check warns that it
+  read them as type II; ``design=`` that time simulates type I, and
+  ``design="type2"`` says it was type II;
+- **random** censoring, anything else: each unit's censoring time is
+  drawn from the Kaplan-Meier estimate of the censoring distribution (the
+  reverse Kaplan-Meier, the censored units as its events). Where that
+  estimate does not reach 0 (the largest observation is a failure), what
+  it leaves is put at the largest observation, the end of follow-up.
+
+``design=`` overrides it: one of ``"complete"``, ``"type1"``, ``"type2"`` and
+``"random"``, a censoring time (type I there), or one censoring time per unit.
+A censoring time must lie above the start of the model's support (above 0 for a
+lifetime distribution, any number for one on the whole line, such as the
+Normal). Left- and interval-censored and truncated data, weighted fits,
+limited-failure and zero-inflated models and discrete or custom distributions
+are refused for now, with the reason and what to do instead: simulate data sets
+by hand with ``model.random`` and refit each, or use a bootstrap bound, which
+resamples the data as they are.
+
+The cost
+~~~~~~~~
+
+A check is ``n_sim`` refits and ``n_sim`` bounds. A bootstrap or BCa bound is
+nested: each replicate's bound is ``n_boot`` refits of its own (and the
+jackknife's one per unit for BCa), so ``n_sim=1000`` with ``n_boot=200`` is two
+hundred thousand fits. After its second replicate (the first carries one-off
+start-up costs) the check warns of a nested bound's cost, and of any check it
+estimates will take over a minute, with the number of fits and the time it
+expects from the second replicate's; interrupt it and pass a smaller ``n_sim``
+(or ``n_boot``) for a quicker, less precise check. ``check.fits`` and
+``check.seconds`` record what a check did.
+
 How to read a table
 -------------------
 
