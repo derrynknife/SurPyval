@@ -1888,9 +1888,15 @@ class Parametric(
             what to do instead (simulate by hand with :meth:`random`, or
             use a bootstrap bound); for an argument it does not take (a
             censoring time outside the model's support, a fixed
-            parameter); before simulating anything, whatever the bound
-            itself refuses on this model (its own message: the bound is
-            not offered for this fit); and when every replicate failed.
+            parameter, a key of ``bound_options`` the bound does not
+            take); before simulating anything, whatever the bound itself
+            refuses on this model (its own message: the bound is not
+            offered for this fit); and when no replicate produced a bound
+            (every one raised or gave ``nan``).
+        TypeError, AttributeError, NameError
+            Raised on a replicate (by the simulation, the refit or the
+            bound): an error in code, not in the data, propagated rather
+            than counted as a miss.
 
         Notes
         -----
@@ -1898,14 +1904,18 @@ class Parametric(
         model, with the same arguments, before anything is simulated, and
         what it raises there refuses the check. After that, a replicate
         whose simulation or refit raises (``failed``), whose bound raises
-        on the refit (``bound_failed``: any exception, a ``ValueError``,
-        ``NoFiniteMaximumError`` or ``LinAlgError`` alike -- the package's
-        bounds refuse data and fail numerically with the same
-        ``ValueError``), or whose bound is ``nan`` (``nan_bounds``) is a
-        miss in the denominator: the method did not produce a bound on
-        that data set. Each kind is counted, and a warning at the end
-        gives the counts and the first message of each. Only a check
-        whose every replicate failed refuses.
+        on the refit (``bound_failed``), or whose bound is ``nan``
+        (``nan_bounds``) is a miss in the denominator: the method did not
+        produce a bound on that data set. Any exception counts so except a
+        ``TypeError``, ``AttributeError`` or ``NameError``, which is an
+        error in code, not in the data, and propagates; a ``ValueError``,
+        ``NoFiniteMaximumError`` or ``LinAlgError`` alike is a miss (the
+        package's bounds refuse data and fail numerically with the same
+        ``ValueError``). Each kind is counted, and a warning at the end
+        gives the counts, and the bound failures by exception type with
+        the first message of each type. A check in which no replicate
+        produced a bound (every one raised, or gave ``nan`` at every
+        point) refuses.
 
         Examples
         --------
