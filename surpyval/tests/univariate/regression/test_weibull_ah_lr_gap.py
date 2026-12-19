@@ -27,16 +27,24 @@ def model():
     return fresh_conformance_fit("WeibullAH")
 
 
+def _cb(on):
+    def call(m, k):
+        return m.cb(2.0, ROW, on=on, **k)
+
+    return call
+
+
+def _param_cb(name):
+    def call(m, k):
+        return m.param_cb(name, **k)
+
+    return call
+
+
 CALLS = {
+    **{f"cb[{on}]": ("cb", _cb(on)) for on in ("sf", "ff", "Hf", "hf", "df")},
     **{
-        f"cb[{on}]": ("cb", lambda m, k, on=on: m.cb(2.0, ROW, on=on, **k))
-        for on in ("sf", "ff", "Hf", "hf", "df")
-    },
-    **{
-        f"param_cb[{name}]": (
-            "param_cb",
-            lambda m, k, name=name: m.param_cb(name, **k),
-        )
+        f"param_cb[{name}]": ("param_cb", _param_cb(name))
         for name in ("alpha", "beta", "coef_0", "coef_1")
     },
     "quantile_cb": ("quantile_cb", lambda m, k: m.quantile_cb(0.5, ROW, **k)),
@@ -74,7 +82,9 @@ def test_every_likelihood_ratio_bound_is_refused(model, call):
     _check_refusal(str(refusal.value), name)
 
 
-@pytest.mark.parametrize("alias", ["profile", "likelihood", "Likelihood-Ratio"])
+@pytest.mark.parametrize(
+    "alias", ["profile", "likelihood", "Likelihood-Ratio"]
+)
 def test_the_aliases_of_lr_are_refused_the_same_way(model, alias):
     with pytest.raises(ValueError) as refusal:
         model.cb(2.0, ROW, method=alias)
