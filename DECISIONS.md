@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-19
 
+### Every bound refuses on a Beta4 fit with no finite maximum (19 Dec 2026, #1862)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Wald and bootstrap bounds also refuse on a Beta4 fit with no finite maximum (#1862). | maintainer (19 Dec 2026) | The question left open by (a) of the 17 Dec 2026 entry below ("A Beta4 fit with no finite maximum refuses its likelihood-ratio bounds"). | done |
+| How: one refusal, `Parametric._refuse_no_maximum`, raised from `_bound_kind` (the check every bound method makes of its `method=`) and from `_check_summary_cb`, so it comes before anything is computed, for every value of `method=` (`'wald'`, the default, `'lr'`, `'bootstrap'`, `'bca'`, `'exact'`, `'parametric_bootstrap'` and unknown values alike), on `param_cb`, `cb`, `quantile_cb`, `mean_cb`, `mrl_cb`, `rmst_cb`, `cs_cb`, and on `rmst`, whose interval is a Wald bound; an empty query is refused too. The family's reason (`Beta4._no_maximum`, renamed from `_lr_no_maximum`) now says why no kind of interval has a meaning, and its alternatives no longer name a `method=` on the same fit: `how='MPS'` with that fit's bootstrap or BCa bounds, or the ends fixed where known (a two-parameter Beta on `[a, b]`). The held-shape exemption (an end whose shape the user held at 1 or more) stays. | proposed | Principles 2 and 22 (a refusal names the argument, says why and what to use, and the alternative runs: both were checked on the fixture's data). A `method=` named after "Use" would be followed by the option sweep on the same fit, where it is now refused. | done |
+| The fit's standard errors and covariance (`standard_errors()`, `covariance()`) are not refused: the fit's "No finite maximum" warning already says they are meaningless, and they are not bound methods. `get_plot_data` (and so `plot`) draws no band for such a fit, as for a fit with no covariance, rather than raising. | proposed | The maintainer's decision is about bounds; refusing the covariance would change `summary`, serialisation and every caller that reads it, which is a question of its own. | done |
+| The conformance fixture's Beta4 case (a fit with no maximum) sweeps no bound (`_NO_BOUNDS` in `registry_cases.py`, `ALSO_OFFERED_CASE["Beta4"]` empty), its stale known failure (`param_cb[wald]`, #461) is removed, and `test_every_uncertainty_method_is_swept` excuses a bound method that gives this refusal (`_refuses_without_maximum`). `test_beta4_no_maximum.py` checks each refusal, that the alternatives give finite bounds, and that an interior fit keeps its bounds. | proposed | The registry declares only what the fit offers; the refusals' words are pinned where the Beta4's other no-maximum behaviour is. | done |
+
 ### An elliptical copula's search stops where it can make no progress (19 Dec 2026, #1919)
 
 | Decision | By | Reason | Status |

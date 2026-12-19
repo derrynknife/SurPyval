@@ -238,10 +238,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
     },
     # The fixture's fit ran a onto the smallest observation, where the
-    # likelihood is unbounded: no maximum, so no likelihood-ratio bound,
-    # refused by name (#1862); the bootstrap stays
+    # likelihood is unbounded: no maximum, so no bound of any kind, each
+    # refused by name whatever its method= (#1862, the maintainer, 19 Dec
+    # 2026); the case sweeps none (registry_cases.py, _NO_BOUNDS)
     "Beta4": {
-        method: ("bootstrap", "bca")
+        method: ()
         for method in (
             "cb",
             "cs_cb",
