@@ -223,3 +223,86 @@ def test_a_decision_closes_only_a_refusal_giving_its_reason(matrix):
         is None
     )
     assert matrix.closing_decision("ClaytonCopula", "CopulaModel", *args, ifm)
+
+
+# -- What a user can check (coverage_check), on a few cases -------------------
+
+CHECK_CASES = ("Weibull", "Bernoulli", "Weibull[lfp]", "AMHCopula")
+
+
+@pytest.fixture(scope="module")
+def checked(matrix, data):
+    """The committed data cut to a few cases and marked by
+    ``annotate_checks`` with the registry's own fits."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] in CHECK_CASES]
+    reasons = small["reasons"]
+    ids = {text: i for i, text in enumerate(reasons)}
+
+    def keep(text):
+        if text not in ids:
+            ids[text] = len(reasons)
+            reasons.append(text)
+        return ids[text]
+
+    matrix.annotate_checks(small["cases"], keep)
+    return small
+
+
+def _cells(data, name):
+    case = next(c for c in data["cases"] if c["case"] == name)
+    return {
+        (row["function"], row["target"], kind): cell
+        for row in case["rows"]
+        for kind, cell in row["cells"].items()
+    }
+
+
+def test_a_plain_weibull_cell_is_checkable(checked):
+    cells = _cells(checked, "Weibull")
+    assert cells[("cb", "sf", "wald")]["check"] == "yes"
+    assert cells[("param_cb", None, "lr")]["check"] == "yes"
+    assert cells[("quantile_cb", "qf", "bootstrap")]["check"] == "yes"
+    assert cells[("mean_cb", None, "wald")]["check"] == "yes"
+    # a bound function the check does not take, with the reason
+    reason = checked["reasons"][
+        cells[("mrl_cb", "mrl", "wald")]["check_reason"]
+    ]
+    assert cells[("mrl_cb", "mrl", "wald")]["check"] == "no"
+    assert "does not take mrl_cb" in reason
+    # a cell that is not offered is not marked
+    assert "check" not in cells[("cb", "sf", "exact")]
+
+
+@pytest.mark.parametrize(
+    "name, words",
+    [
+        ("Bernoulli", "discrete distribution"),
+        ("Weibull[lfp]", "limited-failure"),
+        ("AMHCopula", "CopulaModel has no coverage_check yet"),
+    ],
+)
+def test_a_case_the_check_cannot_take_says_why(checked, name, words):
+    offered = [c for c in _cells(checked, name).values() if "check" in c]
+    assert offered and all(c["check"] == "no" for c in offered)
+    reasons = {checked["reasons"][c["check_reason"]] for c in offered}
+    assert any(words in r for r in reasons), reasons
+
+
+def test_the_page_and_survey_show_what_a_user_can_check(matrix, checked):
+    page = matrix.render(checked)
+    assert "What a user can check" in page
+    view = matrix.check_view(checked)
+    assert view["Parametric"]["checkable"] > 0
+    rows = {r["model"]: r for r in matrix.survey_view(checked)["rows"]}
+    assert rows["Parametric"]["user_check"]["checkable"] > 0
+    assert rows["CopulaModel"]["user_check"]["checkable"] == 0
+
+
+def test_unmarked_data_render_without_the_check(matrix, data):
+    assert not matrix.has_checks(data)
+    assert "What a user can check" not in matrix.render(data)
+    rows = matrix.survey_view(data)["rows"]
+    assert all("user_check" not in r for r in rows)

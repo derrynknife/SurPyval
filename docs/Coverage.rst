@@ -75,15 +75,18 @@ What the result means
   check does not try to tell the two apart: each is a miss. The result counts
   them by kind (``failed`` for the refits, ``bound_failed`` for the bounds,
   ``nan_bounds``), and a warning at the end says how many, with the first
-  message of each kind. A bound that fails on many data sets of your design is
-  itself a finding: check another ``method`` the same way. The misses below and
-  above the truth are counted too (``below``, ``above``), so a bound that is
-  short on one side shows it.
+  message of each kind (the bound failures by exception type). A bound that
+  fails on many data sets of your design is itself a finding: check another
+  ``method`` the same way. The misses below and above the truth are counted too
+  (``below``, ``above``), so a bound that is short on one side shows it.
 - **What refuses the check.** Before simulating anything the check calls the
   bound once on your own fit, with the same arguments; if the bound refuses
   there (an exact interval on type I censored data, say), the check refuses
-  with the bound's own message: the bound is not offered for this fit. If every
-  replicate fails, the check refuses too: there is no coverage to report.
+  with the bound's own message: the bound is not offered for this fit. If no
+  replicate produced a bound (every one failed or gave ``nan``), the check
+  refuses too: there is no coverage to report. A ``TypeError``,
+  ``AttributeError`` or ``NameError`` on a replicate is an error in code, not
+  in the data: it is raised, not counted.
 - It checks one bound at one design. It does not replace the package's
   own correctness tests.
 

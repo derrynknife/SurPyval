@@ -1904,8 +1904,11 @@ class Parametric(
         ``ValueError``), or whose bound is ``nan`` (``nan_bounds``) is a
         miss in the denominator: the method did not produce a bound on
         that data set. Each kind is counted, and a warning at the end
-        gives the counts and the first message of each. Only a check
-        whose every replicate failed refuses.
+        gives the counts, the bound failures by exception type with the
+        first message of each type. A check in which no replicate
+        produced a bound (every one failed or was ``nan``) refuses. A
+        ``TypeError``, ``AttributeError`` or ``NameError`` on a replicate
+        is an error in code, not in the data, and propagates.
 
         Examples
         --------

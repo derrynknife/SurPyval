@@ -45,6 +45,14 @@ by call):
     (:data:`CLOSED_BY_DECISION`), classifies every cell, and writes
     ``docs/_data/bounds_matrix.json`` and the page. ``--commit`` names the
     ``dev`` commit the calls were made on (on a branch, ``HEAD`` is not).
+``annotate``
+    marks every offered cell of the committed JSON with whether a user can
+    check its coverage on their own fit (``coverage_check``; ``"check"``
+    and ``"check_reason"``: the model class has no check yet, its design
+    is refused by ``_coverage_check.refusal``, or the bound function is
+    not one it takes), fitting only the plain parametric fixtures, and
+    renders. ``build`` does the same. The page then lists it ("What a
+    user can check") and the survey's view gives each row's count.
 ``render``
     writes ``docs/Bounds Matrix.rst`` from the JSON alone (the lists, the
     totals and the survey's view are derived here). ``--check`` renders
@@ -3120,6 +3128,9 @@ def build(args):
     out_cases = [
         builder.case(name, data) for name, data in builder.cache.items()
     ]
+    # the cells a user can check with coverage_check (cheap: fits only
+    # the fixtures of the classes that have it)
+    annotate_checks(out_cases, builder.keep)
     # every evidence entry names a row of the matrix (a misspelt case or
     # target would credit nothing, silently)
     tables = {**REFERENCE_TESTS, **COVERAGE_STUDIES}
@@ -3711,6 +3722,149 @@ def _lists(data):
 
 
 # ---------------------------------------------------------------------------
+# The coverage check a user can run on the fit (Parametric.coverage_check)
+# ---------------------------------------------------------------------------
+#: The matrix's (function, target) rows that ``coverage_check`` takes, and
+#: the ``on=`` it checks each with (``_coverage_check.ON``).
+CHECK_ON = {
+    **{("cb", t): t for t in ("sf", "ff", "Hf", "hf", "df")},
+    ("param_cb", None): "param",
+    ("quantile_cb", "qf"): "quantile",
+    ("mean_cb", None): "mean",
+}
+#: The model classes with a ``coverage_check`` (the maintainer's order of
+#: 18 Dec 2026: plain parametric models first, DECISIONS.md).
+CHECKABLE_CLASSES = ("Parametric",)
+
+
+def case_check(case_name, model_class, fit=None):
+    """Why a user cannot run ``coverage_check`` on the case's fit (a
+    sentence), or ``None`` where they can: the model class has no check
+    yet, or ``_coverage_check.refusal`` refuses the fit's design (its
+    data, censoring, options). Fits the case's fixture (``fit``, the
+    registry's own fitting function, for tests) only for a class that has
+    the check."""
+    if model_class not in CHECKABLE_CLASSES:
+        return (
+            f"{model_class} has no coverage_check yet (plain parametric "
+            "models first; the other families follow, DECISIONS.md, 18 "
+            "Dec 2026): simulate data sets from the fit by hand, refit "
+            "each and count"
+        )
+    from surpyval.univariate.parametric import _coverage_check
+
+    if fit is None:
+        from surpyval.tests.conformance.registry import CASES
+        from surpyval.tests.conformance.registry_families import fitted
+
+        case = next(c for c in CASES if c.name == case_name)
+
+        def fit():
+            return fitted(case)
+
+    try:
+        model = fit()
+    except Exception as error:  # the fixture is the registry's concern
+        return f"the case's fit raised {type(error).__name__}: {error}"
+    if not hasattr(model, "coverage_check"):
+        return f"{type(model).__name__} has no coverage_check yet"
+    return _coverage_check.refusal(model)
+
+
+def cell_check(case_reason, row, cell):
+    """``("yes", None)`` where a user can check an offered cell's coverage
+    with ``coverage_check``, ``("no", reason)`` where they cannot, and
+    ``None`` for a cell that is not offered (nothing to check)."""
+    if cell.get("state") != OFFERED:
+        return None
+    if case_reason:
+        return ("no", case_reason)
+    if (row["function"], row.get("target")) not in CHECK_ON:
+        what = row["function"] + (
+            f" on {row['target']}" if row.get("target") else ""
+        )
+        return (
+            "no",
+            f"coverage_check does not take {what} yet (it checks cb on "
+            "sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb)",
+        )
+    return ("yes", None)
+
+
+def annotate_checks(cases, keep, fit_of=None):
+    """Mark every offered cell of ``cases`` (the JSON's) ``"check":
+    "yes"`` or ``"no"`` with ``"check_reason"`` (an index ``keep`` gives
+    the reason's text); ``fit_of(name)``, for tests, gives a case's fit
+    function. Returns the cases."""
+    for case in cases:
+        if not case.get("rows"):
+            continue
+        fit = fit_of(case["case"]) if fit_of else None
+        reason = case_check(case["case"], case["model_class"], fit)
+        for row in case["rows"]:
+            for cell in row["cells"].values():
+                state = cell_check(reason, row, cell)
+                cell.pop("check", None)
+                cell.pop("check_reason", None)
+                if state is None:
+                    continue
+                cell["check"] = state[0]
+                if state[1]:
+                    cell["check_reason"] = keep(state[1])
+    return cases
+
+
+def annotate(path):
+    """``annotate``: the committed JSON with its offered cells marked
+    (``annotate_checks``), its reasons extended, written back."""
+    data = json.loads(path.read_text())
+    reasons = data["reasons"]
+    ids = {text: i for i, text in enumerate(reasons)}
+
+    def keep(text):
+        if text not in ids:
+            ids[text] = len(reasons)
+            reasons.append(text)
+        return ids[text]
+
+    annotate_checks(data["cases"], keep)
+    path.write_text(dump(data))
+    print(f"wrote {path.relative_to(ROOT)}")
+
+
+def has_checks(data):
+    """Whether the data mark the cells a user can check (built after the
+    coverage check's column was added)."""
+    return any(
+        "check" in cell for _case, _row, _kind, cell in _iter_cells(data)
+    )
+
+
+def check_view(data):
+    """By model class: the offered cells, those a user can check with
+    ``coverage_check``, and the reasons for the others (with their cases),
+    for the page and the survey."""
+    reasons = data["reasons"]
+    out: OrderedDict[str, dict] = OrderedDict()
+    for case, _row, _kind, cell in _iter_cells(data):
+        if "check" not in cell:
+            continue
+        entry = out.setdefault(
+            case["model_class"],
+            {"offered": 0, "checkable": 0, "reasons": OrderedDict()},
+        )
+        entry["offered"] += 1
+        if cell["check"] == "yes":
+            entry["checkable"] += 1
+        else:
+            why = reasons[cell["check_reason"]]
+            names = entry["reasons"].setdefault(why, [])
+            if case["case"] not in names:
+                names.append(case["case"])
+    return out
+
+
+# ---------------------------------------------------------------------------
 # The survey's view: one row a model class, one column a bound type
 # ---------------------------------------------------------------------------
 SURVEY_COLUMNS = OrderedDict(
@@ -3750,6 +3904,7 @@ def survey_view(data):
     have; ``pivotal`` and ``jeffreys`` are a row's ``also_offers``, as the
     survey shows them. A cell still running at the time limit is left
     out of its column's status and listed under ``slow``."""
+    checks = check_view(data) if has_checks(data) else None
     by_class: OrderedDict[str, list] = OrderedDict()
     for case in sorted(
         data["cases"],
@@ -3834,16 +3989,25 @@ def survey_view(data):
                 if kind in ("pivotal", "jeffreys") and c["state"] == OFFERED
             }
         )
-        rows.append(
-            {
-                "model": cls,
-                "family": cases[0]["family"],
-                "cases": len(cases),
-                "bound_methods": functions,
-                "cells": cells,
-                "also_offers": also,
-            }
-        )
+        survey_row = {
+            "model": cls,
+            "family": cases[0]["family"],
+            "cases": len(cases),
+            "bound_methods": functions,
+            "cells": cells,
+            "also_offers": also,
+        }
+        if checks is not None:
+            entry = checks.get(cls)
+            survey_row["user_check"] = (
+                {
+                    "offered": entry["offered"],
+                    "checkable": entry["checkable"],
+                }
+                if entry
+                else {"offered": 0, "checkable": 0}
+            )
+        rows.append(survey_row)
     return {"columns": list(SURVEY_COLUMNS), "rows": rows}
 
 
@@ -4491,6 +4655,33 @@ def _render_more(data, add):
         f"``{i['kind']}`` at n_boot = {i['n_boot']}: {i['state']}",
     )
     del reasons
+    if has_checks(data):
+        _render_checks(data, add)
+
+
+def _render_checks(data, add):
+    """The cells a user can check themselves (``coverage_check``)."""
+    title = "What a user can check"
+    add(title)
+    add("-" * len(title))
+    add("")
+    add(
+        "Offered cells whose coverage a user can measure on their own fit "
+        "with ``coverage_check`` (:doc:`Coverage`, \"Checking a bound's "
+        "coverage yourself\"): it simulates data sets of the fit's design "
+        "from the fit, refits each and counts the bounds that hold the "
+        "fit's value. By model class, the offered cells, those it can "
+        "check, and why it cannot check the others (with the cases)."
+    )
+    add("")
+    for cls, entry in check_view(data).items():
+        add(
+            f"- {_rst(cls)}: {entry['checkable']} of {entry['offered']} "
+            "offered cells"
+        )
+        for why, names in entry["reasons"].items():
+            add(f"  - {_rst(why)} ({_rst(_cases_text(names, 4))})")
+    add("")
 
 
 def _rst_keep(text):
@@ -4587,6 +4778,12 @@ def main(argv=None):
     b.add_argument("--date", default="", help="the date of the calls")
     sub.add_parser("render", help="write the page from the JSON")
     sub.add_parser(
+        "annotate",
+        help="mark in the JSON the offered cells a user can check with "
+        "coverage_check (fits the plain parametric fixtures; no calls), "
+        "and render",
+    )
+    sub.add_parser(
         "survey", help="print the survey's view (a row a model class)"
     )
     args = parser.parse_args(argv)
@@ -4606,6 +4803,9 @@ def main(argv=None):
         build(args)
         PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
     elif args.step == "render":
+        PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
+    elif args.step == "annotate":
+        annotate(JSON_PATH)
         PAGE_PATH.write_text(render(json.loads(JSON_PATH.read_text())))
     elif args.step == "survey":
         data = json.loads(JSON_PATH.read_text())

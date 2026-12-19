@@ -244,6 +244,19 @@ def refusal(model: Any) -> str | None:
     from . import _bootstrap
     from .parametric import is_custom_distribution
 
+    if getattr(model.dist, "discrete", False) or is_custom_distribution(
+        model.dist
+    ):
+        kind = (
+            "a custom distribution"
+            if is_custom_distribution(model.dist)
+            else "a discrete distribution"
+        )
+        return (
+            f"coverage_check does not yet simulate {kind}: its data are "
+            "not the lifetimes and right-censoring the check reproduces. "
+            + INSTEAD
+        )
     data = getattr(model, "data", None)
     if data is None:
         return (
@@ -267,19 +280,6 @@ def refusal(model: Any) -> str | None:
             "never-failing or dead-on-arrival units need a design of their "
             "own. Use random_data to simulate it by hand and refit each "
             "data set, or a bootstrap bound (method='bootstrap')."
-        )
-    if getattr(model.dist, "discrete", False) or is_custom_distribution(
-        model.dist
-    ):
-        kind = (
-            "a custom distribution"
-            if is_custom_distribution(model.dist)
-            else "a discrete distribution"
-        )
-        return (
-            f"coverage_check does not yet simulate {kind}: its data are "
-            "not the lifetimes and right-censoring the check reproduces. "
-            + INSTEAD
         )
     if model.method != "MLE" and model.method not in _bootstrap.REFIT_METHODS:
         return (
@@ -444,10 +444,10 @@ def _design(model: Any, design: Any) -> _Design:
             f"observed to fail); got {np.min(values):g}. Pass censoring "
             "times inside the support."
         )
+    if np.isinf(values).all():
+        # censored at infinity: nothing is censored
+        return _Design("complete", total)
     if values.ndim == 0:
-        if np.isinf(values):
-            # censored at infinity: nothing is censored
-            return _Design("complete", total)
         return _Design("type1", total, censor_time=float(values))
     return _Design("fixed", total, times=values)
 
@@ -635,12 +635,27 @@ def _check_n(name: str, value: Any, least: int) -> int:
 
 _RESERVED = ("alpha_ci", "bound", "method", "random_state", "n_boot")
 
+#: Exceptions a replicate never counts as a miss: they are errors in the
+#: code (the package's or the caller's), not in the data, and a miss
+#: would hide them. They propagate.
+PROGRAMMING_ERRORS = (TypeError, AttributeError, NameError)
+
+#: The bound method ``on`` calls, for the keywords it takes.
+BOUND_METHOD = {
+    **{f: "cb" for f in FUNCTIONS},
+    "param": "param_cb",
+    "quantile": "quantile_cb",
+    "mean": "mean_cb",
+}
+
 
 def _bound_options(
-    method: str | None, n_boot: int, bound_options: Any
+    method: str | None, n_boot: int, bound_options: Any, on: str = "sf"
 ) -> dict:
     """The keywords every replicate's bound is called with, beyond the
-    level and the side (its seed is added per replicate)."""
+    level and the side (its seed is added per replicate). A key the
+    bound method (``BOUND_METHOD[on]``) does not take is refused,
+    naming ``bound_options``."""
     options: dict[str, Any] = {}
     if bound_options is not None:
         if not isinstance(bound_options, dict):
@@ -653,6 +668,21 @@ def _bound_options(
             raise ValueError(
                 f"bound_options: pass {', '.join(clash)} as coverage_check's "
                 "own argument, not in bound_options."
+            )
+        import inspect
+
+        from .parametric import Parametric
+
+        name = BOUND_METHOD[on]
+        takes = set(inspect.signature(getattr(Parametric, name)).parameters)
+        takes -= {"self", *_RESERVED}
+        unknown = sorted(str(k) for k in bound_options if k not in takes)
+        if unknown:
+            raise ValueError(
+                f"bound_options: {', '.join(unknown)} is not a keyword of "
+                f"{name}, the bound on={on!r} checks; it takes "
+                f"{', '.join(sorted(takes))} (and coverage_check's own "
+                "alpha_ci, bound, method, n_boot and random_state)."
             )
         options.update(bound_options)
     if method is not None:
@@ -686,16 +716,18 @@ def _replicate(
     kwargs: dict,
     seeded: bool,
     size: int,
-) -> tuple[npt.NDArray, npt.NDArray, str, str]:
-    """One replicate's ``(lower, upper, status, first)``: ``status`` is
-    ``"failed"`` (the simulation or the refit raised; the ends ``nan``),
-    ``"bound_failed"`` (the bound raised on the refit; the ends ``nan``),
-    ``"unverified"`` or ``"ok"``, with ``"+warned"`` where anything
-    warned; ``first`` the error's message (or the first warning's), or
-    ``""``."""
+) -> tuple[npt.NDArray, npt.NDArray, str, str, str]:
+    """One replicate's ``(lower, upper, status, first, error)``:
+    ``status`` is ``"failed"`` (the simulation or the refit raised; the
+    ends ``nan``), ``"bound_failed"`` (the bound raised on the refit; the
+    ends ``nan``), ``"unverified"`` or ``"ok"``, with ``"+warned"`` where
+    anything warned; ``first`` the error's message (or the first
+    warning's), or ``""``; ``error`` the exception's type name, or ``""``.
+    A ``PROGRAMMING_ERRORS`` exception propagates."""
     rng = np.random.default_rng(seed)
     nan = np.full(size, np.nan)
     first = ""
+    error_type = ""
     fitted = False
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -707,9 +739,12 @@ def _replicate(
                 if seeded:
                     call["random_state"] = int(rng.integers(2**63 - 1))
                 fitted = True
+            except PROGRAMMING_ERRORS:
+                raise
             except Exception as error:  # a failed refit: a counted miss
                 lower, upper, status = nan, nan, "failed"
-                first = f"{type(error).__name__}: {error}"
+                error_type = type(error).__name__
+                first = f"{error_type}: {error}"
             if fitted:
                 try:
                     out = bound_of(refit, **call)
@@ -720,13 +755,16 @@ def _replicate(
                         and getattr(refit, "maximum", "verified") != "verified"
                         else "ok"
                     )
+                except PROGRAMMING_ERRORS:
+                    raise
                 except Exception as error:  # the bound failed: a miss
                     lower, upper, status = nan, nan, "bound_failed"
-                    first = f"{type(error).__name__}: {error}"
+                    error_type = type(error).__name__
+                    first = f"{error_type}: {error}"
     if caught:
         status += "+warned"
         first = first or str(caught[0].message)
-    return lower, upper, status, first
+    return lower, upper, status, first, error_type
 
 
 def coverage_check(
@@ -762,7 +800,7 @@ def coverage_check(
             "other points x."
         )
     plan = _design(model, design)
-    options = _bound_options(method, n_boot, bound_options)
+    options = _bound_options(method, n_boot, bound_options, on)
     kwargs = {"alpha_ci": alpha_ci, "bound": bound, **options}
     seeded = method in NESTED
     # The bound on the model itself, first: it refuses what it does not
@@ -784,16 +822,20 @@ def coverage_check(
     #: the first message of each kind: a failed refit, a failed bound, a
     #: warning
     said: dict[str, str] = {}
+    #: the bound failures by exception type: (count, first message)
+    by_type: dict[str, list] = {}
     fits = n_sim * (1 + _inner_fits(method, n_boot, plan.n, options))
     start = time.perf_counter()
     for k, seed in enumerate(seeds):
         began = time.perf_counter()
-        lower[k], upper[k], s, first = _replicate(
+        lower[k], upper[k], s, first, error_type = _replicate(
             model, plan, seed, bound_of, kwargs, seeded, truth.size
         )
         status.append(s)
         if first:
             said.setdefault(s.split("+")[0], first)
+        if s.startswith("bound_failed"):
+            by_type.setdefault(error_type, [0, first])[0] += 1
         if k == 1:
             # the second replicate's time: the first carries the warm-up
             _warn_cost(time.perf_counter() - began, n_sim, fits, method)
@@ -802,12 +844,16 @@ def coverage_check(
     refit_failed = np.array([s.startswith("failed") for s in status])
     bound_failed = np.array([s.startswith("bound_failed") for s in status])
     failed = refit_failed | bound_failed
-    if failed.all():
+    # a replicate produced a bound where it did not fail and some point's
+    # bound is not nan
+    all_nan = (np.isnan(lower) | np.isnan(upper)).all(axis=1) & ~failed
+    if (failed | all_nan).all():
         first_said = said.get("failed") or said.get("bound_failed", "")
         raise ValueError(
-            f"coverage_check: every one of the {n_sim} replicates failed "
+            f"coverage_check: no replicate of the {n_sim} produced a bound "
             f"({int(refit_failed.sum())} refits and "
-            f"{int(bound_failed.sum())} bounds raised), so no coverage can "
+            f"{int(bound_failed.sum())} bounds raised, and "
+            f"{int(all_nan.sum())} bounds were nan), so no coverage can "
             f"be measured; the first said: {first_said!r}. Check the design "
             f"({plan.name}): with too few failures a data set cannot be "
             "fitted, and a bound may not exist for data like these. Pass "
@@ -843,7 +889,7 @@ def coverage_check(
         fits=fits,
         seconds=seconds,
     )
-    _warn_misses(result, said)
+    _warn_misses(result, said, by_type)
     return result
 
 
@@ -871,11 +917,14 @@ def _warn_cost(first: float, n_sim: int, fits: int, method: Any) -> None:
     )
 
 
-def _warn_misses(result: CoverageCheck, said: dict[str, str]) -> None:
+def _warn_misses(
+    result: CoverageCheck, said: dict[str, str], by_type: dict[str, list]
+) -> None:
     """One warning, at the end, counting the replicates whose bound was
     not produced (counted as misses: refits and bounds that raised, and
-    ``nan`` bounds), the refits not at a verified maximum (kept) and the
-    replicates that warned, with the first message of each kind."""
+    ``nan`` bounds), the bound failures by exception type with the first
+    message of each, the refits not at a verified maximum (kept) and the
+    replicates that warned."""
     nan = int(result.nan_bounds.max(initial=0))
     if not (
         result.failed
@@ -905,6 +954,15 @@ def _warn_misses(result: CoverageCheck, said: dict[str, str]) -> None:
             " and ".join(parts) + "; each is counted as a miss, since a "
             "bound the method did not produce did not cover. "
         )
+    if by_type:
+        text += (
+            "The bounds raised: "
+            + "; ".join(
+                f"{name} {count} times, first: {message!r}"
+                for name, (count, message) in by_type.items()
+            )
+            + ". "
+        )
     if result.unverified:
         text += (
             f"{result.unverified} of {n_sim} refits did not reach a "
@@ -916,19 +974,24 @@ def _warn_misses(result: CoverageCheck, said: dict[str, str]) -> None:
         )
     if "failed" in said:
         text += f"The first refit to fail said: {said['failed']!r}. "
-    if "bound_failed" in said:
-        text += f"The first bound to fail said: {said['bound_failed']!r}. "
     first_warning = next(
         (v for k, v in said.items() if k not in ("failed", "bound_failed")),
         "",
     )
     if first_warning and not ("failed" in said or "bound_failed" in said):
         text += f"The first replicate to warn said: {first_warning!r}. "
+    if result.failed:
+        text += (
+            "Simulated data sets with few failures cause most refit "
+            "failures: check the design (result.design). "
+        )
+    if result.bound_failed or nan:
+        text += (
+            "A bound that fails on many data sets of this design is one to "
+            "be wary of here; check another method (method=) the same way. "
+        )
     text += (
-        "Simulated data sets with few failures cause most refit failures: "
-        "check the design (result.design). A bound that fails on many "
-        "data sets of this design is one to be wary of here; check "
-        "another method (method=) the same way, or simulate one data set "
-        "with model.random, fit it and call the bound to see why."
+        "To see why, simulate one data set with model.random, fit it and "
+        "call the bound."
     )
     warnings.warn(text, stacklevel=caller_stacklevel())

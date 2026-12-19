@@ -352,6 +352,10 @@ def test_failed_refits_are_counted_as_misses(exponential, monkeypatch):
         check = exponential.coverage_check(
             "failure_rate", on="param", n_sim=40, random_state=1
         )
+    with pytest.warns(UserWarning, match="few failures"):
+        exponential.coverage_check(
+            "failure_rate", on="param", n_sim=8, random_state=1
+        )
     assert check.failed == 10
     assert check.covered[0] <= 30
     total = check.covered + check.below + check.above + check.nan_bounds
@@ -587,7 +591,7 @@ def test_a_bound_with_no_data_of_the_design_refuses_by_failing_everywhere():
     bound fails, so the check refuses; the type II design it reads has
     the bound."""
     model = surv.Exponential.fit(**S1_DATA)
-    with pytest.raises(ValueError, match="every one of the 50") as e:
+    with pytest.raises(ValueError, match="no replicate of the 50") as e:
         model.coverage_check(
             "failure_rate",
             on="param",
@@ -653,7 +657,9 @@ def test_an_offset_wald_check_reports_its_bound_failures():
     # of the check counts the replicates whose bound raised
     assert any("Wald upper bound on gamma" in m for m in said)
     assert any("replicates' bound raised" in m for m in said)
-    print(check)
+    # only bounds failed: no advice about refit failures and the design
+    end = next(m for m in said if "replicates' bound raised" in m)
+    assert "few failures" not in end and "another method" in end
     assert 0 < check.bound_failed < 40 and check.failed == 0
     total = check.covered + check.below + check.above + check.nan_bounds
     assert (total + check.bound_failed).tolist() == [40]
@@ -667,11 +673,10 @@ def test_an_offset_likelihood_ratio_check_reports_its_bound_failures():
         warnings.simplefilter("ignore")
         model = surv.Weibull.fit(OFFSET_LR, offset=True)
         assert model.param_cb("beta", method="lr").shape == (2,)
-    with pytest.warns(UserWarning, match="The first bound to fail said"):
+    with pytest.warns(UserWarning, match="The bounds raised: ValueError"):
         check = model.coverage_check(
             "beta", on="param", method="lr", n_sim=20, random_state=9
         )
-    print(check)
     assert 0 < check.bound_failed < 20
     assert check.coverage[0] == check.covered[0] / 20
 
@@ -729,7 +734,7 @@ def test_every_replicate_failing_refuses(exponential, monkeypatch):
         raise RuntimeError("forced")
 
     monkeypatch.setattr(_coverage_check, "_refit", broken)
-    with pytest.raises(ValueError, match="every one of the 10 replicates"):
+    with pytest.raises(ValueError, match="no replicate of the 10"):
         exponential.coverage_check([1.0], n_sim=10, random_state=1)
 
 
@@ -755,3 +760,109 @@ def test_a_censoring_time_below_zero_is_taken_where_the_support_allows():
     )
     assert (check.design, check.censor_time) == ("type1", -6.5)
     assert check.failed == 0
+
+
+# -- third review (19 Dec 2026) -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "error", [TypeError("bug"), AttributeError("bug"), NameError("bug")]
+)
+def test_a_programming_error_on_a_replicate_propagates(
+    exponential, monkeypatch, error
+):
+    """An error in code (the package's or the caller's), raised only on
+    a refit's bound, is not a miss: it propagates."""
+    cb = surv.Parametric.cb
+    calls = {"k": 0}
+
+    def buggy(self, x, *args, **kwargs):
+        if self is not exponential:
+            calls["k"] += 1
+            if calls["k"] == 3:
+                raise error
+        return cb(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(surv.Parametric, "cb", buggy)
+    with pytest.raises(type(error), match="bug"):
+        exponential.coverage_check([1.0], n_sim=10, random_state=1)
+
+
+def test_bound_failures_are_counted_by_type(exponential, monkeypatch):
+    """A later failure of another type is not hidden behind the first:
+    the warning counts each type, with its first message."""
+    cb = surv.Parametric.cb
+    calls = {"k": 0}
+
+    def mixed(self, x, *args, **kwargs):
+        if self is not exponential:
+            calls["k"] += 1
+            if calls["k"] in (2, 4):
+                raise ValueError("first kind")
+            if calls["k"] == 6:
+                raise RuntimeError("SECOND KIND")
+        return cb(self, x, *args, **kwargs)
+
+    monkeypatch.setattr(surv.Parametric, "cb", mixed)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        check = exponential.coverage_check([1.0], n_sim=10, random_state=1)
+    end = [
+        str(w.message) for w in caught if "coverage_check" in str(w.message)
+    ]
+    assert check.bound_failed == 3
+    assert len(end) == 1
+    assert "ValueError 2 times" in end[0] and "first kind" in end[0]
+    assert "RuntimeError 1 times" in end[0] and "SECOND KIND" in end[0]
+
+
+def test_no_replicate_producing_a_bound_refuses(exponential, monkeypatch):
+    """Half the bounds raise, the other half are nan: no replicate
+    produced a bound, so the check refuses, with the split."""
+    cb = surv.Parametric.cb
+    calls = {"k": 0}
+
+    def nothing(self, x, *args, **kwargs):
+        out = cb(self, x, *args, **kwargs)
+        if self is not exponential:
+            calls["k"] += 1
+            if calls["k"] % 2:
+                raise ValueError("raised")
+            return np.full(np.shape(out), np.nan)
+        return out
+
+    monkeypatch.setattr(surv.Parametric, "cb", nothing)
+    with pytest.raises(ValueError, match="no replicate of the 10") as e:
+        exponential.coverage_check([1.0], n_sim=10, random_state=1)
+    assert "5 bounds raised, and 5 bounds were nan" in str(e.value)
+
+
+def test_a_bound_option_the_bound_does_not_take_is_refused(exponential):
+    with pytest.raises(
+        ValueError, match="bound_options: foo is not a keyword"
+    ):
+        exponential.coverage_check([1.0], n_sim=5, bound_options={"foo": 1})
+    with pytest.raises(ValueError, match="bound_options: n_sim is not"):
+        exponential.coverage_check(
+            on="mean", n_sim=5, bound_options={"n_sim": 9}
+        )
+
+
+def test_infinite_censoring_times_are_the_complete_design():
+    model = surv.Weibull.fit([4, 7, 9, 12, 15, 21])
+    assert _detected(model, design=[np.inf] * 6).name == "complete"
+    assert _detected(model, design=np.inf).name == "complete"
+
+
+def test_a_nested_check_leaves_the_global_random_state_alone(exponential):
+    """With an int seed nothing draws from numpy's global stream: not the
+    replicates, nor the bound's call on the user's fit (seeded too)."""
+    np.random.seed(5)
+    expected = np.random.random_sample(3)
+    np.random.seed(5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        exponential.coverage_check(
+            [1.0], method="bootstrap", n_boot=5, n_sim=3, random_state=1
+        )
+    assert np.random.random_sample(3).tolist() == expected.tolist()

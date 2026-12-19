@@ -56,6 +56,19 @@ v0.34 (unreleased)
   (``surpyval/utils/_coverage.py``); their results are unchanged. See
   :doc:`Coverage`, "Checking a bound's coverage yourself".
 
+- **The coverage check: programming errors propagate; the bounds matrix
+  says which cells a user can check.** On a replicate of
+  ``coverage_check``, a ``TypeError``, ``AttributeError`` or
+  ``NameError`` is raised rather than counted as a miss; the end warning
+  counts the bound failures by exception type, with the first message of
+  each; the check refuses when no replicate produced a bound (raised or
+  ``nan``); a key of ``bound_options`` the bound does not take is refused
+  naming ``bound_options``; ``design=`` of infinite times is the complete
+  design. ``scripts/bounds_matrix.py`` marks each offered cell with
+  whether a user can check it with ``coverage_check``, and why not
+  (``annotate``, and ``build``), and the page and the survey's view list
+  it.
+
 - **BCa bootstrap bounds where the case bootstrap was offered.**
   ``method="bca"``, Efron's bias-corrected and accelerated interval of
   the case bootstrap's refits (Efron 1987; Efron & Tibshirani 1993,
