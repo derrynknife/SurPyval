@@ -164,6 +164,62 @@ expects from the second replicate's; interrupt it and pass a smaller ``n_sim``
 (or ``n_boot``) for a quicker, less precise check. ``check.fits`` and
 ``check.seconds`` record what a check did.
 
+Regression models
+~~~~~~~~~~~~~~~~~
+
+A parametric regression (the proportional hazards and accelerated
+failure time families, ``WeibullPH``, ``ExponentialAFT`` and so on) has
+the same check, with the covariates. Each simulated data set has the
+fit's units, **each at its own observed covariate row**, and each unit's
+lifetime is drawn from the fitted model at that row; the censoring is
+read from the data over the whole sample, as above. A function, quantile
+or mean bound is checked at one covariate row, ``Z``:
+
+.. jupyter-execute::
+
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    Z = np.column_stack([rng.binomial(1, 0.5, 40), rng.uniform(20, 60, 40)])
+    life = surv.Weibull.random(40, 10, 2.5, random_state=8)
+    life = life * np.exp(0.5 * Z[:, 0] - 0.01 * Z[:, 1])
+    c = (life > 14).astype(int)
+    aft = surv.WeibullAFT.fit(np.minimum(life, 14).round(2), Z=Z, c=c)
+    check = aft.coverage_check([5.0], Z=[[1.0, 40.0]], n_sim=100,
+                               random_state=1)
+    print(check)
+
+The units still running at 14 are read as type I censoring there.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (check.design, check.censor_time) == ("type1", 14.0), check
+
+It measures the coverage at the fitted parameters **and at the observed
+covariates**: a study of other covariate values is a different design. The
+result records the row (``check.Z``), which is taken in the forms the bound
+takes: a number for a one-covariate model, a 1-D row, ``[[...]]``, or, for a
+fit with named covariates, a Series, dict or one-row DataFrame read by name (as
+the model's own ``sf`` reads it). Random censoring is drawn from the reverse
+Kaplan-Meier estimate of the whole sample, which assumes the censoring does not
+depend on the covariates; the result's ``note`` says so. One censoring time per
+unit (``design=``) is taken in the order of the rows given to the fit, for a
+fit of one row a unit with no row dropped. A fit from a DataFrame or a formula,
+its coefficients named by their columns, is refitted to the same design matrix,
+and its parameters, fixed ones included, are matched by position. A
+Royston-Parmar fit whose knots its fitter placed has them placed again by the
+same rule on each simulated data set, as a user refitting would; knots the user
+gave are kept (the fit records which), and the ``note`` says which.
+Time-varying covariates, truncated and left- or interval-censored data,
+weighted and penalised fits, the distributional, mixture-cure, zero-inflated
+and promotion-time regressions, the proportional odds, additive hazards and
+accelerated life families, a discrete or custom baseline, aliased coefficients,
+a model without its data, and ``bound_options={"cluster": ...}`` (it labels
+your rows) are refused for now, saying why and what to use instead; the
+semi-parametric (Cox) and frailty models have no check yet.
+
 How to read a table
 -------------------
 
