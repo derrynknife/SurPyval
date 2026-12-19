@@ -993,12 +993,22 @@ class _PsiBoundSearch:
         setup = self._side_state()
         lower = upper = np.nan
         if want_lower:
-            lower = self.solve_side(-1.0)
+            lower = self._checked(-1.0, self.solve_side(-1.0))
         if want_upper:
             if want_lower:
                 self._restore_side_state(setup)
-            upper = self.solve_side(1.0)
+            upper = self._checked(1.0, self.solve_side(1.0))
         return lower, upper
+
+    def _checked(self, direction: float, bound: float) -> float:
+        """``bound``, a side's answer, as it is; where the check after
+        the search (``check.check_side``) finds a point of the region
+        beyond it, the side is unsettled (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import check_side
+
+        if check_side(self, direction, bound) is not None:
+            self.unsettled_sides.add(direction)
+        return bound
 
     def _side_state(self) -> dict[str, Any]:
         """What one side's search changes: the points known and
