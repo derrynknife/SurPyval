@@ -1238,18 +1238,23 @@ def cb_lr(
         at = 1.0 if on == "sf" else 0.0
         lower[below] = at if want[0] else np.nan
         upper[below] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, alpha_ci, bound)
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
 
 
-def _warn_band(failed: list[float], unsettled: list[float]) -> None:
+def _warn_band(
+    failed: list[float],
+    unsettled: list[float],
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+) -> None:
     """The warnings of a band (``cb``, ``cb_tvc``): the times at which a
     bound's search did not converge, and those at which a bound was not
     found."""
     if unsettled:
-        warn_unsettled(f"at x = {sorted(set(unsettled))}")
+        warn_unsettled(f"at x = {sorted(set(unsettled))}", alpha_ci, bound)
     if failed:
         warnings.warn(
             "The likelihood-ratio bound could not be found at "
@@ -1310,7 +1315,7 @@ def cb_tvc_lr(
             at = {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
         lower[settled] = at if want[0] else np.nan
         upper[settled] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, alpha_ci, bound)
     shape = np.shape(x)
     if bound == "two-sided":
         return np.column_stack([lower, upper]).reshape(shape + (2,))
@@ -1340,7 +1345,7 @@ def quantile_cb_lr(
     )
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
-        warn_unsettled(f"on qf at p = {at}")
+        warn_unsettled(f"on qf at p = {at}", alpha_ci, bound)
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
@@ -1390,7 +1395,9 @@ def window_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the window's hazard at positions {unsettled}")
+        warn_unsettled(
+            f"on the window's hazard at positions {unsettled}", alpha_ci, bound
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the conditional survival could "
@@ -1438,7 +1445,9 @@ def mean_cb_lr(
     lower[infinite] = np.inf if want[0] else np.nan
     upper[infinite] = np.inf if want[1] else np.nan
     if unsettled:
-        warn_unsettled(f"on the mean at the covariate rows {unsettled}")
+        warn_unsettled(
+            f"on the mean at the covariate rows {unsettled}", alpha_ci, bound
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
@@ -1488,7 +1497,9 @@ def rmst_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the restricted mean at positions {unsettled}")
+        warn_unsettled(
+            f"on the restricted mean at positions {unsettled}", alpha_ci, bound
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the restricted mean could not be "

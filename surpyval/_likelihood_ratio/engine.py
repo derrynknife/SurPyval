@@ -2114,7 +2114,12 @@ class LikelihoodRatioSearches:
             )
         at = self._lr_still_unsettled(found, out, bound, unsettled)
         if at:
-            warn_unsettled(f"on {what} for {len(at)} of {len(fns)} value(s)")
+            warn_unsettled(
+                f"on {what} for {len(at)} of {len(fns)} value(s)",
+                alpha_ci,
+                bound,
+                {side for i, side in unsettled if i in at},
+            )
         return out
 
     def _summary_cb_lr_at(
@@ -2319,7 +2324,12 @@ class LikelihoodRatioSearches:
         at = self._lr_still_unsettled(found, band, bound, unsettled)
         if at:
             t = np.atleast_1d(t).astype(float)
-            warn_unsettled(f"at t = {sorted({float(t[i]) for i in at})}")
+            warn_unsettled(
+                f"at t = {sorted({float(t[i]) for i in at})}",
+                alpha_ci,
+                bound,
+                {side for i, side in unsettled if i in at},
+            )
         return band
 
     def _cb_lr_at(
