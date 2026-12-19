@@ -2645,7 +2645,13 @@ likelihood region, which is where its profile deviance reaches the
 (a second or so a bound, against milliseconds), and are the ones to use
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
-(AL)`_ below).
+(AL)`_ below). One model refuses them, a known gap: an additive hazards
+model on a Weibull baseline (``WeibullAH``, ``AH(Weibull)``), whose
+likelihood-ratio region can hold a second optimum at a large shape, where
+the search can stop at the first, short of the region's extreme with no
+warning (a 95% bound on the hazard was found 7.8% short). Every
+``method='lr'`` on it raises a ``ValueError`` naming the bootstrap
+(``method='bootstrap'`` or ``'bca'``) and the Wald bound instead.
 
 .. jupyter-execute::
 
