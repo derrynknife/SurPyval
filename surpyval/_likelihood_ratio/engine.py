@@ -27,6 +27,7 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
@@ -56,7 +57,6 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     lr_gradient_in,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
@@ -2114,7 +2114,11 @@ class LikelihoodRatioSearches:
             )
         at = self._lr_still_unsettled(found, out, bound, unsettled)
         if at:
-            warn_unsettled(f"on {what} for {len(at)} of {len(fns)} value(s)")
+            warn_unsettled(
+                f"on {what} for {len(at)} of {len(fns)} value(s)",
+                alpha_ci,
+                bound,
+            )
         return out
 
     def _summary_cb_lr_at(
@@ -2319,7 +2323,11 @@ class LikelihoodRatioSearches:
         at = self._lr_still_unsettled(found, band, bound, unsettled)
         if at:
             t = np.atleast_1d(t).astype(float)
-            warn_unsettled(f"at t = {sorted({float(t[i]) for i in at})}")
+            warn_unsettled(
+                f"at t = {sorted({float(t[i]) for i in at})}",
+                alpha_ci,
+                bound,
+            )
         return band
 
     def _cb_lr_at(

@@ -134,6 +134,7 @@ def lr_param_cb(
     from surpyval._likelihood_ratio.profile import profile_bounds
 
     region = lr_region(model) if region is None else region
+    warn_limit_inside(model, alpha_ci, bound)
     return profile_bounds(region, name, alpha_ci, bound)
 
 
@@ -157,6 +158,7 @@ def lr_function_cb(
     from surpyval._likelihood_ratio.profile import profile_bounds
 
     region = lr_region(model) if region is None else region
+    warn_limit_inside(model, alpha_ci, bound)
     x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
     width = 2 if bound == "two-sided" else 1
     out = np.empty((x.size, width))
@@ -185,6 +187,102 @@ def lr_function_cb(
             stacklevel=caller_stacklevel(),
         )
     return out if bound == "two-sided" else out[:, 0]
+
+
+def limit_deviance(model: Any) -> float | None:
+    """The deviance of a growth model's limiting process (a constant rate,
+    or one rising as a power of time or effort, at the edge of the
+    parameters) against the maximum-likelihood fit: twice the fit's
+    log-likelihood less the limit's greatest (the fitter's own, as its
+    fit compares them); ``None`` for a model with no such limit."""
+    from .clocks import ChangePoint, EffortClock
+    from .parametric_recurrence import ParametricRecurrenceModel
+    from .software_growth import GrowthNHPPFitter
+
+    if not isinstance(model, ParametricRecurrenceModel):
+        # (a shared-frailty or regression model's likelihood is not the
+        # one the growth fitters' limits are of)
+        return None
+
+    kept = model.__dict__.get("_limit_deviance_kept", False)
+    if kept is not False:
+        return kept
+    fitter, data = getattr(model, "dist", None), getattr(
+        model, "_event_data", None
+    )
+    limits: list[float] = []
+    if data is not None and getattr(model, "how", None) == "MLE":
+        if isinstance(fitter, ChangePoint):
+            base = fitter.base
+            if isinstance(base, GrowthNHPPFitter) and base._limit_powers():
+                ratio = float(np.asarray(model.params, dtype=float)[-1])
+                limits = [fitter._limit_log_likelihood(data, ratio)]
+        elif isinstance(fitter, (EffortClock, GrowthNHPPFitter)):
+            limits = list(fitter._limit_log_likelihoods(data))
+    out = None
+    if limits:
+        fitted = -float(model._neg_ll(np.asarray(model.params, dtype=float)))
+        out = 2.0 * (fitted - max(limits))
+    model.__dict__["_limit_deviance_kept"] = out
+    return out
+
+
+def warn_limit_inside(model: Any, alpha_ci: float, bound: str) -> None:
+    """Warn that a growth model's likelihood-ratio bound below the
+    ordinary levels is not confirmed where its limiting process is inside
+    the region there (``limit_deviance``; ``warn_limit_deviance``)."""
+    if not alpha_ci < 0.01:
+        return
+    name = getattr(getattr(model, "dist", None), "name", "growth model")
+    warn_limit_deviance(
+        limit_deviance(model),
+        alpha_ci,
+        bound,
+        f"this {name} fit",
+        "the model's limiting process",
+        "method='parametric_bootstrap' (or method='bootstrap' with "
+        "several systems)",
+    )
+
+
+def warn_limit_deviance(
+    deviance: float | None,
+    alpha_ci: float,
+    bound: str,
+    fit: str,
+    limit: str,
+    instead: str,
+) -> None:
+    """Warn that a likelihood-ratio bound at ``alpha_ci`` below 0.01 is
+    not confirmed where a limit of the model's likelihood at the edge of
+    its parameters is inside the region there (its ``deviance`` against
+    the fit at most the critical value): the searches run over the
+    model's parameters, which only approach the limit, so a bound whose
+    extreme is at the limit (the faults left, which are infinite there,
+    or a parameter that grows without bound) is short of it, and the
+    check of the bound's point (``check.check_side``) cannot see it (the
+    maintainer, 19 Dec 2026: no bound ships silent at any level)."""
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    if deviance is None or not alpha_ci < 0.01:
+        return
+    level, side = signed_side(alpha_ci, bound)
+    crit = critical_value(level, side)
+    if not deviance <= crit:
+        return
+    warnings.warn(
+        f"The likelihood-ratio bound of {fit} at alpha_ci={alpha_ci:g} "
+        f"({bound}) is not confirmed: {limit} is inside the "
+        "likelihood-ratio region at this level (its deviance, "
+        f"{deviance:.4g}, is at most the critical value, {crit:.4g}), and "
+        "the search over the model's parameters only approaches it, so the "
+        f"bound may fall short of the region's extreme. Use {instead}.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 # -- the bootstrap ---------------------------------------------------------
