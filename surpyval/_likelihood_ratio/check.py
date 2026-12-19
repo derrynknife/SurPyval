@@ -28,6 +28,7 @@ the bounds are as they were without it, bit for bit.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
@@ -42,7 +43,7 @@ from surpyval._likelihood_ratio.search import (
     central_gradient,
     central_jacobian,
 )
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 # How much further out (relative to psi, beyond 1e-6) one probe's step
 # must move the function for the probes to chain on from it.
@@ -55,6 +56,39 @@ _ACTIVE = 1e-4
 _PROBE_CHAIN = 32
 # The relative step lengths a probe tries along each direction.
 _PROBE_STEPS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7)
+
+
+def warn_unsettled(
+    where: str,
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+    sides: Any = (),
+) -> None:
+    """Warn, once at the caller, that a likelihood-ratio bound is the
+    most extreme point of the likelihood region its search found, but is
+    not confirmed as the region's extreme (#601): its search did not
+    converge there, or the check after it (``check.check_side``) found a
+    point of the region further out. Names the level and the side where
+    the caller gives them, and what to use instead."""
+    side = {(-1.0,): "lower", (1.0,): "upper", (-1.0, 1.0): "lower and upper"}
+    named = side.get(tuple(sorted({float(s) for s in sides})), bound)
+    at = "" if alpha_ci is None else f" at alpha_ci={alpha_ci:g}"
+    if named == "two-sided":
+        named = "a side of the two-sided bound"
+    elif named is not None:
+        named = f"{named} side"
+    at += "" if named is None else f" ({named})"
+    warnings.warn(
+        f"The likelihood-ratio bound {where}{at} is the most extreme point "
+        "of the likelihood region its search found, but it is not "
+        "confirmed as the region's extreme: the search did not converge "
+        "there, or a point of the region further out was found beside it, "
+        "so it may fall short of the region's extreme. Use "
+        "method='bootstrap', or check the method's coverage on this fit "
+        "with coverage_check, where the model offers them.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def check_side(

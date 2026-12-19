@@ -21,6 +21,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
@@ -28,7 +29,6 @@ from surpyval._likelihood_ratio.search import (
     central_gradient,
     critical_value,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (

@@ -27,6 +27,7 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
@@ -56,7 +57,6 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     lr_gradient_in,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings

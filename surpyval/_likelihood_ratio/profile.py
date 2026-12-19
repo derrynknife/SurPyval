@@ -44,11 +44,11 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
     critical_value,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, check_option
 from surpyval.utils.warnings import caller_stacklevel

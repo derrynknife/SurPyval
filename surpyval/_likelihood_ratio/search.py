@@ -14,7 +14,6 @@ given: ``LikelihoodRatioSearches`` (``engine``) and its subclasses
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -26,7 +25,7 @@ from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import ignoring_warnings
 
 # The likelihood-ratio searches (#421) move each parameter in a coordinate
 # that is unbounded over its space (see ``_LRCoord``). These are the
@@ -95,39 +94,6 @@ def _lr_hair(psi: float) -> float:
     """How far beyond an answer ``psi`` the extremality check looks
     (``_PsiBoundSearch.checks_out``): 1e-6 of it, beyond 1."""
     return 1e-6 * max(1.0, abs(psi))
-
-
-def warn_unsettled(
-    where: str,
-    alpha_ci: float | None = None,
-    bound: str | None = None,
-    sides: Any = (),
-) -> None:
-    """Warn, once at the caller, that a likelihood-ratio bound is the
-    most extreme point of the likelihood region its search found, but is
-    not confirmed as the region's extreme (#601): its search did not
-    converge there, or the check after it (``check.check_side``) found a
-    point of the region further out. Names the level and the side where
-    the caller gives them, and what to use instead."""
-    side = {(-1.0,): "lower", (1.0,): "upper", (-1.0, 1.0): "lower and upper"}
-    named = side.get(tuple(sorted({float(s) for s in sides})), bound)
-    at = "" if alpha_ci is None else f" at alpha_ci={alpha_ci:g}"
-    if named == "two-sided":
-        named = "a side of the two-sided bound"
-    elif named is not None:
-        named = f"{named} side"
-    at += "" if named is None else f" ({named})"
-    warnings.warn(
-        f"The likelihood-ratio bound {where}{at} is the most extreme point "
-        "of the likelihood region its search found, but it is not "
-        "confirmed as the region's extreme: the search did not converge "
-        "there, or a point of the region further out was found beside it, "
-        "so it may fall short of the region's extreme. Use "
-        "method='bootstrap', or check the method's coverage on this fit "
-        "with coverage_check, where the model offers them.",
-        RuntimeWarning,
-        stacklevel=caller_stacklevel(),
-    )
 
 
 class _LRCoord:
