@@ -454,9 +454,9 @@ SHARED_BY_PARAMETER = (
 # and univariate/joint/test_joint_edge_bounds.py, whose tests are long
 # themselves (DECISIONS.md, 18 Dec 2026).
 SHARED_BY_MODULE = (
-    # ``bend_varying``: 113 s (CI), 8 builds: 790 s.
+    # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
     "surpyval/tests/univariate/joint/test_joint_spline.py",
-    # ``pair``: 161 s (CI), 5 builds: 640 s.
+    # ``pair``: about 190 s (CI), 5 builds: about 760 s.
     "surpyval/tests/univariate/joint/test_joint_markers.py",
     # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
     "surpyval/tests/univariate/joint/test_joint_edges.py",
