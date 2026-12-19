@@ -50,9 +50,10 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_acceleration,
     jackknife_draws,
-    jackknife_fits,
+    kept_jackknife_fits,
     past_half,
     percentile_interval,
+    warn_jackknife,
     warn_past_half,
 )
 from surpyval.utils.no_maximum import (
@@ -363,7 +364,7 @@ def refits(
 def _jackknife(model: Any) -> list:
     """The jackknife refits of ``model`` (:func:`jackknife_fits`), kept on
     the model, beside its bootstrap refits, while its parameters are as
-    they are."""
+    they are; a count of its failed refits is warned on every use."""
     point = _point(model)
     kept = getattr(model, "_bootstrap_refits", None)
     if (
@@ -371,11 +372,13 @@ def _jackknife(model: Any) -> list:
         and "jackknife" in kept
         and kept["jackknife"][0] == point
     ):
+        warn_jackknife(kept["jackknife"][1])
         return kept["jackknife"][1]
-    fits = jackknife_fits(resampling(model))
+    fits = kept_jackknife_fits(resampling(model))
     if getattr(model, "_bootstrap_refits", None) is None:
         model._bootstrap_refits = {}
     model._bootstrap_refits["jackknife"] = (point, fits)
+    fits.warn()
     return fits
 
 

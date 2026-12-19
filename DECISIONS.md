@@ -32,6 +32,14 @@ Design decisions made while working on the open issues, with the reason for each
 | At an extreme level, where a bound cannot be confirmed in double precision, the side stays open with a warning, using the 50-digit check that exists. No new search strategy. | maintainer (19 Dec 2026) | Principle 13: say what was not reached. | open |
 | Out of 0.34, closed or moved to after the release: #1569 (the critical value from the tail's own quantile), #1876 (reuse of one-sided searches), the 1e-9 part of #1880, what is left of #1864 below 1e-6 (#1891), and the extreme-level goals of #1879. An item that only chases precision at extreme levels is dropped from the release's queue. | maintainer (19 Dec 2026) | They change the engine or matter only at extreme levels. | open (after 0.34) |
 
+### What the review of the BCa bounds left (19 Dec 2026, #1907)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A model's kept jackknife refits (BCa's acceleration) carry the warning about those that failed, said again on every call that reads them (`surpyval._bootstrap.kept_jackknife_fits`, `JackknifeFits.warn`), as a bootstrap's kept refits are: on every model that keeps them, the univariate distributions and regressions (`RefitBounds.jackknife`, which predates #1893) included. The warning and its text are the engine's own; nothing in the resampling or refit loop changes. | proposed | Principles 13 and 22: a bound read from a partial jackknife says so, with counts, each time it is given. | done |
+| A copula model restored from a dictionary refuses `method='bca'` and `method='bootstrap'` naming the method given, and names `method='wald'` only where the restored model has that bound for the call (its covariance was saved, and for a joint probability every margin is parametric); otherwise it says the Wald bound is unavailable too and to refit. | proposed | Principle 2 (the refusal names the argument and a fix that works); naming a method that refuses in turn would not be a fix. | done |
+| The panel regression's BCa reference test (`test_panel_bounds.py::test_regression_bca_is_the_textbook_interval_of_subject_refits`) runs on 30 subjects (80 before, the module's `three` fixture), its data seed 31, `n_boot`, bootstrap seed and `rtol` unchanged. In review it failed on both planted BCa breaks (the acceleration's sign flipped, the bias correction removed). The parametric panel's BCa test (`test_parametric_panel_bootstrap.py`) is left as it is on `dev` (40 subjects, seed 11): no seed or size change; what it cannot see is #1933. | proposed (the parametric test: maintainer) | The issue asked for the same reference in a fraction of the time (167 s); a change of sample size in an existing test, made for time and not to pass, and shown in review still to catch the breaks it is for. | done |
+
 ## 2026-12-18
 
 ### Test time: tests that share an expensive fixture run in one part and one worker (18 Dec 2026)

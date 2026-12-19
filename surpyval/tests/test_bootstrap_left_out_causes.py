@@ -11,6 +11,7 @@ each resample, in order.
 import warnings
 
 import numpy as np
+import pytest
 
 from surpyval._bootstrap import Resampling, bootstrap_draws, jackknife_fits
 from surpyval.utils.no_maximum import (
@@ -160,3 +161,160 @@ def test_the_copula_bootstrap_says_its_causes_with_the_others_apart():
         "2 failed for another reason and left out (2 raised ValueError: "
         "the refit's parameters are not finite)"
     ) in said
+
+
+# -- the kept jackknife says what failed on every call (#1907) ---------------
+def _flaky_jackknife(monkeypatch):
+    """Make every 4th leave-one-out refit of each jackknife fail."""
+    from surpyval import _bootstrap
+
+    real = _bootstrap.jackknife_fits
+
+    def flaky(rs):
+        calls = {"n": 0}
+        refit = rs.refit
+
+        def failing(resample):
+            calls["n"] += 1
+            if calls["n"] % 4 == 0:
+                raise ValueError("a refit that fails")
+            return refit(resample)
+
+        rs.refit = failing
+        try:
+            return real(rs)
+        finally:
+            rs.refit = refit
+
+    monkeypatch.setattr(_bootstrap, "jackknife_fits", flaky)
+
+
+def _weibull():
+    import surpyval as sp
+
+    model = sp.Weibull.fit(10 * np.random.default_rng(1).weibull(2.0, 20))
+    return lambda kw: model.param_cb("alpha", **kw)
+
+
+def _regression():
+    import surpyval as sp
+
+    rng = np.random.default_rng(0)
+    Z = rng.binomial(1, 0.5, (24, 1)).astype(float)
+    x = 10 * rng.weibull(1.8, 24) * np.exp(-0.6 * Z[:, 0] / 1.8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(x, Z)
+    name = model.parameter_names[-1]
+    return lambda kw: model.param_cb(name, **kw)
+
+
+def _mixture():
+    # (a RefitBounds model: its jackknife is kept by RefitBounds.jackknife)
+    import surpyval as sp
+
+    x = 10 * np.random.default_rng(2).weibull(2.0, 20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.MixtureModel.fit(x, dist=sp.Weibull, m=1)
+    return lambda kw: model.param_cb("alpha_0", **kw)
+
+
+def _competing_risks():
+    import surpyval as sp
+    from surpyval import ParametricCompetingRisks
+
+    x = np.arange(1.0, 21.0)
+    e = np.array(["a", "b", "a", None, "a"] * 4, dtype=object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisks.fit(x, e, dist=sp.Exponential)
+    return lambda kw: model.cb(6.0, event="a", **kw)
+
+
+def _multistate():
+    import surpyval as sp
+    from surpyval import ParametricMultiState, TransitionMatrix
+
+    x = np.array([0.5, 1.2, 2.0, 2.5, 3.1, 4.0, 4.4, 5.0, 6.3, 7.0, 8.0])
+    e = np.array(["dead", "dead", None, "dead"] * 2 + ["dead"] * 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiState.fit(
+            x, e.astype(object), ["alive"] * x.size,
+            transitions=TransitionMatrix([("alive", "dead")]),
+            dist=sp.Exponential,
+        )  # fmt: skip
+    return lambda kw: model.cb([2.0], "alive", **kw)
+
+
+def _panel():
+    from surpyval import PanelMultiState, TransitionMatrix
+
+    rng = np.random.default_rng(21)
+    x, s, i = [], [], []
+    for u in range(16):
+        t = rng.exponential(4.0)
+        for k in range(7):
+            x.append(float(k))
+            s.append("dead" if k >= t else "alive")
+            i.append(u)
+            if k >= t:
+                break
+    model = PanelMultiState.fit(
+        x=np.array(x), s=np.array(s, dtype=object), i=np.array(i),
+        transitions=TransitionMatrix([("alive", "dead")]),
+    )  # fmt: skip
+    return lambda kw: model.param_cb("alive -> dead: intensity", **kw)
+
+
+def _copula():
+    from surpyval import Weibull
+    from surpyval.multivariate import Clayton
+
+    margins = [Weibull.from_params([10.0, 2.0])] * 2
+    X = Clayton.from_params([2.0], margins).random(16, random_state=3)
+    model = Clayton.fit(X, margins=[Weibull, Weibull])
+    return lambda kw: model.param_cb("theta", **kw)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        _weibull,
+        _regression,
+        _mixture,
+        _competing_risks,
+        _multistate,
+        _panel,
+        _copula,
+    ],
+)
+def test_issue_1907_failed_jackknife_refits_are_warned_on_every_call(
+    make, monkeypatch
+):
+    # The jackknife's refits are kept on the model; a second BCa call
+    # reads them again, and says again how many of them failed, as the
+    # bootstrap's kept refits do. It said so on the first call only. One
+    # model for each place that keeps a jackknife (a model that draws it
+    # again on each call, as DestructiveDegradation does, warned anyway).
+    bound = make()
+    _flaky_jackknife(monkeypatch)
+    kw = dict(method="bca", n_boot=10, random_state=1)
+    said, out = [], []
+    for _ in range(2):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out.append(bound(kw))
+        said.append(
+            [
+                str(w.message)
+                for w in caught
+                if "jackknife refits (one unit left out) failed"
+                in str(w.message)
+            ]
+        )
+        assert all(w.filename == __file__ for w in caught)
+    assert len(said[0]) == 1
+    assert said[1] == said[0]
+    np.testing.assert_array_equal(out[0], out[1])

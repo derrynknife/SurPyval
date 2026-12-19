@@ -7,7 +7,12 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 
-from surpyval._bootstrap import check_n_boot, jackknife_draws, jackknife_fits
+from surpyval._bootstrap import (
+    check_n_boot,
+    jackknife_draws,
+    kept_jackknife_fits,
+    warn_jackknife,
+)
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.distribution import MultivariateDistribution
@@ -421,10 +426,27 @@ class CopulaModel(
         self._covariance = cov
         return cov
 
-    def _refits(self, n_boot: Any, random_state: Any) -> _bootstrap.Refits:
-        """The case-bootstrap refits (warned of). Those of the last
-        integer seed are kept, so the bounds on several quantities from
-        one seed refit once."""
+    def _refits(
+        self,
+        n_boot: Any,
+        random_state: Any,
+        method: str = "bootstrap",
+        joint: bool = False,
+    ) -> _bootstrap.Refits:
+        """The case-bootstrap refits (warned of) for ``method``
+        (``'bootstrap'`` or ``'bca'``, named in the refusal of a model
+        with no data to resample; ``joint`` for a bound on a joint
+        probability, whose Wald bound needs parametric margins). Those of
+        the last integer seed are kept, so the bounds on several
+        quantities from one seed refit once."""
+        _bootstrap.check_resampled(
+            self,
+            method,
+            wald=self._covariance is not None
+            and not (
+                joint and any(not hasattr(m, "dist") for m in self.margins)
+            ),
+        )
         key = (check_n_boot(n_boot), random_state)
         seeded = isinstance(random_state, (int, onp.integer)) and not (
             isinstance(random_state, bool)
@@ -459,7 +481,8 @@ class CopulaModel(
         about the fit's own value, its acceleration from the jackknife over
         the same units (each row of count ``n`` left out once, standing
         for its ``n`` units: :func:`surpyval._bootstrap.jackknife_fits`),
-        refitted once and kept."""
+        refitted once and kept; a count of its failed refits is warned on
+        every call that reads them."""
         estimate = onp.asarray(value(self), dtype=float)
         draws = onp.array(
             [onp.asarray(value(m), dtype=float) for m in fits.models]
@@ -467,8 +490,9 @@ class CopulaModel(
         rs = _bootstrap.resampling(self)
         kept = getattr(self, "_kept_jackknife", None)
         if kept is None:
-            kept = jackknife_fits(rs)
+            kept = kept_jackknife_fits(rs)
             self._kept_jackknife = kept
+        warn_jackknife(kept)
         jack, weights = jackknife_draws(
             rs, lambda m: onp.ravel(value(m)), kept
         )
@@ -905,7 +929,7 @@ class CopulaModel(
                 percentile_bounds(fits.vectors()[:, i], alpha_ci, bound)
             )
         if method == "bca":
-            fits = self._refits(n_boot, random_state)
+            fits = self._refits(n_boot, random_state, "bca")
             return onp.atleast_1d(
                 self._bca(
                     lambda m: m._parameter_layout().values[i],
@@ -1044,7 +1068,7 @@ class CopulaModel(
             return onp.empty((0, 2) if bound == "two-sided" else (0,))
         joint = "sf" if on in ("sf", "R") else "ff"
         if method == "bootstrap":
-            fits = self._refits(n_boot, random_state)
+            fits = self._refits(n_boot, random_state, joint=True)
             draws = onp.array(
                 [
                     m._joint_at(x, joint, m.params, m.margins)[0]
@@ -1053,7 +1077,7 @@ class CopulaModel(
             ).reshape(len(fits.models), x.shape[0])
             return onp.asarray(percentile_bounds(draws, alpha_ci, bound))
         if method == "bca":
-            fits = self._refits(n_boot, random_state)
+            fits = self._refits(n_boot, random_state, "bca", joint=True)
             return self._bca(
                 lambda m: m._joint_at(x, joint, m.params, m.margins)[0],
                 fits,
@@ -1341,7 +1365,7 @@ class CopulaModel(
         if method == "bca":
             # The BCa interval of the measure itself (its acceleration is
             # the measure's jackknife, not the parameter's).
-            fits = self._refits(n_boot, random_state)
+            fits = self._refits(n_boot, random_state, "bca")
             return onp.atleast_1d(
                 self._bca(
                     lambda m: float(at(*m.params)), fits, alpha_ci, bound

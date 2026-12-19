@@ -329,13 +329,18 @@ def bca(
     (each row of count ``n`` left out once, standing for its ``n`` units),
     ``value(refit)`` of each leave-one-out refit. The jackknife's refits
     are kept on the model with the bootstrap's."""
-    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval._bootstrap import (
+        jackknife_draws,
+        kept_jackknife_fits,
+        warn_jackknife,
+    )
     from surpyval.univariate._refit_bounds import bca_bounds
 
     rs = resampling(model)
     kept = model.__dict__.setdefault("_boot_refits", {})
     if "jackknife" not in kept:
-        kept["jackknife"] = jackknife_fits(rs)
+        kept["jackknife"] = kept_jackknife_fits(rs)
+    warn_jackknife(kept["jackknife"])
     jack, weights = jackknife_draws(rs, value, kept["jackknife"])
     return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
 
