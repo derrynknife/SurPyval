@@ -268,3 +268,84 @@ def test_a_settled_limit_fit_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.iif_cb([50.0], alpha_ci=0.05, method="lr")
+
+
+def _change_point_expected_events_upper(model, crit):
+    """The upper end of the profile-likelihood interval of the expected
+    events in ``(60, 80]`` of the ``ChangePoint`` fixture, independently
+    of the likelihood-ratio searches: the expected events are ``a`` times
+    ``g(b, r) = G(80) - G(60)`` (the Goel-Okumoto mean on the change-point
+    clock), so at a value ``v`` the profile is the model's negative
+    log-likelihood at ``a = v / g`` minimised over ``(log b, r)`` by
+    Nelder-Mead, walked out from the fit (each value's minimum the next
+    one's start) and its first crossing of ``crit`` solved by ``brentq``."""
+    from scipy.optimize import brentq, minimize
+
+    p = np.asarray(model.params, dtype=float)
+    nll_hat = float(model._neg_ll(p))
+    dist = model.dist
+
+    def g(b, r):
+        q = np.array([1.0, b, r])
+        return float(
+            dist.cif(np.array([80.0]), *q)[0]
+            - dist.cif(np.array([60.0]), *q)[0]
+        )
+
+    def profile(v, start):
+        def nll(z):
+            gg = g(np.exp(z[0]), z[1])
+            if not gg > 0:
+                return np.inf
+            return float(model._neg_ll(np.array([v / gg, np.exp(z[0]), z[1]])))
+
+        best = None
+        for s in (
+            start,
+            [start[0] - 1.0, start[1]],
+            [start[0] + 1.0, start[1]],
+        ):
+            res = minimize(
+                nll,
+                s,
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-12, "maxiter": 4000},
+            )
+            if best is None or res.fun < best.fun:
+                best = res
+        return 2.0 * (best.fun - nll_hat), list(best.x)
+
+    v_hat = p[0] * g(p[1], p[2])
+    start = [np.log(p[1]), p[2]]
+    grid = np.linspace(v_hat, 1.6, 13)
+    starts, below = {}, v_hat
+    for v in grid:
+        d, start = profile(v, start)
+        starts[v] = start
+        if d >= crit:
+            return brentq(
+                lambda w: profile(w, starts[below])[0] - crit,
+                below,
+                v,
+                xtol=1e-12,
+            )
+        below = v
+    raise AssertionError("the profile did not cross crit by 1.6")
+
+
+def test_change_point_expected_events_99_upper_is_the_profile_crossing():
+    # #1922: on dev the 99% upper bound on the expected events in
+    # (60, 80] was 1.175126, 21% short of the region's extreme and
+    # unwarned; the band search with its checks reaches the profile's
+    # first crossing, 1.4927655.
+    from scipy.stats import chi2
+
+    model = _fit("ChangePoint")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cb = model.expected_events_cb(60, 80, method="lr", alpha_ci=0.01)
+    reference = _change_point_expected_events_upper(
+        model, float(chi2.ppf(0.99, 1))
+    )
+    assert reference == pytest.approx(1.4927655, rel=1e-6)
+    assert float(cb[1]) == pytest.approx(reference, rel=1e-6)

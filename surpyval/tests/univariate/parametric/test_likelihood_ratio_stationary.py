@@ -184,3 +184,32 @@ def test_a_least_squares_stopped_at_its_cap_checks_nothing(monkeypatch):
         got = profile_bounds(region, lambda th: float(th[0]), 0.05, "upper")
     warned = any("did not converge" in str(w.message) for w in caught)
     assert warned or got[0] == pytest.approx(_MU + _HALF, rel=1e-7)
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.01])
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+def test_an_interior_stationary_point_on_an_edge_is_checked(alpha_ci, bound):
+    # An Exponential[offset]'s df(13) upper bound: the offset on its edge
+    # (the first failure, x_min) and lambda inside the region at
+    # 1/(13 - x_min), where df is at its maximum over lambda. The value
+    # is exact, 1/(e (13 - x_min)), and the stationarity check must see
+    # psi flat along lambda to the probes' resolution (its gradient is
+    # 1e-8, an optimiser's tolerance), not warn that the search did not
+    # converge (the review of #1895).
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit("Exponential[offset]")
+    x_min = float(np.min(model.data["x"]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        cb = model.cb(
+            [13.0], on="df", method="lr", alpha_ci=alpha_ci, bound=bound
+        )
+    upper = float(np.ravel(cb)[-1])
+    edge = 1.0 / (np.e * (13.0 - x_min))
+    # (the point at the edge has a deviance of 0.898: at 0.2 one-sided,
+    # critical value 0.708, the region does not reach it)
+    if search.critical_value(alpha_ci, bound) > 0.9:
+        assert upper == pytest.approx(edge, rel=1e-9)
+    else:
+        assert upper < edge

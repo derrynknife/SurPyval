@@ -2258,12 +2258,48 @@ class _PsiBoundSearch:
         if normals is None:
             return False
 
+        # A residual whose move across the region (each coordinate over
+        # its width in the box of the parameters' intervals) changes psi
+        # by less than the probes' resolution (``_LR_WITNESS`` of psi) is
+        # no residual: psi is flat there to that resolution, as it is at
+        # an interior stationary point found to an optimiser's tolerance
+        # (an Exponential[offset]'s df(13) upper bound, the offset on its
+        # edge and lambda at 1/(13 - x_min), residual 1.1e-8 over a width
+        # of 0.92, psi -2.72).
+        widths = onp.array(
+            [
+                (
+                    hi - lo
+                    if lo is not None
+                    and hi is not None
+                    and np.isfinite(hi - lo)
+                    else np.inf
+                )
+                for lo, hi in self.box
+            ]
+            if len(self.box) == len(x)
+            else onp.full(len(x), np.inf)
+        )
+        flat = _LR_WITNESS * max(abs(float(self.psi_u(x))), 1e-6)
+
         def kkt_holds(g: npt.NDArray, slack: float) -> bool:
             g = onp.asarray(g, dtype=float)
             size = float(onp.sqrt(g @ g))
-            return size == 0.0 or (
-                self._kkt_residual(normals, g) <= _LR_KKT * size + slack
+            if size == 0.0:
+                return True
+            if self._kkt_residual(normals, g) <= _LR_KKT * size + slack:
+                return True
+            fitted = (
+                _cone_weights(onp.column_stack(normals), g)
+                if normals
+                else (onp.zeros(0), float(size))
             )
+            if fitted is None:
+                return False
+            r = g - (onp.column_stack(normals) @ fitted[0] if normals else 0.0)
+            with np.errstate(all="ignore"):
+                across = float(onp.sum(onp.abs(r) * widths))
+            return bool(across <= flat)
 
         g = direction * central_gradient(self.psi_u, x, _LR_FD_STEP)
         if not onp.all(onp.isfinite(g)):
