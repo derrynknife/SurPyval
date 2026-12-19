@@ -14,12 +14,12 @@ v0.34 (unreleased)
   call with that time alone (so ``cif(t) == cif(times)[i]``, #1802), but
   evaluate the integrand once a step over every time's nodes, instead of
   once a node for each time. On one machine 4001 times of two causes
-  took TIMING_4001 (280 s before) and a regression's Wald ``cb`` on three
-  rows TIMING_CB (19 s). A regression shares the evaluations between the
-  times of one covariate row. An integral that stops at the integrator's
-  limit (2,000 subintervals) or on a value that is not finite now warns
-  (``IntegrationWarning``, with the number of times affected); it was
-  returned silently.
+  took 1.6 s (175 s before) and a regression's Wald ``cb`` at three
+  times and rows 0.4 s (12 s). A regression shares the evaluations
+  between the times of one covariate row. An integral that stops at the
+  integrator's limit (2,000 subintervals) or on a value that is not
+  finite now warns (``IntegrationWarning``, with the number of times
+  affected); it was returned silently.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
