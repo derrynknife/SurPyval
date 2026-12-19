@@ -225,8 +225,18 @@ v0.34 (unreleased)
   1.0, 0.7379, 0.7379 to 1.0, 0.8832, 0.8832 (387 evaluations to 54) and
   the Student-t copula's from 1.0, -0.5961, -0.5961 with nu 0.3019 to
   1.0, 0.7836, 0.7836 with nu 0.2688 (119,181 evaluations, its search
-  run to the iteration limit, to 51). No other copula fit in the
-  multivariate and conformance tests moves.
+  run to the iteration limit, to 51). The starved fits' old values are
+  those of numpy 2.4 on Python 3.11; they differ by platform (without
+  AVX-512 on numpy 2.5: 1.0, 0.7345, 0.7345, and 1.0, -0.7389, -0.7389
+  with nu 0.3668). The log-likelihood such a fit reports, and its AIC
+  and BIC with it, moves too, because the search stops earlier on its
+  way to the edge: on these three fits (numpy 2.5, Python 3.12, without
+  AVX-512) from -18.38 to -21.40, from 281.80 to 98.02 and from 218.50
+  to 80.07. Where a fitted correlation lies within about 1e-9 of 1, the
+  fit now stops up to 20.7 log-likelihood units below the point it
+  reached before; it was reported as having no finite maximum before
+  and still is. No other copula fit in the multivariate and conformance
+  tests moves.
 - ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
   (#1904). A model built with ``hr=`` got the gaps of the model without
   it, so the cumulative hazard over each gap rose by ``hr`` times
