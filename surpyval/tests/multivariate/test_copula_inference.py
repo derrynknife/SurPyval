@@ -521,8 +521,9 @@ def test_issue_1907_a_restored_model_names_the_method_and_wald(small):
             with pytest.raises(ValueError) as err:
                 call({"method": method})
             said = str(err.value)
-            assert f"method='{method}'" in said, (name, said)
+            assert said.startswith(f"method='{method}' refits"), said
             assert "method='wald'" in said and "restored" in said, name
+            assert said.endswith(f"for method='{method}'."), said
         assert np.all(np.isfinite(call({"method": "wald"}))), name
     # saved without its covariance, it has no Wald bound to name: refit
     d = model.to_dict()
@@ -530,8 +531,29 @@ def test_issue_1907_a_restored_model_names_the_method_and_wald(small):
     bare = CopulaModel.from_dict(d)
     with pytest.raises(ValueError, match="method='bca'") as err:
         bare.param_cb("theta", method="bca")
-    assert "refit the model to its data" in str(err.value)
+    assert "refit the model to its data for method='bca'." in str(err.value)
     assert "Use method='wald'" not in str(err.value)
+    # with non-parametric margins the saved (rank) covariance gives the
+    # parameter's Wald bound but not a joint probability's: cb names none
+    X, _ = small
+    ranks = Clayton.fit(X, margins=[KaplanMeier, KaplanMeier])
+    restored = CopulaModel.from_dict(ranks.to_dict())
+    assert np.all(np.isfinite(restored.param_cb("theta")))
+    with pytest.raises(ValueError, match="method='wald'") as err:
+        restored.param_cb("theta", method="bca")
+    assert "Use method='wald'" in str(err.value)
+    with pytest.raises(ValueError, match="non-parametric margin"):
+        restored.cb(PTS)
+    with pytest.raises(ValueError, match="method='bca' refits") as err:
+        restored.cb(PTS, method="bca")
+    assert "Use method='wald'" not in str(err.value)
+    assert "unavailable here too" in str(err.value)
+    # a model built from its parameters names the method too
+    given = Clayton.from_params([2.0], WEIBULL_MARGINS)
+    for method in ("bca", "bootstrap"):
+        with pytest.raises(ValueError, match="`from_params`") as err:
+            given.param_cb("theta", method=method)
+        assert str(err.value).startswith(f"method='{method}' refits")
 
 
 def test_issue_1907_failed_jackknife_refits_warned_on_each_bound(

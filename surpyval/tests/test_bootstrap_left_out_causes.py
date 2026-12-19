@@ -209,14 +209,15 @@ def _regression():
     return lambda kw: model.param_cb(name, **kw)
 
 
-def _destructive():
-    from surpyval import DestructiveDegradation
+def _mixture():
+    # (a RefitBounds model: its jackknife is kept by RefitBounds.jackknife)
+    import surpyval as sp
 
-    rng = np.random.default_rng(1)
-    x = np.repeat([10.0, 20.0, 30.0, 40.0], 5)
-    y = np.exp(4.0 - 0.02 * x + rng.normal(0, 0.1, x.size))
-    model = DestructiveDegradation.fit(x, y, threshold=20)
-    return lambda kw: model.cb(40.0, **kw)
+    x = 10 * np.random.default_rng(2).weibull(2.0, 20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.MixtureModel.fit(x, dist=sp.Weibull, m=1)
+    return lambda kw: model.param_cb("alpha_0", **kw)
 
 
 def _competing_risks():
@@ -282,7 +283,7 @@ def _copula():
     [
         _weibull,
         _regression,
-        _destructive,
+        _mixture,
         _competing_risks,
         _multistate,
         _panel,
@@ -294,7 +295,9 @@ def test_issue_1907_failed_jackknife_refits_are_warned_on_every_call(
 ):
     # The jackknife's refits are kept on the model; a second BCa call
     # reads them again, and says again how many of them failed, as the
-    # bootstrap's kept refits do. It said so on the first call only.
+    # bootstrap's kept refits do. It said so on the first call only. One
+    # model for each place that keeps a jackknife (a model that draws it
+    # again on each call, as DestructiveDegradation does, warned anyway).
     bound = make()
     _flaky_jackknife(monkeypatch)
     kw = dict(method="bca", n_boot=10, random_state=1)

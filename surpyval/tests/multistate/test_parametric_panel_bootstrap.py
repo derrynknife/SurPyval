@@ -352,13 +352,10 @@ def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
     # here to the drawn subjects' visits and to the subjects with each
     # left out, is method="bca"'s. (The regression reads its refits by the
     # same code, ParametricMultiState's, which
-    # test_parametric_multistate_bounds.py checks on a regression.) On 30
-    # subjects, not 40, the reference is the same at a fraction of the
-    # refits (#1907); seed 12 is the first from 11 up whose 30-subject
-    # panel has a verified maximum (11's has none).
+    # test_parametric_multistate_bounds.py checks on a regression.)
     from surpyval.tests._helpers import textbook_bca
 
-    d, _ = _illness_death(30, 12)
+    d, _ = _illness_death(40, 11)
     fit = ParametricPanelMultiState.fit
 
     def fitted(rows):
@@ -368,10 +365,10 @@ def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
         return float(np.ravel(m.occupancy([3.0], "ill", 0.0, "healthy"))[0])
 
     model = fitted(d)
-    draws = [value(fitted(_rows_of(d, drawn))) for drawn in _draws(30, 20, 7)]
+    draws = [value(fitted(_rows_of(d, drawn))) for drawn in _draws(40, 20, 7)]
     jack = [
-        value(fitted(_rows_of(d, np.setdiff1d(np.arange(30), [j]))))
-        for j in range(30)
+        value(fitted(_rows_of(d, np.setdiff1d(np.arange(40), [j]))))
+        for j in range(40)
     ]
     band = model.cb(
         [3.0], "ill", s=0.0, from_state="healthy", method="bca",

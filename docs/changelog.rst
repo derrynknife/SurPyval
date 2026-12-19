@@ -213,21 +213,32 @@ v0.34 (unreleased)
   call, or a bound on another quantity of the same fit, gave a bound
   from the partial jackknife without it; the bootstrap's own refits
   were already warned of on every call. This was so for every model
-  with BCa bounds, the univariate distributions and regressions
-  included. The warning's text is unchanged; no number changes.
+  that keeps its jackknife refits, the univariate distributions,
+  regressions and mixtures included (models that draw their jackknife
+  again on each call warned every time already). The warning's text is
+  unchanged; no number changes.
 - A copula model restored with ``from_dict`` refuses ``method="bca"``
   and ``method="bootstrap"`` naming the method given and
   ``method="wald"``, which works from the saved covariance (#1907): it
   said only "A bootstrap refits the model to resamples of its data, and
   a model restored from a dictionary keeps none: refit the model to the
-  data for bootstrap bounds." It now says, for instance,
+  data for bootstrap bounds." It now says, for ``method="bca"``,
   "method='bca' refits the model to resamples of its data, and a model
   restored from a dictionary keeps none. Use method='wald' (the
   default), from the saved covariance, or refit the model to its data
   for method='bca'." Where the restored model has no Wald bound either
   (saved without its covariance, or a joint probability with a
-  non-parametric margin), it says so and to refit. A copula model built
-  with ``from_params`` names the method given in the same way.
+  non-parametric margin), it says "method='bca' refits the model to
+  resamples of its data, and a model restored from a dictionary keeps
+  none. Its Wald bound is unavailable here too (method='wald' says
+  why): refit the model to its data for method='bca'." A copula model
+  built with ``from_params`` said "A bootstrap refits the model to
+  resamples of its data, and this model was built from its parameters
+  with `from_params`: fit it to data for bounds." and now says
+  "method='bca' refits the model to resamples of its data, and this
+  model was built from its parameters with `from_params`: fit it to
+  data for bounds." (``'bootstrap'`` in each where that was the method
+  given).
 
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
@@ -445,9 +456,9 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
-- The two BCa reference tests of the panel multi-state models check the
-  same textbook interval on panels of 30 subjects (80 and 40 before),
-  so they run in a third of the time or less (#1907).
+- The panel regression's BCa reference test checks the same textbook
+  interval on 30 subjects (80 before), in about a third of the time
+  (#1907).
 - The weekly coverage run measures the released code: the calibration
   studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
   so ``docs/Coverage.rst`` reports the coverage of the version a user

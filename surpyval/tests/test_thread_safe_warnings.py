@@ -639,6 +639,18 @@ def _formula() -> None:
         formula_model_matrix(model._model_spec, pd.DataFrame({"g": ["d"]}))
 
 
+def _kept_jackknife() -> None:
+    # (the jackknife's warning, collected and kept, then said: #1907)
+    from surpyval._bootstrap import Resampling, kept_jackknife_fits
+
+    def mean(resample):
+        if resample.counts[0] == 0:
+            raise ValueError("no first value")
+        return float(np.repeat([1.0, 2.0, 6.0], resample.counts).mean())
+
+    kept_jackknife_fits(Resampling([1, 2, 1], mean)).warn()
+
+
 @pytest.mark.parametrize(
     "site",
     [
@@ -648,6 +660,7 @@ def _formula() -> None:
         _renewal,
         _diagnose_cvm,
         _formula,
+        _kept_jackknife,
     ],
     ids=[
         "fit_best",
@@ -656,6 +669,7 @@ def _formula() -> None:
         "renewal",
         "diagnose_cvm",
         "formula",
+        "kept_jackknife",
     ],
 )
 def test_a_collecting_site_leaves_other_threads_warnings_alone(site):
