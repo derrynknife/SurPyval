@@ -56,6 +56,23 @@ v0.34 (unreleased)
   (``surpyval/utils/_coverage.py``); their results are unchanged. See
   :doc:`Coverage`, "Checking a bound's coverage yourself".
 
+- **A coverage check for the parametric regressions.**
+  ``ParametricRegressionModel.coverage_check(x, Z=..., on=...)`` checks a
+  proportional hazards or accelerated failure time fit's bound (``cb`` at
+  a covariate row ``Z``, ``param_cb``, ``quantile_cb``, ``mean_cb``) as
+  the plain models' check does, with each simulated unit held at its own
+  observed covariate row and the censoring design read from the whole
+  sample (random censoring from the whole sample's reverse Kaplan-Meier,
+  which assumes censoring independent of the covariates; the result's new
+  ``note`` says so). Time-varying covariates, truncated and left- or
+  interval-censored data, weighted and penalised fits, the
+  distributional, cure and zero-inflated regressions and the proportional
+  odds, additive hazards and accelerated life families are refused,
+  saying what to use instead. The bounds matrix marks the regressions'
+  cells a user can check. In ``bound_options``, only the arguments the
+  chosen bound binds (what is bounded, ``on``) are refused as the check's
+  own; any other key the bound does not take is refused as unknown.
+
 - **The coverage check: programming errors propagate; the bounds matrix
   says which cells a user can check.** On a replicate of
   ``coverage_check``, a ``TypeError``, ``AttributeError`` or

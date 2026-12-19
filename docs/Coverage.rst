@@ -164,6 +164,52 @@ expects from the second replicate's; interrupt it and pass a smaller ``n_sim``
 (or ``n_boot``) for a quicker, less precise check. ``check.fits`` and
 ``check.seconds`` record what a check did.
 
+Regression models
+~~~~~~~~~~~~~~~~~
+
+A parametric regression (the proportional hazards and accelerated
+failure time families, ``WeibullPH``, ``ExponentialAFT`` and so on) has
+the same check, with the covariates. Each simulated data set has the
+fit's units, **each at its own observed covariate row**, and each unit's
+lifetime is drawn from the fitted model at that row; the censoring is
+read from the data over the whole sample, as above. A function, quantile
+or mean bound is checked at one covariate row, ``Z``:
+
+.. jupyter-execute::
+
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    Z = np.column_stack([rng.binomial(1, 0.5, 40), rng.uniform(20, 60, 40)])
+    life = surv.Weibull.random(40, 10, 2.5, random_state=8)
+    life = life * np.exp(0.5 * Z[:, 0] - 0.01 * Z[:, 1])
+    c = (life > 14).astype(int)
+    aft = surv.WeibullAFT.fit(np.minimum(life, 14).round(2), Z=Z, c=c)
+    check = aft.coverage_check([5.0], Z=[[1.0, 40.0]], n_sim=100,
+                               random_state=1)
+    print(check)
+
+The units still running at 14 are read as type I censoring there.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (check.design, check.censor_time) == ("type1", 14.0), check
+
+It measures the coverage at the fitted parameters **and at the observed
+covariates**: a study of other covariate values is a different design.
+Random censoring is drawn from the reverse Kaplan-Meier estimate of the
+whole sample, which assumes the censoring does not depend on the
+covariates; the result's ``note`` says so. One censoring time per unit
+(``design=``) is taken in the order of the rows given to the fit, for a
+fit of one row a unit. Time-varying covariates, truncated and left- or
+interval-censored data, weighted and penalised fits, the distributional,
+mixture-cure, zero-inflated and promotion-time regressions, and the
+proportional odds, additive hazards and accelerated life families are
+refused for now, saying why and what to use instead; the semi-parametric
+(Cox) and frailty models have no check yet.
+
 How to read a table
 -------------------
 

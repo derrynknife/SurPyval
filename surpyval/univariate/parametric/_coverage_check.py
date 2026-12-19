@@ -180,6 +180,7 @@ class CoverageCheck:
     warned: int
     fits: int
     seconds: float
+    note: str | None = None
 
     def __repr__(self) -> str:
         header = "Coverage Check"
@@ -199,6 +200,7 @@ class CoverageCheck:
             f"Replicates       : {self.n_sim} ({self.failed} refits and "
             f"{self.bound_failed} bounds failed, "
             f"{self.unverified} unverified maxima)",
+            *([f"Note             : {self.note}"] if self.note else []),
             "Measured at the fitted parameters, not the unknown true ones.",
             "",
             "point          truth   coverage   MC se  below  above   nan",
@@ -240,7 +242,14 @@ def refusal(model: Any) -> str | None:
     """Why ``model``'s design cannot be reproduced by the check (a
     sentence saying what to do instead), or ``None`` where it can: the
     cheap question the bounds matrix asks of a model before it lists a
-    cell as one a user can check."""
+    cell as one a user can check. A parametric regression model is asked
+    its own family's question
+    (:mod:`surpyval.univariate.regression._coverage_check`)."""
+    return _family(model).refusal(model)
+
+
+def _plain_refusal(model: Any) -> str | None:
+    """:func:`refusal` of a plain parametric model."""
     from . import _bootstrap
     from .parametric import is_custom_distribution
 
@@ -317,6 +326,46 @@ def _refuse_model(model: Any) -> None:
         raise ValueError(reason)
 
 
+# -- the model's family -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Family:
+    """What the check needs of a family of models: why it cannot check
+    one (``refusal``), the data's rows ``(x, c, n)`` the design is read
+    from (``units``), the start of the support (``support_low``), one
+    censoring time per unit put in the units' order (``unit_times``), a
+    simulated data set (``simulate``), its refit (``refit``), what is
+    bounded (``target``: ``(x, truth, bound_of)``), the fixed parameters
+    (``fixed_names``), the note a result carries (``note``), and the bound
+    keywords the check cannot pass on (``reserved``)."""
+
+    refusal: Callable[[Any], str | None]
+    units: Callable[[Any], tuple]
+    support_low: Callable[[Any], float]
+    unit_times: Callable[[Any, Any], Any]
+    simulate: Callable[[Any, Any, np.random.Generator], tuple]
+    refit: Callable[[Any, tuple], Any]
+    target: Callable[[Any, str, Any, Any], tuple]
+    fixed_names: Callable[[Any], set]
+    note: Callable[[Any, Any], str | None]
+    reserved: tuple[str, ...] = ()
+
+
+def _family(model: Any) -> _Family:
+    """The check's family of ``model``: a parametric regression model's
+    (its own module), or the plain parametric models'."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if isinstance(model, ParametricRegressionModel):
+        from surpyval.univariate.regression import _coverage_check
+
+        return _coverage_check.FAMILY
+    return PLAIN
+
+
 # -- the design -------------------------------------------------------------
 
 
@@ -354,9 +403,9 @@ def _reverse_km(x: npt.NDArray, c: npt.NDArray, n: npt.NDArray) -> _Design:
     )
 
 
-def _detect(model: Any) -> _Design:
+def _detect(model: Any, fam: _Family | None = None) -> _Design:
     """The design the data show (the module's docstring)."""
-    x, c, n = _units(model)
+    x, c, n = (fam or _family(model)).units(model)
     total = int(n.sum())
     censored = (c == 1) & (n > 0)
     failed = (c == 0) & (n > 0)
@@ -389,11 +438,12 @@ def _warn_ambiguous(censored: int, time_: float, r: int) -> None:
     )
 
 
-def _design(model: Any, design: Any) -> _Design:
+def _design(model: Any, design: Any, fam: _Family | None = None) -> _Design:
     """The design to simulate: detected, named, or given as times."""
+    fam = fam or _family(model)
     if design is None:
-        return _detect(model)
-    x, c, n = _units(model)
+        return _detect(model, fam)
+    x, c, n = fam.units(model)
     total = int(n.sum())
     if isinstance(design, str):
         check_option("design", design, DESIGNS)
@@ -436,7 +486,7 @@ def _design(model: Any, design: Any) -> _Design:
             f"data's units, the sum of n); got an array of shape "
             f"{values.shape}."
         )
-    low = float(np.asarray(model.support, dtype=float)[0])
+    low = fam.support_low(model)
     if not (values > low).all():
         raise ValueError(
             f"design: a censoring time must be above the start of the "
@@ -449,7 +499,7 @@ def _design(model: Any, design: Any) -> _Design:
         return _Design("complete", total)
     if values.ndim == 0:
         return _Design("type1", total, censor_time=float(values))
-    return _Design("fixed", total, times=values)
+    return _Design("fixed", total, times=fam.unit_times(model, values))
 
 
 def _simulate(
@@ -497,35 +547,42 @@ def _censoring_times(design: _Design, rng: np.random.Generator) -> Any:
 # -- the bound --------------------------------------------------------------
 
 
-def _target(
-    model: Any, on: str, x: Any
+def _points(on: str, x: Any) -> npt.NDArray:
+    """The times (or, for ``on="quantile"``, the probabilities) ``x``
+    as a checked 1-D array."""
+    name = "x" if on in FUNCTIONS else "x (the probabilities)"
+    try:
+        pts = np.atleast_1d(np.asarray(x, dtype=float))
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{name} must be numbers for on={on!r}; got {x!r}."
+        ) from None
+    if x is None or pts.ndim != 1 or pts.size == 0:
+        raise ValueError(
+            f"{name}: give the points to check, a number or a 1-D "
+            f"array, for on={on!r}; got {x!r}."
+        )
+    if not np.isfinite(pts).all():
+        raise ValueError(
+            f"{name} must be finite numbers for on={on!r}; got {x!r}."
+        )
+    if on == "quantile" and not ((pts > 0) & (pts < 1)).all():
+        raise ValueError(
+            "x (the probabilities) must be strictly between 0 and "
+            f"1 for on='quantile'; got {x!r}."
+        )
+    return pts
+
+
+def _plain_target(
+    model: Any, on: str, x: Any, Z: Any = None
 ) -> tuple[Any, npt.NDArray, Callable[..., Any]]:
     """``(x, truth, bound_of)``: the checked ``x`` as the bound takes it,
     the model's value of what is bounded, and ``bound_of(m, **kw)``, the
     bound of a model ``m``."""
     if on in FUNCTIONS or on == "quantile":
-        name = "x" if on in FUNCTIONS else "x (the probabilities)"
-        try:
-            pts = np.atleast_1d(np.asarray(x, dtype=float))
-        except (TypeError, ValueError):
-            raise ValueError(
-                f"{name} must be numbers for on={on!r}; got {x!r}."
-            ) from None
-        if x is None or pts.ndim != 1 or pts.size == 0:
-            raise ValueError(
-                f"{name}: give the points to check, a number or a 1-D "
-                f"array, for on={on!r}; got {x!r}."
-            )
-        if not np.isfinite(pts).all():
-            raise ValueError(
-                f"{name} must be finite numbers for on={on!r}; got {x!r}."
-            )
+        pts = _points(on, x)
         if on == "quantile":
-            if not ((pts > 0) & (pts < 1)).all():
-                raise ValueError(
-                    "x (the probabilities) must be strictly between 0 and "
-                    f"1 for on='quantile'; got {x!r}."
-                )
             truth = np.asarray(model.qf(pts), dtype=float).reshape(-1)
             return pts, truth, lambda m, **kw: m.quantile_cb(pts, **kw)
         truth = np.asarray(getattr(model, on)(pts), dtype=float).reshape(-1)
@@ -640,9 +697,11 @@ _RESERVED = ("alpha_ci", "bound", "method", "random_state", "n_boot")
 #: would hide them. They propagate.
 PROGRAMMING_ERRORS = (TypeError, AttributeError, NameError)
 
-#: The bound methods' arguments that say what is bounded: coverage_check
-#: sets them from its own ``x`` and ``on``.
-_TARGET_ARGUMENTS = ("x", "on", "name", "p")
+#: ``on``: the argument of a function bound that says which function;
+#: coverage_check sets it, as it does the bound method's arguments before
+#: ``alpha_ci`` (what is bounded: the times, a parameter's name, the
+#: probabilities, the covariate row).
+_ON_ARGUMENT = "on"
 
 #: The bound method ``on`` calls, for the keywords it takes.
 BOUND_METHOD = {
@@ -654,12 +713,19 @@ BOUND_METHOD = {
 
 
 def _bound_options(
-    method: str | None, n_boot: int, bound_options: Any, on: str = "sf"
+    method: str | None,
+    n_boot: int,
+    bound_options: Any,
+    on: str = "sf",
+    owner: Any = None,
+    reserved: tuple[str, ...] = (),
 ) -> dict:
     """The keywords every replicate's bound is called with, beyond the
     level and the side (its seed is added per replicate). A key the
-    bound method (``BOUND_METHOD[on]``) does not take is refused,
-    naming ``bound_options``."""
+    bound method (``BOUND_METHOD[on]`` of ``owner``, the model's class)
+    does not take is refused, naming ``bound_options``; so is one of
+    the arguments the check sets itself (what is bounded, and ``on``),
+    and one of the family's ``reserved``."""
     options: dict[str, Any] = {}
     if bound_options is not None:
         if not isinstance(bound_options, dict):
@@ -675,20 +741,31 @@ def _bound_options(
             )
         import inspect
 
-        from .parametric import Parametric
+        if owner is None:
+            from .parametric import Parametric
 
+            owner = Parametric
         name = BOUND_METHOD[on]
-        takes = set(inspect.signature(getattr(Parametric, name)).parameters)
-        # the check sets these itself: the target (x, name, p) and on
-        takes -= {"self", *_RESERVED, *_TARGET_ARGUMENTS}
-        target = sorted(
-            str(k) for k in bound_options if k in _TARGET_ARGUMENTS
-        )
+        params = list(inspect.signature(getattr(owner, name)).parameters)
+        params = [p for p in params if p != "self"]
+        # what is bounded: the arguments before alpha_ci, and on
+        bound_args = params[: params.index("alpha_ci")]
+        if _ON_ARGUMENT in params:
+            bound_args.append(_ON_ARGUMENT)
+        takes = set(params) - {*_RESERVED, *bound_args, *reserved}
+        target = sorted(str(k) for k in bound_options if k in bound_args)
         if target:
             raise ValueError(
                 f"bound_options: {', '.join(target)} is what the check "
-                f"bounds, set by coverage_check's own x and on; pass it "
-                "there, not in bound_options."
+                f"bounds with {name}, set by coverage_check's own x, Z and "
+                "on; pass it there, not in bound_options."
+            )
+        kept = sorted(str(k) for k in bound_options if k in reserved)
+        if kept:
+            raise ValueError(
+                f"bound_options: {', '.join(kept)} cannot be passed on: it "
+                "labels rows of your data, which the simulated data sets "
+                "do not have. Leave it out."
             )
         unknown = sorted(str(k) for k in bound_options if k not in takes)
         if unknown:
@@ -714,6 +791,10 @@ def _bound_options(
 # -- the check --------------------------------------------------------------
 
 
+def _plain_refit(model: Any, sample: tuple) -> Any:
+    return _refit(model, *sample)
+
+
 def _refit(model: Any, x: Any, c: Any, n: Any) -> Any:
     from . import _bootstrap
 
@@ -729,6 +810,7 @@ def _refit(model: Any, x: Any, c: Any, n: Any) -> Any:
 
 def _replicate(
     model: Any,
+    fam: _Family,
     design: _Design,
     seed: np.random.SeedSequence,
     bound_of: Callable[..., Any],
@@ -751,8 +833,8 @@ def _replicate(
     with collecting_warnings() as caught:
         with np.errstate(all="ignore"):
             try:
-                x, c, n = _simulate(model, design, rng)
-                refit = _refit(model, x, c, n)
+                sample = fam.simulate(model, design, rng)
+                refit = fam.refit(model, sample)
                 call = dict(kwargs)
                 if seeded:
                     call["random_state"] = int(rng.integers(2**63 - 1))
@@ -769,7 +851,7 @@ def _replicate(
                     lower, upper = _ends(out, kwargs["bound"], size)
                     status = (
                         "unverified"
-                        if refit.method == "MLE"
+                        if getattr(refit, "method", "MLE") == "MLE"
                         and getattr(refit, "maximum", "verified") != "verified"
                         else "ok"
                     )
@@ -797,8 +879,11 @@ def coverage_check(
     n_boot: int,
     bound_options: Any,
     random_state: Any,
+    Z: Any = None,
 ) -> CoverageCheck:
-    """``Parametric.coverage_check`` (see its docstring)."""
+    """``Parametric.coverage_check`` and
+    ``ParametricRegressionModel.coverage_check`` (see their docstrings):
+    ``Z`` is the regression's covariate row."""
     check_option("on", on, ON)
     check_option("bound", bound, BOUNDS)
     check_alpha_ci(alpha_ci)
@@ -809,16 +894,19 @@ def coverage_check(
             "method must be the name of one of the bound's methods (such "
             f"as 'wald', 'lr' or 'bootstrap'), or None; got {method!r}."
         )
+    fam = _family(model)
     _refuse_model(model)
-    pts, truth, bound_of = _target(model, on, x)
+    pts, truth, bound_of = fam.target(model, on, x, Z)
     if not np.isfinite(truth).all():
         raise ValueError(
             f"coverage_check: the fitted model's value of what is bounded "
             f"is not finite ({truth}), so no bound can cover it; choose "
             "other points x."
         )
-    plan = _design(model, design)
-    options = _bound_options(method, n_boot, bound_options, on)
+    plan = _design(model, design, fam)
+    options = _bound_options(
+        method, n_boot, bound_options, on, type(model), fam.reserved
+    )
     kwargs = {"alpha_ci": alpha_ci, "bound": bound, **options}
     seeded = method in NESTED
     # The bound on the model itself, first: it refuses what it does not
@@ -847,7 +935,7 @@ def coverage_check(
     for k, seed in enumerate(seeds):
         began = time.perf_counter()
         lower[k], upper[k], s, first, error_type = _replicate(
-            model, plan, seed, bound_of, kwargs, seeded, truth.size
+            model, fam, plan, seed, bound_of, kwargs, seeded, truth.size
         )
         status.append(s)
         if first:
@@ -915,6 +1003,7 @@ def coverage_check(
         warned=sum(s.endswith("+warned") for s in status),
         fits=fits,
         seconds=seconds,
+        note=fam.note(model, plan),
     )
     _warn_misses(result, said, by_type)
     return result
@@ -1022,3 +1111,36 @@ def _warn_misses(
         "call the bound."
     )
     warnings.warn(text, stacklevel=caller_stacklevel())
+
+
+def _plain_units(model: Any) -> tuple:
+    return _units(model)
+
+
+def _plain_support_low(model: Any) -> float:
+    return float(np.asarray(model.support, dtype=float)[0])
+
+
+def _plain_unit_times(model: Any, values: Any) -> Any:
+    return values
+
+
+def _plain_fixed(model: Any) -> set:
+    from . import _bootstrap
+
+    return set(_bootstrap._fixed(model))
+
+
+#: The plain parametric models' family of the check.
+PLAIN = _Family(
+    refusal=_plain_refusal,
+    units=_plain_units,
+    support_low=_plain_support_low,
+    unit_times=_plain_unit_times,
+    # by name, so that a test's patch of the module's functions applies
+    simulate=lambda model, design, rng: _simulate(model, design, rng),
+    refit=lambda model, sample: _plain_refit(model, sample),
+    target=_plain_target,
+    fixed_names=_plain_fixed,
+    note=lambda model, design: None,
+)

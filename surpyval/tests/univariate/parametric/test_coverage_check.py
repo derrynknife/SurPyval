@@ -949,3 +949,16 @@ def test_a_nested_check_leaves_the_global_random_state_alone(exponential):
             [1.0], method="bootstrap", n_boot=5, n_sim=3, random_state=1
         )
     assert np.random.random_sample(3).tolist() == expected.tolist()
+
+
+@pytest.mark.parametrize(
+    "on, x, key",
+    [("sf", [1.0], "p"), ("sf", [1.0], "name"), ("mean", None, "x")],
+)
+def test_a_target_key_the_bound_does_not_bind_is_an_unknown_key(
+    exponential, on, x, key
+):
+    """Only the arguments the chosen bound binds are the check's own: a
+    key no argument of that bound has is refused as any unknown key."""
+    with pytest.raises(ValueError, match=f"bound_options: {key} is not a"):
+        exponential.coverage_check(x, on=on, n_sim=5, bound_options={key: 1.0})
