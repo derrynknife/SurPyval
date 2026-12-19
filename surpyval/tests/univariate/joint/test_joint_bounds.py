@@ -604,3 +604,30 @@ def test_the_cif_bounds(causes):
     assert np.array_equal(
         boot, percentile_interval(draws, 0.05, "two-sided", est)
     )
+
+
+def test_a_long_lr_band_does_not_collapse_onto_the_estimate():
+    # The registry fixture's six-point 95% band on sf. The band's checks
+    # probe points far outside the region, where the warm-start modes of
+    # the region's likelihood ran off; every later placement failed, the
+    # likelihood read inf everywhere, and the points after them collapsed
+    # onto the estimate ([0.41422, 0.41422] at x = 600, the point alone
+    # [0.25154, 0.59450]; the review of #1895). Each point of the band is
+    # the point asked alone on a fresh fit, and brackets the estimate.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["WeibullJointPH"]
+    x = np.array([100.0, 300.0, 450.0, 600.0, 900.0, 1200.0])
+    Z = case.Z[0]
+
+    def fresh():
+        return _quiet(case.fit, case.data())
+
+    band = _quiet(fresh().cb, x, Z, on="sf", method="lr", alpha_ci=0.05)
+    point = np.ravel(fresh().sf(x, Z))
+    for k in (3, 5):
+        alone = _quiet(
+            fresh().cb, x[k : k + 1], Z, on="sf", method="lr", alpha_ci=0.05
+        )
+        np.testing.assert_allclose(band[k], np.ravel(alone), rtol=1e-6)
+        assert band[k, 0] < point[k] < band[k, 1]

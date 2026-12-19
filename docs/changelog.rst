@@ -185,10 +185,19 @@ v0.34 (unreleased)
   floats and overflows at a point the search evaluates far out (a joint
   model's ``sigma ** 2``, where numpy gives ``inf``): such a point has no
   value, as a ``nan`` has, and the search goes on without it, as it
-  already did for the function bounded. Bounds the search found before
-  are unchanged; a ``WeibullJointPH``'s 95% bound on ``sf`` raised it
-  where #1879 first made the searches probe beside their answer (#1879's
-  CI run).
+  already did for the function bounded; a ``WeibullJointPH``'s 95% bound
+  on ``sf`` raised it where #1879 first made the searches probe beside
+  their answer (#1879's CI run). A joint model's likelihood-ratio region
+  keeps the last Laplace modes as the next placement's start only from a
+  placement whose likelihood is finite, and tries a placement that fails
+  from them again from the default start: modes run off at a point probed
+  far out left every later likelihood infinite, the fit's included, and a
+  six-point 95% band on ``sf`` collapsed onto the estimate at ``x`` =
+  600, 900 and 1200 (``[0.41422, 0.41422]`` where the point alone gives
+  ``[0.25154, 0.59450]``). Every band search now evaluates the
+  likelihood at the fit afresh before and after it, and refuses the
+  bound (``nan``, with a warning naming ``method='wald'``) where the two
+  differ.
 - ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
   (#1904). A model built with ``hr=`` got the gaps of the model without
   it, so the cumulative hazard over each gap rose by ``hr`` times
@@ -347,9 +356,10 @@ v0.34 (unreleased)
   far down the valley). The limit is fitted to the rounding of its
   likelihood, a few hundred likelihoods a fit, so a bound at an ordinary
   level costs what it did (``iif_cb([50])`` at 0.05: 0.1 to 0.3 s on a
-  ``YamadaDelayedS``, ``EffortClock`` or ``ChangePoint``); bounds at the
-  ordinary levels do not move, and a limit whose fit stops at its iteration caps
-  while still gaining warns (``RuntimeWarning``, with the gain and the
+  ``YamadaDelayedS``, ``EffortClock`` or ``ChangePoint``). Bounds at the
+  ordinary levels move where the members' search had stopped short (listed
+  under the band entry above), and a limit whose fit stops at its
+  iteration caps while still gaining warns (``RuntimeWarning``, with the gain and the
   caps) rather than being taken as fitted.
 
 - ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
