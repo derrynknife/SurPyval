@@ -240,30 +240,44 @@ def test_issue_1899_what_the_memo_keeps_cannot_be_changed():
 
 
 def test_issue_1899_the_memo_is_shared_safely_between_threads():
+    # More points than the memo keeps, from several threads switching
+    # often: every value right, and no error from the store's bookkeeping
+    # (without its lock, a thread's eviction under another's lookup gave
+    # a KeyError).
+    import sys
     import threading
 
     rng = np.random.default_rng(7)
+    count = 3 * ag._BETA_LOGS_MEMO.size
     points = [
         (rng.uniform(0.5, 30, 5), rng.uniform(0.5, 30, 5), rng.random(5))
-        for _ in range(40)
+        for _ in range(count)
     ]
     want = [ag._beta_logs_uncached(a, b, x, True) for a, b, x in points]
-    bad = []
+    bad, errors = [], []
 
     def work(order):
-        for i in order:
-            a, b, x = points[i]
-            if not np.array_equal(ag._beta_logs(a, b, x, True), want[i]):
-                bad.append(i)
+        try:
+            for i in order:
+                a, b, x = points[i]
+                got = ag._beta_logs(a, b, x, True)
+                if not np.array_equal(got, want[i]):
+                    bad.append(i)
+        except Exception as err:  # (a thread's error does not reach pytest)
+            errors.append(repr(err))
 
-    threads = [
-        threading.Thread(target=work, args=(rng.permutation(40),))
-        for _ in range(4)
-    ]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
+    orders = [np.tile(rng.permutation(count), 8) for _ in range(8)]
+    switch = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        threads = [threading.Thread(target=work, args=(o,)) for o in orders]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+    finally:
+        sys.setswitchinterval(switch)
+    assert not errors, errors[:3]
     assert not bad
 
 
@@ -279,3 +293,77 @@ def test_issue_1899_large_inputs_are_not_kept():
         (v.shape, v.tobytes()) for v in (np.asarray(2.0), np.asarray(5.0), x)
     )
     assert key not in ag._BETA_LOGS_MEMO.store
+
+
+def test_issue_1899_large_broadcast_results_are_not_kept():
+    # Small inputs that broadcast to more than the memo keeps are not
+    # stored (their result's size is what a stored entry costs).
+    a = np.linspace(1.0, 3.0, 100)[:, None]
+    x = np.linspace(0.01, 0.99, 100)[None, :]
+    assert a.size + x.size < ag._MEMO_MOST < a.size * x.size
+    np.testing.assert_array_equal(
+        ag._beta_logs(a, 5.0, x, False),
+        ag._beta_logs_uncached(a, 5.0, x, False),
+    )
+    assert len(ag._BETA_LOGS_MEMO.store) == 0
+    ag._beta_log_shape_grad(a, 5.0, x, False)
+    assert len(ag._SHAPE_GRAD_MEMO.store) == 0
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        # transposed broadcasting: the same bytes, the result transposed
+        (
+            ([2.0, 5.0], 3.0, [[0.3], [0.6]]),
+            ([[2.0], [5.0]], 3.0, [0.3, 0.6]),
+        ),
+        # (4,) against (2, 2)
+        (
+            ([2.0, 5.0, 1.5, 7.0], 3.0, [0.3, 0.6, 0.2, 0.9]),
+            ([[2.0, 5.0], [1.5, 7.0]], 3.0, [[0.3, 0.6], [0.2, 0.9]]),
+        ),
+        # a scalar against a length-1 array
+        ((2.0, 3.0, 0.3), ([2.0], 3.0, [0.3])),
+        # one ulp away is another point
+        ((2.0, 3.0, 0.3), (2.0, 3.0, float(np.nextafter(0.3, 1.0)))),
+    ],
+    ids=["transposed", "4-vs-2x2", "scalar-vs-1", "one-ulp"],
+)
+@pytest.mark.parametrize("upper", [False, True])
+def test_issue_1899_the_key_holds_the_shapes_and_every_bit(
+    first, second, upper
+):
+    # Inputs with the same bytes but other shapes, or one ulp apart, are
+    # other points: each call is its uncached value, in its own shape.
+    for args in (first, second, first, second):
+        a, b, x = (np.asarray(v, dtype=float) for v in args)
+        for memo, plain in (
+            (ag._beta_logs, ag._beta_logs_uncached),
+            (ag._beta_log_shape_grad, ag._beta_log_shape_grad_uncached),
+        ):
+            got = memo(*args, upper)
+            want = plain(a, b, x, upper)
+            got = got if isinstance(got, tuple) else (got,)
+            want = want if isinstance(want, tuple) else (want,)
+            for g, w in zip(got, want):
+                assert np.shape(g) == np.shape(w)
+                assert type(g) is type(w)
+                np.testing.assert_array_equal(g, w)
+
+
+def test_issue_1899_a_forked_child_gets_new_locks():
+    # The hook os.register_at_fork runs in a child: each memo's lock is a
+    # new one (a lock a parent thread held at the fork stays held in the
+    # child), and the memos keep working.
+    old = [memo.lock for memo in ag._MEMOS]
+    old[0].acquire()
+    try:
+        ag._new_locks_after_fork()
+        assert all(memo.lock is not lock for memo, lock in zip(ag._MEMOS, old))
+        assert all(not memo.lock.locked() for memo in ag._MEMOS)
+        assert ag._beta_logs(2.0, 3.0, 0.3, False) == ag._beta_logs_uncached(
+            2.0, 3.0, 0.3, False
+        )
+    finally:
+        old[0].release()

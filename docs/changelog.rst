@@ -11,7 +11,7 @@ v0.34 (unreleased)
   ``Binomial``) for the same points again and again, within one
   log-likelihood and between the differences its Hessian takes; the logs
   and their derivatives in the shapes are now kept for the last 64
-  points (inputs of up to 4,096 values) and reused. On one machine a
+  points (calls of up to 4,096 values once broadcast) and reused. On one machine a
   ``GeneralizedF`` fit to eight left-truncated points took 60 s (93 s
   before), ``fit_best`` on them 69 s (96 s), and ``fit_best`` on 100
   right-truncated points 95 s (162 s). The one-point store

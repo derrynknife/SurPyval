@@ -32,6 +32,19 @@ collect_ignore = [
 
 
 @pytest.fixture(autouse=True)
+def _fresh_incomplete_beta_memos():
+    """Start every test with the incomplete beta's memos empty
+    (``autograd_gamma_compat._clear_memos``, #1899), so that a test sees
+    its own first calls: their warnings (``conformance/test_warnings``),
+    and values computed under constants it changes, whatever ran before
+    it in the worker."""
+    from surpyval.utils.autograd_gamma_compat import _clear_memos
+
+    _clear_memos()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_warning_block_left_open():
     """Fail a test that leaves one of the package's warning blocks open
     in its thread (``surpyval.utils.warnings``), and close it.

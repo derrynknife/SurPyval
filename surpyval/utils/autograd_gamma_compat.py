@@ -30,6 +30,7 @@ Replaces the abandoned autograd-gamma package. VJP approach:
   those analytic first ones.
 """
 
+import os
 import threading
 from collections import OrderedDict
 from collections.abc import Callable
@@ -1067,18 +1068,35 @@ class _ShapeMemo:
     again and again: within one log-likelihood (its ``ff`` and ``sf`` at
     the same points, the derivative's own value of the converging side),
     and between the five-point differences of the gradient, which move
-    one argument at a time. Locked, so threads share it safely; inputs of
-    more than ``_MEMO_MOST`` elements are not stored."""
+    one argument at a time. Locked, so threads share it safely (the lock
+    is made anew in a forked child); a call whose inputs broadcast to more
+    than ``_MEMO_MOST`` values is not stored. The key holds a byte copy
+    of each input with its shape; the stored value is the function's own
+    output, and each call gets a copy of it."""
 
     def __init__(self, fn: Callable, size: int) -> None:
         self.fn = fn
         self.size = size
         self.store: OrderedDict = OrderedDict()
         self.lock = threading.Lock()
+        _MEMOS.append(self)
+
+    def clear(self) -> None:
+        """Forget every stored result (a test that changes the module's
+        constants, or that must see a first call's warnings, calls
+        :func:`_clear_memos`)."""
+        with self.lock:
+            self.store.clear()
 
     def __call__(self, a: Any, b: Any, x: Any, upper: bool) -> Any:
         arrays = [np.asarray(v, dtype=float) for v in (a, b, x)]
-        if max(v.size for v in arrays) > _MEMO_MOST:
+        try:
+            size = int(
+                np.prod(np.broadcast_shapes(*(v.shape for v in arrays)))
+            )
+        except ValueError:  # (not broadcastable: the call says so)
+            return self.fn(a, b, x, upper)
+        if size > _MEMO_MOST:
             return self.fn(a, b, x, upper)
         key = (bool(upper),) + tuple((v.shape, v.tobytes()) for v in arrays)
         with self.lock:
@@ -1094,6 +1112,27 @@ class _ShapeMemo:
         return _copied(found)
 
 
+#: Every :class:`_ShapeMemo`, for :func:`_clear_memos` and the fork hook.
+_MEMOS: list = []
+
+
+def _clear_memos() -> None:
+    """Forget every memo's stored results."""
+    for memo in _MEMOS:
+        memo.clear()
+
+
+def _new_locks_after_fork() -> None:
+    """In a forked child: a lock another thread of the parent held at the
+    fork would never be released there, so each memo gets a new one."""
+    for memo in _MEMOS:
+        memo.lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_new_locks_after_fork)
+
+
 def _copied(value: Any) -> Any:
     """``value`` (an array, a float, or a tuple of them) with its arrays
     copied, so that a caller cannot change what is stored."""
@@ -1104,9 +1143,10 @@ def _copied(value: Any) -> Any:
     return value
 
 
-#: The most elements of an input :class:`_ShapeMemo` stores (larger ones
-#: are computed every time: the repeats it saves are on small data sets,
-#: where each call's cost is numpy's per-operation overhead).
+#: The most values of a call :class:`_ShapeMemo` stores, after its
+#: inputs broadcast (larger calls are computed every time: the repeats it
+#: saves are on small data sets, where each call's cost is numpy's
+#: per-operation overhead).
 _MEMO_MOST = 4096
 
 
