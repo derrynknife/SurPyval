@@ -13,6 +13,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-19
+
+### No more changes to the shared likelihood-ratio search in 0.34 (19 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The shared likelihood-ratio search engine gets no further changes in 0.34. Three rules stand in place of searching harder: every likelihood-ratio bound is checked or warned (17 Dec 2026, "What a likelihood-ratio bound promises"), any calculation that stops short of its accuracy target warns (18 Dec 2026), and a user checks a bound's coverage on their own fit (18 Dec 2026, `coverage_check`). Searching harder at extreme levels is out. | maintainer (19 Dec 2026) | The whole-engine change (#1879, re-landed as #1895) kept breaking ordinary bounds while chasing levels below 1e-6: its review of 19 Dec found a joint model's bands collapsed onto the estimate at 0.2, 0.05 and 0.01. A warned open side is honest; a search no one can finish reviewing is not. | done |
+| #1895 stops as a whole-engine change. Only targeted fixes of wrong numbers at the ordinary levels (`alpha_ci` 0.2 to 0.01) remain, each its own small pull request with its own test: #1922 (ChangePoint's bound on expected events 21% narrow at 0.01), #1863 (an inverse Gaussian frailty's bound near 1e151 with no warning) and #1872 (Beta4's bounds on an end of the support). The joint model's cached-modes fault is #1895's own and goes with it. | maintainer (19 Dec 2026) | A wrong number at an ordinary level is a bug whatever the engine does elsewhere, and a small fix with its own test can be reviewed. | open |
+| At an extreme level, where a bound cannot be confirmed in double precision, the side stays open with a warning, using the 50-digit check that exists. No new search strategy. | maintainer (19 Dec 2026) | Principle 13: say what was not reached. | done |
+| Out of 0.34, moved to after the release: #1569 (the critical value from the tail's own quantile), #1876 (reuse of one-sided searches), the 1e-9 part of #1880, what is left of #1864 below 1e-6 (#1891), and the extreme-level goals of #1879. An item that only chases precision at extreme levels is dropped from the release's queue. | maintainer (19 Dec 2026) | They change the engine or matter only at extreme levels. | closed (19 Dec 2026) for 0.34 |
+
 ## 2026-12-18
 
 ### Test time: tests that share an expensive fixture run in one part and one worker (18 Dec 2026)
