@@ -126,8 +126,36 @@ def region(model: JointModel) -> Any:
         return kept
     arrays = model._fit_data.arrays
     refs = model._refs
-    # each model's last modes, to start the next placement from
+    # each model's last modes, to start the next placement from: kept
+    # only from a placement whose likelihood is finite, and never relied
+    # on alone. A search probes points far outside the region (a
+    # likelihood-ratio bound's checks, #1879), where the modes run off; a
+    # placement started from those failed at every later point, the fit
+    # included, so every likelihood read inf and a band's later points
+    # collapsed onto the estimate (the review of #1895). A placement that
+    # fails from the kept modes is tried again from the default start.
     starts: dict = {}
+
+    def at(theta: npt.NDArray, lik: Any, mask: Any, start: tuple) -> tuple:
+        """The negative log-likelihood at ``theta`` by ``lik``, nodes
+        placed from ``start``, and the modes found; ``inf`` and ``None``
+        where it is not finite."""
+        with np.errstate(all="ignore"):
+            try:
+                th = internal_theta(theta[mask], lik.layout, refs)
+                u = lik.layout.pack(
+                    {k: np.asarray(v, dtype=float) for k, v in th.items()}
+                )
+                placed, found = place(u, lik, arrays, start)
+                value = float(neg_ll_at(th, lik, arrays, placed))
+            except (
+                ValueError,
+                np.linalg.LinAlgError,
+                FloatingPointError,
+                ArithmeticError,
+            ):
+                return np.inf, None
+        return (value, found) if np.isfinite(value) else (np.inf, None)
 
     def neg_ll(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
@@ -137,19 +165,13 @@ def region(model: JointModel) -> Any:
             return np.inf
         lik, mask = model._model_at(theta)
         key = id(lik)
-        with np.errstate(all="ignore"):
-            try:
-                th = internal_theta(theta[mask], lik.layout, refs)
-                u = lik.layout.pack(
-                    {k: np.asarray(v, dtype=float) for k, v in th.items()}
-                )
-                placed, starts[key] = place(
-                    u, lik, arrays, starts.get(key, (None, None))
-                )
-                value = float(neg_ll_at(th, lik, arrays, placed))
-            except (ValueError, np.linalg.LinAlgError, FloatingPointError):
-                return np.inf
-        return value if np.isfinite(value) else np.inf
+        kept = starts.get(key)
+        value, found = at(theta, lik, mask, kept or (None, None))
+        if found is None and kept is not None:
+            value, found = at(theta, lik, mask, (None, None))
+        if found is not None:
+            starts[key] = found
+        return value
 
     try:
         cov = model.covariance()

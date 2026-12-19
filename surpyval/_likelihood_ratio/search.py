@@ -142,6 +142,25 @@ def warn_unsettled(where: str) -> None:
     )
 
 
+def warn_likelihood_changed(before: float, after: float) -> None:
+    """Warn, once at the caller, that a likelihood-ratio bound is refused
+    because the model's likelihood at the fit changed during its search
+    (``before`` to ``after``): a likelihood that keeps state between
+    evaluations (warm starts of an inner optimisation) was left broken by
+    the points the search evaluated."""
+    warnings.warn(
+        "The likelihood-ratio bound is not returned (nan): the model's "
+        f"negative log-likelihood at the fit read {before:.10g} before the "
+        f"search and {after:.10g} after it, so the search did not move "
+        "over one likelihood (the likelihood keeps state between "
+        "evaluations, and points far outside the region left it changed). "
+        "method='wald' gives a bound in its place; please report this "
+        "with the model and data.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 class _LRCoord:
     """The coordinate a likelihood-ratio search moves one parameter in.
 
@@ -1077,6 +1096,53 @@ class _PsiBoundSearch:
         trace: list[npt.NDArray] | None,
     ) -> tuple[float, float]:
         """``(lower, upper)``; see ``_cb_lr_psi_bounds``."""
+        at_fit = self._fresh_nll_at_fit()
+        lower, upper = self._run(want_lower, want_upper, seeds, trace)
+        if np.isfinite(at_fit) and not self._same_at_fit(at_fit):
+            # The likelihood the search moved over is not the one it
+            # started from: it keeps state between evaluations, and the
+            # search left it broken. Its answers mean nothing; refused.
+            warn_likelihood_changed(at_fit, self._fresh_nll_at_fit())
+            return np.nan, np.nan
+        return lower, upper
+
+    def _fresh_nll_at_fit(self) -> float:
+        """The negative log-likelihood at the fit, evaluated afresh (not
+        the searches' memo, ``_lr_raw_neg_ll``); ``nan`` where it cannot
+        be."""
+        try:
+            with np.errstate(all="ignore"):
+                value = float(self.model._lr_full_neg_ll(self.theta_hat))
+        except (
+            ArithmeticError,
+            ValueError,
+            NotImplementedError,
+            onp.linalg.LinAlgError,
+        ):
+            return np.nan
+        return value if np.isfinite(value) else np.nan
+
+    def _same_at_fit(self, before: float) -> bool:
+        """Whether the likelihood at the fit, evaluated afresh, is still
+        ``before``: to 1e-4 (a deviance of 2e-4, which moves no bound by
+        more than the searches' own tolerances), or 1e-8 of it. A
+        likelihood with an inner optimisation started from where the last
+        one ended (a joint model's modes) moves by its own tolerance; one
+        left broken moves by far more, or is not finite."""
+        after = self._fresh_nll_at_fit()
+        return bool(
+            np.isfinite(after)
+            and abs(after - before) <= max(1e-4, 1e-8 * abs(before))
+        )
+
+    def _run(
+        self,
+        want_lower: bool,
+        want_upper: bool,
+        seeds: list[list[npt.NDArray]],
+        trace: list[npt.NDArray] | None,
+    ) -> tuple[float, float]:
+        """``run``, without its check of the likelihood at the fit."""
         psi_hat = self.psi_of(self.theta_of(self.u_hat))
         if not np.isfinite(psi_hat):
             # The function is at the edge of its range at the estimate (a
