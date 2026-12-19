@@ -5,6 +5,18 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- **Fits of the families built on the incomplete beta are faster, with
+  the same results bit for bit (#1899).** A fit asks the incomplete beta
+  (``GeneralizedF``, ``Beta``, ``Beta4``, ``NegativeBinomial``,
+  ``Binomial``) for the same points again and again, within one
+  log-likelihood and between the differences its Hessian takes; the logs
+  and their derivatives in the shapes are now kept for the last 64
+  points (calls of up to 4,096 values once broadcast) and reused. On one machine a
+  ``GeneralizedF`` fit to eight left-truncated points took 60 s (93 s
+  before), ``fit_best`` on them 69 s (96 s), and ``fit_best`` on 100
+  right-truncated points 95 s (162 s). The one-point store
+  of the shape derivatives it replaces was not safe to share between
+  threads; the new one is locked.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
