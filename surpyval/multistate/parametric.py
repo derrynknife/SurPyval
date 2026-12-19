@@ -464,12 +464,16 @@ class _ParametricMultiStateBase(SerialisableMixin):
         from surpyval.multistate import _bounds
         from surpyval.univariate.regression._inference import lr_gaps
 
-        why = _bounds.no_lr_at_limit(self) or lr_gaps(
-            (f"the move {name}", m)
-            for name, m in zip(
-                self.transitions.transition_names(), self._models()
+        why = _bounds.no_lr_at_limit(self)
+        if why is None and getattr(self, "_fitters", None) is not None:
+            # (a restored model, which keeps no fit, refuses for want of
+            # its data, naming what runs)
+            why = lr_gaps(
+                (f"the move {name}", m)
+                for name, m in zip(
+                    self.transitions.transition_names(), self._models()
+                )
             )
-        )
         if why is None:
             return check_bound_method(self, name, method, _METHODS)
         offered = tuple(m for m in _METHODS if m != "lr")

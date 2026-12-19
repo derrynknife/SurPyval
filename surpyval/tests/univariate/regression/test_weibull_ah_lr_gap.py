@@ -179,9 +179,64 @@ def test_a_competing_risks_regression_on_weibull_ah_refuses():
         assert "the model of cause 'b' is a WeibullAH" in message
         assert "second optimum" in message
         assert "method='bootstrap'" in message.split("Use ", 1)[1]
+    # The net function of cause 'a' is its own WeibullPH model's: offered.
+    lo, hi = np.ravel(model.cb(4.0, [[0.5]], "a", on="sf", method="lr"))
+    assert 0 < lo < hi < 1
+    # That of cause 'b' is its WeibullAH's own, which refuses for itself.
+    with pytest.raises(ValueError, match="cause 'b': .*WeibullAH.cb has no"):
+        model.cb(4.0, [[0.5]], "b", on="sf", method="lr")
     # (without a WeibullAH cause the likelihood-ratio bound is offered)
     plain = _competing_risks(sp.WeibullPH)
     assert plain._bound_method("cb", "lr") == "lr"
+
+
+def test_several_weibull_ah_causes_are_named_together():
+    model = _competing_risks(sp.WeibullAH)
+    with pytest.raises(ValueError) as refusal:
+        model.cb(4.0, [[0.5]], "a", on="cif", method="lr")
+    message = str(refusal.value)
+    assert (
+        "the models of cause 'a' and cause 'b' are each a WeibullAH, and "
+        "each one's likelihood-ratio region can hold a second optimum"
+    ) in message, message
+
+
+def test_a_restored_competing_risks_regression_refuses_for_its_data():
+    # Restored, it keeps no data: its refusal says so and names Wald,
+    # which runs, not the bootstrap, which then refuses for the same want.
+    model = _competing_risks({"a": sp.WeibullPH, "b": sp.WeibullAH})
+    restored = type(model).from_dict(model.to_dict())
+    with pytest.raises(ValueError) as refusal:
+        restored.cb(4.0, [[0.5]], "a", on="cif", method="lr")
+    message = str(refusal.value)
+    assert "from_dict" in message and "method='wald'" in message, message
+    assert "bootstrap" not in message and "second optimum" not in message
+    assert np.isfinite(restored.cb(4.0, [[0.5]], "a", on="cif")).all()
+
+
+def test_a_weighted_fit_keeps_the_weights_refusal():
+    # The weights refusal is the more fundamental one, and names the
+    # Wald bound on the robust covariance, which runs: given as before.
+    from surpyval.utils.weights import WeightedRefusal
+
+    data = fresh_conformance_fit("WeibullAH").data
+    x = np.ravel(data.x)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit(
+            x,
+            np.asarray(data.Z, float),
+            c=np.ravel(data.c),
+            n=np.ravel(data.n),
+            w=np.linspace(0.5, 1.5, x.size),
+        )
+    for call in (
+        lambda: model.param_cb("beta", method="lr"),
+        lambda: model.cb(2.0, ROW, method="lr"),
+    ):
+        with pytest.raises(WeightedRefusal, match="weights") as refusal:
+            call()
+        assert "second optimum" not in str(refusal.value)
 
 
 def test_a_multi_state_regression_on_weibull_ah_refuses():
@@ -223,6 +278,70 @@ def test_a_multi_state_regression_on_weibull_ah_refuses():
         assert "the model of the move mgus -> pcm is a WeibullAH" in message
         assert "mgus -> death" not in message
         assert "method='bootstrap'" in message.split("Use ", 1)[1]
+    # Restored, it keeps no fit: refused for want of its data instead.
+    restored = type(model).from_dict(model.to_dict())
+    with pytest.raises(ValueError) as refusal:
+        restored.cb(120, [1], "pcm", method="lr")
+    assert "second optimum" not in str(refusal.value)
+    assert "bootstrap" not in str(refusal.value).split("Use", 1)[-1]
+
+
+def test_a_panel_multi_state_regression_on_weibull_ah_refuses():
+    import pandas as pd
+
+    from surpyval.multistate import (
+        ParametricPanelMultiStateRegression,
+        TransitionMatrix,
+    )
+    from surpyval.tests.multistate._inspected import (
+        NAMES,
+        TRANSITIONS,
+        visits_covariates,
+    )
+
+    pars = {
+        ("healthy", "ill"): (6.0, 1.5),
+        ("healthy", "dead"): (25.0, 1.2),
+        ("ill", "dead"): (8.0, 2.0),
+    }
+    betas = {
+        ("healthy", "ill"): (0.5, 0.6),
+        ("healthy", "dead"): (0.3, 0.0),
+        ("ill", "dead"): (-0.4, 0.0),
+    }
+    ids, times, states, Z = visits_covariates(100, 7072, pars, betas, "reset")
+    s = np.array([NAMES[int(v)] for v in states], dtype=object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricPanelMultiStateRegression.fit(
+            np.array(times),
+            pd.DataFrame(Z, columns=["male", "w"]),
+            s,
+            np.array(ids),
+            obstype=np.where(s == "dead", "exact_entry", "panel"),
+            transitions=TransitionMatrix(TRANSITIONS),
+            clock="reset",
+            model={
+                ("healthy", "ill"): sp.WeibullAH,
+                ("healthy", "dead"): sp.WeibullPH,
+                ("ill", "dead"): sp.WeibullPH,
+            },
+        )
+    z = pd.DataFrame({"male": [0.0], "w": [0.0]})
+    for name, call in (
+        ("cb", lambda: model.cb(4.0, z, "ill", method="lr")),
+        (
+            "length_of_stay_cb",
+            lambda: model.length_of_stay_cb(4.0, z, "ill", method="lr"),
+        ),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert f"MultiStateRegression.{name} has no" in message, message
+        assert "the model of the move healthy -> ill is a WeibullAH" in (
+            message
+        )
 
 
 def test_the_alternatives_named_run_on_the_same_fit(model):

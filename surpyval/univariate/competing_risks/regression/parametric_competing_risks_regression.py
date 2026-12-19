@@ -1012,7 +1012,7 @@ class ParametricCompetingRisksRegression(
         check_option("on", on, _CB_ON)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
-        method = self._bound_method("cb", method)
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:
@@ -1035,6 +1035,12 @@ class ParametricCompetingRisksRegression(
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
             validate_cif_event(event)
+        if method == "lr":
+            # (the cumulative incidence and the all-cause functions search
+            # every cause's likelihood: refused where a cause's model
+            # refuses it as a documented gap; a net function above is its
+            # cause's own model's, which refuses for itself)
+            method = self._bound_method("cb", method)
         if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
@@ -1073,12 +1079,29 @@ class ParametricCompetingRisksRegression(
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a cause's model refuses it as a
         documented gap (``lr_gaps``: an additive hazards model on a
-        Weibull baseline), with that model's reason."""
+        Weibull baseline), with that model's reason. Only where every
+        cause's model holds its data: otherwise ``_lr_region`` refuses for
+        want of it, naming what runs. Where the model holds no rows to
+        resample (assembled with ``from_fitted``) the bootstrap does not
+        run either, and the Wald bound is named."""
         from surpyval.univariate.regression._inference import lr_gaps
-
-        gap = lr_gaps(
-            (f"cause {k!r}", m) for k, m in getattr(self, "models", {}).items()
+        from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
+            LR_GAP_USE_WALD,
         )
+
+        models = getattr(self, "models", {})
+        held = all(
+            getattr(m, "data", None) is not None
+            and not getattr(m, "_restored", False)
+            for m in models.values()
+        )
+        gap = (
+            lr_gaps((f"cause {k!r}", m) for k, m in models.items())
+            if held
+            else None
+        )
+        if gap is not None and getattr(self, "_fit_rows", None) is None:
+            gap = (gap[0], LR_GAP_USE_WALD)
         if gap is None:
             return check_bound_method(self, name, method, _CB_METHODS)
         offered = tuple(m for m in _CB_METHODS if m != "lr")

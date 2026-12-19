@@ -111,9 +111,14 @@ LR_GAP_ADDITIVE: dict[str, str] = {
 #: What to use instead: the case bootstrap, and on a fit to time-varying
 #: covariates (which has no bootstrap) the Wald bound alone.
 LR_GAP_USE = "method='bootstrap' or method='bca' (the case bootstrap)"
+#: The alternative where a model offers no bootstrap (a composite with no
+#: rows to resample).
+LR_GAP_USE_WALD = (
+    "method='wald' (the default), which is approximate in small samples"
+)
 LR_GAP_USE_TVC = (
-    "method='wald' (the default), the only bound of a fit to time-varying "
-    "covariates, which is approximate in small samples"
+    "method='wald' (the default), the only bound this fit to time-varying "
+    "covariates offers, which is approximate in small samples"
 )
 
 
@@ -851,11 +856,19 @@ class ParametricRegressionModel(
         ``LR_GAP_ADDITIVE``. Read by ``offered_without_data``, so every
         bound method that takes ``method=`` refuses it the same way, and
         by ``lr_gaps`` for the models built on such fits (competing
-        risks, multi-state)."""
+        risks, multi-state).
+
+        ``None`` too on a fit with weights, whose own refusal (the
+        weighted likelihood-ratio statistic is not chi-squared, and the
+        Wald bound uses the robust covariance) is given, as before. A
+        model without its data is refused for that first, by
+        ``offered_without_data``."""
         if not self._is_additive():
             return None
         why = LR_GAP_ADDITIVE.get(self.distribution.name)
         if why is None:
+            return None
+        if getattr(self, "weighted", False):
             return None
         return why, LR_GAP_USE_TVC if self.is_tvc else LR_GAP_USE
 

@@ -19,12 +19,16 @@ v0.34 (unreleased)
   0.144041 where a point inside the region gives 0.156251 (7.8% short),
   and quantile bounds were short too. The refusal names the argument and
   the bounds to use instead: ``method='bootstrap'`` or ``method='bca'``
-  (the case bootstrap); on a fit to time-varying covariates, which has no
-  bootstrap, the Wald bound (the default), which is approximate in small
-  samples. The bootstrap's warning about refits that did not reach a
+  (the case bootstrap); on a ``WeibullAH`` fit to time-varying covariates,
+  which has no bootstrap, the Wald bound (the default), which is
+  approximate in small samples. A fit with weights keeps its own refusal
+  (the weighted likelihood-ratio statistic is not chi-squared), as before,
+  and a net function of a competing-risks cause that is not a
+  ``WeibullAH`` keeps its bound. The additive hazards docs give the
+  coverage of each bound method in a small-sample study. The bootstrap's warning about refits that did not reach a
   maximum no longer suggests ``method='lr'`` on such a fit. The other
-  additive hazards baselines keep their likelihood-ratio bounds. A fix of
-  the search is to follow the release.
+  additive hazards baselines keep their likelihood-ratio bounds. The
+  issue tracking the search (#1884) stays open.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software

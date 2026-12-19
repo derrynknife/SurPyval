@@ -132,10 +132,15 @@ competing-risks or multi-state model with a ``WeibullAH`` cause or
 transition). Use ``method='bootstrap'`` or ``method='bca'``. The other
 baselines keep their likelihood-ratio bounds.
 
-The Wald bounds (the default) of an additive hazards model are
-approximate in small samples, those on the baseline's parameters and on
-the hazard most: with a few dozen units they can cover well below their
-level. Compare them with the bootstrap there.
+At small sample sizes every bound method of an additive hazards model can
+fall short of its nominal level on some targets. In a study of 74
+simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard
+error about 0.03 to 0.04), the lowest coverage seen for each method was:
+the bootstrap 0.865 (a coefficient), BCa 0.811 (the baseline's shape,
+``beta``) and Wald 0.784 (``beta``). The Wald bound, the default and the
+only bound of a ``WeibullAH`` fit to time-varying covariates, is
+approximate in small samples. On such fits the bootstrap often warns that
+some of its refits did not reach a verified maximum.
 
 Pre-built instances: ``ExponentialAH``, ``NormalAH``, ``WeibullAH``,
 ``GumbelAH``, ``LogisticAH``, ``LogNormalAH``, ``GammaAH``.

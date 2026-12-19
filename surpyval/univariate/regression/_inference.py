@@ -1260,7 +1260,9 @@ def lr_gaps(parts: Any) -> tuple[str, str] | None:
     :func:`~surpyval.utils.validation.check_bound_method`, or ``None``
     where none of ``parts`` (``(label, model)`` pairs) has one: each
     part's own ``_lr_gap``, so a composite refuses ``method='lr'`` with
-    its parts' reason."""
+    its parts' reason. The composite calls it only where it holds its
+    data, so a restored one gives its refusal for want of the data, which
+    names what runs."""
     from surpyval.utils.validation import bound_owner
 
     found = []
@@ -1276,12 +1278,15 @@ def lr_gaps(parts: Any) -> tuple[str, str] | None:
         grouped.setdefault((owner, gap), []).append(label)
     clauses = []
     for (owner, gap), labels in grouped.items():
+        why = gap[0]
         if len(labels) == 1:
             clauses.append(f"the model of {labels[0]} is a {owner}")
         else:
             named = ", ".join(labels[:-1]) + f" and {labels[-1]}"
             clauses.append(f"the models of {named} are each a {owner}")
-        clauses[-1] += f", and {gap[0]}"
+            if why.startswith("its "):
+                why = "each one's " + why[len("its ") :]
+        clauses[-1] += f", and {why}"
     return "; ".join(clauses), found[0][2][1]
 
 
