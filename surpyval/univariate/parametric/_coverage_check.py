@@ -152,6 +152,8 @@ class CoverageCheck:
     observed_covariates : bool
         Whether the units were simulated at the data's covariate rows (a
         regression): the coverage is at those covariates.
+    Z_names : list of str or None
+        The names of the columns of ``Z`` (a regression's coefficients).
 
     Examples
     --------
@@ -193,6 +195,10 @@ class CoverageCheck:
     note: str | None = None
     Z: npt.NDArray | None = None
     observed_covariates: bool = False
+    Z_names: list[str] | None = None
+
+    def _row_text(self) -> str:
+        return _row_text(self)
 
     def __repr__(self) -> str:
         header = "Coverage Check"
@@ -213,7 +219,7 @@ class CoverageCheck:
             f"{self.bound_failed} bounds failed, "
             f"{self.unverified} unverified maxima)",
             *(
-                [f"Covariate row    : {np.asarray(self.Z).ravel().tolist()}"]
+                [f"Covariate row    : {self._row_text()}"]
                 if self.Z is not None
                 else []
             ),
@@ -236,6 +242,14 @@ class CoverageCheck:
                 f" {self.above[k]:>6d} {self.nan_bounds[k]:>5d}"
             )
         return "\n".join(lines)
+
+
+def _row_text(check: CoverageCheck) -> str:
+    values = np.asarray(check.Z).ravel().tolist()
+    names = check.Z_names
+    if names is not None and len(names) == len(values):
+        return ", ".join(f"{n}={v:.6g}" for n, v in zip(names, values))
+    return str(values)
 
 
 def _describe(on: str, x: Any) -> str:
@@ -378,6 +392,8 @@ class _Family:
     covariate_row: Callable[[Any, str, Any], Any] = lambda model, on, Z: None
     #: Whether the family's data have covariates (held at their rows).
     covariates: bool = False
+    #: The names of a covariate row's columns, for the result.
+    covariate_names: Callable[[Any], Any] = lambda model: None
 
 
 def _family(model: Any) -> _Family:
@@ -1034,6 +1050,7 @@ def coverage_check(
         note=fam.note(model, plan),
         Z=fam.covariate_row(model, on, Z),
         observed_covariates=fam.covariates,
+        Z_names=fam.covariate_names(model),
     )
     _warn_misses(result, said, by_type)
     return result

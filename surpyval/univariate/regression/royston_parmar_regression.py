@@ -78,10 +78,21 @@ class SplineBaseline(ParametricFitter):
     (odds scale) families take. Built by :class:`RoystonParmarRegression`
     for each fit; not for direct use."""
 
-    def __init__(self, knots: npt.ArrayLike, scale: str) -> None:
+    def __init__(
+        self,
+        knots: npt.ArrayLike,
+        scale: str,
+        knots_given: bool | None = None,
+    ) -> None:
         check_option("scale", scale, REGRESSION_SCALES)
         self.knots = np.asarray(knots, dtype=float)
         self.scale = scale
+        #: Whether the fit's knots were given to the fitter (``True``) or
+        #: placed on its data by the fitter's rule (``False``); ``None``
+        #: where it is not known (a baseline built otherwise, or restored).
+        #: The coverage check places them again in each refit only where
+        #: the fitter placed them.
+        self.knots_given = knots_given
         k = self.knots.size
         names = [f"gamma_{i}" for i in range(k)]
         super().__init__(
@@ -102,7 +113,7 @@ class SplineBaseline(ParametricFitter):
         )
 
     def __reduce__(self) -> Any:
-        return (SplineBaseline, (self.knots, self.scale))
+        return (SplineBaseline, (self.knots, self.scale, self.knots_given))
 
     # -- the spline --------------------------------------------------------
 
@@ -357,13 +368,16 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
             self.name, self.fitter_kind, self.df, self.scale
         )
 
-    def family(self, knots: npt.ArrayLike) -> Any:
+    def family(
+        self, knots: npt.ArrayLike, knots_given: bool | None = None
+    ) -> Any:
         """The ``PH`` (hazard scale) or ``PO`` (odds scale) fitter on the
-        spline baseline with these ``knots``."""
+        spline baseline with these ``knots`` (``knots_given``: whether
+        they were the fitter's own ``knots``, or placed on the data)."""
         from .proportional_hazards import PH
         from .proportional_odds import PO
 
-        baseline = SplineBaseline(knots, self.scale)
+        baseline = SplineBaseline(knots, self.scale, knots_given)
         return (PH if self.scale == "hazard" else PO)(baseline)
 
     @penalty_argument("_fit_penalised")
@@ -432,7 +446,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         knots = self.knots
         if knots is None:
             knots = regression_knots(x, Z, c, n, t, self.df)
-        return self.family(knots).fit(
+        return self.family(knots, self.knots is not None).fit(
             x, Z, c=c, n=n, t=t, init=init, fixed=fixed, center=center, w=w
         )
 
@@ -673,7 +687,7 @@ class RoystonParmarRegression(FitterRepr, DataFrameRegressionMixin):
         knots = self.knots
         if knots is None:
             knots = regression_knots(x, Z, c, n, t, self.df)
-        return self.family(knots)._fit_penalised(
+        return self.family(knots, self.knots is not None)._fit_penalised(
             x,
             Z,
             c=c,

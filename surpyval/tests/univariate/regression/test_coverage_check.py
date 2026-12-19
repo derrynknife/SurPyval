@@ -397,9 +397,12 @@ def test_each_bound_is_the_refits_at_the_row_asked(center):
 def test_a_centred_fits_baseline_parameter_keeps_its_coverage():
     """With ``center=True`` the baseline is at the covariates' means, and
     the refits must be centred as the fit was: the Wald bound on
-    ``alpha`` then covers near 95% (within 4 Monte Carlo standard errors
-    at the nominal, fixed beforehand); a refit at the origin would put
-    its ``alpha`` far from the truth."""
+    ``alpha`` then covers about 91.5% for this design (30 units, two
+    covariates; an independent review measured 0.918 and 0.911 at 2000
+    replicates, the usual small-sample shortfall of a Wald bound), which
+    is inside the test's margin, 4 Monte Carlo standard errors at the
+    nominal 95% (fixed beforehand); a refit at the origin drops it to
+    about 0.5."""
     model = _two_covariates(center=True)
     n_sim = 100
     with warnings.catch_warnings():
@@ -429,7 +432,7 @@ def test_the_covariate_row_in_the_forms_the_bound_takes(aft):
         two.coverage_check([3.0], Z=[[1.0, 55.0], [0.0, 45.0]], n_sim=5)
     assert "got 2 rows" in str(e.value)
     text = repr(check)
-    assert "Covariate row    : [1.0, 55.0]" in text
+    assert "Covariate row    : coef_0=1, coef_1=55" in text
     assert "and the observed covariates" in text
 
 
@@ -496,3 +499,148 @@ def test_the_family_named_with_its_article():
         warnings.simplefilter("ignore")
         ah = surv.WeibullAH.fit(x, Z=[[0.0], [1.0]] * 6)
     assert "simulate an Additive Hazard regression" in engine.refusal(ah)
+
+
+# -- second review of #1915 (19 Dec 2026) -------------------------------------
+
+
+@pytest.fixture(scope="module")
+def two_named():
+    """Two named covariates, given to the fit in an order different from
+    the frame's columns, the second one fixed."""
+    import pandas as pd
+
+    rng = np.random.default_rng(11)
+    df = pd.DataFrame(
+        {"load": rng.normal(2, 1, 40), "temp": rng.normal(45, 5, 40)}
+    )
+    df["t"] = surv.Weibull.random(40, 10, 1.5, random_state=12) * np.exp(
+        0.3 * df.load.to_numpy() - 0.02 * (df.temp.to_numpy() - 45)
+    )
+    df["c"] = 0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.WeibullAFT.fit_from_df(
+            df,
+            x_col="t",
+            Z_cols=["temp", "load"],
+            c_col="c",
+            fixed={"load": 0.3},
+        )
+    return model
+
+
+def test_a_fixed_named_coefficient_is_the_refits_same_one(two_named):
+    model = two_named
+    assert list(model.parameter_names)[-2:] == ["temp", "load"]
+    sample = _coverage_check.simulate(
+        model, engine._design(model, None), np.random.default_rng(3)
+    )
+    refit = _coverage_check.refit(model, sample)
+    names = list(refit.parameter_names)
+    # load is the second covariate: coef_1, held at 0.3; temp is free
+    assert refit.params[names.index("coef_1")] == 0.3
+    assert refit.params[names.index("coef_0")] != 0.3
+
+
+def test_a_named_row_is_read_by_name_whatever_its_order(two_named):
+    import pandas as pd
+
+    model = two_named
+    frame_row = pd.DataFrame({"temp": [47.0], "load": [3.5]})
+    expected = model.sf([5.0, 10.0], frame_row)
+    for row in (
+        pd.Series({"load": 3.5, "temp": 47.0}),
+        {"load": 3.5, "temp": 47.0},
+        pd.DataFrame({"load": [3.5], "temp": [47.0]}),
+    ):
+        check = model.coverage_check(
+            [5.0, 10.0], Z=row, n_sim=5, random_state=1
+        )
+        assert check.Z.tolist() == [[47.0, 3.5]], row
+        assert np.allclose(check.truth, expected), row
+    assert "temp=47, load=3.5" in repr(check)
+
+
+def test_a_mixed_series_on_a_categorical_formula_leaves_the_model_working():
+    import pandas as pd
+
+    rng = np.random.default_rng(3)
+    df = pd.DataFrame(
+        {
+            "grp": rng.choice(["a", "b", "c"], 40),
+            "load": rng.normal(2, 1, 40),
+            "temp": rng.normal(40, 5, 40),
+        }
+    )
+    df["t"] = surv.Weibull.random(40, 10, 1.5, random_state=4) * np.exp(
+        0.3 * df.load.to_numpy()
+    )
+    df["c"] = 0
+    model = surv.WeibullAFT.fit_from_df(
+        df, x_col="t", formula="C(grp) + load + temp", c_col="c"
+    )
+    as_dict = {"temp": 35.0, "load": 1.0, "grp": "c"}
+    expected = model.sf([5.0], pd.DataFrame([as_dict]))
+    check = model.coverage_check(
+        [5.0], Z=pd.Series(as_dict), n_sim=5, random_state=1
+    )
+    assert np.allclose(check.truth, expected)
+    # the model's own predictions are unchanged afterwards
+    assert np.allclose(model.sf([5.0], as_dict), expected)
+    assert np.allclose(model.sf([5.0], pd.DataFrame([as_dict])), expected)
+    with pytest.raises(
+        ValueError, match=r"Z: the row has no \['grp', 'temp'\]"
+    ):
+        model.coverage_check([5.0], Z={"load": 1.0}, n_sim=5)
+    assert np.allclose(model.sf([5.0], as_dict), expected)
+
+
+def test_a_named_row_it_cannot_read_is_refused_naming_z(frame, aft):
+    import pandas as pd
+
+    model = surv.WeibullAFT.fit_from_df(
+        frame, x_col="t", Z_cols=["load"], c_col="c"
+    )
+    # a dict on a one-covariate named fit is taken, as sf takes it
+    check = model.coverage_check(
+        [10.0], Z={"load": 3.0}, n_sim=5, random_state=1
+    )
+    assert check.Z.tolist() == [[3.0]]
+    for bad, words in (
+        (pd.Series({"weight": 3.0}), "Z: the row has no \\['load'\\]"),
+        (pd.Series([3.0]), "Z: a Series for this model's named covariates"),
+    ):
+        with pytest.raises(ValueError, match=words):
+            model.coverage_check([10.0], Z=bad, n_sim=5)
+    with pytest.raises(ValueError, match="Z: a dict names the covariates"):
+        aft.coverage_check([10.0], Z={"coef_0": 1.0}, n_sim=5)
+
+
+def test_royston_parmar_given_knots_equal_to_the_rules_are_kept():
+    """Knots given to the fitter are kept even where they equal the ones
+    its rule would place: the fit records that they were given."""
+    rng = np.random.default_rng(8)
+    Z = np.c_[rng.normal(0, 1, 40)]
+    x = surv.Weibull.random(40, 10, 1.5, random_state=9) * np.exp(
+        0.3 * Z[:, 0]
+    )
+    placed = surv.RoystonParmarPH.fit(x, Z)
+    assert placed.distribution.knots_given is False
+    given = surv.RoystonParmarRegression(knots=placed.distribution.knots).fit(
+        x, Z
+    )
+    assert given.distribution.knots_given is True
+    sample = _coverage_check.simulate(
+        given, engine._design(given, None), np.random.default_rng(2)
+    )
+    refit = _coverage_check.refit(given, sample)
+    assert np.allclose(refit.distribution.knots, given.distribution.knots)
+    note = _coverage_check.note(given, engine._design(given, None))
+    assert "knots held at the fit's" in note and "equality" not in note
+    # a baseline that did not record it: read from the knots, and said
+    unknown = copy.copy(placed)
+    unknown.distribution = copy.copy(placed.distribution)
+    unknown.distribution.knots_given = None
+    note = _coverage_check.note(unknown, engine._design(unknown, None))
+    assert "placed again" in note and "equality" in note

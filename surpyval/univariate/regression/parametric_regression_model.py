@@ -1953,8 +1953,9 @@ class ParametricRegressionModel(
         its named (and fixed) parameters matched by position. A
         Royston-Parmar fit's knots, where its fitter placed them, are
         placed again by the same rule on each simulated data set, as a
-        user refitting would; knots given to the fitter are kept. The
-        result's ``note`` says which.
+        user refitting would; knots given to the fitter are kept (the fit
+        records which; for one that did not, they are read as placed
+        where they equal the rule's). The result's ``note`` says which.
 
         It measures the coverage **at the fitted parameters and at the
         observed covariates**, not at the unknown true parameters, nor for
@@ -1970,7 +1971,8 @@ class ParametricRegressionModel(
         Z : scalar, array like, Series or DataFrame, optional
             The one covariate row the bound is checked at, as the bound
             takes it (a number for a one-covariate model, a 1-D row,
-            ``[[...]]``, or a one-row DataFrame or Series): needed for a
+            ``[[...]]``, or, for a fit with named covariates, a Series,
+            dict or one-row DataFrame read by name): needed for a
             function, a quantile and the mean; not for a parameter. The
             result records it (``Z``).
         on : str, optional

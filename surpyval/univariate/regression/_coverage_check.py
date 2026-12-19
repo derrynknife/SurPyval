@@ -27,8 +27,9 @@ Refused, each naming what to use instead: time-varying covariates,
 truncated and left- or interval-censored data, weighted and penalised
 fits, the distributional, mixture-cure, zero-inflated and promotion-time
 regressions, the proportional odds, additive hazards and accelerated life
-families, a discrete or custom baseline, aliased coefficients, and a
-model without its data. Frailty and semi-parametric (Cox) models have no
+families, a discrete or custom baseline, aliased coefficients, a
+model without its data, and ``bound_options={"cluster": ...}`` (it
+labels the user's rows). Frailty and semi-parametric (Cox) models have no
 check yet.
 """
 
@@ -242,18 +243,22 @@ def positional_name(model: Any, name: str) -> str:
     return name if i < k_dist else f"coef_{i - k_dist}"
 
 
-def _knots_rule(model: Any) -> tuple[int, str] | None:
-    """For a Royston-Parmar fit whose knots were placed on its data by the
-    fitter's rule (not given), ``(df, scale)`` to place them again on each
-    simulated data set; ``None`` for any other fit (and for one whose
-    knots were given, which the refits keep)."""
+def _knots_origin(model: Any) -> tuple[str, bool] | None:
+    """For a Royston-Parmar fit, ``(origin, recorded)``: whether its knots
+    were ``"placed"`` on its data by the fitter's rule or ``"given"`` to
+    the fitter, and whether the fit recorded it (``SplineBaseline
+    .knots_given``) or it is read from the knots' equality with the rule's
+    on the data (a baseline that did not record it). ``None`` for any
+    other fit."""
     dist = model.distribution
     knots = getattr(dist, "knots", None)
     if knots is None or getattr(dist, "name", "") != "RoystonParmar":
         return None
+    given = getattr(dist, "knots_given", None)
+    if given is not None:
+        return ("given" if given else "placed"), True
     from .royston_parmar_regression import regression_knots
 
-    df = int(np.size(knots)) - 1
     data = model.data
     try:
         placed = regression_knots(
@@ -262,13 +267,24 @@ def _knots_rule(model: Any) -> tuple[int, str] | None:
             np.asarray(data.c),
             np.asarray(data.n),
             None,
-            df,
+            int(np.size(knots)) - 1,
         )
     except ValueError:
+        return "given", False
+    same = np.shape(placed) == np.shape(knots) and np.allclose(placed, knots)
+    return ("placed" if same else "given"), False
+
+
+def _knots_rule(model: Any) -> tuple[int, str] | None:
+    """For a Royston-Parmar fit whose knots its fitter placed on its data
+    (not given to it), ``(df, scale)`` to place them again on each
+    simulated data set; ``None`` for any other fit (and for one whose
+    knots were given, which the refits keep)."""
+    origin = _knots_origin(model)
+    if origin is None or origin[0] != "placed":
         return None
-    if np.shape(placed) != np.shape(knots) or not np.allclose(placed, knots):
-        return None
-    return df, str(dist.scale)
+    dist = model.distribution
+    return int(np.size(dist.knots)) - 1, str(dist.scale)
 
 
 def refit(model: Any, sample: tuple[npt.NDArray, ...]) -> Any:
@@ -301,8 +317,22 @@ def fixed_names(model: Any) -> set:
     return set(model.fixed)
 
 
+def _named(model: Any) -> list[str] | None:
+    """The covariate names a row is read by (``None`` for a model fitted
+    on arrays, whose rows are read in order)."""
+    if getattr(model, "_model_spec", None) is not None:
+        return list(model._coefficient_names())
+    names = getattr(model, "feature_names", None)
+    return list(names) if names else None
+
+
 def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
-    """The one covariate row the bound is checked at, as numbers."""
+    """The one covariate row the bound is checked at, as numbers: read as
+    the model's own ``sf`` and bounds read it (``prepare_Z``: a Series or
+    dict by name for a model with named covariates), with a single
+    number or a 1-D row of the covariates' values taken as one row."""
+    from .regression_data import named_row
+
     if Z is None:
         raise ValueError(
             f"Z: give the covariate row to check the bound at, for "
@@ -311,11 +341,37 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
         )
     k = int(model._n_covariates())
     given = Z
-    if hasattr(Z, "to_frame") and getattr(Z, "ndim", 2) == 1:
-        # a pandas Series: one row, its index the columns where the model
-        # has named covariates, its values in order where it has not
-        if getattr(model, "feature_names", None):
-            Z = Z.to_frame().T
+    named = getattr(model, "feature_names", None) is not None or (
+        getattr(model, "_model_spec", None) is not None
+    )
+    what = (
+        f"a Series, dict or one-row DataFrame by the covariates' names "
+        f"{getattr(model, 'feature_names', None) or _named(model)}, or a "
+        f"1-D row of its {k} values in the fitted order"
+        if named
+        else f"a number for a one-covariate model, a 1-D row of its {k} "
+        "values or [[...]]"
+    )
+    is_series = hasattr(Z, "to_frame") and getattr(Z, "ndim", 2) == 1
+    if isinstance(Z, dict) or is_series:
+        if named:
+            if is_series and not all(isinstance(i, str) for i in Z.index):
+                raise ValueError(
+                    f"Z: a Series for this model's named covariates needs "
+                    f"their names as its labels; got {given!r}. Give "
+                    f"{what}."
+                )
+            try:
+                # the model's own reading of a named row (its dtypes
+                # inferred, so a formula codes each column as it did)
+                Z = named_row(Z, model.feature_names, model._model_spec)
+            except ValueError as error:
+                raise ValueError(f"Z: {error} Give {what}.") from None
+        elif isinstance(Z, dict):
+            raise ValueError(
+                f"Z: a dict names the covariates, and this model's have no "
+                f"names (it was fitted on arrays); give {what}."
+            )
         else:
             Z = [list(Z.to_numpy())]
     elif not hasattr(Z, "columns"):
@@ -324,17 +380,33 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
             Z = [[Z]]
         elif values.ndim == 1 and values.size == k:
             Z = [list(values)]
-    row = np.asarray(model._prepare_Z(Z), dtype=float)
+    if hasattr(Z, "columns") and named:
+        # every variable the fit reads, before the formula sees the row
+        spec = getattr(model, "_model_spec", None)
+        needed = (
+            sorted(spec.required_variables)
+            if spec is not None
+            else list(model.feature_names)
+        )
+        missing = [v for v in needed if v not in Z.columns]
+        if missing:
+            raise ValueError(
+                f"Z: the row has no {missing} (the fit reads {needed}); got "
+                f"{given!r}. Give {what}."
+            )
+    try:
+        row = np.asarray(model._prepare_Z(Z), dtype=float)
+    except ValueError as error:
+        raise ValueError(f"Z: {error} Give {what}.") from None
     if row.ndim != 2 or row.shape[0] != 1:
         rows = row.shape[0] if row.ndim == 2 else row.size
         raise ValueError(
-            f"Z: give one covariate row to check the bound at -- a number "
-            f"for a one-covariate model, a 1-D row of its {k} values, "
-            f"[[...]], or a one-row DataFrame; got {rows} rows from "
-            f"{given!r}. Check each row in its own call."
+            f"Z: give one covariate row to check the bound at -- {what}, "
+            f"or a one-row DataFrame; got {rows} rows from {given!r}. "
+            "Check each row in its own call."
         )
     if not np.isfinite(row).all():
-        raise ValueError(f"Z must be finite numbers; got {Z!r}.")
+        raise ValueError(f"Z must be finite numbers; got {given!r}.")
     return row
 
 
@@ -393,15 +465,27 @@ def target(
 
 def note(model: Any, design: Any) -> str | None:
     notes = [RANDOM_NOTE] if design.name == "random" else []
-    if getattr(model.distribution, "name", "") == "RoystonParmar":
-        notes.append(
+    origin = _knots_origin(model)
+    if origin is not None:
+        text = (
             "spline knots placed again on each simulated data set by the "
             "fit's rule"
-            if _knots_rule(model) is not None
+            if origin[0] == "placed"
             else "spline knots held at the fit's (they were given, not "
             "placed by the fitter's rule)"
         )
+        if not origin[1]:
+            text += (
+                " -- read from the knots' equality with the rule's on the "
+                "data, as the fit did not record whether they were given"
+            )
+        notes.append(text)
     return "; ".join(notes) or None
+
+
+def covariate_names(model: Any) -> list[str]:
+    """The names of the covariate row's columns: the coefficients'."""
+    return list(model.parameter_names)[int(model.k_dist) :]
 
 
 def covariate_row(model: Any, on: str, Z: Any) -> npt.NDArray | None:
@@ -424,4 +508,5 @@ FAMILY = engine._Family(
     reserved=("cluster",),
     covariate_row=covariate_row,
     covariates=True,
+    covariate_names=covariate_names,
 )
