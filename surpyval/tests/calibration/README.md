@@ -4,7 +4,14 @@ Each study here simulates data sets from a model whose truth is known,
 applies a method to each and compares a Monte Carlo summary (a coverage,
 a test's size or power, a standardised bias) with what the method
 promises. The rules are in `_montecarlo.py`; the jobs that run them are
-in `.github/calibration_plan.py`.
+in `.github/calibration_plan.py`. The coverage count itself (a `nan`
+bound is a miss) is the package's, `surpyval/utils/_coverage.py`, which
+the coverage check a user runs on a fitted model
+(`Parametric.coverage_check`) uses too: one engine. Since the
+maintainer's decision of 18 December 2026 the studies are a
+representative set, which check the package's methods (and so the tool
+a user checks their own bound with) and catch regressions; a user's
+own model, bound and design is theirs to check.
 
 **Calibration reports; it does not gate releases** (the maintainer's
 decision of 15 December 2026; `DECISIONS.md`).
