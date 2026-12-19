@@ -20,10 +20,8 @@ v0.34 (unreleased)
   offers them. Bounds that now warn include an ``Exponential`` with an
   offset's lower bound on ``sf(9)`` at 95% (0.682055, against the
   region's 0.681674) and on the median at 99% (10.0422, against
-  10.0274); a ``WeibullAH``'s lower bound on ``hf(2)`` at ``Z = [0,
-  1.8]`` at 95% (0.0043609, against 0.0041836, #1880); and a
-  ``ChangePoint``'s upper bound on the expected events in ``(60, 80]``
-  at 99% (1.175126, against 1.492766, #1922).
+  10.0274; #1926); and a ``ChangePoint``'s upper bound on the expected
+  events in ``(60, 80]`` at 99% (1.175126, against 1.492766, #1922).
 - A growth model's likelihood-ratio bound at ``alpha_ci`` below 0.01
   (``GoelOkumoto``, ``InflectionS``, ``MusaOkumoto``,
   ``YamadaDelayedS``, ``RayleighDefects``, and those on an

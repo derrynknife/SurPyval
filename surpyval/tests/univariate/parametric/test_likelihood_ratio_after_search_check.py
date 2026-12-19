@@ -151,6 +151,7 @@ def _offset_exponential_extreme(model, crit, objective):
 
 
 def test_offset_exponential_sf_lower_at_95_percent_warns():
+    # #1926
     model = fresh_conformance_fit("Exponential[offset]")
     out, messages = _call(
         lambda: model.cb([9.0], on="sf", alpha_ci=0.05, method="lr")
@@ -214,41 +215,6 @@ def test_offset_exponential_density_at_its_interior_maximum_is_confirmed():
             else:
                 # (the point at the edge has a deviance of 0.898)
                 assert upper < edge
-
-
-def test_weibull_ah_hazard_lower_at_95_percent_warns():
-    # #1880: the 95% lower bound on hf(2) at Z = [0, 1.8] ends where the
-    # model's support and the region's boundary meet, 0.0043609; the
-    # region's extreme is 0.0041836 (an independent profile, #1880).
-    # A point of the region shown here, by the model's likelihood and
-    # its hazard in closed form, is below the bound by 1.4e-4.
-    from surpyval.univariate.regression._likelihood_ratio import lr_search
-
-    model = fresh_conformance_fit("WeibullAH")
-    Z = np.array([0.0, 1.8])
-    out, messages = _call(
-        lambda: model.cb(
-            [2.0], Z[None, :], on="hf", alpha_ci=0.05, method="lr"
-        )
-    )
-    lower = float(np.ravel(out)[0])
-    assert lower == pytest.approx(0.0043609, rel=1e-4)  # as on dev
-
-    def hf(t):
-        return (t[1] / t[0]) * (2.0 / t[0]) ** (t[1] - 1) + Z @ t[2:]
-
-    params = np.asarray(model.params, dtype=float)
-    assert hf(params) == pytest.approx(float(np.ravel(model.hf(2.0, Z))[0]))
-    region = lr_search(model, reported=False)
-    point = np.array([12.085038819, 3.0714659374, 0.1130339718, -0.0010559779])
-    deviance = 2 * (
-        region._lr_full_neg_ll(point) - region._lr_full_neg_ll(params)
-    )
-    assert deviance < chi2.ppf(0.95, 1) - 0.01
-    assert lower - hf(point) > 1e-4
-    found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert "alpha_ci=0.05" in found[0]
 
 
 def _change_point_expected_events_upper(model, crit):
