@@ -19,6 +19,7 @@ does, as the non-parametric estimates' ``qf``.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -28,6 +29,22 @@ import numpy.typing as npt
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.warnings import caller_stacklevel
+
+
+def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
+    """Whether the engine's past-half rule refuses each column of
+    ``lacking`` (one refit a row, ``True`` where it has no value)."""
+    from surpyval._bootstrap import past_half
+
+    return past_half(np.sum(lacking, axis=0), lacking.shape[0])
+
+
+def _refit_key(params: Any, center: Any) -> tuple:
+    """A refit's parameters and baseline point, as a key."""
+    c = None if center is None else np.asarray(center, float).tobytes()
+    return np.asarray(params, dtype=float).tobytes(), c
+
 
 # Expanding a bracket doubles its step: 2000 doublings pass the largest
 # float from any start, so a search that has not reached its target by
@@ -794,6 +811,118 @@ class RestrictedMeanMixin:
         value_, se = self._rmst_wald(t, rows, robust, cluster)
         return self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
 
+    def _whole_line_mean(
+        self, rows: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The mean life of an additive hazards model on a baseline on the
+        whole line at the covariate ``rows`` (as given, not centred), at
+        the parameters ``params`` with the baseline at ``center`` (the
+        model's by default): :meth:`mean`'s, ``int_0^inf S dt`` less the
+        area under ``F`` before 0, of the model at those parameters (as
+        ``mean_cb``'s Wald bound reads it). ``nan`` for each row where
+        the parameters make no model (a refit that ran off)."""
+        from surpyval.utils.warnings import ignoring_warnings
+
+        with ignoring_warnings():
+            try:
+                model = cast(Any, self).with_params(params)
+            except ValueError:
+                return np.full(rows.shape[0], np.nan)
+            if center is not None:
+                model.center = np.asarray(center, dtype=float)
+            return np.atleast_1d(np.asarray(model.mean(rows), dtype=float))
+
+    def _whole_line_mean_bounds(
+        self,
+        rows: npt.NDArray,
+        fits: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+    ) -> npt.NDArray:
+        """``mean_cb(method='bootstrap' or 'bca')`` of an additive hazards
+        model on a baseline on the whole line: the interval of each
+        refit's mean, :meth:`_whole_line_mean` at its parameters and
+        baseline point. A refit whose additive hazard turns negative
+        somewhere (``h_0(t) + beta'Z < 0`` far before 0, where ``h_0``
+        dies away) is no distribution there and has no mean: it is left
+        out of that row's interval, which is from the refits that have
+        one, counted in one warning, and refused past half of the refits
+        by the engine's rule. A row whose mean at the estimate is not
+        defined has a ``nan`` bound, said in the same warning."""
+        from ._bootstrap import function_bounds
+
+        means: dict = {}
+
+        def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+            out = self._whole_line_mean(rows, p, center)
+            means[_refit_key(p, center)] = out
+            return out
+
+        estimate = self._whole_line_mean(rows, self._eval_params())
+        out = np.asarray(
+            function_bounds(
+                self,
+                fits,
+                value,
+                None,
+                alpha_ci,
+                bound,
+                method,
+                skip_missing=True,
+            ),
+            dtype=float,
+        )
+        own = np.isnan(estimate)
+        out[own] = np.nan
+        kept = fits.draws.fits
+        none = np.array([[np.nan] * rows.shape[0]])
+        lacking = np.array(
+            [
+                np.isnan(means.get(_refit_key(f.params, f.center), none))
+                for f in kept
+            ]
+        ).reshape(len(kept), -1)
+        # (a row refused past half is the engine's to say)
+        shown = (lacking.sum(axis=0) > 0) & ~past_half_of(lacking) & ~own
+        if not (shown.any() or own.any()):
+            return out
+        parts = []
+        if shown.any():
+            counts = sorted(set(lacking.sum(axis=0)[shown].tolist()))
+            parts.append(
+                "{} of the {} bootstrap refits have no mean at {} of the {} "
+                "covariate rows (their additive hazard h_0(x) + beta'Z turns "
+                "negative somewhere, where h_0 dies away before 0, or their "
+                "parameters ran off, so they are not distributions there): "
+                "they are left out, and the bound is from the refits that "
+                "have one".format(
+                    (
+                        " to ".join(str(c) for c in (counts[0], counts[-1]))
+                        if len(counts) > 1
+                        else counts[0]
+                    ),
+                    len(kept),
+                    int(shown.sum()),
+                    rows.shape[0],
+                )
+            )
+        if own.any():
+            parts.append(
+                "the mean is not defined at the estimate itself at {} of the "
+                "{} covariate rows (mean() is nan there), so the bound is nan "
+                "there".format(int(own.sum()), rows.shape[0])
+            )
+        warnings.warn(
+            "mean_cb(method={!r}): {}. Use rmst_cb(tau, Z), the mean up to "
+            "a horizon tau, which needs no part before 0.".format(
+                method, "; ".join(parts)
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return out
+
     def _mean_at(self, rows_c: npt.NDArray, params: Any) -> npt.NDArray:
         """The mean life, ``int_0^inf S(t | row) dt`` (less ``int_-inf^0
         F(t | row) dt`` for a baseline on the whole line), at the
@@ -1016,14 +1145,23 @@ class RestrictedMeanMixin:
             from ._bootstrap import function_bounds, refits
 
             fits = refits(self, n_boot, random_state)
+            if self._is_additive() and not np.isfinite(lower):
+                # An additive hazards model on a baseline on the whole
+                # line: its mean takes off the area under F before 0,
+                # which _mean_at does not work out; each refit's mean is
+                # mean()'s, as the Wald bound reads it.
+                out = self._whole_line_mean_bounds(
+                    rows, fits, alpha_ci, bound, method
+                )
+            else:
 
-            def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
-                rows_c = np.asarray(self._centred(rows, center), float)
-                return self._mean_at(rows_c, p)
+                def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+                    rows_c = np.asarray(self._centred(rows, center), float)
+                    return self._mean_at(rows_c, p)
 
-            out = function_bounds(
-                self, fits, value, None, alpha_ci, bound, method
-            )
+                out = function_bounds(
+                    self, fits, value, None, alpha_ci, bound, method
+                )
         else:
             params, center, cov = self._wald_state(robust, cluster, "wald")
             rows_c = np.asarray(self._centred(rows, center), dtype=float)

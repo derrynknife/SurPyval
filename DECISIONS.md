@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-19
 
+### The bootstrap bound on an additive hazards mean on the whole line (19 Dec 2026, #1939)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mean_cb(method='bootstrap' or 'bca')` of an additive hazards model on a baseline on the whole line reads each refit's mean as `mean()` does (the model at the refit's parameters and baseline point, `with_params`), as the Wald bound does. A refit whose additive hazard turns negative somewhere (`beta'Z < 0`: the baseline hazard dies away before 0), or whose parameters make no model, has no mean: it is left out of that row's interval (`function_bounds(skip_missing=True)`: `percentile_interval(nan_skip=True)`, BCa by `bca_bounds`), counted in one warning that names `rmst_cb`, and refused past half by the engine's rule (#1752). A row whose mean is not defined at the estimate has a `nan` bound, said in the same warning. | proposed | The engine's rule for a value a refit does not define (the #1633, #1745 and #1752 rows): missing, never made up, and the interval from the refits that define it. Such a refit is not a distribution, so it has no mean to count as an extreme. | done |
+| Not in this change: an additive hazards model on the whole line fitted with `center=True`. Its `mean()` and Wald `mean_cb` are wrong or `nan` at the fixtures (GumbelAH: `mean()` `nan`, Wald `[-1.8e17, -8.6e16]` with a negative-hazard warning; NormalAH: `mean()` 7.39, Wald `[nan, nan]` silently), since the Wald bound's whole-line branch is taken only uncentred. The bootstrap bound there is `nan` with the warning above where the estimate's mean is `nan`. | proposed | A separate fault of the centred mean and its Wald bound, for its own issue. | gap |
+
 ### An elliptical copula's search stops where it can make no progress (19 Dec 2026, #1919)
 
 | Decision | By | Reason | Status |
