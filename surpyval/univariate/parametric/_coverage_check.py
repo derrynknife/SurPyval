@@ -56,7 +56,7 @@ import numpy.typing as npt
 from surpyval.utils._coverage import coverage_counts
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
 #: The function bounds, ``cb(x, on=...)``.
 FUNCTIONS = ("sf", "ff", "Hf", "hf", "df")
@@ -748,8 +748,7 @@ def _replicate(
     first = ""
     error_type = ""
     fitted = False
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+    with collecting_warnings() as caught:
         with np.errstate(all="ignore"):
             try:
                 x, c, n = _simulate(model, design, rng)
