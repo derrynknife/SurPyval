@@ -659,3 +659,24 @@ Readers and helpers
 .. autofunction:: surpyval.serialisation.decode_non_finite
 
 .. autofunction:: surpyval.serialisation.required_schema
+
+Declaring a model's dictionary
+------------------------------
+
+Many model classes do not write their ``to_dict`` and ``from_dict``:
+they declare their dictionary's entries on ``SerialisableMixin`` and
+both are made from the declaration (see "A model's DataFrame entry point
+and its saved dictionary" in :doc:`Contributing`). The dictionaries are
+those described above, key for key.
+
+.. autoclass:: surpyval.serialisation.Field
+
+.. autoclass:: surpyval.serialisation.Codec
+   :members: reading, numbers
+
+.. autoclass:: surpyval.serialisation.Entry
+   :members: write, read, restore, schema
+
+.. autofunction:: surpyval.serialisation.declared_to_dict
+
+.. autofunction:: surpyval.serialisation.declared_from_dict

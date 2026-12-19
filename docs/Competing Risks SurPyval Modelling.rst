@@ -858,8 +858,10 @@ model's, not the cause's. A cause's net ``sf``, ``ff`` and ``Hf`` take
 likelihood: the likelihood-ratio bound profiles every cause's parameters
 (with one cause it is the univariate fit's bound), and the bootstrap is by
 cases -- the units resampled with their windows, the causes fitted together
-again -- and the bound is the percentile interval of the refits.
-Both need the data the model was fitted to, which ``from_dict`` does not
+again -- and the bound is the percentile interval of the refits;
+``method="bca"`` is Efron's bias-corrected and accelerated interval of the
+same refits, its acceleration from the jackknife over the units.
+These need the data the model was fitted to, which ``from_dict`` does not
 restore.
 
 .. jupyter-execute::

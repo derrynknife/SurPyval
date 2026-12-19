@@ -23,7 +23,7 @@ SurPyval does not install:
     The simulation studies under ``surpyval/tests/calibration``: coverage
     of confidence intervals, test size and power, estimator bias. They
     check that the answers are statistically right rather than that the
-    code runs, and take hours. They run in full weekly on ``dev``, as a
+    code runs, and take hours. They run in full weekly on ``main``, as a
     smoke run (``--calibration-smoke``: a few replicates each, failing
     only on a grossly wrong result) in the release pull request's run
     (see ``.github/calibration_plan.py`` and
@@ -177,6 +177,29 @@ def pytest_addoption(parser):
         help=(
             "write each test's time (setup, call and teardown, in "
             "seconds) to this JSON file at the end of the run"
+        ),
+    )
+    parser.addoption(
+        "--skip-listed",
+        default=None,
+        metavar="PATH",
+        help=(
+            "deselect the tests whose ids are listed in this file, one a "
+            "line (# starts a comment); the release run's 3.11 and 3.13 "
+            "jobs skip the long tests (.github/long_tests.txt), which 3.12 "
+            "runs. A missing file is an error"
+        ),
+    )
+    parser.addoption(
+        "--conformance-sample",
+        action="store_true",
+        default=False,
+        help=(
+            "in surpyval/tests/conformance, keep one parametrisation of "
+            "each test per registered case (the one whose id has the "
+            "smallest CRC-32), so every model meets every conformance "
+            "test once; the release run's 3.11 and 3.13 jobs run this "
+            "sample, and 3.12 the whole suite"
         ),
     )
     parser.addoption(
@@ -405,18 +428,59 @@ def _balanced_parts(nodeids, durations, n, units=None):
 
 
 # Modules whose parametrised tests share what they compute by parameter:
-# the option sweeps' property tests of one (case, bound) pair, one
-# parametrize id, read the bounds cached in the process (test_options.py).
-SHARED_BY_PARAMETER = ("surpyval/tests/conformance/test_options.py",)
+# every test of one parametrize id is one unit.
+SHARED_BY_PARAMETER = (
+    # The option sweeps' property tests of one (case, bound) pair read
+    # the bounds cached in the process.
+    "surpyval/tests/conformance/test_options.py",
+    # The models, each fitted the first time a test asks for it (20 s
+    # for all 105 cases, local), and the ``fit_best`` ranking that
+    # ``diagnose()`` makes of a case's data (about 150 s for the
+    # truncated parametric case, which two of its tests make): the 3.12
+    # parts made them again in each worker, about 270 s a run
+    # (estimated).
+    "surpyval/tests/test_json_serialisation.py",
+)
+
+# Modules whose tests share a module-scoped fixture that takes long to
+# build: the whole module is one unit, so one part and one worker build
+# it once. Spread over several parts and workers, it was built again in
+# each. Per entry: the fixture, one build (CI: the median setup time in
+# the release runs' logs; local: ``--setup-only --durations=0`` on one
+# core), the builds of the 3.12 parts of run 50343756084 (at most one a
+# worker), and so the seconds saved a run. A module stays out when, kept
+# together, it would take longer than the suite's longest unit already
+# does (1375 s in that run): diagnostics/test_parametric_competing_risks.py
+# and univariate/joint/test_joint_edge_bounds.py, whose tests are long
+# themselves (DECISIONS.md, 18 Dec 2026).
+SHARED_BY_MODULE = (
+    # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
+    "surpyval/tests/univariate/joint/test_joint_spline.py",
+    # ``pair``: about 190 s (CI), 5 builds: about 760 s.
+    "surpyval/tests/univariate/joint/test_joint_markers.py",
+    # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
+    "surpyval/tests/univariate/joint/test_joint_edges.py",
+    # ``fits_well``: 60 s (CI), 3 builds: 120 s.
+    "surpyval/tests/diagnostics/test_univariate.py",
+    # ``reports``: 6 s (local), 15 builds: 80 s.
+    "surpyval/tests/diagnostics/test_accelerated_life.py",
+    # ``fitted``: 2.3 s (local), 32 builds: 70 s.
+    "surpyval/tests/univariate/regression/test_formula_prediction.py",
+    # ``model``: 57 s (CI), 2 builds: 57 s.
+    "surpyval/tests/reference/test_joint_spline.py",
+)
 
 
 def _shared_unit(nodeid):
-    """The unit a test runs with: in a module of
-    :data:`SHARED_BY_PARAMETER`, every test with its parametrize id (so
-    one ``--shard`` part and, under ``--dist loadgroup``, one worker
-    computes what they share); otherwise the test itself. Read from the
-    id alone, as xdist's controller sees no marks."""
+    """The unit a test runs with: in a module of :data:`SHARED_BY_MODULE`,
+    the module; in a module of :data:`SHARED_BY_PARAMETER`, every test
+    with its parametrize id (so one ``--shard`` part and, under ``--dist
+    loadgroup``, one worker computes what they share); otherwise the test
+    itself. Read from the id alone, as xdist's controller sees no
+    marks."""
     path, _, name = nodeid.partition("::")
+    if path in SHARED_BY_MODULE:
+        return path
     if path in SHARED_BY_PARAMETER and "[" in name and name.endswith("]"):
         return f"{path}::[{name[name.index('[') + 1:-1]}]"
     return nodeid
@@ -472,6 +536,77 @@ def pytest_xdist_make_scheduler(config, log):
     return SharedUnits(config, log)
 
 
+def _listed(path):
+    """The test ids listed in ``path``, one a line; ``#`` starts a
+    comment."""
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        raise pytest.UsageError(f"--skip-listed {path}: {e}")
+    return {
+        line.split("#", 1)[0].strip()
+        for line in lines
+        if line.split("#", 1)[0].strip()
+    }
+
+
+CONFORMANCE = "surpyval/tests/conformance/"
+
+
+def _sampled_out(items):
+    """The conformance tests ``--conformance-sample`` leaves out: of each
+    test function's parametrisations with a registered ``case``, all but
+    the one whose parametrize id has the smallest CRC-32, for each case.
+    Tests with no ``case`` parameter are all kept. Read from the ids and
+    the parameters alone, so every process makes the same choice."""
+    chosen = {}
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if not item.nodeid.startswith(CONFORMANCE) or callspec is None:
+            continue
+        case = callspec.params.get("case")
+        name = getattr(case, "name", None)
+        if not isinstance(name, str):
+            continue
+        key = (item.nodeid.split("[", 1)[0], name)
+        rank = (zlib.crc32(callspec.id.encode()), callspec.id)
+        if key not in chosen or rank < chosen[key][0]:
+            chosen[key] = (rank, item.nodeid)
+    keep = {nodeid for _, nodeid in chosen.values()}
+    out = set()
+    for item in items:
+        callspec = getattr(item, "callspec", None)
+        if (
+            item.nodeid.startswith(CONFORMANCE)
+            and callspec is not None
+            and isinstance(
+                getattr(callspec.params.get("case"), "name", None), str
+            )
+            and item.nodeid not in keep
+        ):
+            out.add(item.nodeid)
+    return out
+
+
+def _subset(config, items):
+    """``--skip-listed`` and ``--conformance-sample``: drop what they
+    leave out, before the parts are chosen."""
+    drop = set()
+    path = config.getoption("--skip-listed")
+    if path:
+        drop |= _listed(path)
+    if config.getoption("--conformance-sample"):
+        drop |= _sampled_out(items)
+    if not drop:
+        return
+    keep = [item for item in items if item.nodeid not in drop]
+    gone = [item for item in items if item.nodeid in drop]
+    if gone:
+        config.hook.pytest_deselected(items=gone)
+    items[:] = keep
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """``--shard K/N``: keep the tests in part K of N.
@@ -487,6 +622,7 @@ def pytest_collection_modifyitems(config, items):
     times the part's slowest units run first (``_slowest_first``); the
     order depends only on the ids and the times, so every process has
     the same collection."""
+    _subset(config, items)
     shard = config.getoption("--shard")
     if not shard:
         return

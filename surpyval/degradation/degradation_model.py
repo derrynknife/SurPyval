@@ -1724,6 +1724,12 @@ class DegradationModel(SerialisableMixin):
           refitted by maximum likelihood (Davison & Hinkley 1997, section
           5.2.2). Refused where the fit's ``Sigma`` is singular: on the edge
           the percentile bootstrap is not consistent (Andrews 2000).
+        * ``'bca'``: Efron's bias-corrected and accelerated (BCa) interval
+          of the same refits (Efron 1987; Davison & Hinkley 1997, section
+          5.3), the bias correction from the share of refits below the
+          estimate, the acceleration from the jackknife over the units
+          (the fit rerun with each unit left out). Refused where
+          ``'bootstrap'`` is, for the same reason.
 
         Refused as :meth:`induced_ff` is.
 
@@ -1739,10 +1745,11 @@ class DegradationModel(SerialisableMixin):
             ``alpha_ci / 2`` in each tail. Default 0.05.
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'lr', 'wald', 'bootstrap'}, optional
+        method : {'lr', 'wald', 'bootstrap', 'bca'}, optional
             The kind of bound, above. Default ``'lr'``.
         n_boot : int, optional
-            Bootstrap resamples (``method='bootstrap'`` only). Default 200.
+            Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
+            Default 200.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG.
@@ -1774,7 +1781,7 @@ class DegradationModel(SerialisableMixin):
         check_induced(self)
         given = method
         method = check_bound_method(
-            self, "induced_cb", method, ("lr", "wald", "bootstrap")
+            self, "induced_cb", method, ("lr", "wald", "bootstrap", "bca")
         )
         return induced_cb(
             self, x, on, alpha_ci, bound, method, n_boot, random_state, given
@@ -2016,16 +2023,20 @@ class DegradationModel(SerialisableMixin):
             ``alpha_ci / 2`` in each tail. Default 0.05 (a 95% band).
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided bounds put ``[lower, upper]`` on the last axis.
-        method : {'wald', 'bootstrap'}, optional
+        method : {'wald', 'bootstrap', 'bca'}, optional
             ``'wald'`` (default) is a fast delta-method correction, in
             closed form with no refitting (``'analytic'``, its name before
             v0.33, is deprecated: it warns and gives the same bound);
             ``'bootstrap'`` resamples units and reruns the whole pipeline
-            (a slower, assumption-light cross-check). A step-stress model
-            fitted with ``population_method="reml"`` supports
-            ``'bootstrap'`` only.
+            (a slower, assumption-light cross-check), its percentile
+            interval; ``'bca'`` is Efron's BCa interval of the same refits
+            (Efron 1987), its acceleration from the jackknife over the
+            units (the pipeline rerun with each unit left out). A
+            step-stress model fitted with ``population_method="reml"``
+            supports the bootstrap ones only.
         n_boot : int, optional
-            Bootstrap resamples (``method='bootstrap'`` only). Default 200.
+            Bootstrap resamples (``method='bootstrap'`` or ``'bca'``).
+            Default 200.
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the bootstrap resampling. ``None`` (the
             default) seeds from numpy's global RNG, so ``np.random.seed``
@@ -2043,7 +2054,7 @@ class DegradationModel(SerialisableMixin):
             self,
             "cb",
             wald_method("DegradationModel.cb", method),
-            ("wald", "bootstrap"),
+            ("wald", "bootstrap", "bca"),
             lr=(
                 "the life model is fitted to pseudo failure times, a "
                 "two-stage estimator with no joint likelihood to profile "
@@ -2066,7 +2077,15 @@ class DegradationModel(SerialisableMixin):
         if method == "wald":
             return analytic_cb(self, x, on, alpha_ci, bound, Z=Z)
         return bootstrap_cb(
-            self, x, on, alpha_ci, bound, n_boot, random_state, Z=Z
+            self,
+            x,
+            on,
+            alpha_ci,
+            bound,
+            n_boot,
+            random_state,
+            Z=Z,
+            kind=method,
         )
 
     def plot(self, ax: Any = None) -> Any:

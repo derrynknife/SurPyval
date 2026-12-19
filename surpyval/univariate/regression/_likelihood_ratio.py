@@ -289,7 +289,6 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         box: list[tuple[Any, Any]],
         seeds: list[list[npt.NDArray]],
         trace: list[npt.NDArray] | None = None,
-        hints: dict[float, npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
         """``LikelihoodRatioSearches._cb_lr_psi_bounds``, with the boundary
@@ -309,7 +308,6 @@ class LikelihoodRegion(LikelihoodRatioSearches):
             box,
             seeds,
             trace,
-            hints=hints,
             unsettled=unsettled,
         )
 

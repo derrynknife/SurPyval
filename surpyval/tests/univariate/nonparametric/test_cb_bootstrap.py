@@ -125,7 +125,12 @@ X10 = [4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50]
 C10 = [0, 0, 1, 0, 0, 1, 0, 1, 0, 0]
 
 # bootstrap_cb's values at origin/dev 8c44d20 (the same constants as
-# test_bootstrap_cb_is_unchanged_by_the_shared_resampling).
+# test_bootstrap_cb_is_unchanged_by_the_shared_resampling), computed on
+# arm64. The Nelson-Aalen bounds pass through exp, whose last bit differs
+# between C libraries, and both through the percentile's interpolation;
+# the pins hold to rtol=1e-12, a thousand ulps, where a change in the
+# resampling, the seed's use or the percentile moves a bound by more than
+# 1e-3 relative (one draw of 50 is 2% of the distribution).
 BEFORE = {
     "KaplanMeier": [
         [0.6275, 1.0],
@@ -148,7 +153,7 @@ def test_cb_bootstrap_gives_bootstrap_cbs_bounds(name):
     got = model.cb(
         [5, 15, 30, 45], method="bootstrap", n_boot=50, random_state=3
     )
-    np.testing.assert_array_equal(got, BEFORE[name])
+    np.testing.assert_allclose(got, BEFORE[name], rtol=1e-12, atol=0)
 
 
 def test_cb_bootstrap_gives_bootstrap_cbs_bounds_for_turnbull():

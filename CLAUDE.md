@@ -35,13 +35,22 @@ this summary, and fix them, not this file, when they are wrong.
   (`SURPYVAL_CALIBRATION_SMOKE=1`, `--calibration-smoke` locally): a few
   replicates each, failing only on a grossly wrong result
   (`surpyval/tests/calibration/README.md`). The full studies run weekly on
-  `dev` (`calibration-weekly.yml`) and report. A new study passes every
+  `main` (`calibration-weekly.yml`; the released code, `DECISIONS.md`,
+  18 Dec 2026) and report; a pull request into `dev` regenerates
+  `docs/Coverage.rst` from each result. A new study passes every
   replicate count through `smoke_reps`.
   `python .github/calibration_plan.py since BASE HEAD` lists the studies a
   change touches; run those in full locally. A study no hosted runner can
   run in full is in `BY_HAND` (run by hand; in the smoke run all the same).
   A calibration-marked test too long for a release job (not a study) is
-  in `WEEKLY_ONLY`: the weekly run only, never a smoke job.
+  in `WEEKLY_ONLY`: the weekly run only (on `dev`, so before a release),
+  never a smoke job.
+- The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
+  (`.github/long_tests.txt`) and run a sample of the conformance suite
+  (one parametrisation per test and case), and run in full weekly
+  (`DECISIONS.md`, 17 Dec 2026). After refreshing
+  `.github/test_durations.json`, regenerate the list
+  (`python scripts/long_tests.py > .github/long_tests.txt`).
 
 ## Running things
 

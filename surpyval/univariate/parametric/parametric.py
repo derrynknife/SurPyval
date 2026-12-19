@@ -87,6 +87,8 @@ from .probability_plotting import (
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
+    from ._coverage_check import CoverageCheck
+
 # Shared inputs for the confidence-bound computations: the fitted parameter
 # vector ``phi_hat`` (core params plus any LFP/ZI parameters), its covariance
 # ``cov``, and ``n_core`` (the number of leading core parameters). These three
@@ -1764,6 +1766,202 @@ class Parametric(
 
         return _bootstrap.bootstrap(self, n_boot, random_state)
 
+    def coverage_check(
+        self,
+        x: Any = None,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str | None = None,
+        n_sim: int = 1000,
+        design: Any = None,
+        n_boot: int = 200,
+        bound_options: dict | None = None,
+        random_state: Any = None,
+    ) -> CoverageCheck:
+        r"""
+        Check the coverage of one of this model's bounds by simulation,
+        with this model as the truth.
+
+        ``n_sim`` data sets are drawn from the fitted model with the
+        data's design -- the same number of units and the same censoring
+        (``design``, below) -- the model is refitted to each with its own
+        options (offset, fixed parameters, estimation method), the bound
+        asked for is computed on each refit, and the share of those bounds
+        that hold the fitted model's value is the coverage, reported with
+        its Monte Carlo standard error ``sqrt(c (1 - c) / n_sim)``.
+
+        This measures the coverage **at the fitted parameters**, not at
+        the unknown true ones. Where the coverage changes slowly with the
+        parameters, and the fit is good, the two are close; where a
+        bound's coverage depends strongly on a parameter (near the edge
+        of its space, or with very few failures) they may not be. It
+        checks one bound at one design; it does not replace the
+        package's own correctness tests, and its result is a Monte Carlo
+        estimate: a coverage within two or three standard errors of the
+        nominal level is what a bound that holds its level gives.
+
+        Parameters
+        ----------
+        x : array like, str or None
+            What is bounded, by ``on``: the times (``on`` a function), the
+            parameter's name (``on="param"``), the probabilities
+            (``on="quantile"``), or nothing (``on="mean"``). A vector of
+            times or probabilities gives the pointwise coverage at each.
+        on : str, optional
+            The bound checked: ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or
+            ``"df"`` (:meth:`cb` with that ``on``), ``"param"``
+            (:meth:`param_cb`), ``"quantile"`` (:meth:`quantile_cb`) or
+            ``"mean"`` (:meth:`mean_cb`). Defaults to ``"sf"``.
+        alpha_ci : float, optional
+            The bound's significance level; its nominal coverage is
+            ``1 - alpha_ci``. Defaults to 0.05.
+        bound : ('two-sided', 'lower', 'upper'), optional
+            The bound's side. A one-sided bound covers when the value is
+            on its covered side. Defaults to two-sided.
+        method : str, optional
+            The bound's method, any the bound itself takes (``"wald"``,
+            ``"lr"``, ``"bootstrap"``, ``"bca"``, ``"exact"``, ...).
+            ``None``, the default, uses the bound's own default.
+        n_sim : int, optional
+            The simulated data sets (replicates). Defaults to 1000, a
+            standard error of about 0.007 at a coverage of 0.95.
+        design : str, float or array like, optional
+            The censoring to simulate. ``None`` (the default) reads it
+            from the data: complete data are simulated complete; one
+            censoring time above every failure is type I censoring
+            there (``"type1"``); every censored unit at the last failure
+            is a test stopped at that failure (``"type2"``); anything
+            else is random censoring (``"random"``), each unit's
+            censoring time drawn from the Kaplan-Meier estimate of the
+            censoring distribution (the reverse Kaplan-Meier), whose
+            probability past the largest observation (where that is a
+            failure) is put at the largest observation, the end of
+            follow-up. Name one of these to override what is read, or
+            give a censoring time (type I there) or one censoring time
+            per unit (``"fixed"``). The result says which was simulated.
+        n_boot : int, optional
+            The bootstrap refits of each replicate's bound, for
+            ``method="bootstrap"`` or ``"bca"``. Defaults to 200.
+        bound_options : dict, optional
+            Further keywords for the bound, such as ``{"n_sim": 999}``
+            for a pivotal bound's simulations.
+        random_state : int or numpy.random.Generator, optional
+            The seed. ``None`` draws from numpy's global generator, so
+            ``np.random.seed`` reproduces the check; an int or a
+            ``Generator`` gives a stream of its own. Each replicate has its
+            own seed, derived from this one.
+
+        Returns
+        -------
+        CoverageCheck
+            The coverage and its standard error at each point, the counts
+            of the misses below and above and of ``nan`` bounds, the
+            replicates whose refit or bound failed, the refits that did
+            not reach a verified maximum, the truth (the fitted model's
+            value), the design simulated and the cost. A replicate whose
+            refit or bound fails, or whose bound is ``nan``, is counted
+            as a miss -- a bound the method did not produce did not cover
+            -- and a warning at the end gives the counts.
+
+        Warns
+        -----
+        UserWarning
+            After the second replicate (the first carries the warm-up),
+            where the bound is nested (a bootstrap, BCa or pivotal bound,
+            with fits of its own in each replicate) or the check is
+            estimated to take over a minute: the number of fits and the
+            estimated time, from the second replicate's. When the design
+            is read as type II: every censored unit at the last failure
+            could also be a test stopped at that time with a failure on
+            it (``design=`` that time). At the end, where replicates
+            failed, gave a ``nan`` bound, did not reach a verified maximum
+            or warned.
+
+        Raises
+        ------
+        ValueError
+            For a design the check cannot reproduce yet -- left- or
+            interval-censored or truncated data, a weighted fit, a
+            limited-failure or zero-inflated model, a discrete or custom
+            distribution, a model without its data -- saying why and
+            what to do instead (simulate by hand with :meth:`random`, or
+            use a bootstrap bound); for an argument it does not take (a
+            censoring time outside the model's support, a fixed
+            parameter, a key of ``bound_options`` the bound does not
+            take); before simulating anything, whatever the bound itself
+            refuses on this model (its own message: the bound is not
+            offered for this fit); and when no replicate produced a bound
+            (every one raised or gave ``nan``).
+        TypeError, AttributeError, NameError
+            Raised on a replicate (by the simulation, the refit or the
+            bound): an error in code, not in the data, propagated rather
+            than counted as a miss.
+
+        Notes
+        -----
+        Which failures are misses: the bound is called once on this
+        model, with the same arguments, before anything is simulated, and
+        what it raises there refuses the check. After that, a replicate
+        whose simulation or refit raises (``failed``), whose bound raises
+        on the refit (``bound_failed``), or whose bound is ``nan``
+        (``nan_bounds``) is a miss in the denominator: the method did not
+        produce a bound on that data set. Any exception counts so except a
+        ``TypeError``, ``AttributeError`` or ``NameError``, which is an
+        error in code, not in the data, and propagates; a ``ValueError``,
+        ``NoFiniteMaximumError`` or ``LinAlgError`` alike is a miss (the
+        package's bounds refuse data and fail numerically with the same
+        ``ValueError``). Each kind is counted, and a warning at the end
+        gives the counts, and the bound failures by exception type with
+        the first message of each type. A check in which no replicate
+        produced a bound (every one raised, or gave ``nan`` at every
+        point) refuses.
+
+        Examples
+        --------
+        An Exponential's exact interval on its rate covers exactly 95% of
+        the time on complete data; 200 replicates measure it to within a
+        Monte Carlo standard error of about 0.015:
+
+        >>> import surpyval as surv
+        >>> x = [3.1, 0.4, 2.2, 5.0, 1.7, 0.9, 2.6, 4.4, 1.2, 0.3]
+        >>> model = surv.Exponential.fit(x)
+        >>> check = model.coverage_check("failure_rate", on="param",
+        ...                              method="exact", n_sim=200,
+        ...                              random_state=1)
+        >>> check.design, check.n
+        ('complete', 10)
+        >>> float(check.coverage[0]), round(float(check.standard_error[0]), 3)
+        (0.97, 0.012)
+
+        The Wald bound on a Weibull's survival at two times, the data
+        censored at 25 (type I):
+
+        >>> c = [0, 0, 0, 0, 0, 0, 1, 1]
+        >>> model = surv.Weibull.fit([4, 7, 9, 12, 15, 21, 25, 25], c=c)
+        >>> check = model.coverage_check([10, 20], n_sim=100,
+        ...                              random_state=2)
+        >>> check.design, check.censor_time
+        ('type1', 25.0)
+        >>> check.coverage
+        array([0.95, 0.9 ])
+        """
+        from . import _coverage_check
+
+        return _coverage_check.coverage_check(
+            self,
+            x,
+            on,
+            alpha_ci,
+            bound,
+            method,
+            n_sim,
+            design,
+            n_boot,
+            bound_options,
+            random_state,
+        )
+
     def __repr__(self) -> str:
         if hasattr(self, "params"):
             param_string = "\n".join(
@@ -2371,6 +2569,31 @@ class Parametric(
             n=self.data["n"],
             t=self.data["t"],
         )
+
+    def _lr_no_maximum(self) -> tuple[str, str] | None:
+        """Why this fit has no likelihood-ratio bounds because it is not a
+        maximum of its likelihood, which is unbounded where the search
+        stopped, and what to use instead, as ``(why, use)``; ``None``
+        otherwise. The family says (``_lr_no_maximum``: a Beta4 end run
+        onto its extreme observation, #1862); an offset run onto the
+        first failure is refused by the offset's searches (#1689)."""
+        family = getattr(self.dist, "_lr_no_maximum", None)
+        if (
+            family is None
+            or self.method != "MLE"
+            or self.data is None
+            or self.offset
+        ):
+            return None
+        self._ensure_surv_data()
+        names = list(self.dist.parameter_names)
+        fixed = {
+            name
+            for name, i in self.param_map.items()
+            if i in self._user_fixed_idx()
+        }
+        with np.errstate(all="ignore"):
+            return family(self.surv_data, self.params[: len(names)], fixed)
 
     def _is_fixed_param(self, name: str) -> bool:
         """Whether ``name`` was fixed at fit time."""
@@ -5112,7 +5335,11 @@ class Parametric(
                     use,
                 ),
             )
-        offered: tuple[str, ...] = ("wald", "lr")
+        # A fit that is not a maximum, its likelihood unbounded where it
+        # stopped (a Beta4 end on an observation, #1862), has no
+        # likelihood region to bound
+        no_maximum = self._lr_no_maximum()
+        offered: tuple[str, ...] = ("wald",) if no_maximum else ("wald", "lr")
         refused: Any = None
         if bootstrap and self._bootstrap_refusal is not None:
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
@@ -5144,6 +5371,7 @@ class Parametric(
             name,
             method,
             offered,
+            lr=no_maximum,
             exact=exact,
             bootstrap=refused,
             bca=refused,

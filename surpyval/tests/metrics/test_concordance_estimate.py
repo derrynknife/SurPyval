@@ -12,7 +12,6 @@ samples.
 """
 
 import json
-import time
 from math import isclose
 
 import numpy as np
@@ -286,9 +285,16 @@ def test_fifty_thousand_subjects_in_seconds():
     x = rng.exponential(10.0, n).round(2)
     c = (rng.random(n) < 0.3).astype(int)
     s = rng.normal(size=n).round(3)
-    start = time.perf_counter()
-    res = concordance_estimate(x, c, s, weighting="uno", tau=20.0)
-    assert time.perf_counter() - start < 10.0
+    # Counted, not timed (a clock measures the machine): 644 lines of the
+    # package's code and 28 MB held at most at 50,000 subjects (566 at
+    # 5,000). A pairwise count, about ten lines a pair over 1.25e9 pairs,
+    # or an n-by-n array (2.5 GB of flags) fails 20,000 lines or 150 MB
+    # at once.
+    from surpyval.tests._work import counted_work
+
+    with counted_work(max_lines=20_000) as work:
+        res = concordance_estimate(x, c, s, weighting="uno", tau=20.0)
+    assert work.peak < 150e6, work
     assert 0.45 < res.estimate < 0.55
 
 

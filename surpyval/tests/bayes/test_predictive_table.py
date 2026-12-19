@@ -12,7 +12,6 @@ and that draws still follow a seed.
 """
 
 import pickle
-import time
 import warnings
 
 import numpy as np
@@ -277,18 +276,39 @@ def test_zero_inflated_qf_at_0_is_0(n, offset):
 def test_a_calculator_load_is_fast():
     """A two-parameter grid of about 37,500 points (a vague prior updated
     by four rows): building the table and 2,000 calls of 50 times each,
-    the load of a replacement-interval search, well inside a generous
-    ceiling (the full sum takes minutes for it)."""
+    the load of a replacement-interval search, read from the table: the
+    full sum over the posterior's points is taken at 580 times in all
+    (577 nodes of the table, 3 for the quantiles), not at the 200,000 the
+    calls ask for (which takes minutes). Counted, not timed: a clock
+    measures the machine; 5,000 leaves the table's adaptive nodes room
+    and fails the full sum on every call by a factor of 40."""
     pr = prior.from_params(sp.Weibull, [5000, 2], within=0.6)
     fit = sp.Weibull.fit_bayes(
         [900.0, 1500, 2000, 2500], [0, 0, 1, 1], priors=pr
     )
     assert len(fit.posterior.weights) > 30_000
+    # the times the full sum is taken at, through either of its doors
+    summed_at = [0]
+    summed, exact = fit._summed, fit._exact_at
+
+    def count(t):
+        # (refused as soon as it is past the limit: the full sum on every
+        # call takes minutes to reach its end)
+        summed_at[0] += np.size(t)
+        assert summed_at[0] <= 5_000, "the full sum at every call"
+
+    def counted_summed(fname, flat):
+        count(flat)
+        return summed(fname, flat)
+
+    def counted_exact(t):
+        count(t)
+        return exact(t)
+
+    fit._summed, fit._exact_at = counted_summed, counted_exact
     t = np.linspace(10.0, 9000.0, 50)
-    start = time.perf_counter()
     for i in range(2000):
         fit.sf(t * (1 + i * 1e-4))
         fit.hf(t)
     fit.qf(np.array([0.1, 0.5, 0.9]))
-    elapsed = time.perf_counter() - start
-    assert elapsed < 15.0
+    assert summed_at[0] > 0

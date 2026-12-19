@@ -45,7 +45,11 @@ property tests of one case's bound (``test_options.py``, one parametrize
 id) in one worker (``_shared_unit`` in the root ``conftest.py``), so they
 read the bounds one of them computed rather than each worker computing
 them again; under the default ``--dist load`` the results are the same,
-only slower. The second executes the ``>>>`` examples in the
+only slower. The first of those tests computes every bound the unit's
+tests read, in a fixed order, on a fit of the unit's own, and the
+results (or the exception a computation raised) are kept until the
+unit's last test has run (``conformance/shared.py``), so no bound depends
+on which tests ran before it. The second executes the ``>>>`` examples in the
 docstrings and checks their printed output, so a docstring example is a
 tested promise like any other.
 
@@ -66,7 +70,7 @@ and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
 cores now, so run a study, not all of them), which run in full weekly
-on ``dev`` and as a smoke run in the release run (see "Calibration
+on ``main`` and as a smoke run in the release run (see "Calibration
 studies: weekly in full, a smoke run in the release" below;
 ``--calibration-smoke`` runs them as the release does). Each coverage
 check prints one line per cell (``-rP`` shows them for
@@ -141,7 +145,11 @@ through each property that applies to it:
   way of building it gives it the same attributes, each declared on the
   class (``test_attributes.py``);
 - every option of every confidence bound, ``interp=`` value and estimation
-  option (``test_options.py``), behaviour outside the data
+  option (``test_options.py``; that each kind of bound a ``method=``
+  asks for is offered or refused by name is checked where the call
+  chooses its engine: a likelihood-ratio search is stopped there and a
+  small bootstrap is made and recorded, ``conformance/routing.py``),
+  behaviour outside the data
   (``test_outside_data.py``), that a fit which cannot converge says
   so (``test_convergence.py``), and that a covariate column the data
   cannot determine is aliased, not given an arbitrary coefficient
@@ -212,6 +220,75 @@ The properties enforce the package's :doc:`Design Principles`: the rules every
 model keeps, each listed with the tests that check it. Review a change against
 that list, and when a bug breaks a principle its check missed, extend the
 check.
+
+A model's DataFrame entry point and its saved dictionary
+--------------------------------------------------------
+
+Two methods most models have are written from declarations rather than
+by hand.
+
+**fit_from_df.** A ``fit_from_df`` names the columns of a frame in place
+of the arrays ``fit`` takes, each column argument named after the ``fit``
+argument it fills with a ``_col`` suffix (``_cols`` for several;
+principle 21). Write its signature and docstring, and one line:
+
+.. code-block:: python
+
+    @takes_unit
+    def fit_from_df(self, df, x_col, c_col=None, n_col=None, *, gaps=False):
+        """..."""
+        return fit_from_columns(self, locals())
+
+``fit_from_columns`` (``surpyval.utils.dataframe``) takes the method's
+own arguments, ``locals()`` called first thing: each ``<name>_col``
+(``<name>_cols``) is the column (columns) read for ``fit``'s
+``<name>``, one left at ``None`` is skipped, and every other argument,
+and the ``**fit_options``, are passed to ``fit`` as they are. Every named
+column is checked before any is read, a time column (``x``, ``xl``,
+``xr``, ``tl``, ``tr``) refuses durations and dates, covariate columns
+(``Z_cols``) are read as floats and name their coefficients in an
+aliasing warning, and ``fit`` refuses a column it has no argument for.
+The call declares only what differs: ``read=`` a reader for a column
+read otherwise (``cause_column``, ``named_columns``), ``to=`` the
+``fit`` argument of a column not named after it, ``design=True``
+(with ``drop_missing`` or ``optional``) for covariates given as
+``Z_cols`` or a ``formula``, and the method to call in place of
+``fit`` (``"fit_bayes"``).
+
+**to_dict and from_dict.** A model class that saves itself declares its
+dictionary on ``SerialisableMixin`` and gets both methods from it:
+
+.. code-block:: python
+
+    class BuckleyJamesModel(SerialisableMixin):
+        _model_tag = "BuckleyJamesModel"
+        _model_kind = "a Buckley-James model"
+        _fields = (
+            Field("beta", ARRAY),
+            Field("resid", ARRAY, attr="_resid"),
+            Field("n_iter", INT),
+            Field("data", rows_codec("Y", "delta", "Z", "w"),
+                  attr="_data", optional=True, default=None),
+            COVARIATE_META,
+        )
+
+The keys are written in the order declared. A ``Field`` is one
+attribute under one key, written and read by its ``Codec`` (``ARRAY``,
+``FLOAT``, ``INT``, ``TOLIST`` ...); a block written together is an
+``Entry`` of its own (``Maximum()``, ``Weighted()``, ``SUPPORT``,
+``PENALTY``, ``COVARIATE_META``). A key added later gets a ``default``
+(the value a dictionary saved before it is read with), a renamed one its
+``old_keys``, and, where an older release would misread a dictionary
+holding it, ``since=`` the schema version that introduced it
+(``_schema_version`` is the least for the whole class). A model built
+by its constructor or ``from_params`` overrides ``_from_fields``,
+taking from the values read what it is built from. Where the
+``to_dict`` or ``from_dict`` documentation has an example, keep the
+method, documented, as ``return declared_to_dict(self)``
+(``declared_from_dict(cls, model_dict)``), so its example stays a
+doctest. A change to a declaration must not change a saved file: the
+refactor snapshot (below) records every registry case's ``to_dict``,
+and a dictionary the previous release wrote must still read.
 
 Practitioner scenario cards
 ---------------------------
@@ -313,6 +390,16 @@ step-2 tolerance): seed it with the old and the new searches' own points
 (``starts``), as the region can run out along valleys a search from the
 fit alone does not reach.
 
+What blocks: a bound that moves inward, or a new answer that a reference
+shows to be short of the region's extreme without a warning, at
+``alpha_ci`` from 0.2 down to 1e-6. Every move beyond tolerance at those
+levels needs a checked reason. Below 1e-6 (the ``--lr`` record's 1e-10
+level among them) a change must only keep each bound finite or an honest
+edge, never NaN, never raising, and either moving outward as ``alpha_ci``
+shrinks or warning; a shortfall found there is filed as a follow-up and
+does not hold the change (``DECISIONS.md``, "What a likelihood-ratio
+bound promises", 17 Dec 2026).
+
 Floats are stored exactly, so ``compare`` is bit-exact unless given
 ``--rtol``. A pure move or merge must compare clean. Splitting a function
 into steps may change results by at most ``--rtol 1e-12``, with the reason
@@ -322,6 +409,30 @@ section; say so. The snapshot depends on the numpy and scipy build, so
 compare snapshots recorded in the same environment, and with the same
 version of the script (copy it aside if the change edits it). The snapshots
 themselves are not committed.
+
+The bounds matrix
+-----------------
+
+:doc:`Bounds Matrix` is generated by ``scripts/bounds_matrix.py`` from calls
+cached under ``--cache``: ``collect`` calls every declared bound of every
+registry case (an hour or more; ``--jobs 2`` at most on a shared machine; it
+resumes where it stopped), then ``extras``, ``recheck`` and ``recall``
+(minutes), ``retime`` (with the machine to itself), and ``build --commit <dev
+sha>`` classifies them and writes ``docs/_data/bounds_matrix.json`` and the
+page (without ``--commit`` the page is stamped with ``HEAD``, which on a branch
+is not ``dev``'s); ``render`` rewrites the page from the JSON alone.
+``annotate`` marks, in the committed JSON, the offered cells a user can check
+on their own fit with ``coverage_check`` (and the reason where they cannot),
+fitting only the fixtures of the classes that have the check, and renders;
+``build`` does the same, and the page then lists them under "What a user can check". A pull
+request that adds a registry case collects only that case into the existing
+cache, with ``collect --case NAME`` (then ``extras``, ``recheck`` and
+``recall`` with the same ``--case``) and ``build``:
+``surpyval/tests/test_bounds_matrix.py`` fails, naming these commands, when a
+case is missing from the JSON or the page is not the JSON's rendering. A
+reference or coverage study is credited only when it is recorded in the
+script's ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES`` (the same test checks each
+recorded test exists): add the entry with the test that adds the reference.
 
 Mutation testing
 ----------------
@@ -494,15 +605,19 @@ in that release run (or locally when the maintainer asks for it).
    * - Pull request into ``dev``
      - none
    * - Pull request into ``main`` (the release)
-     - lint, the conformance suite, the test suite across three
-       interpreters (each split into eight parts that run at once; 3.12
-       measures coverage), the docstring examples on each interpreter, every
+     - lint, the test suite with the conformance suite: in full on 3.12
+       (eight parts that run at once; it measures coverage), and on 3.11
+       and 3.13 without the long tests and with a sample of the
+       conformance suite (four parts each; see "The 3.11 and 3.13
+       subsets" below), the docstring examples on each interpreter, every
        calibration study as a smoke run and the scenario cards (on 3.12,
        in jobs that run at once), the wheel check and the documentation
        build
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
-       study in full on ``dev``. It reports; it gates nothing
+       study in full on ``main`` (the released code), and on ``dev`` the
+       whole test suite on 3.11 and 3.13 and the weekly-only tests
+       (``WEEKLY_ONLY``). It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
@@ -541,7 +656,26 @@ Every job in both workflows has a time limit (``timeout-minutes``, about
 twice its usual time), and the test suite, the conformance suite and the
 calibration studies have a per-test limit too (pytest-timeout), so a test
 that hangs fails with its name and stack instead of holding the release.
-The suite's eight parts per interpreter are balanced by recorded test times
+**The 3.11 and 3.13 subsets** (the maintainer's decision of 17 December
+2026, DECISIONS.md). The release run runs the whole suite on 3.12 only. On
+3.11 and 3.13 it leaves out the long tests, those listed in
+``.github/long_tests.txt`` (``--skip-listed``): every test outside the
+conformance suite whose recorded time is over a minute, written by
+``scripts/long_tests.py`` from ``.github/test_durations.json``. Of the
+conformance suite it runs one parametrisation of each test per registered
+case (``--conformance-sample``, the one whose id has the smallest CRC-32),
+so every model meets every conformance test on every interpreter. The
+weekly run runs the whole suite on 3.11 and 3.13, so a failure there only
+on those interpreters is found within the week. When you refresh the
+recorded times, regenerate the list too and commit both
+(``python scripts/long_tests.py > .github/long_tests.txt``);
+``surpyval/tests/test_long_tests.py`` fails while they disagree. By the
+times of 17 December the subsets take about 12 test-hours an interpreter
+against about 28 for the whole suite. The first run so split took 1 h 56
+min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
+interpreter; what would shorten it further is in DECISIONS.md (17 Dec).
+
+The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
 test id otherwise; the option sweeps' tests of one case's bound always
 share a part. With recorded times, a part runs its tests recorded at a
@@ -592,13 +726,24 @@ Calibration studies: weekly in full, a smoke run in the release
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026, ``DECISIONS.md``). The full studies, about
-20 runner-hours, run weekly on ``dev``
+20 runner-hours, run weekly on ``main``
 (``.github/workflows/calibration-weekly.yml``, Saturdays 14:00 UTC, or
 by hand from the Actions tab), in the groups of
-``.github/calibration_plan.py`` (``all``). Each job's summary lists every
+``.github/calibration_plan.py`` (``studies``: ``all`` but the
+weekly-only groups, which run on ``dev`` so that those correctness tests
+run before a release). They run on ``main``, not
+``dev``, so that ``docs/Coverage.rst`` reports the coverage of the
+released code (the maintainer's decision of 18 December 2026): each
+weekly result reaches the docs through a pull request into ``dev`` that
+regenerates the page with ``scripts/coverage_tables.py`` and names the
+release and the ``main`` commit it measured. A scheduled run uses
+``main``'s copy of the workflow, so a change to it takes effect from the
+next release. Each job's summary lists every
 check's line and the pooled coverage, and its log is kept for 90 days. A
 red weekly job is a finding: report it with its numbers and investigate
-it on ``dev``; it blocks no release. Coverage is documented per method
+it on ``dev``; it blocks no release. A change on ``dev`` is measured by
+the weekly run only once it is released, so run the studies it touches
+in full locally (below). Coverage is documented per method
 from the latest full results.
 
 The release pull request runs every study as a **smoke run**
@@ -623,7 +768,8 @@ the switch nothing changes. The studies run by hand in full
 (``BY_HAND``) are in the smoke run too.
 ``python .github/calibration_plan.py since BASE HEAD`` lists the full
 groups of the studies a change between two commits touches: run those
-locally, in full, before the weekly run does.
+locally, in full, before the release: the weekly run measures them only
+once they are on ``main``.
 
 A study's code is its own file, the test modules it imports, the shared
 code, and what it declares in ``MODULES`` near its top, a tuple of paths:

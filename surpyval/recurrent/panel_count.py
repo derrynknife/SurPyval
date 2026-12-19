@@ -51,6 +51,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_aliased,
 )
 from surpyval.utils.covariates import coefficient_names
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
@@ -1320,17 +1321,7 @@ class PanelCountMCF(SerialisableMixin):
         >>> model.mcf([1000, 1500]).round(4)
         array([1., 2.])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col", time=True),
-            frame_column(df, n_col, "n_col"),
-            i=None if i_col is None else frame_column(df, i_col, "i_col"),
-            how=how,
-        )
+        return fit_from_columns(cls, locals())
 
     @keeps_query_shape
     def mcf(self, x: npt.ArrayLike, interp: str = "step") -> npt.NDArray:
@@ -1754,21 +1745,7 @@ class PanelCountRegression(SerialisableMixin):
         >>> model.params.round(4)
         array([0.1823])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column, frame_columns
-
-        names = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        with covariate_columns(names):
-            return cls.fit(
-                frame_column(df, x_col, "x_col", time=True),
-                frame_columns(df, Z_cols, "Z_cols").astype(float),
-                frame_column(df, n_col, "n_col"),
-                i=None if i_col is None else frame_column(df, i_col, "i_col"),
-                how=how,
-                init=init,
-            )
+        return fit_from_columns(cls, locals())
 
     @property
     def n_covariates(self) -> int:

@@ -49,11 +49,20 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    jackknife_draws,
+)
 from surpyval.serialisation import (
+    FLOAT,
+    RAW,
+    TOLIST,
+    Codec,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -62,14 +71,12 @@ from surpyval.univariate.information_criteria import (
 from surpyval.univariate.parametric import LogNormal
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
-from surpyval.utils.dataframe import call_fit, frame_column, require_frame
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
-    maximum_entry,
     quiet_maximum_warnings,
-    restored_maximum,
     warn_no_maximum,
 )
 from surpyval.utils.rng import as_generator
@@ -181,6 +188,32 @@ def _warn_if_noise_free(model: Any, x: npt.NDArray) -> bool:
         "response distribution",
     )
     return True
+
+
+def _name(distribution: Any) -> str:
+    return distribution.name
+
+
+def _scores(scores: dict) -> dict:
+    return {str(k): float(v) for k, v in scores.items()}
+
+
+def _data_lists(data: dict) -> dict:
+    """The data a model keeps for its bootstrap, as lists."""
+    return {
+        "x": np.asarray(data["x"], dtype=float).tolist(),
+        "y": np.asarray(data["y"], dtype=float).tolist(),
+        "c": np.asarray(data["c"], dtype=int).tolist(),
+    }
+
+
+def _data_arrays(data: dict) -> dict:
+    """:func:`_data_lists` read back."""
+    return {
+        "x": np.asarray(data["x"], dtype=float),
+        "y": np.asarray(data["y"], dtype=float),
+        "c": np.asarray(data["c"], dtype=int),
+    }
 
 
 class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
@@ -549,6 +582,12 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         is rerun, folding the estimation uncertainty into the band.
         Percentile bounds are returned.
 
+        ``method="bca"``: Efron's bias-corrected and accelerated (BCa)
+        interval of the same refits (Efron 1987; Efron & Tibshirani 1993,
+        ch. 14), its bias correction from the share of refits below the
+        estimate, its acceleration from the jackknife over the same units
+        (the fit rerun with each unit left out in turn).
+
         ``method="wald"`` and ``method="lr"``: with a location-scale
         degradation distribution the failure probability depends on the
         parameters only through the standardised distance to the threshold,
@@ -576,20 +615,20 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         random_state : int or numpy.random.Generator, optional
             Seed or generator for the resampling. ``None`` (the default) seeds
             from numpy's global RNG, so ``np.random.seed`` controls it.
-        method : {'bootstrap', 'wald', 'lr'}, optional
+        method : {'bootstrap', 'wald', 'lr', 'bca'}, optional
             The kind of bound, as above. Default ``'bootstrap'``.
         """
         # 'R' and 'F' are the aliases every other ``cb`` takes; they
         # were refused here (#416).
         method = check_bound_method(
-            self, "cb", method, ("bootstrap", "wald", "lr")
+            self, "cb", method, ("bootstrap", "wald", "lr", "bca")
         )
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        if method != "bootstrap":
+        if method not in ("bootstrap", "bca"):
             from . import _destructive_bounds
 
             return _destructive_bounds.cb(self, x, on, method, alpha_ci, bound)
@@ -629,93 +668,57 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             advice="treat the bounds as rough; more specimens, or more of "
             "them failing within the test, would settle them",
         )
-        return percentile_bounds(draws, alpha_ci, bound)
+        if method == "bootstrap":
+            return percentile_bounds(draws, alpha_ci, bound)
+        from surpyval.univariate._refit_bounds import bca_bounds
+
+        jack, weights = jackknife_draws(rs, lambda m: getattr(m, on)(x))
+        estimate = getattr(self, on)(x)
+        return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
 
     # -- serialisation ----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted model to a plain, JSON-serialisable dict.
-
+    _model_tag = "DestructiveDegradationModel"
+    _model_kind = "a destructive degradation model"
+    _dict_notes = """
         The fit data ``(x, y, c)`` is stored along with the fitted
         parameters -- as ``DegradationModel`` stores its raw data -- so
         the restored model reproduces the original's predictions *and*
-        its bootstrap :meth:`cb` (with the same ``random_state``, exactly).
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict = {
-            "model": "DestructiveDegradationModel",
-            "distribution": self.distribution.name,
-            "transform": self.transform,
-            "direction": self.direction,
-            "beta": self.beta.tolist(),
-            "sigma": float(self.sigma),
-            "threshold": float(self.threshold),
-            # The key every model's dict stores it under (#605).
-            "_neg_ll": float(self._neg_ll),
-            "transform_scores": (
-                None
-                if self.transform_scores is None
-                else {
-                    str(k): float(v) for k, v in self.transform_scores.items()
-                }
-            ),
-            "data": (
-                None
-                if self.data is None
-                else {
-                    "x": np.asarray(self.data["x"], dtype=float).tolist(),
-                    "y": np.asarray(self.data["y"], dtype=float).tolist(),
-                    "c": np.asarray(self.data["c"], dtype=int).tolist(),
-                }
-            ),
-            **maximum_entry(self.maximum),
-        }
-        return stamp_schema(out)
+        its bootstrap :meth:`cb` (with the same ``random_state``,
+        exactly). Dictionaries written before the fit data was stored
+        still load; the model they give predicts, but its :meth:`cb`
+        raises because there is no data to resample.
+    """
+    _fields = (
+        Field("distribution", Codec(_name, _resolve_distribution)),
+        Field("transform"),
+        Field("direction"),
+        Field("beta", TOLIST),
+        Field("sigma", FLOAT),
+        Field("threshold", FLOAT),
+        # The key every model's dict stores it under (#605); "neg_ll" is
+        # the key of a dict written before v0.23.
+        Field("_neg_ll", FLOAT, default=np.nan, old_keys=("neg_ll",)),
+        Field("transform_scores", Codec(_scores, RAW.load), default=None),
+        Field("data", Codec(_data_lists, _data_arrays), default=None),
+        Maximum(),
+    )
 
     @classmethod
-    def from_dict(cls, d: dict) -> DestructiveDegradationModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        Dictionaries written before the fit data was stored still load;
-        the model they give predicts, but its :meth:`cb` raises because
-        there is no data to resample.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            d, "DestructiveDegradationModel", "a destructive degradation model"
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> DestructiveDegradationModel:
+        return cls(
+            distribution=values.pop("distribution"),
+            transform=values.pop("transform"),
+            direction=values.pop("direction"),
+            beta=values.pop("beta"),
+            sigma=values.pop("sigma"),
+            threshold=values.pop("threshold"),
+            data=values.pop("data"),
+            neg_ll=values.pop("_neg_ll"),
+            transform_scores=values.pop("transform_scores"),
         )
-        dist = _resolve_distribution(d["distribution"])
-        data = d.get("data")
-        model = cls(
-            distribution=dist,
-            transform=d["transform"],
-            direction=d["direction"],
-            beta=np.asarray(d["beta"], dtype=float),
-            sigma=float(d["sigma"]),
-            threshold=float(d["threshold"]),
-            data=(
-                None
-                if data is None
-                else {
-                    "x": np.asarray(data["x"], dtype=float),
-                    "y": np.asarray(data["y"], dtype=float),
-                    "c": np.asarray(data["c"], dtype=int),
-                }
-            ),
-            # "neg_ll" is the key of a dict written before v0.23.
-            neg_ll=float(d.get("_neg_ll", d.get("neg_ll", np.nan))),
-            transform_scores=d.get("transform_scores"),
-        )
-        model.maximum = restored_maximum(d)
-        return model
 
     def __repr__(self) -> str:
         return (
@@ -823,7 +826,7 @@ class DestructiveDegradation_(FitterRepr):
         x_col: str = "x",
         y_col: str = "y",
         c_col: str | None = None,
-        **fit_kwargs: Any,
+        **fit_options: Any,
     ) -> DestructiveDegradationModel:
         """
         Fit a destructive degradation model from the columns of a
@@ -841,7 +844,7 @@ class DestructiveDegradation_(FitterRepr):
         c_col : str, optional
             Column of the measurements' censoring flags. Default all
             observed.
-        **fit_kwargs
+        **fit_options
             Remaining arguments passed to :meth:`fit`: ``threshold``
             (required), and optionally ``distribution``, ``transform`` and
             ``direction``.
@@ -868,15 +871,7 @@ class DestructiveDegradation_(FitterRepr):
         >>> model.sf([50, 80]).round(4)
         array([0.4956, 0.    ])
         """
-        df = require_frame(df)
-        arrays = {
-            "x": frame_column(df, x_col, "x_col", time=True),
-            "y": frame_column(df, y_col, "y_col"),
-        }
-        if c_col is not None:
-            arrays["c"] = frame_column(df, c_col, "c_col")
-        names = {"x": "x_col", "y": "y_col", "c": "c_col"}
-        return call_fit(self, arrays, names, fit_kwargs)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def fit(

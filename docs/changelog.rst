@@ -1,5 +1,532 @@
 Changelog
 ==
+v0.34 (unreleased)
+------------------
+
+**Changed.**
+
+- Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
+  their columns the same way: the recurrent fitters' shared methods (the
+  NHPP, renewal and proportional-intensity families), the software
+  reliability, panel-count, multi-state, panel multi-state, cause-specific
+  recurrent, Dabrowska, destructive degradation, additive hazards,
+  Buckley-James, Aalen, proportional odds, quantile, rank AFT, binomial,
+  frailty, Fine-Gray, competing-risks regression, relative survival and
+  excess hazard fits. Every named column is checked before any is read,
+  and one that is not in the frame is refused with a ``ValueError`` naming
+  the argument and the frame's columns (a missing column of
+  ``CauseSpecificMCF``, ``CauseSpecificNHPP``,
+  ``CompetingRisksProportionalHazards`` and
+  ``ParametricCompetingRisksRegression`` was a bare ``KeyError``, and
+  ``BinomialRegression``, ``JelinskiMoranda`` and ``LittlewoodVerrall``
+  worded it their own way); a time column of durations or dates is
+  refused, naming its ``*_col`` argument, where the multi-state,
+  panel multi-state, Jelinski-Moranda and Littlewood-Verrall fits read
+  its storage ticks as numbers; a ``df`` that is not a frame is refused
+  with a ``ValueError`` saying what is taken (it was an
+  ``AttributeError``); and a Polars or Arrow table is taken by
+  ``BinomialRegression.fit_from_df`` too. Fits and their numbers are
+  unchanged.
+
+**Added.**
+
+- **A coverage check a user can run on a fitted model (plain parametric
+  models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
+  bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
+  as the truth, simulates ``n_sim`` data sets from it with the data's design
+  (the same units and censoring: complete, type I, type II, or random censoring
+  drawn from the reverse Kaplan-Meier estimate, detected from the data or given
+  with ``design=``), refits each, computes the bound asked for (``cb`` on any
+  function, ``param_cb``, ``quantile_cb`` or ``mean_cb``, any method, level and
+  side) and returns a ``CoverageCheck``: the coverage at each point with its
+  Monte Carlo standard error, the misses below and above, ``nan`` bounds and
+  failed replicates (each a counted miss, with a warning), the truth and the
+  design. Before simulating, the bound is called on the user's own fit, and
+  what it refuses there refuses the check with its own message; on a simulated
+  data set a bound that raises is a counted miss (``bound_failed``), and a
+  check whose every replicate failed refuses. Data read as type II (every
+  censored unit at the last failure) are warned of as ambiguous with type I. It
+  measures the coverage at the fitted parameters, not at the unknown true ones.
+  A nested (bootstrap, BCa, pivotal) bound, or a check estimated to take over a
+  minute, warns of its fits and time after the second replicate. Left- and
+  interval-censored and truncated data, weighted fits, limited-failure and
+  zero-inflated models, discrete and custom distributions and models without
+  their data are refused, saying why and what to do instead. The calibration
+  studies count coverage with the same engine, now in the package
+  (``surpyval/utils/_coverage.py``); their results are unchanged. See
+  :doc:`Coverage`, "Checking a bound's coverage yourself".
+
+- **A coverage check for the parametric regressions.**
+  ``ParametricRegressionModel.coverage_check(x, Z=..., on=...)`` checks a
+  proportional hazards or accelerated failure time fit's bound (``cb`` at a
+  covariate row ``Z``, ``param_cb``, ``quantile_cb``, ``mean_cb``) as the plain
+  models' check does, with each simulated unit held at its own observed
+  covariate row and the censoring design read from the whole sample (random
+  censoring from the whole sample's reverse Kaplan-Meier, which assumes
+  censoring independent of the covariates; the result's new ``note`` says so,
+  and its ``Z`` records the row checked). Fits from a DataFrame or a formula
+  are refitted to the same design matrix, their named and fixed parameters
+  matched by position; a Royston-Parmar fit's knots are placed again by its
+  fitter's rule on each simulated data set, and kept where the user gave them
+  (its spline baseline now records which, ``knots_given``). The covariate row
+  is taken as the model's own ``sf`` takes it, a Series or dict by name for a
+  fit with named covariates. Time-varying covariates, truncated and left- or
+  interval-censored data, weighted and penalised fits, the distributional, cure
+  and zero-inflated regressions, the proportional odds, additive hazards and
+  accelerated life families, a discrete or custom baseline, aliased
+  coefficients, a model without its data and ``bound_options={"cluster": ...}``
+  are refused, saying what to use instead. The bounds matrix marks the
+  regressions' cells a user can check. In ``bound_options``, only the arguments
+  the chosen bound binds (what is bounded, ``on``) are refused as the check's
+  own; any other key the bound does not take is refused as unknown.
+
+- **The coverage check: programming errors propagate; the bounds matrix
+  says which cells a user can check.** On a replicate of
+  ``coverage_check``, a ``TypeError``, ``AttributeError`` or
+  ``NameError`` is raised rather than counted as a miss; the end warning
+  counts the bound failures by exception type, with the first message of
+  each; the check refuses when no replicate produced a bound (raised or
+  ``nan``); a key of ``bound_options`` the bound does not take is refused
+  naming ``bound_options``; ``design=`` of infinite times is the complete
+  design. ``scripts/bounds_matrix.py`` marks each offered cell with
+  whether a user can check it with ``coverage_check``, and why not
+  (``annotate``, and ``build``), and the page and the survey's view list
+  it.
+
+- **BCa bootstrap bounds where the case bootstrap was offered.**
+  ``method="bca"``, Efron's bias-corrected and accelerated interval of
+  the case bootstrap's refits (Efron 1987; Efron & Tibshirani 1993,
+  ch. 14), its acceleration from the jackknife over the same units, on
+  the shared engine (``surpyval._bootstrap``), now on:
+  ``CopulaModel.param_cb``, ``cb``, ``kendall_tau_cb`` and
+  ``spearman_rho_cb`` (the jackknife over the rows; a measure's interval
+  is the BCa interval of the measure itself);
+  ``DestructiveDegradationModel.cb`` (over the specimens);
+  ``DiscreteTimeRegressionModel.param_cb`` (over the units);
+  ``ParametricCompetingRisks.cb`` and ``rmtl``, and
+  ``ParametricCompetingRisksRegression.cb`` (over the units);
+  ``DegradationModel.cb`` and ``induced_cb`` (over the units, the whole
+  pipeline rerun; ``induced_cb`` refuses it where it refuses the
+  percentile bootstrap); the parametric multi-state models'
+  (``ParametricMultiState``, ``ParametricMultiStateRegression``,
+  ``ParametricPanelMultiState``, ``ParametricPanelMultiStateRegression``)
+  ``cb`` and ``length_of_stay_cb``, and the Markov panel models'
+  (``PanelMultiState``, ``PanelMultiStateRegression``) ``cb``,
+  ``param_cb`` and ``sojourn_cb`` (over the subjects). The jackknife's
+  refits are kept with the bootstrap's; a jackknife refit that fails is
+  left out and counted in a warning. Each is checked against the
+  textbook formula computed from refits made by hand. The percentile
+  bootstrap's numbers are unchanged.
+- ``DiscreteTimeRegressionModel.cb(method="bca")``,
+  ``JelinskiMorandaModel``'s and ``LittlewoodVerrallModel``'s
+  ``method="bca"`` stay refused, now saying why: the discrete-time
+  ``cb`` bootstrap reads each refit's curve at covariates scaled as the
+  fit scaled them (its ``param_cb`` has BCa); one software test campaign
+  is one series with no units for BCa's jackknife, so the parametric
+  bootstrap's percentile interval is named instead.
+
+- **Vine copulas take censoring in any series (#1602).** ``Vine.fit``
+  took right, left and interval censoring in at most two series, which
+  it kept at the ends of the vine's order (a D-vine's first and last
+  series, a C-vine's last two), where a censored row's likelihood is in
+  closed form; a row censored anywhere else was refused. A censored
+  series anywhere else is now integrated numerically: the vine's density
+  over the series' censoring range, by an adaptive Gauss-Kronrod
+  quadrature on the series' normal score, on panels placed at quantiles
+  of its conditional distributions given the series the row observes,
+  nested where a row has two such series, over the whole censoring
+  range (to 0 or 1 for a left- or right-censored value). Every value
+  the likelihood carries through the pair-copulas' h-functions is now a
+  normal score, and each built-in family is evaluated on that scale, so
+  the likelihood keeps its accuracy however far in a tail a value or a
+  conditional probability is (see **Changed**). Measured in a row's
+  log-likelihood: Gaussian vines against the exact Gaussian copula,
+  censored at an end, away from the ends or both, with the censored
+  range's chance from ``1e-3`` to ``1e-12`` and correlations to 0.95,
+  within ``1.1e-12``, and with two censored series next to a partial
+  correlation within ``1e-3`` to ``1e-9`` of 1, within ``2e-8`` (the
+  quadrature finds a row's peak where it is narrower than its panels,
+  or outside them, and integrates the row again about it); vines of the
+  other families against ``scipy.integrate``, within ``3.4e-13``
+  (three-series vines of every built-in family and rotation, Kendall's
+  tau to 0.95); the stated accuracy is the quadrature's tolerance,
+  ``1e-8``. Next to a pair-copula whose Kendall's tau is beyond 0.995,
+  rows with two censored series away from the ends were checked against
+  an exact reference only for Gaussian pair-copulas (within ``2e-8`` at
+  Kendall's tau 0.97 to 0.99997); for other families the two orders of
+  nesting agree within ``4e-8`` to 0.995 but differ by up to 0.2 at
+  0.999, so such rows may be off by more than ``1e-8``, and ``Vine.fit``
+  warns where the fitted vine has such a pair-copula and the data such
+  rows. A row's log-likelihood stays finite however unlikely the row
+  is. A row may have up to two censored series away from the
+  ends (four with both ends); more is refused, counting the rows over
+  the limit by their pattern of censored series and naming the pair of
+  series to put at the ends of ``order`` where one brings every row
+  within the limit, or else saying that no order does and to fit a
+  Gaussian or Student-t copula. A row with one costs a few hundred evaluations of
+  the density and a row with two tens of thousands (rows with the same
+  values are computed once), so the default order keeps at the ends the
+  two series that leave the least to integrate. An edge's family and
+  start, where it is conditioned on a censored series, are chosen on
+  the rows that observe that series. ``param_cb`` (Wald and bootstrap),
+  ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
+  any vine; truncation is still refused. See "Vines" in the
+  multivariate guide.
+
+**Changed.**
+
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
+
+**Fixed.**
+
+- A Gaussian or Student-t copula fit of three or more series whose
+  correlation runs to 1 no longer runs its search to 20,000 iterations
+  (#1919). Near the singular correlation matrix the likelihood differs
+  between neighbouring floats, so the search could never meet its value
+  tolerance; whether it noticed depended on the CPU's vector
+  instructions, and the same fit took seconds on one machine and up to
+  half an hour on another. The copula search now stops once its
+  correlation matrix's smallest eigenvalue is below 1e-9, or once every
+  point it last tried lies within a few units in the last place of its
+  best one; the fit still warns that there is no finite maximum and
+  reports ``maximum = "no finite maximum"``. The correlations it reports
+  there, which that warning calls meaningless, move: on the four-row,
+  three-series fit of ``test_multivariate_axes.py`` (numpy 2.5,
+  scipy 1.18, without AVX-512) from 0.5032, 0.8683, 0.8656 to 0.4122,
+  0.8548, 0.8252 (488 evaluations instead of 1,968; with AVX-512, from
+  over 11,000 evaluations and minutes, still unfinished at 240 s, to
+  488); on the conformance suite's starved three-series fit, which has no
+  maximum, the Gaussian copula's correlations from
+  1.0, 0.7379, 0.7379 to 1.0, 0.8832, 0.8832 (387 evaluations to 54) and
+  the Student-t copula's from 1.0, -0.5961, -0.5961 with nu 0.3019 to
+  1.0, 0.7836, 0.7836 with nu 0.2688 (119,181 evaluations, its search
+  run to the iteration limit, to 51). The starved fits' old values are
+  those of numpy 2.4 on Python 3.11; they differ by platform (without
+  AVX-512 on numpy 2.5: 1.0, 0.7345, 0.7345, and 1.0, -0.7389, -0.7389
+  with nu 0.3668). The log-likelihood such a fit reports, and its AIC
+  and BIC with it, moves too, because the search stops earlier on its
+  way to the edge: on these three fits (numpy 2.5, Python 3.12, without
+  AVX-512) from -18.38 to -21.40, from 281.80 to 98.02 and from 218.50
+  to 80.07. Where a fitted correlation lies within about 1e-9 of 1, the
+  fit now stops up to 20.7 log-likelihood units below the point it
+  reached before; it was reported as having no finite maximum before
+  and still is. No other copula fit in the multivariate and conformance
+  tests moves.
+- ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
+  (#1904). A model built with ``hr=`` got the gaps of the model without
+  it, so the cumulative hazard over each gap rose by ``hr`` times
+  ``-log(u)``: ``Weibull.from_params([1000, 2], hr=4)`` at ages 0 and 300
+  and ``u = 0.5`` gave gaps of [832.55, 584.96], where they are
+  [416.28, 213.11], those of Weibull(500, 2). The gap now solves
+  ``H(a + x) - H(a) = -log(u)`` with the model's own ``H``, as it did
+  already for an offset, a limited-failure proportion and zero
+  inflation. The renewal models' simulations are unchanged: their
+  lifetimes have no hazard ratio.
+- ``JointFrailty``: the likelihood no longer reads far above the fit's
+  at the parameters a likelihood-ratio search reaches with a steep
+  terminal baseline and a large ``alpha``. The frailty integral took
+  the terminal term ``B u^alpha`` as ``B`` times ``e^(alpha w)`` capped
+  at ``e^700``, and the likelihood passed ``B`` itself, which underflows
+  for a terminal shape in the hundreds short of its scale: where ``B``
+  is tiny and ``alpha w`` past 700 the term was lost. On the
+  conformance data the terminal_shape profile read a negative
+  log-likelihood of -2050.5 at a shape of 141 and ``alpha`` of 961,
+  where it is 363.35 (the fit's is 360.68), and the 99% bounds on
+  terminal_shape and on the terminal coefficient said the profile "rose
+  above the fitted maximum" and that the fit was not the maximum. It
+  was: an independent maximisation (the likelihood written from the
+  rows alone, multi-start Nelder-Mead, the value by adaptive quadrature
+  at 1e-13; ``scripts/reference/joint_frailty_maximum.py``) reaches the
+  same maximum, within 2e-13 in the log-likelihood. The term is now
+  ``e^(log B + alpha w)``, with the likelihood passing the log of the
+  terminal cumulative hazard (``log_frailty_integral`` takes it as
+  ``log_B=``). Fits are unchanged but for where their searches stop
+  (parameters within 1e-7 relative, log-likelihoods the same). The
+  likelihood-ratio bounds whose profiles reached such parameters
+  change: on the conformance data the 99% one-sided upper bound on
+  terminal_shape and lower bound on the terminal coefficient are still
+  the edge of the space, now because the profile levels off below the
+  critical value (about 5.13 and 5.12, against 5.41: the terminal event
+  becoming a function of the frailty, a limit of the model), said as
+  such, in place of the warning that the fit was not the maximum. The
+  values recorded for v0.33 stay as they were: terminal_shape upper
+  inf, two-sided [0.663, inf], terminal coefficient lower -inf. The
+  1e-10 lower bound on terminal_scale moves from 1.2224 to 1.2185.
+  The 95% two-sided bounds on every parameter and the one-sided 95% and
+  80% bounds on terminal_shape are unchanged. Those profiles now follow
+  the valley further out, so such bounds take longer (the 99% ones
+  above, minutes more each).
+- ``Vine.fit`` on censored data chose the independence copula for
+  pairs that are dependent. Where it chooses each pair-copula's family
+  by AIC, a censored row's pair likelihood includes the chance of the
+  row's censoring range, and the independence copula was scored as if
+  that chance were 1 (a log-likelihood of 0), so it won against every
+  family on a pair with censored rows however strong the dependence.
+  It is now scored by its own censored likelihood. A fit with censored
+  rows and ``Independence`` among the candidates (the default) can
+  choose other families than it did, with a higher likelihood; fits of
+  complete data, and fits with ``families=`` given, are unchanged.
+
+- ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` on a
+  proportional hazards or proportional odds model with a baseline defined
+  below 0 (Normal, Gumbel, Logistic), along a periodic ``CovariatePath``
+  whose period is short against the baseline's time scale, no longer run
+  out of memory. The hazard integrated from ``-inf`` to 0 laid out every
+  period's breakpoints to far beyond that time scale before using any:
+  10 GiB in one case of a period of 0.1 on a baseline of a million hours,
+  where
+  ``sf_tvc([10.0], path)`` now answers in a fraction of a second. That
+  integral is now taken one period at a time: the first periods by the
+  usual quadrature on their breakpoints, the rest as one period's
+  cumulative hazard with the baseline shifted, plus Gregory's end
+  corrections from the period integrals, to the same 1e-10 accuracy
+  target. Memory and work follow the breakpoints in one period, not the
+  number of periods, and nothing is refused for having many periods.
+  Answers that were computed correctly before move by no more than that
+  accuracy target. Intentional change: along a fast path with kinks or
+  steps, where the old route could not place the breakpoints, the
+  cumulative hazard from ``-inf`` was off, with no warning, by up to
+  about 1e-6 (relative) on a baseline of about 100 time units with a
+  period of 0.001, and up to about 3e-3 on a baseline of a million hours
+  with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
+  with an independent high-precision sum over the periods to about
+  1e-12 (#1664).
+- A likelihood-ratio band no longer depends on what was asked before it,
+  or on whether the other side was asked for. Each point's search started
+  from where the previous point of the same call found its bound, and a
+  side's search from the points the other side's search had evaluated.
+  The same bound could differ between a band, the point alone, or after
+  earlier calls: in its last digits (up to 1.7e-14 measured; 6.8e-10 on
+  a LogNormalAFT's 99% bands) where the search converges, and by more
+  where it does not and warns that the bound may fall short. A
+  WeibullAH's ``alpha_ci=1e-10`` two-sided ``qf(0.95)`` lower bound was
+  8.2886 on one machine and 8.6042 on another after the same other
+  bounds, against the region's extreme, 7.6717; it is now the same in
+  any order on a machine, but where its search does not converge (it
+  warns) it can still differ between machines and BLAS thread counts
+  (#1780). A LogNormalAH's ``alpha_ci=1e-10`` upper bound
+  on ``hf(13.81)`` at ``Z = [0, 2]`` was 2.1602 two-sided, a point of the
+  region the lower side's search had found beyond the profile's first
+  crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
+  ways (another piece of the region reaches 3.119: the bound is the piece
+  that holds the estimate). Each side of each point is now searched from
+  its level's region alone, so a bound is the same to the bit in any call
+  order, the other side asked for or not (#1771).
+- An offset model's likelihood-ratio band no longer depends on where the
+  walk along a parameter's valley to the family's limit happened to
+  stop. Where the walk read the profile as level short of the limit (an
+  offset LogNormal's ``mu`` upper side on macOS arm64, which reaches the
+  Normal on Linux), the band's searches walked on down the valley to an
+  offset of about -e^42, where the times lose their digits: the 90% lower
+  bound on ``sf(18)`` of an offset LogNormal close to a Normal was 0.5 on
+  that platform, against the Normal's 0.7745 (and 0.7745 on Linux). Such a
+  side is now treated as reaching the limit, which the band takes as a
+  candidate of its own; no band in the likelihood-ratio snapshot moves on
+  Linux-like paths (#1771).
+- ExpoWeibull likelihood-ratio bands take the Frechet limit (``mu`` to
+  infinity, ``alpha`` and ``beta`` to 0), whose members are in the region
+  at 99% and beyond, as a candidate of their own, as the power-law limit
+  already was. Bounds that stopped short of those members now reach them:
+  at 99% the ``hf(13)`` lower bound moves 0.07077 to 0.070672 and the
+  ``qf(0.95)`` upper 87.02 to 88.318; at ``alpha_ci=1e-10`` the
+  ``qf(0.2)`` upper 19.689 to 19.724, ``qf(0.5)``'s 171.89 to 176.61,
+  ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
+  ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
+  bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
+  ``OverflowError`` for a query time of ``inf`` (and lose the finite times
+  asked with it). The hazard, or for accelerated failure time and life
+  the rate of ageing, is integrated along the path from the last finite
+  time to infinity: ``Hf_tvc`` gives ``inf`` and ``sf_tvc`` 0 where the
+  integral diverges, as it does for any path whose hazard does not die
+  away, and the limits ``H(inf)`` and ``exp(-H(inf))`` where it
+  converges (a covariate that shuts the hazard off). A periodic path is
+  integrated through its average over a period. Where it cannot be told
+  whether the integral converges (a hazard still falling, too slowly, by
+  about ``2**64`` time scales), or along a periodic path whose hazard
+  dies away, ``x = inf`` is refused with a ``ValueError`` saying why.
+  No value at a finite time changes. A conditioning age of ``inf``
+  (``given=`` or ``start=``), which raised the same ``OverflowError`` or
+  blamed the path, is refused with a ``ValueError`` naming it (#1652).
+- ``qf_tvc`` with a ``start`` before the baseline's support begins
+  (for example ``start=-30`` on a Weibull additive hazards model, whose
+  baseline starts at 0) gave ``inf`` where a finite answer exists when
+  the path falls soon after 0: the cumulative hazard is flat up to 0,
+  rises, and stops when the hazard goes below 0, and the search for a
+  bracket, stepping out geometrically from ``start``, could step over
+  the whole rise. The search now also steps out from where the support
+  begins and visits the path's knots, so it finds the rise and returns
+  the age the probability is reached at. Other answers are the same to
+  the solver's accuracy.
+- ``qf_tvc`` of an additive hazards model on a baseline defined below 0
+  (``NormalAH``, ``GumbelAH``, ``LogisticAH``), from ``-inf`` along a
+  ``CovariatePath``, gave ``nan`` for the smallest probabilities, those
+  whose ages are just after the cumulative hazard starts to rise from 0,
+  with a negative-hazard warning though the hazard was positive
+  throughout. The bracket's left end fell where the cumulative hazard is
+  below 0 (``nan``); it is now found by stepping left from the first age
+  with a finite value until the cumulative hazard is below the target,
+  so each age is finite and ``sf_tvc`` there is ``1 - p``. The warning
+  is kept for a hazard that falls past that first age, and for a target
+  the cumulative hazard jumps over, which stays ``nan`` (#1661).
+- ``Hf_tvc`` and ``sf_tvc`` of the same models before 0, along a
+  ``CovariatePath`` whose value at 0 is above 0, gave ``nan`` with a
+  negative-hazard warning wherever the cumulative hazard with the
+  covariate held at its value at 0 would be below 0, though the value
+  along the path, which is what is returned, is above 0 there. Only the
+  value along the path is now checked (#1661).
+- ``method='lr'`` on a ``Beta4`` fit with no finite maximum is now
+  refused: ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb``,
+  ``mrl_cb``, ``rmst_cb`` and ``cs_cb`` raise a ``ValueError``, and
+  ``likelihood_contour`` too, where they returned numbers. The
+  four-parameter Beta's likelihood is unbounded (a shape below 1 makes
+  the density infinite at its end of the support), and such a fit is one
+  whose search ran an end onto the smallest or largest observation; it
+  already warned "No finite maximum" and recorded it in
+  ``model.maximum``. A likelihood-ratio region is measured from the
+  maximum, so there was no region, and the bounds returned were where
+  the searches stopped: on the conformance fixture they moved by up to 3
+  on the logit scale between two builds whose critical values differed
+  in the last bits, at ``alpha_ci=0.05`` too. The refusal names the end,
+  the shape and the alternatives: ``how='MPS'`` with its bootstrap
+  bounds, or the ends fixed where they are known. A fit with both ends
+  outside the data (``model.maximum`` is ``"verified"``) keeps its
+  likelihood-ratio bounds, unchanged (#1862).
+
+**Maintenance.**
+
+- The weekly coverage run measures the released code: the calibration
+  studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
+  so ``docs/Coverage.rst`` reports the coverage of the version a user
+  installs. Each result reaches the docs through a pull request into
+  ``dev`` that regenerates the page. The weekly test suite on 3.11 and
+  3.13 stays on ``dev``. In effect on the schedule from the next release
+  (``DECISIONS.md``, 18 Dec 2026).
+- The option sweep's ``method=`` probes (``conformance/test_options.py``)
+  first call a likelihood-ratio kind inside a routing that stops it where
+  it reaches the search (``conformance/routing.py``), and compare its
+  spellings by the search's arguments; every spelling is then also run
+  for real under the 20-second limit, as before. A probe checks that each kind is offered or refused by name,
+  that each spelling runs what the kind runs, and that a kind reaches its
+  own engine, in its own call: a kind that falls back to another kind
+  now fails, swept kinds included, and the same check reads the engines
+  of the methods' contract tests outside the sweep. A bootstrap is
+  computed for real, with five refits and the BCa interval's full
+  jackknife, so the steps after the draws are checked, and spellings
+  are compared by their bounds. A likelihood-ratio kind's spellings, and
+  ``method=None`` against the default, are compared by the engine's
+  arguments and by their bounds from real calls, each spelling making
+  its own search, as before. An
+  offered kind that no case sweeps, and the alternative a refusal names,
+  are still run once for real under the limit. The bounds with an engine
+  of their own (``OWN_ENGINES``) are also still called for real under
+  that limit. The sweep's property tests of one (case, bound) pair
+  compute every bound they read once, in a fixed order, on a fit of
+  their own. They keep an error to raise again for each test that reads
+  it, and free the results after the pair's last test
+  (``conformance/shared.py``, which also guards the shared fits against
+  a test that changes one).
+- ``fit_from_df`` is written from its signature: the methods above end
+  in ``fit_from_columns(self, locals())`` (``surpyval.utils.dataframe``),
+  which reads each ``<name>_col`` argument as ``fit``'s ``<name>`` and
+  passes the rest on, each method declaring only what differs (a reader,
+  a renamed argument, a formula design).
+- Twenty-four model classes declare their saved dictionary on
+  ``SerialisableMixin`` (``_model_tag``, ``_fields``, and
+  ``_schema_version`` for the least schema they are stamped) and get
+  ``to_dict`` and ``from_dict`` from it: the Buckley-James, rank AFT,
+  additive hazards, quantile, Aalen, Cox-Aalen, interval-censored Cox,
+  Cox NPMLE, discrete-time and binomial regressions, the Royston-Parmar
+  model, the NHPP, proportional-intensity, recurrent Cox, MCF and
+  cause-specific MCF models, the Jelinski-Moranda, Littlewood-Verrall and
+  discrete growth models, the excess hazard and relative survival
+  estimates, the landmark Cox model, the destructive degradation model
+  and the induced failure distribution. The files they write are the same
+  byte for byte, and every dictionary an earlier release wrote still
+  reads. See "A model's DataFrame entry point and its saved dictionary"
+  in the contributing guide.
+
+- The calibration studies' check of the reported standard errors
+  (``check_bias`` with ``standard_errors``) takes ``rms(se) / sd`` over
+  the same replicates: those with a finite estimate and a finite
+  standard error, in the full run and the smoke run alike. A fit that
+  gave an estimate but no standard error was counted in the spread and
+  not in the root mean square, so one runaway fit could push the ratio
+  towards 0; it is now left out of both and counted on a line of its
+  own, and fewer than two replicates with a standard error fail the
+  check. Where every fit reports its standard error the ratio, its
+  tolerance and the verdict are unchanged (#1668).
+- A joint model's bounds with a correlation held at -1
+  (``test_joint_edge_bounds.py::test_a_correlation_held_at_minus_one``)
+  run in the weekly run, not the release run, with the other slow
+  joint-model likelihood-ratio tests (``WEEKLY_ONLY`` in
+  ``.github/calibration_plan.py``): from 431 s to over 40 minutes on the
+  hosted runners. It was missed in the first pass; the mechanism is the
+  same, the full profile solves of the likelihood-ratio search (#1837,
+  open). It carries the ``calibration`` mark, and no smoke job runs it.
+- The tests that a computation is fast enough count its work instead of
+  timing it: the lines of the package's own code it runs and the memory
+  it holds (``surpyval/tests/_work.py``), the same on every machine and
+  under any load; each fails its former defect at once (the pairwise
+  concordance, the sum at each censoring time, a refit per pseudo-value,
+  the reshapes before #932, ...). ``test_no_clock_assertions.py`` keeps
+  clock reads and likelihood-ratio search records out of the tests, but
+  for a listed few. Two bootstrap bounds recorded on one machine are
+  compared to 1e-12 rather than to the bit. No package code changes.
+- Tests that could fail by platform or by the machine's load check
+  their results instead. The likelihood-ratio cost budgets hold each
+  level's profile solves, and the likelihoods over the nine levels
+  together: a solve's likelihood count follows the last bits of its
+  three-point gradient at its start, and the zero-inflated Exponential's
+  80% upper bound asked for 574 on x86-64 Linux and 981 on arm64 for the
+  same 31 solves (#1867). Time limits that stood for a count are counts:
+  the Fleming-Harrington ladders' lengths (at most 64 terms) and the
+  incidence integrand's evaluations below the absolute floor; the
+  incomplete beta's tail is checked by its value alone. No package code
+  changes.
+
+**Documentation.**
+
+- A new page, :doc:`Bounds Matrix`, generated by
+  ``scripts/bounds_matrix.py``: every model of the conformance registry,
+  every bound method its fit has (declared or found on the fit by name)
+  and every kind of bound (Wald, likelihood ratio, exact, bootstrap, BCa,
+  Bayesian credible), each as the code answers when called: offered (and
+  whether a reference or coverage study is recorded for it, in a table
+  filled in by hand as references are added), refused (by design or not
+  built, and whether the refusal says why and names an alternative that
+  works on the same fit), not feasible, or unexplained; with the gaps,
+  the methods not called and why, and the disagreements with the
+  registry's declarations listed. Its data is
+  ``docs/_data/bounds_matrix.json``; ``surpyval/tests/test_bounds_matrix.py``
+  checks the page is the data rendered and every recorded reference
+  exists. No package code changes.
+
 v0.33 (14 December 2026)
 ------------------------
 

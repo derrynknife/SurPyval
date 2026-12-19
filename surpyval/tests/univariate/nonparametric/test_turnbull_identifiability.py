@@ -10,7 +10,6 @@ settles in different places with the same likelihood).
 """
 
 import itertools
-import time
 import warnings
 
 import numpy as np
@@ -258,16 +257,20 @@ def test_criterion_is_cheap_on_a_large_sample():
     # The criterion runs on every truncated fit, so it must cost little
     # next to the EM: a few vectorised O((N + M) log M) passes. About 3 ms
     # here, against ~0.5 ms for each of the EM's (up to max_iter)
-    # iterations at this size; the bound is loose to stay robust.
+    # iterations at this size. Counted, not timed (a clock measures the
+    # machine): 372 lines of the package's code. A pass over the 5,000
+    # intervals in Python is at least a line an interval: 4,000 fails it
+    # at once.
+    from surpyval.tests._work import counted_work
+
     rng = np.random.default_rng(0)
     N, M = 5000, 15000
     lo = np.sort(rng.integers(0, M, N))
     hi = np.minimum(lo + rng.integers(0, 50, N), M - 1)
     wl = np.maximum(lo - rng.integers(0, 50, N), 0)
     wh = np.minimum(hi + rng.integers(0, 50, N), M - 1)
-    start = time.perf_counter()
-    nm.npmle_existence(lo, hi, wl, wh, np.ones(N), M)
-    assert time.perf_counter() - start < 1.0
+    with counted_work(max_lines=4_000):
+        nm.npmle_existence(lo, hi, wl, wh, np.ones(N), M)
 
 
 # ---------------------------------------------------------------------------

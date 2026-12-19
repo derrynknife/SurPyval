@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The calibration studies' jobs: the full studies' groups (the weekly
-run on ``dev``, ``calibration-weekly.yml``), the smoke run's jobs (the
+run on ``main``, ``calibration-weekly.yml``), the smoke run's jobs (the
 release run, ``actions.yml``'s ``calibration`` job), and which studies a
 change touches.
 
 Calibration reports; it does not gate releases (the maintainer's
 decision of 15 December 2026; DECISIONS.md). The full studies run weekly
-on ``dev``, in ``GROUPS``: the studies under
+on ``main``, in ``GROUPS``: the studies under
 ``surpyval/tests/calibration``, the tests elsewhere that carry the
 ``calibration`` mark (``ELSEWHERE``, and the conformance suite's
 likelihood-ratio sweeps), and the scenario cards. A red weekly run is a
@@ -64,10 +64,14 @@ This file is CI configuration (it lives in ``.github/``): it uses only
 the standard library, so the plan job needs no installation.
 
     python .github/calibration_plan.py all
+    python .github/calibration_plan.py studies
+    python .github/calibration_plan.py weekly-only
     python .github/calibration_plan.py smoke
     python .github/calibration_plan.py since BASE HEAD
 
-``all`` prints every full group, ``smoke`` the smoke run's jobs, and
+``all`` prints every full group, ``studies`` those but the weekly-only
+groups (the weekly run's, on ``main``), ``weekly-only`` the weekly-only
+groups (the weekly run's, on ``dev``), ``smoke`` the smoke run's jobs, and
 ``since`` the full groups of the studies whose code changed between the
 commits ``BASE`` and ``HEAD``, each as a GitHub Actions matrix (JSON) on
 stdout, with the reasons on stderr.
@@ -208,6 +212,13 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
         "surpyval/univariate/parametric/distributions/weibull.py",
         "surpyval/univariate/regression/",
     ),
+    # One test, weekly only (WEEKLY_ONLY), as above.
+    "surpyval/tests/univariate/joint/test_joint_edge_bounds.py": (
+        "surpyval/degradation/",
+        "surpyval/univariate/joint/",
+        "surpyval/univariate/parametric/distributions/weibull.py",
+        "surpyval/univariate/regression/",
+    ),
 }
 
 #: The calibration-marked tests that run in the weekly run only: no smoke
@@ -230,6 +241,10 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
 #:   runner.
 #: - A joint model's correlation held on its edge (``test_joint_bounds``):
 #:   402 s, 499 s and over 2,400 s on three runners of one release run.
+#: - A joint model's correlation held at -1 (``test_joint_edge_bounds``;
+#:   added 17 Dec 2026, missed in the first pass, same mechanism): from
+#:   431 s to 2,285 s on the hosted runners of three CI runs, and over
+#:   2,400 s on one.
 _JF_LR = "[JointFrailty-param_cb[lr]]"
 WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
     f"surpyval/tests/conformance/test_options.py::{name}{_JF_LR}"
@@ -244,10 +259,23 @@ WEEKLY_ONLY_JOINT_FRAILTY: tuple[str, ...] = tuple(
 WEEKLY_ONLY_JOINT_EDGE: tuple[str, ...] = (
     "surpyval/tests/univariate/joint/test_joint_bounds.py::"
     "test_a_parameter_held_on_its_edge_has_lr_bounds",
+    "surpyval/tests/univariate/joint/test_joint_edge_bounds.py::"
+    "test_a_correlation_held_at_minus_one",
+)
+#: - The censored-anywhere vine's one fit of four series
+#:   (``test_coverage_vine_censored_anywhere.py``, not a study): 898 s on
+#:   one local core (16 Dec 2026; 157 s to the maximum, the rest the
+#:   Godambe standard errors), and about 1.3 times that since the
+#:   quadrature locates each row's peak (17 Dec 2026): about 50 to 80
+#:   minutes on a runner, past the release run's limit a test.
+WEEKLY_ONLY_VINE_FIT: tuple[str, ...] = (
+    "surpyval/tests/calibration/test_coverage_vine_censored_anywhere.py::"
+    "test_the_fit_takes_rows_censored_in_two_series_away_from_the_ends",
 )
 WEEKLY_ONLY: tuple[str, ...] = (
     *WEEKLY_ONLY_JOINT_FRAILTY,
     *WEEKLY_ONLY_JOINT_EDGE,
+    *WEEKLY_ONLY_VINE_FIT,
 )
 
 #: The likelihood-ratio option sweeps of the slow conformance families
@@ -745,6 +773,19 @@ _NAMED: tuple[Group, ...] = (
         workers="2",
         job_timeout=55,
     ),
+    # A vine censored in any series (0.34): a quadrature in every row
+    # censored away from the vine's ends. The study: 254 s for 20
+    # replicates on one local core (16 Dec 2026), so about 42 minutes for
+    # its 200 here and 1.8 to 2.8 hours on a runner (a core 2.5 to 4
+    # times slower); its one fit of four series is weekly only, in a
+    # group of its own (WEEKLY_ONLY).
+    Group(
+        "new-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="1",
+        test_timeout=16800,
+        job_timeout=290,
+    ),
     Group(
         "new-other",
         (
@@ -907,7 +948,18 @@ _NAMED: tuple[Group, ...] = (
     ),
     Group(
         "weekly-joint-edge-lr",
+        # The two joint edge tests one after the other: about 7 to 80
+        # minutes together on the runners' times so far (each up to
+        # about 40), well inside the job's 355.
         WEEKLY_ONLY_JOINT_EDGE,
+        workers="0",
+        test_timeout=20700,
+        job_timeout=355,
+        weekly_only=True,
+    ),
+    Group(
+        "weekly-vine-anywhere-fit",
+        WEEKLY_ONLY_VINE_FIT,
         workers="0",
         test_timeout=20700,
         job_timeout=355,
@@ -1301,6 +1353,16 @@ SMOKE_OWN: tuple[Group, ...] = (
         job_timeout=40,
         test_timeout=1800,
     ),
+    # A vine censored in any series: the study's 20 smoke replicates,
+    # 254 s on one local core (16 Dec 2026), so 11 to 17 minutes on a
+    # runner; its one fit of four series is weekly only (WEEKLY_ONLY).
+    Group(
+        "smoke-vine-anywhere",
+        (_c("test_coverage_vine_censored_anywhere.py"),),
+        workers="1",
+        job_timeout=45,
+        test_timeout=2400,
+    ),
     # Memory: their full groups run them on two workers and one.
     Group(
         "smoke-memory",
@@ -1427,16 +1489,39 @@ def smoke_jobs() -> list[dict[str, str | int]]:
     return out
 
 
+def weekly_split() -> (
+    tuple[list[dict[str, str | int]], list[dict[str, str | int]]]
+):
+    """The weekly run's two halves of ``all``: the studies (every group
+    but the weekly-only ones), run on ``main`` so that
+    docs/Coverage.rst reports the released code, and the weekly-only
+    groups (``WEEKLY_ONLY``: correctness tests, not studies), run on
+    ``dev`` so that they run before a release (the maintainer's decision
+    of 18 December 2026; DECISIONS.md)."""
+    studies = [job(g, g.tests) for g in GROUPS if not g.weekly_only]
+    weekly = [job(g, g.tests) for g in GROUPS if g.weekly_only]
+    return studies, weekly
+
+
 def main(argv: list[str]) -> None:
     if argv == ["all"]:
         jobs, reasons = plan(None)
+    elif argv == ["studies"]:
+        jobs = weekly_split()[0]
+        reasons = [f"every study, no weekly-only group: {len(jobs)} groups"]
+    elif argv == ["weekly-only"]:
+        jobs = weekly_split()[1]
+        reasons = [f"the weekly-only groups: {len(jobs)} groups"]
     elif argv == ["smoke"]:
         jobs = smoke_jobs()
         reasons = [f"every study, as a smoke run: {len(jobs)} jobs"]
     elif argv[:1] == ["since"] and len(argv) == 3:
         jobs, reasons = plan(changed_files(argv[1], argv[2]))
     else:
-        sys.exit("usage: calibration_plan.py all | smoke | since BASE HEAD")
+        sys.exit(
+            "usage: calibration_plan.py all | studies | weekly-only | smoke"
+            " | since BASE HEAD"
+        )
     for reason in reasons:
         print(reason, file=sys.stderr)
     print(json.dumps({"include": jobs}))

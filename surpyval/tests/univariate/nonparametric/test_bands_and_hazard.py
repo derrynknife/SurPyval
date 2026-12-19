@@ -1097,7 +1097,11 @@ def test_bootstrap_band_refusals_say_what_to_do():
 def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
     # bootstrap_cb's resampling moved into _case_resampling, shared with
     # the bootstrap band, as a pure refactor: these are bootstrap_cb's
-    # values from the code before it (origin/dev at 8c44d20), bit for bit.
+    # values from the code before it (origin/dev at 8c44d20, on arm64),
+    # bit for bit there. Held to rtol=1e-12 (a thousand ulps): the
+    # Nelson-Aalen bounds pass through exp, whose last bit differs
+    # between C libraries; a change in the resampling moves a bound by
+    # more than 1e-3 relative.
     x = [4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50]
     c = [0, 0, 1, 0, 0, 1, 0, 1, 0, 0]
     before = {
@@ -1119,7 +1123,7 @@ def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
         got = model.cb(
             [5, 15, 30, 45], method="bootstrap", n_boot=50, random_state=3
         )
-        np.testing.assert_array_equal(got, want)
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=0)
     turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the refits' convergence warnings

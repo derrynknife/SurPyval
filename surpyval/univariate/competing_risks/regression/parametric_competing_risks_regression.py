@@ -84,11 +84,11 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.regression_data import (
     DataFrameRegressionMixin,
-    FrameDesign,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.rng import as_generator
@@ -113,6 +113,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ..parametric._bounds import (
     Refit,
+    bca,
     check_rows,
     joint_region,
     lr_curve,
@@ -126,7 +127,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
-_CB_METHODS = ("wald", "lr", "bootstrap")
+_CB_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 
 def _cause_fitters(model: Any, causes: list) -> dict:
@@ -947,9 +948,18 @@ class ParametricCompetingRisksRegression(
         refitted. A resample with no failure of some cause has no finite
         maximum of that cause's likelihood, highest as its hazard runs to
         0: the refit is kept at that limit (its cumulative incidence 0)
-        and counted in a warning. Both need the data, which ``from_dict``
-        does not restore; a model without them refuses, naming
-        ``method="wald"``.
+        and counted in a warning.
+
+        ``method="bca"`` is Efron's bias-corrected and accelerated (BCa)
+        interval of the same refits (Efron 1987; Efron & Tibshirani 1993
+        ch. 14): the bias correction from the share of refits below the
+        estimate, the acceleration from the jackknife over the same units
+        (every cause refitted with each unit left out, once per row of
+        count ``n``, standing for its ``n`` units). A cause's net function
+        is its own model's, as above.
+
+        These need the data, which ``from_dict`` does not restore; a
+        model without them refuses, naming ``method="wald"``.
 
         Parameters
         ----------
@@ -967,13 +977,13 @@ class ParametricCompetingRisksRegression(
             One minus the confidence level. Default 0.05.
         bound : {"two-sided", "upper", "lower"}, optional
             Default ``"two-sided"``.
-        method : {"wald", "lr", "bootstrap"}, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``
-            (above).
+        method : {"wald", "lr", "bootstrap", "bca"}, optional
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"`` (above).
         n_boot, random_state
-            For ``method="bootstrap"``: the number of refits and their
-            seed (the refits are kept on the model for each ``n_boot``
-            and integer seed, and reused).
+            For ``method="bootstrap"`` and ``"bca"``: the number of
+            refits and their seed (the refits are kept on the model for
+            each ``n_boot`` and integer seed, and reused).
 
         Returns
         -------
@@ -1028,8 +1038,8 @@ class ParametricCompetingRisksRegression(
         if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
-        elif method == "bootstrap":
-            check_rows(self)
+        elif method in ("bootstrap", "bca"):
+            check_rows(self, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
@@ -1038,10 +1048,18 @@ class ParametricCompetingRisksRegression(
             return restore(
                 self._cb_lr(t, rows, event, on, alpha_ci, bound, region)
             )
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             return restore(
                 self._cb_bootstrap(
-                    t, rows, event, on, alpha_ci, bound, n_boot, random_state
+                    t,
+                    rows,
+                    event,
+                    on,
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                    method,
                 )
             )
         with np.errstate(all="ignore"):
@@ -1183,11 +1201,12 @@ class ParametricCompetingRisksRegression(
         bound: str,
         n_boot: Any,
         random_state: Any,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
-        """The percentile bound at each (time, row) pair over the
-        case-bootstrap refits of the model (:func:`refits`),
-        each with a cause it has no failure of at its limit: see
-        :meth:`cb`."""
+        """The percentile (or, ``method="bca"``, the BCa) bound at each
+        (time, row) pair over the case-bootstrap refits of the model
+        (:func:`refits`), each with a cause it has no failure of at its
+        limit: see :meth:`cb`."""
         from surpyval._bootstrap import percentile_interval
 
         found = refits(self, n_boot, random_state)
@@ -1199,27 +1218,35 @@ class ParametricCompetingRisksRegression(
             est = self.cif(t, rows, event)
         else:
             est = getattr(self, on)(t, rows)
+
+        def value(fit: Refit) -> Any:
+            m = fit.model
+            if on == "cif":
+                return (
+                    0.0
+                    if event in fit.missing
+                    else np.asarray(m.cif(t, rows, event), dtype=float)
+                )
+            H = (
+                np.zeros(t.shape)
+                if m is None
+                else np.asarray(m.Hf(t, rows), dtype=float)
+            )
+            return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+
         draws = np.empty((len(found.fits), t.size))
         with np.errstate(all="ignore"):
             for b, fit in enumerate(found.fits):
-                m = fit.model
-                if on == "cif":
-                    draws[b] = (
-                        0.0
-                        if event in fit.missing
-                        else np.asarray(m.cif(t, rows, event), dtype=float)
-                    )
-                    continue
-                H = (
-                    np.zeros(t.shape)
-                    if m is None
-                    else np.asarray(m.Hf(t, rows), dtype=float)
-                )
-                draws[b] = {
-                    "sf": np.exp(-H),
-                    "ff": -np.expm1(-H),
-                    "Hf": H,
-                }[on]
+                draws[b] = value(fit)
+        if method == "bca":
+            return bca(
+                self,
+                draws,
+                np.asarray(est, dtype=float),
+                lambda fit: np.broadcast_to(value(fit), t.shape),
+                alpha_ci,
+                bound,
+            )
         return np.asarray(
             percentile_interval(
                 draws, alpha_ci, bound, np.asarray(est, dtype=float)
@@ -1599,20 +1626,12 @@ class ParametricCompetingRisksRegression(
         >>> model.cif(np.full(3, 5.0), new, "wear").round(4)
         array([0.2844, 0.5163, 0.1903])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            init=init,
+        return fit_from_columns(
+            cls,
+            locals(),
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
     @classmethod
@@ -1662,22 +1681,13 @@ class ParametricCompetingRisksRegression(
         >>> model.models["a"].parameter_names
         ['alpha', 'beta', 'load']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit_bayes,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            priors=priors,
-            method=method,
-            importance=importance,
+        return fit_from_columns(
+            cls,
+            locals(),
+            "fit_bayes",
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
 

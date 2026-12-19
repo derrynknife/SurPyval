@@ -286,6 +286,10 @@ def test_bootstrap_is_refused_one_campaign_is_one_series():
         assert "method='parametric_bootstrap'" in str(e.value)
         with pytest.raises(ValueError, match="method"):
             call("exact")
+        # BCa's acceleration is the case jackknife's: none on one series
+        with pytest.raises(ValueError, match="no independent units") as e:
+            call("bca")
+        assert "method='parametric_bootstrap'" in str(e.value)
     with pytest.raises(ValueError, match="alpha_ci"):
         model.param_cb("N", alpha_ci=1.5)
     with pytest.raises(ValueError, match="alpha_ci"):

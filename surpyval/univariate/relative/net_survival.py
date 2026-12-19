@@ -89,10 +89,15 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.serialisation import (
+    RAW,
+    TOLIST,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    declared_from_dict,
+    declared_to_dict,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -183,6 +188,11 @@ def _estimate_data(
         "n_units": np.array(float(data.n.sum())),
         "data": data,
     }
+
+
+def _steps(cumulative: npt.NDArray) -> list:
+    """The increments of a cumulative sum, as a dictionary stores them."""
+    return np.diff(cumulative, prepend=0.0).tolist()
 
 
 class RelativeSurvival(SerialisableMixin):
@@ -365,34 +375,7 @@ class RelativeSurvival(SerialisableMixin):
         >>> model.sf(3).round(4)
         np.float64(0.6819)
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import check_columns, frame_column
-
-        check_columns(
-            df,
-            x_col=x_col,
-            age_col=age_col,
-            c_col=c_col,
-            n_col=n_col,
-            year_col=year_col,
-            stratum_col=stratum_col,
-        )
-
-        def column(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col", time=True),
-            c=column(c_col, "c_col"),
-            n=column(n_col, "n_col"),
-            rate_table=rate_table,
-            age=column(age_col, "age_col"),
-            year=column(year_col, "year_col"),
-            stratum=column(stratum_col, "stratum_col"),
-            method=method,
-        )
+        return fit_from_columns(cls, locals())
 
     # -- the estimate ----------
     def _parts(
@@ -790,18 +773,7 @@ class RelativeSurvival(SerialisableMixin):
         >>> bool(restored.sf(3) == model.sf(3))
         True
         """
-        out = {
-            "model": "RelativeSurvival",
-            "method": self.method,
-            "x": self.x.tolist(),
-            "at_risk": self.at_risk.tolist(),
-            "events": self.events.tolist(),
-            "n_units": float(self.n_units),
-            "observed": np.diff(self._observed, prepend=0.0).tolist(),
-            "expected": np.diff(self._expected, prepend=0.0).tolist(),
-            "variance": np.diff(self._variance, prepend=0.0).tolist(),
-        }
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> RelativeSurvival:
@@ -818,21 +790,26 @@ class RelativeSurvival(SerialisableMixin):
         >>> sp.RelativeSurvival.from_dict(model.to_dict()).method
         'pohar-perme'
         """
-        require_model_tag(
-            model_dict, "RelativeSurvival", "a relative survival estimate"
-        )
-        method = str(model_dict["method"])
+        return declared_from_dict(cls, model_dict)
+
+    _model_tag = "RelativeSurvival"
+    _model_kind = "a relative survival estimate"
+    _fields = (
+        Field("method", RAW.reading(str)),
+        Field("x", TOLIST),
+        Field("at_risk", TOLIST),
+        Field("events", TOLIST),
+        Field("n_units", Codec(float, lambda v: np.asarray(v, dtype=float))),
+        Field("observed", get=lambda model: _steps(model._observed)),
+        Field("expected", get=lambda model: _steps(model._expected)),
+        Field("variance", get=lambda model: _steps(model._variance)),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> RelativeSurvival:
+        method = values.pop("method")
         check_option("method", method, METHODS)
-        parts = {
-            key: np.asarray(model_dict[key], dtype=float)
-            for key in (
-                "x",
-                "at_risk",
-                "events",
-                "observed",
-                "expected",
-                "variance",
-            )
-        }
-        parts["n_units"] = np.asarray(model_dict["n_units"], dtype=float)
+        parts = {key: values.pop(key) for key in list(values)}
+        for key in ("observed", "expected", "variance"):
+            parts[key] = np.asarray(parts[key], dtype=float)
         return cls._build(method, parts)

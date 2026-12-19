@@ -49,10 +49,12 @@ from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
 from surpyval.serialisation import (
+    ARRAY,
+    INT,
+    NATIVE,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
-    to_native,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -68,8 +70,6 @@ from surpyval.utils.linalg import (
     standard_errors_of,
 )
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_unverified,
 )
 from surpyval.utils.numeric import solve_bracketed
@@ -846,52 +846,32 @@ class RoystonParmarModel(
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """Serialise the fitted model to a plain dictionary; restore it
-        with :meth:`from_dict` or ``surpyval.from_dict``."""
-        out: dict[str, Any] = {
-            "model": "RoystonParmarModel",
-            "scale": self.scale,
-            "knots": np.asarray(self.knots, float).tolist(),
-            "params": np.asarray(self.params, float).tolist(),
-            "n": int(self.n),
-            "n_events": int(self.n_events),
-            "_neg_ll": to_native(self._neg_ll),
-            **maximum_entry(self.maximum),
-            "ic_n": self._ic_sample_size_or_none(),
-        }
-        if self._covariance is not None:
-            out["covariance"] = np.asarray(self._covariance, float).tolist()
-        return stamp_schema(out)
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> "RoystonParmarModel":
-        """Rebuild a model from a :meth:`to_dict` dictionary."""
-        require_model_tag(
-            model_dict, "RoystonParmarModel", "a Royston-Parmar model"
-        )
-        out = cls()
-        out.scale = model_dict["scale"]
-        out.knots = np.array(model_dict["knots"], dtype=float)
-        out.params = np.array(model_dict["params"], dtype=float)
-        out.n = int(model_dict.get("n", 0))
-        out.n_events = int(model_dict.get("n_events", 0))
-        neg_ll = model_dict.get("_neg_ll", 0.0)
+    _model_tag = "RoystonParmarModel"
+    _model_kind = "a Royston-Parmar model"
+    _fields = (
+        Field("scale"),
+        Field("knots", ARRAY),
+        Field("params", ARRAY),
+        Field("n", INT, default=0),
+        Field("n_events", INT, default=0),
         # None for a model built from coefficients (with_params)
-        if neg_ll is None:
-            out._neg_ll = None  # type: ignore[assignment]
-        else:
-            out._neg_ll = float(neg_ll)
-        out.maximum = restored_maximum(model_dict)
+        Field("_neg_ll", NATIVE.reading(float), default=0.0),
+        Maximum(),
+        Field(
+            "ic_n",
+            get=lambda model: model._ic_sample_size_or_none(),
+            restore=lambda model, model_dict: model._restore_ic_n(model_dict),
+        ),
+        Field("covariance", ARRAY, attr="_covariance", optional=True),
+    )
+
+    def _restore_ic_n(self, model_dict: dict) -> None:
         if "ic_n" in model_dict:
-            out._ic_n = out._restored_ic_n(model_dict)
+            self._ic_n = self._restored_ic_n(model_dict)
         else:
             # Written before the sample size was stored: the exact failures
             # are the only failures the dict records.
-            out._ic_n = ic_sample_size([0], [out.n_events], n_rows=out.n)
-        if "covariance" in model_dict:
-            out._covariance = np.array(model_dict["covariance"], dtype=float)
-        return out
+            self._ic_n = ic_sample_size([0], [self.n_events], n_rows=self.n)
 
 
 class _SplineNegLL:

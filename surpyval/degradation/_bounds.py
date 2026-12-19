@@ -38,7 +38,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._bootstrap import Refits, Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -631,6 +631,7 @@ def bootstrap_cb(
     n_boot: int,
     random_state: "int | None",
     Z: "npt.ArrayLike | None" = None,
+    kind: str = "bootstrap",
 ) -> npt.NDArray:
     """
     Two-stage bootstrap confidence bounds: resample units with
@@ -653,6 +654,11 @@ def bootstrap_cb(
     maximum at all are left out and counted, in one warning
     (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
     do.
+
+    ``kind="bootstrap"`` gives the percentile interval of the refits'
+    curves, and ``kind="bca"`` Efron's BCa interval of them, its
+    acceleration from the jackknife over the units (the pipeline rerun
+    with each unit left out).
     """
     from surpyval.univariate.parametric.parametric import Parametric
     from surpyval.utils.refits import DEGRADATION_REFIT
@@ -696,16 +702,14 @@ def bootstrap_cb(
     }
     token = DEGRADATION_REFIT.set(refit)
     try:
-        fits = _bootstrap_curves(
-            model,
-            x,
-            Z,
-            method_name,
-            missing,
-            n_boot,
-            random_state,
-            clock_kwargs,
+        rs = _curves_resampling(
+            model, x, Z, method_name, missing, clock_kwargs
         )
+        fits = bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
+        if kind == "bca" and len(fits.values) >= 2:
+            from surpyval._bootstrap import jackknife_draws
+
+            jack, weights = jackknife_draws(rs, lambda f: f.curve)
     finally:
         DEGRADATION_REFIT.reset(token)
     curves = fits.values
@@ -729,21 +733,37 @@ def bootstrap_cb(
         advice="treat the bounds as rough; more units, or units followed "
         "closer to the threshold, would settle them",
     )
-    return percentile_bounds(curves, alpha_ci, bound)
+    if kind == "bootstrap":
+        return percentile_bounds(curves, alpha_ci, bound)
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    # The BCa interval at the points the model's own curve is defined at
+    # (nan at the others, as the percentile bound is).
+    estimate = np.asarray(own(x) if Z is None else own(x, Z), dtype=float)
+    shape = estimate.shape + ((2,) if bound == "two-sided" else ())
+    out = np.full(shape, np.nan)
+    keep = ~missing
+    out[keep] = bca_bounds(
+        curves[:, keep],
+        estimate[keep],
+        jack.reshape((jack.shape[0],) + estimate.shape)[:, keep],
+        weights,
+        alpha_ci,
+        bound,
+    )
+    return out
 
 
-def _bootstrap_curves(
+def _curves_resampling(
     model: Any,
     x: npt.NDArray,
     Z: "npt.ArrayLike | None",
     method_name: str,
     missing: npt.NDArray,
-    n_boot: int,
-    random_state: Any,
     clock_kwargs: dict,
-) -> Refits:
-    """The refits of ``bootstrap_cb``: ``n_boot`` resamples of ``model``'s
-    units, each refitted and its ``method_name`` curve taken at ``x`` (and
+) -> Resampling:
+    """The resampling of ``bootstrap_cb``: ``model``'s units, each
+    resample refitted and its ``method_name`` curve taken at ``x`` (and
     ``Z``); one not finite where the model's own is is left out, and one
     whose life fit has no finite maximum is kept and counted (the life
     fit's ``maximum``)."""
@@ -796,10 +816,9 @@ def _bootstrap_curves(
         )
 
     # Any failure of the two-stage pipeline leaves the resample out.
-    rs = Resampling(
+    return Resampling(
         np.ones(n_units), refit, units=np.arange(n_units), errors=(Exception,)
     )
-    return bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
 
 
 def _on_method(on: str) -> str:

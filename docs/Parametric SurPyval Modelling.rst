@@ -948,7 +948,8 @@ Beta4's likelihood is unbounded when a shape is below 1, though: the
 density is infinite at that end of the support, so the fit can run the end
 onto the smallest or largest observation and stop wherever its search
 gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``. Fit with ``how="MPS"``
+``model.maximum``; its likelihood-ratio bounds are refused, as there is
+no maximum to measure the region from (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
@@ -2414,8 +2415,8 @@ likelihood-ratio band usually the better calibrated:
 
 The likelihood-ratio band is computed pointwise, so it is slower than the Wald
 band (the likelihood region is found once per confidence level and shared by
-every band, quantile and mean bound at that level, and each time's search
-starts from where the neighbouring time's bound was found), and needs the original
+every band, quantile and mean bound at that level, and each time's bound
+depends only on that time, not on the others asked for), and needs the original
 data (a model restored from ``from_dict`` raises). For an offset,
 limited-failure-population or zero-inflated model the region is over every
 fitted parameter, ``gamma``, ``lfp_p`` and ``f0`` among them (see below).
@@ -2516,7 +2517,11 @@ corrected, and the coverage studies record them
   (the order-statistic interval) holds its level.
 - *A Beta4's parameters.* Its ends are regular only for shapes above 2, and the
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
-  n = 200, while those on its functions held (0.90 to 0.96). Use those.
+  n = 200, while those on its functions held (0.90 to 0.96). Use those. On a
+  fit that ran an end onto its extreme observation (``model.maximum`` is
+  ``"no finite maximum"``) ``method='lr'`` is refused: there is no maximum
+  for the likelihood-ratio region to be measured from. Refit with
+  ``how='MPS'`` and use its bootstrap.
 
 Bounds for a probability-plotting fit
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

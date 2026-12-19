@@ -104,9 +104,10 @@ def check_resampled(model: Any) -> None:
         )
 
 
-def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
-    """Refit ``model`` to ``n_boot`` resamples of its units (see the
-    module docstring)."""
+def resampling(model: Any) -> Resampling:
+    """What the case bootstrap of ``model`` draws and how it refits (see
+    the module docstring): each row's ``n`` units, drawn as one
+    multinomial."""
     from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 
     check_resampled(model)
@@ -136,8 +137,13 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
             raise ValueError("the refit's parameters are not finite")
         return fit
 
-    rs = Resampling(onp.asarray(data.n), refit, multinomial=True)
-    fits = bootstrap_draws(rs, None, n_boot, random_state)
+    return Resampling(onp.asarray(data.n), refit, multinomial=True)
+
+
+def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
+    """Refit ``model`` to ``n_boot`` resamples of its units (see the
+    module docstring)."""
+    fits = bootstrap_draws(resampling(model), None, n_boot, random_state)
     finite = [fit.maximum != "no finite maximum" for fit in fits.fits]
     return Refits(
         fits.fits,

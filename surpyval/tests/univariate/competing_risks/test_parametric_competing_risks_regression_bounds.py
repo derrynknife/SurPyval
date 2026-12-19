@@ -251,3 +251,53 @@ def test_a_model_at_other_parameters_has_no_bootstrap_or_likelihood(expo):
         other.cb(5.0, [1.0], "a", method="lr")
     # (it has no covariance either, so no other method is named)
     assert "method='wald'" not in str(err.value)
+
+
+# -- the BCa interval of the case bootstrap --------------------------------
+def test_bca_is_the_textbook_interval_of_the_refits(expo):
+    # Efron's BCa interval (_helpers.textbook_bca), from the public fits
+    # to the resamples drawn here and a jackknife fitted here (each unit
+    # left out), is method="bca"'s, on an incidence and the all-cause sf.
+    from surpyval.tests._helpers import textbook_bca
+
+    by_hand = _refits_by_hand(X, Z, E, 60, 6)
+    assert all(m is not None for m in by_hand)
+    jack = [
+        _fit(np.delete(X, i), np.delete(Z, i, axis=0), np.delete(E, i))
+        for i in range(X.size)
+    ]
+    kw = dict(method="bca", n_boot=60, random_state=6)
+    row = np.array([[1.0]])
+    for on, event in (("cif", "a"), ("sf", None)):
+
+        def statistic(m):
+            f = m.cif(5.0, row, "a") if on == "cif" else m.sf(5.0, row)
+            return float(np.ravel(f)[0])
+
+        expected = textbook_bca(
+            [statistic(m) for m in by_hand],
+            statistic(expo),
+            [statistic(m) for m in jack],
+        )
+        np.testing.assert_allclose(
+            np.ravel(expo.cb(5.0, row, event, on=on, **kw)),
+            expected,
+            rtol=1e-6,
+        )
+
+
+def test_bca_contract(expo):
+    kw = dict(method="bca", n_boot=40, random_state=2)
+    t = np.array([3.0, 9.0])
+    rows = np.array([[1.0], [0.0]])
+    two = expo.cb(t, rows, "a", alpha_ci=0.2, **kw)
+    lower = expo.cb(t, rows, "a", alpha_ci=0.1, bound="lower", **kw)
+    upper = expo.cb(t, rows, "a", alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (2, 2) and lower.shape == (2,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(
+        two, expo.cb(t, rows, "a", alpha_ci=0.2, **kw)
+    )
+    other = expo.with_params(expo._estimates() * [3.0, 1.0, 3.0, 1.0])
+    with pytest.raises(ValueError, match="no rows to resample"):
+        other.cb(5.0, [1.0], "a", method="bca", n_boot=5)

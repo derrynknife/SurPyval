@@ -1,19 +1,33 @@
 name: calibration-weekly
 
-# The full calibration studies, weekly, on ``dev``: every study at its
-# full size (.github/calibration_plan.py's ``all`` groups, their
-# timeouts unchanged), through calibration.yml with ``mode: full``.
+# The full calibration studies, weekly, on ``main``: every study at its
+# full size (.github/calibration_plan.py's ``studies`` groups, ``all``
+# but the weekly-only ones, their timeouts unchanged), through
+# calibration.yml with ``mode: studies``; and the weekly-only groups on
+# ``dev`` (``mode: weekly-only``).
 # Calibration reports; it does not gate releases (the maintainer's
 # decision of 15 December 2026; DECISIONS.md). This run gates nothing:
 # each job's summary holds every check's line and the pooled coverage,
 # its log is kept for 90 days, and a red job is a finding to report and
-# investigate on dev. The release pull request runs the studies as a
+# investigate on dev. The studies run on ``main`` so that
+# docs/Coverage.rst reports the coverage of the released code (the
+# maintainer's decision of 18 December 2026; DECISIONS.md): each result
+# reaches the docs through a pull request into dev that regenerates the
+# page (scripts/coverage_tables.py) and names the release and the main
+# commit it measured. The release pull request runs the studies as a
 # smoke run instead (actions.yml). The tests in the plan's WEEKLY_ONLY
-# (too long for a release job, #1837) run here only.
+# (correctness tests too long for a release job, not studies, #1837) run
+# here only, on ``dev`` (the ``weekly-only`` job), so that they run
+# before a release, not after (the maintainer's decision of 18 December
+# 2026; DECISIONS.md).
 #
 # GitHub runs a scheduled workflow from the default branch's copy of
-# this file, whichever branch that is; the run checks out ``dev``
-# explicitly, so the studies tested are dev's either way.
+# this file, so a change to it takes effect on the schedule from the
+# next release. The studies check out ``main`` explicitly, and the
+# weekly-only tests and the suite below ``dev``, whichever branch the run
+# starts from.
+# Until that release, a run by hand of this file from ``dev`` fails its
+# studies job: ``main``'s calibration_plan.py has no ``studies`` mode yet.
 #
 # A study that cannot fit GitHub's six hours in one job is to be sharded
 # here (the same seeds and design, its replicates split over jobs and
@@ -38,5 +52,60 @@ jobs:
       contents: read
     uses: ./.github/workflows/calibration.yml
     with:
-      mode: full
+      mode: studies
+      ref: main
+
+  # The weekly-only groups (correctness tests, not studies) on ``dev``.
+  weekly-only:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/calibration.yml
+    with:
+      mode: weekly-only
       ref: dev
+
+  # The whole test suite on Python 3.11 and 3.13, which the release run
+  # tests without the long tests and with a sample of the conformance
+  # suite (actions.yml; the maintainer's decision of 17 December 2026).
+  # Like the studies, it reports and gates nothing: a red part is a
+  # finding to report and fix on dev. It stays on ``dev`` (the studies
+  # are on ``main``): it is there to find a failure on one interpreter
+  # before a release, not after. Eight parts an interpreter,
+  # balanced by the recorded times, as the release run's were.
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Set-up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements_dev.txt
+
+      - name: pytest
+        # As the release run's parts (actions.yml), without coverage.
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: >-
+          python -m pytest -n auto --dist loadgroup --run-ml
+          --shard=${{ matrix.shard }}/8
+          --shard-durations=.github/test_durations.json
+          --hang-limit=2400 --timeout=2460 --timeout-method=thread
+          --durations=20

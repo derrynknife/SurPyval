@@ -21,10 +21,15 @@ name: calibration
 #   that raises still fails. The rule in full:
 #   surpyval/tests/calibration/README.md. The jobs are
 #   .github/calibration_plan.py's ``smoke`` (minutes each).
-# - ``full``, by the weekly run on dev (calibration-weekly.yml): every
-#   study at its full size, in the plan's ``all`` groups (hours). It
-#   reports: its job summaries hold each check's line and the pooled
-#   coverage, and the logs are kept as artifacts.
+# - ``studies``, by the weekly run on main (calibration-weekly.yml): every
+#   study at its full size, in the plan's ``all`` groups but the
+#   weekly-only ones (hours). It reports: its job summaries hold each
+#   check's line and the pooled coverage, and the logs are kept as
+#   artifacts.
+# - ``weekly-only``, by the weekly run on dev: the plan's weekly-only
+#   groups (``WEEKLY_ONLY``: correctness tests too long for a release
+#   job, not studies), so that they run before a release.
+# - ``full``: both, every group of ``all`` (for a run by hand).
 #
 # Every job has a time limit (``timeout-minutes``) and every test a
 # per-test limit (pytest-timeout), so a study that hangs fails with its
@@ -33,7 +38,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: "smoke (the release run) or full (the weekly run)"
+        description: "smoke (the release run); studies and weekly-only (the weekly run); full (both, by hand)"
         required: true
         type: string
       ref:
@@ -65,7 +70,9 @@ jobs:
           case "$MODE" in
             smoke) python3 .github/calibration_plan.py smoke > matrix.json ;;
             full) python3 .github/calibration_plan.py all > matrix.json ;;
-            *) echo "::error::mode must be smoke or full, not '$MODE'"; exit 1 ;;
+            studies) python3 .github/calibration_plan.py studies > matrix.json ;;
+            weekly-only) python3 .github/calibration_plan.py weekly-only > matrix.json ;;
+            *) echo "::error::mode must be smoke, full, studies or weekly-only, not '$MODE'"; exit 1 ;;
           esac
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "matrix=$(cat matrix.json)" >> "$GITHUB_OUTPUT"
@@ -145,4 +152,4 @@ jobs:
           name: calibration-${{ inputs.mode }}-${{ matrix.group }}
           path: pytest.log
           if-no-files-found: ignore
-          retention-days: ${{ inputs.mode == 'full' && 90 || 14 }}
+          retention-days: ${{ inputs.mode != 'smoke' && 90 || 14 }}

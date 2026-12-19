@@ -37,6 +37,11 @@ is read
 from the model's start and, without misclassification, from its shares
 of the first states seen, which the bounds take as known, as the Wald
 and likelihood-ratio bounds do.
+
+**BCa.** ``method="bca"`` is Efron's bias-corrected and accelerated
+interval of the same refits (Efron 1987; Davison & Hinkley 1997 §5.3),
+its acceleration from the jackknife over the same units, each subject
+left out once (``surpyval._bootstrap.jackknife_fits``).
 """
 
 from __future__ import annotations
@@ -232,7 +237,7 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     """The case-bootstrap refits of ``model``, the subjects drawn with
     replacement (``surpyval._bootstrap``). Kept on the model for an
     integer seed."""
-    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+    from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
     n_boot = check_n_boot(n_boot)
     key = (
@@ -244,14 +249,21 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
-    data = model._data
-    rs = Resampling(
-        np.ones(data.size), lambda r: refit(model, r.drawn), units=data.unit
-    )
-    found = bootstrap_draws(rs, None, n_boot, random_state)
+    found = bootstrap_draws(resampling(model), None, n_boot, random_state)
     if key is not None:
         kept[key] = found
     return found
+
+
+def resampling(model: Any) -> Any:
+    """What the case bootstrap of ``model`` draws (the subjects, each with
+    every visit it has) and how it refits (:func:`refit`)."""
+    from surpyval._bootstrap import Resampling
+
+    data = model._data
+    return Resampling(
+        np.ones(data.size), lambda r: refit(model, r.drawn), units=data.unit
+    )
 
 
 def bootstrap(
@@ -262,8 +274,12 @@ def bootstrap(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    method: str = "bootstrap",
 ) -> npt.NDArray:
-    """The percentile bound over the refits of ``value_of(refit)``."""
+    """The percentile bound over the refits of ``value_of(refit)``; with
+    ``method="bca"``, Efron's BCa interval of the same refits, its
+    acceleration from the jackknife over the subjects (each left out
+    once, its refits kept on the model with the bootstrap's)."""
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
@@ -281,6 +297,18 @@ def bootstrap(
     absent = any(counts.values())
     if absent:
         warn_absent(counts, len(found.fits))
-    return np.asarray(
-        percentile_interval(draws, alpha_ci, bound, est, nan_skip=absent)
+    if method == "bootstrap":
+        return np.asarray(
+            percentile_interval(draws, alpha_ci, bound, est, nan_skip=absent)
+        )
+    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    rs = resampling(model)
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if "jackknife" not in kept:
+        kept["jackknife"] = jackknife_fits(rs)
+    jack, weights = jackknife_draws(
+        rs, lambda fit: np.ravel(value_of(fit)), kept["jackknife"]
     )
+    return bca_bounds(draws, est, jack, weights, alpha_ci, bound)
