@@ -2069,9 +2069,11 @@ class _PsiBoundSearch:
                     # (the most extreme point known checks out: the bound
                     # is its value where the two agree to the probes'
                     # resolution, else it is not checked)
-                    at = self.psi_u(x)
-                    if abs(at - bound) <= _LR_WITNESS * max(abs(bound), 1e-6):
-                        return at
+                    there = float(self.psi_u(x))
+                    if abs(there - bound) <= _LR_WITNESS * max(
+                        abs(bound), 1e-6
+                    ):
+                        return there
                     self.unsettled_sides.add(direction)
                 return bound
             found = []
