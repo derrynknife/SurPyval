@@ -50,9 +50,10 @@ by call):
     check its coverage on their own fit (``coverage_check``; ``"check"``
     and ``"check_reason"``: the model class has no check yet, its design
     is refused by ``_coverage_check.refusal``, or the bound function is
-    not one it takes), fitting only the plain parametric fixtures, and
-    renders. ``build`` does the same. The page then lists it ("What a
-    user can check") and the survey's view gives each row's count.
+    not one it takes), fitting only the fixtures of the classes that
+    have it, and renders. ``build`` does the same. The page then lists
+    it ("What a user can check") and the survey's view gives each row's
+    count.
 ``render``
     writes ``docs/Bounds Matrix.rst`` from the JSON alone (the lists, the
     totals and the survey's view are derived here). ``--check`` renders
@@ -3733,8 +3734,9 @@ CHECK_ON = {
     ("mean_cb", None): "mean",
 }
 #: The model classes with a ``coverage_check`` (the maintainer's order of
-#: 18 Dec 2026: plain parametric models first, DECISIONS.md).
-CHECKABLE_CLASSES = ("Parametric",)
+#: 18 Dec 2026, DECISIONS.md: plain parametric models first, then the
+#: parametric regressions).
+CHECKABLE_CLASSES = ("Parametric", "ParametricRegressionModel")
 
 
 def case_check(case_name, model_class, fit=None):
@@ -3747,9 +3749,9 @@ def case_check(case_name, model_class, fit=None):
     if model_class not in CHECKABLE_CLASSES:
         return (
             f"{model_class} has no coverage_check yet (plain parametric "
-            "models first; the other families follow, DECISIONS.md, 18 "
-            "Dec 2026): simulate data sets from the fit by hand, refit "
-            "each and count"
+            "models and parametric regressions first; the other families "
+            "follow, DECISIONS.md, 18 Dec 2026): simulate data sets from "
+            "the fit by hand, refit each and count"
         )
     from surpyval.univariate.parametric import _coverage_check
 
@@ -4784,7 +4786,8 @@ def main(argv=None):
     sub.add_parser(
         "annotate",
         help="mark in the JSON the offered cells a user can check with "
-        "coverage_check (fits the plain parametric fixtures; no calls), "
+        "coverage_check (fits the fixtures of the classes with the "
+        "check; no calls), "
         "and render",
     )
     sub.add_parser(

@@ -423,8 +423,8 @@ page (without ``--commit`` the page is stamped with ``HEAD``, which on a branch
 is not ``dev``'s); ``render`` rewrites the page from the JSON alone.
 ``annotate`` marks, in the committed JSON, the offered cells a user can check
 on their own fit with ``coverage_check`` (and the reason where they cannot),
-fitting only the plain parametric fixtures, and renders; ``build`` does the
-same, and the page then lists them under "What a user can check". A pull
+fitting only the fixtures of the classes that have the check, and renders;
+``build`` does the same, and the page then lists them under "What a user can check". A pull
 request that adds a registry case collects only that case into the existing
 cache, with ``collect --case NAME`` (then ``extras``, ``recheck`` and
 ``recall`` with the same ``--case``) and ``build``:
