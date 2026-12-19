@@ -178,6 +178,10 @@ def test_shared_units_are_one_part_and_the_parts_hold_each_test_once(
     assert conftest._shared_unit(f"{by_id}::test_a[x]") == (
         conftest._shared_unit(f"{by_id}::test_b[x]")
     )
+    # one unit a parameter, not one for the module
+    assert conftest._shared_unit(f"{by_id}::test_a[x]") != (
+        conftest._shared_unit(f"{by_id}::test_a[y]")
+    )
     times = tmp_path / "times.json"
     times.write_text(json.dumps({i: float(len(i) % 7) for i in ids[::2]}))
     items = [_item(i) for i in ids]
@@ -237,3 +241,35 @@ def test_the_parts_of_the_recorded_tests_hold_each_once(
     grouped = {u.split("::")[0] for u in shared}
     for path in conftest.SHARED_BY_MODULE:
         assert path in grouped, f"{path} has no recorded test"
+
+
+class _XdistConfig:
+    """What the scheduler hook and xdist's scheduler read of the config."""
+
+    def __init__(self):
+        self.option = SimpleNamespace(loadscopereorder=True)
+
+    def getvalue(self, name):
+        return {"dist": "loadgroup", "tx": ["2*popen"]}[name]
+
+    def getoption(self, name):
+        return None
+
+
+def test_the_scheduler_gives_each_unit_one_scope(pytestconfig, monkeypatch):
+    """Under ``--dist loadgroup`` xdist sends each scope to one worker; the
+    hook's scheduler makes each shared unit one scope, and leaves every
+    other test a scope of its own (as xdist's loadgroup does)."""
+    pytest.importorskip("xdist")
+    conftest = _root_conftest(pytestconfig)
+    whole = "surpyval/tests/test_whole.py"
+    by_id = "surpyval/tests/test_by_id.py"
+    monkeypatch.setattr(conftest, "SHARED_BY_MODULE", (whole,))
+    monkeypatch.setattr(conftest, "SHARED_BY_PARAMETER", (by_id,))
+    scheduler = conftest.pytest_xdist_make_scheduler(_XdistConfig(), None)
+    scope = scheduler._split_scope
+    assert scope(f"{whole}::test_a") == scope(f"{whole}::test_b[1]") == whole
+    assert scope(f"{by_id}::test_a[x]") == scope(f"{by_id}::test_b[x]")
+    assert scope(f"{by_id}::test_a[x]") != scope(f"{by_id}::test_a[y]")
+    other = "surpyval/tests/test_other.py"
+    assert scope(f"{other}::test_a") != scope(f"{other}::test_b")
