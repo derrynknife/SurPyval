@@ -428,18 +428,59 @@ def _balanced_parts(nodeids, durations, n, units=None):
 
 
 # Modules whose parametrised tests share what they compute by parameter:
-# the option sweeps' property tests of one (case, bound) pair, one
-# parametrize id, read the bounds cached in the process (test_options.py).
-SHARED_BY_PARAMETER = ("surpyval/tests/conformance/test_options.py",)
+# every test of one parametrize id is one unit.
+SHARED_BY_PARAMETER = (
+    # The option sweeps' property tests of one (case, bound) pair read
+    # the bounds cached in the process.
+    "surpyval/tests/conformance/test_options.py",
+    # The models, each fitted the first time a test asks for it (20 s
+    # for all 105 cases, local), and the ``fit_best`` ranking that
+    # ``diagnose()`` makes of a case's data (about 150 s for the
+    # truncated parametric case, which two of its tests make): the 3.12
+    # parts made them again in each worker, about 270 s a run
+    # (estimated).
+    "surpyval/tests/test_json_serialisation.py",
+)
+
+# Modules whose tests share a module-scoped fixture that takes long to
+# build: the whole module is one unit, so one part and one worker build
+# it once. Spread over several parts and workers, it was built again in
+# each. Per entry: the fixture, one build (CI: the median setup time in
+# the release runs' logs; local: ``--setup-only --durations=0`` on one
+# core), the builds of the 3.12 parts of run 50343756084 (at most one a
+# worker), and so the seconds saved a run. A module stays out when, kept
+# together, it would take longer than the suite's longest unit already
+# does (1375 s in that run): diagnostics/test_parametric_competing_risks.py
+# and univariate/joint/test_joint_edge_bounds.py, whose tests are long
+# themselves (DECISIONS.md, 18 Dec 2026).
+SHARED_BY_MODULE = (
+    # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
+    "surpyval/tests/univariate/joint/test_joint_spline.py",
+    # ``pair``: about 190 s (CI), 5 builds: about 760 s.
+    "surpyval/tests/univariate/joint/test_joint_markers.py",
+    # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
+    "surpyval/tests/univariate/joint/test_joint_edges.py",
+    # ``fits_well``: 60 s (CI), 3 builds: 120 s.
+    "surpyval/tests/diagnostics/test_univariate.py",
+    # ``reports``: 6 s (local), 15 builds: 80 s.
+    "surpyval/tests/diagnostics/test_accelerated_life.py",
+    # ``fitted``: 2.3 s (local), 32 builds: 70 s.
+    "surpyval/tests/univariate/regression/test_formula_prediction.py",
+    # ``model``: 57 s (CI), 2 builds: 57 s.
+    "surpyval/tests/reference/test_joint_spline.py",
+)
 
 
 def _shared_unit(nodeid):
-    """The unit a test runs with: in a module of
-    :data:`SHARED_BY_PARAMETER`, every test with its parametrize id (so
-    one ``--shard`` part and, under ``--dist loadgroup``, one worker
-    computes what they share); otherwise the test itself. Read from the
-    id alone, as xdist's controller sees no marks."""
+    """The unit a test runs with: in a module of :data:`SHARED_BY_MODULE`,
+    the module; in a module of :data:`SHARED_BY_PARAMETER`, every test
+    with its parametrize id (so one ``--shard`` part and, under ``--dist
+    loadgroup``, one worker computes what they share); otherwise the test
+    itself. Read from the id alone, as xdist's controller sees no
+    marks."""
     path, _, name = nodeid.partition("::")
+    if path in SHARED_BY_MODULE:
+        return path
     if path in SHARED_BY_PARAMETER and "[" in name and name.endswith("]"):
         return f"{path}::[{name[name.index('[') + 1:-1]}]"
     return nodeid

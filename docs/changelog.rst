@@ -30,6 +30,45 @@ v0.34 (unreleased)
 
 **Added.**
 
+- **A coverage check a user can run on a fitted model (plain parametric
+  models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
+  bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
+  as the truth, simulates ``n_sim`` data sets from it with the data's design
+  (the same units and censoring: complete, type I, type II, or random censoring
+  drawn from the reverse Kaplan-Meier estimate, detected from the data or given
+  with ``design=``), refits each, computes the bound asked for (``cb`` on any
+  function, ``param_cb``, ``quantile_cb`` or ``mean_cb``, any method, level and
+  side) and returns a ``CoverageCheck``: the coverage at each point with its
+  Monte Carlo standard error, the misses below and above, ``nan`` bounds and
+  failed replicates (each a counted miss, with a warning), the truth and the
+  design. Before simulating, the bound is called on the user's own fit, and
+  what it refuses there refuses the check with its own message; on a simulated
+  data set a bound that raises is a counted miss (``bound_failed``), and a
+  check whose every replicate failed refuses. Data read as type II (every
+  censored unit at the last failure) are warned of as ambiguous with type I. It
+  measures the coverage at the fitted parameters, not at the unknown true ones.
+  A nested (bootstrap, BCa, pivotal) bound, or a check estimated to take over a
+  minute, warns of its fits and time after the second replicate. Left- and
+  interval-censored and truncated data, weighted fits, limited-failure and
+  zero-inflated models, discrete and custom distributions and models without
+  their data are refused, saying why and what to do instead. The calibration
+  studies count coverage with the same engine, now in the package
+  (``surpyval/utils/_coverage.py``); their results are unchanged. See
+  :doc:`Coverage`, "Checking a bound's coverage yourself".
+
+- **The coverage check: programming errors propagate; the bounds matrix
+  says which cells a user can check.** On a replicate of
+  ``coverage_check``, a ``TypeError``, ``AttributeError`` or
+  ``NameError`` is raised rather than counted as a miss; the end warning
+  counts the bound failures by exception type, with the first message of
+  each; the check refuses when no replicate produced a bound (raised or
+  ``nan``); a key of ``bound_options`` the bound does not take is refused
+  naming ``bound_options``; ``design=`` of infinite times is the complete
+  design. ``scripts/bounds_matrix.py`` marks each offered cell with
+  whether a user can check it with ``coverage_check``, and why not
+  (``annotate``, and ``build``), and the page and the survey's view list
+  it.
+
 - **BCa bootstrap bounds where the case bootstrap was offered.**
   ``method="bca"``, Efron's bias-corrected and accelerated interval of
   the case bootstrap's refits (Efron 1987; Efron & Tibshirani 1993,
@@ -150,6 +189,16 @@ v0.34 (unreleased)
   are unchanged; a ``WeibullJointPH``'s 95% bound on ``sf`` raised it
   where #1879 first made the searches probe beside their answer (#1879's
   CI run).
+- ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
+  (#1904). A model built with ``hr=`` got the gaps of the model without
+  it, so the cumulative hazard over each gap rose by ``hr`` times
+  ``-log(u)``: ``Weibull.from_params([1000, 2], hr=4)`` at ages 0 and 300
+  and ``u = 0.5`` gave gaps of [832.55, 584.96], where they are
+  [416.28, 213.11], those of Weibull(500, 2). The gap now solves
+  ``H(a + x) - H(a) = -log(u)`` with the model's own ``H``, as it did
+  already for an offset, a limited-failure proportion and zero
+  inflation. The renewal models' simulations are unchanged: their
+  lifetimes have no hazard ratio.
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took

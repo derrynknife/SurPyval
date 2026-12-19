@@ -43,7 +43,8 @@ this summary, and fix them, not this file, when they are wrong.
   change touches; run those in full locally. A study no hosted runner can
   run in full is in `BY_HAND` (run by hand; in the smoke run all the same).
   A calibration-marked test too long for a release job (not a study) is
-  in `WEEKLY_ONLY`: the weekly run only, never a smoke job.
+  in `WEEKLY_ONLY`: the weekly run only (on `dev`, so before a release),
+  never a smoke job.
 - The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
   (`.github/long_tests.txt`) and run a sample of the conformance suite
   (one parametrisation per test and case), and run in full weekly
