@@ -696,6 +696,7 @@ surpyval.univariate.parametric.Beta4
 surpyval.univariate.parametric.BetaGeometric
 surpyval.univariate.parametric.BirnbaumSaunders
 surpyval.univariate.parametric.Binomial
+surpyval.univariate.parametric.CoverageCheck
 surpyval.univariate.parametric.CustomDistribution
 surpyval.univariate.parametric.DiscreteParametricFitter
 surpyval.univariate.parametric.DiscreteWeibull

@@ -6,6 +6,10 @@ mpmath roots, and take few evaluations of ``H`` and ``h`` per draw.
 
 The mpmath roots are from ``scripts/reference/conditional_gaps_mpmath.py``
 (50 digits), typed in here.
+
+The gaps of a model built with a hazard ratio, alone or with an offset or
+a limited-failure proportion, are those of its own cumulative hazard,
+against closed forms (#1904).
 """
 
 from collections import Counter
@@ -237,3 +241,124 @@ def test_newton_without_hf_matches_the_weibull_closed_form(lifetime, age):
     target = (ages / alpha) ** beta - np.log(U)
     exact = alpha * target ** (1 / beta)
     np.testing.assert_allclose(ages + gaps, exact, rtol=1e-14)
+
+
+# --- a model's own hazard ratio (#1904) ---------------------------------
+#
+# The gap ``x`` at age ``a`` solves ``H(a + x) - H(a) = -log(u)`` with the
+# model's ``H``, its hazard ratio included. The references are closed
+# forms (and scipy's normal tail for the LogNormal), not surpyval's own
+# functions. ``u`` near 0 takes the Newton path, the others the quantile.
+HR_AGES = np.array([0.0, 0.0, 0.0, 300.0, 300.0, 300.0, 2000.0, 2000.0])
+HR_U = np.array([1e-300, 0.5, 1 - 1e-12, 1e-9, 0.5, 1 - 1e-9, 0.3, 0.999])
+EPS = np.finfo(float).eps
+
+
+def _assert_gaps(gaps, exact, ages, H_end, h_end):
+    """``gaps`` against the closed form ``exact`` to the accuracy the
+    draw documents, the same for a model without a hazard ratio: below
+    ``_QF_HAZARD_LIMIT`` the quantile function carries an error of about
+    ``eps * exp(H)`` in ``H`` (``H_end`` and the hazard rate ``h_end``
+    at the gap's end turn it into time), and ``end - age`` one of about
+    ``eps * end``; past it, Newton's method is good to rounding."""
+    end = ages + exact
+    with np.errstate(over="ignore"):
+        quantile = np.where(
+            H_end <= renewal_model._QF_HAZARD_LIMIT,
+            4 * EPS * np.exp(H_end) / h_end,
+            0.0,
+        )
+    tol = 1e-12 * np.abs(exact) + 4 * EPS * end + quantile
+    assert np.all(np.abs(gaps - exact) <= tol), (gaps, exact, tol)
+
+
+def _weibull_case(alpha, beta, hr, gamma, ages, u):
+    """Weibull(alpha, beta) with hazard ratio ``hr`` and offset ``gamma``
+    is Weibull(alpha * hr ** (-1 / beta), beta) shifted by ``gamma``:
+    with ``z = ((a - gamma) / scale) ** beta`` the gap is ``(a - gamma)
+    * ((1 + E / z) ** (1 / beta) - 1)``, or ``scale * E ** (1 / beta)``
+    from the offset's age (``E = -log u``). Returns the gaps and ``H``
+    and ``h`` at their ends."""
+    scale = alpha * hr ** (-1.0 / beta)
+    energy = -np.log(u)
+    t = np.maximum(ages - gamma, 0.0)
+    out = np.empty_like(t)
+    young = t == 0
+    out[young] = gamma - ages[young] + scale * energy[young] ** (1 / beta)
+    z = (t[~young] / scale) ** beta
+    out[~young] = t[~young] * np.expm1(np.log1p(energy[~young] / z) / beta)
+    life = (ages + out - gamma) / scale
+    return out, life**beta, beta / scale * life ** (beta - 1)
+
+
+@pytest.mark.parametrize("gamma", [0.0, 100.0])
+@pytest.mark.parametrize("hr", [4.0, 0.25])
+def test_issue_1904_weibull_gaps_carry_the_hazard_ratio(hr, gamma):
+    model = surv.Weibull.from_params([1000.0, 2.0], hr=hr, gamma=gamma)
+    gaps = conditional_gaps(model, HR_AGES, HR_U)
+    exact, H_end, h_end = _weibull_case(1000.0, 2.0, hr, gamma, HR_AGES, HR_U)
+    _assert_gaps(gaps, exact, HR_AGES, H_end, h_end)
+
+
+def test_issue_1904_the_issue_s_example():
+    # Weibull(1000, 2) with hr = 4 is Weibull(500, 2): [832.55, 584.96]
+    # (the base model's gaps) before the fix.
+    model = surv.Weibull.from_params([1000.0, 2.0], hr=4.0)
+    gaps = conditional_gaps(model, np.array([0.0, 300.0]), np.full(2, 0.5))
+    expected = np.array(
+        [500.0 * np.sqrt(np.log(2.0)), 500.0 * np.sqrt(0.36 + np.log(2.0))]
+    ) - np.array([0.0, 300.0])
+    np.testing.assert_allclose(gaps, expected, rtol=1e-13)
+    np.testing.assert_allclose(gaps, [416.27730558, 213.11479723], rtol=1e-9)
+
+
+def test_issue_1904_exponential_gaps_carry_the_hazard_ratio():
+    # Exponential(rate) with hr is Exponential(hr * rate): memoryless.
+    rate = 0.01 * 2.0
+    model = surv.Exponential.from_params([0.01], hr=2.0)
+    gaps = conditional_gaps(model, HR_AGES, HR_U)
+    exact = -np.log(HR_U) / rate
+    end = HR_AGES + exact
+    _assert_gaps(gaps, exact, HR_AGES, rate * end, np.full(end.shape, rate))
+
+
+def test_issue_1904_lognormal_gaps_carry_the_hazard_ratio():
+    # S = S0 ** hr, so log S0(a + x) = log S0(a) + log(u) / hr, with
+    # log S0(t) = log_ndtr(-(log t - mu) / sigma), inverted by ndtri_exp.
+    from scipy.special import log_ndtr, ndtri_exp
+    from scipy.stats import norm
+
+    mu, sigma, hr = 5.0, 1.0, 3.0
+    model = surv.LogNormal.from_params([mu, sigma], hr=hr)
+    gaps = conditional_gaps(model, HR_AGES, HR_U)
+    with np.errstate(divide="ignore"):
+        log_s_age = log_ndtr(-(np.log(HR_AGES) - mu) / sigma)
+    log_s_end = log_s_age + np.log(HR_U) / hr
+    end = np.exp(mu - sigma * ndtri_exp(log_s_end))
+    z = (np.log(end) - mu) / sigma
+    h_end = hr * np.exp(norm.logpdf(z) - log_ndtr(-z)) / (sigma * end)
+    _assert_gaps(gaps, end - HR_AGES, HR_AGES, -hr * log_s_end, h_end)
+
+
+def test_issue_1904_lfp_gaps_carry_the_hazard_ratio():
+    # S = (1 - p + p * S0) ** hr with S0 the Weibull's: from age a the
+    # gap ends where 1 - p + p * S0 = (1 - p + p * S0(a)) * u ** (1 / hr),
+    # and never (inf) where that is below 1 - p.
+    alpha, beta, p, hr = 1000.0, 2.0, 0.9, 2.0
+    model = surv.Weibull.from_params([alpha, beta], lfp_p=p, hr=hr)
+    ages = np.array([0.0, 0.0, 300.0, 300.0, 2000.0])
+    u = np.array([0.5, 1 - 1e-9, 0.7, 0.005, 0.99])
+    gaps = conditional_gaps(model, ages, u)
+    base = 1 - p + p * np.exp(-((ages / alpha) ** beta))
+    s0_end = (base * u ** (1 / hr) - (1 - p)) / p
+    finite = s0_end > 0
+    assert not finite[3]  # a unit that never fails: an infinite gap
+    assert np.isinf(gaps[3])
+    life = np.sqrt(-np.log(s0_end[finite]))  # (end / alpha) ** (beta / 2)
+    end = alpha * life ** (2 / beta)
+    exact = end - ages[finite]
+    mixed = 1 - p + p * s0_end[finite]
+    H_end = -hr * np.log(mixed)
+    h_end = hr * p * beta / alpha * life ** (2 * (beta - 1) / beta)
+    h_end = h_end * s0_end[finite] / mixed
+    _assert_gaps(gaps[finite], exact, ages[finite], H_end, h_end)
