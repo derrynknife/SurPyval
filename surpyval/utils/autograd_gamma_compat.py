@@ -30,6 +30,8 @@ Replaces the abandoned autograd-gamma package. VJP approach:
   those analytic first ones.
 """
 
+import threading
+from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
@@ -1057,7 +1059,66 @@ def _log1mexp_neg(v: npt.NDArray) -> npt.NDArray:
         return np.where(v > -_LN2, np.log(-np.expm1(v)), np.log1p(-np.exp(v)))
 
 
+class _ShapeMemo:
+    """The last few results of a pure function of three float arrays
+    (``a``, ``b``, ``x``) and a flag, by the arrays' exact bytes: the same
+    inputs give the stored result, a copy, bit for bit what the call would
+    return (#1899). A fit asks the incomplete beta for the same points
+    again and again: within one log-likelihood (its ``ff`` and ``sf`` at
+    the same points, the derivative's own value of the converging side),
+    and between the five-point differences of the gradient, which move
+    one argument at a time. Locked, so threads share it safely; inputs of
+    more than ``_MEMO_MOST`` elements are not stored."""
+
+    def __init__(self, fn: Callable, size: int) -> None:
+        self.fn = fn
+        self.size = size
+        self.store: OrderedDict = OrderedDict()
+        self.lock = threading.Lock()
+
+    def __call__(self, a: Any, b: Any, x: Any, upper: bool) -> Any:
+        arrays = [np.asarray(v, dtype=float) for v in (a, b, x)]
+        if max(v.size for v in arrays) > _MEMO_MOST:
+            return self.fn(a, b, x, upper)
+        key = (bool(upper),) + tuple((v.shape, v.tobytes()) for v in arrays)
+        with self.lock:
+            found = self.store.get(key)
+            if found is not None:
+                self.store.move_to_end(key)
+        if found is None:
+            found = self.fn(arrays[0], arrays[1], arrays[2], upper)
+            with self.lock:
+                self.store[key] = found
+                while len(self.store) > self.size:
+                    self.store.popitem(last=False)
+        return _copied(found)
+
+
+def _copied(value: Any) -> Any:
+    """``value`` (an array, a float, or a tuple of them) with its arrays
+    copied, so that a caller cannot change what is stored."""
+    if isinstance(value, tuple):
+        return tuple(_copied(v) for v in value)
+    if isinstance(value, np.ndarray):
+        return value.copy()
+    return value
+
+
+#: The most elements of an input :class:`_ShapeMemo` stores (larger ones
+#: are computed every time: the repeats it saves are on small data sets,
+#: where each call's cost is numpy's per-operation overhead).
+_MEMO_MOST = 4096
+
+
 def _beta_logs(a: Boxable, b: Boxable, x: Boxable, upper: bool) -> Boxable:
+    """:func:`_beta_logs_uncached`, remembering the last 64 points
+    (:class:`_ShapeMemo`)."""
+    return _BETA_LOGS_MEMO(a, b, x, upper)
+
+
+def _beta_logs_uncached(
+    a: Boxable, b: Boxable, x: Boxable, upper: bool
+) -> Boxable:
     """log I_x(a, b) (``upper`` False) or log(1 - I_x(a, b)), accurate
     wherever the value is representable, and exact at the edges.
 
@@ -1225,26 +1286,14 @@ def _beta_cf_shape_grad(
     return np.where(done, g_a, np.nan), np.where(done, g_b, np.nan)
 
 
-#: The last ``_beta_log_shape_grad`` computed, as ``(key, value)``: a
-#: gradient asks for the derivative in ``a`` and then in ``b`` at the same
-#: point, and both come from one pass.
-_LAST_SHAPE_GRAD: list = [None, None]
-
-
 def _beta_log_shape_grad(
     a: Boxable, b: Boxable, x: Boxable, upper: bool
 ) -> tuple[Any, Any]:
-    """:func:`_beta_log_shape_grad_uncached`, remembering the last
-    point."""
-    arrays = [np.asarray(v, dtype=float) for v in (a, b, x)]
-    key = (upper,) + tuple((v.shape, v.tobytes()) for v in arrays)
-    if _LAST_SHAPE_GRAD[0] != key:
-        _LAST_SHAPE_GRAD[1] = _beta_log_shape_grad_uncached(
-            arrays[0], arrays[1], arrays[2], upper
-        )
-        _LAST_SHAPE_GRAD[0] = key
-    g_a, g_b = _LAST_SHAPE_GRAD[1]
-    return np.copy(g_a), np.copy(g_b)
+    """:func:`_beta_log_shape_grad_uncached`, remembering the last 64
+    points (:class:`_ShapeMemo`): a gradient asks for the derivative in
+    ``a`` and then in ``b`` at the same point, and both come from one
+    pass."""
+    return _SHAPE_GRAD_MEMO(a, b, x, upper)
 
 
 def _beta_log_shape_grad_uncached(
@@ -1307,6 +1356,11 @@ def _beta_log_shape_grad_uncached(
     if not shape:
         return float(g_a[0]), float(g_b[0])
     return g_a.reshape(shape), g_b.reshape(shape)
+
+
+#: The memos of the incomplete beta's logs and their shape derivatives.
+_BETA_LOGS_MEMO = _ShapeMemo(_beta_logs_uncached, 64)
+_SHAPE_GRAD_MEMO = _ShapeMemo(_beta_log_shape_grad_uncached, 64)
 
 
 def _make_analytic_dab_primitives(

@@ -183,3 +183,99 @@ def test_log_gamma_ratio_untraced_is_the_traced_value_to_the_bit():
         assert ag.log_gamma_ratio(3.0, a) == (
             make_vjp(lambda v: ag.log_gamma_ratio(v, a))(3.0)[1]
         )
+
+
+def _memo_points():
+    rng = np.random.default_rng(1899)
+    a = rng.uniform(0.05, 60.0, 9)
+    b = rng.uniform(0.05, 60.0, 9)
+    x = np.r_[0.0, rng.uniform(0.0, 1.0, 6), 1e-300, 1.0]
+    return a, b, x
+
+
+@pytest.mark.parametrize("upper", [False, True])
+def test_issue_1899_the_memo_gives_the_call_bit_for_bit(upper):
+    # The incomplete beta's logs and their shape derivatives are kept for
+    # the last points asked (a fit asks the same ones again and again): a
+    # point met again is the call's value, bit for bit, whatever came
+    # between, for arrays and scalars.
+    a, b, x = _memo_points()
+    want = ag._beta_logs_uncached(a, b, x, upper)
+    want_grad = ag._beta_log_shape_grad_uncached(a, b, x, upper)
+    first = ag._beta_logs(a, b, x, upper)
+    ag._beta_logs(a + 1.0, b, x, upper)
+    ag._beta_log_shape_grad(a, b + 1.0, x, upper)
+    for got in (first, ag._beta_logs(a, b, x, upper)):
+        np.testing.assert_array_equal(got, want)
+    for _ in range(2):
+        g_a, g_b = ag._beta_log_shape_grad(a, b, x, upper)
+        np.testing.assert_array_equal(g_a, want_grad[0])
+        np.testing.assert_array_equal(g_b, want_grad[1])
+    scalar = ag._beta_logs(2.0, 3.0, 0.4, upper)
+    assert isinstance(scalar, float)
+    assert scalar == ag._beta_logs_uncached(2.0, 3.0, 0.4, upper)
+    assert ag._beta_logs(2.0, 3.0, 0.4, upper) == scalar
+
+
+def test_issue_1899_what_the_memo_keeps_cannot_be_changed():
+    a, b, x = _memo_points()
+    got = ag._beta_logs(a, b, x, False)
+    want = got.copy()
+    got[:] = 0.0
+    g_a, _ = ag._beta_log_shape_grad(a, b, x, False)
+    g_want = g_a.copy()
+    g_a[:] = 0.0
+    np.testing.assert_array_equal(ag._beta_logs(a, b, x, False), want)
+    np.testing.assert_array_equal(
+        ag._beta_log_shape_grad(a, b, x, False)[0], g_want
+    )
+    # an input changed after the call is a new point
+    x2 = x.copy()
+    ag._beta_logs(a, b, x2, False)
+    x2[3] = 0.5
+    np.testing.assert_array_equal(
+        ag._beta_logs(a, b, x2, False),
+        ag._beta_logs_uncached(a, b, x2, False),
+    )
+
+
+def test_issue_1899_the_memo_is_shared_safely_between_threads():
+    import threading
+
+    rng = np.random.default_rng(7)
+    points = [
+        (rng.uniform(0.5, 30, 5), rng.uniform(0.5, 30, 5), rng.random(5))
+        for _ in range(40)
+    ]
+    want = [ag._beta_logs_uncached(a, b, x, True) for a, b, x in points]
+    bad = []
+
+    def work(order):
+        for i in order:
+            a, b, x = points[i]
+            if not np.array_equal(ag._beta_logs(a, b, x, True), want[i]):
+                bad.append(i)
+
+    threads = [
+        threading.Thread(target=work, args=(rng.permutation(40),))
+        for _ in range(4)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not bad
+
+
+def test_issue_1899_large_inputs_are_not_kept():
+    x = np.linspace(0.001, 0.999, ag._MEMO_MOST + 1)
+    before = len(ag._BETA_LOGS_MEMO.store)
+    np.testing.assert_array_equal(
+        ag._beta_logs(2.0, 5.0, x, False),
+        ag._beta_logs_uncached(2.0, 5.0, x, False),
+    )
+    assert len(ag._BETA_LOGS_MEMO.store) <= max(before, 64)
+    key = (False,) + tuple(
+        (v.shape, v.tobytes()) for v in (np.asarray(2.0), np.asarray(5.0), x)
+    )
+    assert key not in ag._BETA_LOGS_MEMO.store
