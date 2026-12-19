@@ -64,6 +64,7 @@ if TYPE_CHECKING:
     import pandas as pd
     from matplotlib.axes import Axes
 
+    from surpyval.univariate.parametric._coverage_check import CoverageCheck
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
@@ -1919,6 +1920,156 @@ class ParametricRegressionModel(
                 z = params[tested] / se[tested]
                 out[tested] = 2 * norm.sf(np.abs(z))
         return out
+
+    def coverage_check(
+        self,
+        x: Any = None,
+        Z: Any = None,
+        on: str = "sf",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str | None = None,
+        n_sim: int = 1000,
+        design: Any = None,
+        n_boot: int = 200,
+        bound_options: dict | None = None,
+        random_state: Any = None,
+    ) -> CoverageCheck:
+        r"""
+        Check the coverage of one of this model's bounds by simulation,
+        with this model as the truth: the plain parametric models'
+        :meth:`~surpyval.univariate.parametric.parametric.Parametric.coverage_check`,
+        with the data's covariates.
+
+        ``n_sim`` data sets are drawn from the fitted model with the
+        data's design: the same units, **each at its own observed
+        covariate row** (a row of count ``n = k`` is ``k`` units), and the
+        same censoring (``design``, below). The model is refitted to each
+        by its own fitter (with its fixed parameters and its centring of
+        the covariates), the bound asked for is computed on each refit,
+        and the share of those bounds that hold the fitted model's value
+        is the coverage, with its Monte Carlo standard error. A fit from
+        a DataFrame or a formula is refitted to the same design matrix,
+        its named (and fixed) parameters matched by position. A
+        Royston-Parmar fit's knots, where its fitter placed them, are
+        placed again by the same rule on each simulated data set, as a
+        user refitting would; knots given to the fitter are kept (the fit
+        records which; for one that did not, they are read as placed
+        where they equal the rule's). The result's ``note`` says which.
+
+        It measures the coverage **at the fitted parameters and at the
+        observed covariates**, not at the unknown true parameters, nor for
+        another design of the covariates. It checks one bound at one
+        design and does not replace the package's own correctness tests.
+
+        Parameters
+        ----------
+        x : array like, str or None
+            What is bounded, by ``on``: the times (a function), the
+            parameter's name (``on="param"``), the probabilities
+            (``on="quantile"``), or nothing (``on="mean"``).
+        Z : scalar, array like, Series or DataFrame, optional
+            The one covariate row the bound is checked at, as the bound
+            takes it (a number for a one-covariate model, a 1-D row,
+            ``[[...]]``, or, for a fit with named covariates, a Series,
+            dict or one-row DataFrame read by name): needed for a
+            function, a quantile and the mean; not for a parameter. The
+            result records it (``Z``).
+        on : str, optional
+            ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"`` (:meth:`cb`),
+            ``"param"`` (:meth:`param_cb`), ``"quantile"``
+            (:meth:`quantile_cb`) or ``"mean"`` (:meth:`mean_cb`).
+            Defaults to ``"sf"``.
+        alpha_ci, bound, method, n_boot :
+            The bound's own, passed to it; ``method=None`` is its
+            default.
+        n_sim : int, optional
+            The simulated data sets. Defaults to 1000.
+        design : str, float or array like, optional
+            The censoring to simulate, read from the data over the whole
+            sample unless given, as for the plain models: complete, type
+            I, type II, or random censoring, drawn from the reverse
+            Kaplan-Meier estimate of the whole sample -- which assumes the
+            censoring does not depend on the covariates; the result's
+            ``note`` says so. Name one to override, or give a censoring
+            time (type I) or one censoring time per unit, in the order of
+            the rows given to the fit (for a fit of one row a unit, none
+            dropped).
+        bound_options : dict, optional
+            Further keywords of the bound (``robust=True``, say). Its
+            ``cluster`` labels rows of the user's data, which the
+            simulated data sets do not have, and is refused.
+        random_state : int or numpy.random.Generator, optional
+            The seed; ``None`` draws from numpy's global generator.
+
+        Returns
+        -------
+        CoverageCheck
+            As the plain models' check returns, with ``note`` naming the
+            assumption of a random-censoring design.
+
+        Raises
+        ------
+        ValueError
+            For a design the check cannot reproduce yet -- time-varying
+            covariates, truncated or left- or interval-censored data, a
+            weighted or penalised fit, a distributional, mixture-cure,
+            zero-inflated or promotion-time regression, the proportional
+            odds, additive hazards and accelerated life families, a
+            discrete or custom baseline, an offset or limited-failure
+            regression, aliased coefficients, a model without its data --
+            saying why and what to use instead; for an argument it does
+            not take (``bound_options={"cluster": ...}`` among them);
+            for what the bound refuses on this model, before anything is
+            simulated; and when no replicate produced a bound.
+        TypeError, AttributeError, NameError
+            Raised on a replicate: an error in code, propagated.
+
+        Notes
+        -----
+        Misses and refusals follow the plain models' rule: a replicate
+        whose simulation or refit raised, whose bound raised (anything
+        but the three types above), or whose bound is ``nan`` is a miss in
+        the denominator, counted by kind, with one warning at the end.
+
+        Examples
+        --------
+        The Wald bound on the coefficient of an exponential AFT model
+        with two groups of ten, complete data:
+
+        >>> import numpy as np
+        >>> import surpyval as surv
+        >>> Z = np.repeat([[0.0], [1.0]], 10, axis=0)
+        >>> x = surv.Exponential.random(20, 0.1, random_state=3)
+        >>> model = surv.ExponentialAFT.fit(x * np.exp(0.7 * Z[:, 0]), Z=Z)
+        >>> check = model.coverage_check("coef_0", on="param", n_sim=100,
+        ...                              random_state=1)
+        >>> check.design, check.n
+        ('complete', 20)
+
+        Survival at 10 for the second group:
+
+        >>> check = model.coverage_check([10.0], Z=[[1.0]], n_sim=100,
+        ...                              random_state=1)
+        >>> check.truth.round(3)
+        array([0.61])
+        """
+        from surpyval.univariate.parametric import _coverage_check
+
+        return _coverage_check.coverage_check(
+            self,
+            x,
+            on,
+            alpha_ci,
+            bound,
+            method,
+            n_sim,
+            design,
+            n_boot,
+            bound_options,
+            random_state,
+            Z=Z,
+        )
 
     def random(
         self,

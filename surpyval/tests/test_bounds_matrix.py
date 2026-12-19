@@ -10,6 +10,7 @@ import ast
 import importlib.util
 import json
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -332,8 +333,9 @@ def test_annotate_writes_the_reasons_and_replaces_stale_marks(
                     # on a cell that is not offered
                     row["cells"]["wald"]["check_reason"] = 0
                     row["cells"]["exact"]["check"] = "yes"
-    path = matrix.ROOT / "build" / f"annotate-test-{tmp_path.name}.json"
-    path.parent.mkdir(exist_ok=True)
+    # under tmp_path, ROOT with it (annotate names the file from ROOT)
+    monkeypatch.setattr(matrix, "ROOT", tmp_path)
+    path = tmp_path / "bounds_matrix.json"
     try:
         path.write_text(matrix.dump(small))
         matrix.annotate(path)
@@ -405,13 +407,24 @@ def test_the_page_section_gives_the_counts(matrix, checked):
         sum(c["check"] == "yes" for c in weibull)
         == view["Parametric"]["checkable"]
     )
-    # classes in order of name
+    # classes in order of name, from data whose cases are not: the
+    # Parametric cases first, then the copula's
+    import copy
+
+    shuffled = copy.deepcopy(checked)
+    shuffled["cases"] = sorted(
+        shuffled["cases"], key=lambda c: c["model_class"] != "Parametric"
+    )
+    assert shuffled["cases"][0]["model_class"] == "Parametric"
+    assert list(matrix.check_view(shuffled))[0] == "Parametric"
+    page = matrix.render(shuffled)
+    section = page[page.index("What a user can check") :]
     order = [
         line.split(":")[0][2:]
         for line in section.splitlines()
         if line.startswith("- ")
     ]
-    assert order == sorted(order)
+    assert order == ["CopulaModel", "Parametric"]
 
 
 # build imports the conformance suite's option sweep, whose marks the
@@ -470,3 +483,36 @@ def test_build_marks_what_a_user_can_check(
 def _iter(case):
     for row in case["rows"]:
         yield from row["cells"].values()
+
+
+def test_a_parametric_regression_cell_is_checkable(matrix, data):
+    """The parametric regressions have the check: a proportional
+    hazards fit's function, parameter and quantile cells are marked
+    checkable; a proportional odds fit's are not, with the reason."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [
+        c for c in small["cases"] if c["case"] in ("WeibullPH", "WeibullPO")
+    ]
+    reasons = small["reasons"]
+
+    def keep(text):
+        if text not in reasons:
+            reasons.append(text)
+        return reasons.index(text)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        matrix.annotate_checks(small["cases"], keep)
+    ph = _cells(small, "WeibullPH")
+    for key in (
+        ("cb", "sf", "wald"),
+        ("param_cb", None, "lr"),
+        ("quantile_cb", "qf", "wald"),
+        ("mean_cb", None, "wald"),
+    ):
+        assert ph[key]["check"] == "yes", key
+    po = [c for c in _cells(small, "WeibullPO").values() if "check" in c]
+    assert po and all(c["check"] == "no" for c in po)
+    assert any("Proportional Odds" in reasons[c["check_reason"]] for c in po)
