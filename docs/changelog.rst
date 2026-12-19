@@ -68,6 +68,30 @@ v0.34 (unreleased)
   (``surpyval/utils/_coverage.py``); their results are unchanged. See
   :doc:`Coverage`, "Checking a bound's coverage yourself".
 
+- **A coverage check for the parametric regressions.**
+  ``ParametricRegressionModel.coverage_check(x, Z=..., on=...)`` checks a
+  proportional hazards or accelerated failure time fit's bound (``cb`` at a
+  covariate row ``Z``, ``param_cb``, ``quantile_cb``, ``mean_cb``) as the plain
+  models' check does, with each simulated unit held at its own observed
+  covariate row and the censoring design read from the whole sample (random
+  censoring from the whole sample's reverse Kaplan-Meier, which assumes
+  censoring independent of the covariates; the result's new ``note`` says so,
+  and its ``Z`` records the row checked). Fits from a DataFrame or a formula
+  are refitted to the same design matrix, their named and fixed parameters
+  matched by position; a Royston-Parmar fit's knots are placed again by its
+  fitter's rule on each simulated data set, and kept where the user gave them
+  (its spline baseline now records which, ``knots_given``). The covariate row
+  is taken as the model's own ``sf`` takes it, a Series or dict by name for a
+  fit with named covariates. Time-varying covariates, truncated and left- or
+  interval-censored data, weighted and penalised fits, the distributional, cure
+  and zero-inflated regressions, the proportional odds, additive hazards and
+  accelerated life families, a discrete or custom baseline, aliased
+  coefficients, a model without its data and ``bound_options={"cluster": ...}``
+  are refused, saying what to use instead. The bounds matrix marks the
+  regressions' cells a user can check. In ``bound_options``, only the arguments
+  the chosen bound binds (what is bounded, ``on``) are refused as the check's
+  own; any other key the bound does not take is refused as unknown.
+
 - **The coverage check: programming errors propagate; the bounds matrix
   says which cells a user can check.** On a replicate of
   ``coverage_check``, a ``TypeError``, ``AttributeError`` or
@@ -192,6 +216,39 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A Gaussian or Student-t copula fit of three or more series whose
+  correlation runs to 1 no longer runs its search to 20,000 iterations
+  (#1919). Near the singular correlation matrix the likelihood differs
+  between neighbouring floats, so the search could never meet its value
+  tolerance; whether it noticed depended on the CPU's vector
+  instructions, and the same fit took seconds on one machine and up to
+  half an hour on another. The copula search now stops once its
+  correlation matrix's smallest eigenvalue is below 1e-9, or once every
+  point it last tried lies within a few units in the last place of its
+  best one; the fit still warns that there is no finite maximum and
+  reports ``maximum = "no finite maximum"``. The correlations it reports
+  there, which that warning calls meaningless, move: on the four-row,
+  three-series fit of ``test_multivariate_axes.py`` (numpy 2.5,
+  scipy 1.18, without AVX-512) from 0.5032, 0.8683, 0.8656 to 0.4122,
+  0.8548, 0.8252 (488 evaluations instead of 1,968; with AVX-512, from
+  over 11,000 evaluations and minutes, still unfinished at 240 s, to
+  488); on the conformance suite's starved three-series fit, which has no
+  maximum, the Gaussian copula's correlations from
+  1.0, 0.7379, 0.7379 to 1.0, 0.8832, 0.8832 (387 evaluations to 54) and
+  the Student-t copula's from 1.0, -0.5961, -0.5961 with nu 0.3019 to
+  1.0, 0.7836, 0.7836 with nu 0.2688 (119,181 evaluations, its search
+  run to the iteration limit, to 51). The starved fits' old values are
+  those of numpy 2.4 on Python 3.11; they differ by platform (without
+  AVX-512 on numpy 2.5: 1.0, 0.7345, 0.7345, and 1.0, -0.7389, -0.7389
+  with nu 0.3668). The log-likelihood such a fit reports, and its AIC
+  and BIC with it, moves too, because the search stops earlier on its
+  way to the edge: on these three fits (numpy 2.5, Python 3.12, without
+  AVX-512) from -18.38 to -21.40, from 281.80 to 98.02 and from 218.50
+  to 80.07. Where a fitted correlation lies within about 1e-9 of 1, the
+  fit now stops up to 20.7 log-likelihood units below the point it
+  reached before; it was reported as having no finite maximum before
+  and still is. No other copula fit in the multivariate and conformance
+  tests moves.
 - ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
   (#1904). A model built with ``hr=`` got the gaps of the model without
   it, so the cumulative hazard over each gap rose by ``hr`` times

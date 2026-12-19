@@ -1,7 +1,11 @@
 """MultivariateSurpyvalData with any number of axes of 2 or more, axis
 names, serialisation, and the fitters that say how many axes they take."""
 
+import importlib
 import json
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -139,6 +143,127 @@ def test_the_elliptical_copulas_take_three_axes():
     with pytest.warns(UserWarning, match="No finite maximum"):
         model = Gaussian.fit(_three(), margins=[sp.Weibull] * 3)
     assert len(model.margins) == 3
+
+
+# The fit above in a fresh process, its search given at most CAP + 1
+# evaluations (so one that would run on stops there, and fails, at once);
+# prints the evaluations it used.
+_COUNT_SEARCH = """
+import warnings
+import surpyval.multivariate.parametric.copula.copula as C
+from surpyval.tests.multivariate.test_multivariate_axes import _three
+import surpyval as sp
+from surpyval.multivariate import Gaussian
+
+CAP = {cap}
+real = C.minimize
+used = []
+
+def minimize(fun, x0, **kw):
+    kw["options"] = dict(kw.get("options") or {{}}, maxfev=CAP + 1)
+    res = real(fun, x0, **kw)
+    used.append(int(res.nfev))
+    return res
+
+C.minimize = minimize
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    Gaussian.fit(_three(), margins=[sp.Weibull] * 3)
+print(max(used))
+"""
+
+
+def _vector_paths():
+    """numpy's environment for each of the vector-instruction paths this
+    machine has: as it is, and (where numpy dispatches to them here) with
+    its AVX-512 kernels switched off, as on a CPU without them."""
+    # By name: the module has no type stubs in some numpy releases.
+    umath = importlib.import_module("numpy._core._multiarray_umath")
+    __cpu_dispatch__ = umath.__cpu_dispatch__
+    __cpu_features__ = umath.__cpu_features__
+
+    paths = {"default": {}}
+    wide = [
+        f
+        for f in __cpu_dispatch__
+        if (f.startswith("AVX512") or f == "X86_V4")
+        and __cpu_features__.get(f)
+    ]
+    if wide:
+        paths["no AVX-512"] = {"NPY_DISABLE_CPU_FEATURES": ",".join(wide)}
+    return paths
+
+
+def test_a_correlation_running_to_one_stops_the_search_on_every_cpu_path():
+    """#1919: with one correlation running to 1 (the fit above), the
+    likelihood jumps between neighbouring floats near the singular
+    matrix; the search, whose value tolerance then could never be met,
+    ran to its 20,000 iterations with numpy's AVX-512 kernels (an hour on
+    some runners) and stopped after 1,968 evaluations without them. It
+    now stops at the edge (``_at_edge``) on either path, in a few hundred
+    (488 with numpy 2.4 and 2.5)."""
+    cap = 1000
+    for name, extra in _vector_paths().items():
+        env = dict(os.environ, **extra)
+        for var in (
+            "OMP_NUM_THREADS",
+            "OPENBLAS_NUM_THREADS",
+            "MKL_NUM_THREADS",
+        ):
+            env[var] = "1"
+        out = subprocess.run(
+            [sys.executable, "-c", _COUNT_SEARCH.format(cap=cap)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        assert out.returncode == 0, out.stderr[-2000:]
+        used = int(out.stdout.split()[-1])
+        assert used <= cap, f"{name}: {used} evaluations"
+
+
+def test_a_collapsed_simplex_ends_the_search():
+    """The search also stops when every point it last tried lies within
+    a few units in the last place of its best one: its value tolerance,
+    unmet only because the likelihood differs at those neighbouring
+    floats, never will be (#1919). Points a little further off do not
+    stop it."""
+    from types import SimpleNamespace
+
+    from surpyval.multivariate.parametric.copula.copula import _StalledSearch
+
+    best = np.array([0.54875115, 1.32358726, 15.18866639])
+    watch = _StalledSearch(lambda p: 0.0, 3, lambda t: False, lambda p: p)
+    for k in range(watch.keep):
+        near = best.copy()
+        near[k % 3] = np.nextafter(near[k % 3], np.inf)
+        watch.objective(near)
+    with pytest.raises(StopIteration):
+        watch.callback(SimpleNamespace(x=best))
+    assert watch.stopped == "collapsed"
+
+    watch = _StalledSearch(lambda p: 0.0, 3, lambda t: False, lambda p: p)
+    for k in range(watch.keep):
+        watch.objective(best + 1e-12 * (k + 1))
+    watch.callback(SimpleNamespace(x=best))
+    assert watch.stopped is None
+
+
+def test_the_edge_is_a_nearly_singular_correlation_matrix():
+    """Where the search stops: a correlation matrix whose smallest
+    eigenvalue is below 1e-9, a thousandth of where the fit reports no
+    finite maximum."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import (
+        EllipticalCopulaND,
+    )
+
+    nd = EllipticalCopulaND("Gaussian", 3, "unstructured")
+    assert not nd._at_edge(np.array([0.5, 0.2, 0.4]))
+    # rho_0_1 = 1 - 1e-13: smallest eigenvalue about 1e-13
+    assert nd._at_edge(np.array([1 - 1e-13, 0.3, 0.3]))
+    # a smallest eigenvalue of 1e-6 is not yet the edge (1e-9)
+    assert not nd._at_edge(np.array([1 - 1e-6, 0.3, 0.3]))
 
 
 def test_copula_fit_of_the_data_object_equals_the_arrays():

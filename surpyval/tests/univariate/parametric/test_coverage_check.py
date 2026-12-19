@@ -502,7 +502,7 @@ def test_random_censoring_probabilities_match_the_hand_reverse_km():
     design = _detected(model)
     rng = np.random.default_rng(SEED_REVIEW)
     draws = np.array(
-        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+        [_coverage_check.censoring_times(design, rng) for _ in range(1000)]
     )
     assert draws.shape == (1000, 10)
     expected = {3.0: 1 / 9, 6.0: 4 / 27, 8.0: 5 / 27, 11.0: 5 / 9}
@@ -527,7 +527,7 @@ def test_random_censoring_respects_the_counts():
     assert design.name == "random" and design.n == 10
     rng = np.random.default_rng(SEED_REVIEW + 1)
     draws = np.array(
-        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+        [_coverage_check.censoring_times(design, rng) for _ in range(1000)]
     )
     assert draws.shape == (1000, 10)
     for time_, p in {3.0: 2 / 7, 8.0: 5 / 7}.items():
@@ -949,3 +949,16 @@ def test_a_nested_check_leaves_the_global_random_state_alone(exponential):
             [1.0], method="bootstrap", n_boot=5, n_sim=3, random_state=1
         )
     assert np.random.random_sample(3).tolist() == expected.tolist()
+
+
+@pytest.mark.parametrize(
+    "on, x, key",
+    [("sf", [1.0], "p"), ("sf", [1.0], "name"), ("mean", None, "x")],
+)
+def test_a_target_key_the_bound_does_not_bind_is_an_unknown_key(
+    exponential, on, x, key
+):
+    """Only the arguments the chosen bound binds are the check's own: a
+    key no argument of that bound has is refused as any unknown key."""
+    with pytest.raises(ValueError, match=f"bound_options: {key} is not a"):
+        exponential.coverage_check(x, on=on, n_sim=5, bound_options={key: 1.0})
