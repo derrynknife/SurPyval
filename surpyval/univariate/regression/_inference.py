@@ -1229,6 +1229,23 @@ def offered_without_data(
 ) -> tuple[tuple[str, ...], dict]:
     """The bound methods a regression model can run, and the reasons for
     :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
+    bound the model refuses as a documented gap (its ``_lr_gap``, a
+    ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    offered, reasons = _offered_by_data(owner, name, offered)
+    lr_gap = getattr(owner, "_lr_gap", None)
+    gap = lr_gap() if callable(lr_gap) and "lr" in offered else None
+    if gap is None:
+        return offered, reasons
+    offered = tuple(kind for kind in offered if kind != "lr")
+    return offered, {**reasons, "lr": gap}
+
+
+def _offered_by_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
     cannot: ``offered`` itself for a model that holds its data. A model
     without them (restored from a dict, or built from parameters) runs
     the Wald bound alone, from a stored covariance; one with no

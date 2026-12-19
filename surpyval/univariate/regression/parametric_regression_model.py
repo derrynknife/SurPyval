@@ -96,6 +96,19 @@ _SERIALISABLE_REG_NAMES = {
 }
 
 
+#: Why an additive hazards model on a Weibull baseline has no
+#: likelihood-ratio bound, and what to use instead (``_lr_gap``).
+_WEIBULL_AH_LR_GAP = (
+    "its likelihood-ratio region can hold a second optimum, at a large "
+    "Weibull shape, and the search can stop at the first, short of the "
+    "region's extreme with no warning (a 95% upper bound on the hazard "
+    "was found 7.8% short of a point inside the region); it is a known "
+    "gap, refused until the search reaches the second optimum",
+    "method='bootstrap' or method='bca' (the case bootstrap), or "
+    "method='wald' (the default)",
+)
+
+
 class ParametricRegressionModel(
     AcceleratedLifeAnalysisMixin,
     ParameterBoundsMixin,
@@ -815,6 +828,22 @@ class ParametricRegressionModel(
         hazards), which nothing keeps positive, rather than act through
         a multiplier."""
         return self.kind == ADDITIVE_HAZARD
+
+    def _lr_gap(self) -> tuple[str, str] | None:
+        """Why this model refuses ``method='lr'`` on every bound, as a
+        documented gap, and what to use instead, as ``(why, use)``;
+        ``None`` where it has the likelihood-ratio bounds.
+
+        An additive hazards model on a Weibull baseline (``WeibullAH``,
+        ``AH(Weibull)``) refuses them: its likelihood-ratio region can
+        hold a second optimum at a large shape, and the search can stop
+        at the first, short of the region's extreme with no warning (on
+        the conformance fixture, a 95% upper bound on the hazard 7.8%
+        short). Read by ``offered_without_data``, so every bound method
+        that takes ``method=`` refuses it the same way."""
+        if not (self._is_additive() and self.distribution.name == "Weibull"):
+            return None
+        return _WEIBULL_AH_LR_GAP
 
     def _has_center(self) -> bool:
         """Whether the baseline is at a nonzero covariate ``center``."""
