@@ -16,8 +16,12 @@ The design (DECISIONS.md, 19 Dec 2026, proposed):
   the result says so (``note``). ``design=`` overrides it as for the plain
   models; one censoring time per unit is taken in the order of the rows
   given to the fit, where each row is one unit and none was dropped.
-- The refit is the model's own fitter on the same rows of ``Z``, with
-  its fixed parameters and its centring of the covariates.
+- The refit is the model's own fitter on the same rows of ``Z`` (the
+  numeric design matrix: a DataFrame or formula fit's named parameters,
+  fixed ones included, are matched by position), with its centring of
+  the covariates. A Royston-Parmar fit whose fitter placed its knots has
+  them placed again on each simulated data set by the same rule; knots
+  given to the fitter are kept. The result's ``note`` says which.
 
 Refused, each naming what to use instead: time-varying covariates,
 truncated and left- or interval-censored data, weighted and penalised
@@ -71,8 +75,9 @@ def refusal(model: Any) -> str | None:
             "a design of their own. " + INSTEAD
         )
     if model.kind not in KINDS:
+        article = "an" if model.kind[0].lower() in "aeiou" else "a"
         return (
-            f"coverage_check does not yet simulate a {model.kind} "
+            f"coverage_check does not yet simulate {article} {model.kind} "
             "regression; it simulates the proportional hazards and "
             "accelerated failure time families. " + INSTEAD
         )
@@ -101,10 +106,20 @@ def refusal(model: Any) -> str | None:
             "coverage_check does not check a penalised fit: it has no "
             "confidence bounds to check. Refit without the penalty."
         )
-    if getattr(model.dist, "discrete", False):
+    from surpyval.univariate.parametric.parametric import (
+        is_custom_distribution,
+    )
+
+    if getattr(model.dist, "discrete", False) or is_custom_distribution(
+        model.dist
+    ):
+        which = (
+            "a custom" if is_custom_distribution(model.dist) else "a discrete"
+        )
         return (
-            "coverage_check does not yet simulate a discrete baseline. "
-            + INSTEAD
+            f"coverage_check does not yet simulate {which} baseline (as "
+            "for the plain models: its draws and refits are not checked "
+            "here). " + INSTEAD
         )
     if float(model.gamma) != 0.0 or float(model.lfp_p) != 1.0:
         return (
@@ -172,12 +187,18 @@ def unit_times(model: Any, values: npt.NDArray) -> npt.NDArray:
     source = getattr(data, "_source_rows", None)
     given = getattr(data, "_rows_given", None)
     if source is None or given != len(n) or not np.all(n == 1):
+        why = (
+            f"{int(given) - len(n)} of its {int(given)} rows were dropped "
+            "(a missing covariate)"
+            if given is not None and given != len(n)
+            else "its rows have counts n above 1"
+        )
         raise ValueError(
-            "design: one censoring time per unit is taken for a "
+            "design: one censoring time per unit is taken only for a "
             "regression fitted to one row a unit, with no row dropped, in "
-            "the order of the rows given to the fit; this fit has counts "
-            "or dropped rows. Pass 'type1', 'type2', 'random' or one "
-            "censoring time."
+            f"the order of the rows given to the fit; in this fit {why}, "
+            "so per-unit times are refused. Pass 'type1', 'type2', "
+            "'random' or one censoring time."
         )
     return np.asarray(values, dtype=float)[np.asarray(source)]
 
@@ -210,18 +231,70 @@ def simulate(
     return np.minimum(life, limit), c, ones, Z
 
 
+def positional_name(model: Any, name: str) -> str:
+    """The name a refit gives the model's parameter ``name``: the refit is
+    fitted to the numeric design matrix, so a coefficient named by its
+    column (a DataFrame or formula fit) is ``coef_j`` there, by position;
+    the baseline's parameters keep their names."""
+    names = list(model.parameter_names)
+    i = names.index(name)
+    k_dist = int(model.k_dist)
+    return name if i < k_dist else f"coef_{i - k_dist}"
+
+
+def _knots_rule(model: Any) -> tuple[int, str] | None:
+    """For a Royston-Parmar fit whose knots were placed on its data by the
+    fitter's rule (not given), ``(df, scale)`` to place them again on each
+    simulated data set; ``None`` for any other fit (and for one whose
+    knots were given, which the refits keep)."""
+    dist = model.distribution
+    knots = getattr(dist, "knots", None)
+    if knots is None or getattr(dist, "name", "") != "RoystonParmar":
+        return None
+    from .royston_parmar_regression import regression_knots
+
+    df = int(np.size(knots)) - 1
+    data = model.data
+    try:
+        placed = regression_knots(
+            np.asarray(data.x, dtype=float),
+            np.asarray(data.Z, dtype=float),
+            np.asarray(data.c),
+            np.asarray(data.n),
+            None,
+            df,
+        )
+    except ValueError:
+        return None
+    if np.shape(placed) != np.shape(knots) or not np.allclose(placed, knots):
+        return None
+    return df, str(dist.scale)
+
+
 def refit(model: Any, sample: tuple[npt.NDArray, ...]) -> Any:
-    """The model's own fitter on a simulated data set."""
+    """The model's own fitter on a simulated data set, with its fixed
+    parameters (by their positional names, as the refit names them), its
+    centring, and, for a Royston-Parmar fit whose knots its fitter placed,
+    the knots placed again on the simulated data by the same rule."""
     x, c, n, Z = sample
-    fixed = {k: v for k, v in model.fixed.items() if k != model.life_parameter}
-    return model.model.fit(
-        x,
-        Z,
-        c=c,
-        n=n,
-        fixed=fixed or None,
-        center=model._has_center(),
-    )
+    fixed = {
+        positional_name(model, k): v
+        for k, v in model.fixed.items()
+        if k != model.life_parameter
+    }
+    kwargs: dict[str, Any] = {
+        "c": c,
+        "n": n,
+        "fixed": fixed or None,
+        "center": model._has_center(),
+    }
+    rule = _knots_rule(model)
+    if rule is not None:
+        from .royston_parmar_regression import RoystonParmarRegression
+
+        df, scale = rule
+        return RoystonParmarRegression(df, scale).fit(x, Z, **kwargs)
+    return model.model.fit(x, Z, **kwargs)
 
 
 def fixed_names(model: Any) -> set:
@@ -236,12 +309,29 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
             f"on={on!r} (one row: the regression's bounds are at a "
             "covariate vector)."
         )
+    k = int(model._n_covariates())
+    given = Z
+    if hasattr(Z, "to_frame") and getattr(Z, "ndim", 2) == 1:
+        # a pandas Series: one row, its index the columns where the model
+        # has named covariates, its values in order where it has not
+        if getattr(model, "feature_names", None):
+            Z = Z.to_frame().T
+        else:
+            Z = [list(Z.to_numpy())]
+    elif not hasattr(Z, "columns"):
+        values = np.asarray(Z, dtype=object)
+        if values.ndim == 0 and k == 1:
+            Z = [[Z]]
+        elif values.ndim == 1 and values.size == k:
+            Z = [list(values)]
     row = np.asarray(model._prepare_Z(Z), dtype=float)
     if row.ndim != 2 or row.shape[0] != 1:
+        rows = row.shape[0] if row.ndim == 2 else row.size
         raise ValueError(
-            f"Z: give one covariate row to check the bound at; got "
-            f"{row.shape[0] if row.ndim == 2 else row.size} rows. Check "
-            "each row in its own call."
+            f"Z: give one covariate row to check the bound at -- a number "
+            f"for a one-covariate model, a 1-D row of its {k} values, "
+            f"[[...]], or a one-row DataFrame; got {rows} rows from "
+            f"{given!r}. Check each row in its own call."
         )
     if not np.isfinite(row).all():
         raise ValueError(f"Z must be finite numbers; got {Z!r}.")
@@ -276,8 +366,14 @@ def target(
                 f"x: unknown parameter {x!r}; expected one of {names} "
                 "(on='param' checks param_cb(x))."
             )
-        value = float(np.asarray(model.params, dtype=float)[names.index(x)])
-        return x, np.array([value]), lambda m, **kw: m.param_cb(x, **kw)
+        i = names.index(x)
+        value = float(np.asarray(model.params, dtype=float)[i])
+
+        def param_bound(m: Any, **kw: Any) -> Any:
+            # by position: a refit names a coefficient coef_j
+            return m.param_cb(list(m.parameter_names)[i], **kw)
+
+        return x, np.array([value]), param_bound
     row = _row(model, Z, on)
     if on == "mean":
         if x is not None:
@@ -296,7 +392,22 @@ def target(
 
 
 def note(model: Any, design: Any) -> str | None:
-    return RANDOM_NOTE if design.name == "random" else None
+    notes = [RANDOM_NOTE] if design.name == "random" else []
+    if getattr(model.distribution, "name", "") == "RoystonParmar":
+        notes.append(
+            "spline knots placed again on each simulated data set by the "
+            "fit's rule"
+            if _knots_rule(model) is not None
+            else "spline knots held at the fit's (they were given, not "
+            "placed by the fitter's rule)"
+        )
+    return "; ".join(notes) or None
+
+
+def covariate_row(model: Any, on: str, Z: Any) -> npt.NDArray | None:
+    """The covariate row a function, quantile or mean bound is checked
+    at, for the result (none for a parameter)."""
+    return None if on == "param" else _row(model, Z, on)
 
 
 #: The regression family of the check.
@@ -311,4 +422,6 @@ FAMILY = engine._Family(
     fixed_names=fixed_names,
     note=note,
     reserved=("cluster",),
+    covariate_row=covariate_row,
+    covariates=True,
 )

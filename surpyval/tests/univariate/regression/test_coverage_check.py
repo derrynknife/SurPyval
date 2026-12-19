@@ -259,3 +259,240 @@ def test_a_bound_option_is_passed_on(aft):
         bound_options={"robust": True},
     )
     assert check.n_sim == 5 and check.failed == 0
+
+
+# -- review of #1915 (19 Dec 2026) --------------------------------------------
+
+#: Fixed before the first run of the tests below (19 December 2026).
+SEED_REVIEW = 20261221
+
+
+@pytest.fixture(scope="module")
+def frame():
+    import pandas as pd
+
+    rng = np.random.default_rng(8)
+    df = pd.DataFrame(
+        {"grp": rng.choice(["a", "b", "c"], 40), "load": rng.normal(2, 1, 40)}
+    )
+    effect = df.grp.map({"a": 0.0, "b": 0.5, "c": -0.4}).to_numpy()
+    df["t"] = surv.Weibull.random(40, 10, 1.5, random_state=9) * np.exp(
+        effect + 0.3 * df.load.to_numpy()
+    )
+    df["c"] = 0
+    return df
+
+
+def test_named_covariates_from_a_data_frame(frame):
+    """Z_cols: a coefficient by its column name, and one fixed by it; the
+    refits are fitted to the numeric matrix, whose coefficients are named
+    by position."""
+    import pandas as pd
+
+    model = surv.WeibullAFT.fit_from_df(
+        frame, x_col="t", Z_cols=["load"], c_col="c"
+    )
+    check = model.coverage_check(
+        "load", on="param", n_sim=10, random_state=SEED_REVIEW
+    )
+    assert check.failed == 0 and check.bound_failed == 0
+    sf = model.coverage_check(
+        [10.0],
+        Z=pd.DataFrame({"load": [3.0]}),
+        n_sim=10,
+        random_state=SEED_REVIEW,
+    )
+    assert sf.failed == 0 and sf.bound_failed == 0
+    series = model.coverage_check(
+        [10.0], Z=pd.Series({"load": 3.0}), n_sim=10, random_state=SEED_REVIEW
+    )
+    assert series.covered.tolist() == sf.covered.tolist()
+    fixed = surv.WeibullAFT.fit_from_df(
+        frame, x_col="t", Z_cols=["load"], c_col="c", fixed={"load": 0.3}
+    )
+    sample = _coverage_check.simulate(
+        fixed, engine._design(fixed, None), np.random.default_rng(1)
+    )
+    refit = _coverage_check.refit(fixed, sample)
+    assert refit.params[list(refit.parameter_names).index("coef_0")] == 0.3
+    for kwargs in (
+        {"x": "alpha", "on": "param"},
+        {"x": [10.0], "Z": [[3.0]]},
+    ):
+        check = fixed.coverage_check(n_sim=10, random_state=1, **kwargs)
+        assert check.failed == 0 and check.bound_failed == 0
+    with pytest.raises(ValueError, match="'load' is fixed"):
+        fixed.coverage_check("load", on="param", n_sim=5)
+
+
+def test_named_covariates_from_a_formula(frame):
+    import pandas as pd
+
+    model = surv.WeibullAFT.fit_from_df(
+        frame, x_col="t", formula="C(grp) + load", c_col="c"
+    )
+    for name in ("C(grp)[T.b]", "load"):
+        check = model.coverage_check(
+            name, on="param", n_sim=10, random_state=SEED_REVIEW
+        )
+        assert check.failed == 0 and check.bound_failed == 0
+        names = list(model.parameter_names)
+        assert check.truth[0] == model.params[names.index(name)]
+    row = pd.DataFrame({"grp": ["b"], "load": [3.0]})
+    sf = model.coverage_check([10.0], Z=row, n_sim=10, random_state=1)
+    assert sf.failed == 0 and sf.bound_failed == 0
+    assert np.allclose(sf.truth, model.sf([10.0], row))
+
+
+def _two_covariates(center=False, seed=5):
+    rng = np.random.default_rng(seed)
+    g = rng.binomial(1, 0.5, 30).astype(float)
+    a = rng.normal(50, 5, 30)
+    x = surv.Weibull.random(30, 10, 1.5, random_state=seed + 1) * np.exp(
+        -(0.5 * g + 0.05 * (a - 50)) / 1.5
+    )
+    return surv.WeibullPH.fit(x, Z=np.c_[g, a], center=center)
+
+
+@pytest.mark.parametrize("center", [False, True])
+def test_each_bound_is_the_refits_at_the_row_asked(center):
+    """A few replicates replayed by hand on the check's own seeds: each
+    refit's ``cb`` and ``quantile_cb`` at the off-centre row asked give
+    the check's counts exactly."""
+    from surpyval.utils._coverage import coverage_counts
+    from surpyval.utils.rng import as_generator
+
+    model = _two_covariates(center)
+    row = np.array([[1.0, 62.0]])
+    n_sim = 30
+    sf = model.coverage_check(
+        [3.0], Z=row, n_sim=n_sim, random_state=SEED_REVIEW
+    )
+    q = model.coverage_check(
+        0.3, Z=row, on="quantile", n_sim=n_sim, random_state=SEED_REVIEW
+    )
+    assert np.array_equal(sf.Z, row) and np.array_equal(q.Z, row)
+    plan = engine._design(model, None)
+    root = np.random.SeedSequence(
+        as_generator(SEED_REVIEW).integers(2**63 - 1, size=4)
+    )
+    sf_ends, q_ends = [], []
+    for seed in root.spawn(n_sim):
+        g = np.random.default_rng(seed)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            refit = _coverage_check.refit(
+                model, _coverage_check.simulate(model, plan, g)
+            )
+            sf_ends.append(np.ravel(refit.cb([3.0], row, on="sf")))
+            q_ends.append(np.ravel(refit.quantile_cb([0.3], row)))
+    for check, ends in ((sf, sf_ends), (q, q_ends)):
+        ends = np.array(ends)
+        hand = coverage_counts(ends[:, 0], ends[:, 1], check.truth)
+        assert hand.hits.tolist() == check.covered.tolist()
+        assert hand.below.tolist() == check.below.tolist()
+        assert hand.above.tolist() == check.above.tolist()
+
+
+def test_a_centred_fits_baseline_parameter_keeps_its_coverage():
+    """With ``center=True`` the baseline is at the covariates' means, and
+    the refits must be centred as the fit was: the Wald bound on
+    ``alpha`` then covers near 95% (within 4 Monte Carlo standard errors
+    at the nominal, fixed beforehand); a refit at the origin would put
+    its ``alpha`` far from the truth."""
+    model = _two_covariates(center=True)
+    n_sim = 100
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = model.coverage_check(
+            "alpha", on="param", n_sim=n_sim, random_state=SEED_REVIEW + 1
+        )
+    print(f"centred alpha coverage {check.coverage[0]:.3f}")
+    assert check.failed == 0 and check.bound_failed == 0
+    assert abs(check.coverage[0] - 0.95) <= 4 * rate_se(0.95, n_sim)
+
+
+def test_the_covariate_row_in_the_forms_the_bound_takes(aft):
+    import pandas as pd
+
+    expected = aft.coverage_check(
+        [5.0], Z=[[1.0]], n_sim=5, random_state=1
+    ).covered
+    for form in (1.0, [1.0], np.array([1.0]), pd.Series({"coef_0": 1.0})):
+        check = aft.coverage_check([5.0], Z=form, n_sim=5, random_state=1)
+        assert check.covered.tolist() == expected.tolist(), form
+        assert check.Z.tolist() == [[1.0]]
+    two = _two_covariates()
+    check = two.coverage_check([3.0], Z=[1.0, 55.0], n_sim=5, random_state=1)
+    assert check.Z.tolist() == [[1.0, 55.0]]
+    with pytest.raises(ValueError, match="1-D row of its 2 values") as e:
+        two.coverage_check([3.0], Z=[[1.0, 55.0], [0.0, 45.0]], n_sim=5)
+    assert "got 2 rows" in str(e.value)
+    text = repr(check)
+    assert "Covariate row    : [1.0, 55.0]" in text
+    assert "and the observed covariates" in text
+
+
+def test_a_custom_baseline_is_refused():
+    D = surv.CustomDistribution(
+        "MyWeib",
+        lambda x, a, b: (x / a) ** b,
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    x = surv.Weibull.random(20, 10, 1.5, random_state=9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.PH(D).fit(x, TWO_GROUPS)
+    with pytest.raises(ValueError, match="custom baseline") as e:
+        model.coverage_check([5.0], Z=[[0.0]], n_sim=5)
+    assert "bootstrap" in str(e.value)
+
+
+def test_royston_parmar_knots_are_placed_again_or_kept_as_given():
+    from surpyval.univariate.regression.royston_parmar_regression import (
+        regression_knots,
+    )
+
+    rng = np.random.default_rng(8)
+    Z = np.c_[rng.normal(0, 1, 40)]
+    x = surv.Weibull.random(40, 10, 1.5, random_state=9) * np.exp(
+        0.3 * Z[:, 0]
+    )
+    model = surv.RoystonParmarPH.fit(x, Z)
+    design = engine._design(model, None)
+    sample = _coverage_check.simulate(model, design, np.random.default_rng(2))
+    refit = _coverage_check.refit(model, sample)
+    knots = regression_knots(
+        sample[0], sample[3], sample[1], sample[2], None, 3
+    )
+    assert np.allclose(refit.distribution.knots, knots)
+    assert not np.allclose(refit.distribution.knots, model.distribution.knots)
+    check = model.coverage_check([8.0], Z=0.5, n_sim=5, random_state=1)
+    assert "knots placed again" in check.note
+    given = surv.RoystonParmarRegression(
+        knots=model.distribution.knots + np.array([0.0, 0.1, 0.0, 0.0])
+    ).fit(x, Z)
+    refit = _coverage_check.refit(given, sample)
+    assert np.allclose(refit.distribution.knots, given.distribution.knots)
+    check = given.coverage_check([8.0], Z=0.5, n_sim=5, random_state=1)
+    assert "knots held at the fit's" in check.note
+
+
+def test_per_unit_times_after_a_dropped_row_say_so():
+    x = [3.0, 5.0, 8.0, 12.0, 4.0, 9.0]
+    Z = [[0.0], [np.nan], [1.0], [1.0], [1.0], [0.0]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.WeibullAFT.fit(x, Z=Z)
+    with pytest.raises(ValueError, match="1 of its 6 rows were dropped"):
+        engine._design(model, np.full(5, 50.0))
+
+
+def test_the_family_named_with_its_article():
+    x = [3.0, 5.0, 8.0, 12.0, 4.0, 9.0, 6.0, 11.0, 2.0, 7.0, 10.0, 13.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ah = surv.WeibullAH.fit(x, Z=[[0.0], [1.0]] * 6)
+    assert "simulate an Additive Hazard regression" in engine.refusal(ah)

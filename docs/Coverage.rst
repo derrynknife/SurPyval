@@ -198,17 +198,26 @@ The units still running at 14 are read as type I censoring there.
     assert (check.design, check.censor_time) == ("type1", 14.0), check
 
 It measures the coverage at the fitted parameters **and at the observed
-covariates**: a study of other covariate values is a different design.
-Random censoring is drawn from the reverse Kaplan-Meier estimate of the
-whole sample, which assumes the censoring does not depend on the
-covariates; the result's ``note`` says so. One censoring time per unit
-(``design=``) is taken in the order of the rows given to the fit, for a
-fit of one row a unit. Time-varying covariates, truncated and left- or
-interval-censored data, weighted and penalised fits, the distributional,
-mixture-cure, zero-inflated and promotion-time regressions, and the
-proportional odds, additive hazards and accelerated life families are
-refused for now, saying why and what to use instead; the semi-parametric
-(Cox) and frailty models have no check yet.
+covariates**: a study of other covariate values is a different design. The
+result records the row (``check.Z``), which is taken in the forms the bound
+takes: a number for a one-covariate model, a 1-D row, ``[[...]]`` or a one-row
+DataFrame or Series. Random censoring is drawn from the reverse Kaplan-Meier
+estimate of the whole sample, which assumes the censoring does not depend on
+the covariates; the result's ``note`` says so. One censoring time per unit
+(``design=``) is taken in the order of the rows given to the fit, for a fit of
+one row a unit with no row dropped. A fit from a DataFrame or a formula, its
+coefficients named by their columns, is refitted to the same design matrix, and
+its parameters, fixed ones included, are matched by position. A Royston-Parmar
+fit whose knots its fitter placed has them placed again by the same rule on
+each simulated data set, as a user refitting would; knots the user gave are
+kept, and the ``note`` says which. Time-varying covariates, truncated and left-
+or interval-censored data, weighted and penalised fits, the distributional,
+mixture-cure, zero-inflated and promotion-time regressions, the proportional
+odds, additive hazards and accelerated life families, a discrete or custom
+baseline, aliased coefficients, a model without its data, and
+``bound_options={"cluster": ...}`` (it labels your rows) are refused for now,
+saying why and what to use instead; the semi-parametric (Cox) and frailty
+models have no check yet.
 
 How to read a table
 -------------------

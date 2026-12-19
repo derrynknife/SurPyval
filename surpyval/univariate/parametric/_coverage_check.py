@@ -142,6 +142,16 @@ class CoverageCheck:
         jackknife's one per unit; a pivotal bound's simulated fits).
     seconds : float
         The time the check took.
+    note : str or None
+        What the design assumes, where it assumes something the data do
+        not show (a regression's random censoring, drawn independently of
+        the covariates; a Royston-Parmar fit's knots).
+    Z : numpy.ndarray or None
+        A regression's covariate row the bound was checked at (``None``
+        for the plain models, and for a parameter).
+    observed_covariates : bool
+        Whether the units were simulated at the data's covariate rows (a
+        regression): the coverage is at those covariates.
 
     Examples
     --------
@@ -181,6 +191,8 @@ class CoverageCheck:
     fits: int
     seconds: float
     note: str | None = None
+    Z: npt.NDArray | None = None
+    observed_covariates: bool = False
 
     def __repr__(self) -> str:
         header = "Coverage Check"
@@ -200,8 +212,19 @@ class CoverageCheck:
             f"Replicates       : {self.n_sim} ({self.failed} refits and "
             f"{self.bound_failed} bounds failed, "
             f"{self.unverified} unverified maxima)",
+            *(
+                [f"Covariate row    : {np.asarray(self.Z).ravel().tolist()}"]
+                if self.Z is not None
+                else []
+            ),
             *([f"Note             : {self.note}"] if self.note else []),
-            "Measured at the fitted parameters, not the unknown true ones.",
+            (
+                "Measured at the fitted parameters and the observed "
+                "covariates, not the unknown true ones."
+                if self.observed_covariates
+                else "Measured at the fitted parameters, not the unknown "
+                "true ones."
+            ),
             "",
             "point          truth   coverage   MC se  below  above   nan",
         ]
@@ -350,6 +373,11 @@ class _Family:
     fixed_names: Callable[[Any], set]
     note: Callable[[Any, Any], str | None]
     reserved: tuple[str, ...] = ()
+    #: The covariate row a bound is checked at, for the result (none
+    #: for the plain models, or a regression's parameter).
+    covariate_row: Callable[[Any, str, Any], Any] = lambda model, on, Z: None
+    #: Whether the family's data have covariates (held at their rows).
+    covariates: bool = False
 
 
 def _family(model: Any) -> _Family:
@@ -1004,6 +1032,8 @@ def coverage_check(
         fits=fits,
         seconds=seconds,
         note=fam.note(model, plan),
+        Z=fam.covariate_row(model, on, Z),
+        observed_covariates=fam.covariates,
     )
     _warn_misses(result, said, by_type)
     return result

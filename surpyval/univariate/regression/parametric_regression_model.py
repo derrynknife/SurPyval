@@ -1948,7 +1948,13 @@ class ParametricRegressionModel(
         by its own fitter (with its fixed parameters and its centring of
         the covariates), the bound asked for is computed on each refit,
         and the share of those bounds that hold the fitted model's value
-        is the coverage, with its Monte Carlo standard error.
+        is the coverage, with its Monte Carlo standard error. A fit from
+        a DataFrame or a formula is refitted to the same design matrix,
+        its named (and fixed) parameters matched by position. A
+        Royston-Parmar fit's knots, where its fitter placed them, are
+        placed again by the same rule on each simulated data set, as a
+        user refitting would; knots given to the fitter are kept. The
+        result's ``note`` says which.
 
         It measures the coverage **at the fitted parameters and at the
         observed covariates**, not at the unknown true parameters, nor for
@@ -1961,10 +1967,12 @@ class ParametricRegressionModel(
             What is bounded, by ``on``: the times (a function), the
             parameter's name (``on="param"``), the probabilities
             (``on="quantile"``), or nothing (``on="mean"``).
-        Z : array like or DataFrame, optional
+        Z : scalar, array like, Series or DataFrame, optional
             The one covariate row the bound is checked at, as the bound
-            takes it: needed for a function, a quantile and the mean; not
-            for a parameter.
+            takes it (a number for a one-covariate model, a 1-D row,
+            ``[[...]]``, or a one-row DataFrame or Series): needed for a
+            function, a quantile and the mean; not for a parameter. The
+            result records it (``Z``).
         on : str, optional
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"`` (:meth:`cb`),
             ``"param"`` (:meth:`param_cb`), ``"quantile"``
@@ -2006,9 +2014,10 @@ class ParametricRegressionModel(
             weighted or penalised fit, a distributional, mixture-cure,
             zero-inflated or promotion-time regression, the proportional
             odds, additive hazards and accelerated life families, a
-            discrete baseline, an offset or limited-failure regression,
-            aliased coefficients, a model without its data -- saying why
-            and what to use instead; for an argument it does not take;
+            discrete or custom baseline, an offset or limited-failure
+            regression, aliased coefficients, a model without its data --
+            saying why and what to use instead; for an argument it does
+            not take (``bound_options={"cluster": ...}`` among them);
             for what the bound refuses on this model, before anything is
             simulated; and when no replicate produced a bound.
         TypeError, AttributeError, NameError
