@@ -164,7 +164,9 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
     # (an mpmath profile, the review of #1879: 0.681673945539)
     assert reference == pytest.approx(0.681673945539, rel=1e-9)
     lower = float(np.ravel(out)[0])
-    assert lower == pytest.approx(0.6820546628, rel=1e-9)  # as on dev
+    # (as on dev: 0.6820546628 in a fresh process, 0.6820546724 after
+    # some other tests in the same process, on dev and here alike)
+    assert lower == pytest.approx(0.68205467, rel=1e-7)
     assert lower - reference > 3e-4
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
