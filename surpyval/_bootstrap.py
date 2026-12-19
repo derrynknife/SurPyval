@@ -68,7 +68,11 @@ from surpyval.utils.no_maximum import (
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 #: What a refit that raises is left out for (any other error propagates).
 REFIT_ERRORS: tuple[type[BaseException], ...] = (
@@ -762,6 +766,53 @@ def jackknife_fits(rs: Resampling) -> list:
             stacklevel=caller_stacklevel(),
         )
     return out
+
+
+class JackknifeFits(list):
+    """:func:`jackknife_fits`' refits, kept on a model for its BCa bounds,
+    with what was warned when they were drawn (the count of those that
+    failed), said again by :meth:`warn` each time they are used, as a
+    bootstrap's kept refits are (:meth:`Refits.warn`): a bound read from
+    a partial jackknife says so on every call, not only the first."""
+
+    def __init__(self, fits: list, said: list | None = None) -> None:
+        super().__init__(fits)
+        #: ``(message, category)`` of each warning, in order.
+        self.said: list = list(said or [])
+
+    def warn(self) -> None:
+        """Say again what was warned when the refits were drawn."""
+        for message, category in self.said:
+            warnings.warn(message, category, stacklevel=caller_stacklevel())
+
+
+def kept_jackknife_fits(rs: Resampling) -> JackknifeFits:
+    """:func:`jackknife_fits` to keep: the refits, with the warning about
+    those that failed held on them rather than raised, for the caller to
+    say on this and every later use (:meth:`JackknifeFits.warn`).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Resampling, kept_jackknife_fits
+    >>> def mean(r):
+    ...     if r.counts[0] == 0:
+    ...         raise ValueError("no first value")
+    ...     return np.repeat([1.0, 2.0, 6.0], r.counts).mean()
+    >>> fits = kept_jackknife_fits(Resampling([1, 2, 1], mean))
+    >>> len(fits), len(fits.said)
+    (2, 1)
+    """
+    with collecting_warnings(BootstrapRefitWarning) as caught:
+        fits = jackknife_fits(rs)
+    return JackknifeFits(fits, [(w.message, w.category) for w in caught])
+
+
+def warn_jackknife(fits: list) -> None:
+    """Say again what was warned when the kept jackknife ``fits`` were
+    drawn (:meth:`JackknifeFits.warn`; nothing for a plain list)."""
+    if isinstance(fits, JackknifeFits):
+        fits.warn()
 
 
 def jackknife_draws(

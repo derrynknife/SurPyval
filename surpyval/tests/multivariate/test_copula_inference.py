@@ -504,6 +504,75 @@ def test_bca_with_too_few_refits_is_nan_and_warned(small, monkeypatch):
     assert np.isnan(out).all()
 
 
+def test_issue_1907_a_restored_model_names_the_method_and_wald(small):
+    # A model restored from a dictionary keeps no data: method="bca" and
+    # method="bootstrap" refuse naming the method given and the Wald bound,
+    # which the saved covariance gives on the same restored model.
+    _, model = small
+    restored = CopulaModel.from_dict(model.to_dict())
+    calls = {
+        "param_cb": lambda kw: restored.param_cb("theta", **kw),
+        "cb": lambda kw: restored.cb(PTS, **kw),
+        "kendall_tau_cb": lambda kw: restored.kendall_tau_cb(**kw),
+        "spearman_rho_cb": lambda kw: restored.spearman_rho_cb(**kw),
+    }
+    for name, call in calls.items():
+        for method in ("bca", "bootstrap"):
+            with pytest.raises(ValueError) as err:
+                call({"method": method})
+            said = str(err.value)
+            assert f"method='{method}'" in said, (name, said)
+            assert "method='wald'" in said and "restored" in said, name
+        assert np.all(np.isfinite(call({"method": "wald"}))), name
+    # saved without its covariance, it has no Wald bound to name: refit
+    d = model.to_dict()
+    del d["covariance"]
+    bare = CopulaModel.from_dict(d)
+    with pytest.raises(ValueError, match="method='bca'") as err:
+        bare.param_cb("theta", method="bca")
+    assert "refit the model to its data" in str(err.value)
+    assert "Use method='wald'" not in str(err.value)
+
+
+def test_issue_1907_failed_jackknife_refits_warned_on_each_bound(
+    small, monkeypatch
+):
+    # The jackknife's refits are kept on the model and read by every BCa
+    # bound of it: a bound on a measure after one on the parameter, and
+    # the same bound again, each say how many of them failed.
+    X, _ = small
+    model = Clayton.fit(X, margins=[Weibull, Weibull])
+    fit = type(model.copula).fit
+    calls = {"n": 0}
+
+    def flaky(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] % 5 == 0:
+            raise ValueError("a refit that fails")
+        return fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(model.copula), "fit", flaky)
+    kw = dict(method="bca", n_boot=40, random_state=8)
+    bounds = (
+        lambda: model.param_cb("theta", **kw),
+        lambda: model.kendall_tau_cb(**kw),
+        lambda: model.param_cb("theta", **kw),
+    )
+    said = []
+    for bound in bounds:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            bound()
+        said.append(
+            [
+                str(w.message)
+                for w in caught
+                if "jackknife refits (one unit left out)" in str(w.message)
+            ]
+        )
+    assert len(said[0]) == 1 and said[1] == said[0] and said[2] == said[0]
+
+
 def test_bca_refusals_are_unchanged_where_the_model_has_no_bootstrap():
     given = Clayton.from_params([2.0], WEIBULL_MARGINS)
     with pytest.raises(ValueError, match="`from_params`"):
