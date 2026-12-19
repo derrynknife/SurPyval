@@ -711,6 +711,15 @@ class Copula:
     #: scipy's defaults for the bivariate families.
     _search_options: dict | None = None
 
+    def _at_edge(self, theta: npt.NDArray) -> bool:
+        """Whether the search's best point ``theta`` has reached an edge
+        of the family where its likelihood can no longer be resolved, so
+        that the search should stop there (``_StalledSearch``); a family
+        with such an edge says so (the correlation matrix of an
+        elliptical copula of three or more series), the others have
+        none."""
+        return False
+
     def _rows_loglik(self, params: Any, dims: list) -> Any:
         """Each row's log-likelihood for the prepared dimensions ``dims``
         (a copula of more than two series has its own)."""
@@ -1321,12 +1330,14 @@ class Copula:
         # ``_warn_if_perfectly_dependent``) the likelihood overflows; the
         # search reads inf and nan correctly, so numpy's warnings about
         # them are noise (they were 230 raw warnings from a Gumbel fit).
+        watch = _StalledSearch(obj, start.size, self._at_edge, to_bounded)
         with onp.errstate(all="ignore"):
             res = minimize(
-                obj,
+                watch.objective,
                 start,
                 method="Nelder-Mead",
                 options=self._search_options,
+                callback=watch.callback,
             )
         theta = onp.asarray(to_bounded(res.x), dtype=float)
         n_obs = float(onp.sum(data.n))
@@ -1838,3 +1849,67 @@ def _ff_where_finite(margin: Any, t: Any, fill: float) -> npt.NDArray:
     if finite.any():
         out[finite] = onp.asarray(margin.ff(t[finite]), dtype=float)
     return out
+
+
+class _StalledSearch:
+    """Ends a copula's Nelder-Mead search (``_search_theta``) that can make
+    no more progress, by raising ``StopIteration`` from its callback (as
+    the univariate fitters' runaway watch does):
+
+    - its best point has reached an edge of the family (``_at_edge``): a
+      correlation matrix running to a singular one, where the likelihood
+      keeps rising and ``1 - rho`` holds only a few significant digits,
+      so that the likelihood jumps by up to 0.0035 between neighbouring
+      floats (#1919);
+    - its simplex has collapsed onto its best point to within a few
+      units in the last place: every point it last tried lies there, so
+      its tolerance on the likelihood (``fatol``), unmet only because the
+      likelihood differs at those neighbouring floats, never will be.
+
+    Either way the search would otherwise go on to its iteration limit
+    (20,000 iterations, up to half an hour, depending on the last bits a
+    CPU's vector instructions give). Its best point is kept and is then
+    verified like any other (``verified_maximum``, polished where it is
+    not one), and a correlation matrix at the edge is reported as having
+    no finite maximum, so a stopped search is never accepted silently
+    (principle 13).
+    """
+
+    #: How many units in the last place of each coordinate (of at least
+    #: 1) a point may lie from the best one and count as on it.
+    ULPS = 4.0
+
+    def __init__(
+        self,
+        fun: Callable[[npt.NDArray], float],
+        n: int,
+        at_edge: Callable[[npt.NDArray], bool],
+        to_bounded: Callable[[npt.NDArray], npt.NDArray],
+    ) -> None:
+        self.fun = fun
+        self.at_edge = at_edge
+        self.to_bounded = to_bounded
+        # A simplex has n + 1 points; two of its iterations' worth of
+        # trial points
+        self.keep = 2 * (n + 1)
+        self.tried: list = []
+        #: Why the search was stopped ("edge" or "collapsed"), or None.
+        self.stopped: str | None = None
+
+    def objective(self, phi: npt.NDArray) -> float:
+        self.tried.append(onp.array(phi, dtype=float))
+        del self.tried[: -self.keep]
+        return self.fun(phi)
+
+    def callback(self, intermediate_result: Any) -> None:
+        best = onp.asarray(intermediate_result.x, dtype=float)
+        with onp.errstate(all="ignore"):
+            if self.at_edge(onp.asarray(self.to_bounded(best), dtype=float)):
+                self.stopped = "edge"
+                raise StopIteration
+        if len(self.tried) < self.keep:
+            return
+        ulp = self.ULPS * onp.spacing(onp.maximum(onp.abs(best), 1.0))
+        if all(onp.all(onp.abs(p - best) <= ulp) for p in self.tried):
+            self.stopped = "collapsed"
+            raise StopIteration
