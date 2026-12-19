@@ -539,7 +539,11 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
                     hi = onp.where(above, mid, hi)
                     lo = onp.where(above, lo, mid)
                 y = onp.where(missed, 0.5 * (lo + hi), y)
-                y = self._newton(y, lower, target, mu, lam, 4)
+                # (the polish only where bisection was used: a value
+                # found alone gets none where Newton's method reached it)
+                y = onp.where(
+                    missed, self._newton(y, lower, target, mu, lam, 4), y
+                )
             out = onp.exp(y)
         out = onp.where(p <= 0, 0.0, onp.where(s <= 0, onp.inf, out))
         return onp.where(onp.isnan(p) | onp.isnan(s), onp.nan, out)
@@ -554,7 +558,12 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
         steps: int,
     ) -> Any:
         """Newton's method in ``y = ln x`` on the log of the smaller tail
-        (``ln F`` where ``lower``, else ``ln S``), to ``target``."""
+        (``ln F`` where ``lower``, else ``ln S``), to ``target``. Each
+        value stops on its own (after the step that settles it), so that
+        its answer does not depend on the other values asked for with it
+        (#1898)."""
+        y = onp.array(onp.broadcast_arrays(y, lower, target, mu, lam)[0])
+        done = onp.zeros(y.shape, dtype=bool)
         for _ in range(steps):
             x = onp.exp(y)
             current = onp.where(
@@ -565,8 +574,9 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
             slope = onp.where(lower, slope, -slope)
             step = (current - target) / slope
             step = onp.clip(onp.where(onp.isfinite(step), step, 0.0), -2, 2)
-            y = y - step
-            if onp.all(onp.abs(step) <= 4e-16 * onp.maximum(1, onp.abs(y))):
+            y = onp.where(done, y, y - step)
+            done = done | (onp.abs(step) <= 4e-16 * onp.maximum(1, onp.abs(y)))
+            if onp.all(done):
                 break
         return y
 

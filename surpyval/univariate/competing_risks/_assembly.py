@@ -35,7 +35,6 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.integrate import IntegrationWarning
 from scipy.special import ndtri
 
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
@@ -76,9 +75,19 @@ def incidence_on_probability_scale(
     evaluations of :math:`g` are shared, one call over every point's
     nodes at each step, so a vector call gives each point its
     single-call value, bit for bit, at a fraction of the cost of one call
-    a point (#1898). An integral that ends before its accuracy target
-    (the integrator's limit of 2,000 subintervals, or a value that is not
-    finite) warns, naming how many points it affects.
+    a point (#1898). The points are taken 256 at a time, which bounds the
+    memory of one evaluation and changes no value. An integral that ends
+    before its accuracy target (the integrator's limit of 2,000
+    subintervals, or a value that is not finite) warns, naming how many
+    points it affects.
+
+    That holds only where ``quantile`` and each of ``others`` are
+    elementwise in the strict sense: each value the same, bit for bit,
+    whatever else is evaluated in the same call. numpy's elementwise
+    functions are; a solver that iterates until every value of the batch
+    has settled, or applies a fallback to the whole batch, is not (the
+    InverseGaussian, Hypoexponential and GeneralizedGamma quantiles were
+    not, until each value stopped on its own, #1898).
 
     Parameters
     ----------
@@ -108,8 +117,9 @@ def incidence_on_probability_scale(
 
     Warns
     -----
-    IntegrationWarning
-        Where a point's integral did not reach its accuracy target.
+    RuntimeWarning
+        Where a point's integral did not reach its accuracy target, with
+        the number of such points.
 
     Examples
     --------
@@ -133,10 +143,6 @@ def incidence_on_probability_scale(
     n = upper.shape[0]
     if n == 0:
         return np.zeros(0)
-    # The absolute floor of the incidence: 1e-11 of the smallest normal
-    # double (no relative accuracy is held below it), in the units of the
-    # integral on u = p / F_k.
-    floor = _FLOOR / upper
     s_end = [0.0] * len(others) if ends is None else list(ends)
 
     def survivals(p: npt.NDArray) -> npt.NDArray:
@@ -154,14 +160,61 @@ def incidence_on_probability_scale(
         # is 1 there.
         return np.where(np.isfinite(val), val, 1.0)
 
+    known = np.empty((n, 0)) if kinks is None else np.asarray(kinks)
+    known = np.broadcast_to(known, (n, known.shape[-1]))
+    out = np.empty(n)
+    failed = np.zeros(n, dtype=bool)
+    # The points a chunk at a time: each is integrated on its own, so the
+    # chunks change no value, and they bound the memory of one integrand
+    # call (every node of every point's step at once).
+    for start in range(0, n, _CHUNK):
+        part = slice(start, start + _CHUNK)
+        out[part], failed[part] = _incidence_points(
+            upper[part], survivals, known[part]
+        )
+    if failed.any():
+        warnings.warn(
+            f"The cumulative incidence's integral did not reach its "
+            f"accuracy target (about 1e-11 relative) at {int(failed.sum())} "
+            f"of {n} point(s), the first at F_k = "
+            f"{float(upper[failed][0]):.6g}: the integrator stopped at its "
+            f"limit of {_LIMIT} subintervals or met a value that is not "
+            "finite, and the value there may be inaccurate. Check the "
+            "causes' models at those times (a density with a spike or a "
+            "support that ends there), or compare with the Aalen-Johansen "
+            "estimate (CompetingRisks.fit).",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    return out
+
+
+#: The most points integrated together (see
+#: :func:`incidence_on_probability_scale`).
+_CHUNK = 256
+
+
+def _incidence_points(
+    upper: npt.NDArray,
+    survivals: Callable[[npt.NDArray], npt.NDArray],
+    known: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """The incidence at each point of ``upper`` (its F_k), each integrated
+    as a call with it alone, and whether its integral stopped before its
+    target: :func:`incidence_on_probability_scale` for one chunk of
+    points, ``survivals`` its integrand g(p) and ``known`` the known
+    kinks, one row a point."""
+    n = upper.shape[0]
+    # The absolute floor of the incidence: 1e-11 of the smallest normal
+    # double (no relative accuracy is held below it), in the units of the
+    # integral on u = p / F_k.
+    floor = _FLOOR / upper
     with np.errstate(all="ignore"):
         # The pieces of [0, 1] in u = p / F_k between the known points
         # where g can jump or kink, each point's piece s mapped onto
         # [s, s + 1] of the rule's variable w (QUADPACK's qagp
         # breakpoints, Piessens et al. 1983). Each point keeps only its
         # own non-empty pieces, in order, as a call with it alone does.
-        known = np.empty((n, 0)) if kinks is None else np.asarray(kinks)
-        known = np.broadcast_to(known, (n, known.shape[-1]))
         cut = known / upper[:, None]
         cut = np.where((cut > 0) & (cut < 1), cut, 1.0)
         knots = np.sort(
@@ -265,22 +318,47 @@ def incidence_on_probability_scale(
         # it is not resolved; it was 0 before too, where it underflowed).
         out = upper * total
         out = np.where(np.abs(out) < _FLOOR, 0.0, out)
-    if failed.any():
-        warnings.warn(
-            f"The cumulative incidence's integral did not reach its "
-            f"accuracy target (about 1e-11 relative) at {int(failed.sum())} "
-            f"of {n} point(s), the first at F_k = "
-            f"{float(upper[failed][0]):.6g}: the integrator stopped at its "
-            f"limit of {_LIMIT} subintervals or met a value that is not "
-            "finite, and the value there may be inaccurate. Check the "
-            "causes' models at those times (a density with a spike or a "
-            "support that ends there), or compare with the Aalen-Johansen "
-            "estimate (CompetingRisks.fit).",
-            IntegrationWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    return out
+    return out, failed
 
+
+# ``_gk21`` and ``_quad_vec_points`` below are adapted from SciPy's
+# ``scipy/integrate/_quad_vec.py`` (``_quadrature_gk``, ``quad_vec`` and
+# ``_subdivide_interval``), whose arithmetic and stopping rule they repeat
+# step for step. That code is used under its licence:
+#
+#   Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.
+#   All rights reserved.
+#
+#   Redistribution and use in source and binary forms, with or without
+#   modification, are permitted provided that the following conditions
+#   are met:
+#
+#   1. Redistributions of source code must retain the above copyright
+#      notice, this list of conditions and the following disclaimer.
+#
+#   2. Redistributions in binary form must reproduce the above
+#      copyright notice, this list of conditions and the following
+#      disclaimer in the documentation and/or other materials provided
+#      with the distribution.
+#
+#   3. Neither the name of the copyright holder nor the names of its
+#      contributors may be used to endorse or promote products derived
+#      from this software without specific prior written permission.
+#
+#   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+#   "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+#   LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+#   A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+#   OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+#   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+#   LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+#   DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+#   THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+#   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+#   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#
+# QUADPACK's nodes and weights (Piessens et al. 1983) are in the public
+# domain.
 
 #: The integrator's limit on the subintervals of one integral (scipy's
 #: ``quad_vec`` ``limit``, as #1766 set it); a test starves it.

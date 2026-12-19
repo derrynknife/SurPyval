@@ -6,7 +6,7 @@ v0.34 (unreleased)
 **Changed.**
 
 - **A parametric competing-risks incidence at many times is much
-  faster, with the same values bit for bit (#1898).**
+  faster (#1898).**
   ``ParametricCompetingRisks.cif`` and
   ``ParametricCompetingRisksRegression.cif``, and everything built on
   them (``probability_of_cause``, ``cb(on="cif")`` by every method,
@@ -16,10 +16,37 @@ v0.34 (unreleased)
   once a node for each time. On one machine 4001 times of two causes
   took 1.6 s (175 s before) and a regression's Wald ``cb`` at three
   times and rows 0.4 s (12 s). A regression shares the evaluations
-  between the times of one covariate row. An integral that stops at the
-  integrator's limit (2,000 subintervals) or on a value that is not
-  finite now warns (``IntegrationWarning``, with the number of times
-  affected); it was returned silently.
+  between the times of one covariate row, and the times are taken 256
+  at a time, so memory stays flat however many are asked (200 MB at
+  20,001 times). The values are those of the integral before, bit for
+  bit, for every cause whose functions give each value the same however
+  many are asked with it, which is now every distribution (next entry).
+  An integral that stops at the integrator's limit (2,000 subintervals)
+  or on a value that is not finite now warns (``RuntimeWarning``, with
+  the number of times affected); it was returned silently. The rebuilt
+  integrator follows SciPy's ``quad_vec`` step for step and carries
+  SciPy's BSD-3-Clause notice.
+- **``InverseGaussian.qf``, ``Hypoexponential.qf`` and
+  ``GeneralizedGamma.qf`` give each value the same whatever else is
+  asked with it (intentional numerical change, #1898).** Each solver
+  stopped when every value of the call had settled (and the
+  InverseGaussian's polish after its bisection ran on every value when
+  any one needed it), so a value's last bits depended on the others
+  asked with it. Each value now stops on its own, as ``solve_log_tails``
+  does, and has the value it had when asked alone, which a value asked
+  alone keeps bit for bit. A quantile asked in an array moves by up to
+  5.7e-14 relative (the GeneralizedGamma of the conformance fixture);
+  for example ``InverseGaussian(10, 20).qf(0.53814331321927822)`` in a
+  batch of 600 was 8.573294252603887 and is 8.573294252603878,
+  ``Hypoexponential(0.5, 1.5).qf`` at 1 - 3.06e-13 was 58.442185912396496
+  and is 58.442185912396525, and ``GeneralizedGamma(0, 1, -0.7).qf`` at
+  1 - 2.4e-14 was 5736583422.024807 and is 5736583422.024786. Both are
+  within the solvers' accuracy: against mpmath at 50 digits the new
+  value is the closer at 81 of 181, 88 of 349 and 91 of 232 moved
+  values, the old one at the rest but those equal. Draws of a fitted
+  model of these families, which go through ``qf``, can move in their
+  last bits likewise. A conformance check now holds every
+  distribution's ``qf``, ``sf`` and ``ff`` to this.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software

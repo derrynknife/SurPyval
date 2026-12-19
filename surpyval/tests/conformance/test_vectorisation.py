@@ -15,13 +15,18 @@ A model's functions are elementwise in the query, and keep its shape
   integrated Brier score);
 - with covariates, the rows are independent: evaluating several rows
   together gives what each gives alone, and one vector broadcasts over
-  every time (the survival-tree routing bug).
+  every time (the survival-tree routing bug);
+- a distribution's ``qf``, ``sf`` and ``ff`` give each value the same,
+  bit for bit, whether it is asked alone or with others (#1898: a solved
+  quantile that stopped when the whole batch had settled moved a
+  competing-risks incidence that shares its evaluations over times).
 """
 
 import numpy as np
 import pytest
 
 from surpyval.tests.conformance.registry import (
+    UNIVARIATE,
     WITH_COVARIATES,
     call,
     call_native,
@@ -144,3 +149,70 @@ def test_covariate_rows_are_independent(case):
             float,
         )
         np.testing.assert_allclose(one, tiled, rtol=1e-12, atol=0)
+
+
+def _plain_distribution(case):
+    return case.interface == UNIVARIATE and (
+        case.model_class == "surpyval.Parametric"
+    )
+
+
+def _batch_queries(model):
+    """Probabilities into both tails for ``qf``, and times around and far
+    beyond the model's quartiles for ``sf`` and ``ff``."""
+    rng = np.random.default_rng(1898)
+    p = np.sort(
+        np.concatenate(
+            [
+                rng.uniform(0, 1, 120),
+                10 ** -rng.uniform(1, 300, 30),
+                1 - 10 ** -rng.uniform(1, 15, 30),
+                [0.0, 0.5, 1.0],
+            ]
+        )
+    )
+    with np.errstate(all="ignore"):
+        try:
+            q = np.asarray(model.qf(np.array([0.01, 0.5, 0.99])), float)
+        except Exception:
+            q = np.array([1.0, 2.0, 3.0])
+    q = q[np.isfinite(q)]
+    lo, hi = (q.min(), q.max()) if q.size else (0.0, 10.0)
+    span = max(hi - lo, 1.0)
+    x = np.sort(
+        np.concatenate(
+            [
+                np.linspace(lo - span, hi + 2 * span, 120),
+                lo + span * 10 ** -rng.uniform(0, 12, 30),
+                [-1.0, 0.0, 1e300, np.inf],
+            ]
+        )
+    )
+    return {"qf": p, "sf": x, "ff": x}
+
+
+@pytest.mark.parametrize(
+    "case", cases_for("query_order", where=_plain_distribution)
+)
+def test_issue_1898_each_value_is_its_own(case):
+    # Each value of qf, sf and ff is the one it has asked alone, bit for
+    # bit: no iteration stops, or fallback applies, on the whole batch.
+    model = fitted(case)
+    for fname, x in _batch_queries(model).items():
+        if fname not in case.functions and fname != "qf":
+            continue
+        f = getattr(model, fname, None)
+        if f is None:
+            continue
+        with np.errstate(all="ignore"):
+            try:
+                together = np.asarray(f(x), float)
+            except (ValueError, NotImplementedError):
+                continue
+            alone = np.array(
+                [
+                    np.asarray(f(x[i : i + 1]), float).ravel()[0]
+                    for i in range(x.size)
+                ]
+            )
+        np.testing.assert_array_equal(together, alone, err_msg=fname)
