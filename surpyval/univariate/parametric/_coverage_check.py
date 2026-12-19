@@ -367,7 +367,7 @@ def _refuse_model(model: Any) -> None:
 
 
 @dataclass(frozen=True)
-class _Family:
+class Family:
     """What the check needs of a family of models: why it cannot check
     one (``refusal``), the data's rows ``(x, c, n)`` the design is read
     from (``units``), the start of the support (``support_low``), one
@@ -396,7 +396,7 @@ class _Family:
     covariate_names: Callable[[Any], Any] = lambda model: None
 
 
-def _family(model: Any) -> _Family:
+def _family(model: Any) -> Family:
     """The check's family of ``model``: a parametric regression model's
     (its own module), or the plain parametric models'."""
     from surpyval.univariate.regression.parametric_regression_model import (
@@ -404,9 +404,9 @@ def _family(model: Any) -> _Family:
     )
 
     if isinstance(model, ParametricRegressionModel):
-        from surpyval.univariate.regression import _coverage_check
+        from surpyval.univariate.regression._coverage_check import FAMILY
 
-        return _coverage_check.FAMILY
+        return FAMILY
     return PLAIN
 
 
@@ -447,7 +447,7 @@ def _reverse_km(x: npt.NDArray, c: npt.NDArray, n: npt.NDArray) -> _Design:
     )
 
 
-def _detect(model: Any, fam: _Family | None = None) -> _Design:
+def _detect(model: Any, fam: Family | None = None) -> _Design:
     """The design the data show (the module's docstring)."""
     x, c, n = (fam or _family(model)).units(model)
     total = int(n.sum())
@@ -482,7 +482,7 @@ def _warn_ambiguous(censored: int, time_: float, r: int) -> None:
     )
 
 
-def _design(model: Any, design: Any, fam: _Family | None = None) -> _Design:
+def _design(model: Any, design: Any, fam: Family | None = None) -> _Design:
     """The design to simulate: detected, named, or given as times."""
     fam = fam or _family(model)
     if design is None:
@@ -568,12 +568,12 @@ def _simulate(
             np.r_[np.zeros(r, dtype=int), 1],
             np.r_[np.ones(r), design.n - r],
         )
-    limit = _censoring_times(design, rng)
+    limit = censoring_times(design, rng)
     c = (life > limit).astype(int)
     return np.minimum(life, limit), c, ones
 
 
-def _censoring_times(design: _Design, rng: np.random.Generator) -> Any:
+def censoring_times(design: _Design, rng: np.random.Generator) -> Any:
     """Each unit's censoring time under a type I, fixed or random design:
     for random censoring, one independent draw per unit from the reverse
     Kaplan-Meier, its leftover probability at ``tau``."""
@@ -591,7 +591,7 @@ def _censoring_times(design: _Design, rng: np.random.Generator) -> Any:
 # -- the bound --------------------------------------------------------------
 
 
-def _points(on: str, x: Any) -> npt.NDArray:
+def check_points(on: str, x: Any) -> npt.NDArray:
     """The times (or, for ``on="quantile"``, the probabilities) ``x``
     as a checked 1-D array."""
     name = "x" if on in FUNCTIONS else "x (the probabilities)"
@@ -625,7 +625,7 @@ def _plain_target(
     the model's value of what is bounded, and ``bound_of(m, **kw)``, the
     bound of a model ``m``."""
     if on in FUNCTIONS or on == "quantile":
-        pts = _points(on, x)
+        pts = check_points(on, x)
         if on == "quantile":
             truth = np.asarray(model.qf(pts), dtype=float).reshape(-1)
             return pts, truth, lambda m, **kw: m.quantile_cb(pts, **kw)
@@ -854,7 +854,7 @@ def _refit(model: Any, x: Any, c: Any, n: Any) -> Any:
 
 def _replicate(
     model: Any,
-    fam: _Family,
+    fam: Family,
     design: _Design,
     seed: np.random.SeedSequence,
     bound_of: Callable[..., Any],
@@ -1179,7 +1179,7 @@ def _plain_fixed(model: Any) -> set:
 
 
 #: The plain parametric models' family of the check.
-PLAIN = _Family(
+PLAIN = Family(
     refusal=_plain_refusal,
     units=_plain_units,
     support_low=_plain_support_low,
