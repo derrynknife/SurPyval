@@ -26,6 +26,7 @@ from surpyval import (
     WeibullPH,
     life_models,
 )
+from surpyval.tests._helpers import lift_weibull_ah_lr_gap
 
 # The #583 design: Arrhenius in temperature, a power law in voltage, a
 # Weibull shape of 2.2; 85/105/125 C by 450/500 V, 12 units a cell, 3000 h.
@@ -239,12 +240,14 @@ def test_583_lr_bounds_of_a_fixed_parameter_and_a_restored_model(alt):
 
 
 def test_583_a_bound_on_the_additive_hazards_model():
+    # (On an Exponential baseline: WeibullAH refuses method='lr', a
+    # documented gap, test_weibull_ah_lr_gap.py.)
     rng = np.random.default_rng(3)
     Z = rng.uniform(0, 1, size=(80, 1))
     x = rng.weibull(1.5, 80) * 10.0 / (1.0 + Z[:, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullAH.fit(x, Z=Z)
+        model = sp.ExponentialAH.fit(x, Z=Z)
     band = model.cb([2.0, 8.0], [0.5], method="lr")
     est = model.sf([2.0, 8.0], [0.5])
     assert np.all((band[:, 0] < est) & (est < band[:, 1]))
@@ -531,16 +534,20 @@ def test_617_wald_bound_of_a_constant_smaller_than_the_difference_step():
     assert lo < model.qf(0.1, USE) < hi
 
 
-def test_837_additive_hazards_bound_reaches_the_edge_of_the_support():
+def test_837_additive_hazards_bound_reaches_the_edge_of_the_support(
+    monkeypatch,
+):
     # The likelihood-ratio region of an additive hazards model is cut off
     # where its support limit binds (H >= 0 at the observations, #828).
     # The searches stepped into the undefined likelihood beyond it, and
     # the line back to the estimate crossed it, so coef_1's 99% lower
     # bound (-0.0188) came out inside its 95% one. Held to the support,
     # both are where the deviance reaches crit with that limit active:
-    # -0.02651 and -0.04187 by a brute-force constrained search.
+    # -0.02651 and -0.04187 by a brute-force constrained search. (A test
+    # of the search engine: WeibullAH refuses method='lr' to users.)
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
+    lift_weibull_ah_lr_gap(monkeypatch)
     case = CASE_BY_NAME["WeibullAH"]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -775,6 +782,8 @@ def test_a_band_is_never_short_of_a_point_its_searches_found_inside(
     from surpyval._likelihood_ratio.search import _lr_hair
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
+    # (WeibullAH refuses method='lr' to users; this is of the engine)
+    lift_weibull_ah_lr_gap(monkeypatch)
     sides = []
     solve_side = sm._PsiBoundSearch.solve_side
     searched = sm._PsiBoundSearch._solve_side
@@ -949,6 +958,8 @@ def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
         return bound
 
     monkeypatch.setattr(sm._PsiBoundSearch, "solve_side", recorded)
+    # (WeibullAH refuses method='lr' to users; this is of the engine)
+    lift_weibull_ah_lr_gap(monkeypatch)
     case = CASE_BY_NAME["WeibullAH"]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

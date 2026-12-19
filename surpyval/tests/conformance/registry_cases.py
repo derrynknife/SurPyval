@@ -5175,6 +5175,7 @@ _LR_NIGHTLY = {"NegativeBinomial", "ExpoWeibull"} | {
 # case of each kind of covariate link, at two times (with the case's
 # first two covariate rows): a multiplier on the hazard, on the time, on
 # the odds, an additive hazard, and the accelerated life model of #583.
+# (The additive hazard's, WeibullAH's, are refused: _REGRESSION_LR_GAP.)
 _WHOLE_LINE = ("Normal", "Gumbel", "Logistic")
 _REGRESSION_LR_X = {
     "WeibullPH": (2.0, 8.0),
@@ -5188,6 +5189,12 @@ _REGRESSION_LR_X = {
     "WeibullPromotionTimeCure": (2.0, 8.0),
     "WeibullZeroInflated": (2.0, 8.0),
 }
+#: Cases of _REGRESSION_LR_X whose likelihood-ratio bounds are refused as
+#: a documented gap: their bootstrap is swept at those times, and
+#: registry_bound_methods.py declares no 'lr'. WeibullAH's region can hold
+#: a second optimum at a large shape, where the search can stop short with
+#: no warning (maintainer, 19 Dec 2026; test_weibull_ah_lr_gap.py).
+_REGRESSION_LR_GAP = {"WeibullAH"}
 
 
 # Fits with no parameter covariance by design, so no Wald bounds: the
@@ -7096,8 +7103,7 @@ def _bounds(case):
             wald=False,
             slow=True,
         )
-        return (
-            *wald,
+        lr_bounds = (
             Bound(
                 "cb",
                 on=_ON_ALL,
@@ -7121,6 +7127,10 @@ def _bounds(case):
                 label="cs_cb[lr]",
                 **lr,
             ),
+        )
+        return (
+            *wald,
+            *(() if case.name in _REGRESSION_LR_GAP else lr_bounds),
             # The bootstrap (#617, #1630): the calls with the same
             # n_boot and seed share one set of refits.
             Bound(
