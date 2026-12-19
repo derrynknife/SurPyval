@@ -198,6 +198,9 @@ module = [
     # worker, the shared-unit scheduler); neither ships type hints.
     'threadpoolctl',
     'xdist.*',
+    # numpy's compiled core, which the copula axes test reads the CPU's
+    # vector-instruction paths from; numpy ships no stubs for it.
+    'numpy._core._multiarray_umath',
 ]
 ignore_missing_imports = true
 
