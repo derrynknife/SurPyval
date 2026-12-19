@@ -222,3 +222,38 @@ def test_the_support_overflowing_is_off_it_to_the_searches():
     far = support(np.array([_MU, 1e3 * _S]))
     assert far.shape == (1,) and np.isnan(far).all()
     assert support(np.array([_MU, _S]))[0] == pytest.approx(6.0 - _MU)
+
+
+@pytest.mark.parametrize("alpha", [0.05, 1e-6])
+def test_a_function_overflowing_inside_the_region_is_short_and_warned(alpha):
+    # The function raises OverflowError on the outer half of the region
+    # (deviance above half the critical value), the likelihood does not:
+    # there the function has no value, so the bound is short of the
+    # region's extreme and says so; it is never beyond it, as a value
+    # read in place of the overflow (0, or any number) would make it.
+    crit = float(chi2.ppf(1 - alpha, 1))
+
+    def psi(theta):
+        if 2.0 * (_plain(theta) - _NLL_HAT) > 0.5 * crit:
+            math.exp(1e3)
+        return float(theta[0] + theta[1])
+
+    def region():
+        return LikelihoodRegion(
+            _plain,
+            [_MU, _S],
+            ["mu", "sigma"],
+            [(None, None), (0, None)],
+            set(),
+            np.diag([_S**2 / _N, _S**2 / (2 * _N)]),
+        )
+
+    reference = profile_bounds(
+        region(), lambda theta: float(theta[0] + theta[1]), alpha, "two-sided"
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = profile_bounds(region(), psi, alpha, "two-sided")
+    assert any("did not converge" in str(w.message) for w in caught)
+    assert reference[0] * (1 - 1e-9) <= got[0] < got[1]
+    assert got[1] <= reference[1] * (1 + 1e-9)

@@ -213,3 +213,86 @@ def test_an_interior_stationary_point_on_an_edge_is_checked(alpha_ci, bound):
         assert upper == pytest.approx(edge, rel=1e-9)
     else:
         assert upper < edge
+
+
+class _Limit:
+    """A stand-in for a limit of the family's likelihood (``LimitFit``):
+    its own searches answer ``[nan, nan]`` and say whether their upper
+    side settled."""
+
+    def __init__(self, unsettled):
+        from types import SimpleNamespace
+
+        self.unsettled = unsettled
+        self.__dict__["_lr_limit_function"] = lambda psi: psi
+        # (as a ``LimitFit``: no better likelihood than the fit, settled)
+        self.model = SimpleNamespace(_neg_ll=np.inf, shortfall=None)
+        self.path = (0, 1.0)
+        self.sides = ()
+
+    def _free(self):
+        return [0]
+
+    def _lr_region(self, free, crit):
+        return ()
+
+    def _cb_lr_psi_bounds(self, *args, unsettled=None, **kwargs):
+        if self.unsettled:
+            unsettled.add(1.0)
+        return [np.nan, np.nan]
+
+
+def _widened(monkeypatch, members_unsettled, limit_unsettled, gain):
+    """The Normal region's two-sided 95% bounds on ``mu`` through the
+    public front door, ``profile_bounds``, with a limit of the likelihood
+    that moves the upper bound out by ``gain``; the members' upper side
+    unsettled or not, the limit's own search unsettled or not. Whether
+    it warned."""
+    from surpyval._likelihood_ratio.profile import profile_bounds
+
+    s = _search()
+    region = s.model
+    limit = _Limit(limit_unsettled)
+    monkeypatch.setattr(region, "_lr_limit_fits", lambda: [limit])
+
+    def widen(found, crit, bound, theirs):
+        theirs(limit, crit)
+        out = np.array(found, dtype=float)
+        out[0, 1] += gain
+        return out
+
+    monkeypatch.setattr(region, "_lr_widen", widen)
+    members = region._cb_lr_psi_bounds
+
+    def searched(*args, unsettled=None, **kwargs):
+        out = members(*args, unsettled=unsettled, **kwargs)
+        if members_unsettled:
+            unsettled.add(1.0)
+        return out
+
+    monkeypatch.setattr(region, "_cb_lr_psi_bounds", searched)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        profile_bounds(
+            region, lambda theta: float(theta[0]), 0.05, "two-sided"
+        )
+    return any("did not converge" in str(w.message) for w in caught)
+
+
+def test_a_side_the_limit_moves_keeps_the_members_unsettled_flag(monkeypatch):
+    # The members' search did not settle its upper side, and the limit
+    # moved that side out by more than the probes' resolution: the
+    # members may still reach further than the limit, so the side is
+    # unsettled and the bound warns (``profile._widen``).
+    assert _widened(monkeypatch, True, False, 0.5)
+
+
+def test_a_side_the_limit_settles_is_settled(monkeypatch):
+    # The members' unsettled answer ran out onto the limit's checked bound
+    # (to the probes' resolution): the limit is the extreme, checked.
+    assert not _widened(monkeypatch, True, False, 1e-12)
+
+
+def test_a_side_the_limits_own_search_leaves_unsettled_warns(monkeypatch):
+    assert _widened(monkeypatch, False, True, 0.5)
+    assert not _widened(monkeypatch, False, False, 0.5)

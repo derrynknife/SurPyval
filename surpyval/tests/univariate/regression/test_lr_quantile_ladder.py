@@ -276,3 +276,31 @@ def test_weibull_ah_unsettled_probability_bound_warns():
     warned = any("did not converge" in str(w.message) for w in caught)
     assert value >= 0.0
     assert value == 0.0 or warned
+
+
+def test_weibull_ah_positive_cumulative_hazard_bound_is_not_taken_to_0():
+    # At Z = [0, 0] the cumulative hazard is (x / alpha)**beta > 0 at
+    # every point of the region, so its lower bound is positive, however
+    # small: at x = 0.1, 95% one-sided, about 8e-11 (dev 8.2765e-11). A
+    # bound counts as the end of its range, 0, only within the probes'
+    # resolution of it (1e-14 on this scale); a looser rule would report
+    # 0 here.
+    case = reg.CASE_BY_NAME["WeibullAH"]
+    model = case.fit(case.data())
+    Z = np.array([[0.0, 0.0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = float(
+            np.ravel(
+                model.cb(
+                    np.array([0.1]),
+                    Z,
+                    on="Hf",
+                    method="lr",
+                    alpha_ci=0.05,
+                    bound="lower",
+                )
+            )[0]
+        )
+    estimate = float(np.ravel(model.Hf(np.array([0.1]), Z))[0])
+    assert 1e-11 < lower < estimate
