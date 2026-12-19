@@ -239,15 +239,16 @@ def test_583_lr_bounds_of_a_fixed_parameter_and_a_restored_model(alt):
     assert np.all(np.isfinite(restored.cb(100.0, Z[0] / 100.0)))
 
 
-def test_583_a_bound_on_the_additive_hazards_model():
-    # (On an Exponential baseline: WeibullAH refuses method='lr', a
-    # documented gap, test_weibull_ah_lr_gap.py.)
+@pytest.mark.parametrize("fitter", ["ExponentialAH", "GumbelAH"])
+def test_583_a_bound_on_the_additive_hazards_model(fitter):
+    # (On an Exponential and a Gumbel baseline: WeibullAH refuses
+    # method='lr', a documented gap, test_weibull_ah_lr_gap.py.)
     rng = np.random.default_rng(3)
     Z = rng.uniform(0, 1, size=(80, 1))
     x = rng.weibull(1.5, 80) * 10.0 / (1.0 + Z[:, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.ExponentialAH.fit(x, Z=Z)
+        model = getattr(sp, fitter).fit(x, Z=Z)
     band = model.cb([2.0, 8.0], [0.5], method="lr")
     est = model.sf([2.0, 8.0], [0.5])
     assert np.all((band[:, 0] < est) & (est < band[:, 1]))

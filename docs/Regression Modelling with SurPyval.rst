@@ -2650,8 +2650,9 @@ model on a Weibull baseline (``WeibullAH``, ``AH(Weibull)``), whose
 likelihood-ratio region can hold a second optimum at a large shape, where
 the search can stop at the first, short of the region's extreme with no
 warning (a 95% bound on the hazard was found 7.8% short). Every
-``method='lr'`` on it raises a ``ValueError`` naming the bootstrap
-(``method='bootstrap'`` or ``'bca'``) and the Wald bound instead.
+``method='lr'`` on it, or on a competing-risks or multi-state model
+built on it, raises a ``ValueError`` naming the bootstrap
+(``method='bootstrap'`` or ``'bca'``) instead.
 
 .. jupyter-execute::
 

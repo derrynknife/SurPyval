@@ -9,16 +9,22 @@ v0.34 (unreleased)
   Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
   gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),
   ``param_cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` and
-  ``cb_tvc`` raise a ``ValueError`` where they returned numbers. Its
-  likelihood-ratio region can hold a second optimum at a large shape, and
-  the search could stop at the first, short of the region's extreme with
-  no warning: on the conformance fixture the 95% upper bound on ``hf(2)``
-  at ``Z = [0, 1.8]`` was 0.144041 where a point inside the region gives
-  0.156251 (7.8% short), and quantile bounds were short too. The refusal
-  names the argument and the bounds to use instead: ``method='bootstrap'``
-  or ``method='bca'`` (the case bootstrap), or ``method='wald'`` (the
-  default). The other additive hazards baselines keep their
-  likelihood-ratio bounds. A fix of the search is to follow the release.
+  ``cb_tvc`` raise a ``ValueError`` where they returned numbers, and so do
+  ``ParametricCompetingRisksRegression.cb`` with a ``WeibullAH`` cause and
+  the parametric multi-state models' ``cb`` and ``length_of_stay_cb`` with
+  a ``WeibullAH`` transition. Its likelihood-ratio region can hold a
+  second optimum at a large shape, and the search could stop at the first,
+  short of the region's extreme with no warning: on the conformance
+  fixture the 95% upper bound on ``hf(2)`` at ``Z = [0, 1.8]`` was
+  0.144041 where a point inside the region gives 0.156251 (7.8% short),
+  and quantile bounds were short too. The refusal names the argument and
+  the bounds to use instead: ``method='bootstrap'`` or ``method='bca'``
+  (the case bootstrap); on a fit to time-varying covariates, which has no
+  bootstrap, the Wald bound (the default), which is approximate in small
+  samples. The bootstrap's warning about refits that did not reach a
+  maximum no longer suggests ``method='lr'`` on such a fit. The other
+  additive hazards baselines keep their likelihood-ratio bounds. A fix of
+  the search is to follow the release.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software

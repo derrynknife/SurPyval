@@ -5175,13 +5175,17 @@ _LR_NIGHTLY = {"NegativeBinomial", "ExpoWeibull"} | {
 # case of each kind of covariate link, at two times (with the case's
 # first two covariate rows): a multiplier on the hazard, on the time, on
 # the odds, an additive hazard, and the accelerated life model of #583.
-# (The additive hazard's, WeibullAH's, are refused: _REGRESSION_LR_GAP.)
+# (The additive hazard's, WeibullAH's, are refused: _REGRESSION_LR_GAP;
+# ExponentialAH sweeps the kind instead.)
 _WHOLE_LINE = ("Normal", "Gumbel", "Logistic")
 _REGRESSION_LR_X = {
     "WeibullPH": (2.0, 8.0),
     "LogNormalAFT": (2.0, 8.0),
     "WeibullPO": (2.0, 8.0),
     "WeibullAH": (2.0, 8.0),
+    # (the additive hazard's sweep, WeibullAH's being refused: a baseline
+    # with no shape)
+    "ExponentialAH": (2.0, 8.0),
     "WeibullAL[PowerExponential]": (3.0, 10.0),
     "WeibullDistributional": (2.0, 8.0),
     "LogNormalDistributional": (2.0, 8.0),

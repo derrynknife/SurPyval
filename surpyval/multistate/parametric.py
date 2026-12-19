@@ -458,10 +458,18 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a transition's hazard runs to
         0 and its family reaches 0 only as a limit no member reaches
-        (``_bounds.no_lr_at_limit``)."""
+        (``_bounds.no_lr_at_limit``), or where a transition's regression
+        refuses it as a documented gap (``lr_gaps``: an additive hazards
+        model on a Weibull baseline), with that model's reason."""
         from surpyval.multistate import _bounds
+        from surpyval.univariate.regression._inference import lr_gaps
 
-        why = _bounds.no_lr_at_limit(self)
+        why = _bounds.no_lr_at_limit(self) or lr_gaps(
+            (f"the move {name}", m)
+            for name, m in zip(
+                self.transitions.transition_names(), self._models()
+            )
+        )
         if why is None:
             return check_bound_method(self, name, method, _METHODS)
         offered = tuple(m for m in _METHODS if m != "lr")
