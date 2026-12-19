@@ -502,7 +502,7 @@ def test_random_censoring_probabilities_match_the_hand_reverse_km():
     design = _detected(model)
     rng = np.random.default_rng(SEED_REVIEW)
     draws = np.array(
-        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+        [_coverage_check.censoring_times(design, rng) for _ in range(1000)]
     )
     assert draws.shape == (1000, 10)
     expected = {3.0: 1 / 9, 6.0: 4 / 27, 8.0: 5 / 27, 11.0: 5 / 9}
@@ -527,7 +527,7 @@ def test_random_censoring_respects_the_counts():
     assert design.name == "random" and design.n == 10
     rng = np.random.default_rng(SEED_REVIEW + 1)
     draws = np.array(
-        [_coverage_check._censoring_times(design, rng) for _ in range(1000)]
+        [_coverage_check.censoring_times(design, rng) for _ in range(1000)]
     )
     assert draws.shape == (1000, 10)
     for time_, p in {3.0: 2 / 7, 8.0: 5 / 7}.items():

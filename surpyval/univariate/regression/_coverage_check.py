@@ -41,7 +41,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.univariate.parametric import _coverage_check as engine
+from surpyval.univariate.parametric._coverage_check import (
+    Family,
+    censoring_times,
+    check_points,
+)
 
 from . import kinds
 
@@ -227,7 +231,7 @@ def simulate(
         c = np.ones(design.n, dtype=int)
         c[order[:r]] = 0
         return np.where(c == 1, stop, life), c, ones, Z
-    limit = engine._censoring_times(design, rng)
+    limit = censoring_times(design, rng)
     c = (life > limit).astype(int)
     return np.minimum(life, limit), c, ones, Z
 
@@ -455,7 +459,7 @@ def target(
             )
         truth = np.asarray(model.mean(row), dtype=float).reshape(-1)
         return None, truth, lambda m, **kw: m.mean_cb(row, **kw)
-    pts = engine._points(on, x)
+    pts = check_points(on, x)
     if on == "quantile":
         truth = np.asarray(model.qf(pts, row), dtype=float).reshape(-1)
         return pts, truth, lambda m, **kw: m.quantile_cb(pts, row, **kw)
@@ -495,7 +499,7 @@ def covariate_row(model: Any, on: str, Z: Any) -> npt.NDArray | None:
 
 
 #: The regression family of the check.
-FAMILY = engine._Family(
+FAMILY = Family(
     refusal=refusal,
     units=units,
     support_low=support_low,
