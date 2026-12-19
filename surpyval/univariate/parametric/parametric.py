@@ -2570,14 +2570,14 @@ class Parametric(
             t=self.data["t"],
         )
 
-    def _lr_no_maximum(self) -> tuple[str, str] | None:
-        """Why this fit has no likelihood-ratio bounds because it is not a
+    def _no_maximum(self) -> tuple[str, str] | None:
+        """Why this fit has no bounds of any kind because it is not a
         maximum of its likelihood, which is unbounded where the search
         stopped, and what to use instead, as ``(why, use)``; ``None``
-        otherwise. The family says (``_lr_no_maximum``: a Beta4 end run
-        onto its extreme observation, #1862); an offset run onto the
-        first failure is refused by the offset's searches (#1689)."""
-        family = getattr(self.dist, "_lr_no_maximum", None)
+        otherwise. The family says (``_no_maximum``: a Beta4 end run onto
+        its extreme observation, #1862); an offset run onto the first
+        failure is refused by the offset's searches (#1689)."""
+        family = getattr(self.dist, "_no_maximum", None)
         if (
             family is None
             or self.method != "MLE"
@@ -2594,6 +2594,21 @@ class Parametric(
         }
         with np.errstate(all="ignore"):
             return family(self.surv_data, self.params[: len(names)], fixed)
+
+    def _refuse_no_maximum(self, name: str) -> None:
+        """Refuse the bound method ``name`` of a fit with no maximum
+        (:meth:`_no_maximum`), whatever its ``method=``: Wald, likelihood
+        ratio and bootstrap alike, as the maintainer decided (#1862).
+        Every bound method calls it before anything else is computed."""
+        no_maximum = self._no_maximum()
+        if no_maximum is None:
+            return
+        why, use = no_maximum
+        raise ValueError(
+            f"{self.dist.name}.{name} has no bound on this fit, of any "
+            "kind (method='wald', the default, 'lr', 'bootstrap' or 'bca'): "
+            f"{why}. Use {use}."
+        )
 
     def _is_fixed_param(self, name: str) -> bool:
         """Whether ``name`` was fixed at fit time."""
@@ -5336,10 +5351,10 @@ class Parametric(
                 ),
             )
         # A fit that is not a maximum, its likelihood unbounded where it
-        # stopped (a Beta4 end on an observation, #1862), has no
-        # likelihood region to bound
-        no_maximum = self._lr_no_maximum()
-        offered: tuple[str, ...] = ("wald",) if no_maximum else ("wald", "lr")
+        # stopped (a Beta4 end on an observation, #1862), has no bound of
+        # any kind
+        self._refuse_no_maximum(name)
+        offered: tuple[str, ...] = ("wald", "lr")
         refused: Any = None
         if bootstrap and self._bootstrap_refusal is not None:
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
@@ -5371,7 +5386,6 @@ class Parametric(
             name,
             method,
             offered,
-            lr=no_maximum,
             exact=exact,
             bootstrap=refused,
             bca=refused,
@@ -5449,6 +5463,7 @@ class Parametric(
         method: Any = None,
     ) -> None:
         self._refuse_unbounded_fit(method)
+        self._refuse_no_maximum(what)
         self._refuse_probability_model(what)
         check_option("bound", bound, BOUNDS)
         if not 0 < alpha_ci < 1:
@@ -6445,7 +6460,13 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._require_data("get_plot_data()")
         cb_func: Callable[[Any], Any] | None
-        if self.method == "MLE" and self._has_core_covariance():
+        # (a fit with no maximum has no band to draw: its bounds refuse,
+        # #1862)
+        if (
+            self.method == "MLE"
+            and self._has_core_covariance()
+            and self._no_maximum() is None
+        ):
 
             def _cb_func(x_model: npt.NDArray) -> Any:
                 # (the plot's band is drawn as the bound is, and an offset

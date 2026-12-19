@@ -234,24 +234,26 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         params = [values.get(name) for name in self.parameter_names]
         return list(self._ends_on_extremes(surv_data, params, False))
 
-    def _lr_no_maximum(
+    def _no_maximum(
         self, surv_data: SurpyvalData, params: Any, fixed: set[str]
     ) -> tuple[str, str] | None:
-        """Why a maximum-likelihood fit at ``params`` has no
-        likelihood-ratio bounds, and what to use instead, as
-        ``(why, use)``; ``None`` where it has them (#1862).
+        """Why a maximum-likelihood fit at ``params`` has no bounds of any
+        kind, and what to use instead, as ``(why, use)``; ``None`` where
+        it has them (#1862).
 
         A fit that ran a support end onto its extreme observation
         (:meth:`_at_unbounded_edge`, which makes its ``maximum`` "no
         finite maximum") is not a maximum: the likelihood rises without
-        bound there along the end's shape below 1, so there is no
-        likelihood region to bound, and the bounds returned were where
-        the searches stopped. On the registry's fixture the ``cb``
-        bounds moved by up to 3 on the logit scale with the last bits of
-        the critical value. An end whose shape the user held at 1 or
-        more (``fixed``) is not unbounded there. A fit with both ends
-        strictly outside the data is a local maximum, as an offset fit
-        with a shape above 1 is (#1689), and keeps its bounds."""
+        bound there along the end's shape below 1, so the fit is where
+        the search stopped. There is no likelihood region to bound (on
+        the registry's fixture the likelihood-ratio bounds moved by up to
+        3 on the logit scale with the last bits of the critical value),
+        the curvature the Wald bound reads describes no estimate (on the
+        fixture three of the four variances are negative), and the bootstrap's refits run to
+        the edges too. An end whose shape the user held at 1 or more
+        (``fixed``) is not unbounded there. A fit with both ends strictly
+        outside the data is a local maximum, as an offset fit with a
+        shape above 1 is (#1689), and keeps its bounds."""
         params = np.asarray(params, dtype=float)
         ends = self._ends_on_extremes(surv_data, params, False)
         shape = {"a": 0, "b": 1}
@@ -274,14 +276,18 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             "the fit ran "
             + " and ".join(ends.values())
             + f", where the likelihood is unbounded ({infinite}), so "
-            "there is no maximum-likelihood estimate and no "
-            "likelihood-ratio interval (Smith 1985)"
+            "there is no maximum-likelihood estimate (Smith 1985): the "
+            "fit is where the search stopped, and no interval about it "
+            "has a meaning, Wald (the curvature there), likelihood-ratio "
+            "(no maximum to measure from) or bootstrap (its refits run to "
+            "the edges too)"
         )
         use = (
             "how='MPS' (maximum product of spacings, Cheng and Amin 1983), "
-            "which has an estimate here, with method='bootstrap' or "
-            "method='bca' on that fit; or, where the ends of the support "
-            "are known, fix them with fixed={'a': ..., 'b': ...}"
+            "which has an estimate here, and the bootstrap or BCa bounds "
+            "of that fit; or, where the ends of the support are known, fix "
+            "them with fixed={'a': ..., 'b': ...}, which leaves a "
+            "two-parameter Beta on [a, b] with every bound"
         )
         return why, use
 
