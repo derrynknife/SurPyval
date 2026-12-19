@@ -142,3 +142,134 @@ def test_the_options_deselect_before_the_parts_are_chosen(
     assert not set(parts[0]) & set(parts[1])
     # without the options, nothing is left out
     assert _collect(conftest, items)[0] == [i.nodeid for i in items]
+
+
+def _parts(conftest, items, n, **options):
+    """The tests of each of the ``n`` parts, through the collection
+    hook."""
+    return [
+        _collect(conftest, items, **options, **{"--shard": f"{k}/{n}"})[0]
+        for k in range(1, n + 1)
+    ]
+
+
+def _each_test_once(parts, ids):
+    every = [i for part in parts for i in part]
+    assert len(every) == len(set(every)), "a test is in two parts"
+    assert set(every) == set(ids), "the parts are not the whole set"
+
+
+def test_shared_units_are_one_part_and_the_parts_hold_each_test_once(
+    pytestconfig, monkeypatch, tmp_path
+):
+    """A synthetic case: a module of ``SHARED_BY_MODULE`` and the tests of
+    one parametrize id in a module of ``SHARED_BY_PARAMETER`` land in one
+    part each, and the parts hold every test once, with and without
+    recorded times."""
+    conftest = _root_conftest(pytestconfig)
+    whole = "surpyval/tests/test_whole.py"
+    by_id = "surpyval/tests/test_by_id.py"
+    monkeypatch.setattr(conftest, "SHARED_BY_MODULE", (whole,))
+    monkeypatch.setattr(conftest, "SHARED_BY_PARAMETER", (by_id,))
+    ids = [f"{whole}::test_{k}" for k in range(6)]
+    ids += [f"{by_id}::test_{f}[{p}]" for f in "ab" for p in ("x", "y")]
+    ids += [f"surpyval/tests/test_other.py::test_{k}" for k in range(20)]
+    assert {conftest._shared_unit(i) for i in ids[:6]} == {whole}
+    assert conftest._shared_unit(f"{by_id}::test_a[x]") == (
+        conftest._shared_unit(f"{by_id}::test_b[x]")
+    )
+    # one unit a parameter, not one for the module
+    assert conftest._shared_unit(f"{by_id}::test_a[x]") != (
+        conftest._shared_unit(f"{by_id}::test_a[y]")
+    )
+    times = tmp_path / "times.json"
+    times.write_text(json.dumps({i: float(len(i) % 7) for i in ids[::2]}))
+    items = [_item(i) for i in ids]
+    for options in ({}, {"--shard-durations": str(times)}):
+        parts = _parts(conftest, items, 4, **options)
+        _each_test_once(parts, ids)
+        for together in (
+            ids[:6],
+            [f"{by_id}::test_{f}[x]" for f in "ab"],
+            [f"{by_id}::test_{f}[y]" for f in "ab"],
+        ):
+            assert sum(bool(set(together) & set(p)) for p in parts) == 1
+
+
+def _recorded():
+    with open(ROOT / ".github" / "test_durations.json") as f:
+        return json.load(f)
+
+
+def test_the_registered_modules_exist(pytestconfig):
+    """A renamed or removed module in a registry would group nothing."""
+    conftest = _root_conftest(pytestconfig)
+    for path in conftest.SHARED_BY_MODULE + conftest.SHARED_BY_PARAMETER:
+        assert (ROOT / path).is_file(), path
+
+
+@pytest.mark.parametrize(
+    "n, subset", [(8, False), (4, True)], ids=["3.12-full", "subset"]
+)
+def test_the_parts_of_the_recorded_tests_hold_each_once(
+    pytestconfig, n, subset
+):
+    """The release run's layouts on the recorded test ids, through the
+    collection hook: eight parts of every test (3.12), and four of the
+    tests left after ``--skip-listed`` (3.11 and 3.13; the conformance
+    sample needs the collected parameters, so it is not applied here).
+    Every test is in exactly one part, and each unit of
+    ``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in one."""
+    conftest = _root_conftest(pytestconfig)
+    ids = sorted(_recorded())
+    options = {"--shard-durations": str(ROOT / ".github/test_durations.json")}
+    if subset:
+        listed = str(ROOT / ".github" / "long_tests.txt")
+        options["--skip-listed"] = listed
+        ids = [i for i in ids if i not in conftest._listed(listed)]
+    parts = _parts(conftest, [_item(i) for i in ids], n, **options)
+    _each_test_once(parts, ids)
+    part_of = {i: k for k, part in enumerate(parts) for i in part}
+    shared = {}
+    for i in ids:
+        unit = conftest._shared_unit(i)
+        if unit != i:
+            shared.setdefault(unit, set()).add(part_of[i])
+    assert shared, "no shared unit among the recorded tests"
+    split = {u: p for u, p in shared.items() if len(p) > 1}
+    assert not split, f"units split over parts: {sorted(split)[:5]}"
+    grouped = {u.split("::")[0] for u in shared}
+    for path in conftest.SHARED_BY_MODULE:
+        assert path in grouped, f"{path} has no recorded test"
+
+
+class _XdistConfig:
+    """What the scheduler hook and xdist's scheduler read of the config."""
+
+    def __init__(self):
+        self.option = SimpleNamespace(loadscopereorder=True)
+
+    def getvalue(self, name):
+        return {"dist": "loadgroup", "tx": ["2*popen"]}[name]
+
+    def getoption(self, name):
+        return None
+
+
+def test_the_scheduler_gives_each_unit_one_scope(pytestconfig, monkeypatch):
+    """Under ``--dist loadgroup`` xdist sends each scope to one worker; the
+    hook's scheduler makes each shared unit one scope, and leaves every
+    other test a scope of its own (as xdist's loadgroup does)."""
+    pytest.importorskip("xdist")
+    conftest = _root_conftest(pytestconfig)
+    whole = "surpyval/tests/test_whole.py"
+    by_id = "surpyval/tests/test_by_id.py"
+    monkeypatch.setattr(conftest, "SHARED_BY_MODULE", (whole,))
+    monkeypatch.setattr(conftest, "SHARED_BY_PARAMETER", (by_id,))
+    scheduler = conftest.pytest_xdist_make_scheduler(_XdistConfig(), None)
+    scope = scheduler._split_scope
+    assert scope(f"{whole}::test_a") == scope(f"{whole}::test_b[1]") == whole
+    assert scope(f"{by_id}::test_a[x]") == scope(f"{by_id}::test_b[x]")
+    assert scope(f"{by_id}::test_a[x]") != scope(f"{by_id}::test_a[y]")
+    other = "surpyval/tests/test_other.py"
+    assert scope(f"{other}::test_a") != scope(f"{other}::test_b")
