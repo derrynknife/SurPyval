@@ -55,6 +55,7 @@ import warnings
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from autograd.tracer import getval
@@ -184,7 +185,41 @@ class AdditiveHazardsFitter(
         # H(x | Z) = H_0(x) + integral_0^x beta'Z ds = H_0(x) + x * beta'Z.
         dist_params = np.array(params[: self.k_dist])
         beta = params[self.k_dist :]
-        return self.Hf_dist(x, *dist_params) + x * self._beta_Z(Z, beta)
+        bz = self._beta_Z(Z, beta)
+        at_inf = onp.isposinf(onp.asarray(getval(x), dtype=float))
+        if not onp.any(at_inf):
+            return self.Hf_dist(x, *dist_params) + x * bz
+        return self._Hf_at_inf(x, at_inf, bz, dist_params)
+
+    def _Hf_at_inf(
+        self, x: Numeric, at_inf: Any, bz: Boxable, dist_params: Any
+    ) -> Boxable:
+        """``Hf`` where some ``x`` is ``+inf``: there it is the limit of
+        ``H_0(x) + x beta'Z``, not ``inf - inf`` (nan) for a row with
+        ``beta'Z < 0`` (#1944). ``H_0`` grows like ``x h_0(inf)`` (its
+        slope is the hazard), so ``H(x | Z)`` grows like
+        ``x (h_0(inf) + beta'Z)``: ``+inf`` where that limiting hazard is
+        positive, ``-inf`` (outside the support, so ``nan`` in a model's
+        predictions) where it is negative, and ``H_0(inf)`` where
+        ``beta'Z`` is 0. Where it is exactly 0 and ``beta'Z`` is not, the
+        limit depends on more than the hazard's: ``nan``."""
+        x_fin = np.where(at_inf, 1.0, x)
+        H = self.Hf_dist(x_fin, *dist_params) + x_fin * bz
+        with onp.errstate(all="ignore"):
+            b = onp.asarray(getval(bz), dtype=float)
+            p = onp.asarray(getval(dist_params), dtype=float)
+            slope = onp.asarray(self.hf_dist(onp.inf, *p), dtype=float) + b
+            H0 = onp.asarray(self.Hf_dist(onp.inf, *p), dtype=float)
+            limit = onp.where(
+                b == 0,
+                H0,
+                onp.where(
+                    slope > 0,
+                    onp.inf,
+                    onp.where(slope < 0, -onp.inf, onp.nan),
+                ),
+            )
+        return np.where(at_inf, limit, H)
 
     # sf/ff/df and the log identities come from HazardIdentitiesMixin;
     # when the additive hazard is driven non-positive its log_df is nan

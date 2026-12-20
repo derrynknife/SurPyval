@@ -243,6 +243,27 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- The likelihood-ratio band on the cumulative incidence of a
+  ``ParametricCompetingRisksRegression`` cause with an additive hazards
+  model (``ExponentialAH`` and the other ``AH`` baselines) is an interval
+  again, not the point estimate as both bounds with no warning (#1944).
+  The additive model's cumulative hazard ``H_0(x) + x beta'Z`` was
+  ``inf - inf``, so ``nan``, at ``x = inf`` for a covariate row with
+  ``beta'Z < 0``; the cause's ``cif(inf)`` and ``probability_of_cause``
+  were ``nan`` there, and the band, which takes ``cif(inf)`` as the
+  ceiling it tells a certain incidence by, skipped the point. At
+  ``x = inf`` the cumulative hazard is now its limit: ``inf`` where the
+  limiting hazard ``h_0(inf) + beta'Z`` is positive (``sf`` 0, ``ff``
+  1), ``-inf`` where it is negative (outside the model's support, so
+  ``nan`` with its warning in a fitted model's predictions), and ``nan``
+  where it is exactly 0. On the issue's fit, ``cif(inf)`` of the
+  ``ExponentialAH`` cause at ``Z = 0.5`` is 0.33632432 (it was ``nan``)
+  and its band at ``t = 4`` is [0.12683, 0.27767] (it was [0.19457,
+  0.19457]; the Wald band is [0.12959, 0.28160]). A likelihood-ratio
+  ``cb`` of either competing-risks model also no longer skips a point
+  whose ceiling is not a number: it takes the scale's own (1 for a
+  cumulative incidence) and searches. Finite times are unchanged bit for
+  bit.
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs

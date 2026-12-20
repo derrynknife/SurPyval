@@ -299,3 +299,63 @@ def test_additive_hazards_interior_fit_does_not_warn():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         WeibullAH.fit(x, Z)
+
+
+@pytest.mark.parametrize(
+    "fitter, dist_params",
+    [
+        (ExponentialAH, (0.1,)),
+        (sp.LogisticAH, (10.0, 2.0)),
+        (sp.GammaAH, (2.0, 0.5)),
+        (WeibullAH, (10.0, 1.0)),
+        (WeibullAH, (10.0, 0.7)),
+        (WeibullAH, (10.0, 1.5)),
+        (sp.LogNormalAH, (2.0, 1.0)),
+        (sp.NormalAH, (10.0, 3.0)),
+        (sp.GumbelAH, (10.0, 3.0)),
+    ],
+)
+def test_issue_1944_cumulative_hazard_at_inf_is_its_limit(fitter, dist_params):
+    # H(x | Z) = H_0(x) + x beta'Z grows like x (h_0(inf) + beta'Z): at
+    # x = inf it is +inf where that limiting hazard is positive and -inf
+    # where it is negative, not inf - inf = nan. The limit is checked
+    # against H at a large finite x, where its sign has settled.
+    h_inf = float(fitter.hf_dist(np.inf, *dist_params))
+    for bz in (0.0, 0.05, -0.05, -0.3, 0.3):
+        with np.errstate(all="ignore"):
+            at_inf = fitter.Hf(np.inf, [[1.0]], *dist_params, bz)
+            far = fitter.Hf(1e200, [[1.0]], *dist_params, bz)
+        at_inf, far = float(np.ravel(at_inf)[0]), float(np.ravel(far)[0])
+        slope = h_inf + bz
+        if bz == 0.0:
+            # the baseline's own limit (a LogNormal's H_0 grows only like
+            # log(x)^2: about 1e5 at 1e200)
+            assert at_inf == float(fitter.Hf_dist(np.inf, *dist_params))
+            assert at_inf == np.inf
+        elif slope > 0:
+            assert at_inf == np.inf
+            assert far > 1e100
+        else:
+            assert slope < 0
+            assert at_inf == -np.inf
+            assert far < -1e100
+
+
+def test_issue_1944_cumulative_hazard_at_inf_leaves_finite_times_alone():
+    # Only x = inf takes the limit; every finite x is H_0(x) + x beta'Z bit
+    # for bit, in the same call, and the limit is nan where the limiting
+    # hazard is exactly 0 (it depends on more than the hazard then).
+    x = np.array([0.5, 3.0, np.inf, 40.0])
+    Z = np.array([[1.0], [0.2], [1.0], [0.7]])
+    params = (0.1, -0.04)
+    H = ExponentialAH.Hf(x, Z, *params)
+    plain = ExponentialAH.Hf_dist(x[[0, 1, 3]], 0.1) + x[[0, 1, 3]] * (
+        Z[[0, 1, 3], 0] * -0.04
+    )
+    np.testing.assert_array_equal(H[[0, 1, 3]], plain)
+    assert H[2] == np.inf
+    level = ExponentialAH.Hf(np.inf, [[1.0]], 0.1, -0.1)
+    assert np.isnan(np.ravel(level)[0])
+    # The survival and failure probability at inf
+    assert np.ravel(ExponentialAH.sf(np.inf, [[1.0]], *params))[0] == 0.0
+    assert np.ravel(ExponentialAH.ff(np.inf, [[1.0]], *params))[0] == 1.0
