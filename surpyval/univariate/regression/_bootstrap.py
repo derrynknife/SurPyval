@@ -148,12 +148,7 @@ def _refuse_unresamplable(model: Any) -> None:
             "Bootstrap bounds are not available for a model fitted to "
             "time-varying covariates: a resample would need each "
             "subject's covariate path, which the fit does not keep. "
-            + (
-                "Use method='wald' or method='lr'."
-                if getattr(model, "_lr_gap", lambda: None)() is None
-                else "Use method='wald' (the default), which is "
-                "approximate in small samples."
-            )
+            "Use method='wald' or method='lr'."
         )
 
 

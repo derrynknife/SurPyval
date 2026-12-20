@@ -24,9 +24,15 @@ v0.34 (unreleased)
   approximate in small samples. A fit with weights keeps its own refusal
   (the weighted likelihood-ratio statistic is not chi-squared), as before,
   and a net function of a competing-risks cause that is not a
-  ``WeibullAH`` keeps its bound. The additive hazards docs give the
-  coverage of each bound method in a small-sample study. The bootstrap's warning about refits that did not reach a
-  maximum no longer suggests ``method='lr'`` on such a fit. The other
+  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  rebuilds its likelihood from its data (a panel model, or a joint fit to
+  interval-censored moves or right-truncated units) refuses too, naming
+  the Wald bound, as it has no bootstrap. The additive hazards docs give
+  the coverage of each bound method in a small-sample study. The
+  bootstrap's warnings about refits that did not reach a maximum (of the
+  model, and of the competing-risks and multi-state models built on it)
+  and the panel multi-state model's warning of a transition with few
+  moves no longer suggest ``method='lr'`` on such a model. The other
   additive hazards baselines keep their likelihood-ratio bounds. The
   issue tracking the search (#1884) stays open. The additive hazards
   models' warning of a point outside their support now says that a bound

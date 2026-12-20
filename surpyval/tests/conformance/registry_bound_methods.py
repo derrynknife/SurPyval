@@ -421,7 +421,7 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     },
     # Likelihood-ratio bounds refused as a documented gap: the region can
     # hold a second optimum at a large shape, where the search can stop
-    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays
+    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
         "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),

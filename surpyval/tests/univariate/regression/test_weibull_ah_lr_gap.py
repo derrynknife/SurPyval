@@ -214,6 +214,46 @@ def test_a_restored_competing_risks_regression_refuses_for_its_data():
     assert np.isfinite(restored.cb(4.0, [[0.5]], "a", on="cif")).all()
 
 
+def test_the_competing_risks_bootstrap_does_not_send_the_user_to_lr():
+    # The refits' warning of a competing-risks regression with a WeibullAH
+    # cause names the Wald bound alone.
+    model = _competing_risks(sp.WeibullAH)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.cb(
+            4.0,
+            [[0.5]],
+            None,
+            on="sf",
+            method="bootstrap",
+            n_boot=10,
+            random_state=3,
+        )
+    messages = [str(w.message) for w in caught]
+    assert any(
+        m.endswith("treat the bounds as rough, or use method='wald'.")
+        for m in messages
+    ), messages
+    assert not any("method='lr'" in m for m in messages), messages
+
+
+def test_a_restored_weibull_ah_refuses_for_its_data(model):
+    # Restored, it keeps no data: the likelihood-ratio bound is refused for
+    # that first, naming Wald, which runs, not for the gap, whose reason
+    # names the bootstrap, which does not run there either.
+    restored = sp.from_dict(model.to_dict())
+    for call in (
+        lambda: restored.cb(2.0, ROW, method="lr"),
+        lambda: restored.param_cb("beta", method="lr"),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        message = str(refusal.value)
+        assert "a model restored from a dict does not keep" in message
+        assert "second optimum" not in message, message
+        assert "bootstrap" not in message, message
+
+
 def test_a_weighted_fit_keeps_the_weights_refusal():
     # The weights refusal is the more fundamental one, and names the
     # Wald bound on the robust covariance, which runs: given as before.
@@ -239,7 +279,7 @@ def test_a_weighted_fit_keeps_the_weights_refusal():
         assert "second optimum" not in str(refusal.value)
 
 
-def test_a_multi_state_regression_on_weibull_ah_refuses():
+def _mgus2_multi_state(first):
     from surpyval.datasets import load_mgus2
     from surpyval.multistate import (
         ParametricMultiStateRegression,
@@ -250,7 +290,7 @@ def test_a_multi_state_regression_on_weibull_ah_refuses():
     tm = TransitionMatrix.illness_death(("mgus", "pcm", "death"))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = ParametricMultiStateRegression.fit(
+        return ParametricMultiStateRegression.fit(
             df["x"],
             df[["male"]],
             df["e"],
@@ -259,11 +299,15 @@ def test_a_multi_state_regression_on_weibull_ah_refuses():
             i=df["id"],
             transitions=tm,
             model={
-                ("mgus", "pcm"): sp.WeibullAH,
+                ("mgus", "pcm"): first,
                 ("mgus", "death"): sp.WeibullPH,
                 ("pcm", "death"): sp.WeibullPH,
             },
         )
+
+
+def test_a_multi_state_regression_on_weibull_ah_refuses():
+    model = _mgus2_multi_state(sp.WeibullAH)
     for name, call in (
         ("cb", lambda: model.cb(120, [1], "pcm", method="lr")),
         (
@@ -311,8 +355,8 @@ def test_a_panel_multi_state_regression_on_weibull_ah_refuses():
     }
     ids, times, states, Z = visits_covariates(100, 7072, pars, betas, "reset")
     s = np.array([NAMES[int(v)] for v in states], dtype=object)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         model = ParametricPanelMultiStateRegression.fit(
             np.array(times),
             pd.DataFrame(Z, columns=["male", "w"]),
@@ -327,21 +371,80 @@ def test_a_panel_multi_state_regression_on_weibull_ah_refuses():
                 ("ill", "dead"): sp.WeibullPH,
             },
         )
+    # (its warning of a transition with few moves names the bootstrap
+    # alone, not the refused method='lr')
+    few = [str(w.message) for w in caught if "observed moves" in str(w)]
+    assert few and all("method='lr'" not in m for m in few), few
+    assert "Use method='bootstrap' for cb" in few[0]
     z = pd.DataFrame({"male": [0.0], "w": [0.0]})
-    for name, call in (
-        ("cb", lambda: model.cb(4.0, z, "ill", method="lr")),
-        (
-            "length_of_stay_cb",
-            lambda: model.length_of_stay_cb(4.0, z, "ill", method="lr"),
-        ),
-    ):
-        with pytest.raises(ValueError) as refusal:
-            call()
-        message = str(refusal.value)
-        assert f"MultiStateRegression.{name} has no" in message, message
-        assert "the model of the move healthy -> ill is a WeibullAH" in (
-            message
+    # Restored, it keeps its visits (from_dict rebuilds them), so its
+    # likelihood-ratio bound would search the WeibullAH's likelihood: it
+    # refuses too, naming Wald, as a restored model has no bootstrap.
+    restored = type(model).from_dict(model.to_dict())
+    for m, use in ((model, "method='bootstrap'"), (restored, "method='wald'")):
+        for name, call in (
+            ("cb", lambda: m.cb(4.0, z, "ill", method="lr")),
+            (
+                "length_of_stay_cb",
+                lambda: m.length_of_stay_cb(4.0, z, "ill", method="lr"),
+            ),
+        ):
+            with pytest.raises(ValueError) as refusal:
+                call()
+            message = str(refusal.value)
+            assert f"MultiStateRegression.{name} has no" in message, message
+            assert "the model of the move healthy -> ill is a WeibullAH" in (
+                message
+            )
+            assert use in message.split("Use ", 1)[1], message
+    assert "bootstrap" not in str(refusal.value).split("Use ", 1)[1]
+
+
+def test_a_restored_interval_censored_multi_state_regression_refuses():
+    # A joint fit to interval-censored moves keeps its likelihood when
+    # restored (from_dict rebuilds the data and the joint fit), so its
+    # likelihood-ratio bound would search the WeibullAH's likelihood: it
+    # refuses, naming Wald (a restored model has no bootstrap).
+    from surpyval.multistate import ParametricMultiStateRegression
+    from surpyval.tests.multistate.test_interval import TM, _simulate
+
+    x, e, state, tl, i = _simulate(200, 9)
+    rng = np.random.default_rng(1)
+    z = rng.integers(0, 2, size=np.unique(i).size)[i]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiStateRegression.fit(
+            x,
+            z[:, None],
+            e,
+            state,
+            tl=tl,
+            i=i,
+            transitions=TM,
+            model=sp.WeibullAH,
         )
+    restored = ParametricMultiStateRegression.from_dict(model.to_dict())
+    assert restored._joint is not None
+    for m, use in ((model, "method='bootstrap'"), (restored, "method='wald'")):
+        with pytest.raises(ValueError) as refusal:
+            m.cb(4.0, [[0.0]], "ill", method="lr")
+        message = str(refusal.value)
+        assert "ParametricMultiStateRegression.cb has no" in message
+        assert "are each a WeibullAH" in message, message
+        assert use in message.split("Use ", 1)[1], message
+
+
+def test_the_multi_state_bootstrap_advice_does_not_send_the_user_to_lr():
+    # The refits' warning of a multi-state model (refit_advice) names the
+    # Wald bound alone where a transition is a WeibullAH.
+    from surpyval.multistate._bounds import refit_advice
+
+    model = _mgus2_multi_state(sp.WeibullAH)
+    assert refit_advice(model) == (
+        "treat the bounds as rough, or use method='wald'"
+    )
+    plain = _mgus2_multi_state(sp.WeibullPH)
+    assert "method='lr'" in refit_advice(plain)
 
 
 def test_the_alternatives_named_run_on_the_same_fit(model):
