@@ -47,6 +47,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.warnings import caller_stacklevel
@@ -203,7 +204,8 @@ def lr_cb(
     side = bound
     if on in ("sf", "R") and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
-    ends = profile_bounds(region(model), psi, alpha_ci, side)
+    with bound_as_asked(bound):
+        ends = profile_bounds(region(model), psi, alpha_ci, side)
     H = np.exp(ends)
     if on == "cif" or on in ("ff", "F"):
         return -np.expm1(-H)

@@ -16,7 +16,13 @@ from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.stats import chi2
 
 import surpyval as surv
-from surpyval._likelihood_ratio.check import check_side
+from surpyval._likelihood_ratio import check
+from surpyval._likelihood_ratio.check import (
+    Unchecked,
+    check_side,
+    parameter_side_confirmed,
+    side_confirmed,
+)
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.tests._helpers import fresh_conformance_fit
 
@@ -164,8 +170,8 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
     # (an mpmath profile, the review of #1879: 0.681673945539)
     assert reference == pytest.approx(0.681673945539, rel=1e-9)
     lower = float(np.ravel(out)[0])
-    # (as on dev: 0.6820546628 in a fresh process, 0.6820546724 after
-    # some other tests in the same process, on dev and here alike)
+    # (as on dev: 0.6820546724 with one BLAS thread, 0.6820546628 with
+    # more; the tests run with one, OMP_NUM_THREADS=1)
     assert lower == pytest.approx(0.68205467, rel=1e-7)
     assert lower - reference > 3e-4
     found = _unconfirmed(messages)
@@ -314,3 +320,425 @@ def test_a_release_time_at_its_floor_is_confirmed():
     )
     assert not messages
     assert float(out) == pytest.approx(40.0, rel=1e-12)
+
+
+def test_wiener_process_failure_probability_lower_at_95_percent_warns():
+    # The WienerProcess fixture's ff(120) lower bound at 95%, 4.0397e-12,
+    # is short of the region's extreme, shown by tracing the boundary of
+    # the two-parameter region independently: along rays from the
+    # estimate in the Wald metric, each ray's crossing of the critical
+    # value solved by brentq, and log Hf(120) minimised over the rays'
+    # angle (a grid of 2001, then a bounded search). The search's own
+    # scale is log Hf; the shortfall there is 6.4e-5 against a hair of
+    # 2.6e-5. Finding it takes steps chained along the boundary from the
+    # bound's point, in more than one direction.
+    from surpyval.degradation._process_bounds import region
+
+    model = fresh_conformance_fit("WienerProcess")
+    out, messages = _call(
+        lambda: model.cb([120.0], on="ff", alpha_ci=0.05, method="lr")
+    )
+    lower = float(np.ravel(out)[0])
+    assert lower == pytest.approx(4.03971156e-12, rel=1e-6)  # as on dev
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert "alpha_ci=0.05" in found[0]
+
+    r = region(model)
+    p = np.asarray(r.params, dtype=float)
+    nll_hat = r._lr_neg_ll(p)
+    chol = np.linalg.cholesky(np.asarray(model.covariance(), dtype=float))
+    crit = chi2.ppf(0.95, 1)
+
+    def log_hf(theta):
+        other = model._with_estimates(theta)
+        return float(np.log(np.ravel(other.Hf([120.0]))[0]))
+
+    def on_boundary(phi):
+        d = chol @ np.array([np.cos(phi), np.sin(phi)])
+
+        def excess(s):
+            return 2 * (r._lr_neg_ll(p + s * d) - nll_hat) - crit
+
+        hi = 1.0
+        while excess(hi) < 0:
+            hi *= 2.0
+        s = brentq(excess, 0.0, hi, xtol=1e-14, rtol=1e-15)
+        return p + s * (1 - 1e-12) * d
+
+    grid = np.linspace(0.0, 2 * np.pi, 2001)
+    values = [log_hf(on_boundary(phi)) for phi in grid]
+    k = int(np.argmin(values))
+    res = minimize_scalar(
+        lambda phi: log_hf(on_boundary(phi)),
+        bounds=(grid[max(k - 1, 0)], grid[min(k + 1, grid.size - 1)]),
+        method="bounded",
+        options={"xatol": 1e-13},
+    )
+    reference = min(float(res.fun), values[k])
+    searched = float(np.log(-np.log1p(-lower)))
+    hair = 1e-6 * abs(reference)
+    assert searched - reference > 2 * hair
+
+
+# -- the side and the alternatives a warning names -----------------------
+
+
+def _one_system_goel_okumoto():
+    # One system observed to 60, nine failures: the limit's deviance is
+    # 4.463, inside the region below about alpha_ci 0.035 two-sided.
+    from surpyval.recurrent import GoelOkumoto
+
+    x = [2.1, 5.9, 9.3, 12.7, 16.1, 19.9, 24.3, 30.4, 42.3, 60.0]
+    return GoelOkumoto.fit(x, c=[0] * 9 + [1])
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda m: m.mtbf_cb(
+            [30.0, 60.0], alpha_ci=0.005, bound="lower", method="lr"
+        ),
+        lambda m: m.next_failure_sf_cb(
+            5.0, alpha_ci=0.005, bound="lower", method="lr"
+        ),
+    ],
+    ids=["mtbf", "next_failure_sf"],
+)
+def test_a_mapped_bound_warns_of_the_side_asked_for(call):
+    # A lower bound on the MTBF is the reciprocal of an upper bound on the
+    # intensity, and on the mission reliability the map of an upper bound
+    # on the failures expected: the warnings name the lower bound, the
+    # side asked for, and on one system the only resampled bound the fit
+    # offers, the parametric bootstrap (the case bootstrap over systems is
+    # refused there, and recurrence models have no coverage_check).
+    model = _one_system_goel_okumoto()
+    _, messages = _call(lambda: call(model))
+    assert messages
+    for m in messages:
+        assert "upper" not in m, m
+        assert "(lower)" in m or "(the lower bound)" in m, m
+        assert "method='parametric_bootstrap'" in m, m
+        assert "method='bootstrap'" not in m, m
+        assert "coverage_check" not in m, m
+    with pytest.raises(ValueError):
+        # (the case bootstrap is refused on one system)
+        model.mtbf_cb(30.0, method="bootstrap", n_boot=10)
+
+
+def test_a_warning_names_the_bootstrap_with_several_systems():
+    model = fresh_conformance_fit("GoelOkumoto")
+    _, messages = _call(
+        lambda: model.mtbf_cb(
+            [50.0], alpha_ci=1e-6, bound="lower", method="lr"
+        )
+    )
+    assert messages
+    for m in messages:
+        assert "(lower)" in m or "(the lower bound)" in m, m
+        assert "method='bootstrap'" in m, m
+
+
+def test_a_one_sided_bound_on_sf_warns_of_its_own_side():
+    # sf's lower bound is searched as the survival's lower end; the
+    # warning names the lower bound (#1926)
+    model = fresh_conformance_fit("Exponential[offset]")
+    _, messages = _call(
+        lambda: model.cb(
+            [9.0], on="sf", alpha_ci=0.025, bound="lower", method="lr"
+        )
+    )
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert "alpha_ci=0.025 (the lower bound)" in found[0]
+
+
+# -- no bound goes unchecked and unwarned --------------------------------
+
+
+def test_a_bound_with_no_point_is_found_one_and_checked():
+    # CoxLewis's remaining faults at 80%: the upper bound is a root of
+    # the walk of the function's profile, with no point of the region the
+    # search kept. The check finds the point of least deviance where the
+    # function takes the bound's value, and confirms it (silent).
+    model = fresh_conformance_fit("CoxLewis")
+    seen = []
+    real = check._point_on
+
+    def point_on(search, direction, bound):
+        x = real(search, direction, bound)
+        seen.append(x)
+        return x
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "_point_on", point_on)
+        out, messages = _call(
+            lambda: model.remaining_faults_cb(
+                [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
+            )
+        )
+    assert seen and all(x is not None for x in seen)
+    assert not _unconfirmed(messages), messages
+    assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
+
+
+def test_a_bound_whose_point_cannot_be_found_warns():
+    # As above, with no point to be found: the bound is not confirmed, and
+    # warns; it is returned as it was.
+    model = fresh_conformance_fit("CoxLewis")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "_point_on", lambda s, d, b: None)
+        out, messages = _call(
+            lambda: model.remaining_faults_cb(
+                [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
+            )
+        )
+    assert len(_unconfirmed(messages)) == 1, messages
+    assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
+
+
+def test_the_check_cannot_fail_a_call():
+    # A check that raises (here, any error from the probes) leaves the
+    # bound as it was, unconfirmed, with a warning.
+    model = fresh_conformance_fit("Weibull")
+    before = np.asarray(
+        model.cb([10.0], on="sf", alpha_ci=0.05, method="lr"), dtype=float
+    )
+
+    def broken(*args, **kwargs):
+        raise KeyError("a model's own failure")
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "_beyond", broken)
+        out, messages = _call(
+            lambda: fresh_conformance_fit("Weibull").cb(
+                [10.0], on="sf", alpha_ci=0.05, method="lr"
+            )
+        )
+    np.testing.assert_array_equal(out, before)
+    assert len(_unconfirmed(messages)) == 1, messages
+
+
+def test_side_confirmed_is_false_where_the_check_cannot_run():
+    search, _, upper = _weibull_search()
+    # (a value no point of the region takes)
+    with pytest.raises(Unchecked):
+        check_side(search, 1.0, upper + 10.0)
+    assert not side_confirmed(search, 1.0, upper + 10.0)
+    assert side_confirmed(search, 1.0, upper)
+
+
+# -- a parameter's profile bound -----------------------------------------
+
+
+def _weibull_parameter_region():
+    model = surv.Weibull.fit(
+        np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
+    )
+    return model, model._lr_searches()
+
+
+@pytest.mark.parametrize("direction", [-1.0, 1.0])
+def test_a_parameter_bound_is_checked(direction):
+    # The profile bound on alpha at 95% is confirmed; the same side
+    # planted 10 hairs short (inside the region) is not.
+    model, region = _weibull_parameter_region()
+    crit = critical_value(0.05, "two-sided")
+    value = region._lr_param_side(0, crit, direction)
+    assert parameter_side_confirmed(region, 0, crit, direction, value)
+    planted = value - direction * 10 * 1e-6 * max(1.0, abs(value))
+    assert not parameter_side_confirmed(region, 0, crit, direction, planted)
+
+
+def test_a_parameter_bound_not_confirmed_warns():
+    model = fresh_conformance_fit("Weibull")
+    _, messages = _call(lambda: model.param_cb("alpha", method="lr"))
+    assert not messages
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "_beyond", lambda *a: np.zeros(2))
+        model = fresh_conformance_fit("Weibull")
+        out, messages = _call(
+            lambda: model.param_cb(
+                "alpha", alpha_ci=0.05, bound="upper", method="lr"
+            )
+        )
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert "on 'alpha' at alpha_ci=0.05 (the upper bound)" in found[0]
+    assert "method='bootstrap'" in found[0]
+
+
+def test_a_bound_taken_from_a_limit_is_checked():
+    # LogNormal[offset]'s Hf(4) upper bound at 95% is its limit's (the
+    # Normal the family tends to as the offset runs off, ``_lr_widen``):
+    # 0.0661621607 against the members' 0.0661394292. The limit's search
+    # is checked as the members' is; where its check does not confirm the
+    # side taken from it, the bound warns, and is as it was.
+    model = fresh_conformance_fit("LogNormal[offset]")
+    out, messages = _call(
+        lambda: model.cb([4.0], on="Hf", alpha_ci=0.05, method="lr")
+    )
+    assert float(out[0, 1]) == pytest.approx(0.0661621607, rel=1e-8)
+    assert not _unconfirmed(messages), messages
+    real = check.side_confirmed
+
+    def limit_unconfirmed(search, direction, bound):
+        dist = search.model.model.dist.name
+        return real(search, direction, bound) and dist == "LogNormal"
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_confirmed", limit_unconfirmed)
+        model = fresh_conformance_fit("LogNormal[offset]")
+        again, messages = _call(
+            lambda: model.cb([4.0], on="Hf", alpha_ci=0.05, method="lr")
+        )
+    np.testing.assert_array_equal(again, out)
+    assert len(_unconfirmed(messages)) == 1, messages
+
+
+def test_the_check_finds_a_planted_short_bound_on_a_models_support():
+    # An additive hazards model's region is cut off where its hazard
+    # would be negative (its support). Each side of ExponentialAH's cb at
+    # 95% is planted 2 and 10 hairs short, on the line from its point to
+    # the estimate, as its search ends (the search is reused for the next
+    # time), and the check must find a point of the region beyond each
+    # plant: steps taken back into the region onto the support, where
+    # they cross it.
+    from surpyval._likelihood_ratio.search import _lr_hair, _PsiBoundSearch
+
+    found = []
+    real = _PsiBoundSearch._checked
+
+    def plant(self, direction, bound):
+        out = real(self, direction, bound)
+        point = check._point_of(self, bound, None)
+        if point is None or not np.isfinite(bound):
+            return out
+        state = self._side_state()
+        for k in (2.0, 10.0):
+            hair = k * _lr_hair(bound)
+
+            def short(a):
+                moved = point + a * (self.u_hat - point)
+                return direction * (self.psi_u(moved) - bound) + hair
+
+            a = brentq(short, 0.0, 1.0, xtol=1e-16)
+            planted = point + a * (self.u_hat - point)
+            answer = self.psi_u(planted)
+            assert direction * (bound - answer) > 0.5 * hair
+            assert check._in_region(self, planted)
+            witness = check_side(self, direction, answer, planted)
+            found.append(
+                (direction, k, witness is not None)
+                if witness is None
+                else (direction, k, check._in_region(self, witness))
+            )
+        self._restore_side_state(state)
+        return out
+
+    model = fresh_conformance_fit("ExponentialAH")
+    x = np.asarray(model.data.x, dtype=float)[:4]
+    Z = np.asarray(model.data.Z, dtype=float)[:4]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_PsiBoundSearch, "_checked", plant)
+        _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
+    assert len(found) == 16
+    assert all(ok for *_, ok in found), found
+
+
+@pytest.mark.parametrize("direction", [-1.0, 1.0])
+@pytest.mark.parametrize("k", [2.0, 10.0, 100.0])
+def test_the_check_finds_a_planted_short_bound_at_a_corner(direction, k):
+    # Exponential[offset]'s sf(12) at 95%: each side's point is at a
+    # corner of the box, the offset at the first failure (its search
+    # coordinate at 34, where the offset is within e^-34 of it) and the
+    # rate at an end of its interval, where psi and the deviance both
+    # move with the rate alone. A bound planted k hairs short, on the
+    # line to the estimate, is inside the region by less than the
+    # deviance the searches allow, and close to the box's face: the
+    # check must still step out to a point beyond it.
+    from scipy.special import logit
+
+    from surpyval._likelihood_ratio.search import _LN_TINY, _lr_hair
+
+    model = fresh_conformance_fit("Exponential[offset]")
+    searches = model._lr_searches()
+    searches._ensure_surv_data()
+    region = searches._lr_extended()
+    free = [0, 1]
+    crit = critical_value(0.05, "two-sided")
+    box, seeds, trace = region._lr_region(free, crit)
+
+    def psi(theta):
+        # (theta is [gamma, lambda]: the search's psi, logit sf(12))
+        return float(logit(np.exp(-theta[1] * (12.0 - theta[0]))))
+
+    assert psi(region.params) == pytest.approx(
+        float(logit(model.sf(12.0))), rel=1e-12
+    )
+
+    search = region._psi_search_class(
+        region, psi, free, crit, (_LN_TINY, -_LN_TINY), box
+    )
+    lower, upper = search.run(direction < 0, direction > 0, seeds, trace)
+    bound = lower if direction < 0 else upper
+    point = search.settled_at
+    assert point is not None and search.psi_u(point) == bound
+    hair = k * _lr_hair(bound)
+
+    def short(a):
+        moved = point + a * (search.u_hat - point)
+        return direction * (search.psi_u(moved) - bound) + hair
+
+    a = brentq(short, 0.0, 1.0, xtol=1e-16)
+    planted = point + a * (search.u_hat - point)
+    answer = search.psi_u(planted)
+    assert check._in_region(search, planted)
+    witness = check_side(search, direction, answer, planted)
+    assert witness is not None
+    assert check._in_region(search, witness)
+    assert direction * (search.psi_u(witness) - answer) > _lr_hair(answer)
+
+
+def test_a_probe_step_off_the_support_is_taken_back_onto_it():
+    # A probe's step that crosses the edge of an additive hazards model's
+    # support (a hazard below 0 at a failure, where the likelihood is not
+    # defined) is taken back into the region onto it (``_restore``), not
+    # dropped: from each side's point of ExponentialAH's cb at 95% within
+    # one Wald standard error of the support's edge, a step to just past
+    # the constraint nearest it (to first order, 1e-6 and 1e-2 of its
+    # value beyond) is restored to a point of the region.
+    from surpyval._likelihood_ratio.search import _PsiBoundSearch
+
+    restored = []
+    real = _PsiBoundSearch._checked
+
+    def step_off(self, direction, bound):
+        out = real(self, direction, bound)
+        point = check._point_of(self, bound, None)
+        if point is None or self.support is None:
+            return out
+        state = self._side_state()
+        at, rows, reach = check._support_rows(self, point)
+        k = int(np.argmin(at))
+        if reach[k] <= 1.0:
+            for past in (1e-6, 1e-2):
+                size = float(rows[k] @ rows[k])
+                y = point - rows[k] * ((1 + past) * at[k]) / size
+                assert self.support(self.theta_of(y))[k] < 0
+                assert not self.dev_u(y) <= self.crit
+                back = check._restore(self, y)
+                restored.append(
+                    back is not None and check._in_region(self, back)
+                )
+        self._restore_side_state(state)
+        return out
+
+    model = fresh_conformance_fit("ExponentialAH")
+    x = np.asarray(model.data.x, dtype=float)[:4]
+    Z = np.asarray(model.data.Z, dtype=float)[:4]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_PsiBoundSearch, "_checked", step_off)
+        _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
+    assert len(restored) >= 2
+    assert all(restored), restored

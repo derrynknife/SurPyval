@@ -2436,6 +2436,25 @@ reported: that side is open (the edge of the parameter's space), with a warning
 that names the point and says to install mpmath or to use ``method='wald'`` or
 ``method='bootstrap'``. Bounds nearer the estimate never need it.
 
+Every likelihood-ratio bound is checked after its search, and no number
+changes for it. The search returns the most extreme point of the likelihood
+region it found; the check then steps out from that point along the
+directions the region's edges there leave open, and takes each step back into
+the region. Where it reaches a point of the region where the function is
+beyond the bound by more than the searches' own tolerance (1e-6 of the
+function, beyond 1), or where it cannot be run at all, the bound is returned
+as it was, with a ``RuntimeWarning`` that it is not confirmed as the region's
+extreme. The warning names the level and the side you asked for (the lower
+bound on ``sf`` even though it is searched as a bound on the cumulative
+hazard), and what to use instead on this fit: for these models
+``method='bootstrap'``, and ``coverage_check`` where it can simulate the
+fit's data. A bound on a parameter (``param_cb``) is checked the same way.
+For example, an Exponential with an offset, fitted to 15 units whose first
+failure is at 7.411 (two of them censored), has a
+95% lower bound on ``sf(9)`` of 0.682055, where the region reaches 0.681674:
+the bound warns. A warning is evidence the bound is short, not a measure of
+by how much; compare it with the bootstrap's.
+
 Bounds on the *parameters* themselves come from ``param_cb``. By default it
 returns a Wald interval built from the parameter's standard error. For small or
 heavily censored samples the Wald interval - being symmetric on a transformed

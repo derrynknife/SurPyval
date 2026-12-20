@@ -1663,6 +1663,7 @@ class CoxNPMLEModel(
         ``on``'s scale. Offered by ``cb`` only where the regime is
         ``"proved"`` (:func:`curve_lr_regime`); the tests call it on
         other data too."""
+        from surpyval._likelihood_ratio.check import bound_as_asked
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         from .._likelihood_ratio import LikelihoodRegion
@@ -1724,7 +1725,8 @@ class CoxNPMLEModel(
                 set(),
                 cov,
             )
-            out[i] = profile_bounds(region, "Lambda(t)", alpha_ci, side)
+            with bound_as_asked(bound):
+                out[i] = profile_bounds(region, "Lambda(t)", alpha_ci, side)
         with np.errstate(over="ignore"):
             if on == "sf":
                 out = np.exp(-out)

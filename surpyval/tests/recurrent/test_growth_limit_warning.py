@@ -149,3 +149,28 @@ def test_inverse_gaussian_frailty_bound_at_95_percent_does_not_warn(
         )
     )
     assert not [m for m in messages if _LIMIT in m], messages
+
+
+def test_the_limit_rule_is_below_the_ordinary_levels_only():
+    # One system observed to 60 with nine failures: the limit's deviance,
+    # 4.463, is inside the two-sided region at alpha_ci 0.01 (critical
+    # value 6.635). The rule is for levels below 0.01 only: silent at
+    # 0.01, a warning at 0.0099.
+    from surpyval.recurrent import GoelOkumoto
+
+    x = [2.1, 5.9, 9.3, 12.7, 16.1, 19.9, 24.3, 30.4, 42.3, 60.0]
+    model = GoelOkumoto.fit(x, c=[0] * 9 + [1])
+    deviance = limit_deviance(model)
+    assert deviance == pytest.approx(4.463, abs=1e-3)
+    assert deviance < chi2.ppf(0.99, 1)
+    _, messages = _call(
+        lambda: model.iif_cb([30.0], alpha_ci=0.01, method="lr")
+    )
+    assert not [m for m in messages if _LIMIT in m], messages
+    _, messages = _call(
+        lambda: model.iif_cb([30.0], alpha_ci=0.0099, method="lr")
+    )
+    found = [m for m in messages if _LIMIT in m]
+    assert len(found) == 1, messages
+    # (one system: the case bootstrap is refused, and not named)
+    assert "Use method='parametric_bootstrap'." in found[0]

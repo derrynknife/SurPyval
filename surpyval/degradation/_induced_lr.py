@@ -61,6 +61,7 @@ from surpyval._bootstrap import (
     jackknife_draws,
     percentile_interval,
 )
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.linalg import psd_floor, scale_free_hessian
@@ -681,7 +682,8 @@ def induced_cb(
             if method == "wald":
                 z = _wald(fit, xt[finite], alpha_ci, side, given or method)
             else:
-                z = _lr(fit, xt[finite], alpha_ci, side)
+                with bound_as_asked(bound):
+                    z = _lr(fit, xt[finite], alpha_ci, side)
             out[finite] = _ff_of(on, z)
         if on in ("sf", "R") and bound == "two-sided":
             out = out[:, ::-1]

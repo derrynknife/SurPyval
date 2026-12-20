@@ -987,11 +987,11 @@ class _PsiBoundSearch:
 
     def _checked(self, direction: float, bound: float) -> float:
         """``bound``, a side's answer, as it is; where the check after
-        the search (``check.check_side``) finds a point of the region
-        beyond it, the side is unsettled (``warn_unsettled``)."""
-        from surpyval._likelihood_ratio.check import check_side
+        the search (``check.side_confirmed``) does not confirm it, the
+        side is unsettled (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import side_confirmed
 
-        if check_side(self, direction, bound) is not None:
+        if not side_confirmed(self, direction, bound):
             self.unsettled_sides.add(direction)
         return bound
 

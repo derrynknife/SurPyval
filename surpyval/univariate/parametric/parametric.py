@@ -1766,6 +1766,21 @@ class Parametric(
 
         return _bootstrap.bootstrap(self, n_boot, random_state)
 
+    def _lr_instead(self) -> str:
+        """What a likelihood-ratio bound's warning says to use on this
+        fit: the bootstrap, which every likelihood-ratio bound method of
+        a ``Parametric`` model offers, and ``coverage_check`` for the
+        bounds it checks, where it can simulate this fit's data again."""
+        from ._coverage_check import refusal
+
+        text = "Use method='bootstrap'"
+        if refusal(self) is None:
+            text += (
+                ", or check the method's coverage on this fit with "
+                "coverage_check (for cb, quantile_cb, param_cb and mean_cb)"
+            )
+        return text
+
     def coverage_check(
         self,
         x: Any = None,
@@ -3430,7 +3445,10 @@ class Parametric(
         if inside.any():
             xi, gi = xs[inside], gs[inside]
             if self._is_lr("cs_cb", method, bootstrap=True):
-                found = self._cs_cb_lr(xi, gi, alpha_ci, side)
+                from surpyval._likelihood_ratio.check import bound_as_asked
+
+                with bound_as_asked(bound):
+                    found = self._cs_cb_lr(xi, gi, alpha_ci, side)
             elif kind := self._boot_kind(method):
                 from . import _bootstrap
 
@@ -5797,12 +5815,18 @@ class Parametric(
     ) -> float:
         """The ``end`` of the band on ``F`` at one count ``k``, from
         ``cb``."""
-        if bound == "two-sided":
-            b = self.cb(k, on="ff", alpha_ci=alpha_ci, method=method)
-            return float(b[1] if end == "upper" else b[0])
-        return float(
-            self.cb(k, on="ff", alpha_ci=alpha_ci, bound=end, method=method)
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the quantile)
+        with bound_as_asked(bound):
+            if bound == "two-sided":
+                b = self.cb(k, on="ff", alpha_ci=alpha_ci, method=method)
+                return float(b[1] if end == "upper" else b[0])
+            return float(
+                self.cb(
+                    k, on="ff", alpha_ci=alpha_ci, bound=end, method=method
+                )
+            )
 
     def _ff_band_ends_wald(
         self,

@@ -1,4 +1,4 @@
-"""The check of a likelihood-ratio bound on a function after its search.
+"""The check of a likelihood-ratio bound after its search.
 
 A side's search (``_PsiBoundSearch.solve_side``) returns the most extreme
 point of the likelihood region it found. The check asks whether that is
@@ -14,26 +14,50 @@ the bound falls short: the side is unsettled, and its bound warns
 returns (the maintainer, 19 Dec 2026: no change to what the search
 returns; a bound not confirmed warns).
 
+A bound is confirmed only where the check ran and found no witness
+(``side_confirmed``). Where it cannot run -- no point of the region is
+found at the bound, the function's gradient there is not finite, or the
+model's likelihood fails in a way the check does not expect -- the bound
+is not confirmed, and warns: every likelihood-ratio bound is checked or
+warned (the maintainer, 19 Dec 2026). The check never raises into the
+call it checks: a bound that is returned without it is returned with it.
+Where the search left no point at its answer (an answer read off the
+walk of the function's profile), the point is found as the least
+deviance at which the function takes the bound's value (``_point_on``).
+
+A parameter's profile bound (``param_cb``) is checked the same way
+(``parameter_side_confirmed``), with the parameter as the function.
+
 Only a point of the region counts: a probe that cannot take its step back
 into the region finds nothing. The function's gradient alone is not
 evidence: at an interior stationary point found to an optimiser's
 tolerance (an Exponential[offset]'s ``df(13)`` upper bound) it is not 0,
 but no point of the region beyond the hair exists. So a bound warns only
-where a point that beats it is shown.
+where a point that beats it is shown, or where the check cannot run.
 
 The check runs on a copy of the search's state (``_side_state``), so that
 the points it evaluates are not taken up by the other side's search, and
 the bounds are as they were without it, bit for bit.
+
+The warning names the bound as the caller asked for it and what to use
+instead on the fit in hand. A bound method that asks for another
+quantity's bound and maps it (a lower bound on an MTBF is the reciprocal
+of an upper bound on the intensity) says so with ``bound_as_asked``, and a
+model family names its own alternatives with it (``instead``), so a
+warning never names a method the fit does not offer.
 """
 
 from __future__ import annotations
 
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
-from scipy.optimize import nnls
+from scipy.optimize import minimize, nnls
 
 from surpyval._likelihood_ratio.search import (
     _LR_FD_FINE,
@@ -57,35 +81,125 @@ _PROBE_CHAIN = 32
 # The relative step lengths a probe tries along each direction.
 _PROBE_STEPS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7)
 
+# What a warning says to use where nothing names the fit's alternatives:
+# no method by name, as not every bound method offers the same ones.
+_INSTEAD = (
+    "Check it with another of the methods this bound method offers (a "
+    "method it does not offer is refused, naming those it does)"
+)
 
-def warn_unsettled(
-    where: str, alpha_ci: float | None = None, bound: str | None = None
-) -> None:
-    """Warn, once at the caller, that a likelihood-ratio bound is the
-    most extreme point of the likelihood region its search found, but is
-    not confirmed as the region's extreme (#601): its search did not
-    converge there, or the check after it (``check_side``) found a point
-    of the region further out. Names the level and the bound asked for
-    where the caller gives them (the side as the caller asked for it: the
-    searches' own side is of the function they search, which can run the
-    other way, a survival function searched as its cumulative hazard),
-    and what to use instead."""
+# The bound as the caller asked for it, and what to use instead on the
+# fit in hand, where a caller says (``bound_as_asked``).
+_ASKED: ContextVar[dict[str, Any] | None] = ContextVar(
+    "surpyval_lr_bound_asked", default=None
+)
+
+
+class Unchecked(Exception):
+    """The check could not be run on a bound (``check_side``)."""
+
+
+@contextmanager
+def bound_as_asked(
+    bound: str | None = None,
+    instead: str | None = None,
+    alpha_ci: float | None = None,
+) -> Iterator[None]:
+    """Within it, a likelihood-ratio warning names ``bound``, the side
+    the user asked for, and says to use ``instead``. The outermost says
+    what the user asked: a bound method that maps another's bound (a
+    lower bound on an MTBF is an upper bound on the intensity, so it asks
+    ``iif_cb`` for its upper bound) gives the side it was asked for, and
+    the side it asks for inside does not replace it. ``instead`` is what
+    runs on the fit in hand (``method='parametric_bootstrap'`` on one
+    system's growth fit, where ``method='bootstrap'`` is refused), from
+    the model family that knows it; ``alpha_ci`` the level asked for,
+    for a warning whose caller does not have it (a parameter's side,
+    ``parameter_side_confirmed``)."""
+    outer = _ASKED.get()
+    asked: dict[str, Any] = dict(outer or {})
+    if bound is not None and "bound" not in asked:
+        asked["bound"] = bound
+    if instead is not None and "instead" not in asked:
+        asked["instead"] = instead
+    if alpha_ci is not None and "alpha_ci" not in asked:
+        asked["alpha_ci"] = alpha_ci
+    token = _ASKED.set(asked)
+    try:
+        yield
+    finally:
+        _ASKED.reset(token)
+
+
+def asked_bound(bound: str | None) -> str | None:
+    """``bound``, or the side the user asked for where a caller said
+    (``bound_as_asked``)."""
+    asked = _ASKED.get()
+    return asked.get("bound", bound) if asked else bound
+
+
+def instead_text(instead: str | None = None) -> str:
+    """What a warning says to use: ``instead``, else what a caller said
+    runs on the fit (``bound_as_asked``), else no method by name."""
+    if instead is not None:
+        return instead
+    asked = _ASKED.get()
+    if asked and "instead" in asked:
+        return str(asked["instead"])
+    return _INSTEAD
+
+
+def side_text(alpha_ci: float | None, bound: str | None) -> str:
+    """The level and the side of a warning, as the user asked for them."""
+    bound = asked_bound(bound)
+    if alpha_ci is None:
+        alpha_ci = (_ASKED.get() or {}).get("alpha_ci")
     at = "" if alpha_ci is None else f" at alpha_ci={alpha_ci:g}"
     if bound == "two-sided":
         at += " (one or both sides of the two-sided bound)"
     elif bound is not None:
         at += f" (the {bound} bound)"
+    return at
+
+
+def warn_unsettled(
+    where: str,
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+    instead: str | None = None,
+) -> None:
+    """Warn, once at the caller, that a likelihood-ratio bound is the
+    most extreme point of the likelihood region its search found, but is
+    not confirmed as the region's extreme (#601): its search did not
+    converge there, the check after it (``check_side``) found a point of
+    the region further out, or the check could not be run. Names the
+    level and the bound asked for where the caller gives them (the side
+    as the user asked for it, ``bound_as_asked``: the searches' own side
+    is of the function they search, which can run the other way, a
+    survival function searched as its cumulative hazard), and what to use
+    instead on the fit (``instead_text``)."""
     warnings.warn(
-        f"The likelihood-ratio bound {where}{at} is the most extreme point "
-        "of the likelihood region its search found, but it is not "
-        "confirmed as the region's extreme: the search did not converge "
-        "there, or a point of the region further out was found beside it, "
-        "so it may fall short of the region's extreme. Use "
-        "method='bootstrap', or check the method's coverage on this fit "
-        "with coverage_check, where the model offers them.",
+        f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
+        "is the most extreme point of the likelihood region its search "
+        "found, but it is not confirmed as the region's extreme: the "
+        "search did not converge there, a point of the region further "
+        "out was found beside it, or the check of its point could not be "
+        "run, so it may fall short of the region's extreme. "
+        f"{instead_text(instead)}.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def side_confirmed(search: Any, direction: float, bound: float) -> bool:
+    """Whether the check confirms ``bound``, the answer of ``search``'s
+    side ``direction``: it ran and found no point of the region beyond
+    it (``check_side``). Never raises: a check that fails for any reason
+    leaves the bound unconfirmed, and it warns."""
+    try:
+        return check_side(search, direction, bound) is None
+    except Exception:
+        return False
 
 
 def check_side(
@@ -98,27 +212,86 @@ def check_side(
     1 upper) by more than the searches' hair, found by the probes from
     ``x``, the point the bound was found at; ``None`` where they find
     none (the bound is confirmed to the probes' reach), or where the bound
-    is not finite or has no point to start from.
+    is not finite or is the end of the function's range (``search.ends``),
+    which nothing passes. Raises ``Unchecked`` where the check cannot run:
+    no point of the region at the bound is known or found, or the probes
+    cannot step from it.
 
     ``search`` is the side's ``_PsiBoundSearch``. Without ``x`` the point
     is the one the search last settled at, or else a point it knows with
-    psi equal to the bound. Any answer can be supplied, with its point,
-    to test whether the check sees it fall short."""
+    psi equal to the bound, or else the point of least deviance with psi
+    equal to it (``_point_on``). Any answer can be supplied, with its
+    point, to test whether the check sees it fall short."""
     if not onp.isfinite(bound):
+        return None
+    end = search.ends[1] if direction > 0 else search.ends[0]
+    if direction * (bound - end) >= 0:
         return None
     state = search._side_state()
     try:
         with onp.errstate(all="ignore"), ignoring_warnings():
             x = _point_of(search, bound, x)
             if x is None:
-                return None
+                x = _point_on(search, direction, bound)
+            if x is None:
+                raise Unchecked("no point of the region at the bound")
             return _beyond(search, direction, bound, x)
-    except (ArithmeticError, ValueError, onp.linalg.LinAlgError):
-        # (a likelihood or function that fails at a probe's point: the
-        # probes find nothing there)
-        return None
     finally:
         search._restore_side_state(state)
+
+
+def parameter_side_confirmed(
+    region: Any, idx: int, crit: float, direction: float, value: float
+) -> bool:
+    """Whether the check confirms ``value``, side ``direction`` of the
+    likelihood-ratio interval on parameter ``idx`` of ``region`` at
+    ``crit`` (``_lr_param_side``, the walk of its profile): the check of
+    a function's bound (``check_side``) with the parameter as the
+    function, from the point of least deviance where it is ``value``.
+    A side that is not finite, or is the edge of the parameter's space,
+    is not checked here: an open side warns of itself, and nothing passes
+    the edge. Never raises: a check that fails leaves the side
+    unconfirmed, and it warns."""
+    try:
+        if not onp.isfinite(value):
+            return True
+        coords, limits = region._lr_coords()
+        free = _free_of(region)
+        if idx not in free:
+            return True
+        w = float(coords[idx].to_u(value))
+        lo, hi = coords[idx].ends
+        if not (onp.isfinite(w) and lo < w < hi):
+            return True
+        box = region._lr_box(
+            [coords[j] for j in free], [limits[j] for j in free]
+        )
+        b_lo, b_hi = box[free.index(idx)]
+        if (direction < 0 and b_lo is not None and w <= b_lo) or (
+            direction > 0 and b_hi is not None and w >= b_hi
+        ):
+            # (a data-derived limit of the parameter, its edge)
+            return True
+        search = region._psi_search_class(
+            region,
+            lambda theta: float(theta[idx]),
+            free,
+            crit,
+            (-onp.inf, onp.inf),
+            box,
+        )
+        return check_side(search, direction, value) is None
+    except Exception:
+        return False
+
+
+def _free_of(region: Any) -> list[int]:
+    """The free parameters of ``region``'s searches, by position."""
+    free = getattr(type(region), "_free", None)
+    if free is not None:
+        return list(region._free())
+    fixed = set(region._user_fixed_idx())
+    return [j for j in range(len(region.params)) if j not in fixed]
 
 
 def _point_of(
@@ -136,15 +309,65 @@ def _point_of(
     return None
 
 
+def _point_on(
+    search: Any, direction: float, bound: float
+) -> npt.NDArray | None:
+    """A point of the region where psi is ``bound`` (to the hair), for an
+    answer the search left no point at (a root of the walk of psi's
+    profile): the least deviance with psi equal to the bound, by SLSQP
+    from the points the search knows nearest it in psi, then from the
+    estimate; ``None`` where none is found inside the region (to the
+    deviance the searches allow, ``_LR_SHORT``)."""
+    hair = _lr_hair(bound)
+    scale = max(1.0, abs(bound))
+    starts = [
+        onp.asarray(u, dtype=float)
+        for _, u in sorted(search.known, key=lambda k: abs(k[0] - bound))[:3]
+    ]
+    if search.settled_at is not None:
+        starts.append(onp.asarray(search.settled_at, dtype=float))
+    starts.append(onp.asarray(search.u_hat, dtype=float))
+    constraints: list[dict] = [
+        {"type": "eq", "fun": lambda u: (search.psi_u(u) - bound) / scale}
+    ]
+    if search.support is not None:
+        constraints += search.support_constraints(lambda u: u)
+    for start in starts:
+        try:
+            res = minimize(
+                search.dev_u,
+                start,
+                method="SLSQP",
+                constraints=constraints,
+                options={"maxiter": 200, "ftol": 1e-12},
+            )
+        except Exception:
+            continue
+        y = onp.asarray(res.x, dtype=float)
+        if (
+            abs(search.psi_u(y) - bound) <= hair
+            and search.dev_u(y) <= search.crit + _LR_SHORT
+        ):
+            return y
+    return None
+
+
 def _beyond(
     search: Any, direction: float, bound: float, x: npt.NDArray
 ) -> npt.NDArray | None:
     """The probes' steps chained from ``x`` while each moves psi further
-    out, until one is beyond ``bound`` by more than the hair."""
+    out, until one is beyond ``bound`` by more than the hair. The first
+    probe, from the bound's point, raises ``Unchecked`` where it cannot
+    step from it; a later one that cannot ends the chain."""
     hair = _lr_hair(bound)
     at = x
-    for _ in range(_PROBE_CHAIN):
-        y = _probe(search, direction, at)
+    for k in range(_PROBE_CHAIN):
+        try:
+            y = _probe(search, direction, at)
+        except Unchecked:
+            if k == 0:
+                raise
+            return None
         if y is None:
             return None
         if direction * (search.psi_u(y) - bound) > hair:
@@ -268,8 +491,8 @@ def _in_region(search: Any, y: npt.NDArray) -> bool:
 def _restore(search: Any, y: npt.NDArray) -> npt.NDArray | None:
     """``y`` taken back into the region by Gauss-Newton steps on the
     constraints it breaks (the deviance above the critical value, each
-    support constraint below 0) together; ``None`` where eight steps do
-    not."""
+    support constraint below 0) together, the support alone where the
+    deviance is not defined off it; ``None`` where eight steps do not."""
     model, box, support = search.model, search.box, search.support
     y = model._lr_start(onp.asarray(y, dtype=float), box)
     for _ in range(8):
@@ -290,8 +513,11 @@ def _restore(search: Any, y: npt.NDArray) -> npt.NDArray | None:
                     values.append(-at[k] + 1e-12)
         excess = search.dev_u(y) - search.crit
         if not onp.isfinite(excess):
-            return None
-        if excess > 0:
+            # (off the support the likelihood is not defined: the support
+            # is taken back first, and the deviance after)
+            if not rows:
+                return None
+        elif excess > 0:
             rows.append(onp.asarray(_dev_gradient(search, y), dtype=float))
             values.append(excess + 1e-13)
         if not rows:
@@ -314,7 +540,7 @@ def _directions(
         direction * central_gradient(search.psi_u, x, _LR_FD_STEP), float
     )
     if not onp.all(onp.isfinite(g)):
-        return []
+        raise Unchecked("psi's gradient not finite")
     found = []
     t = g
     if normals:
@@ -335,6 +561,17 @@ def _directions(
     size = float(onp.sqrt(t @ t))
     if onp.isfinite(size) and size > 0:
         found.insert(0, t / size)
+    # psi's own gradient as well: from a point inside the region by less
+    # than the deviance the searches allow (``_LR_SHORT``), the deviance
+    # counts as active and its normal is taken out of the gradient, which
+    # leaves nothing where the two are parallel (an Exponential with an
+    # offset's sf(12), its offset at the first failure: a bound planted
+    # 10 hairs inside the region, by 1e-4 of deviance, was not found);
+    # stepped along the gradient and taken onto the boundary, it moves
+    # out as far as the region lets it.
+    size = float(onp.sqrt(g @ g))
+    if onp.isfinite(size) and size > 0:
+        found.insert(1 if found else 0, g / size)
     scale = max(1.0, float(onp.max(onp.abs(x))))
     steps = [(d, s * scale) for d in found for s in _PROBE_STEPS]
     if search.support is not None:
@@ -363,11 +600,14 @@ def _probe(
 ) -> npt.NDArray | None:
     """A point of the region near ``x`` where ``direction * psi`` is
     further out than at ``x`` by more than ``_PROBE_GAIN`` of psi, or
-    ``None``."""
+    ``None``. Raises ``Unchecked`` where no probe can be stepped from
+    ``x``: psi, the active constraints' normals or the deviance's slope
+    not finite there, or every step failing in the model's likelihood or
+    function."""
     psi0 = search.psi_u(x)
     normals = _active_normals(search, x)
     if normals is None or not onp.isfinite(psi0):
-        return None
+        raise Unchecked("psi or the constraints' normals not finite")
     gain = _PROBE_GAIN * max(abs(psi0), 1e-6)
     on = search.dev_u(x) >= search.crit - _LR_SHORT
     gd, slope = None, 0.0
@@ -375,18 +615,34 @@ def _probe(
         gd = onp.asarray(_dev_gradient(search, x), dtype=float)
         slope = float(onp.sqrt(gd @ gd))
         if not (onp.isfinite(slope) and slope > 0):
-            return None
-    for d, length in _directions(search, direction, x, normals):
+            raise Unchecked("the deviance's slope not finite")
+    steps = _directions(search, direction, x, normals)
+    failed = 0
+    for d, length in steps:
         y: npt.NDArray | None
-        if gd is not None:
-            # (onto the boundary along its normal at x)
-            y = search._onto_boundary_along(x + length * d, gd / slope, slope)
-        else:
-            y = _restore(search, x + length * d)
-        if (
-            y is not None
-            and _in_region(search, y)
-            and direction * (search.psi_u(y) - psi0) > gain
-        ):
-            return y
+        try:
+            if gd is not None:
+                # (onto the boundary along its normal at x, from a step
+                # kept in the box: a step across a face of it, which the
+                # offset at the first failure makes the support's edge,
+                # finds nothing there)
+                y = search._onto_boundary_along(
+                    search.model._lr_start(x + length * d, search.box),
+                    gd / slope,
+                    slope,
+                )
+            else:
+                y = _restore(search, x + length * d)
+            if (
+                y is not None
+                and _in_region(search, y)
+                and direction * (search.psi_u(y) - psi0) > gain
+            ):
+                return y
+        except Exception:
+            # (a likelihood or function that fails at a step's point:
+            # nothing found along that step)
+            failed += 1
+    if steps and failed == len(steps):
+        raise Unchecked("every probe step failed")
     return None

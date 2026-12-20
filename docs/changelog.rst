@@ -13,11 +13,19 @@ v0.34 (unreleased)
   the region. Where they reach a point of the region with the function
   beyond the bound by more than the searches' own tolerance (1e-6 of the
   function, beyond 1), the bound warns (a ``RuntimeWarning``) that it is
-  not confirmed as the region's extreme. No bound changes: the number
+  not confirmed as the region's extreme. A bound the check cannot run
+  on (no point of the region at the bound, or any failure of the check)
+  warns too; the check never fails a call. A parameter's profile bound
+  (``param_cb``) is checked the same way, and so are the searches of a
+  family's limit whose bound is taken. No bound changes: the number
   returned is the search's, as before. The warning now names the level
-  and the side, and says to use ``method='bootstrap'``, or to check the
-  method's coverage on the fit with ``coverage_check``, where the model
-  offers them. Bounds that now warn include an ``Exponential`` with an
+  and the side asked for (the lower bound of ``mtbf_cb`` or
+  ``next_failure_sf_cb``, which are mapped from an upper bound), and only
+  what the fit offers instead: ``method='bootstrap'`` (and
+  ``coverage_check`` where it can simulate the fit's data) on a
+  univariate parametric fit, ``method='parametric_bootstrap'`` on a growth
+  fit of one system (and ``method='bootstrap'`` with several), and no
+  method by name where a model does not say. Bounds that now warn include an ``Exponential`` with an
   offset's lower bound on ``sf(9)`` at 95% (0.682055, against the
   region's 0.681674) and on the median at 99% (10.0422, against
   10.0274; #1926); and a ``ChangePoint``'s upper bound on the expected
@@ -34,7 +42,8 @@ v0.34 (unreleased)
   faults left, infinite there; an ``InflectionS``'s ``a``, which grows
   without bound towards it). The warning names the limit's deviance and
   the critical value, and says to use ``method='parametric_bootstrap'``
-  (or ``method='bootstrap'`` with several systems). A recurrence model
+  (or ``method='bootstrap'`` with several systems; one system has no case
+  bootstrap, and is not told to use it). A recurrence model
   with an inverse Gaussian frailty warns alike where the limit of its
   likelihood as the frailty's variance grows (a positive stable frailty
   of index 1/2) is inside the region: the upper bound on ``cif(55)`` of

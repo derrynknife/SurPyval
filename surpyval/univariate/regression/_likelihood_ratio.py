@@ -1216,6 +1216,7 @@ def cb_lr(
     n = max(t.size, rows.shape[0])
     t = np.broadcast_to(t, (n,)).copy()
     rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1238,7 +1239,7 @@ def cb_lr(
         at = 1.0 if on == "sf" else 0.0
         lower[below] = at if want[0] else np.nan
         upper[below] = at if want[1] else np.nan
-    _warn_band(failed, unsettled, alpha_ci, bound)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
@@ -1287,6 +1288,7 @@ def cb_tvc_lr(
     bound is the estimate, as the Wald bound's; a missing time is
     ``nan``."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1315,7 +1317,7 @@ def cb_tvc_lr(
             at = {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
         lower[settled] = at if want[0] else np.nan
         upper[settled] = at if want[1] else np.nan
-    _warn_band(failed, unsettled, alpha_ci, bound)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     shape = np.shape(x)
     if bound == "two-sided":
         return np.column_stack([lower, upper]).reshape(shape + (2,))
@@ -1337,6 +1339,7 @@ def quantile_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1345,7 +1348,7 @@ def quantile_cb_lr(
     )
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
-        warn_unsettled(f"on qf at p = {at}", alpha_ci, bound)
+        warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
@@ -1376,6 +1379,7 @@ def window_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1396,7 +1400,9 @@ def window_cb_lr(
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
         warn_unsettled(
-            f"on the window's hazard at positions {unsettled}", alpha_ci, bound
+            f"on the window's hazard at positions {unsettled}",
+            asked_alpha,
+            asked,
         )
     if failed:
         warnings.warn(
@@ -1426,6 +1432,7 @@ def mean_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1446,7 +1453,9 @@ def mean_cb_lr(
     upper[infinite] = np.inf if want[1] else np.nan
     if unsettled:
         warn_unsettled(
-            f"on the mean at the covariate rows {unsettled}", alpha_ci, bound
+            f"on the mean at the covariate rows {unsettled}",
+            asked_alpha,
+            asked,
         )
     if failed:
         warnings.warn(
@@ -1479,6 +1488,7 @@ def rmst_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1498,7 +1508,9 @@ def rmst_cb_lr(
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
         warn_unsettled(
-            f"on the restricted mean at positions {unsettled}", alpha_ci, bound
+            f"on the restricted mean at positions {unsettled}",
+            asked_alpha,
+            asked,
         )
     if failed:
         warnings.warn(

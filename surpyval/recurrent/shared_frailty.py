@@ -1297,9 +1297,14 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         warns where the limit of its likelihood as ``theta`` grows (a
         positive stable frailty of index 1/2, ``StableHalfLimit``) is
         inside the region (#1863; ``warn_limit_deviance``)."""
-        from surpyval.recurrent.parametric._bounds import warn_limit_deviance
+        from surpyval.recurrent.parametric._bounds import (
+            below_ordinary_levels,
+            warn_limit_deviance,
+        )
 
-        if self.family != "inverse_gaussian" or not alpha_ci < 0.01:
+        if self.family != "inverse_gaussian" or not below_ordinary_levels(
+            alpha_ci
+        ):
             return
         kept = self.__dict__.get("_limit_deviance_kept", False)
         if kept is False:
@@ -1316,7 +1321,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             "this inverse Gaussian frailty fit",
             "the limit of its likelihood as the frailty's variance grows (a "
             "positive stable frailty of index 1/2)",
-            "method='bootstrap'",
+            "Use method='bootstrap'",
         )
 
     def _resampling(self) -> Any:
