@@ -742,3 +742,23 @@ def test_a_probe_step_off_the_support_is_taken_back_onto_it():
         _call(lambda: model.cb(x, Z, on="sf", alpha_ci=0.05, method="lr"))
     assert len(restored) >= 2
     assert all(restored), restored
+
+
+def test_weibull_ah_hazard_lower_bound_at_95_percent_warns():
+    # #1880: WeibullAH's 95% lower bound on hf(2) at Z = [0, 1.8] is
+    # 0.0043609, where an independent profile gives 0.0041836 (recorded in
+    # #1880 by the review of #1879): its extreme is on the model's
+    # support, where the search's settling is weakest. The bound is as on
+    # dev, and warns.
+    model = fresh_conformance_fit("WeibullAH")
+    out, messages = _call(
+        lambda: model.cb(
+            [2.0], [[0.0, 1.8]], on="hf", alpha_ci=0.05, method="lr"
+        )
+    )
+    lower = float(np.ravel(out)[0])
+    assert lower == pytest.approx(0.00436089, rel=1e-5)
+    assert lower - 0.0041836 > 1e-4
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert "alpha_ci=0.05" in found[0]
