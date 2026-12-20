@@ -7,6 +7,8 @@ on the data's units. Such a fit warns "No finite maximum" and recommends
 maximum product of spacings, whose fit is finite and the same in any units.
 """
 
+import json
+import re
 import warnings
 
 import numpy as np
@@ -84,14 +86,15 @@ def test_an_interior_fit_does_not_warn_of_no_maximum():
     assert model.params[2] < x.min() and model.params[3] > x.max()
 
 
-# -- likelihood-ratio bounds (#1862) ---------------------------------------
+# -- bounds of a fit with no maximum (#1862) ------------------------------
 #
-# The likelihood-ratio region is the set of parameters within a critical
-# value of the maximum. A fit that ran an end onto its extreme observation
-# is not a maximum (the likelihood rises without bound there), so it has
-# no region: every likelihood-ratio entry point refuses, saying why and
-# what to use. A fit with both ends outside the data is a local maximum
-# and keeps its bounds.
+# A fit that ran an end onto its extreme observation is not a maximum (the
+# likelihood rises without bound there): there is no likelihood region to
+# bound, the curvature the Wald bound reads describes no estimate, and the
+# bootstrap's refits run to the edges too. Every bound method refuses on
+# such a fit, whatever its method=, saying why and what to use (the
+# maintainer's decision of 19 Dec 2026). A fit with both ends outside the
+# data is a local maximum and keeps every bound.
 
 
 def _no_maximum_fit():
@@ -99,14 +102,23 @@ def _no_maximum_fit():
     return model
 
 
-_LR_CALLS = {
-    "param_cb": lambda m: m.param_cb("alpha", method="lr"),
-    "cb": lambda m: m.cb([0.3, 0.5], method="lr"),
-    "quantile_cb": lambda m: m.quantile_cb([0.1, 0.5], method="lr"),
-    "mean_cb": lambda m: m.mean_cb(method="lr"),
-    "mrl_cb": lambda m: m.mrl_cb([0.3], method="lr"),
-    "rmst_cb": lambda m: m.rmst_cb(0.5, method="lr"),
-    "cs_cb": lambda m: m.cs_cb(0.1, 0.3, method="lr"),
+_BOUND_CALLS = {
+    "param_cb": lambda m, k: m.param_cb("alpha", **k),
+    "cb": lambda m, k: m.cb([0.3, 0.5], **k),
+    "quantile_cb": lambda m, k: m.quantile_cb([0.1, 0.5], **k),
+    "mean_cb": lambda m, k: m.mean_cb(**k),
+    "mrl_cb": lambda m, k: m.mrl_cb([0.3], **k),
+    "rmst_cb": lambda m, k: m.rmst_cb(0.5, **k),
+    "cs_cb": lambda m, k: m.cs_cb(0.1, 0.3, **k),
+}
+_METHODS = {
+    "default": {},
+    "wald": {"method": "wald"},
+    "lr": {"method": "lr"},
+    "bootstrap": {"method": "bootstrap", "n_boot": 5, "random_state": 0},
+    "bca": {"method": "bca", "n_boot": 5, "random_state": 0},
+    "exact": {"method": "exact"},
+    "parametric_bootstrap": {"method": "parametric_bootstrap"},
 }
 
 
@@ -118,22 +130,75 @@ def test_the_fixture_fit_says_it_has_no_maximum():
     assert model.params[2] == pytest.approx(0.1, abs=1e-12)
 
 
-@pytest.mark.parametrize("name", sorted(_LR_CALLS))
-def test_lr_bounds_refuse_where_the_fit_has_no_maximum(name):
-    model = _no_maximum_fit()
-    with pytest.raises(ValueError) as refusal:
-        _LR_CALLS[name](model)
-    message = str(refusal.value)
+def _assert_refusal(message, name):
     # the argument, the reason and what to use instead
-    assert message.startswith("'method' must be one of 'wald', 'bootstrap'")
-    assert "got 'lr'" in message
-    assert f"Beta4.{name} has no likelihood-ratio bound" in message
+    assert message.startswith(f"Beta4.{name} has no bound on this fit")
+    assert "method='wald', the default, 'lr', 'bootstrap' or 'bca'" in (
+        message
+    )
     assert "a = 0.1 on the smallest observation 0.1" in message
     assert "the likelihood is unbounded" in message
     assert "alpha below 1 makes the density infinite at a" in message
     assert "no maximum-likelihood estimate" in message
     assert "Use how='MPS'" in message
-    assert "method='bootstrap'" in message
+    assert "fixed={'a': ..., 'b': ...}" in message
+    assert not re.search(r"#\d", message)
+
+
+@pytest.mark.parametrize("how", sorted(_METHODS))
+@pytest.mark.parametrize("name", sorted(_BOUND_CALLS))
+def test_every_bound_refuses_where_the_fit_has_no_maximum(name, how):
+    model = _no_maximum_fit()
+    with pytest.raises(ValueError) as refusal:
+        _BOUND_CALLS[name](model, _METHODS[how])
+    _assert_refusal(str(refusal.value), name)
+
+
+def test_rmst_and_an_empty_query_refuse_too():
+    model = _no_maximum_fit()
+    with pytest.raises(ValueError) as refusal:
+        model.rmst(0.5)
+    _assert_refusal(str(refusal.value), "rmst")
+    for name, call in (
+        ("cb", lambda: model.cb([])),
+        ("quantile_cb", lambda: model.quantile_cb([])),
+    ):
+        with pytest.raises(ValueError) as refusal:
+            call()
+        _assert_refusal(str(refusal.value), name)
+
+
+def test_a_plot_of_a_fit_with_no_maximum_has_no_band():
+    model = _no_maximum_fit()
+    assert len(model.get_plot_data()["cbs"]) == 0
+
+
+def test_the_alternatives_the_refusal_names_give_finite_bounds():
+    d = _fixture()
+    # how='MPS', bounded by the case bootstrap (refits by MPS)
+    mps, rec = _fit(**d, how="MPS")
+    assert not [w for w in rec if "finite maximum" in str(w.message)]
+    assert mps._no_maximum() is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for how in ("bootstrap", "bca"):
+            k = {"method": how, "n_boot": 20, "random_state": 0}
+            out = np.asarray(mps.cb([0.3, 0.5], **k), dtype=float)
+            assert np.isfinite(out).all() and (out[:, 0] < out[:, 1]).all()
+            out = np.asarray(mps.param_cb("alpha", **k), dtype=float)
+            assert np.isfinite(out).all() and out[0] < out[1]
+    # the ends fixed where they are known: a two-parameter Beta on [a, b]
+    known, rec = _fit(**d, fixed={"a": 0.0, "b": 1.0})
+    assert known.maximum == "verified"
+    assert known._no_maximum() is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for how in ("wald", "lr"):
+            out = np.asarray(known.cb([0.3, 0.5], method=how), dtype=float)
+            assert np.isfinite(out).all() and (out[:, 0] < out[:, 1]).all()
+            for p in ("alpha", "beta"):
+                out = np.asarray(known.param_cb(p, method=how), dtype=float)
+                assert np.isfinite(out).all() and out[0] < out[1]
 
 
 def test_a_likelihood_contour_refuses_where_the_fit_has_no_maximum():
@@ -148,10 +213,93 @@ def test_an_end_whose_shape_is_held_at_1_or_more_is_not_refused():
     # Shapes held at 1: the density is finite (uniform) at the ends, which
     # sit on the extremes as the Uniform's do, a genuine maximum.
     model, _ = _fit(**_fixture(), fixed={"alpha": 1.0, "beta": 1.0})
-    assert model._lr_no_maximum() is None
+    assert model._no_maximum() is None
     # Held below 1 the ends still run onto the extremes: refused
     model, _ = _fit(**_fixture(), fixed={"alpha": 0.5, "beta": 0.5})
-    assert model._lr_no_maximum() is not None
+    assert model._no_maximum() is not None
+
+
+# -- the same fit saved without its data ------------------------------------
+#
+# to_dict() leaves the data out by default but keeps the covariance, which
+# alone would give the Wald bounds back; the dict records that the fit had
+# no maximum ("no_maximum"), and a dict written before that key says so
+# through "maximum".
+
+
+def _restored(model, drop=()):
+    d = json.loads(json.dumps(model.to_dict()))
+    for key in drop:
+        del d[key]
+    return sp.Parametric.from_dict(d)
+
+
+def _assert_restored_refusal(message, name):
+    assert message.startswith(f"Beta4.{name} has no bound on this fit")
+    assert "method='wald', the default, 'lr', 'bootstrap' or 'bca'" in (
+        message
+    )
+    assert "the likelihood is unbounded" in message
+    assert "no maximum-likelihood estimate" in message
+    assert "restored without its data" in message
+    assert "Use a refit to the data, with how='MPS'" in message
+    assert "fixed={'a': ..., 'b': ...}" in message
+    assert not re.search(r"#\d", message)
+
+
+@pytest.mark.parametrize("how", sorted(_METHODS))
+@pytest.mark.parametrize("name", sorted(_BOUND_CALLS))
+def test_a_fit_restored_without_its_data_refuses_too(name, how):
+    model = _restored(_no_maximum_fit())
+    assert model.data is None and model.maximum == "no finite maximum"
+    with pytest.raises(ValueError) as refusal:
+        _BOUND_CALLS[name](model, _METHODS[how])
+    _assert_restored_refusal(str(refusal.value), name)
+
+
+def test_a_restored_fit_refuses_rmst_and_from_an_older_dict():
+    model = _no_maximum_fit()
+    assert model.to_dict()["no_maximum"] is True
+    with pytest.raises(ValueError) as refusal:
+        _restored(model).rmst(0.5)
+    _assert_restored_refusal(str(refusal.value), "rmst")
+    # a dict written before "no_maximum": its "maximum" says so
+    older = _restored(model, drop=("no_maximum",))
+    with pytest.raises(ValueError) as refusal:
+        older.cb([0.3, 0.5])
+    _assert_restored_refusal(str(refusal.value), "cb")
+    # saved again without its data, it is refused again
+    again = _restored(_restored(model))
+    with pytest.raises(ValueError) as refusal:
+        again.mean_cb()
+    _assert_restored_refusal(str(refusal.value), "mean_cb")
+    # saved with its data, the data are checked, as for the fit
+    full = sp.Parametric.from_dict(model.to_dict(with_data=True))
+    with pytest.raises(ValueError) as refusal:
+        full.cb([0.3, 0.5])
+    _assert_refusal(str(refusal.value), "cb")
+
+
+def test_a_restored_fit_is_refused_as_its_fit_was():
+    # Shapes held below 1: the ends still run onto the extremes, and the
+    # fit is refused though its maximum reads "unverified"
+    held_low, _ = _fit(**_fixture(), fixed={"beta": 0.5})
+    assert held_low.maximum != "no finite maximum"
+    assert held_low._no_maximum() is not None
+    with pytest.raises(ValueError, match="restored without its data"):
+        _restored(held_low).cb([0.3, 0.5])
+    # Shapes held at 1, and a fit with both ends outside the data: not
+    # refused, and the stored covariance gives the fit's own Wald bound
+    held, _ = _fit(**_fixture(), fixed={"alpha": 1.0, "beta": 1.0})
+    interior, _ = _fit(x=_INTERIOR)
+    for model in (held, interior):
+        assert model.to_dict()["no_maximum"] is False
+        restored = _restored(model)
+        q = [float(np.median(model.data["x"]))]
+        np.testing.assert_array_equal(
+            np.asarray(restored.cb(q), dtype=float),
+            np.asarray(model.cb(q), dtype=float),
+        )
 
 
 # 60 quantiles of 2 + 3 Beta(6, 6), rounded: a fit with both ends outside
@@ -220,7 +368,7 @@ def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
     assert not [w for w in rec if "finite maximum" in str(w.message)]
     assert model.params[2] < _INTERIOR.min()
     assert model.params[3] > _INTERIOR.max()
-    assert model._lr_no_maximum() is None
+    assert model._no_maximum() is None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lower = model.param_cb("alpha", alpha_ci=0.05, method="lr")[0]
