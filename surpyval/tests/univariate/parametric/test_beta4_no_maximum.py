@@ -7,6 +7,7 @@ on the data's units. Such a fit warns "No finite maximum" and recommends
 maximum product of spacings, whose fit is finite and the same in any units.
 """
 
+import json
 import re
 import warnings
 
@@ -216,6 +217,89 @@ def test_an_end_whose_shape_is_held_at_1_or_more_is_not_refused():
     # Held below 1 the ends still run onto the extremes: refused
     model, _ = _fit(**_fixture(), fixed={"alpha": 0.5, "beta": 0.5})
     assert model._no_maximum() is not None
+
+
+# -- the same fit saved without its data ------------------------------------
+#
+# to_dict() leaves the data out by default but keeps the covariance, which
+# alone would give the Wald bounds back; the dict records that the fit had
+# no maximum ("no_maximum"), and a dict written before that key says so
+# through "maximum".
+
+
+def _restored(model, drop=()):
+    d = json.loads(json.dumps(model.to_dict()))
+    for key in drop:
+        del d[key]
+    return sp.Parametric.from_dict(d)
+
+
+def _assert_restored_refusal(message, name):
+    assert message.startswith(f"Beta4.{name} has no bound on this fit")
+    assert "method='wald', the default, 'lr', 'bootstrap' or 'bca'" in (
+        message
+    )
+    assert "the likelihood is unbounded" in message
+    assert "no maximum-likelihood estimate" in message
+    assert "restored without its data" in message
+    assert "Use a refit to the data, with how='MPS'" in message
+    assert "fixed={'a': ..., 'b': ...}" in message
+    assert not re.search(r"#\d", message)
+
+
+@pytest.mark.parametrize("how", sorted(_METHODS))
+@pytest.mark.parametrize("name", sorted(_BOUND_CALLS))
+def test_a_fit_restored_without_its_data_refuses_too(name, how):
+    model = _restored(_no_maximum_fit())
+    assert model.data is None and model.maximum == "no finite maximum"
+    with pytest.raises(ValueError) as refusal:
+        _BOUND_CALLS[name](model, _METHODS[how])
+    _assert_restored_refusal(str(refusal.value), name)
+
+
+def test_a_restored_fit_refuses_rmst_and_from_an_older_dict():
+    model = _no_maximum_fit()
+    assert model.to_dict()["no_maximum"] is True
+    with pytest.raises(ValueError) as refusal:
+        _restored(model).rmst(0.5)
+    _assert_restored_refusal(str(refusal.value), "rmst")
+    # a dict written before "no_maximum": its "maximum" says so
+    older = _restored(model, drop=("no_maximum",))
+    with pytest.raises(ValueError) as refusal:
+        older.cb([0.3, 0.5])
+    _assert_restored_refusal(str(refusal.value), "cb")
+    # saved again without its data, it is refused again
+    again = _restored(_restored(model))
+    with pytest.raises(ValueError) as refusal:
+        again.mean_cb()
+    _assert_restored_refusal(str(refusal.value), "mean_cb")
+    # saved with its data, the data are checked, as for the fit
+    full = sp.Parametric.from_dict(model.to_dict(with_data=True))
+    with pytest.raises(ValueError) as refusal:
+        full.cb([0.3, 0.5])
+    _assert_refusal(str(refusal.value), "cb")
+
+
+def test_a_restored_fit_is_refused_as_its_fit_was():
+    # Shapes held below 1: the ends still run onto the extremes, and the
+    # fit is refused though its maximum reads "unverified"
+    held_low, _ = _fit(**_fixture(), fixed={"beta": 0.5})
+    assert held_low.maximum != "no finite maximum"
+    assert held_low._no_maximum() is not None
+    with pytest.raises(ValueError, match="restored without its data"):
+        _restored(held_low).cb([0.3, 0.5])
+    # Shapes held at 1, and a fit with both ends outside the data: not
+    # refused, and the stored covariance gives the fit's own Wald bound
+    held, _ = _fit(**_fixture(), fixed={"alpha": 1.0, "beta": 1.0})
+    interior, _ = _fit(x=_INTERIOR)
+    for model in (held, interior):
+        assert model.to_dict()["no_maximum"] is False
+        restored = _restored(model)
+        q = [float(np.median(model.data["x"]))]
+        np.testing.assert_array_equal(
+            np.asarray(restored.cb(q), dtype=float),
+            np.asarray(model.cb(q), dtype=float),
+        )
 
 
 # 60 quantiles of 2 + 3 Beta(6, 6), rounded: a fit with both ends outside

@@ -47,8 +47,13 @@ v0.34 (unreleased)
   ``how='MPS'`` and use its bootstrap or BCa bounds, or fix the ends
   where they are known (``fixed={'a': ..., 'b': ...}``), which leaves a
   two-parameter Beta on ``[a, b]`` with every bound. Its plot draws no
-  band. A fit with both ends outside the data (``model.maximum`` is
-  ``"verified"``) keeps every bound, unchanged (#1862).
+  band. The same fit saved with ``to_dict()`` (without its data) and
+  read back with ``from_dict`` is refused too: a ``Beta4`` dict now
+  records ``"no_maximum"`` (``true`` or ``false``), and a dict written
+  before it is refused where its ``"maximum"`` is
+  ``"no finite maximum"``. A fit with both ends outside the data
+  (``model.maximum`` is ``"verified"``) keeps every bound, unchanged
+  (#1862).
 
 **Added.**
 

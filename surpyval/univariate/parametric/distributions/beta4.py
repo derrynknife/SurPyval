@@ -45,6 +45,14 @@ _CONSEQUENCE = (
     "the data's units), and their standard errors and bounds are "
     "meaningless"
 )
+#: What a Beta4 fit with no maximum uses instead of its bounds (#1862).
+_NO_MAXIMUM_USE = (
+    "how='MPS' (maximum product of spacings, Cheng and Amin 1983), "
+    "which has an estimate here, and the bootstrap or BCa bounds "
+    "of that fit; or, where the ends of the support are known, fix "
+    "them with fixed={'a': ..., 'b': ...}, which leaves a "
+    "two-parameter Beta on [a, b] with every bound"
+)
 _ADVICE = (
     "fit with how='MPS' (maximum product of spacings), which is finite here "
     "and the same in any units"
@@ -285,14 +293,24 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             "(no maximum to measure from) or bootstrap (its refits run to "
             "the edges too)"
         )
-        use = (
-            "how='MPS' (maximum product of spacings, Cheng and Amin 1983), "
-            "which has an estimate here, and the bootstrap or BCa bounds "
-            "of that fit; or, where the ends of the support are known, fix "
-            "them with fixed={'a': ..., 'b': ...}, which leaves a "
-            "two-parameter Beta on [a, b] with every bound"
+        return why, _NO_MAXIMUM_USE
+
+    def _no_maximum_without_data(self) -> tuple[str, str]:
+        """:meth:`_no_maximum` for a model restored without its data from
+        a fit that had no maximum (``to_dict`` records it as
+        ``"no_maximum"``): the observation cannot be named, the rest is
+        the same (#1862)."""
+        why = (
+            "it was fitted by maximum likelihood with a support end run "
+            "onto its extreme observation, where the likelihood is "
+            "unbounded (a shape below 1 makes the density infinite there), "
+            "so there is no maximum-likelihood estimate (Smith 1985), and "
+            "this model, restored without its data, keeps only where the "
+            "search stopped: no interval about it has a meaning, Wald (the "
+            "stored covariance is the curvature there), likelihood-ratio "
+            "or bootstrap"
         )
-        return why, use
+        return why, "a refit to the data, with " + _NO_MAXIMUM_USE
 
     def _warn_runaway(
         self,

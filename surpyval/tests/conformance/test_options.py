@@ -788,11 +788,6 @@ def _undeclared(case, model):
             # refused for a Turnbull estimate of interval- or left-censored
             # rows (no Brownian-bridge limit there, #1682), naming cb
             continue
-        if _refuses_without_maximum(model, name):
-            # refused, whatever its method=, on a fit with no maximum (a
-            # Beta4 end run onto an observation, #1862), saying why and
-            # what to use: test_beta4_no_maximum.py checks each
-            continue
         if name == "rmtl" and getattr(model, "estimator", "") == "NPMLE":
             # refused for interval-censored rows (the time lost depends on
             # where in each window the mass lies), saying what to use
@@ -805,8 +800,16 @@ def _undeclared(case, model):
                 params = inspect.signature(getattr(model, name)).parameters
         except (TypeError, ValueError, AttributeError):
             continue
-        if any(p in params for p in _LEVEL_NAMES + ("bound",)):
-            missing.append(name)
+        if not any(p in params for p in _LEVEL_NAMES + ("bound",)):
+            continue
+        if _refuses_without_maximum(model, name):
+            # refused, whatever its method=, on a fit with no maximum (a
+            # Beta4 end run onto an observation, #1862), saying why and
+            # what to use: test_beta4_no_maximum.py checks each. (Called
+            # only for a bound method: calling every public method with
+            # its defaults would run bootstrap() too.)
+            continue
+        missing.append(name)
     return missing
 
 
