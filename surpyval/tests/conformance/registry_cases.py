@@ -5143,9 +5143,9 @@ _PROBABILITY_MODELS = ("Binomial", "Bernoulli", "FixedEventProbability")
 # NegativeBinomial and ExpoWeibull (profiles that did not follow their
 # valleys, bounds that were rounding noise where they are infinite, and
 # bands that were not nested). Beta4's fixture fit has no maximum (#385):
-# its likelihood-ratio bounds are refused (#1862, registry_bound_methods.py
-# and test_beta4_no_maximum.py, which also checks an interior fit's bound
-# against an independent profile).
+# every bound of it is refused (#1862, _NO_BOUNDS below, and
+# test_beta4_no_maximum.py, which also checks an interior fit's
+# likelihood-ratio bound against an independent profile).
 _LR_X = {
     "Weibull": np.array([4.0, 8.0, 13.0]),
     "Rayleigh": np.array([3.2, 8.0, 14.6]),
@@ -5194,6 +5194,13 @@ _REGRESSION_LR_X = {
 # Uniform's MLE sits on the sample extremes, where the likelihood's
 # curvature says nothing about its uncertainty (#460).
 _NO_WALD = {"Uniform"}
+
+# Fits with no bound of any kind: Beta4's fixture fit ran a onto the
+# smallest observation, where the likelihood is unbounded, so it has no
+# maximum and every bound method refuses, whatever its method= (#1862,
+# the maintainer, 19 Dec 2026). test_beta4_no_maximum.py checks each
+# refusal and that the alternatives it names give bounds.
+_NO_BOUNDS = {"Beta4"}
 
 
 #: The univariate cases whose bootstrap is swept (#286), at
@@ -5253,6 +5260,8 @@ def _pivotal_bounds(case):
 def _parametric_bounds(case):
     if case.name.endswith("[MPP]"):
         return _pivotal_bounds(case)
+    if case.name in _NO_BOUNDS:
+        return ()
     on = tuple(f for f in _ON_ALL if f in case.functions)
     out = []
     if case.name not in _NO_WALD:

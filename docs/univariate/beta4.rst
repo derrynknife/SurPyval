@@ -19,9 +19,11 @@ outside the data. Where it finds one (``model.maximum`` is
 ``"verified"``), its bounds are about that maximum. Where the search runs
 an end onto the extreme observation instead, the fit warns "No finite
 maximum" and records it in ``model.maximum``; it is then not an
-estimate, and ``method='lr'`` on any of its bounds (and
-``likelihood_contour``) is refused, saying so, because a likelihood-ratio
-region is defined from a maximum (#1862). Fit with ``how='MPS'``
+estimate, and every bound of it is refused, saying so, whatever its
+``method=``: the Wald bound (the default), the likelihood-ratio bound
+and the bootstrap's (and ``likelihood_contour``), because the fit is
+where the search stopped and no interval about it has a meaning (#1862).
+Its plot draws no band. Fit with ``how='MPS'``
 (maximum product of spacings), which is not drawn to the edge, and use
 its bootstrap bounds (``method='bootstrap'`` or ``'bca'``); or, where
 the ends of the support are known, fix them
