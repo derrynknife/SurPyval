@@ -1467,6 +1467,14 @@ CLOSED_BY_DECISION: dict[tuple[str, str, str], tuple[str, str]] = {
         "bounds (17 Dec 2026, #1862)",
         r"likelihood is unbounded",
     ),
+    **{
+        ("Beta4", "*", kind): (
+            "Every bound refuses on a Beta4 fit with no finite maximum "
+            "(19 Dec 2026, #1862)",
+            r"no bound on this fit, of any kind",
+        )
+        for kind in ("wald", "bootstrap", "bca")
+    },
     ("CopulaModel", "*", "lr"): (
         _1636,
         r"two-stage \(IFM\)|pseudo-likelihood of the ranks",
