@@ -53,6 +53,12 @@ def quantile():
     return sp.QuantileRegression.fit(x, z, c=c)
 
 
+def weibull_ah():
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    return fresh_conformance_fit("WeibullAH")
+
+
 def interval_cr():
     x = [[0, 2], [0, 2], [2, 4], [2, 4], [4, 6]]
     x += [[4, 6], [6, 8], [8, 10], [10, np.inf], [10, np.inf]]
@@ -175,6 +181,13 @@ CASES = {
         lambda m, k: m.param_cb(tau=0.5, **k),
         ("conditional density", "Peng and Huang \\(2008\\)"),
         {"method": "wald"},
+        {"method": "bootstrap", **B},
+    ),
+    "WeibullAH cb lr": (
+        weibull_ah,
+        lambda m, k: m.cb(2.0, [[0.0, 1.8]], on="hf", **k),
+        ("second optimum", "7\\.8% short"),
+        {"method": "lr"},
         {"method": "bootstrap", **B},
     ),
     "QuantileRegression param_cb lr": (

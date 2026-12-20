@@ -420,8 +420,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second optimum at a large shape, where the search can stop
+    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
+        "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
         "cs_cb": ("bootstrap", "bca"),
