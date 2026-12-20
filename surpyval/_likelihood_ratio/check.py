@@ -62,6 +62,7 @@ from scipy.optimize import minimize, nnls
 from surpyval._likelihood_ratio.search import (
     _LR_FD_FINE,
     _LR_FD_STEP,
+    _LR_NOISE,
     _LR_SHORT,
     _lr_hair,
     central_gradient,
@@ -79,7 +80,7 @@ _ACTIVE = 1e-4
 # The most probe steps chained from the bound's point.
 _PROBE_CHAIN = 32
 # The relative step lengths a probe tries along each direction.
-_PROBE_STEPS = (1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7)
+_PROBE_STEPS = (1e-2, 1e-4, 1e-6)
 
 # What a warning says to use where nothing names the fit's alternatives:
 # no method by name, as not every bound method offers the same ones.
@@ -280,9 +281,84 @@ def parameter_side_confirmed(
             (-onp.inf, onp.inf),
             box,
         )
-        return check_side(search, direction, value) is None
+        x = _profile_point(region, search, idx, crit, direction, w)
+        return check_side(search, direction, value, x) is None
     except Exception:
         return False
+
+
+def _profile_point(
+    region: Any,
+    search: Any,
+    idx: int,
+    crit: float,
+    direction: float,
+    w: float,
+) -> npt.NDArray | None:
+    """A point of the region where the parameter is at its bound, ``w``
+    in its search coordinate, within the deviance the searches allow
+    (``_LR_SHORT``) of the critical value or below: the walk's path
+    carried on to the bound from the two points it kept inside the region
+    nearest it (``_lr_keep_points``), else the nearest of them or the
+    estimate with the parameter moved to the bound, else the deviance
+    lowered from those over the other free parameters (Nelder-Mead);
+    ``None`` where none is, and the check finds its point as for a
+    function (``_point_on``). (From the estimate alone, a GeneralizedF
+    fitted at its generalised gamma edge, P = 2e-7, found no point at
+    sigma's 95% lower bound.) It needs only a point of the region, not
+    the profile's minimum, so its tolerances are loose, and it costs a
+    likelihood or two where the walk's path reaches the bound."""
+    k = search.free.index(idx)
+    kept = region.__dict__.get("_lr_points", {}).get(
+        region._lr_key(idx, crit, direction), []
+    )
+    to_u = [search.coords[j].to_u for j in search.free]
+    near = [
+        onp.array([f(theta[j]) for f, j in zip(to_u, search.free)])
+        for theta in sorted(
+            kept,
+            key=lambda theta: abs(search.coords[idx].to_u(theta[idx]) - w),
+        )[:2]
+    ]
+    starts = []
+    if len(near) == 2 and near[0][k] != near[1][k]:
+        # (the walk's path carried on to the bound: its two points nearest
+        # it, extrapolated, as the walk's own continuation does)
+        a, b = near
+        starts.append(a + (w - a[k]) / (b[k] - a[k]) * (b - a))
+    starts += near[:1]
+    starts.append(onp.asarray(search.u_hat, dtype=float))
+    others = [j for j in range(len(search.free)) if j != k]
+
+    def at(v: npt.NDArray, start: npt.NDArray) -> npt.NDArray:
+        u = onp.array(start, dtype=float)
+        u[k] = w
+        u[others] = v
+        return u
+
+    for start in starts:
+        if not onp.all(onp.isfinite(start)):
+            continue
+        u = at(onp.asarray(start, dtype=float)[others], start)
+        if search.dev_u(u) <= crit + _LR_SHORT:
+            return u
+    for start in starts[-2:]:
+        if not (others and onp.all(onp.isfinite(start))):
+            continue
+        res = minimize(
+            lambda v, s=start: search.dev_u(at(v, s)),
+            onp.asarray(start, dtype=float)[others],
+            method="Nelder-Mead",
+            options={
+                "xatol": 1e-6,
+                "fatol": 0.1 * _LR_SHORT,
+                "maxiter": 100 * len(others),
+            },
+        )
+        u = at(res.x, start)
+        if search.dev_u(u) <= crit + _LR_SHORT:
+            return u
+    return None
 
 
 def _free_of(region: Any) -> list[int]:
@@ -561,19 +637,28 @@ def _directions(
     size = float(onp.sqrt(t @ t))
     if onp.isfinite(size) and size > 0:
         found.insert(0, t / size)
-    # psi's own gradient as well: from a point inside the region by less
-    # than the deviance the searches allow (``_LR_SHORT``), the deviance
+    # psi's own gradient as well, from a point inside the region: by less
+    # than the deviance the searches allow (``_LR_SHORT``) the deviance
     # counts as active and its normal is taken out of the gradient, which
     # leaves nothing where the two are parallel (an Exponential with an
     # offset's sf(12), its offset at the first failure: a bound planted
     # 10 hairs inside the region, by 1e-4 of deviance, was not found);
     # stepped along the gradient and taken onto the boundary, it moves
-    # out as far as the region lets it.
+    # out as far as the region lets it. (On the boundary, to the noise
+    # the searches allow, the open part of the gradient is the step.)
     size = float(onp.sqrt(g @ g))
-    if onp.isfinite(size) and size > 0:
+    inside = search.dev_u(x) < search.crit - _LR_NOISE
+    if inside and onp.isfinite(size) and size > 0:
         found.insert(1 if found else 0, g / size)
     scale = max(1.0, float(onp.max(onp.abs(x))))
-    steps = [(d, s * scale) for d in found for s in _PROBE_STEPS]
+    # (a direction found twice is stepped along once: in two parameters
+    # the open part of psi's gradient is the one direction the boundary
+    # leaves free)
+    unique: list[npt.NDArray] = []
+    for d in found:
+        if all(float(d @ e) < 1.0 - 1e-9 for e in unique):
+            unique.append(d)
+    steps = [(d, s * scale) for d in unique for s in _PROBE_STEPS]
     if search.support is not None:
         at, rows, reach = _support_rows(search, x)
         on = search.dev_u(x) >= search.crit - _LR_SHORT
