@@ -249,7 +249,11 @@ v0.34 (unreleased)
   models, ``BuckleyJames``, ``RankAFT``, ``CoxAalen`` (a named
   coefficient), the joint models, ``ExcessHazard``,
   ``DiscreteTimeRegression``, ``JointFrailty`` and the recurrent shared
-  frailty models. Every other bound is unchanged.
+  frailty models. Every other bound is unchanged. The models it does
+  not yet reach (``QuantileRegression``, the proportional intensity
+  models, ``PanelMultiStateRegression``, ``PanelCountRegression``, and
+  the ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
+  ``CoxAalen``) are #1946.
 
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
