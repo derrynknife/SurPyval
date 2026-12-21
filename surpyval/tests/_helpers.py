@@ -66,7 +66,7 @@ def lift_weibull_ah_lr_gap(monkeypatch):
 
     ``WeibullAH`` refuses ``method='lr'`` as a documented gap (its region
     can hold a second optimum the search can stop short of), as do the
-    other baselines of ``LR_GAP_ADDITIVE``. The tests
+    baselines outside ``LR_CHECKED_ADDITIVE``. The tests
     that use its fixture to check the shared search engine itself (the
     support constraint, a walk off the doubles' range, the band's own
     points) still run the engine on it: this lifts the refusal for one

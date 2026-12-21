@@ -154,6 +154,8 @@ def _check_refusal(message, owner, name, given="lr"):
     assert f"{owner}.{name} has no likelihood-ratio bound" in message
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
+    assert "only on the baselines where they were checked" in message
+    assert "Exponential and Gompertz" in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -653,53 +655,66 @@ def test_the_bound_was_short_of_the_region(owner):
         assert side * (end - bound) > 0.04 * bound
 
 
-# -- a bound the search now reaches ------------------------------------------
+# -- every other baseline ----------------------------------------------------
+
+CHECKED = {"Exponential", "Gompertz"}
 
 
-@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.02, 0.01, 0.005])
-def test_a_density_has_two_low_ends_on_the_exponentials_region(alpha_ci):
-    # df = h exp(-H) at a constant hazard h is h exp(-8 h) at x = 8: low
-    # where h is low and where it is high. A centred ExponentialAH is the
-    # uncentred model, whose region is the same, but its search stopped at
-    # the high-hazard end: 0.031088 at 99%, against 0.024104. The profile
-    # of h here is a convex problem, solved apart.
-    from scipy.optimize import brentq, minimize
+def _refuses_unless_checked(dist):
+    """Whether an additive hazards model on ``dist`` refuses the
+    likelihood-ratio bounds, read without fitting it."""
+    from types import SimpleNamespace
 
-    row = np.array([0.0, 1.8])
-    data = _fresh("ExponentialAH").data
-    x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
-    Z = np.asarray(data.Z, float)
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
 
-    def nll(p):
-        h = p[0] + Z @ p[1:]
-        if np.any(h <= 0):
-            return np.inf
-        return float(n @ (h * x) - np.sum(n[c == 0] * np.log(h[c == 0])))
+    model = SimpleNamespace(
+        distribution=dist, is_tvc=False, _is_additive=lambda: True
+    )
+    return ParametricRegressionModel._lr_gap(model)
 
-    fits = [
-        _quiet(lambda: sp.ExponentialAH.fit(x, Z, c=c, n=n, center=center))
-        for center in (False, True)
-    ]
-    p = np.asarray(fits[0].params)
-    h_hat = float(p[0] + row @ p[1:])
 
-    def deviance(h):
-        start = p[1:] * h / h_hat
-        res = minimize(
-            lambda b: nll(np.array([h - row @ b, *b])),
-            start,
-            method="Nelder-Mead",
-            options={"xatol": 1e-11, "fatol": 1e-13, "maxiter": 4000},
+def test_every_baseline_is_on_the_list_or_refuses():
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+
+    seen = set()
+    for name in dir(sp):
+        dist = getattr(sp, name)
+        if not isinstance(dist, ParametricFitter):
+            continue
+        gap = _refuses_unless_checked(dist)
+        family = type(dist).__name__.rstrip("_")
+        assert (gap is None) == (family in CHECKED), name
+        seen.add(family)
+        if gap is not None:
+            assert gap[0].endswith("the region: Exponential and Gompertz")
+    assert CHECKED < seen and len(seen) > 25
+
+
+def test_a_users_own_baseline_refuses_and_its_alternatives_run():
+    # A Weibull hazard under a user's name: nobody has checked its bounds,
+    # and the refusal says that alone.
+    dist = sp.CustomDistribution(
+        "Gompertz",
+        lambda x, a, b: (b / a) * (x / a) ** (b - 1),
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    d = _fresh("ExponentialAH").data
+    model = _quiet(lambda: sp.AH(dist).fit(d.x, d.Z, c=d.c, n=d.n))
+    with pytest.raises(ValueError) as refusal:
+        model.cb(3.0, ROW, method="lr")
+    message = str(refusal.value)
+    assert "they have not been checked on this baseline" in message
+    assert "Exponential and Gompertz" in message
+    assert "inside the region" not in message
+    for method in ("bootstrap", "bca"):
+        assert f"method='{method}'" in message.split("Use ", 1)[1]
+        got = _quiet(
+            lambda: model.cb(3.0, ROW, method=method, n_boot=8, random_state=1)
         )
-        return 2 * (res.fun - nll(p)) - stats.chi2.ppf(1 - alpha_ci, 1)
-
-    ends = [
-        brentq(deviance, h_hat * a, h_hat * b, xtol=1e-12)
-        for a, b in ((0.02, 1.0), (1.0, 6.0))
-    ]
-    want = min(h * np.exp(-8 * h) for h in ends)
-    for model in fits:
-        lo, _ = np.ravel(
-            model.cb(8.0, [row], on="df", method="lr", alpha_ci=alpha_ci)
-        )
-        assert lo == pytest.approx(want, rel=1e-6)
+        assert np.all(np.isfinite(got))

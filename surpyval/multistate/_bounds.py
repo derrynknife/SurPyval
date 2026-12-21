@@ -65,8 +65,8 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 def lr_gap(model: Any) -> tuple[str, str] | None:
     """The documented likelihood-ratio gap of a transition's model
-    (``lr_gaps``: an additive hazards regression on a baseline of
-    ``LR_GAP_ADDITIVE``),
+    (``lr_gaps``: an additive hazards regression on a baseline
+    outside ``LR_CHECKED_ADDITIVE``),
     as ``(why, use)``, or ``None`` where no transition has one (or
     ``model`` holds no transitions' models)."""
     from surpyval.univariate.regression._inference import lr_gaps

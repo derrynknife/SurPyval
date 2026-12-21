@@ -5,20 +5,21 @@ v0.34 (unreleased)
 
 **Changed.**
 
-- ``method='lr'`` is now refused on more additive hazards models, a
-  documented gap as on ``WeibullAH``: ``LogNormalAH``, ``GumbelAH``, and
-  ``AH`` of a Rayleigh, BirnbaumSaunders, InverseGaussian, GumbelLEV or
-  LogLogistic baseline. The search stopped short with no warning. On the
-  conformance fixture the 95% upper bound on ``hf(3)`` at
-  ``Z = [0, 1.8]`` was 16 to 20% short on LogNormal, BirnbaumSaunders,
-  InverseGaussian, GumbelLEV and LogLogistic, whose likelihood-ratio
-  region has a second piece, and 59% short on ``AH(Rayleigh)`` fitted with
+- ``method='lr'`` is now offered on an additive hazards model only where its
+  bounds were checked against an independent search of the
+  likelihood-ratio region: on an Exponential or a Gompertz baseline.
+  ``LogNormalAH``, ``GumbelAH`` and ``AH`` of any other baseline, a user's
+  own included, now refuse it, as ``WeibullAH``, ``NormalAH``,
+  ``LogisticAH`` and ``GammaAH`` do, and so do the competing-risks and
+  parametric multi-state models built on them. The search stopped short
+  with no warning on every other baseline compared: on the conformance
+  fixture the 95% upper bound on ``hf(3)`` at ``Z = [0, 1.8]`` was 16 to
+  20% short on LogNormal, BirnbaumSaunders, InverseGaussian, GumbelLEV and
+  LogLogistic, and 59% short on ``AH(Rayleigh)`` fitted with
   ``center=True``; ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
-  ``Z = [1, 0.7]`` was 0.1835 where the region reaches 0.1755. The
-  competing-risks and parametric multi-state models built on them refuse
-  too. The refusal names the bootstrap and BCa (on a fit to time-varying
-  covariates, the Wald bound). ``ExponentialAH`` and ``AH(Gompertz)`` keep
-  their likelihood-ratio bounds.
+  ``Z = [1, 0.7]`` was 0.1835 where the region reaches 0.1755. The refusal
+  names the bootstrap and BCa (on a fit to time-varying covariates, the
+  Wald bound).
 - The refusal reads the baseline by its class, not its name: ``AH(Gauss)``
   now refuses as ``NormalAH`` does, and ``AH(Galton)`` as ``LogNormalAH``.
   Under those names they returned bounds that could be short with no
@@ -395,11 +396,6 @@ v0.34 (unreleased)
 
 **Fixed.**
 
-- The likelihood-ratio bound on ``df`` of an additive hazards model could
-  stop at the wrong one of two low ends of the density: a centred
-  ``ExponentialAH``'s 99% lower bound on ``df(8)`` at ``Z = [0, 1.8]`` was
-  0.0311, above its own 98% bound, and is now 0.0241, as on the uncentred
-  fit, which is the same model.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

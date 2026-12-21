@@ -110,10 +110,16 @@ def _second_piece(where: str, short: str) -> str:
     )
 
 
-#: The additive hazards baselines whose likelihood-ratio bounds are refused
-#: as a documented gap, by the baseline's family, and why (``_lr_gap``).
-#: The family is read from the baseline's class (``_baseline_kind``), so a
-#: baseline under another name (``Gauss``, ``Galton``) refuses as it does.
+#: The additive hazards baselines whose likelihood-ratio bounds are offered:
+#: those where each bound compared with an independent search of the region
+#: was right, or warned. On every other baseline they are refused, one
+#: nobody has measured included (``_lr_gap``). The family is read from the
+#: baseline's class (``_baseline_kind``), so a baseline under another name
+#: (``Gauss``) is taken as its family.
+LR_CHECKED_ADDITIVE = ("Exponential", "Gompertz")
+
+#: What was found on the refused baselines that were compared, by family:
+#: the reason their refusal gives.
 LR_GAP_ADDITIVE: dict[str, str] = {
     "Weibull": (
         "its likelihood-ratio region can hold a second optimum, at a large "
@@ -163,6 +169,12 @@ LR_GAP_ADDITIVE: dict[str, str] = {
         "a known gap, refused until the search reaches the region's extreme"
     ),
 }
+#: The reason on a baseline that was not compared.
+_NOT_CHECKED = (
+    "they have not been checked on this baseline, and on others the search "
+    "was found to stop short of the likelihood-ratio region's extreme with "
+    "no warning"
+)
 #: What to use instead: the case bootstrap, and on a fit to time-varying
 #: covariates (which has no bootstrap) the Wald bound alone.
 LR_GAP_USE = "method='bootstrap' or method='bca' (the case bootstrap)"
@@ -902,24 +914,16 @@ class ParametricRegressionModel(
         documented gap, and what to use instead, as ``(why, use)``;
         ``None`` where it has the likelihood-ratio bounds.
 
-        An additive hazards model on a baseline of ``LR_GAP_ADDITIVE``
-        (``WeibullAH``, ``NormalAH``, ``LogisticAH``, ``GammaAH``,
-        ``LogNormalAH``, ``GumbelAH``, or ``AH`` of one of those families,
-        of a BirnbaumSaunders, InverseGaussian, GumbelLEV, LogLogistic or
-        Rayleigh, or of one of them under another name) refuses them: the
-        search
-        can stop short of its likelihood-ratio region's extreme with no
-        warning (on the conformance fixtures, a 95% upper bound on the
-        hazard 7.8% short on a Weibull baseline and 21% on a Normal one,
-        on the cumulative hazard 7.3% on a Logistic one, and 99% bounds
-        11 to 19% short on a Gamma one, each against a point of the
-        estimate's own piece of the region; and 95% upper bounds on the
-        hazard 16 to 20% short where the region has a second piece). The
-        baselines are listed by family in ``LR_GAP_ADDITIVE``, each with
-        its own reason. Read by
-        ``offered_without_data``, so every bound method that takes
-        ``method=`` refuses it the same way, and by ``lr_gaps`` for the
-        models built on such fits (competing risks, multi-state).
+        An additive hazards model has them only on the baselines of
+        ``LR_CHECKED_ADDITIVE``, read by class: elsewhere the search can
+        stop short of its likelihood-ratio region's extreme with no
+        warning, as was found on every other baseline compared with an
+        independent search (``LR_GAP_ADDITIVE`` has what was found on
+        each), and a baseline not compared, a user's own included, is not
+        known to be free of it. Read by ``offered_without_data``, so every
+        bound method that takes ``method=`` refuses it the same way, and
+        by ``lr_gaps`` for the models built on such fits (competing risks,
+        multi-state).
 
         ``None`` too on a fit with weights, whose own refusal (the
         weighted likelihood-ratio statistic is not chi-squared, and the
@@ -931,9 +935,17 @@ class ParametricRegressionModel(
         which names the Wald bound, as before."""
         if not self._is_additive():
             return None
-        why = LR_GAP_ADDITIVE.get(_baseline_kind(self.distribution))
-        if why is None:
+        kind = _baseline_kind(self.distribution)
+        if kind in LR_CHECKED_ADDITIVE:
             return None
+        why = (
+            "{}. An additive hazards model has these bounds only on the "
+            "baselines where they were checked against an independent "
+            "search of the region: {}".format(
+                LR_GAP_ADDITIVE.get(kind, _NOT_CHECKED),
+                " and ".join(LR_CHECKED_ADDITIVE),
+            )
+        )
         if getattr(self, "weighted", False):
             return None
         if name == "mean_cb" and not np.isfinite(

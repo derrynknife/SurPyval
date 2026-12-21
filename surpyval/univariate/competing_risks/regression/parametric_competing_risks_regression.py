@@ -1089,7 +1089,7 @@ class ParametricCompetingRisksRegression(
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a cause's model refuses it as a
         documented gap (``_causes_lr_gap``: an additive hazards model on a
-        baseline of ``LR_GAP_ADDITIVE``), with that model's
+        baseline outside ``LR_CHECKED_ADDITIVE``), with that model's
         reason. Only where every
         cause's model holds its data: otherwise ``_lr_region`` refuses for
         want of it, naming what runs."""
