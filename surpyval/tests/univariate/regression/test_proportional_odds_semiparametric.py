@@ -450,7 +450,8 @@ def test_617_param_cb_lr_options_restored_and_aliased():
         aliased = sp.ProportionalOdds.fit(
             x, np.column_stack([Z, np.ones(len(x))]), c=c
         )
-    assert np.all(np.isnan(aliased.param_cb("coef_2", method="lr")))
+    with pytest.warns(UserWarning, match="was not estimated"):
+        assert np.all(np.isnan(aliased.param_cb("coef_2", method="lr")))
     np.testing.assert_allclose(
         aliased.param_cb("coef_1", method="lr"), lr, rtol=1e-6
     )

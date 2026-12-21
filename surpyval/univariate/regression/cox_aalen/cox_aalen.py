@@ -141,7 +141,12 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 
-from .._aliasing import aliased_columns, constant_columns, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    warn_aliased,
+)
 from .._concordance import ConcordanceMixin
 from .._early_stop import beyond, warn_if_stopped
 from .._fit_skeleton import draws_by_row
@@ -689,6 +694,11 @@ class CoxAalenModel(
                 f"Unknown coefficient {name!r}; this model's multiplicative "
                 f"coefficients are {names}."
             )
+        if name is not None:
+            aliased = aliased_bound(self, name, bound)
+            if aliased is not None:
+                # (a one-sided bound is a scalar here, as for the others)
+                return aliased if bound == "two-sided" else aliased[0]
         if method == "bootstrap":
             out = self._bootstrap_param_cb(
                 alpha_ci, bound, n_boot, random_state

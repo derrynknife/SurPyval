@@ -594,7 +594,8 @@ def test_617_frailty_param_cb_lr_lognormal_and_aliased():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         m2 = WeibullFrailty.fit(x=x, Z=Z2, c=c, groups=groups)
-    assert np.all(np.isnan(m2.param_cb("coef_1", method="lr")))
+    with pytest.warns(UserWarning, match="was not estimated"):
+        assert np.all(np.isnan(m2.param_cb("coef_1", method="lr")))
     lo, hi = m2.param_cb("coef_0", method="lr")
     assert lo < m2.beta[0] < hi
 
