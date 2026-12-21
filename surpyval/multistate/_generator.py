@@ -117,7 +117,7 @@ def transition_matrix(
             return P[which], dP[which] if deriv else None
     n, H = rates.shape
     out = np.full((n, k, k), np.nan)
-    dout = np.full((n, H, k, k), np.nan) if deriv else None
+    dout: Any = np.full((n, H, k, k), np.nan) if deriv else None
     # (a quarter of each first, so that a sum of them stays finite)
     exits = np.zeros((n, k))
     np.add.at(exits.T, fr, 0.25 * rates.T)

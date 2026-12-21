@@ -274,13 +274,16 @@ def _searched(
     alpha_ci: float,
     bound: str,
     limits: tuple = (-np.inf, np.inf),
+    far: tuple = (-np.inf, np.inf),
 ) -> npt.NDArray:
     """The likelihood-ratio bound on ``psi`` (``profile``), with a side
     where the region is open at its limit (``limits``). ``rows`` gives for
     each side (lower, upper) the ``(c, direction)`` of the parameters
     whose running off takes ``psi`` there: ``psi`` is unbounded where one
     of them is (:func:`open_side`); ``None`` for a side known to be at its
-    limit, the estimate itself being there."""
+    limit, the estimate itself being there. ``far`` is where, on each
+    side, every chance has long reached its limit (``_FAR`` out): a value
+    in the region past it shows the side open too."""
     from surpyval._likelihood_ratio.check import bound_as_asked
     from surpyval._likelihood_ratio.search import signed_side
     from surpyval.utils.validation import BOUNDS, check_option
@@ -306,14 +309,19 @@ def _searched(
             which,
         )
 
-    if not any(is_open):
-        return search(alpha_ci, bound)
     out = np.array([ends[s] for s in sides], dtype=float)
-    if not all(is_open):
+    if not any(is_open):
+        out = search(alpha_ci, bound)
+    elif not all(is_open):
         # (one side of a two-sided bound, at the same critical value)
         k = is_open.index(False)
         with bound_as_asked(bound, alpha_ci=alpha_ci):
             out[k] = search(alpha_ci / 2.0, sides[k])[0]
+    for k, s in enumerate(sides):
+        if (s == "lower" and out[k] < far[0]) or (
+            s == "upper" and out[k] > far[1]
+        ):
+            out[k] = ends[s]
     return out
 
 
@@ -325,12 +333,15 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
         return float(to(m.params[k]))
 
     rows: tuple = ((), ())
+    far = (-np.inf, np.inf)
     if k < model._layout.P:
         c = np.zeros(model._theta.size)
         c[: model._layout.P] = model._reported_map()[0][k]
         # (a log intensity's lower side, a rate of 0, is the search's)
         lower = () if k < model._layout.H else ((c, -1.0),)
         rows = (lower, ((c, 1.0),))
+        reach = _FAR * float(np.linalg.norm(c))
+        far = (psi(model) - reach if lower else -np.inf, psi(model) + reach)
     if k in _Closed(model).zeros:
         # (on the rate itself, from its maximum at 0)
         found = _searched(
@@ -340,9 +351,10 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
             alpha_ci,
             bound,
             (0.0, np.inf),
+            (-np.inf, back(far[1])),
         )
         return _side(found, bound)
-    found = _searched(model, psi, rows, alpha_ci, bound)
+    found = _searched(model, psi, rows, alpha_ci, bound, far=far)
     return _side(back(found), bound)
 
 
@@ -379,7 +391,9 @@ def sojourn_lr(
                 (0.0, np.inf),
             )
             return _side(1.0 / total[::-1], bound)
-    found = _searched(model, psi, (off, ()), alpha_ci, bound)
+    found = _searched(
+        model, psi, (off, ()), alpha_ci, bound, far=(log_m - _FAR, np.inf)
+    )
     return _side(np.exp(found), bound)
 
 
