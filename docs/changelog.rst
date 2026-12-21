@@ -669,11 +669,13 @@ v0.34 (unreleased)
   rules the script applies to refusals, nan bounds, decisions and
   evidence are recorded in ``DECISIONS.md`` (20 Dec 2026). The
   committed matrix is regenerated with the release. No package code
-  changes; :doc:`Parametric Estimation` now says a Wald bound does not
-  exist where the variance is negative or non-finite.
+  changes.
 
 **Documentation.**
 
+- :doc:`Parametric Estimation` says a Wald bound does not exist where the
+  inverse of the observed information has a negative or non-finite
+  variance, as the warning says (it said "negative").
 - The ``coverage_check`` cells of ``docs/Coverage.rst`` no longer make
   the docs build depend on the machine's speed. The check's notice of a
   long run is estimated from the clock, so a slow build machine could

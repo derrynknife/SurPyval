@@ -146,7 +146,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 41
 
-Gaps: 77 (by class and kind); refusals that do not name the argument, the reason or an alternative: 64 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 70 (by case, function, kind and alternative, of 463 distinct alternatives checked); offered with no reference recorded: 736 (by class, function and kind); unexplained: 41 cells, and 1 row whose method= is not checked; undefined on this fit, documented (counted with the refusals by design): 0 cells, and 0 parameters of offered cells; still running at the limit: 49 cells; disagreements with the registry: 41 cells; bound methods the registry does not declare: 261; not called: 1216 (case and method); for the maintainer's ruling: 6.
+Gaps: 77 (by class and kind); refusals that do not name the argument, the reason or an alternative: 64 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 70 (by case, function, kind and alternative, of 463 distinct alternatives checked); offered with no reference recorded: 736 (by class, function and kind); unexplained: 41 cells, and 1 row whose method= is not checked; undefined on this fit, documented: 0 cells (counted with the refusals by design), and 0 offered cells with a documented parameter (counted as offered); still running at the limit: 49 cells; disagreements with the registry: 41 cells; bound methods the registry does not declare: 261; not called: 1216 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------

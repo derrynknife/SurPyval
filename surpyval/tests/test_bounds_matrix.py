@@ -220,6 +220,34 @@ REFUSALS.append(
 )
 
 
+#: "gap" in another sense (a recurrent model's gap time, a break in an
+#: item's observation): by design, not a known gap. Both are the
+#: package's own messages (recurrent_cox.py).
+REFUSALS += [
+    (
+        "The Wei-Lin-Weissfeld model takes each item as observed without a "
+        "break from time 0: 2 item(s) start later or have a gap. Use "
+        "AndersenGill or PrenticeWilliamsPeterson, whose rows carry their "
+        "own risk intervals.",
+        "by design",
+    ),
+    (
+        "`time_scale` must be 'total' (the item's age) or 'gap' (the time "
+        "since its previous event); got 'calendar'.",
+        "by design",
+    ),
+    # (a refusal in the words the rule takes, not a message of the package
+    # today)
+    (
+        "'method' must be one of 'wald' or 'bootstrap'; got 'lr'. "
+        "NormalAH.cb has no likelihood-ratio bound: the search can stop "
+        "short of the region's extreme; it is a documented gap. Use "
+        "method='bootstrap'.",
+        "not built",
+    ),
+]
+
+
 @pytest.mark.parametrize("message, expected", REFUSALS)
 def test_refusal_class(matrix, message, expected):
     assert matrix.refusal_class(message) == expected
@@ -856,8 +884,13 @@ def test_a_documented_parameter_merges_as_a_refused_one(matrix, data):
     page = matrix.render(small)
     assert "model.param_cb('rho', method='wald')" in page
     assert (
-        "documented (counted with the refusals by design): 0 cells, and 1 "
-        "parameters of offered cells" in page
+        "undefined on this fit, documented: 0 cells (counted with the "
+        "refusals by design), and 1 offered cell with a documented "
+        "parameter (counted as offered)" in page
+    )
+    assert (
+        "``model.param_cb('rho', method='wald')`` (the cell: offered, for "
+        "its other parts)" in page
     )
 
 
@@ -874,3 +907,54 @@ def test_every_closing_decision_is_a_heading_of_decisions(matrix):
         "CLOSED_BY_DECISION cites decisions that are not headings of "
         f"DECISIONS.md: {missing}"
     )
+
+
+def test_documented_parts_merge_whatever_their_order(matrix):
+    """Nothing offered, a refused part and a documented part: the cell
+    shows the refusal, in either order."""
+    m = matrix
+    refused = (m.REFUSED, "by design", "", "alpha")
+    documented = (m.DOCUMENTED, "the page", ARA_RHO, "rho")
+    want = (m.REFUSED, "by design", "", [])
+    assert m._merge([refused, documented]) == want
+    assert m._merge([documented, refused]) == want
+
+
+def test_a_row_refused_but_for_a_documented_cell_has_no_gap(matrix, data):
+    """Every kind of a bound function refused or documented: the function
+    does not apply to the fit, so its refusals are no gap of a kind."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "Weibull"]
+    row = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "mean_cb"
+    )
+    small["reasons"].append("this bound is not built for this model")
+    reason = len(small["reasons"]) - 1
+    for kind in row["cells"]:
+        row["cells"][kind] = {
+            "state": matrix.REFUSED,
+            "sub": "not built",
+            "reason": reason,
+        }
+    row["cells"]["lr"] = {"state": matrix.DOCUMENTED, "sub": "the page"}
+    gaps = [
+        g for g in matrix._lists(small)["gaps"] if "mean_cb" in g["functions"]
+    ]
+    assert not gaps
+
+
+def test_a_call_keeps_each_warning_whole_to_its_limit(matrix):
+    class Caught:
+        def __init__(self, message):
+            self.category, self.message = RuntimeWarning, message
+
+    long = "x" * 5000
+    kept = matrix._kept_warnings(
+        [Caught("a"), Caught("a"), Caught(long), Caught("b"), Caught("c")]
+    )
+    assert kept[0] == "RuntimeWarning: a"
+    assert len(kept[1]) == matrix.WARNING_KEEP > 300
+    assert kept[2] == "RuntimeWarning: b"
+    assert len(kept) == 3

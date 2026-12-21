@@ -714,6 +714,17 @@ def _probe_rows(handle, case, model, rows, done, stalled, timeout):
                     )
 
 
+def _kept_warnings(caught):
+    """The warnings a call records: the first three distinct ones, each
+    as "Category: message" cut at :data:`WARNING_KEEP` characters."""
+    kept: list[str] = []
+    for w in caught:
+        text = f"{w.category.__name__}: {w.message}"[:WARNING_KEEP]
+        if text not in kept:
+            kept.append(text)
+    return kept[:3]
+
+
 def _probe_one(case, model, row, kind, part, timeout, whole=False, extra=None):
     import warnings
 
@@ -773,12 +784,7 @@ def _probe_one(case, model, row, kind, part, timeout, whole=False, extra=None):
                 record["at_middle"] = record.pop("result")
                 whole = True
                 continue
-            kept = []
-            for w in caught:
-                text = f"{w.category.__name__}: {w.message}"[:WARNING_KEEP]
-                if text not in kept:
-                    kept.append(text)
-            record["warnings"] = kept[:3]
+            record["warnings"] = _kept_warnings(caught)
         break
     record["seconds"] = round(time.perf_counter() - started, 2)
     return record
@@ -2930,7 +2936,11 @@ def _merge(parts):
         return (OFFERED, "", "", refused)
     if all(s == DOCUMENTED for s in states):
         return parts[0][:3] + ([p[3] for p in parts],)
-    return parts[0][:3] + ([],)
+    # nothing offered and not every part documented: the cell shows the
+    # first part that is not documented (a refusal), wherever the
+    # documented parts are; Builder.cell keeps those on the cell
+    other = [p for p in parts if p[0] != DOCUMENTED]
+    return other[0][:3] + ([],)
 
 
 class _Builder:
@@ -4367,6 +4377,11 @@ def _symbol(cells):
     return base
 
 
+def _count(n, noun):
+    """``n`` and ``noun``, plural where ``n`` is not 1."""
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
 def _cases_text(cases, limit=6):
     shown = ", ".join(cases[:limit])
     if len(cases) > limit:
@@ -4515,9 +4530,11 @@ def render(data):
         "and kind); unexplained: "
         f"{len(lists['unexplained']) - row_level} cells, and {row_level} "
         "row whose method= is not checked; undefined on this fit, "
-        "documented (counted with the refusals by design): "
-        f"{documented} cells, and {len(lists['documented']) - documented} "
-        "parameters of offered cells; still running at the limit: "
+        f"documented: {_count(documented, 'cell')} (counted with the "
+        "refusals by design), and "
+        f"{_count(len(lists['documented']) - documented, 'offered cell')} "
+        "with a documented parameter (counted as offered); still running "
+        "at the limit: "
         f"{len(lists['slow'])} cells; disagreements with the registry: "
         f"{len(lists['disagreements'])} cells; bound methods the registry "
         f"does not declare: {len(lists['undeclared'])}; not called: "
