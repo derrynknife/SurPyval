@@ -84,7 +84,10 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
-from surpyval.univariate.regression._aliasing import fit_columns
+from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
+    fit_columns,
+)
 from surpyval.univariate.regression.frailty.families import (
     LAPLACE_FAMILIES,
     laplace_log_integral,
@@ -990,6 +993,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         determine: ``nan`` in ``coeffs``, taken as 0 in predictions."""
         return np.flatnonzero(np.isnan(self.coeffs))
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients (for
+        ``param_cb``: they follow the baseline parameters and theta)."""
+        names = self.parameter_names
+        return [names[self._k + 1 + j] for j in self.aliased.tolist()]
+
     @property
     def mean_frailty(self) -> float:
         """The mean of the frailty distribution: 1 for the gamma and the
@@ -1816,6 +1825,9 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:

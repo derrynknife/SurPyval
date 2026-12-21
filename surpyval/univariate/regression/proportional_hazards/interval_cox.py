@@ -131,7 +131,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
@@ -1093,6 +1099,12 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
+            return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)

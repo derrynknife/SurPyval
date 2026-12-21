@@ -120,7 +120,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
     LOG_MAX,
@@ -1145,12 +1151,14 @@ class ProportionalOddsModel(
                     name, names
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "lr":
-            check_option("bound", bound, BOUNDS)
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
         if method != "wald":
-            check_option("bound", bound, BOUNDS)
             return self._bootstrap_param_cb(
                 idx, method, alpha_ci, bound, n_boot, random_state
             )

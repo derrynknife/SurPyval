@@ -107,11 +107,50 @@ def test_aliased_column():
     assert model.aliased.tolist() == [2]
     assert_allclose(model.params[:3], plain.params, rtol=1e-10)
     assert np.isnan(model.standard_errors()[3])
-    assert np.all(np.isnan(model.param_cb(3)))
+    with pytest.warns(UserWarning, match="was not estimated"):
+        assert np.all(np.isnan(model.param_cb(3)))
     assert_allclose(
         model.failure_probability([30, 1, 999]),
         plain.failure_probability([30, 1]),
     )
+
+
+def test_bound_on_an_aliased_coefficient_says_so():
+    """#1936: a bound on an aliased coefficient is nan by every method,
+    with one warning naming it and saying what to do (it was nan with no
+    warning), in the shape the method gives an estimated coefficient; a
+    method the model does not offer is refused first, by name (it was
+    answered nan)."""
+    Zd = np.column_stack([TEMP, TYPE, 2 * TEMP])
+    with pytest.warns(UserWarning, match="cannot"):
+        model = BinomialRegression.fit(Y, M, Zd)
+    for method in ("wald", "lr", "parametric_bootstrap"):
+        kwargs = {"random_state": 0, "n_boot": 50}
+        if method != "parametric_bootstrap":
+            kwargs = {}
+        for bound in ("two-sided", "lower", "upper"):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                got = model.param_cb(
+                    "coef_2", bound=bound, method=method, **kwargs
+                )
+                want = model.param_cb(
+                    "coef_1", bound=bound, method=method, **kwargs
+                )
+            assert np.all(np.isnan(got))
+            assert type(got) is type(want) and np.shape(got) == np.shape(want)
+            texts = [str(w.message) for w in caught]
+            assert len(texts) == 1, texts
+            assert texts[0].startswith(
+                "The coefficient 'coef_2' was not estimated"
+            ), texts[0]
+    with pytest.raises(ValueError, match="'method'") as refused:
+        model.param_cb("coef_2", method="nonsense")
+    with pytest.raises(ValueError, match="'method'") as estimated:
+        model.param_cb("coef_1", method="nonsense")
+    assert str(refused.value) == str(estimated.value)
+    with pytest.raises(ValueError, match="bound"):
+        model.param_cb("coef_2", bound="both")
 
 
 def test_missing_rows_are_left_out_with_one_warning():
