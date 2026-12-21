@@ -1123,17 +1123,19 @@ class ParametricRecurrenceModel(
             )
         if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
-        return self._reciprocal_cb(
-            self.iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the MTBF)
+        with bound_as_asked(bound):
+            cb = self.iif_cb(
                 x,
                 alpha_ci,
                 OPPOSITE_BOUND[bound],
                 method,
                 n_boot=n_boot,
                 random_state=random_state,
-            ),
-            bound,
-        )
+            )
+        return self._reciprocal_cb(cb, bound)
 
     def _rate_method(self, name: str, method: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``), checked:
@@ -1197,6 +1199,30 @@ class ParametricRecurrenceModel(
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
         return check_bound_method(self, name, method, offered, **refusals)
+
+    def _lr_instead(self) -> str | None:
+        """What a likelihood-ratio bound's warning says to use on this
+        fit: the resampled bounds ``_bound_kind`` offers it (the
+        parametric bootstrap where it can simulate the data again, and
+        the case bootstrap over the systems where there are several);
+        ``None`` where it offers neither."""
+        from surpyval.utils.model_data import event_data
+
+        from ._bounds import one_system
+
+        one = (
+            self.how == "MLE"
+            and event_data(self) is not None
+            and one_system(self)
+        )
+        methods = []
+        if self._parametric_bootstrap_refusal() is None:
+            methods.append("method='parametric_bootstrap'")
+        if not one:
+            methods.append("method='bootstrap'")
+        if not methods:
+            return None
+        return "Use " + " or ".join(methods)
 
     def _parametric_bootstrap_refusal(self) -> Any:
         """Why the parametric bootstrap is not offered (a fit not by

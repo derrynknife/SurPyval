@@ -2278,8 +2278,10 @@ class CauseSpecificProportionalIntensity(
         array([ 9.99, 57.66])
         """
         check_option("bound", bound, BOUNDS)
-        return ParametricRecurrenceModel._reciprocal_cb(
-            self.iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        with bound_as_asked(bound):
+            cb = self.iif_cb(
                 x,
                 Z,
                 event,
@@ -2288,9 +2290,8 @@ class CauseSpecificProportionalIntensity(
                 method,
                 n_boot,
                 random_state,
-            ),
-            bound,
-        )
+            )
+        return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
     def total_mtbf(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -2355,8 +2356,10 @@ class CauseSpecificProportionalIntensity(
         array([ 8.17, 35.97])
         """
         check_option("bound", bound, BOUNDS)
-        return ParametricRecurrenceModel._reciprocal_cb(
-            self.total_iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        with bound_as_asked(bound):
+            cb = self.total_iif_cb(
                 x,
                 Z,
                 alpha_ci,
@@ -2364,9 +2367,8 @@ class CauseSpecificProportionalIntensity(
                 method,
                 n_boot,
                 random_state,
-            ),
-            bound,
-        )
+            )
+        return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
     def total_cb_tvc(

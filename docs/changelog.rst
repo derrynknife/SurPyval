@@ -5,6 +5,72 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- **A likelihood-ratio bound on a function is checked after its search,
+  and warns where it is not confirmed.** Probes step from the point where
+  a side's search ended, along the directions the constraints active
+  there (the deviance at the critical value, the model's support, the
+  faces of the parameters' box) leave open, and take each step back into
+  the region. Where they reach a point of the region with the function
+  beyond the bound by more than the searches' own tolerance (1e-6 of the
+  function, beyond 1), the bound warns (a ``RuntimeWarning``) that it is
+  not confirmed as the region's extreme. A bound the check cannot run
+  on (no point of the region at the bound, or any failure of the check)
+  warns too; the check never fails a call. A parameter's profile bound
+  (``param_cb``) is checked the same way, and so are the searches of a
+  family's limit whose bound is taken. No bound changes: the number
+  returned is the search's, as before, and the check leaves the
+  likelihood as it found it (a joint model's warm starts among it). The
+  warning now says what was found (the search did not converge, the check
+  found a point further out where the likelihood is within the critical
+  value, or the check could not run), names the level and the side asked
+  for (the lower bound of ``mtbf_cb``, ``next_failure_sf_cb``, or of
+  ``sf`` on a mixture, a competing-risks model, an excess-hazard model or
+  a joint frailty model, each mapped from an upper bound), and only what
+  the fit the user holds offers instead: ``method='bootstrap'`` (and
+  ``coverage_check`` where it can simulate the fit's data) on a
+  univariate parametric fit, ``method='bootstrap'`` on a competing-risks
+  model fitted a cause at a time, ``method='parametric_bootstrap'`` on a
+  growth fit of one system (and ``method='bootstrap'`` with several), and
+  no method by name where a model does not say. A cure model's
+  ``quantile_cb`` names the level and the bound asked for (its two-sided
+  lower end is searched as the one-sided bound at half the level, and a
+  level above one half as the other side), and its upper bound, infinite
+  where the bound on ``lfp_p`` (or ``theta``) allows, warns on the
+  quantile, read from that bound. Two paths that dropped what the search
+  and the check found now warn: a distributional, cure or zero-inflated
+  model's ``param_cb`` with ``Z``, naming the rows, and a discrete
+  distribution's ``quantile_cb``, once on the quantile, naming the counts
+  of the band on ``ff`` it is read from (a ``BetaGeometric``'s upper
+  bound at ``p = 0.95``, from the count 96), and where that band is not
+  found at a count, which the quantile's search reads as not reaching
+  ``p``.
+  Bounds that now warn
+  include an ``Exponential`` with an
+  offset's lower bound on ``sf(9)`` at 95% (0.682055, against the
+  region's 0.681674) and on the median at 99% (10.0422, against
+  10.0274; #1926); and a ``ChangePoint``'s upper bound on the expected
+  events in ``(60, 80]`` at 99% (1.175126, against 1.492766, #1922).
+- A growth model's likelihood-ratio bound at ``alpha_ci`` below 0.01
+  (``GoelOkumoto``, ``InflectionS``, ``MusaOkumoto``,
+  ``YamadaDelayedS``, ``RayleighDefects``, and those on an
+  ``EffortClock`` or a ``ChangePoint``) warns where the model's limiting
+  process (a constant rate, or one rising as a power of time or effort,
+  at the edge of its parameters) is inside the likelihood-ratio region at
+  that level: its deviance against the fit at most the critical value.
+  The search runs over the model's parameters, which only approach the
+  limit, so a bound whose extreme is at the limit falls short of it (the
+  faults left, infinite there; an ``InflectionS``'s ``a``, which grows
+  without bound towards it). The warning names the limit's deviance and
+  the critical value, and says to use ``method='parametric_bootstrap'``
+  (or ``method='bootstrap'`` with several systems; one system has no case
+  bootstrap, and is not told to use it). A recurrence model
+  with an inverse Gaussian frailty warns alike where the limit of its
+  likelihood as the frailty's variance grows (a positive stable frailty
+  of index 1/2) is inside the region: the upper bound on ``cif(55)`` of
+  the conformance fleet, about 1.6e154 at ``alpha_ci=1e-3``, where the
+  search stopped (#1863; the limit's deviance is 10.0954), now warns and
+  says to use ``method='bootstrap'``. No bound changes.
+
 - ``method='lr'`` on a ``NormalAH``, ``LogisticAH`` or ``GammaAH`` fit (and
   on ``AH`` of a Normal, Logistic or Gamma baseline) is now refused, as on
   ``WeibullAH`` below, a documented gap: every bound method that returned
