@@ -170,6 +170,19 @@ def test_bound_on_an_aliased_coefficient_says_so(case):
         got = model.param_cb(other)
     assert not any("was not estimated" in t for _, t in caught)
     assert np.isfinite(got).any()
+    # A one-sided bound on the aliased coefficient has the type and shape
+    # of one on an estimated coefficient (a scalar on some models, a
+    # length-1 array on others), and a bound that is not one of the three
+    # is still refused by name.
+    for side in ("lower", "upper"):
+        with deliberate():
+            want = model.param_cb(other, bound=side)
+            got = model.param_cb(nan[-1], bound=side)
+        assert type(got) is type(want), (side, got, want)
+        assert np.shape(got) == np.shape(want), (side, got, want)
+        assert np.isnan(got).all()
+    with pytest.raises(ValueError, match="bound"):
+        model.param_cb(nan[-1], bound="both")
 
 
 def test_bound_on_the_right_truncated_cox_fixture_coefficient():

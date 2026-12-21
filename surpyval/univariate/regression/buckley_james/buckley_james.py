@@ -484,7 +484,8 @@ class BuckleyJamesModel(ResidualAFTModel):
         if name is not None:
             aliased = aliased_bound(self, name, bound)
             if aliased is not None:
-                return aliased
+                # (a one-sided bound is a scalar here, as for the others)
+                return aliased if bound == "two-sided" else aliased[0]
         if method == "wald":
             out = self._wald_bounds(alpha_ci, bound)
         else:

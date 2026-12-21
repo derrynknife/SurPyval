@@ -697,7 +697,8 @@ class CoxAalenModel(
         if name is not None:
             aliased = aliased_bound(self, name, bound)
             if aliased is not None:
-                return aliased
+                # (a one-sided bound is a scalar here, as for the others)
+                return aliased if bound == "two-sided" else aliased[0]
         if method == "bootstrap":
             out = self._bootstrap_param_cb(
                 alpha_ci, bound, n_boot, random_state

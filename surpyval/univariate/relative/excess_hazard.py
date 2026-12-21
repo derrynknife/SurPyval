@@ -1065,7 +1065,8 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
             )
         aliased = aliased_bound(self, name, bound)
         if aliased is not None:
-            return aliased
+            # (a one-sided bound is a scalar here, as for the others)
+            return aliased if bound == "two-sided" else aliased[0]
         j = self._names.index(name)
         if method != "wald":
             if method == "lr":
