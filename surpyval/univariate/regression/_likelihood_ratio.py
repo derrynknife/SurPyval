@@ -21,6 +21,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import reports, warn_unsettled
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
@@ -28,7 +29,6 @@ from surpyval._likelihood_ratio.search import (
     central_gradient,
     critical_value,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
@@ -1191,6 +1191,7 @@ def param_cb_lr(
     return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 
+@reports
 def cb_lr(
     model: Any,
     x: npt.ArrayLike,
@@ -1216,6 +1217,7 @@ def cb_lr(
     n = max(t.size, rows.shape[0])
     t = np.broadcast_to(t, (n,)).copy()
     rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1238,18 +1240,23 @@ def cb_lr(
         at = 1.0 if on == "sf" else 0.0
         lower[below] = at if want[0] else np.nan
         upper[below] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
 
 
-def _warn_band(failed: list[float], unsettled: list[float]) -> None:
+def _warn_band(
+    failed: list[float],
+    unsettled: list[float],
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+) -> None:
     """The warnings of a band (``cb``, ``cb_tvc``): the times at which a
     bound's search did not converge, and those at which a bound was not
     found."""
     if unsettled:
-        warn_unsettled(f"at x = {sorted(set(unsettled))}")
+        warn_unsettled(f"at x = {sorted(set(unsettled))}", alpha_ci, bound)
     if failed:
         warnings.warn(
             "The likelihood-ratio bound could not be found at "
@@ -1261,6 +1268,7 @@ def _warn_band(failed: list[float], unsettled: list[float]) -> None:
         )
 
 
+@reports
 def cb_tvc_lr(
     search: RegressionLikelihoodRatio,
     x: npt.NDArray,
@@ -1282,6 +1290,7 @@ def cb_tvc_lr(
     bound is the estimate, as the Wald bound's; a missing time is
     ``nan``."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1310,13 +1319,14 @@ def cb_tvc_lr(
             at = {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
         lower[settled] = at if want[0] else np.nan
         upper[settled] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     shape = np.shape(x)
     if bound == "two-sided":
         return np.column_stack([lower, upper]).reshape(shape + (2,))
     return (lower if bound == "lower" else upper).reshape(shape)
 
 
+@reports
 def quantile_cb_lr(
     model: Any,
     p: npt.NDArray,
@@ -1332,6 +1342,7 @@ def quantile_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1340,7 +1351,7 @@ def quantile_cb_lr(
     )
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
-        warn_unsettled(f"on qf at p = {at}")
+        warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
@@ -1355,6 +1366,7 @@ def quantile_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def window_cb_lr(
     model: Any,
     xs: npt.NDArray,
@@ -1371,6 +1383,7 @@ def window_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1390,7 +1403,11 @@ def window_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the window's hazard at positions {unsettled}")
+        warn_unsettled(
+            f"on the window's hazard at positions {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the conditional survival could "
@@ -1405,6 +1422,7 @@ def window_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def mean_cb_lr(
     model: Any,
     rows: npt.NDArray,
@@ -1419,6 +1437,7 @@ def mean_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1438,7 +1457,11 @@ def mean_cb_lr(
     lower[infinite] = np.inf if want[0] else np.nan
     upper[infinite] = np.inf if want[1] else np.nan
     if unsettled:
-        warn_unsettled(f"on the mean at the covariate rows {unsettled}")
+        warn_unsettled(
+            f"on the mean at the covariate rows {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
@@ -1453,6 +1476,7 @@ def mean_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def rmst_cb_lr(
     model: Any,
     taus: npt.NDArray,
@@ -1470,6 +1494,7 @@ def rmst_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1488,7 +1513,11 @@ def rmst_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the restricted mean at positions {unsettled}")
+        warn_unsettled(
+            f"on the restricted mean at positions {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the restricted mean could not be "
