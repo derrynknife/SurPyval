@@ -95,16 +95,23 @@ def test_constant_column_is_aliased(case):
 # coefficient by name from ``parameter_names`` and ``params``, with why.
 # The quantile and proportional intensity models keep the rule below,
 # checked in their own test modules (``test_quantile_regression.py``,
-# ``test_proportional_intensity_aliasing.py``); the panel multi-state
-# model is still to be brought under it.
+# ``test_proportional_intensity_aliasing.py``). The panel multi-state
+# model leaves an aliased column's coefficients out of
+# ``parameter_names`` and ``params``; a bound on one is refused by name,
+# saying the column was aliased and what to do
+# (``multistate/test_panel.py``).
 PARAM_CB_NOT_COVERED = {
     "QuantileRegression": "param_cb takes the quantile level",
     "QuantileRegression[portnoy]": "param_cb takes the quantile level",
     "ProportionalIntensityHPP": "params holds the base rate only",
     "ProportionalIntensityNHPP": "params holds the base rate only",
-    "PanelMultiStateRegression": "an aliased coefficient is not nan",
+    "PanelMultiStateRegression": (
+        "an aliased coefficient is not a parameter; its bound is refused, "
+        "saying the column was aliased"
+    ),
     "PanelMultiStateRegression[misclassification]": (
-        "an aliased coefficient is not nan"
+        "an aliased coefficient is not a parameter; its bound is refused, "
+        "saying the column was aliased"
     ),
 }
 
