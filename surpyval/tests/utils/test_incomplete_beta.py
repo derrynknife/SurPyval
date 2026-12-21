@@ -415,7 +415,9 @@ def test_issue_1947_a_fork_while_another_thread_holds_the_lock():
     # forked while another thread holds a memo's lock gets a new lock, so
     # its first call does not wait for a thread the child does not have.
     # Without the registration the child deadlocks; the parent waits up
-    # to 30 s and then kills it, so the test cannot hang a run.
+    # to 30 s and then kills it, so the test cannot hang a run. A child
+    # not reaped when the parent stops waiting, for any reason (an
+    # interrupted run too), is killed and reaped, so none is left behind.
     import threading
     import time
 
@@ -429,6 +431,7 @@ def test_issue_1947_a_fork_while_another_thread_holds_the_lock():
 
     thread = threading.Thread(target=hold)
     thread.start()
+    pid, status = None, None
     try:
         held.wait()
         pid = os.fork()
@@ -440,17 +443,20 @@ def test_issue_1947_a_fork_while_another_thread_holds_the_lock():
                 code = 0 if got == want else 3
             finally:
                 os._exit(code)
+        done.set()
+        thread.join()
+        for _ in range(300):
+            finished, waited = os.waitpid(pid, os.WNOHANG)
+            if finished:
+                status = waited
+                break
+            time.sleep(0.1)
     finally:
         done.set()
         thread.join()
-    status = None
-    for _ in range(300):
-        finished, status = os.waitpid(pid, os.WNOHANG)
-        if finished:
-            break
-        time.sleep(0.1)
-    else:
-        os.kill(pid, signal.SIGKILL)
-        os.waitpid(pid, 0)
+        if pid and status is None:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+    if status is None:
         pytest.fail("the forked child deadlocked on the memo's lock")
     assert os.waitstatus_to_exitcode(status) == 0
