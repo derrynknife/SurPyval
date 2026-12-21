@@ -15,6 +15,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import (
+    INSTEAD,
     Refits,
     Resampling,
     bca_interval,
@@ -134,6 +135,7 @@ def bca_bounds(
     alpha_ci: float,
     bound: str,
     names: Any = None,
+    instead: str = INSTEAD,
 ) -> npt.NDArray:
     """The BCa interval (:func:`surpyval._bootstrap.bca_interval`) of
     each value of ``draws`` (one refit a row, shaped as ``estimate``
@@ -145,7 +147,7 @@ def bca_bounds(
     read from the refits (and its acceleration from the jackknife refits)
     that define it, and its bound is refused past half
     (:func:`surpyval._bootstrap.refuse_past_half`, naming it by
-    ``names``)."""
+    ``names`` and saying to use ``instead``)."""
     draws = np.asarray(draws, dtype=float)
     est = np.asarray(estimate, dtype=float)
     jack = np.asarray(jack, dtype=float)
@@ -165,7 +167,9 @@ def bca_bounds(
         a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
         out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
     cb = np.array(out, dtype=float)
-    cb = refuse_past_half(flat, cb, bound, estimate=e, names=names)
+    cb = refuse_past_half(
+        flat, cb, bound, instead=instead, estimate=e, names=names
+    )
     return cb.reshape(est.shape + cb.shape[1:])
 
 

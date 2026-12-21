@@ -276,28 +276,15 @@ v0.34 (unreleased)
 
 **Fixed.**
 
-- An additive hazards model on a baseline on the whole line
-  (``GumbelAH``, ``LogisticAH``, ``NormalAH``) now has a bootstrap and
-  BCa bound on its mean (#1939). ``mean_cb(..., method='bootstrap')``
-  and ``method='bca'`` read each refit's mean as the integral of its
-  survival from 0, which is ``nan`` on the whole line, so both were
-  ``[nan, nan]`` whatever ``n_boot``, with no warning of their own. Each
-  refit's mean is now ``mean()``'s, as the Wald bound reads it. At the
-  conformance fixtures' first covariate row, 95%, ``random_state=1``:
-  GumbelAH (mean 8.013) ``[nan, nan]`` -> ``[5.465, 10.205]`` at 4
-  refits, ``[5.465, 11.216]`` at 12, BCa ``[5.465, 11.172]``; LogisticAH
-  (8.368) -> ``[5.427, 10.071]`` at 4 and 12, BCa ``[5.427, 10.071]``;
-  NormalAH (8.650) -> ``[5.589, 10.069]`` at 4, ``[5.589, 10.540]`` at
-  12, BCa ``[5.609, 10.540]``; each checked against the refits' means
-  by direct numerical integration. A refit whose additive hazard turns
-  negative before 0 (``beta'Z < 0``, where the baseline hazard dies
-  away) is no distribution and has no mean: it is left out of the
-  interval and counted in one warning (3 of LogisticAH's 12 refits, 4
-  of NormalAH's), and past half of the refits the bound is refused, by
-  the bootstrap's one rule. Where the mean is not defined at the
-  estimate itself the bound is ``nan``, said in the same warning. The
-  other bootstrap bounds of these models, and every other model's,
-  are unchanged.
+- ``mean_cb(..., method='bootstrap')`` and ``method='bca'`` of an
+  additive hazards model on a baseline on the whole line (``GumbelAH``,
+  ``LogisticAH``, ``NormalAH``) were ``[nan, nan]``, often with no
+  warning (#1939). Each refit's mean is now read as ``mean()`` reads it,
+  as the Wald bound does. A refit whose additive hazard turns negative
+  (no distribution, so no mean) is left out and counted in one
+  warning; past half of the refits the bound is refused, with a warning
+  that names ``rmst_cb``. Where ``mean()`` itself is ``nan``, the bound
+  is ``nan``, said in the same warning.
 - ``param_cb`` on a coefficient the fit aliased (``nan``, listed in
   ``model.aliased``) now says so (#1936). It was ``[nan, nan]`` by every
   method, silently by ``method='lr'`` (and, on many models, by Wald and

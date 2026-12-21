@@ -40,6 +40,16 @@ def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
     return past_half(np.sum(lacking, axis=0), lacking.shape[0])
 
 
+# What a whole-line additive hazards mean's bootstrap bound names in its
+# place where it cannot be had: the restricted mean needs no part of the
+# life before 0. (Its likelihood-ratio bound is refused, and a centred
+# fit's Wald bound is not reliable, #1957.)
+_WHOLE_LINE_INSTEAD = (
+    "rmst_cb(tau, Z), the mean up to a horizon tau, which needs no part "
+    "of the life before 0"
+)
+
+
 def _refit_key(params: Any, center: Any) -> tuple:
     """A refit's parameters and baseline point, as a key."""
     c = None if center is None else np.asarray(center, float).tobytes()
@@ -848,9 +858,12 @@ class RestrictedMeanMixin:
         dies away) is no distribution there and has no mean: it is left
         out of that row's interval, which is from the refits that have
         one, counted in one warning, and refused past half of the refits
-        by the engine's rule. A row whose mean at the estimate is not
-        defined has a ``nan`` bound, said in the same warning."""
-        from ._bootstrap import function_bounds
+        by the engine's rule, whose warning names ``rmst_cb``. A row
+        whose mean at the estimate is not defined has a ``nan`` bound,
+        said in the same warning."""
+        from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+        from ._bootstrap import _jackknife, function_bounds
 
         means: dict = {}
 
@@ -870,41 +883,82 @@ class RestrictedMeanMixin:
                 bound,
                 method,
                 skip_missing=True,
+                instead=_WHOLE_LINE_INSTEAD,
+                names=[
+                    f"the mean at covariate row {i}"
+                    for i in range(rows.shape[0])
+                ],
             ),
             dtype=float,
         )
         own = np.isnan(estimate)
         out[own] = np.nan
-        kept = fits.draws.fits
         none = np.array([[np.nan] * rows.shape[0]])
-        lacking = np.array(
-            [
-                np.isnan(means.get(_refit_key(f.params, f.center), none))
-                for f in kept
-            ]
-        ).reshape(len(kept), -1)
+
+        def lacking_of(keys: list) -> npt.NDArray:
+            return np.array(
+                [np.isnan(means.get(k, none)) for k in keys], dtype=bool
+            ).reshape(len(keys), -1)
+
+        kept = fits.draws.fits
+        lacking = lacking_of([_refit_key(f.params, f.center) for f in kept])
         # (a row refused past half is the engine's to say)
-        shown = (lacking.sum(axis=0) > 0) & ~past_half_of(lacking) & ~own
-        if not (shown.any() or own.any()):
+        open_ = ~past_half_of(lacking) & ~own
+        shown = (lacking.sum(axis=0) > 0) & open_
+        thin = np.zeros_like(shown)
+        jack: list = []
+        have = np.zeros(rows.shape[0], dtype=int)
+        if method == "bca":
+            jack = [
+                _refit_key(f.params, f.center) for f, _ in _jackknife(self)
+            ]
+            have = (~lacking_of(jack)).sum(axis=0)
+            thin = (have < len(jack)) & open_
+        if not (shown.any() or thin.any() or own.any()):
             return out
+        centred = bool(np.any(getattr(self, "center", None)))
+        bz = "beta'(Z - center)" if centred else "beta'Z"
+
+        def span(counts: list) -> str:
+            counts = sorted(set(counts))
+            if len(counts) == 1:
+                return str(counts[0])
+            return f"{counts[0]} to {counts[-1]}"
+
         parts = []
         if shown.any():
-            counts = sorted(set(lacking.sum(axis=0)[shown].tolist()))
+            counts = lacking.sum(axis=0)[shown].tolist()
             parts.append(
-                "{} of the {} bootstrap refits have no mean at {} of the {} "
-                "covariate rows (their additive hazard h_0(x) + beta'Z turns "
+                "{} of the {} bootstrap refits {} no mean at {} of the {} "
+                "covariate rows (their additive hazard h_0(x) + {} turns "
                 "negative somewhere, where h_0 dies away before 0, or their "
                 "parameters ran off, so they are not distributions there): "
                 "they are left out, and the bound is from the refits that "
                 "have one".format(
-                    (
-                        " to ".join(str(c) for c in (counts[0], counts[-1]))
-                        if len(counts) > 1
-                        else counts[0]
-                    ),
+                    span(counts),
                     len(kept),
+                    "has" if max(counts) == 1 else "have",
                     int(shown.sum()),
                     rows.shape[0],
+                    bz,
+                )
+            )
+        if thin.any():
+            n_jack = len(jack)
+            parts.append(
+                "at {} of the {} covariate rows the BCa acceleration is from "
+                "the {} of the {} jackknife refits that have a mean{}".format(
+                    int(thin.sum()),
+                    rows.shape[0],
+                    span(have[thin].tolist()),
+                    n_jack,
+                    (
+                        " (fewer than half at {} of them)".format(
+                            int((2 * have[thin] < n_jack).sum())
+                        )
+                        if (2 * have[thin] < n_jack).any()
+                        else ""
+                    ),
                 )
             )
         if own.any():
@@ -914,11 +968,11 @@ class RestrictedMeanMixin:
                 "there".format(int(own.sum()), rows.shape[0])
             )
         warnings.warn(
-            "mean_cb(method={!r}): {}. Use rmst_cb(tau, Z), the mean up to "
-            "a horizon tau, which needs no part before 0.".format(
-                method, "; ".join(parts)
+            BootstrapRefitWarning(
+                "mean_cb(method={!r}): {}. Use {}.".format(
+                    method, "; ".join(parts), _WHOLE_LINE_INSTEAD
+                )
             ),
-            RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
         return out
