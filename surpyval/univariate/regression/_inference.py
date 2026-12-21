@@ -685,7 +685,14 @@ class InferenceMixin:
                 )
             )
         check_option("bound", bound, BOUNDS)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(
+                method, n_boot, random_state, robust, cluster
+            ),
+        )
         if aliased is not None:
             return aliased
         if lr:
@@ -709,6 +716,32 @@ class InferenceMixin:
         return wald_bound_on_support(
             p_hat, var, lower, upper, alpha_ci, bound, name=name
         )
+
+    def _check_param_cb(
+        self,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+        robust: bool,
+        cluster: Any,
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing computed: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method in ("bootstrap", "bca"):
+            from surpyval._bootstrap import check_n_boot, check_refits
+
+            from ._bootstrap import resampling
+
+            check_n_boot(n_boot)
+            resampling(self)
+            check_refits(n_boot, random_state)
+        elif robust:
+            from ._robust import _cluster_labels, refuse_robust
+
+            refuse_robust(self)  # type: ignore[arg-type]
+            if cluster is not None:
+                _cluster_labels(self, cluster)  # type: ignore[arg-type]
 
     @keeps_query_shape
     def cb(

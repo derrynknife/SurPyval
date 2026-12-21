@@ -21,6 +21,7 @@ from surpyval._bootstrap import (
     bca_interval,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     jackknife_acceleration,
     jackknife_draws,
     jackknife_fits,
@@ -75,6 +76,13 @@ class RefitBounds:
         if key is not None:
             self._kept[key] = out
         return out
+
+    def check(self, n_boot: Any, random_state: Any) -> None:
+        """Refuse what :meth:`refits` refuses, as it does, with no refit
+        drawn."""
+        check_n_boot(n_boot)
+        self.resampling()
+        check_refits(n_boot, random_state)
 
     def jackknife(self) -> list:
         """The model refitted with each unit left out, kept."""

@@ -1152,7 +1152,12 @@ class ProportionalOddsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             return aliased
         if method == "lr":
@@ -1223,22 +1228,22 @@ class ProportionalOddsModel(
         self._lr_search = search
         return search
 
-    def _bootstrap_param_cb(
-        self,
-        idx: int,
-        kind: str,
-        alpha_ci: float,
-        bound: str,
-        n_boot: Any,
-        random_state: Any,
-    ) -> npt.NDArray:
-        """``param_cb(method=kind)``: the ``kind`` interval of the case
-        bootstrap's refitted coefficient ``idx``."""
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self.covariance()
+        elif method != "lr":
+            self._case_bootstrap().check(n_boot, random_state)
+
+    def _case_bootstrap(self) -> Any:
+        """The case bootstrap's refits, kept while the coefficients are as
+        they are, or a refusal saying what to do."""
         from surpyval._bootstrap import Resample, Resampling
-        from surpyval.univariate._refit_bounds import (
-            RefitBounds,
-            warn_absent,
-        )
+        from surpyval.univariate._refit_bounds import RefitBounds
 
         data = self._fit_data
         if data is None:
@@ -1289,6 +1294,22 @@ class ProportionalOddsModel(
 
             rb = RefitBounds(resampling, point)
             self.__dict__["_refit_bounds"] = rb
+        return rb
+
+    def _bootstrap_param_cb(
+        self,
+        idx: int,
+        kind: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``param_cb(method=kind)``: the ``kind`` interval of the case
+        bootstrap's refitted coefficient ``idx``."""
+        from surpyval.univariate._refit_bounds import warn_absent
+
+        rb = self._case_bootstrap()
         fits = rb.refits(n_boot, random_state)
         fits.warn(
             advice="treat the bounds as rough, and compare them with "

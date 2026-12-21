@@ -324,6 +324,36 @@ def test_each_method_answers_an_aliased_coefficient_as_an_estimated_one(
             )
 
 
+def _refusal(model, name, **kwargs):
+    """The type and message of ``param_cb(name, **kwargs)``'s refusal,
+    with the parameter's name taken out, or ``None`` for an answer."""
+    with quiet():
+        try:
+            model.param_cb(name, **kwargs)
+        except (TypeError, ValueError) as error:
+            return type(error), str(error).replace(repr(name), "<name>")
+    return None
+
+
+@pytest.mark.parametrize("case", EACH_METHOD_CASES)
+def test_an_aliased_coefficient_refuses_what_an_estimated_one_does(case):
+    """The answer on an aliased coefficient comes after the asked method's
+    own checks (#1985): an ``n_boot`` that is not a number of refits, and a
+    seed that is not one, are refused in the words an estimated
+    coefficient's bound gives, by each method that draws refits (one the
+    model does not offer is refused by name, on both). It was answered
+    with ``nan``."""
+    model, nan, estimated = _refit(case, _last_repeated)
+    bad = [{"n_boot": n} for n in (0, -3, 2.5)]
+    bad += [{"n_boot": 4, "random_state": seed} for seed in (-1, "one")]
+    for method in ("bootstrap", "bca"):
+        for kwargs in bad:
+            want = _refusal(model, estimated[-1], method=method, **kwargs)
+            assert want is not None, (method, kwargs)
+            got = _refusal(model, nan[-1], method=method, **kwargs)
+            assert got == want, (method, kwargs, got, want)
+
+
 def _middle_repeated(data):
     """The covariates with the first column repeated after them and one
     more column after that, so the aliased column is neither the first

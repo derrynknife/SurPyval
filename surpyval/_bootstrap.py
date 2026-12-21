@@ -103,6 +103,32 @@ def check_n_boot(n_boot: Any) -> int:
     return int(n_boot)
 
 
+def check_refits(n_boot: Any, random_state: Any) -> None:
+    """Refuse the ``n_boot`` and ``random_state`` that
+    :func:`bootstrap_draws` refuses, as it does, with nothing drawn (not
+    the global generator's seed either): for a bound that is answered
+    without its refits.
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import check_refits
+    >>> check_refits(200, 1)
+    >>> check_refits(200, -1)
+    Traceback (most recent call last):
+        ...
+    ValueError: expected non-negative integer
+    """
+    check_n_boot(n_boot)
+    check_seed(random_state)
+
+
+def check_seed(random_state: Any) -> None:
+    """Refuse a ``random_state`` that seeds no generator, as
+    :func:`~surpyval.utils.rng.as_generator` does, with nothing drawn."""
+    if random_state is not None:
+        as_generator(random_state)
+
+
 @dataclass(frozen=True)
 class Resample:
     """One resample of the units.

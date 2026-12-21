@@ -78,6 +78,7 @@ from surpyval._bootstrap import (
     bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     percentile_interval,
 )
 from surpyval._parameter_bounds import ParameterBoundsMixin
@@ -900,7 +901,7 @@ class IntervalCoxPHModel(
                 beta = at_limit(beta, _runaway(fit, scale, kept))
             return SimpleNamespace(beta=expand(beta, kept, p), maximum=state)
 
-        rs = self._resampling(refit, "use method='profile'")
+        rs = self._resampling(refit, self._INSTEAD)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
@@ -1102,7 +1103,12 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             # (a one-sided bootstrap bound is 0-d here, the others (1,))
             if method == "bootstrap" and bound != "two-sided":
@@ -1128,6 +1134,23 @@ class IntervalCoxPHModel(
             bound,
             name=name,
         )
+
+    #: What a fit with fractional counts is told to use for the
+    #: bootstrap of its coefficients.
+    _INSTEAD = "use method='profile'"
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "bootstrap":
+            check_n_boot(n_boot)
+            self._resampling(lambda sample: sample, self._INSTEAD)
+            check_refits(n_boot, random_state)
 
     def _lr_region(self) -> Any:
         from .._likelihood_ratio import LikelihoodRegion
