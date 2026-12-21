@@ -49,12 +49,57 @@ _WHOLE_LINE_INSTEAD = (
 )
 
 
-def _ph_model_named(name: str) -> str:
-    """`` ({name}PH)`` where SurPyval has that proportional hazards model,
-    else nothing (an additive hazards model on another baseline)."""
+def _baseline_kind(distribution: Any) -> str:
+    """The baseline's family, read from its class, not its name:
+    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``."""
+    return type(distribution).__name__.rstrip("_")
+
+
+def _ph_model_named(distribution: Any) -> str:
+    """`` ({family}PH)`` where SurPyval has the proportional hazards model
+    on the baseline's family, else nothing."""
     import surpyval
 
-    return f" ({name}PH)" if hasattr(surpyval, f"{name}PH") else ""
+    name = f"{_baseline_kind(distribution)}PH"
+    return f" ({name})" if hasattr(surpyval, name) else ""
+
+
+#: Baselines whose hazard tends to 0 at an end of the support for every
+#: value of the parameters, so that the least hazard is 0 exactly (in
+#: SurPyval's parametrisation):
+#: - Weibull: ``(beta / alpha) (x / alpha)^(beta - 1)`` is 0 at 0 for
+#:   ``beta > 1`` and tends to 0 at infinity for ``beta < 1`` (``beta = 1``
+#:   is the exponential, a measure-zero edge).
+#: - LogNormal: tends to 0 at 0 and at infinity.
+#: - Normal, Gumbel, Logistic, GumbelLEV: tend to 0 as ``x -> -inf`` (each
+#:   increases: GumbelLEV's is ``u / (sigma (e^u - 1))``, ``u = e^-z``).
+#: - Rayleigh: ``x / sigma^2``, 0 at 0.
+#: - LogLogistic: ``(beta / alpha) (x / alpha)^(beta - 1) / (1 + (x /
+#:   alpha)^beta)`` behaves as ``beta / x`` at infinity, for every
+#:   ``alpha`` and ``beta``.
+#: - InverseGaussian, BirnbaumSaunders: the density tends to 0 at 0
+#:   (``exp(-lam / (2 x))`` and ``exp(-beta / (2 alpha^2 x))`` beat any
+#:   power of ``x``) while ``sf`` tends to 1, so the hazard does.
+_ZERO_FLOOR = frozenset(
+    {
+        "Weibull",
+        "LogNormal",
+        "Normal",
+        "Gumbel",
+        "Logistic",
+        "GumbelLEV",
+        "Rayleigh",
+        "LogLogistic",
+        "InverseGaussian",
+        "BirnbaumSaunders",
+    }
+)
+
+#: Baselines on the whole line whose hazard increases, so that where it
+#: is not negative at 0 it is not negative after 0.
+_INCREASING_WHOLE_LINE = frozenset(
+    {"Normal", "Gumbel", "Logistic", "GumbelLEV"}
+)
 
 
 def _refit_key(params: Any, center: Any) -> tuple:
@@ -1331,7 +1376,7 @@ class RestrictedMeanMixin:
         centred = bool(np.any(center))
         bz = "beta'(Z - center)" if centred else "beta'Z"
         rmst_serves = False
-        if not np.isfinite(float(self.distribution.support[0])):
+        if _baseline_kind(self.distribution) in _INCREASING_WHOLE_LINE:
             rows_c = np.asarray(self._centred(rows[own], center), dtype=float)
             with np.errstate(all="ignore"):
                 h_at_0 = np.asarray(
@@ -1344,7 +1389,7 @@ class RestrictedMeanMixin:
             instead = (
                 "query rows where it is a distribution, or fit a "
                 "proportional hazards model{}, which has no such "
-                "limit".format(_ph_model_named(self.distribution.name))
+                "limit".format(_ph_model_named(self.distribution))
             )
         warnings.warn(
             "mean_cb(method='wald'): the mean is not defined at the "
@@ -1359,21 +1404,38 @@ class RestrictedMeanMixin:
         )
         return out
 
-    def _hazard_floor(self, params: npt.NDArray) -> int | None | bool:
-        """Where the infimum of the baseline hazard ``h_0`` over its
-        support is, at the estimate ``params``: ``None`` where it is 0,
-        the index of the parameter it equals (the exponential's rate, or
-        a gamma's rate where its shape is 1 or less: its hazard tends to
-        the rate), or ``False`` for a baseline whose infimum is not known
-        here."""
-        name = self.distribution.name
-        if name in ("Weibull", "LogNormal", "Normal", "Gumbel", "Logistic"):
-            return None
-        if name == "Exponential":
-            return 0
-        if name == "Gamma":
-            return 1 if float(params[0]) <= 1.0 else None
-        return False
+    def _hazard_floor(self, params: npt.NDArray) -> tuple[str, int, str]:
+        """The least value of the baseline hazard ``h_0`` over its
+        support, at the estimate ``params``, read from the baseline's
+        class: ``("zero", -1, "")`` where it is 0 for every value of the
+        parameters (:data:`_ZERO_FLOOR`); ``("param", i, label)`` where
+        it is the parameter ``params[i]``: the exponential's rate, a
+        gamma's rate where its shape is 1 or less (its hazard falls to
+        the rate), and a Gompertz's rate, its hazard at 0, where its shape
+        is 0 or more (``rate exp(shape x)`` rises); ``("unknown", -1,
+        "")`` for any other baseline.
+
+        A gamma's least hazard jumps at shape 1 (from its rate to 0) and
+        a Gompertz's at shape 0 (from its rate to 0, the limit at
+        infinity of a falling hazard): the side is read at the estimate
+        and the shape's own uncertainty is not carried. That matters only
+        where the shape's interval spans that value, and little there:
+        just past it the hazard dips below the rate only far out (gamma)
+        or only slowly (Gompertz)."""
+        kind = _baseline_kind(self.distribution)
+        if kind in _ZERO_FLOOR:
+            return "zero", -1, ""
+        if kind == "Exponential":
+            return "param", 0, cast(Any, self).parameter_names[0]
+        if kind == "Gamma" and float(params[0]) <= 1.0:
+            return "param", 1, "the rate (beta)"
+        if kind == "Gamma":
+            return "zero", -1, ""
+        if kind == "Gompertz" and float(params[0]) >= 0.0:
+            return "param", 1, "rate (the hazard at 0)"
+        if kind == "Gompertz":
+            return "zero", -1, ""
+        return "unknown", -1, ""
 
     def _warn_mean_bound_past_support(
         self,
@@ -1392,7 +1454,9 @@ class RestrictedMeanMixin:
         The mean exists only while ``q = inf h_0 + beta'(Z - center)``
         is not negative (the hazard ``h_0 + beta'(Z - center)`` must not
         turn negative; ``inf h_0`` is 0, or the parameter
-        :meth:`_hazard_floor` names). At each row whose bound is finite,
+        :meth:`_hazard_floor` names; on a baseline where it is not known,
+        one warning says the check was not run). At each row whose bound
+        is finite,
         the Wald interval of ``q``, at the level and side asked, is
         checked against 0. A side of the mean's bound depends on the side
         of ``q`` its delta-method point moves to: the point is ``theta +-
@@ -1404,14 +1468,38 @@ class RestrictedMeanMixin:
         mean's bound that moves ``q`` down: ``'upper'`` where ``cov(q, m)
         < 0``, ``'lower'`` where it is positive (where the sign cannot be
         worked out, the row is checked)."""
-        floor = self._hazard_floor(params)
-        if floor is False:
-            return
+        floor, at, label = self._hazard_floor(params)
         from scipy.special import ndtri
 
         values = np.asarray(out, dtype=float).reshape(rows.shape[0], -1)
         finite = np.all(np.isfinite(values), axis=1)
         if not finite.any():
+            return
+        bz = "beta'(Z - center)" if np.any(center) else "beta'Z"
+        if floor == "unknown":
+            warnings.warn(
+                "mean_cb(method='wald'): at {} of the {} covariate rows, "
+                "whether the bound reaches parameters where the mean is not "
+                "defined (where the additive hazard h_0(x) + {} turns "
+                "negative) was not checked: the least value of the {} "
+                "baseline's hazard is not known here. Where it does, the "
+                "bound extends the mean's linear approximation past where "
+                "the mean exists and its coverage is not known: treat it as "
+                "approximate{}.".format(
+                    int(finite.sum()),
+                    rows.shape[0],
+                    bz,
+                    self.distribution.name,
+                    (
+                        ", or fit a proportional hazards model"
+                        + _ph_model_named(self.distribution)
+                        if _ph_model_named(self.distribution)
+                        else ""
+                    ),
+                ),
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
             return
         k = int(cast(Any, self).k_dist)
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
@@ -1420,8 +1508,8 @@ class RestrictedMeanMixin:
         cov_u = np.where(usable[:, None] & usable[None, :], cov, 0.0)
         G = np.zeros((rows.shape[0], params.size))
         G[:, k:] = np.nan_to_num(rows_c)
-        if floor is not None:
-            G[:, floor] = 1.0
+        if floor == "param":
+            G[:, at] = 1.0
         G[:, ~usable] = 0.0
         q_hat = G @ np.nan_to_num(np.asarray(params, dtype=float))
         with np.errstate(all="ignore"):
@@ -1451,9 +1539,7 @@ class RestrictedMeanMixin:
         count = int(reach.sum())
         if not count:
             return
-        bz = "beta'(Z - center)" if np.any(center) else "beta'Z"
-        names = cast(Any, self).parameter_names
-        q = bz if floor is None else f"{names[floor]} + {bz}"
+        q = bz if floor == "zero" else f"{label} + {bz}"
         warnings.warn(
             "mean_cb(method='wald'): at {} of the {} covariate rows the bound "
             "reaches parameters where the mean is not defined (the {} of {} "
@@ -1467,7 +1553,7 @@ class RestrictedMeanMixin:
                 "interval" if two else "one-sided interval",
                 q,
                 bz,
-                _ph_model_named(self.distribution.name),
+                _ph_model_named(self.distribution),
             ),
             RuntimeWarning,
             stacklevel=caller_stacklevel(),

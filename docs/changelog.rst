@@ -5,16 +5,22 @@ v0.34 (unreleased)
 
 **Changed.**
 
-- ``mean_cb(..., method='wald')`` of an additive hazards model (every
-  ``AH`` baseline, centred or not) now warns where the bound reaches
-  parameters at which the mean is not defined: where the Wald interval
-  of ``beta'(Z - center)`` (``failure_rate + beta'Z`` on
-  ``ExponentialAH``, and on a gamma baseline whose shape is 1 or less
-  its rate plus ``beta'Z``), at the level and side asked, goes below 0,
-  so the hazard turns negative there (#1973). The bound is unchanged;
-  its coverage there is not known. One warning a call counts the rows.
-  On the conformance fixture it fires at 4 or 5 of the 8 rows of each
-  uncentred model.
+- ``mean_cb(..., method='wald')`` of an additive hazards model now warns
+  where the bound reaches parameters at which the mean is not defined:
+  where the Wald interval of ``q = (least baseline hazard) +
+  beta'(Z - center)``, at the level and side asked, goes below 0, so the
+  hazard turns negative there (#1973). The bound is unchanged; its
+  coverage there is not known. One warning a call counts the rows. The
+  baseline is read by its class (``AH(Gauss)`` is checked as
+  ``NormalAH``). Checked against a least hazard of 0: Weibull,
+  LogNormal, Normal, Gumbel, Logistic, GumbelLEV, Rayleigh, LogLogistic,
+  InverseGaussian, BirnbaumSaunders, a gamma with shape above 1 and a
+  Gompertz with negative shape. Checked against a parameter, its
+  uncertainty included: the exponential's rate, a gamma's rate where its
+  shape is 1 or less, a Gompertz's rate (its hazard at 0) where its shape
+  is 0 or more. On any other baseline (``AH(GeneralizedGamma)``, say) a
+  warning says the check was not run. On the conformance fixture it
+  fires at 4 or 5 of the 8 rows of each uncentred model.
 - ``method='lr'`` on a ``NormalAH``, ``LogisticAH`` or ``GammaAH`` fit (and
   on ``AH`` of a Normal, Logistic or Gamma baseline) is now refused, as on
   ``WeibullAH`` below, a documented gap: every bound method that returned

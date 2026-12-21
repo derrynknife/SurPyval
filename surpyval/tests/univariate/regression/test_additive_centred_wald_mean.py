@@ -334,3 +334,102 @@ def test_nan_rows_warned_rows_and_plain_rows_each_said_once(centred):
     assert len(said) == 2, said
     assert sum(NOT_DEFINED in s and "at 1 of the 3" in s for s in said) == 1
     assert sum(EDGE in s and "at 1 of the 3" in s for s in said) == 1
+
+
+# Every additive hazards baseline is checked or warned. The baseline is
+# read by its class: AH(Gauss) is the Normal model and AH(Galton) the
+# LogNormal one under other names.
+def _fit_ah(dist):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.AH(getattr(sp, dist)).fit(x=X, Z=Z, c=C, n=N)
+
+
+@pytest.mark.parametrize(
+    "alias, family", [("Gauss", "Normal"), ("Galton", "LogNormal")]
+)
+def test_a_baseline_under_another_name_is_checked_as_its_family(alias, family):
+    rows = np.asarray(
+        [[0.0, 1.8], [1.0, 1.5], [0.0, 1.0], [0.0, 0.1], [1.0, 0.0]]
+    )
+    got, said = _edge(_fit_ah(alias), rows)
+    want, said_family = _edge(_fit_ah(family), rows)
+    np.testing.assert_array_equal(got, want)
+    assert said == said_family and len(said) == 1
+    assert f"({family}PH)" in said[0]
+
+
+@pytest.mark.parametrize(
+    "dist, low, count",
+    [
+        # the hazard x / sigma^2 is 0 at 0
+        ("Rayleigh", 1e-12, 8),
+        # the hazard behaves as beta / x at infinity
+        ("LogLogistic", 1e12, 6),
+    ],
+)
+def test_a_baseline_whose_least_hazard_is_0_is_checked_against_0(
+    dist, low, count
+):
+    model = _fit_ah(dist)
+    assert model._hazard_floor(np.asarray(model.params))[0] == "zero"
+    params = np.asarray(model.params)[: model.k_dist]
+    assert model.distribution.hf(low, *params) < 1e-9
+    rows = np.asarray(
+        [[0.0, 1.8], [1.0, 1.5], [0.0, 1.0], [1.0, 0.7],
+         [0.0, 0.1], [1.0, 0.0], [0.0, 0.6], [1.0, 1.2]]
+    )  # fmt: skip
+    got, said = _edge(model, rows)
+    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert said[0].startswith(
+        f"mean_cb(method='wald'): at {count} of the 8 covariate rows"
+    )
+    assert "the interval of beta'Z at this level" in said[0]
+    assert "PH" not in said[0]  # SurPyval has no such PH model
+
+
+def test_a_gompertz_baseline_is_checked_against_its_rate():
+    # The Gompertz hazard rate exp(shape x), with shape >= 0 here, is
+    # least at 0: q = rate + beta'Z, the rate's uncertainty included.
+    model = _fit_ah("Gompertz")
+    assert model.params[0] >= 0
+    rows = np.asarray([[0.0, 1.8], [1.0, 1.5], [1.0, 0.0]])
+    got, said = _edge(model, rows)
+    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert "the interval of rate (the hazard at 0) + beta'Z" in said[0]
+    assert "(GompertzPH)" not in said[0]
+
+
+def test_a_baseline_whose_least_hazard_is_not_known_says_so():
+    model = _fit_ah("GeneralizedGamma")
+    assert model._hazard_floor(np.asarray(model.params))[0] == "unknown"
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = np.asarray(model.mean_cb(ROWS), dtype=float)
+    said = [str(w.message) for w in caught if "mean_cb" in str(w.message)]
+    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert said[0] == (
+        "mean_cb(method='wald'): at 3 of the 3 covariate rows, whether the "
+        "bound reaches parameters where the mean is not defined (where the "
+        "additive hazard h_0(x) + beta'Z turns negative) was not checked: "
+        "the least value of the GeneralizedGamma baseline's hazard is not "
+        "known here. Where it does, the bound extends the mean's linear "
+        "approximation past where the mean exists and its coverage is not "
+        "known: treat it as approximate."
+    )
+
+
+def test_a_gamma_with_shape_below_1_is_checked_against_its_rate():
+    # Its hazard falls to the rate: the mean exists while rate + beta'Z
+    # >= 0.
+    rng = np.random.default_rng(1)
+    z = np.repeat([0.0, 1.0], 40)
+    x = rng.gamma(0.6, 1 / 0.3, 80) * np.where(z == 1, 0.8, 1.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.GammaAH.fit(x=x, Z=z.reshape(-1, 1))
+    assert model.params[0] < 1
+    assert _edge(model, [0.0])[1] == []
+    got, said = _edge(model, [-0.5])
+    assert np.isfinite(got).all() and len(said) == 1
+    assert "the interval of the rate (beta) + beta'Z at this level" in said[0]
