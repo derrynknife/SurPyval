@@ -348,6 +348,41 @@ def test_the_page_and_survey_show_what_a_user_can_check(matrix, checked):
     assert rows["CopulaModel"]["user_check"]["checkable"] == 0
 
 
+def _turnbull_band_view(matrix, data, cell):
+    """The survey's band status of the NonParametric row of the data cut
+    to the Turnbull case, every cell of its band row set to ``cell``."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "Turnbull"]
+    (case,) = small["cases"]
+    (band,) = [r for r in case["rows"] if r["function"] == "band"]
+    assert len(band["cells"]) > 1
+    for kind in band["cells"]:
+        band["cells"][kind] = dict(cell)
+    (row,) = [
+        r
+        for r in matrix.survey_view(small)["rows"]
+        if r["model"] == "NonParametric"
+    ]
+    return row["cells"]["band"]
+
+
+def test_survey_reads_a_band_row_refused_by_design_from_its_cells(
+    matrix, data
+):
+    # A band row whose every kind is refused by design is a refusal by
+    # design, read from its cells as the other columns are, not a gap
+    # (#1938): the Turnbull estimate of interval-censored data.
+    by_design = {"state": matrix.REFUSED, "sub": "by design"}
+    assert _turnbull_band_view(matrix, data, by_design)["status"] == "refused"
+    # One kind refused as not built leaves a gap, as in another column.
+    not_built = {"state": matrix.REFUSED, "sub": "not built"}
+    cell = _turnbull_band_view(matrix, data, not_built)
+    assert cell["status"] == "none"
+    assert cell["missing"]
+
+
 def test_unmarked_data_render_without_the_check(matrix, data):
     assert not matrix.has_checks(data)
     assert "What a user can check" not in matrix.render(data)

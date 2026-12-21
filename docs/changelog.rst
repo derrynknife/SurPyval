@@ -5,6 +5,22 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``mean_cb(..., method='wald')`` of an additive hazards model now warns
+  where the bound reaches parameters at which the mean is not defined:
+  where the Wald interval of ``q = (least baseline hazard) +
+  beta'(Z - center)``, at the level and side asked, goes below 0, so the
+  hazard turns negative there (#1973). The bound is unchanged; its
+  coverage there is not known. One warning a call counts the rows. The
+  baseline is read by its class (``AH(Gauss)`` is checked as
+  ``NormalAH``). Checked against a least hazard of 0: Weibull,
+  LogNormal, Normal, Gumbel, Logistic, GumbelLEV, Rayleigh, LogLogistic,
+  InverseGaussian, BirnbaumSaunders, a gamma with shape above 1 and a
+  Gompertz with negative shape. Checked against a parameter, its
+  uncertainty included: the exponential's rate, a gamma's rate where its
+  shape is 1 or less, a Gompertz's rate (its hazard at 0) where its shape
+  is 0 or more. On any other baseline (``AH(GeneralizedGamma)``, say) a
+  warning says the check was not run. On the conformance fixture it
+  fires at 4 or 5 of the 8 rows of each uncentred model.
 - **A likelihood-ratio bound on a function is checked after its search,
   and warns where it is not confirmed.** Probes step from the point where
   a side's search ended, along the directions the constraints active
@@ -361,6 +377,29 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
+  estimate of data with interval- or left-censored units (or
+  right-truncated ones) said to use ``method='hall-wellner'``, which
+  refuses on the same fit (#1938). The data are now checked before the
+  method's name, so every ``method`` (``'bootstrap'``, ``'bca'`` and a
+  name that is not a band's among them) gets the refusal that says why no
+  band applies and to use ``cb(x)``, the pointwise bounds. On exact and
+  right-censored data, where the bands are offered, a method that is not
+  one of them keeps its message. ``scripts/bounds_matrix.py``'s survey
+  view reads a band row from its cells, as it reads the other columns, so
+  a band refused by design everywhere shows as refused by design, not as
+  a gap.
+- ``mean_cb(..., method='wald')`` (the default) of an additive hazards
+  model on a baseline on the whole line (``GumbelAH``, ``LogisticAH``,
+  ``NormalAH``) fitted with ``center=True`` was wrong at every covariate
+  row, often with no warning: ``[nan, nan]`` or an interval of width
+  1e15 at a row with a mean, a finite negative interval at a row
+  without one, and a row's bound depended on the rows asked with it
+  (#1957). Each mean is now read as ``mean()`` reads it, as the
+  uncentred bound already did. On every additive hazards baseline, a
+  row whose mean is not defined at the estimate (``mean()`` is ``nan``)
+  now has a ``nan`` bound, said in one warning; ``WeibullAH``,
+  ``GammaAH`` and ``LogNormalAH`` gave a number or ``[inf, inf]`` there.
 - ``cb(x, Z, method='bootstrap')`` and ``method='bca'`` of the parametric
   regression models with one time ``x`` and several covariate rows raised
   numpy's broadcast error from inside the refits (#1970), where the Wald
@@ -383,6 +422,23 @@ v0.34 (unreleased)
   finite maximum the warning says so, and to leave the transition,
   covariate or period that runs off out of the model; otherwise, to
   simplify the model. Bounds that are not ``nan`` are unchanged.
+- ``covariance()``, ``standard_errors()``, ``occupancy_se`` and
+  ``misclassification_matrix_se()`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` on a fit with no covariance (its
+  information matrix not positive definite or not finite, or a model
+  restored from a save with none) were ``nan`` with no warning (#1983).
+  Each now says so in one warning a call, at the caller's line, with the
+  reason and the advice the Wald bounds give on the same fit. ``cb`` and
+  ``summary`` still warn once. A fit with a covariance is silent, as
+  before, and no value changes.
+- Restoring a panel multi-state model saved from a fit with no
+  covariance evaluated the information matrix again, to word its
+  warnings (#1982): up to 0.7 s a restore on a fit with misclassification.
+  ``to_dict`` now records whether the matrix was finite, and
+  ``from_dict`` reads it, so the restore takes about 1 ms and gives the
+  fit's words. A save written before (with no such entry) still restores
+  and warns correctly; only its restore evaluates the matrix. A save with
+  a covariance is unchanged.
 - ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
   ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
   an aliased covariate column were ``nan`` for every coefficient, the
@@ -721,6 +777,18 @@ v0.34 (unreleased)
   ``nan`` there, on others, which ones depending on the numpy build. A
   model restored with ``from_dict`` refuses too. A fit with a finite
   maximum is unchanged (#1980).
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` with
+  ``misclassification``: a likelihood-ratio bound no longer raises
+  ``OverflowError``. The search reads ``params`` and the likelihood at
+  points far from the fit, and a misclassification probability's logit
+  past about 354 overflowed the square of the softmax's denominator. The
+  misclassification and initial probabilities are now a softmax scaled
+  by the largest logit, so at a far point they are 0 and 1 and the
+  likelihood a value or infinite. Where no logit is above 300 (every
+  ordinary fit) they are computed exactly as before, to the bit; beyond
+  that they agree within one machine epsilon wherever they were finite.
+  On the conformance fixture, ``param_cb('ill -> healthy: intensity',
+  method='lr')`` raised; it returns a bound (#1940).
 
 **Maintenance.**
 

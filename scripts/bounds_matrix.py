@@ -4140,8 +4140,10 @@ def survey_view(data):
     unexplained), ``refused`` (refused by design everywhere) or ``n/a``.
     ``bca`` and ``parametric_bootstrap`` are columns the survey does not
     have; ``pivotal`` and ``jeffreys`` are a row's ``also_offers``, as the
-    survey shows them. A cell still running at the time limit is left
-    out of its column's status and listed under ``slow``."""
+    survey shows them. The ``band`` column reads a band row's cells, every
+    kind of band, as the other columns read theirs: offered if one is,
+    refused by design if every one is. A cell still running at the time
+    limit is left out of its column's status and listed under ``slow``."""
     checks = check_view(data) if has_checks(data) else None
     by_class: OrderedDict[str, list] = OrderedDict()
     for case in sorted(
@@ -4164,9 +4166,13 @@ def survey_view(data):
                     if column == "band":
                         if row["function"] != "band":
                             continue
-                        states = [c["state"] for c in row["cells"].values()]
-                        state = OFFERED if OFFERED in states else "none"
-                        found = [{"state": state}]
+                        # every kind of band, read as the other columns
+                        # are: a band refused by design is (#1938)
+                        found = [
+                            c
+                            for c in row["cells"].values()
+                            if c["state"] != NOT_APPLICABLE
+                        ]
                     else:
                         if row["function"] == "band":
                             continue
