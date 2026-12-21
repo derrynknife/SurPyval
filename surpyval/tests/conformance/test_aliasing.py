@@ -216,9 +216,45 @@ def _slow_lr(case):
     return pytest.param(*case.values, id=case.id, marks=marks)
 
 
+# The model classes whose cases run the check below on their first
+# registered case only. What the check compares (a refusal's words, a
+# one-sided bound's type and shape) comes from the class's ``param_cb``,
+# the same on each of its cases, while an estimated coefficient's bound by
+# every method costs minutes a case: the joint model's twelve cases took
+# about two test-hours an interpreter on the CI runners, from a minute and
+# a half to past the 40-minute per-test limit (the weighted link's). As
+# the registry sweeps a costly kind of bound on one case of a family
+# (``registry_bound_methods.py``), the other cases are left to
+# ``test_bound_on_an_aliased_coefficient_says_so``, which still asks for
+# their aliased coefficient's bound by every method.
+ONE_CASE_A_CLASS = {
+    "surpyval.univariate.joint.JointModel": (
+        "its likelihood-ratio and bootstrap bounds take minutes a case"
+    ),
+}
+
+
+def _one_case_a_class(params):
+    """``params`` with, of each class in :data:`ONE_CASE_A_CLASS`, its
+    first case only."""
+    seen = set()
+    out = []
+    for param in params:
+        model_class = param.values[0].model_class
+        if model_class in ONE_CASE_A_CLASS:
+            if model_class in seen:
+                continue
+            seen.add(model_class)
+        out.append(param)
+    return out
+
+
 @pytest.mark.parametrize(
     "case",
-    [_slow_lr(c) for c in cases_for("aliasing", where=_has_param_cb)],
+    [
+        _slow_lr(c)
+        for c in _one_case_a_class(cases_for("aliasing", where=_has_param_cb))
+    ],
 )
 def test_each_method_answers_an_aliased_coefficient_as_an_estimated_one(
     case,
