@@ -1356,7 +1356,9 @@ def test_a_parameter_at_covariates_warns_where_not_confirmed(name, parameter):
     assert len(warned) == 1, messages
     assert f"on {parameter} at rows [0, 1]" in warned[0]
     assert "alpha_ci=0.05 (one or both sides" in warned[0]
+    # what was found, not the three possibilities (``reports``)
     assert check.FOUND["witness"] in warned[0]
+    assert check.FOUND["search"] not in warned[0]
 
 
 def test_a_discrete_quantiles_band_warns_once():
@@ -1476,3 +1478,164 @@ def test_a_point_off_the_support_is_not_in_the_region():
     assert region.dev_u(off) <= region.crit
     assert not check._in_region(region, off)
     assert check._probe(region, 1.0, np.array([0.0, 0.5])) is None
+
+
+# -- round 5 of the review -------------------------------------------------
+
+
+def test_a_parameter_at_covariates_names_only_the_rows_not_confirmed():
+    # LogNormalDistributional's sigma at two rows: only row 1's sides are
+    # planted unconfirmed (by their bounds on the search's scale, log
+    # sigma), and the warning names row 1 alone, with what was found
+    # there.
+    model = fresh_conformance_fit("LogNormalDistributional")
+    Z = [[0.0, -0.8], [1.0, -0.5]]
+    out, messages = _call(
+        lambda: model.param_cb("sigma", Z=Z, alpha_ci=0.05, method="lr")
+    )
+    assert not _unconfirmed(messages), messages
+    row_1 = np.log(out[1])
+    real = check.side_reason
+
+    def plant(search, direction, bound, *args, **kwargs):
+        if np.min(np.abs(row_1 - bound)) < 1e-9:
+            return "witness"
+        return real(search, direction, bound, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_reason", plant)
+        planted, messages = _call(
+            lambda: fresh_conformance_fit("LogNormalDistributional").param_cb(
+                "sigma", Z=Z, alpha_ci=0.05, method="lr"
+            )
+        )
+    np.testing.assert_array_equal(planted, out)
+    warned = _unconfirmed(messages)
+    assert len(warned) == 1, messages
+    assert "on sigma at rows [1] " in warned[0]
+    assert check.FOUND["witness"] in warned[0]
+    assert check.FOUND["search"] not in warned[0]
+
+
+def test_a_discrete_quantiles_band_not_found_warns_once_on_the_quantile():
+    # Discretize(Weibull)'s quantile_cb at 1e-6: the band on ff is not
+    # found at the counts 240, 244 and 245 (nan there), which the
+    # quantile's search reads as not reaching p = 0.95. One warning, on
+    # the quantile, says so; none says nan is returned, as the quantile
+    # returned is finite.
+    from surpyval.tests.conformance.test_options import Q_PROBS
+
+    model = fresh_conformance_fit("Discretize(Weibull)")
+    out, messages = _call(
+        lambda: model.quantile_cb(Q_PROBS, alpha_ci=1e-6, method="lr")
+    )
+    assert np.all(np.isfinite(out))
+    assert not any("nan is returned" in m for m in messages), messages
+    lost = [m for m in messages if "could not be found at the counts" in m]
+    assert len(lost) == 1, messages
+    assert "on qf at p = [0.95]" in lost[0]
+    assert "(one or both sides of the two-sided bound)" in lost[0]
+    assert "at the counts [240, 244, 245]" in lost[0]
+    assert "reads those counts as not reaching p" in lost[0]
+
+
+def test_a_planted_failure_of_the_discrete_band_warns_once_on_the_quantile():
+    # The band on ff planted not found (the engine's warning, and nan) at
+    # the counts 2 and 3, for every p searched: one warning, on the
+    # quantile, naming the p whose search met them and the counts.
+    from surpyval._likelihood_ratio.engine import NOT_FOUND
+    from surpyval.univariate.parametric.parametric import Parametric
+
+    real = Parametric._ff_band_end
+
+    def plant(self, k, end, alpha_ci, bound, method):
+        if k in (2.0, 3.0):
+            warnings.warn(
+                f"{NOT_FOUND}t = [{k}] (the constrained optimiser failed "
+                "from every start); nan is returned there.",
+                RuntimeWarning,
+            )
+            return np.nan
+        return real(self, k, end, alpha_ci, bound, method)
+
+    p = [0.05, 0.2, 0.5, 0.8, 0.95]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Parametric, "_ff_band_end", plant)
+        out, messages = _call(
+            lambda: fresh_conformance_fit("Discretize(Weibull)").quantile_cb(
+                p, alpha_ci=0.05, bound="lower", method="lr"
+            )
+        )
+    assert np.all(np.isfinite(out))
+    assert not any("nan is returned" in m for m in messages), messages
+    lost = [m for m in messages if "could not be found at the counts" in m]
+    assert len(lost) == 1, messages
+    assert "at the counts [2, 3]" in lost[0]
+    assert "(the lower bound)" in lost[0]
+    assert "on qf at p = [" in lost[0]
+
+
+@pytest.mark.parametrize(
+    "name", ["ExponentialMixtureCure", "ExponentialPromotionTimeCure"]
+)
+def test_a_cure_models_one_sided_bound_beyond_one_half_names_it(name):
+    # alpha_ci=0.7, the lower bound: searched as the upper bound at 0.3,
+    # it warns of the level and the side asked for.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+    from surpyval.tests.conformance.test_options import Q_PROBS
+
+    Z = CASE_BY_NAME[name].Z[:5]
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        _, messages = _call(
+            lambda: fresh_conformance_fit(name).quantile_cb(
+                Q_PROBS, Z, alpha_ci=0.7, bound="lower", method="lr"
+            )
+        )
+    warned = _unconfirmed(messages)
+    assert warned, messages
+    assert all("alpha_ci=0.7 (the lower bound)" in m for m in warned), warned
+    assert not any("0.3" in m or "(the upper bound)" in m for m in warned)
+
+
+@pytest.mark.parametrize(
+    "name, parameter",
+    [
+        ("ExponentialMixtureCure", "lfp_p"),
+        ("ExponentialPromotionTimeCure", "theta"),
+    ],
+)
+def test_a_cure_models_upper_quantile_warns_on_the_quantile(name, parameter):
+    # The one-sided upper bound on a cure model's quantile is infinite
+    # where the lower bound on lfp_p (theta) at the row allows it: a side
+    # of that bound not confirmed warns on the quantile, at the side
+    # asked for, saying it is read from the bound on the parameter.
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+    from surpyval.tests.conformance.test_options import Q_PROBS
+
+    Z = CASE_BY_NAME[name].Z[:5]
+    out, _ = _call(
+        lambda: fresh_conformance_fit(name).quantile_cb(
+            Q_PROBS, Z, alpha_ci=0.05, bound="upper", method="lr"
+        )
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        planted, messages = _call(
+            lambda: fresh_conformance_fit(name).quantile_cb(
+                Q_PROBS, Z, alpha_ci=0.05, bound="upper", method="lr"
+            )
+        )
+    np.testing.assert_array_equal(planted, out)
+    warned = _unconfirmed(messages)
+    assert not any(
+        m.startswith(f"The likelihood-ratio bound on {parameter}")
+        for m in messages
+    ), messages
+    read = [m for m in warned if "is read from" in m]
+    assert len(read) == 1, warned
+    assert read[0].startswith("The likelihood-ratio bound on qf at p = [")
+    assert "alpha_ci=0.05 (the upper bound)" in read[0]
+    assert f"read from the likelihood-ratio bound on {parameter}" in read[0]
+    assert check.FOUND["witness"] in read[0]
+    assert all("(the upper bound)" in m for m in warned), warned

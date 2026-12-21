@@ -32,13 +32,18 @@ v0.34 (unreleased)
   model fitted a cause at a time, ``method='parametric_bootstrap'`` on a
   growth fit of one system (and ``method='bootstrap'`` with several), and
   no method by name where a model does not say. A cure model's
-  two-sided ``quantile_cb``, whose lower end is searched as the one-sided
-  bound at half the level, names the level and the bound asked for. Two
-  paths that dropped what the search and the check found now warn: a
-  distributional, cure or zero-inflated model's ``param_cb`` with ``Z``,
-  naming the rows, and a discrete distribution's ``quantile_cb``, once on
-  the quantile, naming the counts of the band on ``ff`` it is read from
-  (a ``BetaGeometric``'s upper bound at ``p = 0.95``, from the count 96).
+  ``quantile_cb`` names the level and the bound asked for (its two-sided
+  lower end is searched as the one-sided bound at half the level, and a
+  level above one half as the other side), and its upper bound, infinite
+  where the bound on ``lfp_p`` (or ``theta``) allows, warns on the
+  quantile, read from that bound. Two paths that dropped what the search
+  and the check found now warn: a distributional, cure or zero-inflated
+  model's ``param_cb`` with ``Z``, naming the rows, and a discrete
+  distribution's ``quantile_cb``, once on the quantile, naming the counts
+  of the band on ``ff`` it is read from (a ``BetaGeometric``'s upper
+  bound at ``p = 0.95``, from the count 96), and where that band is not
+  found at a count, which the quantile's search reads as not reaching
+  ``p``.
   Bounds that now warn
   include an ``Exponential`` with an
   offset's lower bound on ``sf(9)`` at 95% (0.682055, against the

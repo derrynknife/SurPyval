@@ -71,6 +71,12 @@ if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
 
+#: The words that open the warning of a function's likelihood-ratio bound
+#: not found at some times (a discrete quantile's band gathers its counts'
+#: warnings into one).
+NOT_FOUND = "The likelihood-ratio bound could not be found at "
+
+
 class LikelihoodRatioSearches:
     """The likelihood-ratio searches over one fitted likelihood: the
     profile likelihood and the parameters' intervals, and the bands and
@@ -2498,8 +2504,7 @@ class LikelihoodRatioSearches:
         if failed:
             at = sorted({float(t[i]) for i in failed})
             warnings.warn(
-                "The likelihood-ratio bound could not be found at "
-                f"t = {at} (the constrained optimiser "
+                f"{NOT_FOUND}t = {at} (the constrained optimiser "
                 "failed from every start); nan is returned there. "
                 "method='wald' gives a bound in its place.",
                 RuntimeWarning,

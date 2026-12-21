@@ -220,6 +220,48 @@ def reports(fn: Callable) -> Callable:
     return wrapper
 
 
+def found_so_far() -> list[str]:
+    """What the current call's sides have found so far (``FOUND``'s
+    keys, ``reports``)."""
+    try:
+        return list(_FOUND.get() or [])
+    except Exception:
+        return []
+
+
+def said(found: list[str] | None) -> str:
+    """What was found (``FOUND``'s keys), in a warning's words; where
+    nothing says, the three possibilities."""
+    reasons = [FOUND[r] for r in (found or []) if r in FOUND]
+    if reasons:
+        return "; and ".join(reasons)
+    return (
+        f"{FOUND['search']}, {FOUND['witness']}, or the check after "
+        "the search could not be run at the bound's point"
+    )
+
+
+def warn_read_from(
+    where: str,
+    source: str,
+    found: list[str] | None,
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+    instead: str | None = None,
+) -> None:
+    """Warn, once at the caller, that a likelihood-ratio bound ``where``
+    is read from another bound, ``source``, whose side is not confirmed
+    as the region's extreme, saying what was found there (``said``), at
+    the level and side the user asked for (``side_text``)."""
+    warnings.warn(
+        f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
+        f"is read from {source}, which is not confirmed as the region's "
+        f"extreme: {said(found)}. {instead_text(instead)}.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def note(reason: str) -> None:
     """Keep ``reason`` (a key of ``FOUND``) for the current call's
     warning, where a call keeps them (``reports``)."""
@@ -254,20 +296,13 @@ def warn_unsettled(
     on the fit (``instead_text``)."""
     try:
         kept = found if found is not None else _FOUND.get()
-        reasons = [FOUND[r] for r in (kept or []) if r in FOUND]
+        text = said(kept)
     except Exception:
-        reasons = []
-    if reasons:
-        said = "; and ".join(reasons)
-    else:
-        said = (
-            f"{FOUND['search']}, {FOUND['witness']}, or the check after "
-            "the search could not be run at the bound's point"
-        )
+        text = said(None)
     warnings.warn(
         f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
         f"{UNSETTLED} "
-        f"confirmed as the region's extreme: {said}. "
+        f"confirmed as the region's extreme: {text}. "
         f"{instead_text(instead)}.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),

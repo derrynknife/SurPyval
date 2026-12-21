@@ -607,57 +607,20 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         failing at the row, ``1 - exp(-theta)``, is at most ``p``: read
         from the profile lower bound on ``theta`` at the row."""
         sup = super()._quantile_cb_rows
-        asked, asked_alpha = bound, alpha_ci
-        if method == "lr":
-            from surpyval._likelihood_ratio.search import signed_side
-
-            # (beyond one half, the other side's bound: its infinite end
-            # is the upper's)
-            alpha_ci, bound = signed_side(alpha_ci, bound)
-        if method != "lr" or bound == "lower":
+        if method != "lr":
             return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
-        side = "two-sided" if bound == "two-sided" else "lower"
-        theta = onp.asarray(
-            self._parameter_at_rows_cb(
-                THETA, rows, alpha_ci, side, "lr", 200, None
-            ),
-            dtype=float,
+        return self._cured_quantile_lr(
+            sup,
+            THETA,
+            lambda low, q: -onp.expm1(-low) <= q,
+            "1 - exp(-theta) at theta's lower bound is at most p",
+            probs,
+            rows,
+            alpha_ci,
+            bound,
+            *args,
+            **kwargs,
         )
-        lowest = theta[:, 0] if side == "two-sided" else theta.reshape(-1)
-        endless = -onp.expm1(-lowest) <= probs
-        two = bound == "two-sided"
-        out = onp.full((probs.size, 2) if two else probs.size, onp.nan)
-        if (~endless).any():
-            out[~endless] = sup(
-                probs[~endless],
-                rows[~endless],
-                alpha_ci,
-                bound,
-                method,
-                *args,
-                **kwargs,
-            )
-        if endless.any():
-            if two:
-                from surpyval._likelihood_ratio.check import bound_as_asked
-
-                # the lower end of a two-sided interval at alpha is the
-                # one-sided bound at alpha / 2; a warning of it names the
-                # bound and the level asked for
-                with bound_as_asked(asked, alpha_ci=asked_alpha):
-                    out[endless, 0] = sup(
-                        probs[endless],
-                        rows[endless],
-                        alpha_ci / 2,
-                        "lower",
-                        method,
-                        *args,
-                        **kwargs,
-                    )
-                out[endless, 1] = onp.inf
-            else:
-                out[endless] = onp.inf
-        return out
 
     def mean(self, Z: Any, *, susceptible: bool = False) -> Any:
         """

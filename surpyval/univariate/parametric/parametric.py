@@ -520,6 +520,11 @@ def _first_reaching(
     return float(hi)
 
 
+def _counts(ks: list[float]) -> list:
+    """Counts, sorted, as whole numbers where they are."""
+    return [int(k) if float(k).is_integer() else k for k in sorted(ks)]
+
+
 class _BandWarnings:
     """The warnings of a discrete quantile's likelihood-ratio band
     (``_quantile_cb_discrete``), given once, not once per count searched:
@@ -536,22 +541,34 @@ class _BandWarnings:
         self.ks: list[float] = []
         self.reasons: list[str] = []
         self.unsure = False
+        self.lost_ps: list[float] = []
+        self.lost_ks: list[float] = []
         self.others: dict[tuple[type, str], None] = {}
+
+    @staticmethod
+    def _keep(values: list[float], value: float) -> None:
+        if value not in values:
+            values.append(value)
 
     def take(self) -> None:
         """Read the warnings raised since the last read, at count ``k``
         of the search for ``p``."""
         from surpyval._likelihood_ratio.check import FOUND, UNSETTLED
+        from surpyval._likelihood_ratio.engine import NOT_FOUND
 
         for w in self.caught[self._read :]:
             text = str(w.message)
+            if text.startswith(NOT_FOUND):
+                # (the band's end not found at this count: nan, which the
+                # quantile's search reads as not reaching p)
+                self._keep(self.lost_ps, self.p)
+                self._keep(self.lost_ks, self.k)
+                continue
             if UNSETTLED not in text:
                 self.others.setdefault((w.category, text), None)
                 continue
-            if self.p not in self.ps:
-                self.ps.append(self.p)
-            if self.k not in self.ks:
-                self.ks.append(self.k)
+            self._keep(self.ps, self.p)
+            self._keep(self.ks, self.k)
             said = [r for r, words in FOUND.items() if words in text]
             if len(said) == len(FOUND):
                 # (a warning that says only what may have happened)
@@ -571,6 +588,19 @@ class _BandWarnings:
         self.take()
         for (category, text), _ in self.others.items():
             warnings.warn(text, category, stacklevel=caller_stacklevel())
+        if self.lost_ps:
+            warnings.warn(
+                "The likelihood-ratio bound on qf at p = "
+                f"{sorted(self.lost_ps)}{side_text(alpha_ci, bound)} is "
+                "read from the band on ff, which could not be found at the "
+                f"counts {_counts(self.lost_ks)} (the constrained optimiser "
+                "failed from every start); the quantile's search reads "
+                "those counts as not reaching p, so where the band does "
+                "reach p at one of them, the bound returned is beyond the "
+                f"band's. {instead_text(instead)}.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
         if not self.ps:
             return
         if self.reasons and not self.unsure:
@@ -581,7 +611,7 @@ class _BandWarnings:
                 "after the search could not be run at the bound's point"
             )
         ps = sorted(self.ps)
-        ks = [int(k) if float(k).is_integer() else k for k in sorted(self.ks)]
+        ks = _counts(self.ks)
         warnings.warn(
             f"The likelihood-ratio bound on qf at p = {ps}"
             f"{side_text(alpha_ci, bound)} is read from the band on ff, "
