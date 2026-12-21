@@ -941,6 +941,14 @@ class ParametricCompetingRisksRegression(
         cumulative incidence and the log of the cumulative hazard. With
         one cause it is the cause's own bound.
 
+        It can be slow on the cumulative incidence. Each step of the
+        search computes the incidence by quadrature (see :meth:`cif`),
+        and a band takes several hundred steps. With an additive hazards
+        cause a step takes 0.3 to 2.4 s, so one band can take tens of
+        minutes, and on ``ExponentialAH`` causes several minutes (one
+        machine, one thread). ``method="wald"``, and the bootstrap where
+        the model offers it, take seconds.
+
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
         Hinkley 1997 §5.2): the rows resampled with replacement, each

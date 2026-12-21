@@ -298,7 +298,10 @@ v0.34 (unreleased)
   ``cb`` of either competing-risks model also no longer skips a point
   whose ceiling is not a number: it takes the scale's own (1 for a
   cumulative incidence) and searches. Finite times are unchanged bit for
-  bit.
+  bit. Such a search costs what the model's other points do: with an
+  additive hazards cause a band can take tens of minutes (the incidence
+  is computed by quadrature at each step), where it was given at once,
+  and wrongly; ``method="wald"`` takes seconds.
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs
