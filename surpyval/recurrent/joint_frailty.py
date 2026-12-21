@@ -2914,24 +2914,28 @@ class JointFrailtyModel(
         f = "Hf" if name == "sf" else name
         side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
         region = self._region()
-        out = np.concatenate(
-            [
-                lr_function_cb(
-                    self,
-                    self._at_point(f, Zr, u, j),
-                    xs[j : j + 1],
-                    alpha_ci,
-                    side if name == "sf" else bound,
-                    zero=(
-                        (lambda at: at <= 0)
-                        if f != "iif"
-                        else (lambda at: False)
-                    ),
-                    region=region,
-                )
-                for j in range(xs.size)
-            ]
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            out = np.concatenate(
+                [
+                    lr_function_cb(
+                        self,
+                        self._at_point(f, Zr, u, j),
+                        xs[j : j + 1],
+                        alpha_ci,
+                        side if name == "sf" else bound,
+                        zero=(
+                            (lambda at: at <= 0)
+                            if f != "iif"
+                            else (lambda at: False)
+                        ),
+                        region=region,
+                    )
+                    for j in range(xs.size)
+                ]
+            )
         if name != "sf":
             return out
         return (

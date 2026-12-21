@@ -1884,9 +1884,12 @@ class ConditionalBoundsMixin:
         if on == "sf" and bound != "two-sided":
             side = "upper" if bound == "lower" else "lower"
         if method == "lr":
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             from ._likelihood_ratio import window_cb_lr
 
-            Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
+            with bound_as_asked(bound):
+                Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
