@@ -252,10 +252,12 @@ def test_periods_refuse_as_covariates_do():
     assert REMEDY in str(e.value)
 
 
-def _true_states(units, covariate=False, misclassified=True):
+def _true_states(units, covariate=False, misclassified=True, never=False):
     """A fit to visits with the true states recorded: with
     ``misclassification`` (``misclassified``), its probabilities have
-    their maximum at 0."""
+    their maximum at 0. With ``never``, the units with the covariate at 1
+    that recover are left out, so that move's intensity runs to 0 for
+    that group alone."""
     STATES = ("healthy", "ill", "dead")
     Q = np.array([[-0.35, 0.3, 0.05], [0.2, -0.45, 0.25], [0, 0, 0.0]])
     E = np.array([[0.9, 0.1, 0.0], [0.15, 0.85, 0.0], [0.0, 0.0, 1.0]])
@@ -263,6 +265,10 @@ def _true_states(units, covariate=False, misclassified=True):
     rng = np.random.default_rng(20261207)
     x, _, i, true = simulate(rng, 600, Q, E, PI, STATES, exact="dead")
     keep = i < units
+    if never:
+        back = (true[:-1] == "ill") & (true[1:] == "healthy")
+        back &= i[:-1] == i[1:]
+        keep &= ~((i % 2 == 1) & np.isin(i, i[:-1][back]))
     given = {"x": x[keep], "s": true[keep], "i": i[keep]}
     given["transitions"] = [
         ("healthy", "ill"),
@@ -331,6 +337,26 @@ def test_the_remedy_is_for_what_ran_off():
         assert (REMEDY in said) == effect, said
         assert (PAIR in said) == pair, said
         assert (INITIAL in said) == initial, said
+
+
+def test_the_remedy_names_a_move_that_runs_off_for_one_group():
+    # Probabilities at their edge, and an intensity at 0 for the units
+    # with the covariate at 1 alone: its log intensity at the mean
+    # covariate and its effect are each inside the run-off limits, and
+    # only the log intensities over every gap's covariates, which the fit
+    # reads, are past them.
+    model = _true_states(60, covariate=True, never=True)
+    assert model.maximum == "no finite maximum"
+    H, P = model._layout.H, model._layout.P
+    assert np.all(np.abs(model._theta[:H]) < 18.0)
+    assert np.all(np.abs(model._theta[H:P]) < 25.0)
+    for form, m in _forms(model).items():
+        said = _refusal(m)
+        assert PAIR in said and REMEDY in said, (form, said)
+    # Leaving the pairs out alone does not give the fit a maximum.
+    refit = _true_states(60, covariate=True, misclassified=False, never=True)
+    assert refit.maximum == "no finite maximum"
+    assert REMEDY in _refusal(refit)
 
 
 def test_a_fit_with_a_maximum_keeps_its_likelihood_ratio_bounds():

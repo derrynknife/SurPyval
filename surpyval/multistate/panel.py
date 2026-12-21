@@ -1080,21 +1080,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
         maximum = "verified"
-        # the log intensities over every gap's covariates and periods (in
-        # units of the mean gap): one that runs to 0, or to infinity, for
-        # some of the units has no finite maximum
-        owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
-        logq = lik.engine.layout.design(lik.U[owner], period) @ theta[:Pq]
         names = data.tm.transition_names()
-        runaway = [
-            names[h]
-            for h in range(H)
-            if np.min(logq[:, h]) < _RUNAWAY_LOG_Q
-            or np.max(logq[:, h]) > -_RUNAWAY_LOG_Q
-        ]
-        beta_runaway = np.abs(theta[H:Pq]) > _RUNAWAY_BETA
+        to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
+        runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
         edge = [] if hidden is None else hidden.runaway(theta[Pq:])
-        if runaway or np.any(beta_runaway) or edge:
+        if runaway or effect or edge:
             maximum = "no finite maximum"
         else:
             with np.errstate(all="ignore"), ignoring_warnings():
@@ -1537,8 +1527,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         Its maximum is on that edge of the closed parameter space, and the
         region is taken over that space from it, as
         ``ParametricPanelMultiState``'s is (#1749). With covariates or
-        periods, a restored model cannot tell such a fit from one whose
-        effect ran off. With misclassification, two states whose readings
+        periods, what ran off can be an effect, which has no value on the
+        edge to measure a region from; such a fit is refused whichever it
+        is. With misclassification, two states whose readings
         are all exchanged fit as well as the fit itself, and from
         probabilities at 0 some searches cross to that fit and some do
         not.
@@ -1551,17 +1542,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if getattr(self, "maximum", None) != "no finite maximum":
             return
         hd, H, P = self._hidden, self._layout.H, self._layout.P
-        logq, effects = self._theta[:H], self._theta[H:P]
-        plain = hd is None and effects.size == 0
-        if plain and np.all(logq <= -_RUNAWAY_LOG_Q):
+        to_0, to_inf, effect = _run_offs(
+            self._likelihood(), self._theta[:P], H
+        )
+        if hd is None and P == H and not np.any(to_inf):
             return
         edge = [] if hd is None else hd.runaway(self._theta[P:])
         fixes = []
-        if (
-            not edge
-            or np.any(np.abs(logq) > -_RUNAWAY_LOG_Q)
-            or np.any(np.abs(effects) > _RUNAWAY_BETA)
-        ):
+        if not edge or effect or np.any(to_0 | to_inf):
             fixes.append(
                 "leave the transition, covariate or period that runs off "
                 "out of the model"
@@ -2348,6 +2336,23 @@ def _viterbi(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
         row = first[u] + j + 1
         path[row - 1] = back[idx, path[row]]
     return path
+
+
+def _run_offs(
+    lik: _Likelihood, theta: npt.NDArray, H: int
+) -> tuple[npt.NDArray, npt.NDArray, bool]:
+    """What leaves a fit with no finite maximum: which of the ``H`` moves'
+    intensities run to 0, and which to infinity, for some of the units,
+    and whether a covariate or period effect runs off. ``theta`` is the
+    intensities' part of the search vector; the log intensities are read
+    over every gap's covariates and periods, in units of the mean gap."""
+    owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
+    logq = lik.engine.layout.design(lik.U[owner], period) @ theta
+    return (
+        np.min(logq, axis=0) < _RUNAWAY_LOG_Q,
+        np.max(logq, axis=0) > -_RUNAWAY_LOG_Q,
+        bool(np.any(np.abs(theta[H:]) > _RUNAWAY_BETA)),
+    )
 
 
 def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
