@@ -276,6 +276,16 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
+  ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
+  an aliased covariate column were ``nan`` for every coefficient, the
+  estimated ones too (#1959): every refit failed with "a coefficient is
+  aliased in the resample". A refit now drops the columns the fit
+  dropped, as ``CoxPH`` on interval-censored data does, so the estimated
+  coefficients get their bootstrap bounds; the aliased coefficient stays
+  ``nan`` with its own warning. A resample that aliases a column the fit
+  estimated is still a failed refit, counted in the warning. A fit with
+  no aliased column is unchanged.
 - ``mean_cb(..., method='bootstrap')`` and ``method='bca'`` of an
   additive hazards model on a baseline on the whole line (``GumbelAH``,
   ``LogisticAH``, ``NormalAH``) were ``[nan, nan]``, often with no
