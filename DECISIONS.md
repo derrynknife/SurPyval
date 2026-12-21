@@ -13,8 +13,23 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-20
+
+### An additive cause's cumulative incidence at infinity, and the ceiling of a competing-risks likelihood-ratio band (20 Dec 2026, #1944)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `AdditiveHazardsFitter.Hf` at `x = inf` is the limit of `H_0(x) + x beta'Z`: `H_0` grows like `x h_0(inf)`, so `H` grows like `x (h_0(inf) + beta'Z)`, with `h_0(inf)` the baseline's own `hf_dist(inf)`. It is `+inf` where that limiting hazard is positive, `-inf` where it is negative (outside the support, `nan` with the existing warning in a model's predictions), `H_0(inf)` where `beta'Z` is 0, and `nan` where the limiting hazard is exactly 0 and `beta'Z` is not (the limit then depends on more than the hazard). Finite `x` takes the old expression, bit for bit. | proposed | `inf - inf` gave `nan` for every row with `beta'Z < 0`, and `inf * 0` for every row with `beta'Z = 0` (any baseline at `Z = 0`), so `cif(inf)` and `probability_of_cause` of such a cause were `nan`, though the incidence has a finite limit. Fixed where the model computes it, not in its callers. | done |
+| `lr_curve` (`competing_risks/parametric/_bounds.py`) takes a ceiling that is not a number as the scale's own (1 on a cumulative incidence, `inf` on a cumulative hazard), and searches the point. No warning: the ceiling only tells a certain value (both bounds the estimate, as documented) from one with a band; the search on the logit or log scale needs no other, and every searched point goes through the likelihood-ratio check after its search. The skip for an estimate of exactly 0, or at a known ceiling, stays. | proposed | No likelihood-ratio bound is silent (19 Dec 2026): a `nan` ceiling made `0 < est < nan` false, so the point was given as `[est, est]` with no search and no check. A fix outside the shared search, which gets no change. | done |
+
 ## 2026-12-19
 
+### The bootstrap bound on an additive hazards mean on the whole line (19 Dec 2026, #1939)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `mean_cb(method='bootstrap' or 'bca')` of an additive hazards model on a baseline on the whole line reads each refit's mean as `mean()` does (the model at the refit's parameters and baseline point, `with_params`), as the Wald bound does. A refit whose additive hazard turns negative somewhere (`beta'Z < 0`: the baseline hazard dies away before 0), or whose parameters make no model, has no mean: it is left out of that row's interval (`function_bounds(skip_missing=True)`: `percentile_interval(nan_skip=True)`, BCa by `bca_bounds`), counted in one `BootstrapRefitWarning` that names `rmst_cb` (with, for BCa, how many jackknife refits the acceleration is from where some lack a mean), and refused past half by the engine's rule (#1752), whose warning this caller has name `rmst_cb(tau, Z)` alone (`function_bounds(instead=, names=)`, forwarded to `percentile_interval` and `bca_bounds`; their defaults leave every other caller as it was). A row whose mean is not defined at the estimate has a `nan` bound, said in the same warning. At the conformance fixture's first row, 95%, seed 1, 12 refits: GumbelAH [5.465, 11.216] (BCa [5.465, 11.172]), LogisticAH [5.427, 10.071] (3 left out), NormalAH [5.589, 10.540] (4 left out; BCa [5.609, 10.540]). | proposed | The engine's rule for a value a refit does not define (the #1633, #1745 and #1752 rows): missing, never made up, and the interval from the refits that define it. Such a refit is not a distribution, so it has no mean to count as an extreme. Each caller names its own alternative (#1752, second row): here the likelihood-ratio `mean_cb` is refused and a centred fit's Wald bound is not reliable (#1957), while `rmst_cb` needs no part of the life before 0. | done |
+| Not in this change: an additive hazards model on the whole line fitted with `center=True`. Its Wald `mean_cb` is wrong at the fixtures (GumbelAH: `mean()` `nan`, rightly, as `beta'(Z - center) < 0` there, yet Wald `[-1.8e17, -8.6e16]`; NormalAH: `mean()` 7.39, Wald `[nan, nan]` silently), since the Wald bound's whole-line branch is taken only uncentred. The bootstrap bound there is `nan` with the warning above where the estimate's mean is `nan`. | proposed | A separate fault of the centred Wald bound (`mean()` itself is right, checked by quadrature), #1957. | gap |
 ### A bound on an aliased coefficient: nan with one warning, the same for every method (19 Dec 2026, #1936)
 
 | Decision | By | Reason | Status |

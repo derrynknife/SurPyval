@@ -23,7 +23,12 @@ import pytest
 from scipy.optimize import minimize
 from scipy.stats import chi2
 
-from surpyval import ExponentialPH, ParametricCompetingRisksRegression
+from surpyval import (
+    ExponentialAH,
+    ExponentialPH,
+    ParametricCompetingRisksRegression,
+    WeibullPH,
+)
 from surpyval._bootstrap import percentile_interval
 from surpyval.utils.rng import as_generator
 
@@ -301,3 +306,115 @@ def test_bca_contract(expo):
     other = expo.with_params(expo._estimates() * [3.0, 1.0, 3.0, 1.0])
     with pytest.raises(ValueError, match="no rows to resample"):
         other.cb(5.0, [1.0], "a", method="bca", n_boot=5)
+
+
+def _issue_1944_fit(model_a):
+    """The issue's data and fit: cause b additive hazards with an
+    exponential baseline, whose coefficient is negative."""
+    rng = np.random.default_rng(0)
+    Z = rng.uniform(0, 1, (60, 1))
+    t1 = rng.weibull(1.5, 60) * 10 / (1 + Z[:, 0])
+    t2 = rng.weibull(1.5, 60) * 12
+    e = np.where(t1 < t2, "a", "b")
+    x = np.minimum(t1, t2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricCompetingRisksRegression.fit(
+            x, Z, e, model={"a": model_a, "b": ExponentialAH}
+        )
+    return model, x, Z, e
+
+
+def test_issue_1944_cif_at_inf_is_its_limit():
+    # The cumulative incidence at inf of an additive hazards cause was nan
+    # (H = inf - inf in its ff), though it has a finite limit. It is the
+    # limit: the value at large finite times, and an independent quadrature
+    # of h_b S_a S_b over time.
+    from scipy.integrate import quad
+
+    model, *_ = _issue_1944_fit(WeibullPH)
+    assert model.models["b"].params[1] < 0
+    at = model.cif([np.inf, 1e3, 1e6], [[0.5]], "b")
+    np.testing.assert_allclose(at, at[0], rtol=1e-12)
+    a, b = model.models["a"], model.models["b"]
+
+    def integrand(u):
+        rows = [[0.5]]
+        return float(b.hf(u, rows) * a.sf(u, rows) * b.sf(u, rows))
+
+    with np.errstate(all="ignore"):
+        expected = quad(integrand, 0, np.inf, epsabs=1e-13, epsrel=1e-11)[0]
+    assert at[0] == pytest.approx(expected, rel=1e-8)
+    both = model.probability_of_cause([[0.5]], "a") + at[0]
+    assert both == pytest.approx(1.0, rel=1e-9)
+    # At Z = 0 it was inf * 0, nan for every additive baseline.
+    at_zero = model.cif([np.inf, 1e6], [[0.0]], "b")
+    assert np.isfinite(at_zero[0])
+    assert at_zero[0] == pytest.approx(at_zero[1], rel=1e-12)
+
+
+def test_issue_1944_lr_cif_band_of_an_additive_cause_is_an_interval():
+    # It was [est, est] with no warning: the ceiling cif(inf) was nan, so
+    # the point was skipped as if certain.
+    model, *_ = _issue_1944_fit(WeibullPH)
+    est = float(model.cif(4.0, [[0.5]], "b"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lo, hi = model.cb(4.0, [[0.5]], "b", on="cif", method="lr")
+    assert 0 < lo < est < hi < 1
+
+
+def test_issue_1944_lr_cif_band_is_where_the_deviance_is_crit():
+    # Both causes additive with an exponential baseline: the hazards are
+    # constant, h_k = rate_k + coef_k z, so the likelihood and the
+    # cumulative incidence are written out, and the deviance at each end
+    # of the band, by an independent constrained maximisation over the
+    # model's support (h_k >= 0 at every observed row), is the critical
+    # value.
+    model, x, Z, e = _issue_1944_fit(ExponentialAH)
+    z = Z[:, 0]
+    t, z0 = 4.0, 0.5
+
+    def nll(v):
+        out = 0.0
+        for k, (rate, coef) in zip(("a", "b"), v.reshape(2, 2)):
+            h = rate + coef * z
+            with np.errstate(invalid="ignore"):
+                out -= np.sum(np.log(h[e == k]))
+            out += np.sum(h * x)
+        return out
+
+    def cif_b(v):
+        ha, hb = (rate + coef * z0 for rate, coef in v.reshape(2, 2))
+        return hb / (ha + hb) * -np.expm1(-(ha + hb) * t)
+
+    v_hat = np.asarray(model._estimates(), dtype=float)
+    nll_hat = nll(v_hat)
+    assert nll_hat == pytest.approx(model.neg_ll(), rel=1e-10)
+    est = float(model.cif(t, [[z0]], "b"))
+    assert cif_b(v_hat) == pytest.approx(est, rel=1e-8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lo, hi = model.cb(t, [[z0]], "b", on="cif", method="lr")
+    assert 0 < lo < est < hi < 1
+    support = [
+        {
+            "type": "ineq",
+            "fun": lambda v, k=k, s=s: v[2 * k] + v[2 * k + 1] * s,
+        }
+        for k in (0, 1)
+        for s in (z.min(), z.max())
+    ]
+    for end in (lo, hi):
+        res = minimize(
+            nll,
+            v_hat,
+            method="SLSQP",
+            constraints=[
+                {"type": "eq", "fun": lambda v, end=end: cif_b(v) / end - 1}
+            ]
+            + support,
+            options={"ftol": 1e-13, "maxiter": 500},
+        )
+        assert res.success, res.message
+        assert 2.0 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)

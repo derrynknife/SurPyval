@@ -229,13 +229,11 @@ def test_a_weighted_fit_keeps_the_weights_refusal(owner):
 
 
 def test_the_alternatives_named_run_on_the_same_fit(fitted):
-    # Every bound method by the bootstrap and BCa. (The mean of a
-    # baseline on the whole line is nan by the bootstrap for now: the
-    # refusal of its likelihood-ratio bound names the Wald bound.)
+    # Every bound method by the bootstrap and BCa, the mean of a baseline
+    # on the whole line included (whose likelihood-ratio refusal is its
+    # own, and names the Wald bound and the bootstrap).
     owner, model = fitted
     for label, (name, call) in _calls(model).items():
-        if name == "mean_cb" and owner in WHOLE_LINE:
-            continue
         for method in ("bootstrap", "bca"):
             kwargs = {"method": method, "n_boot": 20, "random_state": 1}
             lo, hi = _quiet(lambda: np.ravel(call(model, kwargs)))

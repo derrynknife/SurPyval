@@ -346,7 +346,7 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("bootstrap", "bca"),
     },
     "GumbelAH": {
-        "mean_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
     },
     # (no copula parameter: IFM's estimate is the joint maximum, so the
     # profile-likelihood bounds are offered, #1636; the other copula
@@ -386,7 +386,7 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "LogisticAH": {
         "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
-        "mean_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
@@ -403,7 +403,7 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "NormalAH": {
         "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
-        "mean_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
