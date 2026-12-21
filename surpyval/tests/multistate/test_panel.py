@@ -23,7 +23,10 @@ from surpyval.multistate import (
     TransitionMatrix,
 )
 from surpyval.multistate import panel as pm
-from surpyval.tests.conformance.registry_fixtures import panel_data
+from surpyval.tests.conformance.registry_fixtures import (
+    panel_data,
+    panel_misclassified_data,
+)
 from surpyval.utils.linalg import numerical_gradient
 
 ILLNESS = [("healthy", "ill"), ("healthy", "dead"), ("ill", "dead")]
@@ -411,6 +414,47 @@ def test_censored_state_sums_over_its_states():
     )
     assert_allclose(coded.params, plain.params, rtol=1e-8)
     assert_allclose(coded.log_likelihood, plain.log_likelihood, rtol=1e-12)
+
+
+def test_a_panel_fit_without_covariance_warns_at_each_se_call():
+    """A fit restored with no covariance (cov_theta=None) gives NaN from
+    each standard-error call, and each says so once, as the other
+    models' inference does. The values do not change."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = PanelMultiStateRegression.fit(
+            **panel_misclassified_data(True)
+        )
+    saved = model.to_dict()
+    saved["cov_theta"] = None
+    back = sp.from_dict(json.loads(json.dumps(saved)))
+
+    calls = {
+        "covariance": (back.covariance, np.isnan),
+        "standard_errors": (back.standard_errors, np.isnan),
+        "occupancy_se": (
+            lambda: back.occupancy_se([1.0, 2.0], [[0.0]], "ill"),
+            np.isnan,
+        ),
+        "misclassification_matrix_se": (
+            back.misclassification_matrix_se,
+            np.isnan,
+        ),
+    }
+    for name, (call, is_nan) in calls.items():
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out = call()
+        hits = [
+            w for w in caught if "covariance is unavailable" in str(w.message)
+        ]
+        assert len(hits) == 1, name
+        if name == "misclassification_matrix_se":
+            free = np.isnan(out)
+            assert free.any()
+            assert np.all(out[~free] == 0.0)
+        else:
+            assert np.all(is_nan(out)), name
 
 
 # -- serialisation and the rest -----------------------------------------------

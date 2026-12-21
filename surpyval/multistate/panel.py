@@ -63,7 +63,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 
 #: The ways a row can be observed: a snapshot of the state (``"panel"``),
 #: a move timed exactly with the earlier state held until it
@@ -1293,6 +1293,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if hd.n_e == 0:
             return np.zeros((K, K))
         if self._cov_theta is None:
+            warn_no_covariance()
             return np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
         cov = self._cov_theta[Pq : Pq + hd.n_e, Pq : Pq + hd.n_e]
         var = np.einsum("akl,ab,bkl->kl", dE, cov, dE)
@@ -1442,6 +1443,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         """
         P = self._n_params
         if self._cov_theta is None:
+            warn_no_covariance()
             return np.full((P, P), np.nan)
         J = self._jacobian()
         return J @ self._cov_theta @ J.T
@@ -1730,6 +1732,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             out[ok] = np.clip((p0 @ P)[:, b], 0.0, 1.0)
             return out
         if self._cov_theta is None:
+            warn_no_covariance()
             return out
         G = self._pad(np.einsum("k,npk->np", p0, dP[:, :, :, b]))
         hd = self._hidden

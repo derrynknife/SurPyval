@@ -1317,6 +1317,13 @@ limitations are listed at the end of this entry.
 
 **Fixed.**
 
+- A panel multi-state fit with no covariance (its information matrix not
+  positive definite or not finite, or restored with ``cov_theta=None``)
+  now warns once at each of ``covariance()``, ``standard_errors()``,
+  ``occupancy_se()`` and ``misclassification_matrix_se()`` that the
+  covariance is unavailable, as the other models' inference does. The
+  values stay ``nan`` (and ``0`` for a fixed misclassification entry)
+  (#1983).
 - A Markov panel model's fit or bound no longer hangs when its search
   tries transition rates so large that a generator's norm passes about
   3.4e38: scipy's matrix exponential (1.17 and 1.18) did not return
