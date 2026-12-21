@@ -347,6 +347,10 @@ def test_issue_1944_cif_at_inf_is_its_limit():
     assert at[0] == pytest.approx(expected, rel=1e-8)
     both = model.probability_of_cause([[0.5]], "a") + at[0]
     assert both == pytest.approx(1.0, rel=1e-9)
+    # At Z = 0 it was inf * 0, nan for every additive baseline.
+    at_zero = model.cif([np.inf, 1e6], [[0.0]], "b")
+    assert np.isfinite(at_zero[0])
+    assert at_zero[0] == pytest.approx(at_zero[1], rel=1e-12)
 
 
 def test_issue_1944_lr_cif_band_of_an_additive_cause_is_an_interval():

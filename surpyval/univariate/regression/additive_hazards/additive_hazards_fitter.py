@@ -180,7 +180,10 @@ class AdditiveHazardsFitter(
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """
         Cumulative hazard :math:`H_0(x) + x \\beta' Z` at ``x`` for
-        covariates ``Z``; ``params`` as for :meth:`hf`.
+        covariates ``Z``; ``params`` as for :meth:`hf`. At ``x = inf`` it
+        is the limit: ``inf`` where the limiting hazard
+        :math:`h_0(\\infty) + \\beta' Z` is positive, ``-inf`` where it is
+        negative (outside the support).
         """
         # H(x | Z) = H_0(x) + integral_0^x beta'Z ds = H_0(x) + x * beta'Z.
         dist_params = np.array(params[: self.k_dist])

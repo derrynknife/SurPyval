@@ -281,8 +281,9 @@ v0.34 (unreleased)
   model (``ExponentialAH`` and the other ``AH`` baselines) is an interval
   again, not the point estimate as both bounds with no warning (#1944).
   The additive model's cumulative hazard ``H_0(x) + x beta'Z`` was
-  ``inf - inf``, so ``nan``, at ``x = inf`` for a covariate row with
-  ``beta'Z < 0``; the cause's ``cif(inf)`` and ``probability_of_cause``
+  ``nan`` at ``x = inf`` for a covariate row with ``beta'Z < 0``
+  (``inf - inf``) or ``beta'Z = 0`` (``inf * 0``, so at ``Z = 0`` for
+  every baseline); the cause's ``cif(inf)`` and ``probability_of_cause``
   were ``nan`` there, and the band, which takes ``cif(inf)`` as the
   ceiling it tells a certain incidence by, skipped the point. At
   ``x = inf`` the cumulative hazard is now its limit: ``inf`` where the
