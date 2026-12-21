@@ -946,8 +946,10 @@ class ParametricCompetingRisksRegression(
         and a band takes several hundred steps. With an additive hazards
         cause a step takes 0.3 to 2.4 s, so one band can take tens of
         minutes, and on ``ExponentialAH`` causes several minutes (one
-        machine, one thread). ``method="wald"``, and the bootstrap where
-        the model offers it, take seconds.
+        machine, one thread). On the same machine ``method="wald"`` takes
+        seconds to under a minute, and ``method="bootstrap"`` (200 refits
+        by default) takes minutes, up to about a quarter of an hour with
+        an additive hazards cause.
 
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &

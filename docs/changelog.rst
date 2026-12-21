@@ -301,7 +301,7 @@ v0.34 (unreleased)
   bit. Such a search costs what the model's other points do: with an
   additive hazards cause a band can take tens of minutes (the incidence
   is computed by quadrature at each step), where it was given at once,
-  and wrongly; ``method="wald"`` takes seconds.
+  and wrongly; ``method="wald"`` takes seconds to under a minute.
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs
