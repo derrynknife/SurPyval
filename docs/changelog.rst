@@ -399,6 +399,11 @@ v0.34 (unreleased)
   bound, and the other bounds of the call are returned. ``cb`` with
   ``method='lr'`` no longer searches at a time outside the support, whose
   bound is ``nan``.
+- ``mean`` and ``mean_cb`` of an additive hazards model fitted with
+  ``center=True`` were often ``nan`` at the covariate means
+  (``Z.mean(axis=0)``), where ``beta'(Z - center)`` is 0 but for its
+  rounding error, about -1e-17: the hazard was read as negative. A
+  negative value no larger than that error now counts as 0.
 - The additive hazards warnings name a proportional hazards model that
   exists (#1992): ``NormalPH`` for ``AH(Gauss)`` (they named ``GaussPH``),
   and ``PH(Gompertz)`` for a baseline with no model of its own (they named

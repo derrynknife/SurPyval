@@ -171,6 +171,12 @@ def test_rmst_diff_with_one_row_outside():
     assert np.isnan(res["rmst_a"]) and res["rmst_b"] == inside
     assert len(said) == 1
     assert said[0].startswith("rmst_diff: at 1 of the 2 pairs")
+    # The undefined row second
+    res, said = _said(lambda: model.rmst_diff(5.0, [1.0, 1.5], [0.0, 1.0]))
+    for key in ("difference", "se", "lower", "upper", "p_value", "ratio"):
+        assert np.isnan(res[key]), key
+    assert np.isnan(res["rmst_b"]) and res["rmst_a"] == inside
+    assert len(said) == 1
     res, said = _said(lambda: model.rmst_diff(5.0, [1.0, 1.5], [1.0, 1.2]))
     assert np.isfinite(res["se"]) and said == []
 
@@ -178,34 +184,74 @@ def test_rmst_diff_with_one_row_outside():
 # -- where the hazard is negative --------------------------------------------
 
 
-def _row_where_the_hazard_at_0_is(model, wanted):
-    """A row where ``h_0(0) + beta'Z``, as the model rounds it, is exactly
-    0, or the largest negative number found, among the doubles beside
-    ``beta'Z = -h_0(0)``."""
-    beta = np.asarray(model.params)[2:]
-    h = float(_h0(model, 0.0)[0])
-    z1 = np.linspace(0.0, 0.01, 101)
-    z2 = -(h + z1 * beta[0]) / beta[1]
-    z2 = z2[:, None] * (1 + np.arange(-6, 7) * 2.0**-53)
-    rows = np.column_stack([np.repeat(z1, 13), z2.ravel()])
-    at_0 = np.array(
-        [model.model.hf(0.0, r[None], *model.params)[0] for r in rows]
-    )
-    if wanted == "zero":
-        return rows[np.flatnonzero(at_0 == 0)[0]]
-    return rows[np.flatnonzero(at_0 == at_0[at_0 < 0].max())[0]]
-
-
 @pytest.mark.parametrize("name", ["NormalAH", "GumbelAH"])
-def test_a_hazard_exactly_0_at_0_keeps_its_number(name):
+def test_a_hazard_of_0_at_0_keeps_its_number(name):
+    # beta'Z = -h_0(0), to its rounding on either side of 0; below 0 by
+    # more than that, there is no restricted mean.
     model = _fit(name)
-    row = _row_where_the_hazard_at_0_is(model, "zero")
-    res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row))
-    assert np.all(np.isfinite(res)) and said == []
-    # One rounding below 0, and it has none
-    row = _row_where_the_hazard_at_0_is(model, "below")
-    res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row))
+    h = float(_h0(model, 0.0)[0])
+    row = _row_with(model, -h)
+    for scale in (1 - 2**-52, 1.0, 1 + 2**-52):
+        res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row * scale))
+        assert np.all(np.isfinite(res)) and said == []
+    res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row * (1 + 1e-12)))
     assert np.all(np.isnan(res)) and len(said) == 1
+
+
+@pytest.mark.parametrize("name", ["WeibullAH", "LogNormalAH", "Rayleigh"])
+def test_the_covariate_means_of_a_centred_fit_are_inside(name):
+    # Z.mean(axis=0) differs from the fit's centre in the last bit, so
+    # beta'(Z - center) is about -1e-17 there on some of the fits: the
+    # restricted mean, the mean and their bounds are those at the centre.
+    below = covered = 0
+    for seed in range(6):
+        rng = np.random.default_rng(seed)
+        Z = np.column_stack([rng.integers(0, 2, 40), rng.normal(60, 10, 40)])
+        x = 10 * rng.weibull(2, 40)
+        fitter = getattr(sp, name) if name[-2:] == "AH" else sp.AH(sp.Rayleigh)
+        model = quietly(fitter.fit, x=x, Z=Z, center=True)
+        row, at = Z.mean(axis=0), np.asarray(model.center)
+        below += (row - at) @ model.params[model.k_dist :] < 0
+        for ask in (
+            lambda z: model.rmst(15.0, z)["rmst"],
+            lambda z: model.rmst_cb([5.0, 15.0], z),
+            lambda z: model.rmst_diff(15.0, z, z)["rmst_b"],
+            model.mean,
+        ):
+            got, said = _said(lambda: ask(row))
+            assert not [s for s in said if "negative" in s], (seed, said)
+            np.testing.assert_allclose(got, quietly(ask, at), rtol=1e-9)
+        got = quietly(model.mean_cb, row)
+        want = quietly(model.mean_cb, at)
+        # (nan at both where the fit has no covariance)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+        covered += bool(np.all(np.isfinite(got)))
+        # Off the centre by a part in 1e9, on the side where it is
+        # negative, the hazard is negative
+        z = _row_with(
+            model,
+            -1e-9 * float(np.abs(at) @ np.abs(model.params[model.k_dist :])),
+        )
+        assert np.isnan(quietly(model.rmst, 15.0, z)["rmst"])
+        assert np.isnan(quietly(model.mean, z))
+    assert below > 0 and covered > 0
+
+
+def test_a_whole_line_mean_at_the_covariate_means():
+    # On the whole line any beta'Z < 0 leaves mean() undefined
+    below = 0
+    for seed in range(6):
+        rng = np.random.default_rng(seed)
+        Z = np.column_stack([rng.integers(0, 2, 40), rng.normal(60, 10, 40)])
+        x = 10 * rng.weibull(2, 40)
+        model = quietly(sp.NormalAH.fit, x=x, Z=Z, center=True)
+        row = Z.mean(axis=0)
+        below += (row - model.center) @ model.params[2:] < 0
+        got, said = _said(lambda: model.mean(row))
+        assert said == []
+        np.testing.assert_allclose(got, model.mean(model.center), rtol=1e-9)
+        assert np.all(np.isfinite(quietly(model.mean_cb, row)))
+    assert below > 0
 
 
 def test_a_baseline_that_starts_at_0_with_no_effect_keeps_its_number():
@@ -488,6 +534,43 @@ def test_a_search_that_stops_leaves_the_others_as_they_are():
     # have a negative hazard before 5, as the estimate has, and
     # exp(-H(5)) is theirs all the same.
     np.testing.assert_allclose(got[1], [0.68929, 0.92514], atol=2e-5)
+
+
+def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
+    # Four times asked together stop on the root finder's error; asked
+    # alone the first is found, the second stops, the third is not found
+    # and the fourth is not confirmed.
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    def band(self, queries, order, *rest):
+        if len(queries) > 1 or queries[0] == 1:
+            raise ValueError(
+                "The function value at x=0.1 is NaN; solver cannot continue."
+            )
+        i = int(queries[0])
+        nan = np.array([np.nan])
+        if i == 2:
+            return nan, np.array([-0.1]), [0], []
+        lo, hi = np.array([-0.5 - i]), np.array([-0.1 - i])
+        return lo, hi, [], ([(0, 1.0)] if i == 3 else [])
+
+    monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", band)
+    model = _fit("ExponentialAH")
+    got, said = _said(
+        lambda: model.cb([1.0, 2.0, 3.0, 4.0], [0.0, 1.8], method="lr")
+    )
+    assert np.isnan(got).tolist() == [
+        [False, False],
+        [True, True],
+        [True, False],
+        [False, False],
+    ]
+    np.testing.assert_array_equal(got[[0, 3]], [[-0.5, -0.1], [-3.5, -3.1]])
+    assert len(said) == 2, said
+    (unsure,) = [s for s in said if "not confirmed" in s]
+    (lost,) = [s for s in said if "could not be found" in s]
+    assert "at x = [4.0]" in unsure
+    assert "at x = [2.0, 3.0] (a search stopped at parameters" in lost
 
 
 def test_another_error_of_a_search_is_not_swallowed(monkeypatch):

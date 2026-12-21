@@ -636,8 +636,34 @@ class RestrictedMeanMixin:
         )
         return t, rows
 
+    def _covariate_rounding(
+        self, rows_c: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The rounding error of ``beta'(Z - center)`` at each centred row
+        ``rows_c`` of an additive hazards model: 8 eps of the size of what
+        it is worked out from, ``sum |beta_j| (|Z_j| + |center_j|)``
+        (``|Z_j|`` at most ``|Z_j - center_j| + |center_j|``). ``center`` is
+        the point the rows are relative to, the model's by default.
+
+        The covariate means of a centred fit, worked out again
+        (``Z.mean(axis=0)``), can differ from ``center`` in the last bit,
+        so ``beta'(Z - center)`` is about -1e-17 there, not 0: no
+        negative hazard."""
+        beta = np.abs(np.asarray(params, dtype=float)[self._k_dist() :])
+        center = getattr(self, "center", None) if center is None else center
+        c = np.zeros(beta.size) if center is None else np.asarray(center)
+        size = np.abs(rows_c) + 2.0 * np.abs(np.asarray(c, dtype=float))
+        return np.asarray(8.0 * np.finfo(float).eps * (size @ beta))
+
+    def _k_dist(self) -> int:
+        return int(cast(Any, self).k_dist)
+
     def _rmst_undefined(
-        self, taus: npt.NDArray, rows_c: npt.NDArray, params: Any
+        self,
+        taus: npt.NDArray,
+        rows_c: npt.NDArray,
+        params: Any,
+        center: Any = None,
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The pairs of horizon ``taus[i]`` and centred covariate row
         ``rows_c[i]`` at which an additive hazards model at ``params`` has
@@ -649,8 +675,10 @@ class RestrictedMeanMixin:
         (#376, #828). On ``[0, tau]`` that is the hazard alone: the
         integral starts at ``H_0(0) >= 0``, so it can only turn negative
         after the hazard has. A pair is undefined where the least hazard
-        on ``[0, tau]`` is below 0 (exactly 0 is not), and ``later`` where
-        the hazard is above 0 at the start all the same.
+        on ``[0, tau]`` is below 0 by more than the rounding error of ``b``
+        (:meth:`_covariate_rounding`, with ``center`` the point the rows
+        are relative to), and ``later`` where the hazard is above 0 at the
+        start all the same.
 
         ``b`` is constant, so the least hazard is where ``h_0`` is least:
         at 0 or ``tau``, exactly, for the baselines of
@@ -669,20 +697,26 @@ class RestrictedMeanMixin:
         with np.errstate(all="ignore"):
 
             def h(t: Any, rows: npt.NDArray) -> npt.NDArray:
+                # (the most the hazard can be, given the rounding of b)
                 t = np.broadcast_to(np.asarray(t, float), (rows.shape[0],))
-                return np.asarray(self.model.hf(t, rows, *params), float)
+                return np.asarray(
+                    self.model.hf(t, rows, *params), float
+                ) + self._covariate_rounding(rows, params, center)
 
             asked = np.all(np.isfinite(rows_c), axis=1) & (taus >= start)
             first = h(start, rows_c)
             undefined = asked & ((first < 0) | (h(taus, rows_c) < 0))
             if _baseline_kind(self.distribution) not in _LEAST_AT_ENDS:
-                k = int(cast(Any, self).k_dist)
+                k = self._k_dist()
                 b = np.asarray(rows_c @ np.asarray(params, float)[k:])
                 for i in np.flatnonzero(asked & ~undefined & (b < 0)):
                     undefined[i] = self._dips_below_0(
                         h, start, float(taus[i]), rows_c[i : i + 1], params
                     )
-        return undefined, undefined & (first > 0)
+            above = first > 2.0 * self._covariate_rounding(
+                rows_c, params, center
+            )
+        return undefined, undefined & above
 
     def _dips_below_0(
         self,
@@ -1107,7 +1141,7 @@ class RestrictedMeanMixin:
         def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
             rows_c = np.asarray(self._centred(rows, center), float)
             v = self._rmst_at(taus, rows_c, p)
-            v[self._rmst_undefined(taus, rows_c, p)[0]] = np.nan
+            v[self._rmst_undefined(taus, rows_c, p, center)[0]] = np.nan
             # (a pair undefined at the estimate takes no part)
             v[undefined] = 0.0
             return v
@@ -1231,7 +1265,7 @@ class RestrictedMeanMixin:
             return False
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
         undefined, _ = self._rmst_undefined(
-            np.zeros(rows.shape[0]), rows_c, params
+            np.zeros(rows.shape[0]), rows_c, params, center
         )
         return not undefined.any()
 
