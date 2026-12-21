@@ -750,6 +750,7 @@ def bootstrap_cb(
         weights,
         alpha_ci,
         bound,
+        alternative="method='wald'",
     )
     return out
 
