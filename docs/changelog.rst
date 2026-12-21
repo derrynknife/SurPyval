@@ -396,7 +396,10 @@ v0.34 (unreleased)
   started from a log intensity near -20, where the likelihood is flat in
   it. It now starts from the rate at 0, the edge of the closed space, as
   ``ParametricPanelMultiState``'s does. An intensity such a fit's data say
-  nothing about has the upper bound ``inf`` (it was 8.5e37).
+  nothing about has the upper bound ``inf`` (it was 8.5e37). The answer
+  of ``param_cb``'s search is also checked against the parameter's
+  profile, followed from the estimate, and taken out to its crossing
+  where it is short.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

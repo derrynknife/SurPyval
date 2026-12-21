@@ -495,13 +495,14 @@ def test_an_intensity_the_data_say_nothing_about_is_unbounded():
         found["ill -> dead: intensity"], [0.0, np.inf]
     )
     # Leaving 'healthy' is a constant rate over four gaps of 1, two of
-    # them to a death: the likelihood of a rate q of dying is
-    # exp(-2 q) (1 - exp(-q)) ** 2, highest at log(2).
-    out = found["healthy -> dead: intensity"]
-    deviance = 2 * (2 * out - 2 * np.log(-np.expm1(-out)) - 4 * np.log(2))
+    # them to a death: the likelihood of leaving at the rate q is
+    # exp(-2 q) (1 - exp(-q)) ** 2, highest at log(2), whether by dying or
+    # by falling ill and dying at once. So either rate alone reaches that
+    # crossing, and each can be 0 with the other in its place (dying from
+    # 'healthy' had a lower bound of 0.1134).
     crit = _critical(0.05, "two-sided")
-    np.testing.assert_allclose(deviance, crit, rtol=1e-6)
-    # and becoming ill, alone (then dying at once), has the same upper end
-    ill = found["healthy -> ill: intensity"]
-    assert ill[0] == 0.0
-    assert ill[1] == pytest.approx(out[1], rel=1e-6)
+    for name in ("healthy -> dead: intensity", "healthy -> ill: intensity"):
+        lower, q = found[name]
+        assert lower == 0.0
+        deviance = 4 * q - 4 * np.log(-np.expm1(-q)) - 8 * np.log(2)
+        assert deviance == pytest.approx(crit, rel=1e-6), name

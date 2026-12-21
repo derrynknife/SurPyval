@@ -166,6 +166,9 @@ _FARTHEST = 200.0
 #: How little the deviance changes over the last step where the profile has
 #: reached its limit.
 _LEVEL = 1e-7
+#: How far inside the critical value the profile at a search's answer is
+#: for the answer to be short of its region.
+_SHORT = 1e-4
 
 
 def _held_minimum(closed: _Closed, base: Any, N: Any, v0: Any) -> tuple:
@@ -196,75 +199,114 @@ def _held_minimum(closed: _Closed, base: Any, N: Any, v0: Any) -> tuple:
     return float(res.fun), np.asarray(res.x, dtype=float)
 
 
-def open_side(
-    model: Any, c: npt.NDArray, direction: float, alpha_ci: float, bound: str
-) -> bool:
-    """Whether the region of ``c @ theta`` (a log intensity, a
-    coefficient) is open towards ``direction``: its profile deviance,
-    followed from the estimate, stays within the critical value out to
-    where it no longer changes, so no value however large is rejected (the
-    interval runs to infinity, as where a fast exchange between two states
-    explains the visits as well as the fit does, whatever its rate).
+class _Side:
+    """One side of the profile of ``c @ theta`` (a log intensity, a
+    coefficient), followed from the estimate towards ``direction`` with
+    the exact gradient: whether the region is open there (``open``), and
+    the crossing otherwise.
 
-    The search for the extreme of a function (``profile``) has no such
-    answer: it ends at the furthest point it has tried (#1954). ``False``
-    where the deviance passes the critical value, or is not level by
-    ``_FARTHEST``: the search then decides."""
-    from surpyval._likelihood_ratio.search import (
-        critical_value,
-        signed_side,
-    )
+    The search for the extreme of a function (``profile``) has no answer
+    on an open side: it ends at the furthest point it has tried (#1954).
+    Here the side is open where the deviance stays within the critical
+    value out to where it no longer changes, so no value however far is
+    rejected (as where a fast exchange between two states explains the
+    visits as well as the fit does, whatever its rate). Where the deviance
+    passes the critical value, or is not level by ``_FARTHEST``, the
+    search decides, and :meth:`beyond` checks its answer. Distances ``t``
+    are of ``c @ theta`` over the length of ``c``."""
 
-    crit = critical_value(*signed_side(alpha_ci, bound))
-    c = np.asarray(c, dtype=float)
-    closed = _Closed(model)
-    on = np.flatnonzero(c)
-    # (the one held is followed on its log)
-    closed.zeros = np.setdiff1d(closed.zeros, on)
-    hat = model._theta.copy()
-    hat[closed.zeros] = 0.0
-    # the directions that leave c @ theta as it is
-    if on.size == 1:
-        N = np.delete(np.eye(c.size), on[0], axis=1)
-    else:
-        N = np.linalg.svd(c[None])[2][1:].T
-    ahead = direction * c / float(np.linalg.norm(c))
-    # From the estimate, and with another intensity, or every one, taken
-    # out as far: the way back of a fast exchange
-    H = model._layout.H
-    moves = np.zeros((H + 1, c.size))
-    moves[:H, :H] = np.eye(H)
-    moves[H, :H] = 1.0
-    moves[:, closed.zeros] = 0.0
-    nll_hat = closed.fun(hat)
-    v, slope = N.T @ hat, np.zeros(N.shape[1])
-    base0 = hat - N @ v
-    lowest = np.full(v.size, -np.inf)
-    if closed.zeros.size:
-        lowest[np.isin(np.argmax(N, axis=0), closed.zeros)] = 0.0
-    t, step, before = 0.0, 0.5, 0.0
-    with np.errstate(all="ignore"), ignoring_warnings():
-        while t < _FARTHEST:
-            t += step
-            base = base0 + t * ahead
-            starts = [np.maximum(v + step * slope, lowest), v]
-            nll, at = min(
-                (_held_minimum(closed, base, N, s) for s in starts),
-                key=lambda found: found[0],
-            )
-            if not 2.0 * (nll - nll_hat) <= crit:
-                for move in moves:
-                    start = N.T @ (hat + t * move)
-                    found = _held_minimum(closed, base, N, start)
-                    nll, at = min((nll, at), found, key=lambda f: f[0])
-            dev = 2.0 * (nll - nll_hat)
-            if not dev <= crit:
+    def __init__(
+        self, model: Any, c: npt.NDArray, direction: float, crit: float
+    ) -> None:
+        c = np.asarray(c, dtype=float)
+        self.crit = crit
+        self.closed = closed = _Closed(model)
+        on = np.flatnonzero(c)
+        # (the one held is followed on its log)
+        closed.zeros = np.setdiff1d(closed.zeros, on)
+        self.hat = model._theta.copy()
+        self.hat[closed.zeros] = 0.0
+        # the directions that leave c @ theta as it is
+        if on.size == 1:
+            self.N = np.delete(np.eye(c.size), on[0], axis=1)
+        else:
+            self.N = np.linalg.svd(c[None])[2][1:].T
+        self.ahead = direction * c / float(np.linalg.norm(c))
+        # From the estimate, and with another intensity, or every one,
+        # taken out as far: the way back of a fast exchange, or a state
+        # passed through at once
+        H = model._layout.H
+        self.moves = np.zeros((H + 1, c.size))
+        self.moves[:H, :H] = np.eye(H)
+        self.moves[H, :H] = 1.0
+        self.moves[:, closed.zeros] = 0.0
+        self.nll_hat = closed.fun(self.hat)
+        self.lowest = np.full(self.N.shape[1], -np.inf)
+        if closed.zeros.size:
+            axes = np.argmax(self.N, axis=0)
+            self.lowest[np.isin(axes, closed.zeros)] = 0.0
+        #: The points followed, ``(t, v)``, and where it was first
+        #: rejected.
+        self.path = [(0.0, self.N.T @ self.hat)]
+        self.rejected: float | None = None
+        with np.errstate(all="ignore"), ignoring_warnings():
+            self.open = self._follow()
+
+    def deviance(self, t: float, starts: list, wide: bool = False) -> tuple:
+        """The profile deviance at ``t`` and where it is, searched from
+        ``starts``, and where that is rejected (or ``wide``) from
+        ``moves`` too."""
+        v_hat = self.path[0][1]
+        base = self.hat - self.N @ v_hat + t * self.ahead
+        best = (np.inf, v_hat)
+        for start in starts:
+            found = _held_minimum(self.closed, base, self.N, start)
+            best = min((best, found), key=lambda f: f[0])
+        if wide or not 2.0 * (best[0] - self.nll_hat) <= self.crit:
+            for move in self.moves:
+                out = max(t, 5.0) * move
+                start = self.N.T @ (self.hat + out)
+                found = _held_minimum(self.closed, base, self.N, start)
+                best = min((best, found), key=lambda f: f[0])
+        return 2.0 * (best[0] - self.nll_hat), best[1]
+
+    def _follow(self) -> bool:
+        slope = np.zeros(self.N.shape[1])
+        step, before = 0.5, 0.0
+        while self.path[-1][0] < _FARTHEST:
+            t, v = self.path[-1]
+            on_line = np.maximum(v + step * slope, self.lowest)
+            dev, at = self.deviance(t + step, [on_line, v])
+            if not dev <= self.crit:
+                self.rejected = t + step
                 return False
-            if t > _FAR and abs(dev - before) <= _LEVEL:
+            self.path.append((t + step, at))
+            if t + step > _FAR and abs(dev - before) <= _LEVEL:
                 return True
-            slope, v, before = (at - v) / step, at, dev
+            slope, before = (at - v) / step, dev
             step = min(1.4 * step, 10.0)
-    return False
+        return False
+
+    def beyond(self, t: float) -> float:
+        """``t``, an answer of the search, or where it is short of the
+        region (the profile at it is inside the critical value by more
+        than ``_SHORT``) the crossing beyond it."""
+        from scipy.optimize import brentq
+
+        if self.open or self.rejected is None or not t < self.rejected:
+            return t
+
+        def excess(u: float, wide: bool = False) -> float:
+            near = min(self.path, key=lambda at: abs(at[0] - u))[1]
+            dev, at = self.deviance(u, [near], wide)
+            if dev <= self.crit:
+                self.path.append((u, at))
+            return min(dev, 1e6) - self.crit
+
+        with np.errstate(all="ignore"), ignoring_warnings():
+            if excess(t, True) >= -_SHORT or excess(self.rejected) <= 0:
+                return t
+            return float(brentq(excess, t, self.rejected, xtol=1e-9))
 
 
 def _searched(
@@ -275,28 +317,41 @@ def _searched(
     bound: str,
     limits: tuple = (-np.inf, np.inf),
     far: tuple = (-np.inf, np.inf),
+    distance: Any = None,
 ) -> npt.NDArray:
     """The likelihood-ratio bound on ``psi`` (``profile``), with a side
     where the region is open at its limit (``limits``). ``rows`` gives for
     each side (lower, upper) the ``(c, direction)`` of the parameters
     whose running off takes ``psi`` there: ``psi`` is unbounded where one
-    of them is (:func:`open_side`); ``None`` for a side known to be at its
+    of them is (:class:`_Side`); ``None`` for a side known to be at its
     limit, the estimate itself being there. ``far`` is where, on each
     side, every chance has long reached its limit (``_FAR`` out): a value
-    in the region past it shows the side open too."""
+    in the region past it shows the side open too. ``distance``, where
+    ``psi`` is a parameter, gives how to read a side's ``t`` from a value
+    of ``psi`` and a value from ``t``: the answer is then checked against
+    the profile followed (:meth:`_Side.beyond`)."""
     from surpyval._likelihood_ratio.check import bound_as_asked
-    from surpyval._likelihood_ratio.search import signed_side
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
     from surpyval.utils.validation import BOUNDS, check_option
 
     check_option("bound", bound, BOUNDS)
-    _, side = signed_side(alpha_ci, bound)
+    signed = signed_side(alpha_ci, bound)
+    crit, side = critical_value(*signed), signed[1]
     sides = ("lower", "upper") if side == "two-sided" else (side,)
     ends = dict(zip(("lower", "upper"), limits))
     off = dict(zip(("lower", "upper"), rows))
+    followed: dict = {}
+    for s in sides:
+        followed[s] = []
+        for c, d in off[s] or ():
+            followed[s].append(_Side(model, c, d, crit))
+            if followed[s][-1].open:
+                break
     is_open = [
-        off[s] is None
-        or any(open_side(model, c, d, alpha_ci, bound) for c, d in off[s])
-        for s in sides
+        off[s] is None or any(f.open for f in followed[s]) for s in sides
     ]
 
     def search(alpha: float, which: str) -> npt.NDArray:
@@ -322,6 +377,14 @@ def _searched(
             s == "upper" and out[k] > far[1]
         ):
             out[k] = ends[s]
+        elif distance is not None and followed[s] and not is_open[k]:
+            to_t, from_t = distance
+            sign = -1.0 if s == "lower" else 1.0
+            t = sign * to_t(out[k])
+            if np.isfinite(t) and t >= 0:
+                on = followed[s][0].beyond(t)
+                if on != t:
+                    out[k] = from_t(sign * on)
     return out
 
 
@@ -337,11 +400,9 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
     if k < model._layout.P:
         c = np.zeros(model._theta.size)
         c[: model._layout.P] = model._reported_map()[0][k]
-        # (a log intensity's lower side, a rate of 0, is the search's)
-        lower = () if k < model._layout.H else ((c, -1.0),)
-        rows = (lower, ((c, 1.0),))
-        reach = _FAR * float(np.linalg.norm(c))
-        far = (psi(model) - reach if lower else -np.inf, psi(model) + reach)
+        rows = (((c, -1.0),), ((c, 1.0),))
+        size, at = float(np.linalg.norm(c)), psi(model)
+        far = (at - _FAR * size, at + _FAR * size)
     if k in _Closed(model).zeros:
         # (on the rate itself, from its maximum at 0)
         found = _searched(
@@ -352,9 +413,15 @@ def param_lr(model: Any, k: int, alpha_ci: float, bound: str) -> Any:
             bound,
             (0.0, np.inf),
             (-np.inf, back(far[1])),
+            (lambda q: (to(q) - at) / size, lambda t: back(at + t * size)),
         )
         return _side(found, bound)
-    found = _searched(model, psi, rows, alpha_ci, bound, far=far)
+    distance = None
+    if rows[0]:
+        distance = (lambda v: (v - at) / size, lambda t: at + t * size)
+    found = _searched(
+        model, psi, rows, alpha_ci, bound, far=far, distance=distance
+    )
     return _side(back(found), bound)
 
 
