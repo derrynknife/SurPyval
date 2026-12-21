@@ -42,7 +42,7 @@ from ._prediction import (
     ConditionalBoundsMixin,
     ConditionalSurvivalMixin,
     RestrictedMeanMixin,
-    _ph_model_named,
+    ph_model_named,
     times_at_probability,
 )
 from ._tvc_evaluation import TVCEvaluationMixin
@@ -1438,7 +1438,7 @@ class ParametricRegressionModel(
             "rows inside the support. The fit keeps every observed point "
             "inside the support; a proportional hazards model{} "
             "has no such limit.".format(
-                count, size, _ph_model_named(self.distribution)
+                count, size, ph_model_named(self.distribution)
             ),
             RuntimeWarning,
             stacklevel=stacklevel,

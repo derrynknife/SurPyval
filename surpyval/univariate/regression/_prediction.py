@@ -55,7 +55,7 @@ def _baseline_kind(distribution: Any) -> str:
     return type(distribution).__name__.rstrip("_")
 
 
-def _ph_model_named(distribution: Any) -> str:
+def ph_model_named(distribution: Any) -> str:
     """The proportional hazards model on the baseline, in a warning's
     words, by a name that exists: `` ({family}PH)`` where SurPyval has it,
     read by the baseline's class (``NormalPH`` for ``Gauss``), else
@@ -136,9 +136,7 @@ def _rows_or_ph(distribution: Any) -> str:
     distribution."""
     return (
         "rows where the model is a distribution, or a proportional hazards "
-        "model{}, which has no such limit".format(
-            _ph_model_named(distribution)
-        )
+        "model{}, which has no such limit".format(ph_model_named(distribution))
     )
 
 
@@ -716,10 +714,6 @@ class RestrictedMeanMixin:
             options={"xatol": 1e-10 * max(tau, 1e-300)},
         )
         return bool(found.fun < 0)
-
-    def _ph_alternative(self) -> str:
-        """``_ph_model_named`` of the model's baseline."""
-        return _ph_model_named(self.distribution)
 
     def _warn_rmst_undefined(
         self, what: str, undefined: npt.NDArray, later: npt.NDArray
@@ -1720,7 +1714,7 @@ class RestrictedMeanMixin:
             instead = (
                 "query rows where it is a distribution, or fit a "
                 "proportional hazards model{}, which has no such "
-                "limit".format(_ph_model_named(self.distribution))
+                "limit".format(ph_model_named(self.distribution))
             )
         warnings.warn(
             "mean_cb(method='wald'): the mean is not defined at the "
@@ -1823,7 +1817,7 @@ class RestrictedMeanMixin:
                     self.distribution.name,
                     (
                         ", or fit a proportional hazards model"
-                        + _ph_model_named(self.distribution)
+                        + ph_model_named(self.distribution)
                     ),
                 ),
                 RuntimeWarning,
@@ -1882,7 +1876,7 @@ class RestrictedMeanMixin:
                 "interval" if two else "one-sided interval",
                 q,
                 bz,
-                _ph_model_named(self.distribution),
+                ph_model_named(self.distribution),
             ),
             RuntimeWarning,
             stacklevel=caller_stacklevel(),

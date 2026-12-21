@@ -616,4 +616,4 @@ def test_a_baseline_surpyval_does_not_name_is_not_named():
     class Mine:
         name = "Mine"
 
-    assert _prediction._ph_model_named(Mine()) == ""
+    assert _prediction.ph_model_named(Mine()) == ""

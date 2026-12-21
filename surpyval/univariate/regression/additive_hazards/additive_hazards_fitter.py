@@ -94,7 +94,7 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
-from .._prediction import _ph_model_named
+from .._prediction import ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -343,7 +343,7 @@ class AdditiveHazardsFitter(
             "the smallest observation, not at a stationary point, so the "
             "standard errors and Wald bounds are approximate. A "
             "proportional hazards model{} has no such "
-            "boundary.".format(worst[1], _ph_model_named(self.dist)),
+            "boundary.".format(worst[1], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -544,7 +544,7 @@ class AdditiveHazardsFitter(
                 h[i],
                 h[i] / h0[i],
                 info[i] / total,
-                _ph_model_named(self.dist),
+                ph_model_named(self.dist),
             ),
             stacklevel=caller_stacklevel(),
         )
@@ -827,7 +827,7 @@ class AdditiveHazardsFitter(
                 "h_0(x) + beta'Z positive at every observed time. A "
                 "proportional hazards model{} keeps the hazard "
                 "positive by construction and may be more appropriate for "
-                "this data.".format(_ph_model_named(self.dist))
+                "this data.".format(ph_model_named(self.dist))
             )
         # One warning: a likelihood with no finite maximum in a coefficient
         # (a level with no events drives it to -inf, the likelihood rising
