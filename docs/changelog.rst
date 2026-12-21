@@ -821,6 +821,20 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
+  ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
+  twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
+  conformance sample of the tests not marked slow and the modules a
+  difference between interpreters has broken before. It runs no
+  calibration smoke run. A pull request into ``main`` that is not a draft
+  (the release) runs everything: the twelve parts, the four-part 3.11
+  and 3.13 sample and, after the test parts, the calibration smoke run.
+  A nightly run on ``dev`` runs the four-part sample and the smoke run,
+  from the next release (a schedule runs ``main``'s copy of the
+  workflow). The recorded test times are refreshed from dev runs of 19
+  and 21 December (``.github/test_durations.json``; 147 long tests).
+  The tests that have failed on 3.11 or 3.13 and not on 3.12 are never on
+  the list of long tests, so the release runs them on all three.
 - The ``coverage_check`` tests that turn every warning into an error no
   longer depend on the machine's speed: they switch off the check's
   notice of a long run, the one warning it reads from the clock, and
