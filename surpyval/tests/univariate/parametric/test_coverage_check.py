@@ -9,6 +9,7 @@ seeds and replicate counts were fixed before the first run.
 """
 
 import math
+import types
 import warnings
 from unittest import mock
 
@@ -407,6 +408,33 @@ def test_a_long_run_says_its_cost_first(exponential, monkeypatch):
     monkeypatch.setattr(_coverage_check, "LONG_RUN", 0.0)
     with pytest.warns(UserWarning, match="should take about"):
         exponential.coverage_check([1.0], n_sim=3, random_state=1)
+
+
+def _ticking(monkeypatch, step):
+    """The check's clock, moved on ``step`` seconds at each read: a
+    replicate then takes ``step`` seconds on any machine."""
+    now = [0.0]
+
+    def tick():
+        now[0] += step
+        return now[0]
+
+    monkeypatch.setattr(
+        _coverage_check, "time", types.SimpleNamespace(perf_counter=tick)
+    )
+
+
+def test_a_run_estimated_within_the_limit_is_silent(exponential, monkeypatch):
+    _ticking(monkeypatch, 2.0)  # 20 replicates of 2 s: 40 s, within 60 s
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        exponential.coverage_check([1.0], n_sim=20, random_state=1)
+
+
+def test_a_run_estimated_past_the_limit_says_so(exponential, monkeypatch):
+    _ticking(monkeypatch, 4.0)  # 20 replicates of 4 s: 80 s, past 60 s
+    with pytest.warns(UserWarning, match="about 80 s"):
+        exponential.coverage_check([1.0], n_sim=20, random_state=1)
 
 
 # -- refusals -----------------------------------------------------------------
