@@ -32,6 +32,8 @@ Legend
      - refused as not built: a ValueError whose reason says the bound is not built for this fit ("is not built", "not implemented", "no ... is built" or "offered", "built for X, not for Y"; check_bound_method's generic reasons among them; the script's refusal_class)
    * - ⊘
      - not feasible: refused, and a decision in DECISIONS.md closes it
+   * - ∅
+     - undefined on this fit, documented: every number nan, with a warning that says why and that matches the script's DOCUMENTED_NAN entry for the case or class, function and kind (the page or docstring that documents it); counted with the refusals by design, and listed below. A nan with no warning, or with other words, is unexplained
    * - ?
      - unexplained: another exception, no finite number, or method= ignored (see the list below)
    * - ⧗
@@ -144,7 +146,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 41
 
-Gaps: 77 (by class and kind); refusals that do not name the argument, the reason or an alternative: 64 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 70 (by case, function, kind and alternative, of 463 distinct alternatives checked); offered with no reference recorded: 736 (by class, function and kind); unexplained: 41 cells, and 1 row whose method= is not checked; still running at the limit: 49 cells; disagreements with the registry: 41 cells; bound methods the registry does not declare: 261; not called: 1216 (case and method); for the maintainer's ruling: 6.
+Gaps: 77 (by class and kind); refusals that do not name the argument, the reason or an alternative: 64 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 70 (by case, function, kind and alternative, of 463 distinct alternatives checked); offered with no reference recorded: 736 (by class, function and kind); unexplained: 41 cells, and 1 row whose method= is not checked; undefined on this fit, documented (counted with the refusals by design): 0 cells; still running at the limit: 49 cells; disagreements with the registry: 41 cells; bound methods the registry does not declare: 261; not called: 1216 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -4780,6 +4782,13 @@ A call that raised something other than a ``ValueError``, returned no finite num
 **method= ignored or not checked** (1)
 
 - Binomial: ``model.param_cb(..., method='no-such-method')``: returned a bound (parameter 'n')
+
+Undefined on this fit: documented
+---------------------------------
+
+A call whose every number is nan, with a warning that says why and names a bound that works on the same fit, where the package documents that nan: the warning has the words of the script's ``DOCUMENTED_NAN`` entry for the case or class, function and kind, which cites the document. Counted with the refusals by design in the totals and the survey's view. By document, each cell with its call and the warning.
+
+None.
 
 Still running at the limit
 --------------------------

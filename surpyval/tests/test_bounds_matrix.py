@@ -516,3 +516,200 @@ def test_a_parametric_regression_cell_is_checkable(matrix, data):
     po = [c for c in _cells(small, "WeibullPO").values() if "check" in c]
     assert po and all(c["check"] == "no" for c in po)
     assert any("Proportional Odds" in reasons[c["check_reason"]] for c in po)
+
+
+# -- A nan the package documents (DOCUMENTED_NAN) -----------------------------
+
+#: The warnings of the cases the entries were confirmed on, as the matrix
+#: records them ("Category: message", cut at 300 characters).
+ARA_RHO = (
+    "RuntimeWarning: The Wald confidence bound on the parameter 'rho' is "
+    "undefined: its variance from the inverse observed information is nan, "
+    "so the information matrix is not positive definite (the estimate is "
+    "at or near a boundary of the parameter space, or the l"
+)
+OFFSET_LR = (
+    "RuntimeWarning: The likelihood-ratio region of this offset model at "
+    "this level reaches the first failure with its offset, where the "
+    "likelihood is unbounded (the density at the offset is not finite and "
+    "positive, and a smaller shape makes it infinite): the data "
+)
+PARAM_ROW = {
+    "kind_of_bound": "param",
+    "function": "param_cb",
+    "default": "wald",
+}
+CB_ROW = {"kind_of_bound": "function", "function": "cb", "default": "wald"}
+
+
+def _nan_call(kind, warnings_seen, values=("nan", "nan")):
+    finite = sum(v != "nan" for v in values)
+    return {
+        "status": "returned",
+        "kind": kind,
+        "result": {
+            "shape": [len(values)],
+            "size": len(values),
+            "finite": finite,
+            "nan": len(values) - finite,
+            "values": [float(v) if v != "nan" else v for v in values],
+        },
+        "warnings": list(warnings_seen),
+    }
+
+
+@pytest.fixture
+def fresh_used(matrix, monkeypatch):
+    """DOCUMENTED_USED as a build starts it, empty."""
+    monkeypatch.setattr(matrix, "DOCUMENTED_USED", set())
+    return matrix
+
+
+def _classify(matrix, call, row, case, cls):
+    return matrix._classify(call, row, None, lambda *a: None, case, cls)
+
+
+def test_a_documented_nan_with_its_warning_is_its_own_state(fresh_used):
+    m = fresh_used
+    state = _classify(
+        m, _nan_call("wald", [ARA_RHO]), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    assert state[0] == m.DOCUMENTED == "undefined on this fit: documented"
+    assert state[1] == m.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    assert state[2] == ARA_RHO
+    # an entry keyed by "*" matches every function of the case
+    state = _classify(
+        m,
+        _nan_call("lr", [OFFSET_LR]),
+        CB_ROW,
+        "Weibull[offset]",
+        "Parametric",
+    )
+    assert state[0] == m.DOCUMENTED
+    assert m.DOCUMENTED_USED == {
+        ("ARA", "param_cb", "wald"),
+        ("Weibull[offset]", "*", "lr"),
+    }
+
+
+def test_a_nan_with_other_words_stays_unexplained(fresh_used):
+    m = fresh_used
+    other = (
+        "UserWarning: Only 0 bootstrap refits could be used, and a "
+        "percentile interval needs at least 2, so the bounds are nan."
+    )
+    for call, row, case in (
+        # another warning on a case with an entry
+        (_nan_call("wald", [other]), PARAM_ROW, "ARA"),
+        # the entry's words on another parameter ('q' is not 'rho')
+        (
+            _nan_call("wald", [ARA_RHO.replace("'rho'", "'q'")]),
+            PARAM_ROW,
+            "ARA",
+        ),
+        # the entry's words, of another kind than the entry's
+        (_nan_call("lr", [ARA_RHO]), PARAM_ROW, "ARA"),
+        # the entry's words, on a case with no entry
+        (_nan_call("lr", [OFFSET_LR]), CB_ROW, "Weibull"),
+    ):
+        state = _classify(m, call, row, case, "Parametric")
+        assert state[0] == m.UNEXPLAINED, (case, state)
+        assert state[1].endswith("with a warning")
+    assert not m.DOCUMENTED_USED
+
+
+def test_a_nan_with_no_warning_stays_unexplained(fresh_used):
+    m = fresh_used
+    state = _classify(
+        m, _nan_call("wald", []), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    assert state[:2] == (
+        m.UNEXPLAINED,
+        "returned no finite number (NaN), with no warning",
+    )
+    # some numbers finite: not "every number nan", whatever the warning
+    state = _classify(
+        m,
+        _nan_call("wald", [ARA_RHO], values=("nan", "0.5")),
+        PARAM_ROW,
+        "ARA",
+        "RenewalModel",
+    )
+    assert state[0] != m.DOCUMENTED
+    assert not m.DOCUMENTED_USED
+
+
+def test_an_entry_no_call_matches_is_reported(fresh_used, monkeypatch):
+    m = fresh_used
+    spare = ("Weibull", "cb", "wald")
+    monkeypatch.setitem(m.DOCUMENTED_NAN, spare, ("nowhere", r"never said"))
+    _classify(
+        m, _nan_call("wald", [ARA_RHO]), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    unused = m.unused_documented_nan()
+    assert str(spare) in unused
+    assert str(("ARA", "param_cb", "wald")) not in unused
+    assert len(unused) == len(m.DOCUMENTED_NAN) - 1
+
+
+def test_the_wald_entries_match_the_packages_own_words(matrix):
+    """The words of the Wald entries are those the package's warnings
+    give (``surpyval.utils.linalg``), so a rewording fails here rather
+    than turning every documented cell unexplained at the next build."""
+    from surpyval.utils.linalg import wald_undefined, warn_wald_undefined
+
+    for key, name, var, edges in (
+        (("ARA", "param_cb", "wald"), "rho", float("nan"), (0, 1)),
+        (("GeneralizedRenewal", "param_cb", "wald"), "q", -1.0, (None, None)),
+        (("AMHCopula", "param_cb", "wald"), "theta", 0.1, (-1, 1)),
+    ):
+        p_hat = 1.0
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warn_wald_undefined(
+                f"the parameter {name!r}",
+                wald_undefined(p_hat, var, *edges),
+            )
+        text = f"RuntimeWarning: {caught[0].message}"[:300]
+        assert matrix.re.search(matrix.DOCUMENTED_NAN[key][1], text), key
+
+
+def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
+    """On the page and in the survey's view: the totals count it as
+    refused by design, the survey as refused by design, the table shows
+    its own symbol, and the page lists it with the document it cites."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "ARA"]
+    row = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
+    )
+    # (unexplained in the committed data: "with a warning")
+    assert row["cells"]["wald"]["state"] == matrix.UNEXPLAINED
+    before = matrix._totals(small)["all"]
+    where = matrix.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    small["reasons"].append(ARA_RHO)
+    row["cells"]["wald"] = {
+        "state": matrix.DOCUMENTED,
+        "sub": where,
+        "detail": len(small["reasons"]) - 1,
+        "refused_for": ["rho"],
+        "call": "model.param_cb('rho', method='wald')",
+    }
+    totals = matrix._totals(small)["all"]
+    assert matrix.DOCUMENTED not in totals
+    by_design = "refused (by design)"
+    assert totals[by_design] == before.get(by_design, 0) + 1
+    assert totals.get("unexplained", 0) == before.get("unexplained", 0) - 1
+    assert matrix._by_design(row["cells"]["wald"], "wald")
+    assert matrix._symbol([row["cells"]["wald"]]) == "∅"
+    lists = matrix._lists(small)
+    assert [i["case"] for i in lists["documented"]] == ["ARA"]
+    assert not [i for i in lists["unexplained"] if i["kind"] == "wald"]
+    page = matrix.render(small)
+    section = page.split("Undefined on this fit: documented\n")[1]
+    section = section.split("Still running at the limit")[0]
+    assert where in section
+    assert "model.param_cb('rho', method='wald')" in section
+    assert "undefined on this fit, documented: every number nan" in page

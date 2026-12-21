@@ -613,6 +613,23 @@ v0.34 (unreleased)
   incidence integrand's evaluations below the absolute floor; the
   incomplete beta's tail is checked by its value alone. No package code
   changes.
+- The bounds matrix (:doc:`Bounds Matrix`) records a nan bound the
+  package documents as a state of its own, "undefined on this fit:
+  documented" (∅): every number nan, with a warning that has the words
+  of the script's ``DOCUMENTED_NAN`` entry for the case or class,
+  function and kind. The entries are a Wald bound with no positive
+  variance or an estimate on the edge of its support
+  (:doc:`Parametric Estimation`: the AMH copula's ``theta`` and its
+  joint functions, the restoration parameter of ARA, ARI and the
+  generalised renewal models) and an offset model's likelihood-ratio
+  bound whose region reaches the first failure with its offset
+  (``Parametric.cb``: Weibull and Gamma with an offset). The totals
+  and the survey's view count it with the refusals by design, and the
+  page lists it with the document each cites. A nan with no warning, or
+  with other words, stays unexplained. The rules the script applies to
+  refusals, nan bounds, decisions and evidence are recorded in
+  ``DECISIONS.md`` (20 Dec 2026). The committed matrix is regenerated
+  with the release. No package code changes.
 
 **Documentation.**
 
