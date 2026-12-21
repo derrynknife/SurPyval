@@ -309,6 +309,72 @@ def test_a_constant_covariate_is_aliased(illness_data):
     assert np.all(np.isfinite(model.betas[:, 1]))
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "PanelMultiStateRegression",
+        "PanelMultiStateRegression[misclassification]",
+    ],
+)
+def test_issue_1946_a_bound_on_an_aliased_coefficient_says_so(name):
+    """The fit leaves an aliased column's coefficients out of
+    ``parameter_names`` and ``params``, so a bound on one was refused as
+    an unknown name, which did not say why. The refusal now says the
+    column was aliased and what to do, by every method and each side,
+    after a restore too; a name that is no parameter keeps its own
+    refusal."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    data = case.data()
+    Z = np.asarray(data[case.covariates], dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit({**data, case.covariates: np.c_[Z, Z[:, -1]]})
+    np.testing.assert_array_equal(model.aliased, [1])
+    assert np.isnan(model.betas[:, 1]).all()
+    restored = PanelMultiStateRegression.from_dict(
+        json.loads(json.dumps(model.to_dict()))
+    )
+    words = (
+        r"^The coefficient 'healthy -> ill: z1' was not estimated: "
+        r"covariate column 1 \('z1'\) of Z is aliased .* Remove the "
+        r"column from Z"
+    )
+    for fitted in (model, restored):
+        for method in ("wald", "lr", "bootstrap", "bca"):
+            for bound in ("two-sided", "lower"):
+                with pytest.raises(ValueError, match=words):
+                    fitted.param_cb(
+                        "healthy -> ill: z1",
+                        bound=bound,
+                        method=method,
+                        n_boot=20,
+                        random_state=0,
+                    )
+    with pytest.raises(ValueError, match="^Unknown parameter 'z2'"):
+        model.param_cb("z2")
+
+
+def test_issue_1946_a_shared_aliased_coefficient_is_refused_by_name(
+    illness_data,
+):
+    """A shared aliased column's coefficient is named by its column
+    alone, as an estimated shared one is."""
+    x, s, i, _ = illness_data
+    Z = np.column_stack([np.arange(x.size) % 2, np.ones(x.size)])
+    with pytest.warns(UserWarning, match="cannot be estimated"):
+        model = PanelMultiStateRegression.fit(
+            x, Z, s, i, transitions=ILLNESS, shared=[0, 1]
+        )
+    np.testing.assert_array_equal(model.aliased, [1])
+    assert "z0" in model.parameter_names
+    with pytest.raises(ValueError, match="^The coefficient 'z1' was not"):
+        model.param_cb("z1")
+    with pytest.raises(ValueError, match="^Unknown parameter"):
+        model.param_cb("healthy -> ill: z1")
+
+
 def test_a_move_the_data_do_not_support_has_no_finite_maximum():
     """Every death is seen after an 'ill' visit, so the direct move from
     'healthy' to 'dead' has its maximum at an intensity of 0."""

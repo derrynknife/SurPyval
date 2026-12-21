@@ -338,6 +338,17 @@ v0.34 (unreleased)
   ``CoxAalen``, ``LandmarkCox.beta_cb`` and
   ``AalenAdditive.cumulative_coefficients_cb``.
 
+- ``PanelMultiStateRegression.param_cb`` (with or without
+  ``misclassification``) on a coefficient of an aliased column now says
+  so (#1946). The fit leaves such a column's coefficients out of
+  ``parameter_names`` and ``params`` (they are ``nan`` in ``betas``), so
+  a bound on one was refused as an unknown parameter, which did not say
+  why. The ``ValueError`` now names the coefficient and its column, says
+  that the column is aliased (see ``model.aliased``) and that it has no
+  bound by any method, and says to remove the column from ``Z`` (or
+  combine it with the columns it repeats) and refit, by every method.
+  The parameters, the covariance and every other output are unchanged.
+
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs
