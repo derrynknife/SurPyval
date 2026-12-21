@@ -348,6 +348,41 @@ def test_the_page_and_survey_show_what_a_user_can_check(matrix, checked):
     assert rows["CopulaModel"]["user_check"]["checkable"] == 0
 
 
+def _turnbull_band_view(matrix, data, cell):
+    """The survey's band status of the NonParametric row of the data cut
+    to the Turnbull case, every cell of its band row set to ``cell``."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "Turnbull"]
+    (case,) = small["cases"]
+    (band,) = [r for r in case["rows"] if r["function"] == "band"]
+    assert len(band["cells"]) > 1
+    for kind in band["cells"]:
+        band["cells"][kind] = dict(cell)
+    (row,) = [
+        r
+        for r in matrix.survey_view(small)["rows"]
+        if r["model"] == "NonParametric"
+    ]
+    return row["cells"]["band"]
+
+
+def test_survey_reads_a_band_row_refused_by_design_from_its_cells(
+    matrix, data
+):
+    # A band row whose every kind is refused by design is a refusal by
+    # design, read from its cells as the other columns are, not a gap
+    # (#1938): the Turnbull estimate of interval-censored data.
+    by_design = {"state": matrix.REFUSED, "sub": "by design"}
+    assert _turnbull_band_view(matrix, data, by_design)["status"] == "refused"
+    # One kind refused as not built leaves a gap, as in another column.
+    not_built = {"state": matrix.REFUSED, "sub": "not built"}
+    cell = _turnbull_band_view(matrix, data, not_built)
+    assert cell["status"] == "none"
+    assert cell["missing"]
+
+
 def test_unmarked_data_render_without_the_check(matrix, data):
     assert not matrix.has_checks(data)
     assert "What a user can check" not in matrix.render(data)
@@ -958,3 +993,63 @@ def test_a_call_keeps_each_warning_whole_to_its_limit(matrix):
     assert len(kept[1]) == matrix.WARNING_KEEP > 300
     assert kept[2] == "RuntimeWarning: b"
     assert len(kept) == 3
+
+
+def _aliased_warning(name):
+    return (
+        f"UserWarning: The coefficient {name!r} was not estimated: its "
+        "covariate column is aliased (constant, or a combination of the "
+        "other columns; see model.aliased), so the data say nothing about "
+        "it and it has no confidence bound by any method. nan is returned."
+    )
+
+
+@pytest.mark.parametrize("kind", ["wald", "lr", "bootstrap"])
+def test_issue_1946_an_aliased_coefficient_is_not_applicable(fresh_used, kind):
+    """A bound on a coefficient the fit aliased (listed in
+    ``model.aliased``) is nan, with the package's warning naming it, by
+    every kind: not applicable, as a fixed parameter's is, and not
+    unexplained. A cell with an estimated parameter shows that one."""
+    m = fresh_used
+    call = _nan_call(kind, [_aliased_warning("coef_0")])
+    state = m._classify(
+        call, PARAM_ROW, None, lambda *a: None, "CoxPH", "CoxPH", "coef_0"
+    )
+    assert state == (m.NOT_APPLICABLE, "an aliased coefficient", "")
+    assert not m.DOCUMENTED_USED
+    # the warning naming another coefficient, a number that is not nan,
+    # no warning, or a function's bound: not an aliased coefficient's
+    for other, row, part in (
+        (_nan_call(kind, [_aliased_warning("coef_1")]), PARAM_ROW, "coef_0"),
+        (
+            _nan_call(kind, [_aliased_warning("coef_0")], ("nan", "0.5")),
+            PARAM_ROW,
+            "coef_0",
+        ),
+        (_nan_call(kind, []), PARAM_ROW, "coef_0"),
+        (call, CB_ROW, "coef_0"),
+        (call, PARAM_ROW, None),
+    ):
+        state = m._classify(
+            other, row, None, lambda *a: None, "CoxPH", "CoxPH", part
+        )
+        assert state[0] != m.NOT_APPLICABLE, (other, row, part, state)
+    offered = (m.OFFERED, "", "", "coef_1")
+    aliased = (m.NOT_APPLICABLE, "an aliased coefficient", "", "coef_0")
+    assert m._merge([aliased, offered])[0] == m.OFFERED
+    assert m._merge([aliased])[0] == m.NOT_APPLICABLE
+
+
+def test_issue_1946_the_aliased_words_are_the_packages_own(matrix):
+    """The words the classifier reads are those the package's bound on
+    an aliased coefficient gives (the case of #1936's report: CoxPH on
+    right-truncated data, its one covariate a column of zeros)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["CoxPH[right-truncated]"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("coef_0")
+    seen = [f"{w.category.__name__}: {w.message}" for w in caught]
+    call = _nan_call("wald", seen)
+    assert matrix._aliased_part(call, "coef_0"), seen

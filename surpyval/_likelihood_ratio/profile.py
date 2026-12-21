@@ -44,11 +44,15 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import (
+    bound_as_asked,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
     critical_value,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, check_option
 from surpyval.utils.warnings import caller_stacklevel
@@ -59,6 +63,7 @@ if TYPE_CHECKING:
     )
 
 
+@reports
 def profile_bounds(
     region: LikelihoodRegion,
     psi: str | Callable[[npt.NDArray], float],
@@ -84,11 +89,13 @@ def profile_bounds(
     not determine), as the Wald bound has. See the module's docstring
     for the definition and its edges."""
     check_option("bound", bound, BOUNDS)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     if isinstance(psi, str):
-        return _parameter_bounds(region, psi, crit, want, fixed)
+        with bound_as_asked(asked, alpha_ci=asked_alpha):
+            return _parameter_bounds(region, psi, crit, want, fixed)
     free = region._free()
     with np.errstate(all="ignore"):
         unsure: set[float] = set()
@@ -103,7 +110,7 @@ def profile_bounds(
             unsettled=unsure,
         )
     if unsure:
-        warn_unsettled("on the function")
+        warn_unsettled("on the function", asked_alpha, asked)
     if any(w and np.isnan(v) for w, v in zip(want, found)):
         warnings.warn(
             "The likelihood-ratio bound on the function could not be "

@@ -604,3 +604,37 @@ def test_the_cif_bounds(causes):
     assert np.array_equal(
         boot, percentile_interval(draws, 0.05, "two-sided", est)
     )
+
+
+def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
+    # The joint likelihood depends on what was evaluated before it: each
+    # Gauss-Hermite placement starts from the last modes, and the searches
+    # keep each likelihood they computed. The check after a search
+    # evaluates points of its own and leaves both as it found them, so
+    # the bound at 300 asked with 100 before it is dev's, and the same as
+    # alone to rounding (it was 0.82664849 with the check changing them).
+    from surpyval.tests._helpers import fresh_conformance_fit
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["WeibullJointPH"]
+
+    def lower(times):
+        model = fresh_conformance_fit("WeibullJointPH")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return np.ravel(
+                model.cb(
+                    times,
+                    case.Z[0],
+                    on="sf",
+                    alpha_ci=0.2,
+                    bound="lower",
+                    method="lr",
+                )
+            )
+
+    both = lower([100.0, 300.0])
+    # (dev: 0.7729477555763922; alone, 0.7729477555764032, the placements
+    # starting from other modes)
+    assert both[1] == pytest.approx(0.7729477555763922, rel=1e-12)
+    assert both[1] == pytest.approx(lower([300.0])[0], rel=1e-12)

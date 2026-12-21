@@ -566,3 +566,84 @@ def test_1825_cumulative_coefficients_method_contract():
             return model.cumulative_coefficients_cb(T_CB, **kw)
 
     assert method_contract_problems(call, {"wald"}, {"bootstrap"}) == []
+
+
+def _issue_1946_data():
+    rng = np.random.default_rng(0)
+    n = 60
+    z = rng.normal(size=n)
+    x = rng.weibull(1.5, n) * np.exp(0.5 * z)
+    c = (rng.uniform(size=n) < 0.2).astype(int)
+    return x, np.c_[z, z], c
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_table_of_bounds_says_which_row_is_aliased(method):
+    """param_cb(None): the aliased coefficient's row is nan with one
+    warning naming it (it was nan with none), the same warning as a bound
+    asked on it by name; the other row is the one asked by name."""
+    from surpyval.tests._helpers import aliased_answer
+
+    x, Z, c = _issue_1946_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxAalen.fit(x=x, Z=Z, c=c)
+    np.testing.assert_array_equal(model.aliased, [1])
+    kw = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        table, other = aliased_answer(
+            lambda: model.param_cb(None, bound=bound, method=method, **kw),
+            ["coef_1"],
+        )
+        assert not any("coef_1" in text for text in other), other
+        assert np.isnan(table[1]).all() and np.isfinite(table[0]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            first = model.param_cb("coef_0", bound=bound, method=method, **kw)
+        np.testing.assert_array_equal(table[0], first)
+        named, _ = aliased_answer(
+            lambda: model.param_cb("coef_1", bound=bound, method=method, **kw),
+            ["coef_1"],
+        )
+        assert np.isnan(named).all()
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_an_aliased_additive_column_is_said_so(method):
+    """cumulative_coefficients_cb on an aliased additive column: nan at
+    every time, before the first event time too, with one warning
+    naming it (it was nan, or 0 before the first event, with none); the
+    other terms' bounds are the fit's without the column."""
+    from surpyval.tests._helpers import aliased_answer
+
+    rng = np.random.default_rng(1)
+    n = 80
+    w, z = rng.normal(size=n), rng.normal(size=n)
+    x = rng.weibull(1.5, n) * np.exp(-0.4 * w + 0.3 * z)
+    c = (rng.uniform(size=n) < 0.2).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxAalen.fit(x, np.c_[w, z, z], c=c, additive=[1, 2])
+        ref = CoxAalen.fit(x, np.c_[w, z], c=c, additive=[1])
+    np.testing.assert_array_equal(model.aliased, [2])
+    t = [0.0, float(np.median(x))]
+    boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        got, other = aliased_answer(
+            lambda: model.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            ),
+            ["coef_2"],
+        )
+        assert not any("coef_2" in text for text in other), other
+        assert np.isnan(got[:, 2]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            want = ref.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            )
+        np.testing.assert_allclose(got[:, :2], want, rtol=1e-6)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.cumulative_coefficients_cb(t, terms=["coef_1"])
+    assert not any("not estimated" in str(w.message) for w in caught)
