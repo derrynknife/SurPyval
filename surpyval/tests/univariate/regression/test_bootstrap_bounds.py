@@ -517,3 +517,67 @@ def test_one_bootstrap_refit_is_refused():
     model = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     with pytest.raises(ValueError, match="at least 2"):
         model.cb([5.0], method="bootstrap", n_boot=1, random_state=0)
+
+
+# -- one time for several rows (#1970) ---------------------------------------
+
+_ISSUE_X = [
+    2.669, 3.021, 7.214, 6.186, 1.931, 2.893, 7.15, 6.086, 16.977, 2.701,
+    7.052, 6.03, 14.778, 2.41, 6.9, 5.988, 14.092, 1.948, 6.664, 5.943,
+    13.779, 1.059, 6.311, 5.878, 13.614, 12.799, 5.781, 5.777, 13.511, 11.882,
+]  # fmt: skip
+_ISSUE_Z = np.column_stack(
+    [np.arange(30) % 2, np.round(np.linspace(2, 0, 30), 3)]
+)
+_ISSUE_ROWS = np.array([[0.0, 1.8], [1.0, 1.5], [0.0, 1.0]])
+
+
+@pytest.fixture(scope="module", params=["WeibullPH", "WeibullAH"])
+def issue_model(request):
+    return quietly(getattr(sp, request.param).fit, x=_ISSUE_X, Z=_ISSUE_Z)
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+@pytest.mark.parametrize("on", ["sf", "Hf", "hf", "df"])
+def test_cb_one_time_several_rows(issue_model, method, on):
+    # The Wald cb gives one bound per row for one time and several rows;
+    # the bootstrap and BCa cb raised numpy's broadcast error from inside
+    # the refits (#1970). Now they pair them as the Wald cb does: the
+    # bound of each row at that time, exactly as with the time repeated.
+    boot = {"method": method, "n_boot": 4, "random_state": 1, "on": on}
+    wald = issue_model.cb(5.0, _ISSUE_ROWS, on=on)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = issue_model.cb(5.0, _ISSUE_ROWS, **boot)
+        repeated = issue_model.cb([5.0, 5.0, 5.0], _ISSUE_ROWS, **boot)
+    assert got.shape == wald.shape == (3, 2)
+    np.testing.assert_array_equal(got, repeated)
+
+
+def test_cb_one_time_dataframe_rows():
+    # Rows given as a DataFrame pair with one time as array rows do: the
+    # bound of each row, exactly as with the time repeated.
+    import pandas as pd
+
+    df = pd.DataFrame(
+        {"x": _ISSUE_X, "a": _ISSUE_Z[:, 0], "b": _ISSUE_Z[:, 1]}
+    )
+    model = quietly(WeibullPH.fit_from_df, df, x_col="x", Z_cols=["a", "b"])
+    rows = pd.DataFrame(_ISSUE_ROWS, columns=["a", "b"])
+    boot = {"method": "bootstrap", "n_boot": 4, "random_state": 1}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.cb(5.0, rows, **boot)
+        repeated = model.cb([5.0, 5.0, 5.0], rows, **boot)
+    assert got.shape == model.cb(5.0, rows).shape == (3, 2)
+    np.testing.assert_array_equal(got, repeated)
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap", "bca"])
+def test_cb_rows_that_do_not_pair_refused(issue_model, method):
+    # Two times for three rows do not pair: every method refuses with the
+    # same message, before any refit.
+    with pytest.raises(ValueError, match="Z has 3 covariate rows for 2 times"):
+        issue_model.cb(
+            [2.0, 5.0], _ISSUE_ROWS, method=method, n_boot=4, random_state=1
+        )

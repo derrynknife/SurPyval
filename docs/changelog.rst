@@ -361,6 +361,19 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``cb(x, Z, method='bootstrap')`` and ``method='bca'`` of the parametric
+  regression models with one time ``x`` and several covariate rows raised
+  numpy's broadcast error from inside the refits (#1970), where the Wald
+  ``cb`` gives one bound per row. They now pair ``x`` and the rows as the
+  Wald ``cb`` does: one time for every row, one row at every time, a
+  bound for each row, the same as with the time repeated once per row,
+  for arrays and DataFrames of rows and every ``on``. Times and rows that
+  do not pair are refused, as by the Wald ``cb``. This was the case for
+  every family whose bootstrap goes through the shared refits: the
+  proportional hazards, accelerated failure time, proportional odds,
+  additive hazards (every baseline), accelerated life, Royston-Parmar,
+  distributional, cure and zero-inflated models. Calls that worked are
+  unchanged.
 - A Wald bound of ``PanelMultiState`` and ``PanelMultiStateRegression``
   (with or without ``misclassification``) on a fit whose information
   matrix is not positive definite was ``nan`` with no warning at the
