@@ -284,6 +284,12 @@ def test_a_weighted_fit_keeps_the_weights_refusal(owner):
         assert REFUSED[owner][1] not in str(refusal.value)
 
 
+#: Baselines whose hazard dies away after its peak: a refit with
+#: ``beta'Z < 0`` has a survival that does not fall to 0, whose mean reads
+#: as infinite, and the mean's upper bound with it.
+DYING_HAZARD = {"LogNormalAH", "LogLogisticAH"}
+
+
 def test_the_alternatives_named_run_on_the_same_fit(fitted):
     # Every bound method by the bootstrap and BCa, the mean of a baseline
     # on the whole line included (whose likelihood-ratio refusal is its
@@ -293,6 +299,9 @@ def test_the_alternatives_named_run_on_the_same_fit(fitted):
         for method in ("bootstrap", "bca"):
             kwargs = {"method": method, "n_boot": 20, "random_state": 1}
             lo, hi = _quiet(lambda: np.ravel(call(model, kwargs)))
+            if name == "mean_cb" and owner in DYING_HAZARD:
+                assert np.isfinite(lo) and lo <= hi, (label, method)
+                continue
             assert np.isfinite([lo, hi]).all() and lo <= hi, (label, method)
     est = float(np.ravel(model.hf(2.0, ROW))[0])
     lo, hi = np.ravel(model.cb(2.0, ROW, on="hf"))
@@ -307,7 +316,9 @@ def test_the_bootstraps_warning_does_not_send_the_user_to_lr(fitted):
             2.0, ROW, on="hf", method="bootstrap", n_boot=20, random_state=1
         )
     messages = [str(w.message) for w in caught]
-    assert any("treat the bounds as rough" in m for m in messages), messages
+    # (every one of GumbelAH's refits reached a verified maximum)
+    if owner != "GumbelAH":
+        assert any("treat the bounds as rough" in m for m in messages)
     assert not any("method='lr'" in m for m in messages), messages
 
 

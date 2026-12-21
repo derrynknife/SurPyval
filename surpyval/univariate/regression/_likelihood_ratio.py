@@ -21,7 +21,12 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
 
-from surpyval._likelihood_ratio.check import reports, warn_unsettled
+from surpyval._likelihood_ratio.check import (
+    found_so_far,
+    note,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
@@ -48,6 +53,11 @@ if TYPE_CHECKING:
 _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
 _FLOAT_MAX = float(np.finfo(float).max)
+
+#: How much further out (of a bound beyond 1, else in itself) a second
+#: search's answer must be to be taken: the searches' tolerance
+#: (``_density_band``).
+_FURTHER = 1e-6
 
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
@@ -631,45 +641,68 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         cumulative hazard, which move together, so it can have two low
         ends on the region, one where both are low and one where both are
         high (a centred ExponentialAH's lower bound on ``df(8)`` at 99%
-        was 0.0311, where the other end is 0.0242). Its own Wald direction
-        is nearly flat between them, so each search is given the
-        boundary along the directions of ``h`` and of ``H`` too."""
+        was 0.0311, where the other end is 0.0241). Its own Wald direction
+        is nearly flat between them. So each bound is searched as
+        ``band`` searches it, and again with the boundary along the
+        directions of ``h`` and of ``H`` as further starts; the second
+        answer is taken only on a side where it is further out by more
+        than the searches' tolerance. Each is the function at a point of
+        the region, so the further one is never past it."""
         model = self.fitted.model
-        n = len(x)
-        lower, upper = np.full(n, np.nan), np.full(n, np.nan)
-        failed: list[int] = []
-        unsettled: list[int] = []
 
-        def further(fn: Any, i: int) -> Callable[[npt.NDArray], float]:
-            def at(theta: npt.NDArray) -> float:
-                v = fn(x[i : i + 1], rows[i : i + 1], *theta)
-                return float(np.asarray(v, dtype=float).reshape(-1)[0])
+        def key(i: int) -> tuple:
+            return (float(x[i]), rows[i].tobytes())
 
-            return at
+        rest = (crit, ends, value, want, False)
+        lower, upper, failed, unsettled = self._side_by_side(
+            psi_of, x, key, "df", *rest
+        )
+        if not self._free():
+            return lower, upper, failed, unsettled
+        lower, upper = np.array(lower), np.array(upper)
 
-        try:
-            for i in range(n):
-                self._further_psi = (
-                    further(model.hf, i),
-                    further(model.Hf, i),
-                )
-                lo, hi, bad, unsure = self._side_by_side(
-                    lambda _, theta, i=i: psi_of(i, theta),
+        @reports
+        def again(i: int) -> tuple:
+            """The bounds at ``x[i]`` from the further starts, whether
+            their search is confirmed, and what it found where not."""
+
+            def along(fn: Any) -> Callable[[npt.NDArray], float]:
+                def at(theta: npt.NDArray) -> float:
+                    v = fn(x[i : i + 1], rows[i : i + 1], *theta)
+                    return float(np.asarray(v, dtype=float).reshape(-1)[0])
+
+                return at
+
+            self._further_psi = (along(model.hf), along(model.Hf))
+            try:
+                lo, hi, _, unsure = self._side_by_side(
+                    lambda _, theta: psi_of(i, theta),
                     x[i : i + 1],
-                    lambda _, i=i: (float(x[i]), rows[i].tobytes()),
-                    "df",
-                    crit,
-                    ends,
-                    value,
-                    want,
-                    falling=False,
+                    lambda _: key(i),
+                    "df-further",
+                    *rest,
                 )
-                lower[i], upper[i] = lo[0], hi[0]
-                failed += [i] if bad else []
-                unsettled += [i] if unsure else []
-        finally:
-            self._further_psi = ()
-        return lower, upper, failed, unsettled
+            except ValueError:
+                # (the root finder's, at parameters with no likelihood)
+                return np.nan, np.nan, False, []
+            finally:
+                self._further_psi = ()
+            return lo[0], hi[0], bool(unsure), found_so_far()
+
+        for i in range(len(x)):
+            if i in failed:
+                continue
+            lo, hi, unsure, found = again(i)
+            taken = False
+            if lo < lower[i] - _FURTHER * max(1.0, abs(lower[i])):
+                lower[i], taken = lo, True
+            if hi > upper[i] + _FURTHER * max(1.0, abs(upper[i])):
+                upper[i], taken = hi, True
+            if taken and unsure and i not in unsettled:
+                unsettled.append(i)
+                for reason in found:
+                    note(reason)
+        return lower, upper, failed, sorted(unsettled)
 
     def path_band(
         self,
