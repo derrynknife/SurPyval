@@ -953,6 +953,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     _hidden: hmm.Hidden | None = None
     _theta: npt.NDArray
     _cov_theta: npt.NDArray | None
+    #: Whether the information matrix at the estimate was finite (when it
+    #: was not, or was not positive definite, ``_cov_theta`` is ``None``).
+    _information_finite: bool = True
     _neg_ll: float
     _scale: float
     _mean: npt.NDArray
@@ -1141,7 +1144,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out.n_obs = n_obs
         out._theta = theta
         out._neg_ll = float(lik.fun(theta))
-        out._cov_theta = _inverse_information(lik.hess(theta))
+        information = lik.hess(theta)
+        out._information_finite = bool(np.all(np.isfinite(information)))
+        out._cov_theta = _inverse_information(information)
         return out
 
     def _setup(self) -> None:
@@ -1501,6 +1506,47 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         return names.index(name)
 
+    def _warn_no_wald(self, what: str) -> None:
+        """The one warning a Wald bound gives when the fit has no
+        covariance (its information matrix is not finite, or not positive
+        definite, so every standard error is ``nan``): the bound on
+        ``what`` is ``nan``, why, and what to do instead. Nothing when the
+        fit has a covariance. The fit warns where the matrix is not
+        positive definite, but not where it is not finite, so the words
+        here stand on their own."""
+        if self._cov_theta is not None:
+            return
+        from surpyval.utils.linalg import warn_wald_undefined
+
+        if getattr(self, "maximum", None) == "no finite maximum":
+            advice = (
+                "the fit has no finite maximum: leave the transition, "
+                "covariate or period that runs off out of the model and "
+                "refit"
+            )
+        else:
+            advice = (
+                "a transition, covariate or period may have too little "
+                "data: simplify the model and refit"
+            )
+        if self._information_finite:
+            reason = (
+                "the information matrix of the panel multi-state fit is "
+                "not positive definite, so it has no standard errors"
+            )
+        else:
+            reason = (
+                "the information matrix of the panel multi-state fit could "
+                "not be evaluated at the estimate (it has infinite or nan "
+                "entries), so it has no standard errors"
+            )
+        warn_wald_undefined(
+            what,
+            reason,
+            stacklevel=caller_stacklevel(),
+            advice=advice,
+        )
+
     def param_cb(
         self,
         name: str,
@@ -1560,9 +1606,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        k = self._index(name)
+        self._warn_no_wald(f"the parameter {name!r}")
+        return self._wald_param(k, alpha_ci, bound)
+
+    def _wald_param(self, k: int, alpha_ci: float, bound: str) -> Any:
+        """The Wald bound on parameter ``k`` (:meth:`param_cb`), with no
+        warning of its own."""
         from scipy.stats import norm
 
-        k = self._index(name)
         est = float(self.params[k])
         cov = self._cov_theta
         if cov is None:
@@ -1617,8 +1669,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         names = self.parameter_names
         H = self._layout.H
         rows = []
+        self._warn_no_wald("every parameter in the summary")
         for k, name in enumerate(names):
-            lo, hi = self.param_cb(name, alpha_ci)
+            lo, hi = self._wald_param(k, alpha_ci, "two-sided")
             est = float(self.params[k])
             effect = H <= k < self._layout.P
             ratio = tuple(np.exp([est, lo, hi])) if effect else (np.nan,) * 3
@@ -1823,6 +1876,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             out = np.array([np.nan, np.nan])
             return out if bound == "two-sided" else np.nan
         log_m, g = self._sojourn(state, rows)
+        self._warn_no_wald(f"the mean sojourn in {state!r}")
         cov = self._cov_theta
         se = np.nan if cov is None else float(np.sqrt(max(g @ cov @ g, 0)))
         z = norm.ppf(1 - alpha_ci / (2.0 if bound == "two-sided" else 1.0))
@@ -2015,6 +2069,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.asarray(model_dict["theta"], dtype=float)
         cov = model_dict.get("cov_theta")
         out._cov_theta = None if cov is None else np.asarray(cov, float)
+        if cov is None:
+            # (why the fit has no covariance, for its Wald bounds' warning)
+            information = out._likelihood().hess(out._theta)
+            out._information_finite = bool(np.all(np.isfinite(information)))
         out._neg_ll = float(model_dict["_neg_ll"])
         out.n_obs = int(model_dict["n_obs"])
         out.maximum = restored_maximum(model_dict)
@@ -2658,6 +2716,7 @@ class PanelMultiState(_PanelMultiStateBase):
             )  # fmt: skip
         p = self.occupancy(x, state, s, from_state)
         se = self.occupancy_se(x, state, s, from_state)
+        self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any) -> float:
@@ -3106,6 +3165,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
             )  # fmt: skip
         p = self.occupancy(x, Z, state, s, from_state)
         se = self.occupancy_se(x, Z, state, s, from_state)
+        self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any, Z: npt.ArrayLike) -> float:

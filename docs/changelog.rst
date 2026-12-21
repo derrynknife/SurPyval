@@ -295,6 +295,15 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A Wald bound of ``PanelMultiState`` and ``PanelMultiStateRegression``
+  (with or without ``misclassification``) on a fit whose information
+  matrix is not positive definite was ``nan`` with no warning at the
+  call (#1960): only the fit had warned. ``param_cb``, ``cb`` and
+  ``sojourn_cb`` by ``method='wald'`` now say so in one warning a call,
+  and ``summary`` in one warning for the table. Where the fit has no
+  finite maximum the warning says so, and to leave the transition,
+  covariate or period that runs off out of the model; otherwise, to
+  simplify the model. Bounds that are not ``nan`` are unchanged.
 - ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
   ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
   an aliased covariate column were ``nan`` for every coefficient, the
