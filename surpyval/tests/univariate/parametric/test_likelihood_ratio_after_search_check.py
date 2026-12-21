@@ -1283,3 +1283,196 @@ def test_a_bound_past_its_region_is_not_said_to_be_short():
     assert check.FOUND["witness"] in found[0]
     for claim in ("short", "fall", "narrow", "too "):
         assert claim not in found[0], found[0]
+
+
+# -- round 4 of the review -------------------------------------------------
+
+
+def _plant_unconfirmed(mp):
+    """Every side the check runs on found unconfirmed (a witness)."""
+    mp.setattr(check, "side_reason", lambda *a, **k: "witness")
+
+
+@pytest.mark.parametrize(
+    "name", ["ExponentialMixtureCure", "ExponentialPromotionTimeCure"]
+)
+def test_a_cure_models_two_sided_quantile_warns_at_the_level_asked(name):
+    # A cure model's two-sided quantile_cb takes its lower end, where the
+    # upper is infinite, as the one-sided lower bound at alpha_ci / 2. Its
+    # warning names the level and the bound asked for: alpha_ci=0.05 and
+    # the two-sided bound, not 0.025 and the lower.
+    from surpyval.tests.conformance.registry import CASES
+
+    case = next(c for c in CASES if c.name == name)
+    model = fresh_conformance_fit(name)
+    p = [0.05, 0.2, 0.5, 0.8, 0.95]
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        _, messages = _call(
+            lambda: model.quantile_cb(
+                p, case.Z[:5], alpha_ci=0.05, method="lr"
+            )
+        )
+    on_qf = [m for m in _unconfirmed(messages) if "on qf at p" in m]
+    assert on_qf, messages
+    two_sided = "alpha_ci=0.05 (one or both sides of the two-sided bound)"
+    assert all(two_sided in m for m in on_qf), on_qf
+    assert not any("0.025" in m for m in messages), messages
+    assert not any("(the lower bound)" in m for m in messages), messages
+
+
+@pytest.mark.parametrize(
+    "name, parameter",
+    [
+        ("LogNormalDistributional", "sigma"),
+        ("ExponentialMixtureCure", "lfp_p"),
+        ("LogNormalZeroInflated", "f0"),
+    ],
+)
+def test_a_parameter_at_covariates_warns_where_not_confirmed(name, parameter):
+    # param_cb(name, Z=...) with method="lr" on a distributional, a cure
+    # and a zero-inflated model: the check runs on each row's sides, and
+    # a side it does not confirm warns, naming the rows. Not planted,
+    # these sides are confirmed: the same numbers, and no such warning.
+    from surpyval.tests.conformance.registry import CASES
+
+    case = next(c for c in CASES if c.name == name)
+    Z = case.Z[:2]
+    out, messages = _call(
+        lambda: fresh_conformance_fit(name).param_cb(
+            parameter, Z=Z, alpha_ci=0.05, method="lr"
+        )
+    )
+    assert not _unconfirmed(messages), messages
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        planted, messages = _call(
+            lambda: fresh_conformance_fit(name).param_cb(
+                parameter, Z=Z, alpha_ci=0.05, method="lr"
+            )
+        )
+    np.testing.assert_array_equal(planted, out)
+    warned = _unconfirmed(messages)
+    assert len(warned) == 1, messages
+    assert f"on {parameter} at rows [0, 1]" in warned[0]
+    assert "alpha_ci=0.05 (one or both sides" in warned[0]
+    assert check.FOUND["witness"] in warned[0]
+
+
+def test_a_discrete_quantiles_band_warns_once():
+    # BetaGeometric's 95% quantile_cb by likelihood ratio on the registry's
+    # fit: its upper bound at p = 0.95 is read from the lower end of the
+    # band on ff, and the check finds a point further out than that end
+    # at the count 96 (-32.988281 against -32.988037 on the search's
+    # scale). The band's warnings were dropped; now that side warns, once,
+    # on the quantile, naming the count. (The same on numpy 2.4.6 and
+    # 2.5.5.)
+    model = fresh_conformance_fit("BetaGeometric")
+    p = [0.05, 0.2, 0.5, 0.8, 0.95]
+    out, messages = _call(
+        lambda: model.quantile_cb(p, alpha_ci=0.05, method="lr")
+    )
+    np.testing.assert_array_equal(
+        out, [[1, 1], [1, 1], [1, 3], [4, 11], [8, 91]]
+    )
+    warned = _unconfirmed(messages)
+    assert len(warned) == 1, messages
+    assert "on qf at p = [0.95]" in warned[0]
+    assert "(one or both sides of the two-sided bound)" in warned[0]
+    assert "read from the band on ff" in warned[0]
+    assert "at the counts [96]" in warned[0]
+    assert check.FOUND["witness"] in warned[0]
+
+
+def test_a_discrete_quantiles_band_warnings_are_given_once_each():
+    # With every side planted unconfirmed, Discretize(Weibull)'s lower
+    # bounds on five quantiles search the band at eight counts, each of
+    # which warns: one warning on the quantile names them all.
+    model = fresh_conformance_fit("Discretize(Weibull)")
+    p = [0.05, 0.2, 0.5, 0.8, 0.95]
+    out, messages = _call(
+        lambda: model.quantile_cb(p, alpha_ci=0.05, bound="lower", method="lr")
+    )
+    assert not _unconfirmed(messages), messages
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        planted, messages = _call(
+            lambda: fresh_conformance_fit("Discretize(Weibull)").quantile_cb(
+                p, alpha_ci=0.05, bound="lower", method="lr"
+            )
+        )
+    np.testing.assert_array_equal(planted, out)
+    warned = _unconfirmed(messages)
+    assert len(warned) == 1, messages
+    assert f"on qf at p = {p}" in warned[0]
+    assert "(the lower bound)" in warned[0]
+    assert "at the counts [1, 2, 3, 4, 5, 6, 7, 8]" in warned[0]
+
+
+class _Disk:
+    """A region in two search coordinates: the disk u.u <= 1 (the
+    deviance u.u, its critical value 1), cut by the model's support
+    u[1] <= s, with psi = u[1] - s (minus the support's constraint, so
+    that psi's gradient is the constraint's outward normal to the last
+    bit)."""
+
+    crit = 1.0
+    scale = None
+    box = [(None, None), (None, None)]
+    u_hat = np.zeros(2)
+
+    def __init__(self, s):
+        self.s = s
+        self.model = self
+
+    def _lr_start(self, y, box):
+        return np.asarray(y, dtype=float)
+
+    def support(self, theta):
+        return np.array([self.s - theta[1]])
+
+    def theta_of(self, u):
+        return np.asarray(u, dtype=float)
+
+    def psi_u(self, u):
+        return float(-self.support(u)[0])
+
+    def dev_u(self, u):
+        u = np.asarray(u, dtype=float)
+        return float(u @ u)
+
+    def nll_grad_u(self, u):
+        return np.asarray(u, dtype=float)
+
+
+@pytest.mark.parametrize("s", [0.3, 0.5])
+@pytest.mark.parametrize("gap", [2e-5, 5e-5, 9e-5])
+def test_a_probe_steps_onto_a_support_constraint_near_its_edge(s, gap):
+    # A side's point on the boundary of the region, ``gap`` below a
+    # support constraint near its edge, with psi's gradient the
+    # constraint's normal: the active constraints leave psi's gradient no
+    # open part, and the one direction they leave free does not move psi.
+    # The region's extreme is where the boundary meets the support, psi
+    # ``gap`` further out: only the step onto the constraint, keeping the
+    # deviance, reaches it.
+    region = _Disk(s)
+    x = np.array([np.sqrt(1 - (s - gap) ** 2), s - gap])
+    assert region.dev_u(x) == pytest.approx(1.0, abs=1e-15)
+    y = check._probe(region, 1.0, x)
+    assert y is not None
+    assert check._in_region(region, y)
+    assert region.psi_u(y) - region.psi_u(x) > gap / 2
+
+
+def test_a_point_off_the_support_is_not_in_the_region():
+    # Off the model's support the likelihood is not that of the model,
+    # even where it is computed and its deviance is within the critical
+    # value: such a point is not a point of the region, and a probe
+    # stepping off the support is taken back onto it. A side's point on
+    # the support's edge, inside the disk, with psi rising off the
+    # support, is confirmed.
+    region = _Disk(0.5)
+    off = np.array([0.0, 0.6])
+    assert region.dev_u(off) <= region.crit
+    assert not check._in_region(region, off)
+    assert check._probe(region, 1.0, np.array([0.0, 0.5])) is None

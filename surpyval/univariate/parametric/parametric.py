@@ -73,7 +73,11 @@ from surpyval.utils.validation import (
     unit_interval_range,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
@@ -514,6 +518,78 @@ def _first_reaching(
             else:
                 lo = mid
     return float(hi)
+
+
+class _BandWarnings:
+    """The warnings of a discrete quantile's likelihood-ratio band
+    (``_quantile_cb_discrete``), given once, not once per count searched:
+    a side of the band not confirmed (``warn_unsettled``) as one warning
+    on the quantile, naming its ``p`` and the counts, and any other
+    warning once each, as raised."""
+
+    def __init__(self) -> None:
+        self.caught: list[Any] = []
+        self.p = np.nan
+        self.k = np.nan
+        self._read = 0
+        self.ps: list[float] = []
+        self.ks: list[float] = []
+        self.reasons: list[str] = []
+        self.unsure = False
+        self.others: dict[tuple[type, str], None] = {}
+
+    def take(self) -> None:
+        """Read the warnings raised since the last read, at count ``k``
+        of the search for ``p``."""
+        from surpyval._likelihood_ratio.check import FOUND, UNSETTLED
+
+        for w in self.caught[self._read :]:
+            text = str(w.message)
+            if UNSETTLED not in text:
+                self.others.setdefault((w.category, text), None)
+                continue
+            if self.p not in self.ps:
+                self.ps.append(self.p)
+            if self.k not in self.ks:
+                self.ks.append(self.k)
+            said = [r for r, words in FOUND.items() if words in text]
+            if len(said) == len(FOUND):
+                # (a warning that says only what may have happened)
+                self.unsure = True
+            else:
+                self.reasons += [r for r in said if r not in self.reasons]
+        self._read = len(self.caught)
+
+    def give(self, alpha_ci: float, bound: str, instead: str) -> None:
+        """Give the warnings read, each once."""
+        from surpyval._likelihood_ratio.check import (
+            FOUND,
+            instead_text,
+            side_text,
+        )
+
+        self.take()
+        for (category, text), _ in self.others.items():
+            warnings.warn(text, category, stacklevel=caller_stacklevel())
+        if not self.ps:
+            return
+        if self.reasons and not self.unsure:
+            said = "; and ".join(FOUND[r] for r in self.reasons)
+        else:
+            said = (
+                f"{FOUND['search']}, {FOUND['witness']}, or the check "
+                "after the search could not be run at the bound's point"
+            )
+        ps = sorted(self.ps)
+        ks = [int(k) if float(k).is_integer() else k for k in sorted(self.ks)]
+        warnings.warn(
+            f"The likelihood-ratio bound on qf at p = {ps}"
+            f"{side_text(alpha_ci, bound)} is read from the band on ff, "
+            f"whose bound at the counts {ks} is not confirmed as the "
+            f"region's extreme: {said}. {instead_text(instead)}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
 
 # (family, function) pairs whose Jacobian needs reverse mode: a primitive
@@ -5809,36 +5885,54 @@ class Parametric(
             # one-sided bound at alpha_ci for a one-sided bound on the
             # quantile, the end of the two-sided band otherwise
             if lr:
-                values = np.array(
-                    [
-                        self._ff_band_end(k, end, alpha_ci, bound, method)
-                        for k in ks
-                    ]
-                )
+                values = np.empty(len(ks))
+                for j, k in enumerate(ks):
+                    if seen is not None:
+                        seen.k = float(k)
+                    values[j] = self._ff_band_end(
+                        k, end, alpha_ci, bound, method
+                    )
+                    if seen is not None:
+                        seen.take()
             else:
                 values = self._ff_band_ends_wald(ks, end, alpha_ci, bound, ctx)
             return np.where(np.isfinite(values), values, 0.0)
 
         block = 1 if lr else _QUANTILE_BLOCK
+        # the warnings of the likelihood-ratio band, each given once (not
+        # once per count): an unconfirmed side as one warning on the
+        # quantile, the p it was searched for and the counts named
+        seen = _BandWarnings() if lr else None
 
         def search(end: str) -> npt.NDArray:
-            return np.array(
-                [
+            out = []
+            for p_i in p:
+                if seen is not None:
+                    seen.p = float(p_i)
+                out.append(
                     _first_reaching(
                         lambda ks: band_ends(ks, end), start, p_i, block
                     )
-                    for p_i in p
-                ]
-            )
+                )
+            return np.array(out)
 
-        with ignoring_warnings():
-            # a warning of the band's is given once, not once per count
-            lower = np.full(len(p), np.nan)
-            upper = np.full(len(p), np.nan)
-            if bound in ("two-sided", "lower"):
-                lower = search("upper")
-            if bound in ("two-sided", "upper"):
-                upper = search("lower")
+        lower = np.full(len(p), np.nan)
+        upper = np.full(len(p), np.nan)
+        if seen is None:
+            with ignoring_warnings():
+                # (the Wald band's warnings are of its own counts)
+                if bound in ("two-sided", "lower"):
+                    lower = search("upper")
+                if bound in ("two-sided", "upper"):
+                    upper = search("lower")
+        else:
+            with collecting_warnings() as caught:
+                seen.caught = caught
+                if bound in ("two-sided", "lower"):
+                    lower = search("upper")
+                if bound in ("two-sided", "upper"):
+                    upper = search("lower")
+            seen.give(alpha_ci, bound, self._lr_instead())
         if bound == "two-sided":
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper

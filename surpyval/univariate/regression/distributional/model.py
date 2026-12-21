@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import autograd.numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import reports, warn_unsettled
 from surpyval.serialisation import stamp_schema
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.removed_names import RemovedName
@@ -738,9 +739,14 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         z = norm.ppf(1 - alpha_ci)
         return eta - z * se if bound == "lower" else eta + z * se
 
+    @reports
     def _parameter_lr(
         self, name: str, Z: Any, alpha_ci: float, bound: str
     ) -> npt.NDArray:
+        """The likelihood-ratio bounds on parameter ``name`` at the rows
+        of ``Z``, on its link's scale. A side the search did not settle,
+        or the check after it did not confirm, warns (as ``cb_tvc_lr``),
+        naming the rows."""
         from surpyval._likelihood_ratio.search import (
             critical_value,
             signed_side,
@@ -748,6 +754,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
 
         from .._likelihood_ratio import lr_search
 
+        asked, asked_alpha = bound, alpha_ci
         alpha_ci, bound = signed_side(alpha_ci, bound)
         search = lr_search(self, reported=False)
         rows = np.asarray(
@@ -767,7 +774,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             return float(np.ravel(np.asarray(value, dtype=float))[0])
 
         big = float(np.finfo(float).max)
-        lower, upper, failed, _ = search._side_by_side(
+        lower, upper, failed, unsettled = search._side_by_side(
             psi_of,
             np.arange(rows.shape[0], dtype=float),
             lambda i: (name, rows[i].tobytes()),
@@ -778,6 +785,12 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             want,
             falling=False,
         )
+        if unsettled:
+            warn_unsettled(
+                f"on {name} at rows {sorted(set(unsettled))}",
+                asked_alpha,
+                asked,
+            )
         if failed:
             warnings.warn(
                 "The likelihood-ratio bound on {} could not be found at {} "

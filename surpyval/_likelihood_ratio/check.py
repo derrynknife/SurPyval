@@ -161,10 +161,18 @@ def instead_text(instead: str | None = None) -> str:
 
 
 def side_text(alpha_ci: float | None, bound: str | None) -> str:
-    """The level and the side of a warning, as the user asked for them."""
+    """The level and the side of a warning, as the user asked for them:
+    the outermost caller's (``bound_as_asked``), where one says, before
+    ``alpha_ci`` and ``bound``, the searches' own (a cure model's
+    two-sided upper end is infinite, and its lower end is searched as
+    the one-sided bound at ``alpha_ci / 2``)."""
     bound = asked_bound(bound)
-    if alpha_ci is None:
-        alpha_ci = (_ASKED.get() or {}).get("alpha_ci")
+    try:
+        asked_alpha = (_ASKED.get() or {}).get("alpha_ci")
+    except Exception:
+        asked_alpha = None
+    if asked_alpha is not None:
+        alpha_ci = asked_alpha
     at = "" if alpha_ci is None else f" at alpha_ci={alpha_ci:g}"
     if bound == "two-sided":
         at += " (one or both sides of the two-sided bound)"
@@ -172,6 +180,10 @@ def side_text(alpha_ci: float | None, bound: str | None) -> str:
         at += f" (the {bound} bound)"
     return at
 
+
+#: The words by which a warning of ``warn_unsettled`` is known (a
+#: discrete quantile's band gathers its counts' warnings into one).
+UNSETTLED = "is the most extreme point its search found, but it is not"
 
 #: What a side's search and check found, where it is not confirmed, in
 #: the words of the warning (``warn_unsettled``).
@@ -254,7 +266,7 @@ def warn_unsettled(
         )
     warnings.warn(
         f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
-        "is the most extreme point its search found, but it is not "
+        f"{UNSETTLED} "
         f"confirmed as the region's extreme: {said}. "
         f"{instead_text(instead)}.",
         RuntimeWarning,
@@ -363,12 +375,16 @@ def _put_back(value: Any, contents: Any) -> None:
 def _hold(region: Any) -> tuple[dict, dict]:
     """The state of ``region`` (a search's model), to leave as the check
     found it (``_release``): every attribute, and the contents of each
-    container among them. The likelihood can depend on it: a joint
-    model's starts each Gauss-Hermite placement from the last modes
-    (``_lr_warm``), and the searches keep each likelihood computed
-    (``_lr_nll_memo``), so a point the check evaluated changed the
-    bounds searched after it (a WeibullJointPH's 80% lower bound on
-    sf(300), 0.82664849 after the check at 100 against 0.77294776)."""
+    container among them (a dict, list, set or tuple), one level deep:
+    an array changed in place, or the state of an object an attribute
+    holds, is not restored (every bound of the joint models compared
+    against the code without the check is bit-identical). The
+    likelihood can depend on it: a joint model's starts each
+    Gauss-Hermite placement from the last modes (``_lr_warm``), and the
+    searches keep each likelihood computed (``_lr_nll_memo``), so a
+    point the check evaluated changed the bounds searched after it (a
+    WeibullJointPH's 80% lower bound on sf(300), 0.82664849 after the
+    check at 100 against 0.77294776)."""
     state = getattr(region, "__dict__", None)
     if state is None:
         return {}, {}

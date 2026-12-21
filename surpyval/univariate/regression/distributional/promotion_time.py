@@ -607,6 +607,7 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         failing at the row, ``1 - exp(-theta)``, is at most ``p``: read
         from the profile lower bound on ``theta`` at the row."""
         sup = super()._quantile_cb_rows
+        asked, asked_alpha = bound, alpha_ci
         if method == "lr":
             from surpyval._likelihood_ratio.search import signed_side
 
@@ -638,15 +639,21 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
             )
         if endless.any():
             if two:
-                out[endless, 0] = sup(
-                    probs[endless],
-                    rows[endless],
-                    alpha_ci / 2,
-                    "lower",
-                    method,
-                    *args,
-                    **kwargs,
-                )
+                from surpyval._likelihood_ratio.check import bound_as_asked
+
+                # the lower end of a two-sided interval at alpha is the
+                # one-sided bound at alpha / 2; a warning of it names the
+                # bound and the level asked for
+                with bound_as_asked(asked, alpha_ci=asked_alpha):
+                    out[endless, 0] = sup(
+                        probs[endless],
+                        rows[endless],
+                        alpha_ci / 2,
+                        "lower",
+                        method,
+                        *args,
+                        **kwargs,
+                    )
                 out[endless, 1] = onp.inf
             else:
                 out[endless] = onp.inf

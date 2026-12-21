@@ -31,7 +31,15 @@ v0.34 (unreleased)
   univariate parametric fit, ``method='bootstrap'`` on a competing-risks
   model fitted a cause at a time, ``method='parametric_bootstrap'`` on a
   growth fit of one system (and ``method='bootstrap'`` with several), and
-  no method by name where a model does not say. Bounds that now warn
+  no method by name where a model does not say. A cure model's
+  two-sided ``quantile_cb``, whose lower end is searched as the one-sided
+  bound at half the level, names the level and the bound asked for. Two
+  paths that dropped what the search and the check found now warn: a
+  distributional, cure or zero-inflated model's ``param_cb`` with ``Z``,
+  naming the rows, and a discrete distribution's ``quantile_cb``, once on
+  the quantile, naming the counts of the band on ``ff`` it is read from
+  (a ``BetaGeometric``'s upper bound at ``p = 0.95``, from the count 96).
+  Bounds that now warn
   include an ``Exponential`` with an
   offset's lower bound on ``sf(9)`` at 95% (0.682055, against the
   region's 0.681674) and on the median at 99% (10.0422, against
