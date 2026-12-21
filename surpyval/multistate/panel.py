@@ -1461,9 +1461,41 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             + [(0, 1)] * (self._n_params - self._layout.P)
         )
 
+    def _refuse_aliased(self, name: str) -> None:
+        """Refuse a bound on ``name`` where it is a coefficient of a
+        column the fit aliased: the fit leaves such a column's
+        coefficients out of :attr:`parameter_names` and :attr:`params`
+        (they are ``nan`` in ``betas``), so the name is not a parameter,
+        and the refusal says why, by every method, in #1936's words."""
+        aliased = getattr(self, "aliased", None)
+        if aliased is None:
+            return
+        transitions = self.transitions.transition_names()
+        for j in np.asarray(aliased, dtype=int).tolist():
+            column = self.covariate_names[j]
+            own = (
+                [column]
+                if self.shared[j]
+                else [f"{t}: {column}" for t in transitions]
+            )
+            if name in own:
+                raise ValueError(
+                    f"The coefficient {name!r} was not estimated: covariate "
+                    f"column {j} ({column!r}) of Z is aliased (constant, or "
+                    "a combination of the other columns over the gaps "
+                    "between visits; see model.aliased), so the data say "
+                    "nothing about it and it has no confidence bound by any "
+                    "method. The fit leaves an aliased column's coefficients "
+                    "out of parameter_names and params (they are nan in "
+                    "betas). Remove the column from Z, or combine it with "
+                    "the columns it repeats, and refit to bound the other "
+                    "parameters."
+                )
+
     def _index(self, name: str) -> int:
         names = self.parameter_names
         if name not in names:
+            self._refuse_aliased(name)
             raise ValueError(
                 f"Unknown parameter {name!r}; the parameters are {names!r}."
             )
