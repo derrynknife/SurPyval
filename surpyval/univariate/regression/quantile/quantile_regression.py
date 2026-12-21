@@ -87,7 +87,9 @@ from .._aliasing import (
     aliased_columns,
     constant_columns,
     dataframe_covariates,
+    not_estimated_bound,
     warn_aliased,
+    warn_not_estimated,
 )
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
@@ -667,6 +669,12 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 f"Unknown coefficient {name!r}; this model's are {names}."
             )
         self._level(tau)
+        aliased = [names[1 + j] for j in self.aliased]
+        if name is not None and name in aliased:
+            # (not estimated at any level: no refit is asked for; a
+            # one-sided bound is a scalar, as for the others)
+            out = not_estimated_bound(name, bound)
+            return out if bound == "two-sided" else out[0]
         refits = self._refits(n_boot, random_state, float(tau))
         draws = np.full((n_boot, 1 + self.coefs.shape[1]), np.nan)
         for k, fit in enumerate(refits):
@@ -699,7 +707,11 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             out = out.reshape(-1, 2)
         else:
             out = out.reshape(-1)
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        out[1 + self.aliased] = np.nan
+        warn_not_estimated(aliased)
+        return out
 
     #: Removed in v0.31 (deprecated in v0.30).
     bootstrap_ci = RemovedName(

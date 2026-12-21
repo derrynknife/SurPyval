@@ -37,6 +37,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling, at_limit
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
 
@@ -143,7 +144,8 @@ def lr_sf_band(
             T = x * (1.0 + phi[-1] * r)
             return float(np.log(-dist.log_sf(T, *phi[:-1])))
 
-        rows.append(_lr_function(model, psi, alpha_ci, side))
+        with bound_as_asked(bound):
+            rows.append(_lr_function(model, psi, alpha_ci, side))
     H = np.exp(np.array(rows, dtype=float))
     if on == "sf":
         return np.exp(-H[:, ::-1])

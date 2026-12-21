@@ -127,6 +127,48 @@ def _natives(values: Any) -> list:
     return [to_native(v) for v in values]
 
 
+def _warn_effects_not_estimated(names: list[str]) -> None:
+    """One warning that the effects of the covariates ``names``, which
+    the landmark fit aliased, have no confidence bound by any method and
+    are answered with ``nan``, in the fit warning's words: a covariate
+    the landmark data cannot determine repeats others, is constant, or
+    does not vary at the landmarks (with the default stratified
+    baseline, a covariate equal for every unit at each landmark). The
+    one remedy that works in every case is to leave the covariate out
+    (a pooled baseline does not: the covariate's effect is then
+    confounded with the baseline's trend over the landmarks). Nothing
+    for no names."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    if not names:
+        return
+    if len(names) == 1:
+        text = (
+            "The effect of the covariate {} was not estimated: the "
+            "partial likelihood of the landmark data does not depend on "
+            "it (a covariate that repeats others, is constant, or does "
+            "not vary at the landmarks; see model.aliased), so it has no "
+            "confidence bound by any method. nan is returned. Remove the "
+            "covariate and refit to bound the other effects without this "
+            "warning."
+        )
+    else:
+        text = (
+            "The effects of the covariates {} were not estimated: the "
+            "partial likelihood of the landmark data does not depend on "
+            "them (covariates that repeat others, are constant, or do not "
+            "vary at the landmarks; see model.aliased), so they have no "
+            "confidence bound by any method. nan is returned for each. "
+            "Remove the covariates and refit to bound the other effects "
+            "without this warning."
+        )
+    warnings.warn(
+        text.format(", ".join(repr(name) for name in names)),
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 class LandmarkCox(SerialisableMixin):
     r"""
     Landmark Cox models and the dynamic predictions they give
@@ -787,16 +829,25 @@ class LandmarkCox(SerialisableMixin):
             out = self._bootstrap_beta_cb(
                 b, L, flat, alpha_ci, bound, n_boot, random_state
             )
-            return out.reshape(shape + out.shape[2:])
-        V = np.where(np.isnan(self._robust), 0.0, self._robust)
-        se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
-        se[:, self.aliased] = np.nan
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            out = np.stack([b - z * se, b + z * se], axis=-1)
-            return out.reshape(shape + (2,))
-        z = norm.isf(alpha_ci)
-        return (b - z * se if bound == "lower" else b + z * se).reshape(shape)
+            out = out.reshape(shape + out.shape[2:])
+        else:
+            V = np.where(np.isnan(self._robust), 0.0, self._robust)
+            se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
+            se[:, self.aliased] = np.nan
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([b - z * se, b + z * se], axis=-1)
+                out = out.reshape(shape + (2,))
+            else:
+                z = norm.isf(alpha_ci)
+                out = b - z * se if bound == "lower" else b + z * se
+                out = out.reshape(shape)
+        # An aliased covariate's effect (nan in beta) has no bound by any
+        # method: its entries are nan, with one warning naming it.
+        _warn_effects_not_estimated(
+            [self.feature_names[j] for j in self.aliased]
+        )
+        return out
 
     def _bootstrap_beta_cb(
         self,

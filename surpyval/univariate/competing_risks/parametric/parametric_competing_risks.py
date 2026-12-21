@@ -1499,9 +1499,13 @@ class ParametricCompetingRisks(
             # factorises, so its profile over the model's likelihood is
             # over its own parameters alone; for a joint fit, its Wald
             # bound is from its block of the joint covariance).
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                # (a likelihood-ratio warning names what this model offers:
+                # its bootstrap, not the cause model's coverage_check)
+                with bound_as_asked(instead="Use method='bootstrap'"):
+                    out = self.models[event].cb(
                         t,
                         on=on,
                         alpha_ci=alpha_ci,
@@ -1509,9 +1513,8 @@ class ParametricCompetingRisks(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":

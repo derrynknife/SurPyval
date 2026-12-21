@@ -47,6 +47,7 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -566,13 +567,20 @@ def cb_bootstrap(
     kind: str = "bootstrap",
 ) -> npt.NDArray:
     """``cb(method=kind)``: the interval of ``on`` over the refits at each
-    ``x`` and row of ``Z`` (paired as for ``sf``). ``sf``, ``ff`` and
-    ``Hf`` are one interval, on the cumulative hazard, so they agree
-    exactly; below the support the bound is the estimate."""
+    ``x`` and row of ``Z`` (paired as for ``sf``, and as the Wald
+    ``cb``, which has refused rows that do not pair: one time is used for
+    every row, one row at every time). ``sf``, ``ff`` and ``Hf`` are one
+    interval, on the cumulative hazard, so they agree exactly; below the
+    support the bound is the estimate."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
     fits = refits(model, n_boot, random_state)
     t = np.asarray(x, dtype=float)
     rows = model._prepare_Z(Z)
+    # One time for several rows is one bound per row, as the Wald cb
+    # gives (#1970: the bounds took the times' shape, and the refits
+    # raised numpy's broadcast error).
+    n_rows = covariate_rows(rows, model._n_covariates()).shape[0]
+    t = np.broadcast_to(t, np.broadcast_shapes(t.shape, (n_rows,)))
     lower = float(model.distribution.support[0])
     below = t < lower
     x_in = np.where(below, lower + 1.0 if np.isfinite(lower) else 0.0, t)
