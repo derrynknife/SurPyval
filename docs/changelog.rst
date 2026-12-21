@@ -311,6 +311,17 @@ v0.34 (unreleased)
   additive hazards cause a band can take tens of minutes (the incidence
   is computed by quadrature at each step), where it was given at once,
   and wrongly; ``method="wald"`` takes seconds to under a minute.
+- ``PanelMultiStateRegression.param_cb`` (with or without
+  ``misclassification``) on a coefficient of an aliased column now says
+  so (#1946). The fit leaves such a column's coefficients out of
+  ``parameter_names`` and ``params`` (they are ``nan`` in ``betas``), so
+  a bound on one was refused as an unknown parameter, which did not say
+  why. The ``ValueError`` now names the coefficient and its column, says
+  that the column is aliased (see ``model.aliased``) and that it has no
+  bound by any method, and says to remove the column from ``Z`` (or
+  combine it with the columns it repeats) and refit, by every method.
+  The parameters, the covariance and every other output are unchanged.
+
 - ``param_cb`` on a coefficient the fit aliased (``nan``, listed in
   ``model.aliased``) now says so (#1936). It was ``[nan, nan]`` by every
   method, silently by ``method='lr'`` (and, on many models, by Wald and
@@ -337,17 +348,6 @@ v0.34 (unreleased)
   ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
   ``CoxAalen``, ``LandmarkCox.beta_cb`` and
   ``AalenAdditive.cumulative_coefficients_cb``.
-
-- ``PanelMultiStateRegression.param_cb`` (with or without
-  ``misclassification``) on a coefficient of an aliased column now says
-  so (#1946). The fit leaves such a column's coefficients out of
-  ``parameter_names`` and ``params`` (they are ``nan`` in ``betas``), so
-  a bound on one was refused as an unknown parameter, which did not say
-  why. The ``ValueError`` now names the coefficient and its column, says
-  that the column is aliased (see ``model.aliased``) and that it has no
-  bound by any method, and says to remove the column from ``Z`` (or
-  combine it with the columns it repeats) and refit, by every method.
-  The parameters, the covariance and every other output are unchanged.
 
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
