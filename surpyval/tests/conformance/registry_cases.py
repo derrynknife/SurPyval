@@ -6336,6 +6336,31 @@ def _cox_frailty_bounds(cls):
     return tuple(out)
 
 
+# The additive hazards cases on a baseline on the whole line, whose mean
+# takes off the area under F before 0: their bootstrap bound on the mean
+# is swept (it was nan, reading each refit's mean from 0).
+_WHOLE_LINE_AH = tuple(f"{name}AH" for name in _WHOLE_LINE)
+
+
+def _whole_line_ah_mean(case):
+    """The bootstrap of the mean of a case of ``_WHOLE_LINE_AH``, which
+    reads each refit's mean as mean() does on the whole line (BCa is
+    declared in registry_bound_methods.py); none for another case."""
+    if case.name not in _WHOLE_LINE_AH:
+        return ()
+    return (
+        Bound(
+            "mean_cb",
+            kind="summary",
+            query=((np.asarray(case.Z, float)[:1],),),
+            label="mean_cb[bootstrap]",
+            kwargs={"method": "bootstrap", **_BOOT},
+            wald=False,
+            slow=True,
+        ),
+    )
+
+
 def _bounds(case):
     """The uncertainty methods of ``case``'s model (see :class:`Bound`)."""
     cls = case.model_class.rsplit(".", 1)[-1]
@@ -7103,7 +7128,7 @@ def _bounds(case):
             ),
         )
         if case.name not in _REGRESSION_LR_X:
-            return wald
+            return (*wald, *_whole_line_ah_mean(case))
         lr = dict(
             kwargs={"method": "lr"},
             wald=False,

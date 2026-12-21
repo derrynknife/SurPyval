@@ -34,6 +34,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import (
+    INSTEAD,
     REFIT_ERRORS,
     Resample,
     Resampling,
@@ -387,6 +388,9 @@ def function_bounds(
     kind: str = "bootstrap",
     at_limits: bool = False,
     note: str = "",
+    skip_missing: bool = False,
+    instead: str = INSTEAD,
+    names: Any = None,
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -400,7 +404,15 @@ def function_bounds(
     ran off as their fit recorded them (``_Fit.limits``), and a refit
     with no value
     of the one parameter bounded (``nan``, #1684) left out of it; ``note``
-    goes into the refits' warning."""
+    goes into the refits' warning. With ``skip_missing``, a value a refit
+    does not define (``nan``) is left out of that value's interval, which
+    is read from the refits (and its BCa acceleration from the jackknife
+    refits) that define it, and refused past half of them, with the
+    engine's warning (``percentile_interval(nan_skip=True)``,
+    :func:`~surpyval.univariate._refit_bounds.bca_bounds`), which names
+    each value by ``names`` (one per value, flattened; by default its
+    index) and says to use ``instead`` (by default the engine's
+    ``INSTEAD``)."""
     fits.warn(note)
 
     def of(f: _Fit) -> npt.NDArray:
@@ -418,16 +430,39 @@ def function_bounds(
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
+    missing = skip_missing and bool(np.isnan(draws).any())
     if kind == "bca":
         jack, weights = jackknife_draws(
             resampling(model),
             lambda f: np.ravel(value(of(f), f.center)),
             _jackknife(model),
         )
-        a = jackknife_acceleration(jack, weights).reshape(shape)
-        cb = bca_interval(draws, est, a, alpha_ci, side)
+        if skip_missing:
+            from surpyval.univariate._refit_bounds import bca_bounds
+
+            cb = bca_bounds(
+                draws,
+                est,
+                jack,
+                weights,
+                alpha_ci,
+                side,
+                names=names,
+                instead=instead,
+            )
+        else:
+            a = jackknife_acceleration(jack, weights).reshape(shape)
+            cb = bca_interval(draws, est, a, alpha_ci, side)
     else:
-        cb = percentile_interval(draws, alpha_ci, side, est)
+        cb = percentile_interval(
+            draws,
+            alpha_ci,
+            side,
+            est,
+            nan_skip=missing,
+            instead=instead,
+            names=names,
+        )
     if on == "sf":
         if bound == "two-sided":
             cb = cb[..., ::-1]
