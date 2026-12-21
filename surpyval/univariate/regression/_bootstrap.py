@@ -34,6 +34,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import (
+    INSTEAD,
     REFIT_ERRORS,
     Resample,
     Resampling,
@@ -46,6 +47,7 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -123,10 +125,15 @@ class Refits:
                 stacklevel=caller_stacklevel(),
             )
             return
+        lr_gap = getattr(self.model, "_lr_gap", lambda: None)()
+        compare = (
+            ""
+            if lr_gap is not None
+            else ", and compare them with method='lr', which needs no refits"
+        )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits" + note
+            "treat the bounds as rough" + compare + note
         )
 
 
@@ -382,6 +389,9 @@ def function_bounds(
     kind: str = "bootstrap",
     at_limits: bool = False,
     note: str = "",
+    skip_missing: bool = False,
+    instead: str = INSTEAD,
+    names: Any = None,
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -395,7 +405,15 @@ def function_bounds(
     ran off as their fit recorded them (``_Fit.limits``), and a refit
     with no value
     of the one parameter bounded (``nan``, #1684) left out of it; ``note``
-    goes into the refits' warning."""
+    goes into the refits' warning. With ``skip_missing``, a value a refit
+    does not define (``nan``) is left out of that value's interval, which
+    is read from the refits (and its BCa acceleration from the jackknife
+    refits) that define it, and refused past half of them, with the
+    engine's warning (``percentile_interval(nan_skip=True)``,
+    :func:`~surpyval.univariate._refit_bounds.bca_bounds`), which names
+    each value by ``names`` (one per value, flattened; by default its
+    index) and says to use ``instead`` (by default the engine's
+    ``INSTEAD``)."""
     fits.warn(note)
 
     def of(f: _Fit) -> npt.NDArray:
@@ -413,16 +431,39 @@ def function_bounds(
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
+    missing = skip_missing and bool(np.isnan(draws).any())
     if kind == "bca":
         jack, weights = jackknife_draws(
             resampling(model),
             lambda f: np.ravel(value(of(f), f.center)),
             _jackknife(model),
         )
-        a = jackknife_acceleration(jack, weights).reshape(shape)
-        cb = bca_interval(draws, est, a, alpha_ci, side)
+        if skip_missing:
+            from surpyval.univariate._refit_bounds import bca_bounds
+
+            cb = bca_bounds(
+                draws,
+                est,
+                jack,
+                weights,
+                alpha_ci,
+                side,
+                names=names,
+                instead=instead,
+            )
+        else:
+            a = jackknife_acceleration(jack, weights).reshape(shape)
+            cb = bca_interval(draws, est, a, alpha_ci, side)
     else:
-        cb = percentile_interval(draws, alpha_ci, side, est)
+        cb = percentile_interval(
+            draws,
+            alpha_ci,
+            side,
+            est,
+            nan_skip=missing,
+            instead=instead,
+            names=names,
+        )
     if on == "sf":
         if bound == "two-sided":
             cb = cb[..., ::-1]
@@ -499,13 +540,20 @@ def cb_bootstrap(
     kind: str = "bootstrap",
 ) -> npt.NDArray:
     """``cb(method=kind)``: the interval of ``on`` over the refits at each
-    ``x`` and row of ``Z`` (paired as for ``sf``). ``sf``, ``ff`` and
-    ``Hf`` are one interval, on the cumulative hazard, so they agree
-    exactly; below the support the bound is the estimate."""
+    ``x`` and row of ``Z`` (paired as for ``sf``, and as the Wald
+    ``cb``, which has refused rows that do not pair: one time is used for
+    every row, one row at every time). ``sf``, ``ff`` and ``Hf`` are one
+    interval, on the cumulative hazard, so they agree exactly; below the
+    support the bound is the estimate."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
     fits = refits(model, n_boot, random_state)
     t = np.asarray(x, dtype=float)
     rows = model._prepare_Z(Z)
+    # One time for several rows is one bound per row, as the Wald cb
+    # gives (#1970: the bounds took the times' shape, and the refits
+    # raised numpy's broadcast error).
+    n_rows = covariate_rows(rows, model._n_covariates()).shape[0]
+    t = np.broadcast_to(t, np.broadcast_shapes(t.shape, (n_rows,)))
     lower = float(model.distribution.support[0])
     below = t < lower
     x_in = np.where(below, lower + 1.0 if np.isfinite(lower) else 0.0, t)

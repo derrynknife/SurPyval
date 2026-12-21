@@ -42,6 +42,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     aliased_columns,
     constant_columns,
     covariate_columns,
@@ -1968,6 +1969,10 @@ class PanelCountRegression(SerialisableMixin):
                     "Zhang 2007)"
                 ),
             )
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            # (a one-sided bound is a 0-d array here, as for the others)
+            return aliased if bound == "two-sided" else np.asarray(aliased[0])
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
         col = betas[:, k]

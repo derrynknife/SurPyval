@@ -12,6 +12,7 @@ and replicate count were fixed before the first run.
 """
 
 import copy
+import math
 import warnings
 
 import numpy as np
@@ -43,10 +44,16 @@ def exact_wald_coverage(n0, n1, level=0.95):
     return float(F.cdf(np.exp(h)) - F.cdf(np.exp(-h)))
 
 
-def test_the_wald_coefficient_interval_has_its_exact_coverage(aft):
+def test_the_wald_coefficient_interval_has_its_exact_coverage(
+    aft, monkeypatch
+):
     exact = exact_wald_coverage(10, 10)
     assert round(exact, 5) == 0.94339
     n_sim = 1000
+    # Every warning is an error, but the notice of a long run is off: it
+    # is read from the clock, so with it on, the result would depend on
+    # the machine's speed (#1943).
+    monkeypatch.setattr(engine, "LONG_RUN", math.inf)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check = aft.coverage_check(

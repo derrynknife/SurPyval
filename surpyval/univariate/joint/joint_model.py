@@ -23,6 +23,7 @@ from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
 )
+from surpyval.univariate.regression._aliasing import aliased_bound
 from surpyval.utils.linalg import bound_signs, standard_errors_of
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.shapes import keeps_query_shape
@@ -2179,6 +2180,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         method = self._bound_method("param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "lr":
             return lr_param_cb(self, name, alpha_ci, bound)
         if method in ("bootstrap", "bca"):

@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import warn_no_covariance
 
+from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound
 
 if TYPE_CHECKING:
@@ -683,11 +684,14 @@ class InferenceMixin:
                     ", ".join(names[self.k_dist :]),
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if lr:
             return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
-            check_option("bound", bound, BOUNDS)
             return param_cb_bootstrap(
                 self, idx, alpha_ci, bound, n_boot, random_state, method
             )
@@ -790,7 +794,9 @@ class InferenceMixin:
             Times at which to evaluate the bound(s).
         Z : array like
             A single covariate vector, used at every ``x`` (one row per
-            ``x`` is paired element-wise, as for :meth:`sf`).
+            ``x`` is paired element-wise, as for :meth:`sf`, and a single
+            ``x`` is used for every row, a bound per row), by every
+            ``method``. Other row counts are refused.
         on : {'sf', 'ff', 'Hf', 'hf', 'df'}, optional
             The function to bound. Default ``'sf'``.
         alpha_ci : float, optional
@@ -1225,6 +1231,72 @@ def _data_bounds(offered: tuple[str, ...]) -> str:
 
 
 def offered_without_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
+    bound the model refuses as a documented gap (its ``_lr_gap``, a
+    ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    offered, reasons = _offered_by_data(owner, name, offered)
+    lr_gap = getattr(owner, "_lr_gap", None)
+    gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None
+    if gap is None:
+        return offered, reasons
+    reasons = {**reasons, "lr": gap}
+    gone = {"lr"}
+    if getattr(owner, "is_tvc", False):
+        # (a fit to time-varying covariates has no bootstrap either, and
+        # with the likelihood-ratio bound refused only the Wald bound runs)
+        why = (
+            "a resample would need each subject's covariate path, which a "
+            "fit to time-varying covariates does not keep"
+        )
+        for kind in ("bootstrap", "bca"):
+            if kind in offered:
+                reasons[kind] = (why, gap[1])
+                gone.add(kind)
+    return tuple(kind for kind in offered if kind not in gone), reasons
+
+
+def lr_gaps(parts: Any) -> tuple[str, str] | None:
+    """The documented likelihood-ratio gap of a model built on others (a
+    competing-risks regression's causes, a multi-state model's
+    transitions), as ``(why, use)`` for
+    :func:`~surpyval.utils.validation.check_bound_method`, or ``None``
+    where none of ``parts`` (``(label, model)`` pairs) has one: each
+    part's own ``_lr_gap``, so a composite refuses ``method='lr'`` with
+    its parts' reason. The composite calls it only where it holds its
+    data, so a restored one gives its refusal for want of the data, which
+    names what runs."""
+    from surpyval.utils.validation import bound_owner
+
+    found = []
+    for label, part in parts:
+        lr_gap = getattr(part, "_lr_gap", None)
+        gap = lr_gap() if callable(lr_gap) else None
+        if gap is not None:
+            found.append((label, bound_owner(part), gap))
+    if not found:
+        return None
+    grouped: dict = {}
+    for label, owner, gap in found:
+        grouped.setdefault((owner, gap), []).append(label)
+    clauses = []
+    for (owner, gap), labels in grouped.items():
+        why = gap[0]
+        if len(labels) == 1:
+            clauses.append(f"the model of {labels[0]} is a {owner}")
+        else:
+            named = ", ".join(labels[:-1]) + f" and {labels[-1]}"
+            clauses.append(f"the models of {named} are each a {owner}")
+            if why.startswith("its "):
+                why = "each one's " + why[len("its ") :]
+        clauses[-1] += f", and {why}"
+    return "; ".join(clauses), found[0][2][1]
+
+
+def _offered_by_data(
     owner: Any, name: str, offered: tuple[str, ...]
 ) -> tuple[tuple[str, ...], dict]:
     """The bound methods a regression model can run, and the reasons for

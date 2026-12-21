@@ -90,7 +90,12 @@ from surpyval.utils.weights import (
     warn_if_few_effective,
 )
 
-from .._aliasing import aliased_columns, constant_columns, warn_aliased
+from .._aliasing import (
+    aliased_columns,
+    constant_columns,
+    warn_aliased,
+    warn_not_estimated,
+)
 from .._concordance import ConcordanceMixin
 from .._early_stop import beyond, warn_if_stopped
 from .._fit_skeleton import draws_by_row
@@ -633,17 +638,28 @@ class AalenAdditiveModel(
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
         if method == "bootstrap":
-            return self._bootstrap_cumulative_cb(
+            out = self._bootstrap_cumulative_cb(
                 t, cols, alpha_ci, bound, n_boot, random_state
             )
-        refuse_unused_bootstrap_options(n_boot, random_state, method)
-        B = self._B_at(t)[:, cols]
-        se = np.sqrt(self._B_var_at(t)[:, cols])
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            return np.stack([B - z * se, B + z * se], axis=-1)
-        z = norm.isf(alpha_ci)
-        return B - z * se if bound == "lower" else B + z * se
+        else:
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
+            B = self._B_at(t)[:, cols]
+            se = np.sqrt(self._B_var_at(t)[:, cols])
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([B - z * se, B + z * se], axis=-1)
+            else:
+                z = norm.isf(alpha_ci)
+                out = B - z * se if bound == "lower" else B + z * se
+        # An aliased column's cumulative coefficient (nan in B) has no
+        # bound by any method, before the first event time too: its
+        # entries are nan, with one warning naming it.
+        held = np.isin(np.asarray(cols) - 1, self.aliased)
+        if held.any():
+            out = np.array(out, dtype=float)
+            out[:, held] = np.nan
+            warn_not_estimated([self.term_names[j] for j in cols[held]])
+        return out
 
     def _bootstrap_cumulative_cb(
         self,

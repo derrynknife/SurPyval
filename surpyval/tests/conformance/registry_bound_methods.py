@@ -238,10 +238,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
     },
     # The fixture's fit ran a onto the smallest observation, where the
-    # likelihood is unbounded: no maximum, so no likelihood-ratio bound,
-    # refused by name (#1862); the bootstrap stays
+    # likelihood is unbounded: no maximum, so no bound of any kind, each
+    # refused by name whatever its method= (#1862, the maintainer, 19 Dec
+    # 2026); the case sweeps none (registry_cases.py, _NO_BOUNDS)
     "Beta4": {
-        method: ("bootstrap", "bca")
+        method: ()
         for method in (
             "cb",
             "cs_cb",
@@ -333,8 +334,19 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
-    "GumbelAH": {
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
+    "GammaAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
+    },
+    "GumbelAH": {
+        "mean_cb": ("bca",),
     },
     # (no copula parameter: IFM's estimate is the joint maximum, so the
     # profile-likelihood bounds are offered, #1636; the other copula
@@ -368,8 +380,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "LogNormal[zi]": {
         "mean_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "LogisticAH": {
-        "mean_cb": ("bootstrap", "bca"),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "NegativeBinomial": {
         "cb": ("bootstrap", "bca"),
@@ -377,8 +397,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "NormalAH": {
-        "mean_cb": ("bootstrap", "bca"),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Poisson": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -419,8 +447,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second optimum at a large shape, where the search can stop
+    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
+        "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
         "cs_cb": ("bootstrap", "bca"),

@@ -800,9 +800,46 @@ def _undeclared(case, model):
                 params = inspect.signature(getattr(model, name)).parameters
         except (TypeError, ValueError, AttributeError):
             continue
-        if any(p in params for p in _LEVEL_NAMES + ("bound",)):
-            missing.append(name)
+        if not any(p in params for p in _LEVEL_NAMES + ("bound",)):
+            continue
+        if _refuses_without_maximum(model, name):
+            # refused, whatever its method=, on a fit with no maximum (a
+            # Beta4 end run onto an observation, #1862), saying why and
+            # what to use: test_beta4_no_maximum.py checks each. (Called
+            # only for a bound method: calling every public method with
+            # its defaults would run bootstrap() too.)
+            continue
+        missing.append(name)
     return missing
+
+
+def _refuses_without_maximum(model, name):
+    """Whether the bound method ``name`` refuses as documented on a fit
+    with no maximum (#1862): a ValueError that it has no bound of any
+    kind, saying why and naming how='MPS'. Called with its own defaults
+    and a query at the middle of the data."""
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return False
+    method = getattr(model, name, None)
+    if not callable(method):
+        return False
+    params = inspect.signature(method).parameters
+    middle = float(np.median(np.asarray(model.data["x"], dtype=float)))
+    args = {
+        "param_cb": ("alpha",),
+        "quantile_cb": (0.5,),
+        "cs_cb": (0.1, middle),
+    }.get(name, (middle,) if params and "x" in params else ())
+    try:
+        method(*args)
+    except ValueError as error:
+        message = str(error)
+        return "has no bound on this fit, of any kind" in message and (
+            "how='MPS'" in message
+        )
+    except Exception:  # noqa: BLE001 (not the documented refusal)
+        return False
+    return False
 
 
 def _refuses_induced(model):

@@ -36,6 +36,21 @@ each refit, and reports the share that hold the fitted model's value,
 with its Monte Carlo standard error :math:`\sqrt{c(1 - c)/n_{sim}}`.
 
 .. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    import warnings
+
+    # The check's notice of a long run is estimated from the clock, so on a
+    # slow build machine it would print to stderr, which fails the build.
+    # Only that notice is ignored: any other warning still fails it.
+    warnings.filterwarnings(
+        "ignore",
+        message=r"coverage_check: \d+ replicates, about \d+ fits in all ",
+        category=UserWarning,
+    )
+
+.. jupyter-execute::
 
     import surpyval as surv
 

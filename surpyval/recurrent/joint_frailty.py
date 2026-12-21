@@ -65,6 +65,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     covariate_columns,
     dataframe_covariates,
     fit_columns,
@@ -2275,6 +2276,19 @@ class JointFrailtyModel(
         and ``gamma``, taken as 0 in predictions."""
         return np.flatnonzero(np.isnan(self.beta))
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients, in both
+        hazards (for ``param_cb``; ``alpha`` is ``nan`` for another
+        reason, ``theta`` estimated at 0, so a ``nan`` alone does not
+        say a parameter is an aliased coefficient)."""
+        names = self.parameter_names
+        p = self.n_covariates
+        return [
+            names[6 + j + block * p]
+            for block in (0, 1)
+            for j in self.aliased.tolist()
+        ]
+
     def _p(self) -> npt.NDArray:
         """The parameters as the predictions take them: an aliased
         coefficient, or alpha on the boundary, as 0."""
@@ -2900,24 +2914,28 @@ class JointFrailtyModel(
         f = "Hf" if name == "sf" else name
         side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
         region = self._region()
-        out = np.concatenate(
-            [
-                lr_function_cb(
-                    self,
-                    self._at_point(f, Zr, u, j),
-                    xs[j : j + 1],
-                    alpha_ci,
-                    side if name == "sf" else bound,
-                    zero=(
-                        (lambda at: at <= 0)
-                        if f != "iif"
-                        else (lambda at: False)
-                    ),
-                    region=region,
-                )
-                for j in range(xs.size)
-            ]
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            out = np.concatenate(
+                [
+                    lr_function_cb(
+                        self,
+                        self._at_point(f, Zr, u, j),
+                        xs[j : j + 1],
+                        alpha_ci,
+                        side if name == "sf" else bound,
+                        zero=(
+                            (lambda at: at <= 0)
+                            if f != "iif"
+                            else (lambda at: False)
+                        ),
+                        region=region,
+                    )
+                    for j in range(xs.size)
+                ]
+            )
         if name != "sf":
             return out
         return (
@@ -3327,6 +3345,9 @@ class JointFrailtyModel(
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:

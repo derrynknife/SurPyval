@@ -73,7 +73,11 @@ from surpyval.utils.validation import (
     unit_interval_range,
     warn_outside_unit_interval,
 )
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
@@ -516,6 +520,108 @@ def _first_reaching(
     return float(hi)
 
 
+def _counts(ks: list[float]) -> list:
+    """Counts, sorted, as whole numbers where they are."""
+    return [int(k) if float(k).is_integer() else k for k in sorted(ks)]
+
+
+class _BandWarnings:
+    """The warnings of a discrete quantile's likelihood-ratio band
+    (``_quantile_cb_discrete``), given once, not once per count searched:
+    a side of the band not confirmed (``warn_unsettled``) as one warning
+    on the quantile, naming its ``p`` and the counts, and any other
+    warning once each, as raised."""
+
+    def __init__(self) -> None:
+        self.caught: list[Any] = []
+        self.p = np.nan
+        self.k = np.nan
+        self._read = 0
+        self.ps: list[float] = []
+        self.ks: list[float] = []
+        self.reasons: list[str] = []
+        self.unsure = False
+        self.lost_ps: list[float] = []
+        self.lost_ks: list[float] = []
+        self.others: dict[tuple[type, str], None] = {}
+
+    @staticmethod
+    def _keep(values: list[float], value: float) -> None:
+        if value not in values:
+            values.append(value)
+
+    def take(self) -> None:
+        """Read the warnings raised since the last read, at count ``k``
+        of the search for ``p``."""
+        from surpyval._likelihood_ratio.check import FOUND, UNSETTLED
+        from surpyval._likelihood_ratio.engine import NOT_FOUND
+
+        for w in self.caught[self._read :]:
+            text = str(w.message)
+            if text.startswith(NOT_FOUND):
+                # (the band's end not found at this count: nan, which the
+                # quantile's search reads as not reaching p)
+                self._keep(self.lost_ps, self.p)
+                self._keep(self.lost_ks, self.k)
+                continue
+            if UNSETTLED not in text:
+                self.others.setdefault((w.category, text), None)
+                continue
+            self._keep(self.ps, self.p)
+            self._keep(self.ks, self.k)
+            said = [r for r, words in FOUND.items() if words in text]
+            if len(said) == len(FOUND):
+                # (a warning that says only what may have happened)
+                self.unsure = True
+            else:
+                self.reasons += [r for r in said if r not in self.reasons]
+        self._read = len(self.caught)
+
+    def give(self, alpha_ci: float, bound: str, instead: str) -> None:
+        """Give the warnings read, each once."""
+        from surpyval._likelihood_ratio.check import (
+            FOUND,
+            instead_text,
+            side_text,
+        )
+
+        self.take()
+        for (category, text), _ in self.others.items():
+            warnings.warn(text, category, stacklevel=caller_stacklevel())
+        if self.lost_ps:
+            warnings.warn(
+                "The likelihood-ratio bound on qf at p = "
+                f"{sorted(self.lost_ps)}{side_text(alpha_ci, bound)} is "
+                "read from the band on ff, which could not be found at the "
+                f"counts {_counts(self.lost_ks)} (the constrained optimiser "
+                "failed from every start); the quantile's search reads "
+                "those counts as not reaching p, so where the band does "
+                "reach p at one of them, the bound returned is beyond the "
+                f"band's. {instead_text(instead)}.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        if not self.ps:
+            return
+        if self.reasons and not self.unsure:
+            said = "; and ".join(FOUND[r] for r in self.reasons)
+        else:
+            said = (
+                f"{FOUND['search']}, {FOUND['witness']}, or the check "
+                "after the search could not be run at the bound's point"
+            )
+        ps = sorted(self.ps)
+        ks = _counts(self.ks)
+        warnings.warn(
+            f"The likelihood-ratio bound on qf at p = {ps}"
+            f"{side_text(alpha_ci, bound)} is read from the band on ff, "
+            f"whose bound at the counts {ks} is not confirmed as the "
+            f"region's extreme: {said}. {instead_text(instead)}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+
 # (family, function) pairs whose Jacobian needs reverse mode: a primitive
 # they use has no forward rule (the incomplete gamma and beta functions).
 # Remembered, so the forward attempt is made once, not once per band.
@@ -942,6 +1048,12 @@ class Parametric(
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
         # for any other.
         out.maximum = restored_maximum(model_dict, out.maximum)
+        # Whether the fit had no maximum, so that the bounds of a model
+        # restored without its data refuse (#1862); a dict written before
+        # "no_maximum" existed says so only through "maximum"
+        out._saved_no_maximum = bool(
+            model_dict.get("no_maximum", out.maximum == "no finite maximum")
+        )
         out._data_summary = model_dict.get("data_summary")
         if model_dict.get("event_counts") is not None:
             events, trials = model_dict["event_counts"]
@@ -1071,6 +1183,11 @@ class Parametric(
             }
         if self.bias_adjustment is not None:
             out["bias_adjustment"] = self.bias_adjustment
+        if getattr(self.dist, "_no_maximum", None) is not None:
+            # Whether the fit has no maximum (a Beta4 end run onto an
+            # observation), which a model restored without its data cannot
+            # check, so that its bounds refuse too (#1862).
+            out["no_maximum"] = self._no_maximum() is not None
         if self._bootstrap_refusal is not None:
             # Why the case bootstrap is refused on the data (a sensitivity
             # test's sequential design), so a restored model refuses it
@@ -1280,6 +1397,10 @@ class Parametric(
     #: where they are (a sensitivity test's sequential design,
     #: ``test_planning.sensitivity_fit``); ``None`` where they are not.
     _bootstrap_refusal: str | None = None
+    #: Whether a model restored without its data was fitted with no
+    #: maximum (:meth:`_no_maximum`), as its dict recorded it
+    #: (``"no_maximum"``), so that its bounds refuse too (#1862).
+    _saved_no_maximum: bool = False
 
     #: The bootstrap refits drawn for ``method="bootstrap"`` and
     #: ``method="bca"`` (``_bootstrap.refits``), by ``(n_boot,
@@ -1591,6 +1712,7 @@ class Parametric(
             out.hess_inv = rescale.carried(out.hess_inv, slope)
         out._weibayes_alpha_ci = self._weibayes_alpha_ci
         out._bootstrap_refusal = self._bootstrap_refusal
+        out._saved_no_maximum = self._saved_no_maximum
         out.unit = new_unit
         if self.data is not None:
             self._rescale_data_into(out, d)
@@ -1765,6 +1887,21 @@ class Parametric(
         from . import _bootstrap
 
         return _bootstrap.bootstrap(self, n_boot, random_state)
+
+    def _lr_instead(self) -> str:
+        """What a likelihood-ratio bound's warning says to use on this
+        fit: the bootstrap, which every likelihood-ratio bound method of
+        a ``Parametric`` model offers, and ``coverage_check`` for the
+        bounds it checks, where it can simulate this fit's data again."""
+        from ._coverage_check import refusal
+
+        text = "Use method='bootstrap'"
+        if refusal(self) is None:
+            text += (
+                ", or check the method's coverage on this fit with "
+                "coverage_check (for cb, quantile_cb, param_cb and mean_cb)"
+            )
+        return text
 
     def coverage_check(
         self,
@@ -2570,21 +2707,21 @@ class Parametric(
             t=self.data["t"],
         )
 
-    def _lr_no_maximum(self) -> tuple[str, str] | None:
-        """Why this fit has no likelihood-ratio bounds because it is not a
+    def _no_maximum(self) -> tuple[str, str] | None:
+        """Why this fit has no bounds of any kind because it is not a
         maximum of its likelihood, which is unbounded where the search
         stopped, and what to use instead, as ``(why, use)``; ``None``
-        otherwise. The family says (``_lr_no_maximum``: a Beta4 end run
-        onto its extreme observation, #1862); an offset run onto the
-        first failure is refused by the offset's searches (#1689)."""
-        family = getattr(self.dist, "_lr_no_maximum", None)
-        if (
-            family is None
-            or self.method != "MLE"
-            or self.data is None
-            or self.offset
-        ):
+        otherwise. The family says (``_no_maximum``: a Beta4 end run onto
+        its extreme observation, #1862); an offset run onto the first
+        failure is refused by the offset's searches (#1689)."""
+        family = getattr(self.dist, "_no_maximum", None)
+        if family is None or self.method != "MLE" or self.offset:
             return None
+        if self.data is None:
+            # restored without its data: as the dict recorded it
+            if not self._saved_no_maximum:
+                return None
+            return self.dist._no_maximum_without_data()
         self._ensure_surv_data()
         names = list(self.dist.parameter_names)
         fixed = {
@@ -2594,6 +2731,21 @@ class Parametric(
         }
         with np.errstate(all="ignore"):
             return family(self.surv_data, self.params[: len(names)], fixed)
+
+    def _refuse_no_maximum(self, name: str) -> None:
+        """Refuse the bound method ``name`` of a fit with no maximum
+        (:meth:`_no_maximum`), whatever its ``method=``: Wald, likelihood
+        ratio and bootstrap alike, as the maintainer decided (#1862).
+        Every bound method calls it before anything else is computed."""
+        no_maximum = self._no_maximum()
+        if no_maximum is None:
+            return
+        why, use = no_maximum
+        raise ValueError(
+            f"{self.dist.name}.{name} has no bound on this fit, of any "
+            "kind (method='wald', the default, 'lr', 'bootstrap' or 'bca'): "
+            f"{why}. Use {use}."
+        )
 
     def _is_fixed_param(self, name: str) -> bool:
         """Whether ``name`` was fixed at fit time."""
@@ -3430,7 +3582,10 @@ class Parametric(
         if inside.any():
             xi, gi = xs[inside], gs[inside]
             if self._is_lr("cs_cb", method, bootstrap=True):
-                found = self._cs_cb_lr(xi, gi, alpha_ci, side)
+                from surpyval._likelihood_ratio.check import bound_as_asked
+
+                with bound_as_asked(bound):
+                    found = self._cs_cb_lr(xi, gi, alpha_ci, side)
             elif kind := self._boot_kind(method):
                 from . import _bootstrap
 
@@ -5336,10 +5491,10 @@ class Parametric(
                 ),
             )
         # A fit that is not a maximum, its likelihood unbounded where it
-        # stopped (a Beta4 end on an observation, #1862), has no
-        # likelihood region to bound
-        no_maximum = self._lr_no_maximum()
-        offered: tuple[str, ...] = ("wald",) if no_maximum else ("wald", "lr")
+        # stopped (a Beta4 end on an observation, #1862), has no bound of
+        # any kind
+        self._refuse_no_maximum(name)
+        offered: tuple[str, ...] = ("wald", "lr")
         refused: Any = None
         if bootstrap and self._bootstrap_refusal is not None:
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
@@ -5371,7 +5526,6 @@ class Parametric(
             name,
             method,
             offered,
-            lr=no_maximum,
             exact=exact,
             bootstrap=refused,
             bca=refused,
@@ -5385,7 +5539,9 @@ class Parametric(
         parameters, or restored from a dict saved without them): the Wald
         bound, where it carries a covariance, is the only one it can
         compute; every other kind is refused by name, and with no
-        covariance every call is (#1693)."""
+        covariance every call is (#1693). A fit with no maximum has no
+        bound of any kind (#1862)."""
+        self._refuse_no_maximum(name)
         what = f"{self.dist.name}.{name}"
         if not self._has_core_covariance():
             raise ValueError(
@@ -5449,6 +5605,7 @@ class Parametric(
         method: Any = None,
     ) -> None:
         self._refuse_unbounded_fit(method)
+        self._refuse_no_maximum(what)
         self._refuse_probability_model(what)
         check_option("bound", bound, BOUNDS)
         if not 0 < alpha_ci < 1:
@@ -5758,36 +5915,54 @@ class Parametric(
             # one-sided bound at alpha_ci for a one-sided bound on the
             # quantile, the end of the two-sided band otherwise
             if lr:
-                values = np.array(
-                    [
-                        self._ff_band_end(k, end, alpha_ci, bound, method)
-                        for k in ks
-                    ]
-                )
+                values = np.empty(len(ks))
+                for j, k in enumerate(ks):
+                    if seen is not None:
+                        seen.k = float(k)
+                    values[j] = self._ff_band_end(
+                        k, end, alpha_ci, bound, method
+                    )
+                    if seen is not None:
+                        seen.take()
             else:
                 values = self._ff_band_ends_wald(ks, end, alpha_ci, bound, ctx)
             return np.where(np.isfinite(values), values, 0.0)
 
         block = 1 if lr else _QUANTILE_BLOCK
+        # the warnings of the likelihood-ratio band, each given once (not
+        # once per count): an unconfirmed side as one warning on the
+        # quantile, the p it was searched for and the counts named
+        seen = _BandWarnings() if lr else None
 
         def search(end: str) -> npt.NDArray:
-            return np.array(
-                [
+            out = []
+            for p_i in p:
+                if seen is not None:
+                    seen.p = float(p_i)
+                out.append(
                     _first_reaching(
                         lambda ks: band_ends(ks, end), start, p_i, block
                     )
-                    for p_i in p
-                ]
-            )
+                )
+            return np.array(out)
 
-        with ignoring_warnings():
-            # a warning of the band's is given once, not once per count
-            lower = np.full(len(p), np.nan)
-            upper = np.full(len(p), np.nan)
-            if bound in ("two-sided", "lower"):
-                lower = search("upper")
-            if bound in ("two-sided", "upper"):
-                upper = search("lower")
+        lower = np.full(len(p), np.nan)
+        upper = np.full(len(p), np.nan)
+        if seen is None:
+            with ignoring_warnings():
+                # (the Wald band's warnings are of its own counts)
+                if bound in ("two-sided", "lower"):
+                    lower = search("upper")
+                if bound in ("two-sided", "upper"):
+                    upper = search("lower")
+        else:
+            with collecting_warnings() as caught:
+                seen.caught = caught
+                if bound in ("two-sided", "lower"):
+                    lower = search("upper")
+                if bound in ("two-sided", "upper"):
+                    upper = search("lower")
+            seen.give(alpha_ci, bound, self._lr_instead())
         if bound == "two-sided":
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper
@@ -5797,12 +5972,18 @@ class Parametric(
     ) -> float:
         """The ``end`` of the band on ``F`` at one count ``k``, from
         ``cb``."""
-        if bound == "two-sided":
-            b = self.cb(k, on="ff", alpha_ci=alpha_ci, method=method)
-            return float(b[1] if end == "upper" else b[0])
-        return float(
-            self.cb(k, on="ff", alpha_ci=alpha_ci, bound=end, method=method)
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the quantile)
+        with bound_as_asked(bound):
+            if bound == "two-sided":
+                b = self.cb(k, on="ff", alpha_ci=alpha_ci, method=method)
+                return float(b[1] if end == "upper" else b[0])
+            return float(
+                self.cb(
+                    k, on="ff", alpha_ci=alpha_ci, bound=end, method=method
+                )
+            )
 
     def _ff_band_ends_wald(
         self,
@@ -6445,7 +6626,13 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         self._require_data("get_plot_data()")
         cb_func: Callable[[Any], Any] | None
-        if self.method == "MLE" and self._has_core_covariance():
+        # (a fit with no maximum has no band to draw: its bounds refuse,
+        # #1862)
+        if (
+            self.method == "MLE"
+            and self._has_core_covariance()
+            and self._no_maximum() is None
+        ):
 
             def _cb_func(x_model: npt.NDArray) -> Any:
                 # (the plot's band is drawn as the bound is, and an offset

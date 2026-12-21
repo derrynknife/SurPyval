@@ -96,6 +96,54 @@ _SERIALISABLE_REG_NAMES = {
 }
 
 
+#: The additive hazards baselines whose likelihood-ratio bounds are refused
+#: as a documented gap, by the baseline's name, and why (``_lr_gap``). A
+#: baseline is added by its name here.
+LR_GAP_ADDITIVE: dict[str, str] = {
+    "Weibull": (
+        "its likelihood-ratio region can hold a second optimum, at a large "
+        "Weibull shape, and the search can stop at the first, short of the "
+        "region's extreme with no warning (a 95% upper bound on the hazard "
+        "was found 7.8% short of a point inside the region); it is a known "
+        "gap, refused until the search reaches the second optimum"
+    ),
+    "Normal": (
+        "its likelihood-ratio search can stop short of the region's "
+        "extreme with no warning (a 95% upper bound on the hazard was "
+        "found 21% short of a point inside the region, joined to the "
+        "estimate by a path inside the region); it is a known gap, refused "
+        "until the search reaches the region's extreme"
+    ),
+    "Logistic": (
+        "its likelihood-ratio search can stop short of the region's "
+        "extreme with no warning (a 95% upper bound on the cumulative "
+        "hazard was found 7.3% short of a point inside the region, joined "
+        "to the estimate by a path inside the region); it is a known gap, "
+        "refused until the search reaches the region's extreme"
+    ),
+    "Gamma": (
+        "its likelihood-ratio region can hold a second piece, at a large "
+        "Gamma shape, which at high levels joins the estimate's, and the "
+        "search can stop short of it with no warning (99% upper bounds on "
+        "the cumulative hazard, the hazard and the density were found 11 "
+        "to 19% short of a point inside the region); it is a known gap, "
+        "refused until the search reaches the region's extreme"
+    ),
+}
+#: What to use instead: the case bootstrap, and on a fit to time-varying
+#: covariates (which has no bootstrap) the Wald bound alone.
+LR_GAP_USE = "method='bootstrap' or method='bca' (the case bootstrap)"
+#: The alternative where a model offers no bootstrap (a composite with no
+#: rows to resample).
+LR_GAP_USE_WALD = (
+    "method='wald' (the default), which is approximate in small samples"
+)
+LR_GAP_USE_TVC = (
+    "method='wald' (the default), the only bound this fit to time-varying "
+    "covariates offers, which is approximate in small samples"
+)
+
+
 class ParametricRegressionModel(
     AcceleratedLifeAnalysisMixin,
     ParameterBoundsMixin,
@@ -816,6 +864,46 @@ class ParametricRegressionModel(
         a multiplier."""
         return self.kind == ADDITIVE_HAZARD
 
+    def _lr_gap(self, name: str | None = None) -> tuple[str, str] | None:
+        """Why this model refuses ``method='lr'`` on every bound, as a
+        documented gap, and what to use instead, as ``(why, use)``;
+        ``None`` where it has the likelihood-ratio bounds.
+
+        An additive hazards model on a Weibull, Normal, Logistic or Gamma
+        baseline (``WeibullAH``, ``NormalAH``, ``LogisticAH``,
+        ``GammaAH``, or ``AH`` of one of those) refuses them: the search
+        can stop short of its likelihood-ratio region's extreme with no
+        warning (on the conformance fixtures, a 95% upper bound on the
+        hazard 7.8% short on a Weibull baseline and 21% on a Normal one,
+        on the cumulative hazard 7.3% on a Logistic one, and 99% bounds
+        11 to 19% short on a Gamma one, each against a point of the
+        estimate's own piece of the region). The baselines are listed by
+        name in ``LR_GAP_ADDITIVE``, each with its own reason. Read by
+        ``offered_without_data``, so every bound method that takes
+        ``method=`` refuses it the same way, and by ``lr_gaps`` for the
+        models built on such fits (competing risks, multi-state).
+
+        ``None`` too on a fit with weights, whose own refusal (the
+        weighted likelihood-ratio statistic is not chi-squared, and the
+        Wald bound uses the robust covariance) is given, as before. A
+        model without its data is refused for that first, by
+        ``offered_without_data``. ``None`` too for ``mean_cb`` (``name``)
+        on a baseline on the whole line, whose mean has no
+        likelihood-ratio bound at all: ``mean_cb`` gives that refusal,
+        which names the Wald bound, as before."""
+        if not self._is_additive():
+            return None
+        why = LR_GAP_ADDITIVE.get(self.distribution.name)
+        if why is None:
+            return None
+        if getattr(self, "weighted", False):
+            return None
+        if name == "mean_cb" and not np.isfinite(
+            float(self.distribution.support[0])
+        ):
+            return None
+        return why, LR_GAP_USE_TVC if self.is_tvc else LR_GAP_USE
+
     def _has_center(self) -> bool:
         """Whether the baseline is at a nonzero covariate ``center``."""
         return self.center is not None and bool(np.any(self.center))
@@ -1344,7 +1432,9 @@ class ParametricRegressionModel(
             "is negative at {} of the {} queried points: they are outside "
             "the model's support for those covariates, where it is not a "
             "distribution (sf would exceed 1, or fall and rise again), and "
-            "the values there are nan. The fit keeps every observed point "
+            "the values there are nan. A bound there is nan too: the "
+            "model's value at that covariate row is undefined, so query "
+            "rows inside the support. The fit keeps every observed point "
             "inside the support; a proportional hazards model (e.g. {}PH) "
             "has no such limit.".format(count, size, self.distribution.name),
             RuntimeWarning,

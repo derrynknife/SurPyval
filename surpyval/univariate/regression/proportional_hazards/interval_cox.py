@@ -131,7 +131,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
@@ -879,17 +885,20 @@ class IntervalCoxPHModel(
             if self._boot is not None and self._boot[0] == key:
                 return self._boot[1]
         p = np.asarray(self.beta).size
+        # (a refit drops the columns the fit dropped, as CoxPH's does; a
+        # resample that aliases a column the fit estimated fails)
+        kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, dtype=float)))
 
         def refit(sample: _Data) -> SimpleNamespace:
-            fit = _Fit(sample, np.arange(p), 1e-10)
+            fit = _Fit(sample, kept, 1e-10)
             aliased, scale = _aliased(sample)
-            if aliased.size:
+            if np.any(np.isin(aliased, kept)):
                 raise ValueError("a coefficient is aliased in the resample")
-            state = _check_maximum(fit, scale, np.arange(p), warn=False)
+            state = _check_maximum(fit, scale, kept, warn=False)
             beta = fit.solution.beta
             if state == "no finite maximum":
-                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
-            return SimpleNamespace(beta=beta, maximum=state)
+                beta = at_limit(beta, _runaway(fit, scale, kept))
+            return SimpleNamespace(beta=expand(beta, kept, p), maximum=state)
 
         rs = self._resampling(refit, "use method='profile'")
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
@@ -1093,6 +1102,12 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
+            return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)

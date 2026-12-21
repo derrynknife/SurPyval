@@ -24,6 +24,7 @@ from ..parametric import Parametric
 from ._discrete_tails import refine_quantile
 from ._single_probability import (
     attach_probability_covariance,
+    check_probability_method,
     event_counts,
     probability_bounds,
 )
@@ -723,10 +724,12 @@ class Binomial_(DiscreteParametricFitter):
         """``model.param_cb`` (#580): bounds on ``p`` from the events in
         all the trials (see ``Bernoulli.fit``), the bootstrap's by
         resampling the trials; the number of trials ``n`` is known, so its
-        interval is the degenerate one at its value."""
+        interval is the degenerate one at its value, with ``method``,
+        ``bound`` and ``alpha_ci`` checked as for ``p`` (#1937)."""
         if name == "n":
             from surpyval.utils.linalg import bound_signs
 
+            check_probability_method(method)
             _, signs = bound_signs(alpha_ci, bound)
             return np.full(signs.shape, float(model.params[0]))
         if name != "p":

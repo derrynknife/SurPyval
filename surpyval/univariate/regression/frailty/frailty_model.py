@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
@@ -509,6 +510,9 @@ class _SharedFrailty(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(self, name, bound)
+        if aliased is not None:
+            return aliased
         if method == "lr":
             return self._lr_param_cb(name, alpha_ci, bound)
         if method != "wald":

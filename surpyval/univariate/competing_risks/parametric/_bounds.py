@@ -41,6 +41,7 @@ import numpy.typing as npt
 from autograd import grad
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
@@ -405,7 +406,12 @@ def lr_curve(
     of it), over ``region``. ``est`` is the estimate of the value at each
     point and ``ceiling`` its largest possible value: where the estimate
     is not strictly between 0 and it (no failure possible yet, or
-    certain) both bounds are the estimate."""
+    certain) both bounds are the estimate. A ceiling that is not a
+    number (the model could not give it) is the scale's own, 1 on a
+    cumulative incidence and ``inf`` on a cumulative hazard, so the
+    point is searched, not skipped: the ceiling only tells a certain
+    value from one with a band, and the search on the logit or log
+    scale needs no other."""
     # The side on the searched scale each asked side comes from: the
     # survival falls as the cumulative hazard rises.
     side = bound
@@ -413,6 +419,8 @@ def lr_curve(
         side = {"lower": "upper", "upper": "lower"}[bound]
     width = 2 if side == "two-sided" else 1
     out = np.repeat(est[:, None], width, axis=1)
+    top = 1.0 if on == "cif" else np.inf
+    ceiling = np.where(np.isnan(ceiling), top, ceiling)
     for j in range(est.size):
         if not (np.isfinite(est[j]) and 0 < est[j] < ceiling[j]):
             continue
@@ -423,7 +431,9 @@ def lr_curve(
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
 
-        found = profile(rebuild, region, psi, alpha_ci, side)
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            found = profile(rebuild, region, psi, alpha_ci, side)
         out[j] = expit(found) if on == "cif" else np.exp(found)
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
