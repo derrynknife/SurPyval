@@ -1287,7 +1287,7 @@ class ProportionalOddsModel(
 
                 return Resampling(n, refit)
 
-            rb = RefitBounds(resampling, point)
+            rb = RefitBounds(resampling, point, alternative="method='lr'")
             self.__dict__["_refit_bounds"] = rb
         fits = rb.refits(n_boot, random_state)
         fits.warn(

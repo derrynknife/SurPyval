@@ -333,7 +333,10 @@ def refit_bounds(model: MixtureModel) -> RefitBounds:
     if kept is not None and kept.point == point.tobytes():
         return kept
     out = RefitBounds(
-        lambda: _resampling(model), point, lambda f: align(model, f)
+        lambda: _resampling(model),
+        point,
+        lambda f: align(model, f),
+        alternative="method='lr'",
     )
     model.__dict__["_refit_bounds"] = out
     return out

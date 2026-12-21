@@ -938,6 +938,7 @@ class CoxAalenModel(
             estimate.ravel(),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=[f"{n} at {s:g}" for s in t for n in names],
         )
         out = out.reshape(estimate.shape + out.shape[1:])
@@ -1219,6 +1220,7 @@ class CoxAalenModel(
             self.beta,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
 
     def _bootstrap_cb(
@@ -1269,6 +1271,7 @@ class CoxAalenModel(
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
 

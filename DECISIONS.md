@@ -15,6 +15,11 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-21
 
+### The bound a bootstrap warning names where every refit is on one side of the estimate (21 Dec 2026, #1949)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bootstrap warning that names a bound to use instead names one the model offers for the bound asked, on that fit, or none in particular. `percentile_interval` and `bca_interval` (and `bca_bounds`, `RefitBounds`) take the caller's `alternative` for the warning of a value every refit is strictly on one side of; with none it says "a bound that needs no refits, where the model offers one" (`NO_REFITS`), never `method='lr'`. Each caller passes what its model offers: the parametric family's own checks (`offered_alternative`: the likelihood-ratio or, on a probability-plotting fit, the pivotal bound, else Wald, else none, as on a fit by MPS, MSE or MOM); a frailty model the likelihood ratio, not Wald, which says nothing at a `theta` near 0 (none for the `theta` of a pickled `CoxFrailty`, whose profile a pickle does not keep); a parametric regression's `no_refits_alternative` (the likelihood ratio, Wald on a weighted fit or a whole-line additive mean, none on a baseline in `LR_GAP_ADDITIVE`); the models with no likelihood-ratio bound the Wald bound their past-half refusal already names; a composite with a cause or transition on such a baseline none, for the bounds that read every part (a competing-risks net function is its cause's own bound, and names only a bound the model's `cb` takes: `taking`). The conformance suite's bootstrap property follows the advice on every registry case. The refits warnings of the competing-risks and multi-state models name no bound where a part has the gap: not the Wald bound either, as the gap's refusal does not name it (#1929). | proposed | Principle 22 and the ruling that a warning names an alternative only if it works on that fit: the old text sent every model to `method='lr'`, which many have not got and the additive-hazards gap refuses (#1949). No value changes. | done |
 ### Likelihood-ratio bounds on a panel multi-state fit with no finite maximum (21 Dec 2026, #1980)
 
 | Decision | By | Reason | Status |

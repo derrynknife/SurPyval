@@ -51,6 +51,7 @@ from surpyval._bootstrap import (
     jackknife_acceleration,
     jackknife_draws,
     jackknife_fits,
+    offered_alternative,
     past_half,
     percentile_interval,
     warn_past_half,
@@ -428,6 +429,40 @@ def _instead(weighted: bool) -> str:
     return f"{first}, or fix the parameter (fixed=) where the model allows"
 
 
+def _alternative(
+    model: Any, name: str, parameter: str | None = None
+) -> str | None:
+    """The bounds that need no refits which ``model`` offers for its bound
+    method ``name`` (of the parameter ``parameter``, for ``param_cb``),
+    for the one-sided refits warning (#1949): the likelihood-ratio bound
+    (or, on a probability-plotting fit, the pivotal one), each where the
+    model's own checks accept it; else the Wald bound, where they do (a
+    weighted fit's, from the robust covariance); else none, as on a fit
+    by MPS, MSE or MOM, which has the bootstrap's bounds alone."""
+    from . import _offset_wald
+
+    def check(method: str) -> None:
+        if method != "pivotal":
+            # (the pivotal bound is a probability-plotting fit's own)
+            model._refuse_unbounded_fit(method)
+        model._refuse_weighted_method(method, bootstrap=True)
+        model._refuse_hr_bound(name, method)
+        model._bound_kind(name, method, bootstrap=True)
+        if method == "wald":
+            # The two refusals the Wald bound itself makes: no covariance
+            # (a Uniform), and an offset whose Wald bound is not regular
+            # or not built (a weighted fit's)
+            if not model._has_core_covariance():
+                raise model._no_covariance_error()
+            why = _offset_wald.refusal(model) if parameter == "gamma" else None
+            if why is not None:
+                raise ValueError(why)
+
+    return offered_alternative(check, ("lr", "pivotal")) or (
+        offered_alternative(check, ("wald",))
+    )
+
+
 def missing_note(name: str, missing: int, weighted: bool = False) -> str:
     """The part of the refits' one warning about the refits that have no
     value of the parameter ``name``: their run-off has no limit defined
@@ -503,11 +538,12 @@ def _bounds(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    name: str,
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval, or
     ``"bca"``) of ``value(m)``, a function of a model with one value per
     query point, over the refits of ``model``, about its value at
-    ``model``."""
+    ``model``, for its bound method ``name``."""
     fits = refits(model, n_boot, random_state)
     _warn(model, fits)
     est = np.asarray(value(model), dtype=float)
@@ -517,15 +553,20 @@ def _bounds(
             draws[i] = np.reshape(
                 np.asarray(value(fit.model), float), est.shape
             )
+    alternative = _alternative(model, name)
     if kind == "bootstrap":
-        return percentile_interval(draws, alpha_ci, bound, est)
+        return percentile_interval(
+            draws, alpha_ci, bound, est, alternative=alternative
+        )
     jack, weights = jackknife_draws(
         resampling(model),
         lambda f: np.ravel(value(f.model)),
         _jackknife(model),
     )
     a = jackknife_acceleration(jack, weights)
-    return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
+    return bca_interval(
+        draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+    )
 
 
 def cb_bootstrap(
@@ -556,6 +597,7 @@ def cb_bootstrap(
         side,
         n_boot,
         random_state,
+        "cb",
     )
     if on == "sf":
         if bound == "two-sided":
@@ -583,7 +625,14 @@ def quantile_cb_bootstrap(
     as its other quantile bounds are: the levels' interpolation between
     refits is not a value the quantile takes."""
     out = _bounds(
-        model, kind, lambda m: m.qf(p), alpha_ci, bound, n_boot, random_state
+        model,
+        kind,
+        lambda m: m.qf(p),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        "quantile_cb",
     )
     if not model.dist.discrete:
         return out
@@ -604,7 +653,14 @@ def mrl_cb_bootstrap(
     """``mrl_cb(method=kind)``: the bounds of the refits' mean residual
     lives ``mrl(x)``."""
     return _bounds(
-        model, kind, lambda m: m.mrl(x), alpha_ci, bound, n_boot, random_state
+        model,
+        kind,
+        lambda m: m.mrl(x),
+        alpha_ci,
+        bound,
+        n_boot,
+        random_state,
+        "mrl_cb",
     )
 
 
@@ -627,6 +683,7 @@ def rmst_cb_bootstrap(
         bound,
         n_boot,
         random_state,
+        "rmst_cb",
     )
 
 
@@ -652,7 +709,9 @@ def cs_cb_bootstrap(
         H = np.asarray(m.Hf(ends), dtype=float)
         return H[x.size :] - H[: x.size]
 
-    out = _bounds(model, kind, window, alpha_ci, bound, n_boot, random_state)
+    out = _bounds(
+        model, kind, window, alpha_ci, bound, n_boot, random_state, "cs_cb"
+    )
     return np.reshape(out, (x.size, -1))
 
 
@@ -675,6 +734,7 @@ def mean_cb_bootstrap(
         bound,
         n_boot,
         random_state,
+        "mean_cb",
     )
     return out[0]
 
@@ -733,14 +793,17 @@ def param_cb_bootstrap(
         return refused
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
+    alternative = _alternative(model, "param_cb", name)
     if kind == "bootstrap":
-        cb = percentile_interval(draws, alpha_ci, bound, est)
+        cb = percentile_interval(
+            draws, alpha_ci, bound, est, alternative=alternative
+        )
     else:
         jack, weights = jackknife_draws(
             resampling(model), lambda f: [f.point[idx]], _jackknife(model)
         )
         a = jackknife_acceleration(jack, weights)
-        cb = bca_interval(draws, est, a, alpha_ci, bound)
+        cb = bca_interval(draws, est, a, alpha_ci, bound, alternative)
     return np.atleast_1d(cb[0])
 
 

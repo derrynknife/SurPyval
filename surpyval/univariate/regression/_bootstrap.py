@@ -107,10 +107,13 @@ class Refits:
         """The baseline point of each kept refit."""
         return [f.center for f in self.draws.fits]
 
-    def warn(self, note: str = "") -> None:
+    def warn(self, note: str = "", name: str = "cb") -> None:
         """One warning: that the model itself has no finite maximum, or
         what happened to its refits (:meth:`surpyval._bootstrap.Refits.warn`),
-        with ``note`` (a parameter's refits with no value of it)."""
+        with ``note`` (a parameter's refits with no value of it). It says
+        to compare the bounds with the likelihood-ratio bound only where
+        the bound method ``name`` offers it on this fit
+        (:func:`no_refits_alternative`)."""
         if self.model.maximum == "no finite maximum":
             # On #583's test with 11 failures, such a fit's bootstrap
             # bounds closed onto its run-off estimate (#617; seen with the
@@ -125,16 +128,35 @@ class Refits:
                 stacklevel=caller_stacklevel(),
             )
             return
-        lr_gap = getattr(self.model, "_lr_gap", lambda: None)()
         compare = (
-            ""
-            if lr_gap is not None
-            else ", and compare them with method='lr', which needs no refits"
+            ", and compare them with method='lr', which needs no refits"
+            if no_refits_alternative(self.model, name) == "method='lr'"
+            else ""
         )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
             "treat the bounds as rough" + compare + note
         )
+
+
+def no_refits_alternative(model: Any, name: str = "cb") -> str | None:
+    """The bound that needs no refits which the bound method ``name`` of
+    ``model`` offers, for the bootstrap's warnings (#1949): the
+    likelihood-ratio bound, where it is offered; the Wald bound where it
+    is not, for a fit with weights (whose Wald bound takes the robust
+    covariance) or a mean on a baseline on the whole line of an additive
+    hazards model; and ``None`` for a model that refuses the
+    likelihood-ratio bound as a documented gap (``_lr_gap``), whose
+    refusal names the bootstrap, not the Wald bound."""
+    lr_gap = getattr(model, "_lr_gap", None)
+    if callable(lr_gap) and lr_gap(name) is not None:
+        return None
+    if getattr(model, "weighted", False):
+        return "method='wald'"
+    whole_line = not np.isfinite(float(model.distribution.support[0]))
+    if name == "mean_cb" and model._is_additive() and whole_line:
+        return "method='wald'"
+    return "method='lr'"
 
 
 def _refuse_unresamplable(model: Any) -> None:
@@ -392,6 +414,7 @@ def function_bounds(
     skip_missing: bool = False,
     instead: str = INSTEAD,
     names: Any = None,
+    name: str = "cb",
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -413,8 +436,10 @@ def function_bounds(
     :func:`~surpyval.univariate._refit_bounds.bca_bounds`), which names
     each value by ``names`` (one per value, flattened; by default its
     index) and says to use ``instead`` (by default the engine's
-    ``INSTEAD``)."""
-    fits.warn(note)
+    ``INSTEAD``). Its warnings name the bound that needs no refits which
+    the bound method ``name`` offers (:func:`no_refits_alternative`)."""
+    fits.warn(note, name)
+    alternative = no_refits_alternative(model, name)
 
     def of(f: _Fit) -> npt.NDArray:
         return f.limits if at_limits and f.limits is not None else f.params
@@ -450,10 +475,11 @@ def function_bounds(
                 side,
                 names=names,
                 instead=instead,
+                alternative=alternative,
             )
         else:
             a = jackknife_acceleration(jack, weights).reshape(shape)
-            cb = bca_interval(draws, est, a, alpha_ci, side)
+            cb = bca_interval(draws, est, a, alpha_ci, side, alternative)
     else:
         cb = percentile_interval(
             draws,
@@ -463,6 +489,7 @@ def function_bounds(
             nan_skip=missing,
             instead=instead,
             names=names,
+            alternative=alternative,
         )
     if on == "sf":
         if bound == "two-sided":

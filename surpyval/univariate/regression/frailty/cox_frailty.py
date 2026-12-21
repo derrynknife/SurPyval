@@ -46,6 +46,7 @@ import numpy.typing as npt
 import pandas as pd
 from scipy.optimize import minimize, minimize_scalar
 
+from surpyval._bootstrap import NO_REFITS
 from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
@@ -1301,6 +1302,14 @@ class CoxFrailtyModel(_SharedFrailty):
             )
             self.__dict__["_lr_search"] = search
         return profile_bounds(search, "theta", alpha_ci, bound)
+
+    def _refits_alternative(self, name: str) -> str | None:
+        # theta's profile is not kept by a pickle, and its likelihood-ratio
+        # bound refuses without it (a coefficient's is refitted from the
+        # data)
+        if name == "theta" and self.__dict__.get("_theta_profile") is None:
+            return NO_REFITS
+        return None
 
     def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
         data = self._fit_rows()
