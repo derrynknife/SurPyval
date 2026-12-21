@@ -165,3 +165,71 @@ def test_1960_panel_multistate_without_covariates_warns_too():
         out, why, caught = _caught(call)
         assert np.all(np.isnan(out)), label
         assert len(caught) == len(why) == 1, label
+
+
+_DOCTEST_DATA = dict(
+    x=[0, 1, 2, 3, 0, 1, 2, 0, 2, 3, 0, 1, 3],
+    s=["ok", "ok", "worn", "failed", "ok", "worn", "worn",
+       "ok", "worn", "failed", "ok", "ok", "worn"],
+    i=[1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4],
+    transitions=[("ok", "worn"), ("worn", "failed")],
+)  # fmt: skip
+NOT_FINITE = "could not be evaluated at the estimate (it has infinite or nan"
+
+
+def _nan_hessian_at(monkeypatch, theta_hat):
+    """The likelihood's Hessian made ``nan`` at ``theta_hat`` only, as
+    where its curvature overflows at the estimate."""
+    from surpyval.multistate import panel
+
+    hess = panel._Likelihood.hess
+
+    def patched(self, theta):
+        out = hess(self, theta)
+        if np.array_equal(theta, theta_hat):
+            return np.full_like(out, np.nan)
+        return out
+
+    monkeypatch.setattr(panel._Likelihood, "hess", patched)
+
+
+def _check_not_finite(model):
+    assert model._cov_theta is None
+    assert not model._information_finite
+    for label, call in _wald_calls(model):
+        out, _, caught = _caught(call)
+        assert np.all(np.isnan(out)), label
+        assert len(caught) == 1, (label, [str(w.message) for w in caught])
+        message = str(caught[0].message)
+        # what happened, in words of its own (the fit gave no warning),
+        # not the positive-definite reason, and what to do
+        assert NOT_FINITE in message, label
+        assert "positive definite" not in message, label
+        assert "no standard errors" in message, label
+        assert "simplify the model and refit" in message, label
+        assert caught[0].filename == __file__, label
+
+
+def test_1960_an_information_matrix_that_is_not_finite_is_named(
+    monkeypatch,
+):
+    fit = PanelMultiState.fit(**_DOCTEST_DATA)
+    assert fit._information_finite
+    _nan_hessian_at(monkeypatch, fit._theta)
+    # the fit itself says nothing of it, so the bound's warning must
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = PanelMultiState.fit(**_DOCTEST_DATA)
+    assert caught == []
+    np.testing.assert_array_equal(model._theta, fit._theta)
+    _check_not_finite(model)
+
+
+def test_1960_a_restored_fit_names_the_same_reason(monkeypatch):
+    fit = PanelMultiState.fit(**_DOCTEST_DATA)
+    saved = fit.to_dict()
+    saved["cov_theta"] = None
+    # a saved fit with no covariance: the reason is found again
+    assert PanelMultiState.from_dict(saved)._information_finite
+    _nan_hessian_at(monkeypatch, fit._theta)
+    _check_not_finite(PanelMultiState.from_dict(saved))
