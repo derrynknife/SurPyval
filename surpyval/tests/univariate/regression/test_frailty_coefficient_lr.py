@@ -202,7 +202,8 @@ def test_an_aliased_column_is_nan_and_the_others_are_unchanged():
     aliased = np.column_stack([Z[:, 0], 2 * Z[:, 0], Z[:, 1]])
     with pytest.warns(UserWarning):
         model = sp.CoxFrailty.fit(x, Z=aliased, c=c, groups=g)
-    assert np.isnan(model.param_cb("coef_1", method="lr")).all()
+    with pytest.warns(UserWarning, match="was not estimated"):
+        assert np.isnan(model.param_cb("coef_1", method="lr")).all()
     plain = sp.CoxFrailty.fit(x, Z=Z, c=c, groups=g)
     np.testing.assert_allclose(
         model.param_cb("coef_2", method="lr"),
