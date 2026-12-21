@@ -551,6 +551,12 @@ v0.34 (unreleased)
   bounds, or the ends fixed where they are known. A fit with both ends
   outside the data (``model.maximum`` is ``"verified"``) keeps its
   likelihood-ratio bounds, unchanged (#1862).
+- ``Binomial``'s ``param_cb("n", method=...)`` now checks ``method``:
+  an unknown one raises the ``ValueError`` it raises for ``p``, naming
+  the argument and the methods there are. The number of trials is known,
+  so its bound is still its value; it was returned whatever ``method``
+  said. This is the row the bounds matrix lists as "method= is not
+  checked" (#1937).
 
 **Maintenance.**
 
