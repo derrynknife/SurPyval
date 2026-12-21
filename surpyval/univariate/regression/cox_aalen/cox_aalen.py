@@ -144,6 +144,7 @@ from surpyval.utils.validation import (
 from .._aliasing import (
     aliased_bound,
     aliased_columns,
+    aliased_rows,
     constant_columns,
     warn_aliased,
 )
@@ -703,7 +704,9 @@ class CoxAalenModel(
             out = self._bootstrap_param_cb(
                 alpha_ci, bound, n_boot, random_state
             )
-            return out if name is None else out[names.index(name)]
+            if name is not None:
+                return out[names.index(name)]
+            return aliased_rows(self, out, names)
         refuse_unused_bootstrap_options(n_boot, random_state, method)
         b = np.asarray(self.beta, dtype=float)
         se = self.standard_errors(robust)
@@ -713,7 +716,9 @@ class CoxAalenModel(
         else:
             z = norm.isf(alpha_ci)
             out = b - z * se if bound == "lower" else b + z * se
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        return aliased_rows(self, out, names)
 
     # -- the cumulative coefficients --------------------------------------
 
@@ -1189,11 +1194,11 @@ class CoxAalenModel(
             "method='wald'",
         )
         draws = fits.values.reshape(-1, self.beta.size)
-        warn_unestimated(
-            np.sum(np.isnan(draws), axis=0),
-            draws.shape[0],
-            self.parameter_names,
-        )
+        # (an aliased coefficient, which the model itself does not
+        # estimate, is not counted: param_cb says so of it)
+        missing = np.sum(np.isnan(draws), axis=0)
+        missing[np.isnan(self.beta)] = 0
+        warn_unestimated(missing, draws.shape[0], self.parameter_names)
         return percentile_interval(
             draws,
             alpha_ci,

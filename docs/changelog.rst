@@ -338,6 +338,23 @@ v0.34 (unreleased)
   ``CoxAalen``, ``LandmarkCox.beta_cb`` and
   ``AalenAdditive.cumulative_coefficients_cb``.
 
+- The bounds #1936 did not reach now say when a coefficient was aliased
+  (#1946): ``QuantileRegression.param_cb`` (both forms), every method of
+  ``param_cb`` on ``ProportionalIntensityHPP`` and
+  ``ProportionalIntensityNHPP``, the bootstrap ``param_cb`` of
+  ``PanelCountRegression``, ``param_cb(name=None)`` on ``BuckleyJames``,
+  ``RankAFT`` and ``CoxAalen``, ``LandmarkCox.beta_cb`` and
+  ``AalenAdditive.cumulative_coefficients_cb``. Each answered an aliased
+  coefficient with ``nan`` and no warning saying why (the proportional
+  intensity models' Wald warning blamed the variance). Each is still
+  ``nan``, now with #1936's one ``UserWarning``, by every method; a table
+  of every coefficient's bounds sets the aliased rows to ``nan`` with one
+  warning naming them all. ``AalenAdditive``'s Wald bound on an aliased
+  column before the first event time was ``[0, 0]``; it is ``nan`` too.
+  ``CoxAalen``'s bootstrap table no longer counts an aliased coefficient
+  among those "the model estimates" that some refits could not.
+  Every bound of a fit with no aliased column is unchanged, bit for bit.
+
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
   (#1919). Near the singular correlation matrix the likelihood differs

@@ -28,6 +28,7 @@ from surpyval.serialisation import (
     declared_to_dict,
     to_native,
 )
+from surpyval.univariate.regression._aliasing import warn_not_estimated
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -787,16 +788,23 @@ class LandmarkCox(SerialisableMixin):
             out = self._bootstrap_beta_cb(
                 b, L, flat, alpha_ci, bound, n_boot, random_state
             )
-            return out.reshape(shape + out.shape[2:])
-        V = np.where(np.isnan(self._robust), 0.0, self._robust)
-        se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
-        se[:, self.aliased] = np.nan
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            out = np.stack([b - z * se, b + z * se], axis=-1)
-            return out.reshape(shape + (2,))
-        z = norm.isf(alpha_ci)
-        return (b - z * se if bound == "lower" else b + z * se).reshape(shape)
+            out = out.reshape(shape + out.shape[2:])
+        else:
+            V = np.where(np.isnan(self._robust), 0.0, self._robust)
+            se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
+            se[:, self.aliased] = np.nan
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([b - z * se, b + z * se], axis=-1)
+                out = out.reshape(shape + (2,))
+            else:
+                z = norm.isf(alpha_ci)
+                out = b - z * se if bound == "lower" else b + z * se
+                out = out.reshape(shape)
+        # An aliased covariate's effect (nan in beta) has no bound by any
+        # method: its entries are nan, with one warning naming it.
+        warn_not_estimated([self.feature_names[j] for j in self.aliased])
+        return out
 
     def _bootstrap_beta_cb(
         self,

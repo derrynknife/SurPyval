@@ -93,9 +93,12 @@ def test_constant_column_is_aliased(case):
 
 # The models with coefficients whose ``param_cb`` does not bound a
 # coefficient by name from ``parameter_names`` and ``params``, with why.
-# Each is still to be brought under the rule below.
+# The quantile and proportional intensity models keep the rule below,
+# checked in their own test modules (``test_quantile_regression.py``,
+# ``test_proportional_intensity_aliasing.py``); the panel multi-state
+# model is still to be brought under it.
 PARAM_CB_NOT_COVERED = {
-    "QuantileRegression": "param_cb takes the quantile level; no names",
+    "QuantileRegression": "param_cb takes the quantile level",
     "QuantileRegression[portnoy]": "param_cb takes the quantile level",
     "ProportionalIntensityHPP": "params holds the base rate only",
     "ProportionalIntensityNHPP": "params holds the base rate only",
@@ -103,7 +106,6 @@ PARAM_CB_NOT_COVERED = {
     "PanelMultiStateRegression[misclassification]": (
         "an aliased coefficient is not nan"
     ),
-    "PanelCountRegression": "its coefficients are not in params",
 }
 
 
@@ -303,9 +305,10 @@ def _middle_repeated(data):
 @pytest.mark.parametrize("case", cases_for("aliasing", where=_has_param_cb))
 def test_bound_on_a_middle_aliased_column_lands_on_its_coefficient(case):
     """A column in the middle aliased, after the baseline parameters and
-    with a coefficient after it: the Wald bound of every parameter is
-    asked, and only the aliased column's coefficients (``nan`` in
-    ``params``, one a block) answer with the aliasing warning; every
+    with a coefficient after it: the Wald bound of every parameter (the
+    first method offered, on a model without one) is asked, and only the
+    aliased column's coefficients (``nan`` in ``params``, one a block)
+    answer with the aliasing warning; every
     other parameter is bounded as usual."""
     data = case.data()
     p = np.atleast_2d(np.asarray(data[case.covariates]).T).shape[0]
@@ -313,7 +316,10 @@ def test_bound_on_a_middle_aliased_column_lands_on_its_coefficient(case):
     np.testing.assert_array_equal(model.aliased, [p])
     assert not np.isnan(np.ravel(model.params)[-1])
     for name in nan:
-        _says_aliased(name, {"wald": _aliased_bounds(model, name)["wald"]})
+        # (the Wald bound, or the first method a model without one offers)
+        found = _aliased_bounds(model, name)
+        first = next(iter(found))
+        _says_aliased(name, {first: found[first]})
     for name in estimated:
         with deliberate() as caught:
             model.param_cb(name)

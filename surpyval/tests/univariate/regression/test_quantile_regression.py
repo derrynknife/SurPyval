@@ -18,6 +18,7 @@ from scipy.stats import norm
 
 import surpyval as sp
 from surpyval import QuantileRegression
+from surpyval.tests._helpers import aliased_answer
 
 METHODS = ("peng-huang", "portnoy")
 
@@ -268,6 +269,42 @@ def test_aliased_column():
     np.testing.assert_array_equal(model.aliased, [2])
     assert np.isnan(model.coefs[:, 2]).all()
     np.testing.assert_allclose(model.coefs[:, :2], ref.coefs, rtol=1e-12)
+
+
+@pytest.mark.parametrize("method", METHODS)
+def test_issue_1946_bound_on_an_aliased_coefficient_says_so(method):
+    """param_cb on an aliased coefficient, by name and in the table, is
+    nan with one warning naming it (it was nan with none): no refit is
+    asked for it, so its bound is not the bootstrap's."""
+    x, Z, c = _hetero(200, 9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = QuantileRegression.fit(
+            x, np.c_[Z, Z[:, 0] * 2], c=c, method=method
+        )
+    np.testing.assert_array_equal(model.aliased, [2])
+    kw = {"tau": 0.5, "n_boot": 20, "random_state": 0}
+    got, other = aliased_answer(
+        lambda: model.param_cb("coef_2", **kw), ["coef_2"]
+    )
+    assert got.shape == (2,) and np.isnan(got).all() and not other
+    for side in ("lower", "upper"):
+        got, _ = aliased_answer(
+            lambda: model.param_cb("coef_2", bound=side, **kw), ["coef_2"]
+        )
+        want = model.param_cb("coef_1", bound=side, **kw)
+        assert type(got) is type(want) and np.isnan(got)
+    table, other = aliased_answer(
+        lambda: model.param_cb(None, **kw), ["coef_2"]
+    )
+    assert not any("coef_2" in text for text in other), other
+    # (the intercept's row first)
+    assert np.isnan(table[3]).all() and np.isfinite(table[:3]).all()
+    # The other rows are the bootstrap's, as asked one at a time.
+    np.testing.assert_array_equal(table[2], model.param_cb("coef_1", **kw))
+    # A level the data do not reach is refused on it as on the others.
+    with pytest.raises(ValueError, match="'tau'"):
+        model.param_cb("coef_2", tau=1.5)
 
 
 @pytest.mark.parametrize(

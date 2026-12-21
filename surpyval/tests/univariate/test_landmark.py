@@ -518,6 +518,43 @@ def test_aliased_covariate_warns_once_naming_it():
     assert np.isnan(model.params[1])
 
 
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_beta_cb_says_which_effect_is_aliased(method):
+    """beta_cb: an aliased covariate's effect is nan with one warning
+    naming it (it was nan with none), the others' bounds those of the
+    fit without the column, one-sided too."""
+    from surpyval.tests._helpers import aliased_answer
+
+    life = SurpyvalData(
+        x=LIFE.x, c=LIFE.c, Z=np.c_[LIFE.Z, LIFE.Z[:, :1]], i=LIFE.i
+    )
+    alone = SurpyvalData(x=LIFE.x, c=LIFE.c, Z=LIFE.Z, i=LIFE.i)
+    fit = {"at": [0, 1, 2], "horizon": 3, "degree": 1}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = LandmarkCox.fit(life, **fit)
+        ref = LandmarkCox.fit(alone, **fit)
+    boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        got, other = aliased_answer(
+            lambda: model.beta_cb(
+                [0.0, 1.0], bound=bound, method=method, **boot
+            ),
+            ["Z1"],
+        )
+        assert not any("'Z1'" in text for text in other), other
+        assert np.isnan(got[:, 1]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            want = ref.beta_cb([0.0, 1.0], bound=bound, method=method, **boot)
+        assert_allclose(got[:, :1], want, rtol=1e-6)
+    # A fit with no aliased column gives no such warning.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ref.beta_cb(0.0, method=method, **boot)
+    assert not any("not estimated" in str(w.message) for w in caught)
+
+
 def test_issue_1602_landmark_data_refuses_an_infinite_exact_time():
     # It was an event at every landmark.
     import surpyval as sp

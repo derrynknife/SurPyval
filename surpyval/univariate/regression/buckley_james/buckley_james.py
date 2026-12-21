@@ -64,6 +64,7 @@ from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from .._aliasing import (
     aliased_bound,
     aliased_columns,
+    aliased_rows,
     constant_columns,
     expand,
     warn_aliased,
@@ -491,7 +492,9 @@ class BuckleyJamesModel(ResidualAFTModel):
         else:
             boot = self._bootstrap_draws(n_boot, random_state)
             out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        return aliased_rows(self, out, names)
 
     def _wald_bounds(self, alpha_ci: float, bound: str) -> npt.NDArray:
         """``param_cb(method="wald")``: ``coef +/- z se``, with Buckley
