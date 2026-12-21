@@ -113,7 +113,10 @@ def refit_bounds(
 
         return Resampling(counts, refit, units=inv)
 
-    out = RefitBounds(resampling, point, alternative="method='wald'")
+    # (the likelihood-ratio bound, not the Wald one: at a theta near 0,
+    # where every refit can be above the estimate, Wald is [0, inf] or
+    # [0, 0])
+    out = RefitBounds(resampling, point, alternative="method='lr'")
     model.__dict__["_refit_bounds"] = out
     return out
 

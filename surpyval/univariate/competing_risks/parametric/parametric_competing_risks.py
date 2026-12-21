@@ -1499,12 +1499,18 @@ class ParametricCompetingRisks(
             # factorises, so its profile over the model's likelihood is
             # over its own parameters alone; for a joint fit, its Wald
             # bound is from its block of the joint covariance).
+            from surpyval._bootstrap import taking
             from surpyval._likelihood_ratio.check import bound_as_asked
 
             try:
                 # (a likelihood-ratio warning names what this model offers:
-                # its bootstrap, not the cause model's coverage_check)
-                with bound_as_asked(instead="Use method='bootstrap'"):
+                # its bootstrap, not the cause model's coverage_check; a
+                # bootstrap warning, only the bounds this method takes:
+                # not the pivotal one of a cause fitted by MPP)
+                with (
+                    bound_as_asked(instead="Use method='bootstrap'"),
+                    taking(_CB_METHODS),
+                ):
                     out = self.models[event].cb(
                         t,
                         on=on,
@@ -1627,8 +1633,11 @@ class ParametricCompetingRisks(
         from surpyval._bootstrap import percentile_interval
 
         found = _bounds.refits(self, n_boot, random_state)
-        alternative = "method='lr' or method='wald'"
-        found.warn(advice=f"treat the bounds as rough, or use {alternative}")
+        alternative = _bounds.no_refits_alternative(self)
+        found.warn(
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
+        )
         if on == "cif":
             est = self.cif(t, event)
         elif event is None:
@@ -1911,9 +1920,10 @@ class ParametricCompetingRisks(
             from surpyval._bootstrap import percentile_interval
 
             found = _bounds.refits(self, n_boot, random_state)
-            alternative = "method='lr' or method='wald'"
+            alternative = _bounds.no_refits_alternative(self)
             found.warn(
-                advice=f"treat the interval as rough, or use {alternative}",
+                advice="treat the interval as rough"
+                + ("" if alternative is None else f", or use {alternative}"),
                 what="interval",
             )
             draws = np.empty((len(found.fits), 1))

@@ -316,6 +316,24 @@ def resampling(model: Any) -> Any:
     )
 
 
+def no_refits_alternative(model: Any) -> str | None:
+    """The bounds that need no refits which the model's bounds over every
+    cause offer, for the bootstrap's warnings (#1949): the
+    likelihood-ratio bound where every cause has a likelihood to profile
+    (:func:`likelihood_region`), and the Wald bound where every cause has
+    a covariance; none on a fit by ``how="MPP"`` or ``"MPS"``, which has
+    neither."""
+    from surpyval._bootstrap import offered_alternative
+
+    def check(method: str) -> None:
+        if method == "lr":
+            likelihood_region(model)
+        else:
+            model.covariance()
+
+    return offered_alternative(check)
+
+
 def bca(
     model: Any,
     draws: npt.NDArray,

@@ -14,6 +14,7 @@ tests force it: ``one_sided`` moves every refit the check sees above the
 estimate, and the warning the model's own call makes is read.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -30,6 +31,7 @@ from surpyval._bootstrap import (
 from surpyval.tests._helpers import fresh_conformance_fit
 
 ONE_SIDED = "strictly on one side"
+SIDES = ("lower", "upper")
 ROW = np.array([[0.0, 1.8]])
 
 
@@ -38,6 +40,22 @@ def _one_sided_messages(call):
         warnings.simplefilter("always")
         call()
     return [str(w.message) for w in caught if ONE_SIDED in str(w.message)]
+
+
+def _followed(call, **options):
+    """What the forced warning of ``call(method=...)`` says to use, and
+    the same call by each method it names: the advice followed. Every
+    message of the call names the same ones, or none."""
+    messages = _one_sided_messages(
+        lambda: call(method="bootstrap", random_state=1, **options)
+    )
+    assert messages, "the forced one-sided warning was not given"
+    named = {tuple(re.findall(r"method='(\w+)'", m)) for m in messages}
+    assert len(named) == 1, named
+    (kinds,) = named
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return {kind: np.ravel(call(method=kind)) for kind in kinds}
 
 
 @pytest.fixture
@@ -198,7 +216,140 @@ def test_a_weighted_regression_names_wald(one_sided):
         model.cb(2.0, [[0.5]], method="lr")
 
 
+# -- univariate fits ----------------------------------------------------------
+def _univariate(dist=sp.Weibull, **options):
+    rng = np.random.default_rng(3)
+    x = 5.0 + 10.0 * rng.weibull(2.5, 30)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(x, **options)
+
+
+def _univariate_bounds(model, parameter):
+    return {
+        "cb": lambda **k: model.cb([12.0], **k),
+        "quantile_cb": lambda **k: model.quantile_cb([0.3], **k),
+        "mean_cb": lambda **k: model.mean_cb(**k),
+        "rmst_cb": lambda **k: model.rmst_cb([12.0], **k),
+        "mrl_cb": lambda **k: model.mrl_cb([12.0], **k),
+        "cs_cb": lambda **k: model.cs_cb([3.0], 12.0, **k),
+        "param_cb": lambda **k: model.param_cb(parameter, **k),
+    }
+
+
+@pytest.mark.parametrize("how", ["MPS", "MSE", "MOM"])
+def test_a_fit_that_is_not_mle_names_no_bound(how, one_sided):
+    # It has the bootstrap's bounds alone: the likelihood-ratio and Wald
+    # bounds are refused ("Only MLE has confidence bounds").
+    model = _univariate(how=how)
+    for name, call in _univariate_bounds(model, "beta").items():
+        assert _followed(call, n_boot=5) == {}, name
+        for kind in ("lr", "wald"):
+            with pytest.raises(ValueError):
+                call(method=kind)
+
+
+def test_a_probability_plotting_fit_names_the_pivotal_bound(one_sided):
+    model = _univariate(how="MPP")
+    calls = _univariate_bounds(model, "beta")
+    for name in ("cb", "quantile_cb", "param_cb"):
+        (bound,) = _followed(calls[name], n_boot=5).values()
+        assert np.isfinite(bound).all(), name
+
+
+@pytest.mark.parametrize(
+    "dist, options, parameter, named",
+    [
+        (sp.Weibull, {}, "beta", {"wald"}),
+        # no covariance, so no Wald bound
+        (sp.Uniform, {}, "a", set()),
+        # the robust covariance is not built for the offset
+        (sp.Weibull, {"offset": True}, "gamma", set()),
+        (sp.Weibull, {"offset": True}, "beta", {"wald"}),
+    ],
+    ids=["Weibull", "Uniform", "offset gamma", "offset beta"],
+)
+def test_a_weighted_fit_names_wald_where_it_has_it(
+    dist, options, parameter, named, one_sided
+):
+    w = np.linspace(0.5, 2.0, 30)
+    model = _univariate(dist, w=w, **options)
+    call = _univariate_bounds(model, parameter)["param_cb"]
+    followed = _followed(call, n_boot=5)
+    assert set(followed) == named
+    assert all(np.isfinite(bound).all() for bound in followed.values())
+    with pytest.raises(ValueError):
+        call(method="lr")
+
+
+# -- frailty ------------------------------------------------------------------
+def test_a_frailty_model_names_the_likelihood_ratio(one_sided):
+    # Data with no frailty: theta is at its edge, 0, where the Wald bound
+    # says nothing ([0, inf] or [0, 0]) and the likelihood ratio does.
+    rng = np.random.default_rng(4)
+    groups = np.repeat(np.arange(12), 4)
+    x = 10.0 * rng.weibull(2.0, 48)
+    for fitter in (sp.WeibullFrailty, sp.CoxFrailty):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = fitter.fit(x, Z=(groups % 2)[:, None], groups=groups)
+        followed = _followed(
+            lambda **k: model.param_cb("theta", **k), n_boot=3
+        )
+        assert set(followed) == {"lr"}
+        low, high = followed["lr"]
+        assert low == 0.0 and 0.0 < high < 5.0, (fitter, followed)
+
+
 # -- composites ---------------------------------------------------------------
+@pytest.mark.parametrize("how", ["MLE", "MPP", "MPS"])
+def test_a_competing_risks_model_names_what_it_takes(how, one_sided):
+    # Fitted by MPP or MPS the model has neither a likelihood to profile
+    # nor a covariance. A cause's own bound by MPP is pivotal, which the
+    # model's cb does not take.
+    rng = np.random.default_rng(0)
+    t1, t2 = 10.0 * rng.weibull(1.5, 40), 12.0 * rng.weibull(1.5, 40)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.ParametricCompetingRisks.fit(
+            np.minimum(t1, t2), np.where(t1 < t2, "a", "b"), how=how
+        )
+    for name, call, named in (
+        ("cif", lambda **k: model.cb([4.0], "a", on="cif", **k), "lr wald"),
+        ("all causes", lambda **k: model.cb([4.0], on="sf", **k), "lr wald"),
+        ("one cause", lambda **k: model.cb([4.0], "a", on="sf", **k), "lr"),
+        (
+            "rmtl",
+            lambda **k: [model.rmtl("a", 4.0, **k)[e] for e in SIDES],
+            "lr wald",
+        ),
+    ):
+        followed = _followed(call, n_boot=5)
+        assert set(followed) == set(named.split() if how == "MLE" else [])
+        for bound in followed.values():
+            assert np.isfinite(bound).all(), (name, followed)
+
+
+def test_an_aliased_andersen_gill_fit_names_no_bound(one_sided):
+    # The robust Wald bound on cif is refused with an aliased column.
+    rng = np.random.default_rng(5)
+    n = 30
+    i = np.repeat(np.arange(n), 3)
+    x = np.cumsum(rng.exponential(1.0, (n, 3)), axis=1).ravel()
+    c = np.tile([0, 0, 1], n)
+    z = rng.normal(size=n)[i]
+    for Z, named in ((z[:, None], {"wald"}), (np.c_[z, z], set())):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sp.AndersenGill.fit(x, Z, i, c=c)
+        followed = _followed(
+            lambda **k: model.cif_cb([1.0], np.zeros((1, Z.shape[1])), **k),
+            n_boot=5,
+        )
+        assert set(followed) == named
+        assert all(np.isfinite(bound).all() for bound in followed.values())
+
+
 def _competing_risks(models):
     rng = np.random.default_rng(0)
     Z = rng.uniform(0, 1, (60, 1))

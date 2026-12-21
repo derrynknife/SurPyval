@@ -1222,7 +1222,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             estimate,
             nan_skip=True,
             instead="method='wald'",
-            alternative="method='wald'",
+            # (the robust bound is refused with an aliased column)
+            alternative=None if self.aliased.size else "method='wald'",
         )
 
     # -- simulation --------------------------------------------------------

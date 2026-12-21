@@ -141,21 +141,24 @@ v0.34 (unreleased)
   undefined, and to query rows inside the support.
 - The bootstrap's warning that every refit lies strictly on one side of
   an estimate (from ``method='bootstrap'`` and ``method='bca'``) no longer
-  says "Use method='lr'" on every model: it names the bound that needs no
-  refits which the model offers for the bound asked (the likelihood-ratio
-  bound where it is offered, ``method='wald'`` on Aalen's additive model,
-  the landmark and Cox-Aalen models and the other models without one, a
-  weighted fit's robust Wald bound), and none in particular where there is
-  none, or where the model refuses the likelihood ratio as a documented
-  gap (``WeibullAH``, ``NormalAH``, ``LogisticAH``, ``GammaAH`` and the
-  competing-risks and multi-state models with such a cause or transition,
-  for the bounds that read it). For the same reason the refits' warning of
+  says "Use method='lr'" on every model. It names a bound that needs no
+  refits and that the same call takes on that fit: the likelihood-ratio
+  bound (``method='pivotal'`` on a probability-plotting fit), or
+  ``method='wald'`` where there is none (Aalen's additive model, the
+  landmark and Cox-Aalen models, a weighted fit's robust bound and
+  others), or both. It names none in particular where the fit has none (a
+  fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
+  refuses the likelihood ratio as a documented gap (``WeibullAH``,
+  ``NormalAH``, ``LogisticAH``, ``GammaAH`` and the competing-risks and
+  multi-state models with such a cause or transition, for the bounds that
+  read it). For the same reason the refits' warning of
   a parametric regression compares the bounds with ``method='lr'`` only
   where the bound asked offers it (not on a weighted fit, nor on
   ``mean_cb`` of an additive hazards model on a baseline on the whole
   line); the competing-risks and multi-state models' refits warnings name
   no bound (they named ``method='wald'``) where a cause or transition has
-  the gap, as that refusal names no Wald bound; and the refusal of
+  the gap, as that refusal names no Wald bound, nor where the causes were
+  fitted by MPP or MPS, which have neither bound; and the refusal of
   fractional counts by the bootstrap names no method. No bound changes
   (#1949).
 - **Fits of the families built on the incomplete beta are faster, with

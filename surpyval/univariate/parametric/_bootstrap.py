@@ -429,18 +429,34 @@ def _instead(weighted: bool) -> str:
     return f"{first}, or fix the parameter (fixed=) where the model allows"
 
 
-def _alternative(model: Any, name: str) -> str | None:
+def _alternative(
+    model: Any, name: str, parameter: str | None = None
+) -> str | None:
     """The bounds that need no refits which ``model`` offers for its bound
-    method ``name``, for the one-sided refits warning (#1949): the
-    likelihood-ratio bound (or, on a probability-plotting fit, the
-    pivotal one), each where the model's own check accepts it; else the
-    Wald bound, where it does (a weighted fit's, from the robust
-    covariance); else none."""
+    method ``name`` (of the parameter ``parameter``, for ``param_cb``),
+    for the one-sided refits warning (#1949): the likelihood-ratio bound
+    (or, on a probability-plotting fit, the pivotal one), each where the
+    model's own checks accept it; else the Wald bound, where they do (a
+    weighted fit's, from the robust covariance); else none, as on a fit
+    by MPS, MSE or MOM, which has the bootstrap's bounds alone."""
+    from . import _offset_wald
 
     def check(method: str) -> None:
+        if method != "pivotal":
+            # (the pivotal bound is a probability-plotting fit's own)
+            model._refuse_unbounded_fit(method)
         model._refuse_weighted_method(method, bootstrap=True)
         model._refuse_hr_bound(name, method)
         model._bound_kind(name, method, bootstrap=True)
+        if method == "wald":
+            # The two refusals the Wald bound itself makes: no covariance
+            # (a Uniform), and an offset whose Wald bound is not regular
+            # or not built (a weighted fit's)
+            if not model._has_core_covariance():
+                raise model._no_covariance_error()
+            why = _offset_wald.refusal(model) if parameter == "gamma" else None
+            if why is not None:
+                raise ValueError(why)
 
     return offered_alternative(check, ("lr", "pivotal")) or (
         offered_alternative(check, ("wald",))
@@ -777,7 +793,7 @@ def param_cb_bootstrap(
         return refused
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
-    alternative = _alternative(model, "param_cb")
+    alternative = _alternative(model, "param_cb", name)
     if kind == "bootstrap":
         cb = percentile_interval(
             draws, alpha_ci, bound, est, alternative=alternative

@@ -50,7 +50,9 @@ and how to refit it with a :class:`Resampling`.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -502,6 +504,26 @@ def bootstrap_covariance(
 NO_REFITS = "a bound that needs no refits, where the model offers one"
 
 
+#: The bounds that need no refits which the call in progress takes
+#: (``taking``), or ``None`` where no caller said.
+_TAKES: ContextVar[tuple[str, ...] | None] = ContextVar(
+    "surpyval_bound_methods_taken", default=None
+)
+
+
+@contextmanager
+def taking(kinds: tuple[str, ...]) -> Iterator[None]:
+    """Within it, a warning names only the bounds in ``kinds``: those the
+    bound the user called takes, where it asks one of its parts for the
+    bound. (A cause's own probability-plotting fit has a pivotal bound,
+    which the competing-risks model's ``cb`` does not take.)"""
+    token = _TAKES.set(kinds)
+    try:
+        yield
+    finally:
+        _TAKES.reset(token)
+
+
 def offered_alternative(
     check: Callable[[str], Any], kinds: tuple[str, ...] = ("lr", "wald")
 ) -> str | None:
@@ -509,7 +531,8 @@ def offered_alternative(
     names them (``"method='lr' or method='wald'"``), or ``None`` where it
     offers none: each of ``kinds`` that ``check`` (the model's own check
     of a bound method's ``method``, which raises ``ValueError`` on one it
-    refuses) accepts, in that order.
+    refuses) accepts, in that order, and that the call in progress takes
+    (``taking``).
 
     >>> from surpyval._bootstrap import offered_alternative
     >>> def check(method):
@@ -519,7 +542,10 @@ def offered_alternative(
     "method='wald'"
     """
     named = []
+    takes = _TAKES.get()
     for kind in kinds:
+        if takes is not None and kind not in takes:
+            continue
         try:
             check(kind)
         except ValueError:
