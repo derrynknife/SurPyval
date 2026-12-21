@@ -654,9 +654,34 @@ v0.34 (unreleased)
   incidence integrand's evaluations below the absolute floor; the
   incomplete beta's tail is checked by its value alone. No package code
   changes.
+- The bounds matrix (:doc:`Bounds Matrix`) records a nan bound the
+  package documents as a state of its own, "undefined on this fit:
+  documented" (∅): every number nan, with a warning that has the words
+  of the script's ``DOCUMENTED_NAN`` entry for the case or class,
+  function and kind. The entries are the Wald bounds on the AMH
+  copula's ``theta`` on a bound of its space and on its joint functions
+  (:doc:`Multivariate Modelling with SurPyval`, ``CopulaModel.cb``), on
+  the restoration parameter of ARA, ARI and the generalised renewal
+  models on the edge of its range (:doc:`Recurrent Event Modelling with
+  SurPyval`), and an offset model's likelihood-ratio bounds where the
+  region reaches the offset at the first failure (:doc:`Parametric
+  SurPyval Modelling`: Weibull and Gamma with an offset). The totals
+  and the survey's view count it with the refusals by design; a
+  documented parameter of a ``param_cb`` whose other parameters have a
+  bound leaves the cell offered, as a refused one does. The page lists
+  each with the document it cites. A nan with no warning, or with other
+  words, stays unexplained. A refusal whose words say it is a known or
+  documented gap now reads as not built (a gap), not by design. The
+  rules the script applies to refusals, nan bounds, decisions and
+  evidence are recorded in ``DECISIONS.md`` (20 Dec 2026). The
+  committed matrix is regenerated with the release. No package code
+  changes.
 
 **Documentation.**
 
+- :doc:`Parametric Estimation` says a Wald bound does not exist where the
+  inverse of the observed information has a negative or non-finite
+  variance, as the warning says (it said "negative").
 - The ``coverage_check`` cells of ``docs/Coverage.rst`` no longer make
   the docs build depend on the machine's speed. The check's notice of a
   long run is estimated from the clock, so a slow build machine could
