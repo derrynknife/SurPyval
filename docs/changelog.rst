@@ -364,6 +364,9 @@ v0.34 (unreleased)
   ``CoxAalen``'s bootstrap table no longer counts an aliased coefficient
   among those "the model estimates" that some refits could not.
   Every bound of a fit with no aliased column is unchanged, bit for bit.
+  The bounds matrix (``scripts/bounds_matrix.py``) reads a bound on an
+  aliased coefficient (``nan``, with that warning naming it) as not
+  applicable, as it reads a fixed parameter's, not as unexplained.
 
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations
