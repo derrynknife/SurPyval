@@ -5143,9 +5143,9 @@ _PROBABILITY_MODELS = ("Binomial", "Bernoulli", "FixedEventProbability")
 # NegativeBinomial and ExpoWeibull (profiles that did not follow their
 # valleys, bounds that were rounding noise where they are infinite, and
 # bands that were not nested). Beta4's fixture fit has no maximum (#385):
-# its likelihood-ratio bounds are refused (#1862, registry_bound_methods.py
-# and test_beta4_no_maximum.py, which also checks an interior fit's bound
-# against an independent profile).
+# every bound of it is refused (#1862, _NO_BOUNDS below, and
+# test_beta4_no_maximum.py, which also checks an interior fit's
+# likelihood-ratio bound against an independent profile).
 _LR_X = {
     "Weibull": np.array([4.0, 8.0, 13.0]),
     "Rayleigh": np.array([3.2, 8.0, 14.6]),
@@ -5175,12 +5175,17 @@ _LR_NIGHTLY = {"NegativeBinomial", "ExpoWeibull"} | {
 # case of each kind of covariate link, at two times (with the case's
 # first two covariate rows): a multiplier on the hazard, on the time, on
 # the odds, an additive hazard, and the accelerated life model of #583.
+# (The additive hazard's, WeibullAH's, are refused: _REGRESSION_LR_GAP;
+# ExponentialAH sweeps the kind instead.)
 _WHOLE_LINE = ("Normal", "Gumbel", "Logistic")
 _REGRESSION_LR_X = {
     "WeibullPH": (2.0, 8.0),
     "LogNormalAFT": (2.0, 8.0),
     "WeibullPO": (2.0, 8.0),
     "WeibullAH": (2.0, 8.0),
+    # (the additive hazard's sweep, WeibullAH's being refused: a baseline
+    # with no shape)
+    "ExponentialAH": (2.0, 8.0),
     "WeibullAL[PowerExponential]": (3.0, 10.0),
     "WeibullDistributional": (2.0, 8.0),
     "LogNormalDistributional": (2.0, 8.0),
@@ -5188,12 +5193,25 @@ _REGRESSION_LR_X = {
     "WeibullPromotionTimeCure": (2.0, 8.0),
     "WeibullZeroInflated": (2.0, 8.0),
 }
+#: Cases of _REGRESSION_LR_X whose likelihood-ratio bounds are refused as
+#: a documented gap: their bootstrap is swept at those times, and
+#: registry_bound_methods.py declares no 'lr'. WeibullAH's region can hold
+#: a second optimum at a large shape, where the search can stop short with
+#: no warning (maintainer, 19 Dec 2026; test_weibull_ah_lr_gap.py).
+_REGRESSION_LR_GAP = {"WeibullAH"}
 
 
 # Fits with no parameter covariance by design, so no Wald bounds: the
 # Uniform's MLE sits on the sample extremes, where the likelihood's
 # curvature says nothing about its uncertainty (#460).
 _NO_WALD = {"Uniform"}
+
+# Fits with no bound of any kind: Beta4's fixture fit ran a onto the
+# smallest observation, where the likelihood is unbounded, so it has no
+# maximum and every bound method refuses, whatever its method= (#1862,
+# the maintainer, 19 Dec 2026). test_beta4_no_maximum.py checks each
+# refusal and that the alternatives it names give bounds.
+_NO_BOUNDS = {"Beta4"}
 
 
 #: The univariate cases whose bootstrap is swept (#286), at
@@ -5253,6 +5271,8 @@ def _pivotal_bounds(case):
 def _parametric_bounds(case):
     if case.name.endswith("[MPP]"):
         return _pivotal_bounds(case)
+    if case.name in _NO_BOUNDS:
+        return ()
     on = tuple(f for f in _ON_ALL if f in case.functions)
     out = []
     if case.name not in _NO_WALD:
@@ -7096,8 +7116,7 @@ def _bounds(case):
             wald=False,
             slow=True,
         )
-        return (
-            *wald,
+        lr_bounds = (
             Bound(
                 "cb",
                 on=_ON_ALL,
@@ -7121,6 +7140,10 @@ def _bounds(case):
                 label="cs_cb[lr]",
                 **lr,
             ),
+        )
+        return (
+            *wald,
+            *(() if case.name in _REGRESSION_LR_GAP else lr_bounds),
             # The bootstrap (#617, #1630): the calls with the same
             # n_boot and seed share one set of refits.
             Bound(

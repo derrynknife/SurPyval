@@ -123,10 +123,15 @@ class Refits:
                 stacklevel=caller_stacklevel(),
             )
             return
+        lr_gap = getattr(self.model, "_lr_gap", lambda: None)()
+        compare = (
+            ""
+            if lr_gap is not None
+            else ", and compare them with method='lr', which needs no refits"
+        )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits" + note
+            "treat the bounds as rough" + compare + note
         )
 
 

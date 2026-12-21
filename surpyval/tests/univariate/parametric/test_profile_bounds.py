@@ -18,7 +18,10 @@ import surpyval as sp
 from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    lift_weibull_ah_lr_gap,
+)
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
 )
@@ -306,7 +309,9 @@ def test_an_edge_solved_below_crit_is_silent():
     assert got[0] == 0.0 and got[1] > 0
 
 
-def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
+def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open(
+    monkeypatch,
+):
     # WeibullAH's shape at 1e-10: its profile deviance is level at 16.19
     # as the shape falls, its scale running to infinity with it (the
     # baseline hazard vanishing). The doubles pin the scale at their
@@ -317,7 +322,9 @@ def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
     # rule (1)), and the model gives no likelihood at 50 digits to check
     # further: the side is open, with the far-stop warning. (The limit
     # the side runs to, the baseline vanishing, is #1784: declared, it
-    # would make the side the edge, 0, without a warning.)
+    # would make the side the edge, 0, without a warning.) A test of the
+    # walk: WeibullAH refuses method='lr' to users.
+    lift_weibull_ah_lr_gap(monkeypatch)
     model = fresh_conformance_fit("WeibullAH")
     for bound, crit in (("two-sided", "41.82"), ("lower", "40.47")):
         with pytest.warns(RuntimeWarning) as caught:

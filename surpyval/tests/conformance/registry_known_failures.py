@@ -33,18 +33,12 @@ _OPTION_FAILURES: dict[str, dict[str, str]] = {
     # 2.7e-16, ARA's rho at 1 - 3e-16, ARI's at 1 -- now has a
     # profile-likelihood interval from the edge, and the other parameters
     # the Wald intervals of the model held there, #461.)
-    "Beta4": _each(
-        ("cb_contains",),
-        "param_cb[wald]",
-        _NEGATIVE_VARIANCE + " -8.4e-5 for alpha = 1.00008, whose fit "
-        "runs to the edge)",
-    ),
+    # (Beta4's alpha at 1.00008 with a negative variance, #461: its fit
+    # has no finite maximum, and every bound of it is now refused, #1862.)
 }
 # The issue tracking each case's option failures (by key where a case
 # has failures of more than one kind); it leads each reason.
-_OPTION_ISSUES: dict[str, str | dict[str, str]] = {
-    "Beta4": "#461",
-}
+_OPTION_ISSUES: dict[str, str | dict[str, str]] = {}
 for _name, _failures in _OPTION_FAILURES.items():
     _issue = _OPTION_ISSUES[_name]
     _failures = {

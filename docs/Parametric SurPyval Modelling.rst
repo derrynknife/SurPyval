@@ -948,8 +948,9 @@ Beta4's likelihood is unbounded when a shape is below 1, though: the
 density is infinite at that end of the support, so the fit can run the end
 onto the smallest or largest observation and stop wherever its search
 gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``; its likelihood-ratio bounds are refused, as there is
-no maximum to measure the region from (#1862). Fit with ``how="MPS"``
+``model.maximum``; every bound of it is refused, Wald, likelihood-ratio
+and bootstrap alike, as the fit is where the search stopped and no
+interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
@@ -2538,9 +2539,10 @@ corrected, and the coverage studies record them
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
   n = 200, while those on its functions held (0.90 to 0.96). Use those. On a
   fit that ran an end onto its extreme observation (``model.maximum`` is
-  ``"no finite maximum"``) ``method='lr'`` is refused: there is no maximum
-  for the likelihood-ratio region to be measured from. Refit with
-  ``how='MPS'`` and use its bootstrap.
+  ``"no finite maximum"``) every bound is refused, whatever its
+  ``method=``: the fit is where the search stopped, not an estimate. Refit
+  with ``how='MPS'`` and use its bootstrap, or fix the ends where they are
+  known.
 
 Bounds for a probability-plotting fit
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
