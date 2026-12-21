@@ -794,7 +794,9 @@ class InferenceMixin:
             Times at which to evaluate the bound(s).
         Z : array like
             A single covariate vector, used at every ``x`` (one row per
-            ``x`` is paired element-wise, as for :meth:`sf`).
+            ``x`` is paired element-wise, as for :meth:`sf`, and a single
+            ``x`` is used for every row, a bound per row), by every
+            ``method``. Other row counts are refused.
         on : {'sf', 'ff', 'Hf', 'hf', 'df'}, optional
             The function to bound. Default ``'sf'``.
         alpha_ci : float, optional
