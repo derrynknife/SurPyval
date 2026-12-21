@@ -49,6 +49,14 @@ _WHOLE_LINE_INSTEAD = (
 )
 
 
+def _ph_model_named(name: str) -> str:
+    """`` ({name}PH)`` where SurPyval has that proportional hazards model,
+    else nothing (an additive hazards model on another baseline)."""
+    import surpyval
+
+    return f" ({name}PH)" if hasattr(surpyval, f"{name}PH") else ""
+
+
 def _refit_key(params: Any, center: Any) -> tuple:
     """A refit's parameters and baseline point, as a key."""
     c = None if center is None else np.asarray(center, float).tobytes()
@@ -1133,7 +1141,11 @@ class RestrictedMeanMixin:
             On an additive hazards model, a row whose mean is not defined
             at the estimate (:meth:`mean` is ``nan``: the additive hazard
             turns negative somewhere) has a ``nan`` bound, said in a
-            warning.
+            warning; a row whose Wald bound reaches parameters where the
+            mean is not defined (the interval of ``beta'(Z - center)``,
+            plus the baseline hazard's least value where that is not 0,
+            goes below 0 on the side asked) keeps its bound, said in
+            another: its coverage there is not known.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -1279,6 +1291,9 @@ class RestrictedMeanMixin:
                 out = self._undefined_mean_bounds(
                     rows, mean if whole_line else None, params, center, out
                 )
+                self._warn_mean_bound_past_support(
+                    rows, out, params, center, cov, alpha_ci, bound
+                )
         return out[0] if out.shape[0] == 1 else out
 
     def _undefined_mean_bounds(
@@ -1328,8 +1343,8 @@ class RestrictedMeanMixin:
         else:
             instead = (
                 "query rows where it is a distribution, or fit a "
-                "proportional hazards model (e.g. {}PH), which has no such "
-                "limit".format(self.distribution.name)
+                "proportional hazards model{}, which has no such "
+                "limit".format(_ph_model_named(self.distribution.name))
             )
         warnings.warn(
             "mean_cb(method='wald'): the mean is not defined at the "
@@ -1343,6 +1358,120 @@ class RestrictedMeanMixin:
             stacklevel=caller_stacklevel(),
         )
         return out
+
+    def _hazard_floor(self, params: npt.NDArray) -> int | None | bool:
+        """Where the infimum of the baseline hazard ``h_0`` over its
+        support is, at the estimate ``params``: ``None`` where it is 0,
+        the index of the parameter it equals (the exponential's rate, or
+        a gamma's rate where its shape is 1 or less: its hazard tends to
+        the rate), or ``False`` for a baseline whose infimum is not known
+        here."""
+        name = self.distribution.name
+        if name in ("Weibull", "LogNormal", "Normal", "Gumbel", "Logistic"):
+            return None
+        if name == "Exponential":
+            return 0
+        if name == "Gamma":
+            return 1 if float(params[0]) <= 1.0 else None
+        return False
+
+    def _warn_mean_bound_past_support(
+        self,
+        rows: npt.NDArray,
+        out: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn, once, of the rows of an additive hazards model's Wald
+        ``mean_cb``, ``out``, whose bound reaches parameters where the mean
+        is not defined (#1973, the maintainer, 21 Dec 2026).
+
+        The mean exists only while ``q = inf h_0 + beta'(Z - center)``
+        is not negative (the hazard ``h_0 + beta'(Z - center)`` must not
+        turn negative; ``inf h_0`` is 0, or the parameter
+        :meth:`_hazard_floor` names). At each row whose bound is finite,
+        the Wald interval of ``q``, at the level and side asked, is
+        checked against 0. A side of the mean's bound depends on the side
+        of ``q`` its delta-method point moves to: the point is ``theta +-
+        z C grad(m) / se(m)``, which moves ``q`` by the sign of
+        ``cov(q, m) = grad(q)' C grad(m)``, the derivative of the mean
+        along ``C grad(q)``, worked out by one forward difference that
+        raises ``q``. Two-sided, either side may: the lower side of the
+        interval of ``q`` is checked. One-sided, only the side of the
+        mean's bound that moves ``q`` down: ``'upper'`` where ``cov(q, m)
+        < 0``, ``'lower'`` where it is positive (where the sign cannot be
+        worked out, the row is checked)."""
+        floor = self._hazard_floor(params)
+        if floor is False:
+            return
+        from scipy.special import ndtri
+
+        values = np.asarray(out, dtype=float).reshape(rows.shape[0], -1)
+        finite = np.all(np.isfinite(values), axis=1)
+        if not finite.any():
+            return
+        k = int(cast(Any, self).k_dist)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        cov = np.asarray(cov, dtype=float)
+        usable = np.isfinite(np.diag(cov))
+        cov_u = np.where(usable[:, None] & usable[None, :], cov, 0.0)
+        G = np.zeros((rows.shape[0], params.size))
+        G[:, k:] = np.nan_to_num(rows_c)
+        if floor is not None:
+            G[:, floor] = 1.0
+        G[:, ~usable] = 0.0
+        q_hat = G @ np.nan_to_num(np.asarray(params, dtype=float))
+        with np.errstate(all="ignore"):
+            se_q = np.sqrt(np.einsum("ri,ij,rj->r", G, cov_u, G))
+        two = bound == "two-sided"
+        z = ndtri(1.0 - (alpha_ci / 2.0 if two else alpha_ci))
+        with np.errstate(invalid="ignore"):
+            reach = finite & (q_hat - z * se_q < 0)
+        if not two:
+            whole_line = not np.isfinite(float(self.distribution.support[0]))
+            for i in np.flatnonzero(reach):
+                v = cov_u @ G[i]
+                step = 1e-4 / se_q[i]
+
+                def mean_of(theta: npt.NDArray) -> float:
+                    if whole_line:
+                        got = self._whole_line_mean(rows[i : i + 1], theta)
+                    else:
+                        got = self._mean_at(rows_c[i : i + 1], theta)
+                    return float(np.asarray(got, dtype=float)[0])
+
+                with np.errstate(all="ignore"):
+                    slope = mean_of(params + step * v) - mean_of(params)
+                if np.isfinite(slope) and slope != 0:
+                    # 'upper' moves q down where cov(q, m) < 0
+                    reach[i] = (slope < 0) == (bound == "upper")
+        count = int(reach.sum())
+        if not count:
+            return
+        bz = "beta'(Z - center)" if np.any(center) else "beta'Z"
+        names = cast(Any, self).parameter_names
+        q = bz if floor is None else f"{names[floor]} + {bz}"
+        warnings.warn(
+            "mean_cb(method='wald'): at {} of the {} covariate rows the bound "
+            "reaches parameters where the mean is not defined (the {} of {} "
+            "at this level goes below 0, where the additive hazard h_0(x) + "
+            "{} turns negative); there it extends the mean's linear "
+            "approximation past where the mean exists, and its coverage is "
+            "not known: treat it as approximate, or fit a proportional "
+            "hazards model{}.".format(
+                count,
+                rows.shape[0],
+                "interval" if two else "one-sided interval",
+                q,
+                bz,
+                _ph_model_named(self.distribution.name),
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def rmst_diff(
         self,

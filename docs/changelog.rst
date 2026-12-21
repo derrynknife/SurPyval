@@ -5,6 +5,16 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``mean_cb(..., method='wald')`` of an additive hazards model (every
+  ``AH`` baseline, centred or not) now warns where the bound reaches
+  parameters at which the mean is not defined: where the Wald interval
+  of ``beta'(Z - center)`` (``failure_rate + beta'Z`` on
+  ``ExponentialAH``, and on a gamma baseline whose shape is 1 or less
+  its rate plus ``beta'Z``), at the level and side asked, goes below 0,
+  so the hazard turns negative there (#1973). The bound is unchanged;
+  its coverage there is not known. One warning a call counts the rows.
+  On the conformance fixture it fires at 4 or 5 of the 8 rows of each
+  uncentred model.
 - ``method='lr'`` on a ``WeibullAH`` fit (an additive hazards model on a
   Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
   gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),

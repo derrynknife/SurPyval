@@ -195,7 +195,7 @@ def test_a_row_with_no_mean_has_a_nan_bound_said_in_a_warning(
 # 0.0134; at row [0, 1] it is -0.0128, -0.0255 and -0.0151 (Gumbel,
 # Logistic, Normal), where the hazard is negative past 0 too.
 RMST = "use rmst_cb(tau, Z)"
-PH = "fit a proportional hazards model (e.g. {}PH)"
+PH = "fit a proportional hazards model ({}PH)"
 
 
 @pytest.mark.parametrize(
@@ -236,3 +236,101 @@ def test_uncentred_bounds_with_a_mean_everywhere_say_nothing(name):
         model = getattr(sp, name).fit(x=X, Z=Z, c=C, n=N)
     got, said = _cb(model, ROWS)
     assert np.all(np.isfinite(got)) and said == []
+
+
+# A Wald bound that reaches parameters where the mean is not defined
+# (#1973, the maintainer, 21 Dec 2026). The mean exists while q = inf h_0
+# + beta'(Z - center) >= 0 (inf h_0 is 0, or the exponential's rate); a
+# warning says where the interval of q at the level and side asked goes
+# below 0. At NormalAH centred row [0, 1.8], q = 5.56e-4 with standard
+# error 0.0357: its 95% interval is [-0.069, 0.070], and the mean's upper
+# bound (cov(q, m) < 0) pairs with its lower side.
+EDGE = "the bound reaches parameters where the mean is not defined"
+
+
+def _edge(model, rows, bound="two-sided"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = np.asarray(model.mean_cb(rows, bound=bound), dtype=float)
+    return got, [str(w.message) for w in caught if EDGE in str(w.message)]
+
+
+def _fit(name, center=False):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return getattr(sp, name).fit(x=X, Z=Z, c=C, n=N, center=center)
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+def test_a_bound_past_where_the_mean_exists_warns(bound, centred):
+    got, said = _edge(centred["NormalAH"], ROWS[0], bound)
+    assert np.all(np.isfinite(got))
+    assert said == [
+        "mean_cb(method='wald'): at 1 of the 1 covariate rows the bound "
+        "reaches parameters where the mean is not defined (the {} of "
+        "beta'(Z - center) at this level goes below 0, where the additive "
+        "hazard h_0(x) + beta'(Z - center) turns negative); there it "
+        "extends the mean's linear approximation past where the mean "
+        "exists, and its coverage is not known: treat it as approximate, "
+        "or fit a proportional hazards model (NormalPH).".format(
+            "interval" if bound == "two-sided" else "one-sided interval"
+        )
+    ]
+
+
+def test_a_bound_inside_where_the_mean_exists_is_quiet(centred):
+    # GumbelAH centred [1, 1.5]: q = 0.0507, far from 0 at its se.
+    got, said = _edge(centred["GumbelAH"], ROWS[1])
+    assert np.all(np.isfinite(got)) and said == []
+    # NormalAH centred [1, 1.5]: the two-sided interval of q reaches
+    # -0.0029, the one-sided one only 0.0064, so only two-sided warns.
+    assert len(_edge(centred["NormalAH"], ROWS[1])[1]) == 1
+    assert _edge(centred["NormalAH"], ROWS[1], "upper")[1] == []
+
+
+@pytest.mark.parametrize(
+    "row, bound, warns",
+    [
+        ([0.0, 1.8], "upper", True),
+        ([0.0, 1.8], "lower", False),
+        # cov(q, m) > 0 here: the mean's lower bound pairs with q's lower
+        # side
+        ([0.0, 0.1], "upper", False),
+        ([0.0, 0.1], "lower", True),
+    ],
+)
+def test_a_one_sided_bound_is_checked_on_its_own_side(row, bound, warns):
+    got, said = _edge(_fit("NormalAH"), row, bound)
+    assert np.isfinite(got)
+    assert len(said) == int(warns), said
+    if warns:
+        assert "one-sided interval of beta'Z" in said[0]
+
+
+def test_the_exponentials_limit_is_its_rate():
+    # The exponential's mean exists while failure_rate + beta'Z >= 0. At
+    # [0, 1.8] the interval of beta'Z alone goes below 0 but that of
+    # failure_rate + beta'Z does not; at [0, 0.1] it does.
+    model = _fit("ExponentialAH")
+    assert _edge(model, [0.0, 1.8])[1] == []
+    got, said = _edge(model, [[0.0, 1.8], [0.0, 0.1]])
+    assert np.all(np.isfinite(got)) and len(said) == 1
+    assert said[0].startswith(
+        "mean_cb(method='wald'): at 1 of the 2 covariate rows"
+    )
+    assert "the interval of failure_rate + beta'Z at this level" in said[0]
+    assert "(ExponentialPH)" in said[0]
+
+
+def test_nan_rows_warned_rows_and_plain_rows_each_said_once(centred):
+    # GumbelAH centred: [0, 1.8] has no mean, the bound at [1, 0.7]
+    # reaches past where it exists, [1, 1.5] is plain.
+    asked = np.array([[0.0, 1.8], [1.0, 0.7], [1.0, 1.5]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = np.asarray(centred["GumbelAH"].mean_cb(asked), dtype=float)
+    said = [str(w.message) for w in caught]
+    assert np.all(np.isnan(got[0])) and np.all(np.isfinite(got[1:]))
+    assert len(said) == 2, said
+    assert sum(NOT_DEFINED in s and "at 1 of the 3" in s for s in said) == 1
+    assert sum(EDGE in s and "at 1 of the 3" in s for s in said) == 1
