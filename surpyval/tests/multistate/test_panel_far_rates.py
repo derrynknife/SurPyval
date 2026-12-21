@@ -506,3 +506,76 @@ def test_an_intensity_the_data_say_nothing_about_is_unbounded():
         assert lower == 0.0
         deviance = 4 * q - 4 * np.log(-np.expm1(-q)) - 8 * np.log(2)
         assert deviance == pytest.approx(crit, rel=1e-6), name
+
+
+# ---------------------------------------------------------------------------
+# With covariates
+# ---------------------------------------------------------------------------
+def _covariate_deviance(model, at):
+    """The deviance of a regression on ``MOVES`` at its reported
+    parameters ``at`` (the intensities by their logs), one covariate."""
+    d = model._data
+
+    def nll(phi):
+        total = 0.0
+        for k in range(1, len(d.x)):
+            if d.unit[k] != d.unit[k - 1] or d.labels[k - 1] == "dead":
+                continue
+            q = np.exp(phi[:4] + d.Z[k - 1, 0] * phi[4:])
+            row = _closed_form(np.maximum(q, 1e-40), d.x[k] - d.x[k - 1])[
+                STATES.index(d.labels[k - 1])
+            ]
+            if d.kind[k] == 2:
+                p = row[0] * q[1] + row[1] * q[3]
+            elif d.labels[k] == "alive":
+                p = row[0] + row[1]
+            else:
+                p = row[STATES.index(d.labels[k])]
+            total -= np.log(p)
+        return total
+
+    fit = np.r_[np.log(model.params[:4]), model.params[4:]]
+    assert nll(fit) == pytest.approx(model.neg_ll(), abs=1e-8)
+    return 2.0 * (nll(at) - nll(fit))
+
+
+@pytest.mark.parametrize("sign", [-1.0, 1.0])
+@pytest.mark.parametrize("name", ["healthy -> ill", "healthy -> dead"])
+def test_a_coefficient_no_value_is_too_far_for(name, sign):
+    # The bounds were numbers such as -37.3 and 41.0 (silent), or
+    # -1989475. Points of the region out to a coefficient hundreds from
+    # the estimate, each checked by this file's own likelihood.
+    from surpyval.multistate._panel_bounds import _Side
+
+    model = fresh_conformance_fit("PanelMultiStateRegression")
+    crit = _critical(0.2, "two-sided")
+    k = model.parameter_names.index(f"{name}: z0")
+    A, b = model._reported_map()
+    side = _Side(model, A[k], sign, crit)
+    assert side.open
+    t, v = side.path[-1]
+    base = side.hat - side.N @ side.path[0][1]
+    at = A @ (base + t * side.ahead + side.N @ v) + b
+    assert sign * (at[k] - model.params[k]) > 30
+    with np.errstate(under="ignore"):
+        assert _covariate_deviance(model, at) < crit
+    out = _silent(
+        lambda: model.param_cb(f"{name}: z0", alpha_ci=0.2, method="lr")
+    )
+    assert out[int(sign > 0)] == sign * np.inf
+
+
+@pytest.mark.parametrize(
+    "name, bound, value",
+    [
+        ("ill -> dead: intensity", 1, 0.9404707),  # 0.7772, silent
+        ("ill -> dead: z0", 1, 1.660226),
+        ("healthy -> ill: intensity", 0, 0.1032659),
+    ],
+)
+def test_a_regression_bound_whose_profile_crosses_is_there(name, bound, value):
+    # Each value checked against a profile by separate fits, eight
+    # parameters free, to 1e-4 of deviance (#1954's pull request).
+    model = fresh_conformance_fit("PanelMultiStateRegression")
+    out = _silent(lambda: model.param_cb(name, alpha_ci=0.2, method="lr"))
+    assert out[bound] == pytest.approx(value, rel=1e-6)
