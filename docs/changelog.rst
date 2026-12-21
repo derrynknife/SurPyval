@@ -276,6 +276,15 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``mean_cb(..., method='bootstrap')`` and ``method='bca'`` of an
+  additive hazards model on a baseline on the whole line (``GumbelAH``,
+  ``LogisticAH``, ``NormalAH``) were ``[nan, nan]``, often with no
+  warning (#1939). Each refit's mean is now read as ``mean()`` reads it,
+  as the Wald bound does. A refit whose additive hazard turns negative
+  (no distribution, so no mean) is left out and counted in one
+  warning; past half of the refits the bound is refused, with a warning
+  that names ``rmst_cb``. Where ``mean()`` itself is ``nan``, the bound
+  is ``nan``, said in the same warning.
 - The likelihood-ratio band on the cumulative incidence of a
   ``ParametricCompetingRisksRegression`` cause with an additive hazards
   model (``ExponentialAH`` and the other ``AH`` baselines) is an
