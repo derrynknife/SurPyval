@@ -420,3 +420,82 @@ def test_1825_cb_method_contract():
             return model.cb(5.0, [0.0, 0.0], **kw)
 
     assert method_contract_problems(call, {"bootstrap"}, set()) == []
+
+
+def _aliased_fixture():
+    """The conformance registry's IntervalCoxPH fixture, as registered
+    and with its last column repeated (aliased)."""
+    from surpyval.tests.conformance.registry import CASES
+
+    case = next(c for c in CASES if c.name == "IntervalCoxPH")
+    data = case.data()
+    Z = np.asarray(data["Z"], dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        plain = case.fit(data)
+        aliased = case.fit({**data, "Z": np.c_[Z, Z[:, -1]]})
+    return plain, aliased
+
+
+def test_1959_bootstrap_refits_drop_the_columns_the_fit_dropped():
+    plain, model = _aliased_fixture()
+    np.testing.assert_array_equal(model.aliased, [2])
+    boot = dict(method="bootstrap", n_boot=20, random_state=0)
+    for name in ("coef_0", "coef_1"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = model.param_cb(name, **boot)
+        # the repeated column changes nothing in the refits of the others
+        np.testing.assert_array_equal(got, plain.param_cb(name, **boot))
+        assert np.all(np.isfinite(got))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        se = model.standard_errors("bootstrap", n_boot=20, random_state=0)
+    np.testing.assert_array_equal(
+        se[:2], plain.standard_errors("bootstrap", n_boot=20, random_state=0)
+    )
+    assert np.isnan(se[2])
+    # the aliased coefficient keeps its own bound: nan, one warning
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.param_cb("coef_2", **boot)
+    assert np.all(np.isnan(out))
+    assert len(caught) == 1
+    assert "'coef_2' was not estimated" in str(caught[0].message)
+    assert "aliased" in str(caught[0].message)
+
+
+def test_1959_a_resample_that_aliases_an_estimated_column_fails():
+    # z3 is non-zero on two units only: a resample that draws neither
+    # leaves it constant, so the coefficient the fit estimated cannot be
+    # estimated there; that refit fails and is counted. The last column
+    # repeats z1, aliased in the fit itself.
+    x, c, Z = _simulated(21, N=40)
+    z3 = np.zeros(len(c))
+    z3[[3, 7]] = [1.0, 2.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = IntervalCoxPH.fit(x, np.c_[Z, z3, Z[:, 0]], c=c)
+    assert model.maximum == "verified"
+    np.testing.assert_array_equal(model.aliased, [3])
+    n_boot, seed = 40, 6
+    rs = model._resampling(lambda sample: sample, "")
+    rows = model._fit_data.Z[:, 2] != 0
+    rng = np.random.default_rng(seed)
+    missed = np.array(
+        [np.all(rs.draw(rng).counts[rows] == 0) for _ in range(n_boot)]
+    )
+    assert 0 < missed.sum() < n_boot
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        draws = model._bootstrap(n_boot, seed)
+        model.param_cb(
+            "coef_0", method="bootstrap", n_boot=n_boot, random_state=seed
+        )
+    np.testing.assert_array_equal(np.isnan(draws[:, 0]), missed)
+    assert np.all(np.isnan(draws[:, 3]))
+    text = " ".join(str(w.message) for w in caught)
+    assert (
+        "{} raised ValueError: a coefficient is aliased in the "
+        "resample".format(missed.sum())
+    ) in text
