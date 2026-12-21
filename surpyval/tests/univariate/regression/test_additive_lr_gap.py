@@ -1,4 +1,4 @@
-"""NormalAH, LogisticAH and GammaAH refuse their likelihood-ratio bounds.
+"""Additive hazards baselines that refuse their likelihood-ratio bounds.
 
 As ``WeibullAH`` does (``test_weibull_ah_lr_gap.py``), a documented gap
 (maintainer, 19 Dec 2026): on each baseline's conformance fixture the
@@ -13,6 +13,15 @@ piece of it, with no warning.
   the estimate's between the 95% and 99% levels; at 99% the upper bounds
   on ``Hf``, ``hf`` and ``df`` at ``t = 2``, ``Z = [0, 1.8]`` were 11 to
   19% short. At 95% that fixture shows no shortfall.
+- LogNormalAH, and ``AH`` of a BirnbaumSaunders, InverseGaussian,
+  GumbelLEV or LogLogistic: the region has a second piece, apart from the
+  estimate's, whose values of the bounded function overlap the estimate's
+  piece's and pass them. A bound is the first crossing of the function's
+  profile (``Choosing a Model.rst``), so it should reach them; the 95%
+  upper bounds on ``hf(3)`` at ``Z = [0, 1.8]`` were 16 to 20% short
+  (``test_the_dev_bound_was_short_of_the_region``).
+
+The baseline is read by its class: ``AH(Gauss)`` is NormalAH.
 
 The check after the search does not see these cases (the more extreme
 point lies in a far basin), so the refusal is the models' own rule. Each
@@ -20,7 +29,7 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-LogNormalAH, GumbelAH and ExponentialAH keep their bounds.
+GumbelAH and ExponentialAH keep their bounds.
 """
 
 import re
@@ -28,9 +37,13 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import surpyval as sp
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    lift_weibull_ah_lr_gap,
+)
 
 ROW = np.array([[0.0, 1.8]])
 
@@ -49,10 +62,41 @@ REFUSED = {
         "a second piece, at a large Gamma shape, which at high levels "
         "joins the estimate's",
     ),
+    "LogNormalAH": ("LogNormal", "a second piece, at a small sigma,"),
+    "BirnbaumSaundersAH": (
+        "BirnbaumSaunders",
+        "a second piece, at a small alpha,",
+    ),
+    "InverseGaussianAH": (
+        "InverseGaussian",
+        "a second piece, at a large lam,",
+    ),
+    "GumbelLEVAH": (
+        "GumbelLEV",
+        "a second piece, at a late location with a small sigma,",
+    ),
+    "LogLogisticAH": (
+        "LogLogistic",
+        "a second piece, at a large LogLogistic shape,",
+    ),
 }
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
-WHOLE_LINE = {"NormalAH", "LogisticAH"}
+WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH"}
+
+
+def _fitter(owner):
+    """The fitter of ``owner``: ``sp.NormalAH``, or ``AH`` of the baseline
+    where SurPyval has no model by that name (``GumbelLEVAH``)."""
+    return getattr(sp, owner, None) or sp.AH(getattr(sp, owner[:-2]))
+
+
+def _fresh(owner):
+    """``owner`` fitted to the additive hazards conformance fixture."""
+    if hasattr(sp, owner):
+        return fresh_conformance_fit(owner)
+    d = fresh_conformance_fit("ExponentialAH").data
+    return _quiet(lambda: _fitter(owner).fit(d.x, d.Z, c=d.c, n=d.n))
 
 
 def _quiet(f):
@@ -63,7 +107,7 @@ def _quiet(f):
 
 @pytest.fixture(scope="module", params=sorted(REFUSED))
 def fitted(request):
-    return request.param, fresh_conformance_fit(request.param)
+    return request.param, _fresh(request.param)
 
 
 def _calls(model):
@@ -135,7 +179,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
     # bound in any case: that refusal, which names the Wald bound, is
     # given as before, not the gap's.
     for owner in sorted(WHOLE_LINE):
-        model = fresh_conformance_fit(owner)
+        model = _fresh(owner)
         with pytest.raises(ValueError) as refusal:
             model.mean_cb(ROW, method="lr")
         message = str(refusal.value)
@@ -146,7 +190,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
 
 @pytest.mark.parametrize("owner", sorted(REFUSED))
 def test_the_baseline_given_to_AH_is_refused_too(owner):
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     dist = getattr(sp, REFUSED[owner][0])
     model = _quiet(lambda: sp.AH(dist).fit(data.x, data.Z, c=data.c, n=data.n))
     with pytest.raises(ValueError) as refusal:
@@ -158,10 +202,10 @@ def test_the_baseline_given_to_AH_is_refused_too(owner):
 def test_a_fit_to_time_varying_covariates_names_only_what_runs(owner):
     # Such a fit has no bootstrap either: the likelihood-ratio refusal,
     # and the bootstrap's, name the Wald bound alone, with its caveat.
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     x = np.ravel(data.x)
     model = _quiet(
-        lambda: getattr(sp, owner).fit_tvc(
+        lambda: _fitter(owner).fit_tvc(
             np.arange(x.size),
             np.zeros(x.size),
             x,
@@ -208,10 +252,10 @@ def test_a_weighted_fit_keeps_the_weights_refusal(owner):
     # Wald bound on the robust covariance, which runs: given as before.
     from surpyval.utils.weights import WeightedRefusal
 
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     x = np.ravel(data.x)
     model = _quiet(
-        lambda: getattr(sp, owner).fit(
+        lambda: _fitter(owner).fit(
             x,
             np.asarray(data.Z, float),
             c=np.ravel(data.c),
@@ -265,7 +309,7 @@ def _competing_risks(models):
 
 @pytest.mark.parametrize("owner", sorted(REFUSED))
 def test_a_competing_risks_regression_refuses(owner):
-    model = _competing_risks({"a": sp.WeibullPH, "b": getattr(sp, owner)})
+    model = _competing_risks({"a": sp.WeibullPH, "b": _fitter(owner)})
     for event, on in (("a", "cif"), (None, "sf")):
         with pytest.raises(ValueError) as refusal:
             model.cb(4.0, [[0.5]], event, on=on, method="lr")
@@ -310,7 +354,7 @@ def test_a_multi_state_regression_refuses(owner):
         _mgus2_multi_state,
     )
 
-    model = _mgus2_multi_state(getattr(sp, owner))
+    model = _mgus2_multi_state(_fitter(owner))
     for name, call in (
         ("cb", lambda: model.cb(120, [1], "pcm", method="lr")),
         (
@@ -345,7 +389,7 @@ def _run_off_panel(owner):
     Z = (visits["i"] % 2).astype(float)
     model = {t: sp.ExponentialPH for t in TM.transitions}
     if owner is not None:
-        model[("healthy", "ill")] = getattr(sp, owner)
+        model[("healthy", "ill")] = _fitter(owner)
     return _quiet(
         lambda: ParametricPanelMultiStateRegression.fit(
             visits["x"],
@@ -404,13 +448,117 @@ def test_no_finite_maximum_advice_does_not_send_the_user_to_lr(owner):
     assert "use method='lr'" in refit_advice(plain)
 
 
-@pytest.mark.parametrize("owner", ["LogNormalAH", "GumbelAH", "ExponentialAH"])
+@pytest.mark.parametrize("owner", ["GumbelAH", "ExponentialAH"])
 def test_the_other_additive_hazards_baselines_keep_their_bounds(owner):
-    # LogNormalAH's far piece of the region does not join the estimate's
-    # at 95% or 99% (its 99% margin is 0.52); GumbelAH's one shortfall
-    # found is warned by the check after the search.
-    model = fresh_conformance_fit(owner)
+    model = _fresh(owner)
     assert model._lr_gap() is None
     name = model.parameter_names[0]
     lo, hi = model.param_cb(name, method="lr")
     assert lo < model.params[0] < hi
+
+
+@pytest.mark.parametrize(
+    "alias, family", [("Gauss", "NormalAH"), ("Galton", "LogNormalAH")]
+)
+def test_a_baseline_under_another_name_refuses_as_its_family(alias, family):
+    model = _fresh(alias + "AH")
+    np.testing.assert_array_equal(model.params, _fresh(family).params)
+    for label, (name, call) in _calls(model).items():
+        if name == "mean_cb" and family in WHOLE_LINE:
+            continue
+        with pytest.raises(ValueError) as refusal:
+            call(model, {"method": "lr"})
+        message = str(refusal.value)
+        assert f"{alias}AH.{name} has no likelihood-ratio bound" in message
+        assert REFUSED[family][1] in message
+        for method in ("bootstrap", "bca"):
+            assert f"method='{method}'" in message.split("Use ", 1)[1]
+
+
+#: The 95% bounds the search returned on ``sf(3)`` (lower) and ``hf(3)``
+#: (upper) at ``Z = [0, 1.8]``, with no warning but LogLogistic's on
+#: ``sf``, and two points of the region's second piece: ``A``, where both
+#: functions are inside those bounds, and ``B``, where both are past them.
+SHORT = {
+    "LogNormalAH": (
+        (0.66724882, 0.14235874),
+        [2.6771, 0.1506, 0.072, 0.0728],
+        [2.6853, 0.0927, 0.0713, 0.0952],
+        lambda p: stats.lognorm(p[1], scale=np.exp(p[0])),
+    ),
+    "BirnbaumSaundersAH": (
+        (0.66864245, 0.13918448),
+        [0.0837, 14.0806, 0.1023, 0.0707],
+        [0.1107, 14.3019, 0.0747, 0.0931],
+        lambda p: stats.fatiguelife(p[0], scale=p[1]),
+    ),
+    "InverseGaussianAH": (
+        (0.66911843, 0.13853455),
+        [14.1448, 1547.0498, 0.0724, 0.0675],
+        [14.5186, 1299.4449, 0.0675, 0.0917],
+        lambda p: stats.invgauss(p[0] / p[1], scale=p[1]),
+    ),
+    "GumbelLEVAH": (
+        (0.66482852, 0.14625597),
+        [14.7596, 1.799, 0.1295, 0.059],
+        [13.6356, 1.2632, 0.0465, 0.102],
+        lambda p: stats.gumbel_r(p[0], p[1]),
+    ),
+    "LogLogisticAH": (
+        (0.6585144, 0.15306698),
+        [14.7633, 14.3443, 0.126, 0.0419],
+        [14.6549, 16.4176, 0.0535, 0.1033],
+        lambda p: stats.fisk(p[1], scale=p[0]),
+    ),
+}
+
+
+@pytest.mark.parametrize("owner", sorted(SHORT))
+def test_the_dev_bound_was_short_of_the_region(owner, monkeypatch):
+    # The likelihood is written out here from scipy's baseline. A bound is
+    # the first crossing of the function's profile, going out from the
+    # estimate. The estimate's piece takes every value up to the bound,
+    # and the straight path from A to B, inside the region throughout,
+    # every value from inside the bound to past it: so no crossing is at
+    # the bound.
+    (sf_lo, hf_hi), A, B, base = SHORT[owner]
+    model = _fresh(owner)
+    d = model.data
+    x, c, n = (np.ravel(v).astype(float) for v in (d.x, d.c, d.n))
+    Z = np.asarray(d.Z, float)
+
+    def parts(p, t, z):
+        dist, b = base(p), z @ np.asarray(p[2:])
+        logsf = dist.logsf(t)
+        return np.exp(dist.logpdf(t) - logsf) + b, t * b - logsf
+
+    def nll(p):
+        h, H = parts(p, x, Z)
+        if np.any(h < 0) or np.any(H < 0):
+            return np.inf
+        return float(n @ H - np.sum(n[c == 0] * np.log(h[c == 0])))
+
+    best = nll(model.params)
+    assert best == pytest.approx(model.neg_ll(), abs=1e-7)
+    path = [np.add(A, s * np.subtract(B, A)) for s in np.linspace(0, 1, 801)]
+    deviance = 2 * (np.array([nll(p) for p in path]) - best)
+    assert deviance.max() <= stats.chi2.ppf(0.95, 1)
+    assert deviance.min() > 0
+
+    def at_3(p):
+        h, H = parts(p, 3.0, ROW[0])
+        return float(np.exp(-H)), float(h)
+
+    (sf_est, hf_est), (sf_A, hf_A), (sf_B, hf_B) = map(
+        at_3, (model.params, A, B)
+    )
+    assert sf_B < sf_lo * 0.95 and sf_lo < sf_A < sf_est
+    assert hf_B > hf_hi * 1.15 and hf_est < hf_A < hf_hi
+    lift_weibull_ah_lr_gap(monkeypatch)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        hf = np.ravel(model.cb(3.0, ROW, on="hf", method="lr"))
+    assert hf[1] == pytest.approx(hf_hi, rel=1e-4)
+    assert caught == []
+    sf = np.ravel(_quiet(lambda: model.cb(3.0, ROW, method="lr")))
+    assert sf[0] == pytest.approx(sf_lo, rel=1e-4)

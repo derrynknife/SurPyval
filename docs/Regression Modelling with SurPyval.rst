@@ -2645,13 +2645,16 @@ likelihood region, which is where its profile deviance reaches the
 (a second or so a bound, against milliseconds), and are the ones to use
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
-(AL)`_ below). Four models refuse them, a known gap: the additive hazards
-models on a Weibull, Normal, Logistic or Gamma baseline (``WeibullAH``,
-``NormalAH``, ``LogisticAH``, ``GammaAH``, or ``AH`` of those), where the
+(AL)`_ below). Some additive hazards models refuse them, a known gap:
+those on a Weibull, Normal, Logistic, Gamma, LogNormal, BirnbaumSaunders,
+InverseGaussian, GumbelLEV or LogLogistic baseline (``WeibullAH``,
+``NormalAH``, ``LogisticAH``, ``GammaAH``, ``LogNormalAH``, or ``AH`` of any
+of them, under any name: ``AH(Gauss)`` is ``NormalAH``), where the
 search can stop short of the likelihood-ratio region's extreme with no
 warning (95% bounds were found 7.8% short on ``WeibullAH``, whose region
-can hold a second optimum at a large shape, 21% on ``NormalAH`` and 7.3%
-on ``LogisticAH``, and 99% bounds 11 to 19% short on ``GammaAH``). Every
+can hold a second optimum at a large shape, 21% on ``NormalAH``, 7.3%
+on ``LogisticAH`` and 16 to 20% on the last five, whose region can hold a
+second piece, and 99% bounds 11 to 19% short on ``GammaAH``). Every
 ``method='lr'`` on them, or on a competing-risks or multi-state model
 built on them, raises a ``ValueError`` naming the bootstrap
 (``method='bootstrap'`` or ``'bca'``) instead.

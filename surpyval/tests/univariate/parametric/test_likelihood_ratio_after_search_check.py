@@ -24,7 +24,10 @@ from surpyval._likelihood_ratio.check import (
     side_confirmed,
 )
 from surpyval._likelihood_ratio.search import critical_value
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    lift_weibull_ah_lr_gap,
+)
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
 
@@ -1070,8 +1073,11 @@ def _lognormal_ah_at(t, z, kind):
     ],
 )
 def test_lognormal_ah_bounds_short_of_the_region_warn(
-    on, at, side, alpha_ci, bound
+    on, at, side, alpha_ci, bound, monkeypatch
 ):
+    # (LogNormalAH refuses method='lr', a documented gap; the check itself
+    # is what is tested here)
+    lift_weibull_ah_lr_gap(monkeypatch)
     # The registry's LogNormalAH call (times paired with covariate rows):
     # each bound is as on dev and warns, and the point of the region the
     # check found beyond it is shown so independently: its deviance from

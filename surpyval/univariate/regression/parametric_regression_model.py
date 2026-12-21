@@ -42,6 +42,7 @@ from ._prediction import (
     ConditionalBoundsMixin,
     ConditionalSurvivalMixin,
     RestrictedMeanMixin,
+    _baseline_kind,
     times_at_probability,
 )
 from ._tvc_evaluation import TVCEvaluationMixin
@@ -96,9 +97,23 @@ _SERIALISABLE_REG_NAMES = {
 }
 
 
+def _second_piece(where: str, short: str) -> str:
+    """Why a baseline of ``LR_GAP_ADDITIVE`` is there whose region has a
+    second piece, apart from the estimate's, at ``where``."""
+    return (
+        f"its likelihood-ratio region can hold a second piece, at {where}, "
+        "where the bounded function takes values that overlap and pass those "
+        "of the estimate's piece, and the search can stop at the first with "
+        "no warning (a 95% upper bound on the hazard was found "
+        f"{short} short of a point inside the region); it is a known gap, "
+        "refused until the search reaches the second piece"
+    )
+
+
 #: The additive hazards baselines whose likelihood-ratio bounds are refused
-#: as a documented gap, by the baseline's name, and why (``_lr_gap``). A
-#: baseline is added by its name here.
+#: as a documented gap, by the baseline's family, and why (``_lr_gap``).
+#: The family is read from the baseline's class (``_baseline_kind``), so a
+#: baseline under another name (``Gauss``, ``Galton``) refuses as it does.
 LR_GAP_ADDITIVE: dict[str, str] = {
     "Weibull": (
         "its likelihood-ratio region can hold a second optimum, at a large "
@@ -129,6 +144,11 @@ LR_GAP_ADDITIVE: dict[str, str] = {
         "to 19% short of a point inside the region); it is a known gap, "
         "refused until the search reaches the region's extreme"
     ),
+    "LogNormal": _second_piece("a small sigma", "17%"),
+    "BirnbaumSaunders": _second_piece("a small alpha", "17%"),
+    "InverseGaussian": _second_piece("a large lam", "16%"),
+    "GumbelLEV": _second_piece("a late location with a small sigma", "20%"),
+    "LogLogistic": _second_piece("a large LogLogistic shape", "18%"),
 }
 #: What to use instead: the case bootstrap, and on a fit to time-varying
 #: covariates (which has no bootstrap) the Wald bound alone.
@@ -869,16 +889,20 @@ class ParametricRegressionModel(
         documented gap, and what to use instead, as ``(why, use)``;
         ``None`` where it has the likelihood-ratio bounds.
 
-        An additive hazards model on a Weibull, Normal, Logistic or Gamma
-        baseline (``WeibullAH``, ``NormalAH``, ``LogisticAH``,
-        ``GammaAH``, or ``AH`` of one of those) refuses them: the search
+        An additive hazards model on a baseline of ``LR_GAP_ADDITIVE``
+        (``WeibullAH``, ``NormalAH``, ``LogisticAH``, ``GammaAH``,
+        ``LogNormalAH``, or ``AH`` of one of those families, of a
+        BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, or of
+        one of them under another name) refuses them: the search
         can stop short of its likelihood-ratio region's extreme with no
         warning (on the conformance fixtures, a 95% upper bound on the
         hazard 7.8% short on a Weibull baseline and 21% on a Normal one,
         on the cumulative hazard 7.3% on a Logistic one, and 99% bounds
         11 to 19% short on a Gamma one, each against a point of the
-        estimate's own piece of the region). The baselines are listed by
-        name in ``LR_GAP_ADDITIVE``, each with its own reason. Read by
+        estimate's own piece of the region; and 95% upper bounds on the
+        hazard 16 to 20% short where the region has a second piece). The
+        baselines are listed by family in ``LR_GAP_ADDITIVE``, each with
+        its own reason. Read by
         ``offered_without_data``, so every bound method that takes
         ``method=`` refuses it the same way, and by ``lr_gaps`` for the
         models built on such fits (competing risks, multi-state).
@@ -893,7 +917,7 @@ class ParametricRegressionModel(
         which names the Wald bound, as before."""
         if not self._is_additive():
             return None
-        why = LR_GAP_ADDITIVE.get(self.distribution.name)
+        why = LR_GAP_ADDITIVE.get(_baseline_kind(self.distribution))
         if why is None:
             return None
         if getattr(self, "weighted", False):
