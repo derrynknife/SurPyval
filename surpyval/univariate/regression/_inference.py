@@ -1234,7 +1234,7 @@ def offered_without_data(
     ``(why, use)`` pair, or ``None`` where it has the bound)."""
     offered, reasons = _offered_by_data(owner, name, offered)
     lr_gap = getattr(owner, "_lr_gap", None)
-    gap = lr_gap() if callable(lr_gap) and "lr" in offered else None
+    gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None
     if gap is None:
         return offered, reasons
     reasons = {**reasons, "lr": gap}

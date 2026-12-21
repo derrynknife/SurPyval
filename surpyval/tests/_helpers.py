@@ -74,7 +74,7 @@ def lift_weibull_ah_lr_gap(monkeypatch):
     )
 
     monkeypatch.setattr(
-        ParametricRegressionModel, "_lr_gap", lambda self: None
+        ParametricRegressionModel, "_lr_gap", lambda self, name=None: None
     )
 
 
