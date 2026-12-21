@@ -82,9 +82,13 @@ class _Closed:
     """
 
     def __init__(self, model: Any) -> None:
-        from surpyval.multistate.panel import _RUNAWAY_LOG_Q
+        from surpyval.multistate.panel import _RUNAWAY_LOG_Q, _pieces
 
-        self.lik = model._likelihood()
+        self.lik = lik = model._likelihood()
+        # (the distinct rows that give the log rates of the gaps)
+        owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
+        D = lik.engine.layout.design(lik.U[owner], period)
+        self.rows = np.unique(D.reshape(-1, D.shape[2]), axis=0)
         H = model._layout.H
         theta = model._theta
         self.zeros = np.zeros(0, dtype=int)
@@ -104,6 +108,15 @@ class _Closed:
 
     def fun(self, phi: npt.NDArray) -> float:
         return self.lik.fun(self.theta(phi))
+
+    def fun_within(self, phi: npt.NDArray) -> float:
+        """:meth:`fun`, infinite where a rate is past ``_WALL``: every
+        chance reached its limit long before, and the search's walks need
+        not go on (an answer out there is read as open, ``_searched``)."""
+        theta = self.theta(phi)
+        if np.max(self.rows @ theta[: self.rows.shape[1]]) > _WALL:
+            return np.inf
+        return self.lik.fun(theta)
 
     def both(self, phi: npt.NDArray) -> tuple:
         """The negative log-likelihood at ``phi`` and its gradient."""
@@ -131,7 +144,7 @@ def region(model: Any, closed: _Closed) -> Any:
     )
 
     return LikelihoodRegion(
-        closed.fun,
+        closed.fun_within,
         closed.start,
         list(model.covariance_names),
         closed.bounds(),
@@ -166,15 +179,20 @@ _FARTHEST = 200.0
 #: How little the deviance changes over the last step where the profile has
 #: reached its limit.
 _LEVEL = 1e-7
+#: The log rate (in units of the mean gap) the shared search is kept within.
+_WALL = 150.0
 #: How far inside the critical value the profile at a search's answer is
 #: for the answer to be short of its region.
 _SHORT = 1e-4
 
 
-def _held_minimum(closed: _Closed, base: Any, N: Any, v0: Any) -> tuple:
+def _held_minimum(
+    closed: _Closed, base: Any, N: Any, v0: Any, H0: Any = None
+) -> tuple:
     """The least negative log-likelihood over ``base + N v``, searched
-    from ``v0`` with the exact gradient: ``(value, v)``. (Where a rate is
-    searched from 0, ``N`` is some of the axes.)"""
+    from ``v0`` with the exact gradient: ``(value, v)``; ``H0`` is the
+    inverse curvature to start from. (Where a rate is searched from 0,
+    ``N`` is some of the axes.)"""
     from scipy.optimize import minimize
 
     def nll(v: npt.NDArray) -> tuple:
@@ -195,6 +213,8 @@ def _held_minimum(closed: _Closed, base: Any, N: Any, v0: Any) -> tuple:
             "bounds": [box[int(np.argmax(axis))] for axis in N.T],
             "options": {"gtol": 1e-6, "ftol": 1e-14},
         }
+    elif H0 is not None:
+        how["options"]["hess_inv0"] = H0
     res = minimize(nll, v0, jac=True, **how)
     return float(res.fun), np.asarray(res.x, dtype=float)
 
@@ -241,6 +261,7 @@ class _Side:
         self.moves[H, :H] = 1.0
         self.moves[:, closed.zeros] = 0.0
         self.nll_hat = closed.fun(self.hat)
+        self.H0 = self._curvature(model._cov_theta)
         self.lowest = np.full(self.N.shape[1], -np.inf)
         if closed.zeros.size:
             axes = np.argmax(self.N, axis=0)
@@ -252,6 +273,19 @@ class _Side:
         with np.errstate(all="ignore"), ignoring_warnings():
             self.open = self._follow()
 
+    def _curvature(self, cov: Any) -> npt.NDArray | None:
+        """The inverse curvature at the estimate along ``N``, the scale of
+        the fits; ``None`` where the fit has no usable covariance."""
+        if cov is None or not np.all(np.isfinite(cov)):
+            return None
+        try:
+            H0 = np.linalg.inv(self.N.T @ np.linalg.inv(cov) @ self.N)
+            H0 = 0.5 * (H0 + H0.T)
+            np.linalg.cholesky(H0)
+        except np.linalg.LinAlgError:
+            return None
+        return H0 if np.max(H0, initial=0.0) < 1e4 else None
+
     def deviance(self, t: float, starts: list, wide: bool = False) -> tuple:
         """The profile deviance at ``t`` and where it is, searched from
         ``starts``, and where that is rejected (or ``wide``) from
@@ -260,13 +294,15 @@ class _Side:
         base = self.hat - self.N @ v_hat + t * self.ahead
         best = (np.inf, v_hat)
         for start in starts:
-            found = _held_minimum(self.closed, base, self.N, start)
+            found = _held_minimum(self.closed, base, self.N, start, self.H0)
             best = min((best, found), key=lambda f: f[0])
         if wide or not 2.0 * (best[0] - self.nll_hat) <= self.crit:
             for move in self.moves:
                 out = max(t, 5.0) * move
                 start = self.N.T @ (self.hat + out)
-                found = _held_minimum(self.closed, base, self.N, start)
+                found = _held_minimum(
+                    self.closed, base, self.N, start, self.H0
+                )
                 best = min((best, found), key=lambda f: f[0])
         return 2.0 * (best[0] - self.nll_hat), best[1]
 
