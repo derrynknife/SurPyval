@@ -823,13 +823,16 @@ class RestrictedMeanMixin:
     def _whole_line_mean(
         self, rows: npt.NDArray, params: Any, center: Any = None
     ) -> npt.NDArray:
-        """The mean life of an additive hazards model on a baseline on the
-        whole line at the covariate ``rows`` (as given, not centred), at
-        the parameters ``params`` with the baseline at ``center`` (the
-        model's by default): :meth:`mean`'s, ``int_0^inf S dt`` less the
-        area under ``F`` before 0, of the model at those parameters (as
-        ``mean_cb``'s Wald bound reads it). ``nan`` for each row where
-        the parameters make no model (a refit that ran off)."""
+        """The mean life of an additive hazards model at the covariate
+        ``rows`` (as given, not centred), at the parameters ``params``
+        with the baseline at ``center`` (the model's by default):
+        :meth:`mean`'s, of the model at those parameters. On a baseline on
+        the whole line that is ``int_0^inf S dt`` less the area under
+        ``F`` before 0 (as ``mean_cb``'s Wald and bootstrap bounds read
+        it); on any baseline it is ``nan`` at a row where the additive
+        hazard turns negative (the model is no distribution there). Also
+        ``nan`` for each row where the parameters make no model (a refit
+        that ran off)."""
         from surpyval.utils.warnings import ignoring_warnings
 
         with ignoring_warnings():
@@ -1274,7 +1277,7 @@ class RestrictedMeanMixin:
             )
             if additive:
                 out = self._undefined_mean_bounds(
-                    rows, mean if whole_line else None, center, out, bound
+                    rows, mean if whole_line else None, params, center, out
                 )
         return out[0] if out.shape[0] == 1 else out
 
@@ -1282,19 +1285,28 @@ class RestrictedMeanMixin:
         self,
         rows: npt.NDArray,
         mean: npt.NDArray | None,
+        params: npt.NDArray,
         center: Any,
         out: npt.NDArray,
-        bound: str,
     ) -> npt.NDArray:
         """The Wald ``mean_cb`` of an additive hazards model, ``out``,
         with a ``nan`` bound at each covariate row whose mean is not
-        defined at the estimate (:meth:`mean` is ``nan``: the additive
-        hazard turns negative somewhere, so the model is no distribution
-        there), said in one warning (principle 13), as the bootstrap
-        bound does (#1939, #1957). ``mean`` is :meth:`mean`'s at the
-        rows where already worked out (a baseline on the whole line)."""
+        defined at the estimate ``params`` (:meth:`mean` is ``nan``: the
+        additive hazard turns negative somewhere, so the model is no
+        distribution there), said in one warning (principle 13), as the
+        bootstrap bound does (#1939, #1957). ``mean`` is :meth:`mean`'s
+        at the rows where already worked out (a baseline on the whole
+        line).
+
+        The warning names ``rmst_cb`` only where the hazard is negative
+        before 0 alone at every such row: on the whole line, where
+        ``h_0(0) + beta'(Z - center) >= 0`` (the Gumbel, Logistic and
+        Normal hazards increase, so it stays so after 0). Elsewhere the
+        restricted mean meets the negative hazard too (#1972), and the
+        warning says to query rows where the model is a distribution or
+        to fit the proportional hazards model."""
         if mean is None:
-            mean = self._whole_line_mean(rows, self._eval_params(), center)
+            mean = self._whole_line_mean(rows, params, center)
         known = np.all(np.isfinite(rows), axis=1)
         own = np.isnan(mean) & known
         if not own.any():
@@ -1303,14 +1315,22 @@ class RestrictedMeanMixin:
         out[own] = np.nan
         centred = bool(np.any(center))
         bz = "beta'(Z - center)" if centred else "beta'Z"
-        if np.isfinite(float(self.distribution.support[0])):
+        rmst_serves = False
+        if not np.isfinite(float(self.distribution.support[0])):
+            rows_c = np.asarray(self._centred(rows[own], center), dtype=float)
+            with np.errstate(all="ignore"):
+                h_at_0 = np.asarray(
+                    self.model.hf(0.0, rows_c, *params), dtype=float
+                )
+            rmst_serves = bool(np.all(h_at_0 >= 0))
+        if rmst_serves:
+            instead = "use " + _WHOLE_LINE_INSTEAD
+        else:
             instead = (
                 "query rows where it is a distribution, or fit a "
                 "proportional hazards model (e.g. {}PH), which has no such "
                 "limit".format(self.distribution.name)
             )
-        else:
-            instead = "use " + _WHOLE_LINE_INSTEAD
         warnings.warn(
             "mean_cb(method='wald'): the mean is not defined at the "
             "estimate at {} of the {} covariate rows (mean() is nan there: "

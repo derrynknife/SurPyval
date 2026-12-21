@@ -168,23 +168,65 @@ def test_a_rows_bound_does_not_depend_on_the_other_rows(name, centred):
 def test_a_row_with_no_mean_has_a_nan_bound_said_in_a_warning(
     name, rows, centred
 ):
+    # A row with a missing covariate is nan too, but it is no row whose
+    # mean is undefined: it is not counted.
+    asked = np.vstack([ROWS, [[np.nan, 1.0]]])
     model = centred[name]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        undefined = np.isnan(model.mean(ROWS))
-    assert np.flatnonzero(undefined).tolist() == rows
+        undefined = np.isnan(model.mean(asked))
+    assert np.flatnonzero(undefined).tolist() == rows + [3]
     for bound in ("two-sided", "lower"):
-        got, said = _cb(model, ROWS, bound=bound)
+        got, said = _cb(model, asked, bound=bound)
         assert np.all(np.isnan(got[undefined]))
         assert np.all(np.isfinite(got[~undefined]))
         assert len(said) == 1, said
         assert said[0].startswith(
-            f"mean_cb(method='wald'): {NOT_DEFINED} at {len(rows)} of the 3 "
+            f"mean_cb(method='wald'): {NOT_DEFINED} at {len(rows)} of the 4 "
             "covariate rows"
         )
         assert "beta'(Z - center)" in said[0]
-        want = "rmst_cb(tau, Z)" if name in WHOLE_LINE else "PH"
-        assert want in said[0]
+
+
+# The restricted mean needs no part of the life before 0, so it serves
+# where the hazard h_0 + beta'(Z - center) is negative before 0 alone:
+# h_0(0) + beta'(Z - center) >= 0 (the whole-line hazards increase). At
+# row [0, 1.8] on the centred GumbelAH and LogisticAH that is 0.0195 and
+# 0.0134; at row [0, 1] it is -0.0128, -0.0255 and -0.0151 (Gumbel,
+# Logistic, Normal), where the hazard is negative past 0 too.
+RMST = "use rmst_cb(tau, Z)"
+PH = "fit a proportional hazards model (e.g. {}PH)"
+
+
+@pytest.mark.parametrize(
+    "name, asked, names_rmst",
+    [
+        ("GumbelAH", [[0.0, 1.8]], True),
+        ("LogisticAH", [[0.0, 1.8]], True),
+        ("GumbelAH", [[0.0, 1.0]], False),
+        ("LogisticAH", [[0.0, 1.0]], False),
+        ("NormalAH", [[0.0, 1.0]], False),
+        # every row counted must have its negative part before 0
+        ("GumbelAH", [[0.0, 1.8], [0.0, 1.0]], False),
+        ("WeibullAH", [[0.0, 1.0]], False),
+    ],
+)
+def test_the_warning_names_rmst_cb_only_where_it_serves(
+    name, asked, names_rmst, centred
+):
+    model = centred[name]
+    params = model._eval_params()
+    rows_c = np.asarray(asked) - model.center
+    h_at_0 = model.model.hf(0.0, rows_c, *params)
+    if name in WHOLE_LINE:
+        assert bool(np.all(h_at_0 >= 0)) == names_rmst
+    _, said = _cb(model, np.asarray(asked))
+    assert len(said) == 1, said
+    base = name[:-2]
+    if names_rmst:
+        assert RMST in said[0] and "PH" not in said[0]
+    else:
+        assert PH.format(base) in said[0] and "rmst_cb" not in said[0]
 
 
 @pytest.mark.parametrize("name", WHOLE_LINE + ["WeibullAH"])
