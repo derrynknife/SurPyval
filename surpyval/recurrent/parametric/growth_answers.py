@@ -590,15 +590,19 @@ class GrowthAnswersMixin:
         flat = np.atleast_1d(values).reshape(-1)
         start = np.repeat(now, flat.size)
         ahead = np.tile(flat, now.size)
-        cb = self._gained_cb(
-            start,
-            ahead,
-            alpha_ci,
-            _OPPOSITE[bound],
-            method,
-            n_boot,
-            random_state,
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the reliability)
+        with bound_as_asked(bound):
+            cb = self._gained_cb(
+                start,
+                ahead,
+                alpha_ci,
+                _OPPOSITE[bound],
+                method,
+                n_boot,
+                random_state,
+            )
         out = np.exp(-cb)
         if bound == "two-sided":
             out = out[:, ::-1].reshape(now.size, flat.size, 2)

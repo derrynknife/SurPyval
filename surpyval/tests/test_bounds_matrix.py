@@ -993,3 +993,63 @@ def test_a_call_keeps_each_warning_whole_to_its_limit(matrix):
     assert len(kept[1]) == matrix.WARNING_KEEP > 300
     assert kept[2] == "RuntimeWarning: b"
     assert len(kept) == 3
+
+
+def _aliased_warning(name):
+    return (
+        f"UserWarning: The coefficient {name!r} was not estimated: its "
+        "covariate column is aliased (constant, or a combination of the "
+        "other columns; see model.aliased), so the data say nothing about "
+        "it and it has no confidence bound by any method. nan is returned."
+    )
+
+
+@pytest.mark.parametrize("kind", ["wald", "lr", "bootstrap"])
+def test_issue_1946_an_aliased_coefficient_is_not_applicable(fresh_used, kind):
+    """A bound on a coefficient the fit aliased (listed in
+    ``model.aliased``) is nan, with the package's warning naming it, by
+    every kind: not applicable, as a fixed parameter's is, and not
+    unexplained. A cell with an estimated parameter shows that one."""
+    m = fresh_used
+    call = _nan_call(kind, [_aliased_warning("coef_0")])
+    state = m._classify(
+        call, PARAM_ROW, None, lambda *a: None, "CoxPH", "CoxPH", "coef_0"
+    )
+    assert state == (m.NOT_APPLICABLE, "an aliased coefficient", "")
+    assert not m.DOCUMENTED_USED
+    # the warning naming another coefficient, a number that is not nan,
+    # no warning, or a function's bound: not an aliased coefficient's
+    for other, row, part in (
+        (_nan_call(kind, [_aliased_warning("coef_1")]), PARAM_ROW, "coef_0"),
+        (
+            _nan_call(kind, [_aliased_warning("coef_0")], ("nan", "0.5")),
+            PARAM_ROW,
+            "coef_0",
+        ),
+        (_nan_call(kind, []), PARAM_ROW, "coef_0"),
+        (call, CB_ROW, "coef_0"),
+        (call, PARAM_ROW, None),
+    ):
+        state = m._classify(
+            other, row, None, lambda *a: None, "CoxPH", "CoxPH", part
+        )
+        assert state[0] != m.NOT_APPLICABLE, (other, row, part, state)
+    offered = (m.OFFERED, "", "", "coef_1")
+    aliased = (m.NOT_APPLICABLE, "an aliased coefficient", "", "coef_0")
+    assert m._merge([aliased, offered])[0] == m.OFFERED
+    assert m._merge([aliased])[0] == m.NOT_APPLICABLE
+
+
+def test_issue_1946_the_aliased_words_are_the_packages_own(matrix):
+    """The words the classifier reads are those the package's bound on
+    an aliased coefficient gives (the case of #1936's report: CoxPH on
+    right-truncated data, its one covariate a column of zeros)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["CoxPH[right-truncated]"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("coef_0")
+    seen = [f"{w.category.__name__}: {w.message}" for w in caught]
+    call = _nan_call("wald", seen)
+    assert matrix._aliased_part(call, "coef_0"), seen

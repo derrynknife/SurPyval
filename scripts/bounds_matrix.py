@@ -142,9 +142,17 @@ OFFERED, REFUSED, NOT_FEASIBLE, UNEXPLAINED = (
 #: :data:`DOCUMENTED_NAN` entry matches: the bound does not exist on this
 #: fit, as the package documents (counted with the refusals by design).
 DOCUMENTED = "undefined on this fit: documented"
-#: A param_cb of a parameter held fixed (a binomial's n): no bound to
+#: A param_cb of a parameter held fixed (a binomial's n), or of a
+#: coefficient the fit aliased (listed in ``model.aliased``): no bound to
 #: give, whatever the kind.
 NOT_APPLICABLE = "n/a"
+#: The start of the warning a regression's bound gives on a coefficient
+#: the fit aliased (``_aliasing.warn_not_estimated``), the coefficient
+#: named: every number is nan, by every kind (#1936).
+ALIASED_WARNING = (
+    "UserWarning: The coefficient {!r} was not estimated: its covariate "
+    "column is aliased"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -2762,11 +2770,28 @@ def _reason(message):
     return text[:200] + ("..." if len(text) > 200 else "")
 
 
-def _classify(call, row, default_call, problem_of, case=None, cls=None):
+def _aliased_part(call, part):
+    """Whether ``call`` (a param_cb of parameter ``part``) is the bound
+    on a coefficient the fit aliased: every number nan, with the
+    package's warning naming ``part`` (:data:`ALIASED_WARNING`)."""
+    result = call.get("result") or {}
+    if part is None or not result.get("size"):
+        return False
+    if result.get("nan") != result.get("size"):
+        return False
+    start = ALIASED_WARNING.format(part)
+    return any(w.startswith(start) for w in call.get("warnings") or [])
+
+
+def _classify(
+    call, row, default_call, problem_of, case=None, cls=None, part=None
+):
     """The state of one call: (state, sub-state, detail). A call whose
     every number is nan is DOCUMENTED (the sub-state is where) when one
     of its warnings has the words of its :data:`DOCUMENTED_NAN` entry
-    (looked up by ``case`` and ``cls``); otherwise it is unexplained."""
+    (looked up by ``case`` and ``cls``); otherwise it is unexplained. A
+    param_cb of ``part``, a coefficient the fit aliased, is not
+    applicable, as a parameter held fixed is."""
     status = call.get("status")
     kind = call.get("kind")
     if status == "returned":
@@ -2785,6 +2810,10 @@ def _classify(call, row, default_call, problem_of, case=None, cls=None):
         ):
             # a parameter held fixed: [v, v] whatever the kind
             return NOT_APPLICABLE, "a fixed parameter", ""
+        if row["kind_of_bound"] == "param" and _aliased_part(call, part):
+            # a coefficient the fit aliased: nan, saying so, whatever
+            # the kind
+            return NOT_APPLICABLE, "an aliased coefficient", ""
         if not result.get("finite") and not result.get("nan"):
             # every number infinite: an infinite estimate (a
             # limited-failure population's mean) or a region open to the
@@ -3101,6 +3130,7 @@ class _Builder:
                 self.T._refusal_problem,
                 case=self.current,
                 cls=cls,
+                part=part,
             )
             if kind in KINDS:
                 ruling = needs_ruling(self.current, cls, row["function"], kind)

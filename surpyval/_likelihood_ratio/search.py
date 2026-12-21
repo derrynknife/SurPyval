@@ -14,7 +14,6 @@ given: ``LikelihoodRatioSearches`` (``engine``) and its subclasses
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -26,7 +25,7 @@ from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import ignoring_warnings
 
 # The likelihood-ratio searches (#421) move each parameter in a coordinate
 # that is unbounded over its space (see ``_LRCoord``). These are the
@@ -95,20 +94,6 @@ def _lr_hair(psi: float) -> float:
     """How far beyond an answer ``psi`` the extremality check looks
     (``_PsiBoundSearch.checks_out``): 1e-6 of it, beyond 1."""
     return 1e-6 * max(1.0, abs(psi))
-
-
-def warn_unsettled(where: str) -> None:
-    """Warn, once at the caller, that a likelihood-ratio bound is the
-    most extreme point of the likelihood region its search found, but
-    the search did not converge there (#601)."""
-    warnings.warn(
-        f"The likelihood-ratio bound {where} is the most extreme point of "
-        "the likelihood region its search found, but the search did not "
-        "converge there (the region runs out along a long, flat valley), "
-        "so it may fall a little short of the region's extreme.",
-        RuntimeWarning,
-        stacklevel=caller_stacklevel(),
-    )
 
 
 class _LRCoord:
@@ -993,12 +978,22 @@ class _PsiBoundSearch:
         setup = self._side_state()
         lower = upper = np.nan
         if want_lower:
-            lower = self.solve_side(-1.0)
+            lower = self._checked(-1.0, self.solve_side(-1.0))
         if want_upper:
             if want_lower:
                 self._restore_side_state(setup)
-            upper = self.solve_side(1.0)
+            upper = self._checked(1.0, self.solve_side(1.0))
         return lower, upper
+
+    def _checked(self, direction: float, bound: float) -> float:
+        """``bound``, a side's answer, as it is; where the check after
+        the search (``check.side_confirmed``) does not confirm it, the
+        side is unsettled (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import side_confirmed
+
+        if not side_confirmed(self, direction, bound):
+            self.unsettled_sides.add(direction)
+        return bound
 
     def _side_state(self) -> dict[str, Any]:
         """What one side's search changes: the points known and

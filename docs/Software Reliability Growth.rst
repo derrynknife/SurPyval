@@ -616,6 +616,24 @@ simpler models to use. ``LittlewoodVerrall`` can be given to
 ``compare_predictions`` with the others, which is the fair way to judge
 whether its extra caution earns its keep on your data.
 
+**Likelihood-ratio bounds at extreme levels.** Every likelihood-ratio bound
+is checked after its search, and warns where it is not confirmed as the
+extreme of the likelihood region (see :doc:`Parametric SurPyval Modelling`).
+A growth model has one more case the check cannot see. Its searches run over
+the model's parameters, which only approach the model's limiting process (a
+constant rate, or one rising as a power of time, at the edge of the
+parameters: for ``GoelOkumoto``, ``b`` falling to 0 with ``a b`` held), so a
+bound whose extreme is at the limit stops short of it, with no point beyond
+it to find. So at ``alpha_ci`` below 0.01, where the limit's deviance against
+the fit is at most the level's critical value (the limit is inside the
+region), every likelihood-ratio bound of the fit warns, naming the deviance
+and the critical value. The faults left, which are infinite at the limit, are
+the usual case. At 0.01 and above the rule never fires. The warning says
+what to use on the fit: ``method='parametric_bootstrap'``, and
+``method='bootstrap'`` where there are several systems (one system has no
+case bootstrap). A bound that maps another (``mtbf_cb`` is the reciprocal
+of ``iif_cb``'s other side) warns of the side you asked for.
+
 When the testing was not steady: effort and change points
 ---------------------------------------------------------
 

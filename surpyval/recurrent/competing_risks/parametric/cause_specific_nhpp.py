@@ -1547,15 +1547,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method != "wald":
-            cb = self._total_other_cb(
-                "iif",
-                x,
-                alpha_ci,
-                OPPOSITE_BOUND[bound],
-                method,
-                n_boot,
-                random_state,
-            )
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            with bound_as_asked(bound):
+                cb = self._total_other_cb(
+                    "iif",
+                    x,
+                    alpha_ci,
+                    OPPOSITE_BOUND[bound],
+                    method,
+                    n_boot,
+                    random_state,
+                )
             return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
         cb = self._wald_cb(
             "iif",

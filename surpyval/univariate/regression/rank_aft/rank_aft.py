@@ -151,7 +151,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 
-from .._aliasing import aliased_bound, expand, warn_aliased
+from .._aliasing import aliased_bound, aliased_rows, expand, warn_aliased
 from .._residual_aft import ResidualAFTModel, residual_km
 from .._summary import coefficient_table
 from ..buckley_james.buckley_james import aliased_design_columns
@@ -882,7 +882,9 @@ class RankAFTModel(ResidualAFTModel):
                 q = norm.ppf(1 - alpha_ci)
                 sign = -1.0 if bound == "lower" else 1.0
                 out = beta + sign * q * self._se
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        return aliased_rows(self, out, names)
 
     def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
         """The coefficients of ``n_boot`` refits to resampled data."""

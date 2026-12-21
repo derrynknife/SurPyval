@@ -1301,6 +1301,45 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             self._lr_region = region
         return region
 
+    def _warn_limit(self, region: Any, alpha_ci: float, bound: str) -> None:
+        """An inverse Gaussian frailty's likelihood-ratio bound below 0.01
+        warns where the limit of its likelihood as ``theta`` grows (a
+        positive stable frailty of index 1/2, ``StableHalfLimit``) is
+        inside the region (#1863; ``warn_limit_deviance``)."""
+        from surpyval.recurrent.parametric._bounds import (
+            below_ordinary_levels,
+            warn_limit_deviance,
+        )
+
+        if self.family != "inverse_gaussian" or not below_ordinary_levels(
+            alpha_ci
+        ):
+            return
+        kept = self.__dict__.get("_limit_deviance_kept", False)
+        if kept is False:
+            try:
+                params = np.asarray(region.params, dtype=float)
+                fitted = float(region._lr_full_neg_ll(params))
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    limits = region.dist._lr_limit_nlls(None, params)
+                kept = (
+                    2.0 * (min(limits.values()) - fitted) if limits else None
+                )
+            except Exception:
+                # (not found: the bound warns that it is not confirmed,
+                # and the call goes on as it would without the rule)
+                kept = float("nan")
+            self.__dict__["_limit_deviance_kept"] = kept
+        warn_limit_deviance(
+            kept,
+            alpha_ci,
+            bound,
+            "this inverse Gaussian frailty fit",
+            "the limit of its likelihood as the frailty's variance grows (a "
+            "positive stable frailty of index 1/2)",
+            "Use method='bootstrap'",
+        )
+
     def _resampling(self) -> Any:
         """The cluster bootstrap: the clusters (each item its own, by
         default) drawn with replacement, each with every row of its items,
@@ -1373,6 +1412,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         u = self._frailty(frailty, xs.size)
         if method == "lr":
             region = self._region()
+            self._warn_limit(region, alpha_ci, bound)
             return np.concatenate(
                 [
                     lr_function_cb(

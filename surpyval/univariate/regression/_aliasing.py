@@ -294,33 +294,89 @@ def aliased_bound(model: Any, name: str, bound: str) -> Any:
     ``fixed`` is left to the method, and a non-finite variance or a
     failed search is not a ``nan`` estimate, so neither is taken for
     aliasing."""
+    if not _is_aliased(model, name):
+        return None
+    return not_estimated_bound(name, bound)
+
+
+def _is_aliased(model: Any, name: str) -> bool:
+    """Whether the parameter ``name`` is a coefficient the fit aliased,
+    found as :func:`aliased_bound` says."""
     aliased = getattr(model, "aliased", None)
     if aliased is None or np.size(aliased) == 0:
-        return None
+        return False
     names = list(model.parameter_names)
     params = np.ravel(np.asarray(model.params, dtype=float))
     if params.size != len(names):
-        return None
+        return False
     exact = getattr(model, "_aliased_parameters", None)
     if callable(exact):
-        if name not in exact():
-            return None
-    elif not np.isnan(params[names.index(name)]) or name in (
+        return name in exact()
+    return bool(np.isnan(params[names.index(name)])) and name not in (
         getattr(model, "fixed", None) or ()
-    ):
-        return None
-    warnings.warn(
-        "The coefficient {!r} was not estimated: its covariate column is "
-        "aliased (constant, or a combination of the other columns; see "
-        "model.aliased), so the data say nothing about it and it has no "
-        "confidence bound by any method. nan is returned. Remove the "
-        "column from Z, or combine it with the columns it repeats, and "
-        "refit to bound the other coefficients without this "
-        "warning.".format(name),
-        UserWarning,
-        stacklevel=caller_stacklevel(),
     )
+
+
+def aliased_rows(model: Any, out: Any, names: "list[str]") -> Any:
+    """``param_cb(name=None)``'s table ``out`` (a row per name of
+    ``names``, the model's ``parameter_names``) with the rows of the
+    coefficients the fit aliased (found as :func:`aliased_bound` finds
+    them) set to ``nan``, and one warning naming them
+    (:func:`warn_not_estimated`); ``out`` unchanged, and no warning,
+    where none is aliased."""
+    rows = [k for k, name in enumerate(names) if _is_aliased(model, name)]
+    if not rows:
+        return out
+    out = np.array(out, dtype=float)
+    out[rows] = np.nan
+    warn_not_estimated([names[k] for k in rows])
+    return out
+
+
+def not_estimated_bound(name: str, bound: str) -> Any:
+    """The bound on the coefficient ``name``, which the caller knows the
+    fit aliased: ``nan`` on each side asked for (``bound``; a length-1
+    array one-sided), with :func:`aliased_bound`'s one warning. For a
+    model whose aliased coefficients :func:`aliased_bound` cannot find in
+    ``parameter_names`` and ``params`` (a coefficient bounded at a
+    quantile level, or one kept apart from the baseline's ``params``)."""
+    warn_not_estimated([name])
     return np.full(2 if bound == "two-sided" else 1, np.nan)
+
+
+def warn_not_estimated(names: "list[str]") -> None:
+    """One warning that the coefficients ``names``, which the fit
+    aliased, have no confidence bound by any method and are answered
+    with ``nan``: for one coefficient asked by name
+    (:func:`aliased_bound`), or for the aliased rows of a table of every
+    coefficient's bounds, which the caller sets to ``nan``. Nothing for
+    no names."""
+    names = list(names)
+    if not names:
+        return
+    if len(names) == 1:
+        text = (
+            "The coefficient {!r} was not estimated: its covariate column "
+            "is aliased (constant, or a combination of the other columns; "
+            "see model.aliased), so the data say nothing about it and it "
+            "has no confidence bound by any method. nan is returned. "
+            "Remove the column from Z, or combine it with the columns it "
+            "repeats, and refit to bound the other coefficients without "
+            "this warning.".format(names[0])
+        )
+    else:
+        text = (
+            "The coefficients {} were not estimated: their covariate "
+            "columns are aliased (constant, or combinations of the other "
+            "columns; see model.aliased), so the data say nothing about "
+            "them and they have no confidence bound by any method. nan is "
+            "returned for each. Remove the columns from Z, or combine them "
+            "with the columns they repeat, and refit to bound the other "
+            "coefficients without this warning.".format(
+                ", ".join(repr(name) for name in names)
+            )
+        )
+    warnings.warn(text, UserWarning, stacklevel=caller_stacklevel())
 
 
 def expand(values: npt.ArrayLike, kept: npt.NDArray, p: int) -> Any:

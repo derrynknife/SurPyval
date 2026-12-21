@@ -2,7 +2,7 @@
 # 3.13 run them weekly (DECISIONS.md, 17 Dec 2026). Written by
 # scripts/long_tests.py from .github/test_durations.json (over 60 s,
 # conformance tests left out); do not edit by hand.
-# 129 tests, 6.6 hours of recorded time.
+# 133 tests, 6.9 hours of recorded time.
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[PromotionTimeCure(Exponential)]
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[ZeroInflated(Exponential)]
 surpyval/tests/bayes/test_fit_regression.py::test_a_belief_about_a_life_at_given_covariates
@@ -123,6 +123,10 @@ surpyval/tests/univariate/parametric/test_bootstrap_bounds.py::test_an_offset_bo
 surpyval/tests/univariate/parametric/test_generalized_f_lr_bounds.py::test_bound_found_from_the_generalised_gamma_edge
 surpyval/tests/univariate/parametric/test_generalized_f_lr_bounds.py::test_p_runs_to_infinity_where_the_limit_is_the_supremum
 surpyval/tests/univariate/parametric/test_generalized_f_lr_bounds.py::test_the_better_of_the_two_edges_is_the_one_named
+surpyval/tests/univariate/parametric/test_likelihood_ratio_after_search_check.py::test_a_discrete_quantiles_band_warns_once
+surpyval/tests/univariate/parametric/test_likelihood_ratio_after_search_check.py::test_bounds_shown_short_by_the_review_warn[ParametricPanelMultiState-cb-occupancy-kwargs2-two-sided-0.05-pick2-0.3049063616]
+surpyval/tests/univariate/parametric/test_likelihood_ratio_after_search_check.py::test_bounds_shown_short_by_the_review_warn[ParametricPanelMultiState-cb-occupancy-kwargs3-two-sided-0.05-pick3-0.3049063616]
+surpyval/tests/univariate/parametric/test_likelihood_ratio_after_search_check.py::test_lognormal_ah_bounds_short_of_the_region_warn[hf-0-two-sided-0.01--0.03895258]
 surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py::test_601_99_quantile_bound_is_the_extreme_on_alphas_face
 surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py::test_ew_99_band_contains_the_95_band
 surpyval/tests/univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[Gamma]

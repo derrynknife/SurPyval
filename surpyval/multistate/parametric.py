@@ -460,7 +460,8 @@ class _ParametricMultiStateBase(SerialisableMixin):
         0 and its family reaches 0 only as a limit no member reaches
         (``_bounds.no_lr_at_limit``), or where a transition's regression
         refuses it as a documented gap (``_bounds.lr_gap``: an additive
-        hazards model on a Weibull baseline), with that model's reason,
+        hazards model on a Weibull, Normal, Logistic or Gamma baseline),
+        with that model's reason,
         wherever the model can build its likelihood (``_holds_likelihood``). A
         restored model holds no fitters, so its bootstrap does not run
         and the Wald bound is named."""

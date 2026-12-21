@@ -794,7 +794,9 @@ class InferenceMixin:
             Times at which to evaluate the bound(s).
         Z : array like
             A single covariate vector, used at every ``x`` (one row per
-            ``x`` is paired element-wise, as for :meth:`sf`).
+            ``x`` is paired element-wise, as for :meth:`sf`, and a single
+            ``x`` is used for every row, a bound per row), by every
+            ``method``. Other row counts are refused.
         on : {'sf', 'ff', 'Hf', 'hf', 'df'}, optional
             The function to bound. Default ``'sf'``.
         alpha_ci : float, optional
@@ -1238,7 +1240,7 @@ def offered_without_data(
     ``(why, use)`` pair, or ``None`` where it has the bound)."""
     offered, reasons = _offered_by_data(owner, name, offered)
     lr_gap = getattr(owner, "_lr_gap", None)
-    gap = lr_gap() if callable(lr_gap) and "lr" in offered else None
+    gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None
     if gap is None:
         return offered, reasons
     reasons = {**reasons, "lr": gap}
