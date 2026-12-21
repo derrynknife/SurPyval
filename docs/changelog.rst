@@ -5,6 +5,39 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``method='lr'`` on a ``WeibullAH`` fit (an additive hazards model on a
+  Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
+  gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),
+  ``param_cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` and
+  ``cb_tvc`` raise a ``ValueError`` where they returned numbers, and so do
+  ``ParametricCompetingRisksRegression.cb`` with a ``WeibullAH`` cause and
+  the parametric multi-state models' ``cb`` and ``length_of_stay_cb`` with
+  a ``WeibullAH`` transition. Its likelihood-ratio region can hold a
+  second optimum at a large shape, and the search could stop at the first,
+  short of the region's extreme with no warning: on the conformance
+  fixture the 95% upper bound on ``hf(2)`` at ``Z = [0, 1.8]`` was
+  0.144041 where a point inside the region gives 0.156251 (7.8% short),
+  and quantile bounds were short too. The refusal names the argument and
+  the bounds to use instead: ``method='bootstrap'`` or ``method='bca'``
+  (the case bootstrap); on a ``WeibullAH`` fit to time-varying covariates,
+  which has no bootstrap, the Wald bound (the default), which is
+  approximate in small samples. A fit with weights keeps its own refusal
+  (the weighted likelihood-ratio statistic is not chi-squared), as before,
+  and a net function of a competing-risks cause that is not a
+  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  rebuilds its likelihood from its data (a panel model, or a joint fit to
+  interval-censored moves or right-truncated units) refuses too, naming
+  the Wald bound, as it has no bootstrap. The additive hazards docs give
+  the coverage of each bound method in a small-sample study. The
+  bootstrap's warnings about refits that did not reach a maximum (of the
+  model, and of the competing-risks and multi-state models built on it)
+  and the panel multi-state model's warning of a transition with few
+  moves no longer suggest ``method='lr'`` on such a model. The other
+  additive hazards baselines keep their likelihood-ratio bounds. The
+  issue tracking the search (#1884) stays open. The additive hazards
+  models' warning of a point outside their support now says that a bound
+  there is nan too, the model's value at that covariate row being
+  undefined, and to query rows inside the support.
 - **Fits of the families built on the incomplete beta are faster, with
   the same results bit for bit (#1899).** A fit asks the incomplete beta
   (``GeneralizedF``, ``Beta``, ``Beta4``, ``NegativeBinomial``,

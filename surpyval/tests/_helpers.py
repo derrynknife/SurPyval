@@ -60,6 +60,24 @@ def fresh_conformance_fit(name):
         return case.fit(case.data())
 
 
+def lift_weibull_ah_lr_gap(monkeypatch):
+    """Let a WeibullAH fit run the likelihood-ratio searches it refuses.
+
+    ``WeibullAH`` refuses ``method='lr'`` as a documented gap (its region
+    can hold a second optimum the search can stop short of). The tests
+    that use its fixture to check the shared search engine itself (the
+    support constraint, a walk off the doubles' range, the band's own
+    points) still run the engine on it: this lifts the refusal for one
+    test, and says nothing about the bound a user is offered."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    monkeypatch.setattr(
+        ParametricRegressionModel, "_lr_gap", lambda self: None
+    )
+
+
 def finite_difference_covariance(model, rel_step=1e-3):
     """A parametric regression model's covariance and an independent one.
 
