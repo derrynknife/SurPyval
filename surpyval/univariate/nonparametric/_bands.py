@@ -805,7 +805,8 @@ class BandsMixin:
         NPMLE converges at :math:`n^{1/3}` to a non-Gaussian limit
         (Groeneboom and Wellner, 1992), and no Brownian-bridge band
         applies; so does one of right-truncated data (``tr``), where it is
-        not the Kaplan-Meier estimate. Use its pointwise ``cb()``. On
+        not the Kaplan-Meier estimate. Every ``method`` is refused there,
+        with the same message, naming its pointwise ``cb()``. On
         exact and right-censored data, left truncated or not, a Turnbull
         estimate with ``turnbull_estimator='Kaplan-Meier'`` is the
         Kaplan-Meier estimate, and its bands are kept.
@@ -879,7 +880,8 @@ class BandsMixin:
             On a Turnbull estimate whose data have interval- or
             left-censored units, or right-truncated ones (``tr``), or one
             restored without its data from a dictionary written before
-            those counts were stored, which cannot tell.
+            those counts were stored, which cannot tell: whatever the
+            ``method``, which is checked after the data.
         ValueError
             If ``on`` is not one of the values above, or is 'Hf' with
             ``bound_type='plain'``, or ``bound`` is not one of the values
@@ -952,6 +954,11 @@ class BandsMixin:
                 "variance of the weighted estimate.",
             )
         check_alpha_ci(alpha_ci)
+        if self.model == "Turnbull":
+            # The data before the method's name: on data no band applies
+            # to, every method gets the refusal that names cb(x), not one
+            # naming a band that refuses on the same fit (#1938).
+            self._refuse_turnbull_band_on_interval_data()
         _band = "a band holds over the whole curve at once, and its "
         method = check_bound_method(
             self,
@@ -969,8 +976,6 @@ class BandsMixin:
         )
         if method == "equal-precision":
             method = "nair"
-        if method != "bootstrap" and self.model == "Turnbull":
-            self._refuse_turnbull_band_on_interval_data()
         if method != "bootstrap" and (
             n_boot is not None or random_state is not None
         ):
