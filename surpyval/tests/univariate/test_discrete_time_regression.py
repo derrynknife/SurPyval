@@ -138,7 +138,8 @@ def test_aliased_column():
     plain = DiscreteTimeRegression.fit(X, Z, C)
     assert np.isnan(m.beta[2]) and list(m.aliased) == [2]
     assert_allclose(m.params[:-1], plain.params, rtol=1e-10)
-    assert np.all(np.isnan(m.param_cb("coef_2")))
+    with pytest.warns(UserWarning, match="was not estimated"):
+        assert np.all(np.isnan(m.param_cb("coef_2")))
 
 
 # -- refusals (principle 2) ---------------------------------------------------

@@ -61,7 +61,13 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._residual_aft import RESID_ROUNDING  # noqa: F401 (kept importable)
 from .._residual_aft import ResidualAFTModel
 from .._residual_aft import residual_km as _residual_km
@@ -475,6 +481,11 @@ class BuckleyJamesModel(ResidualAFTModel):
                 f"Unknown coefficient {name!r}; this model's coefficients "
                 f"are {names}."
             )
+        if name is not None:
+            aliased = aliased_bound(self, name, bound)
+            if aliased is not None:
+                # (a one-sided bound is a scalar here, as for the others)
+                return aliased if bound == "two-sided" else aliased[0]
         if method == "wald":
             out = self._wald_bounds(alpha_ci, bound)
         else:
