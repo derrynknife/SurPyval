@@ -278,8 +278,9 @@ v0.34 (unreleased)
 
 - The likelihood-ratio band on the cumulative incidence of a
   ``ParametricCompetingRisksRegression`` cause with an additive hazards
-  model (``ExponentialAH`` and the other ``AH`` baselines) is an interval
-  again, not the point estimate as both bounds with no warning (#1944).
+  model (``ExponentialAH`` and the other ``AH`` baselines) is an
+  interval, not the point estimate as both bounds with no warning
+  (#1944).
   The additive model's cumulative hazard ``H_0(x) + x beta'Z`` was
   ``nan`` at ``x = inf`` for a covariate row with ``beta'Z < 0``
   (``inf - inf``) or ``beta'Z = 0`` (``inf * 0``, so at ``Z = 0`` for

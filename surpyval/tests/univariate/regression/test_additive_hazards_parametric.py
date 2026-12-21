@@ -320,7 +320,9 @@ def test_issue_1944_cumulative_hazard_at_inf_is_its_limit(fitter, dist_params):
     # x = inf it is +inf where that limiting hazard is positive and -inf
     # where it is negative, not inf - inf = nan. The limit is checked
     # against H at a large finite x, where its sign has settled.
-    h_inf = float(fitter.hf_dist(np.inf, *dist_params))
+    # (NumPy floats: the Normal hazard warns on a Python float on 3.13)
+    dist_params = tuple(np.float64(p) for p in dist_params)
+    h_inf = float(fitter.hf_dist(np.float64(np.inf), *dist_params))
     for bz in (0.0, 0.05, -0.05, -0.3, 0.3):
         with np.errstate(all="ignore"):
             at_inf = fitter.Hf(np.inf, [[1.0]], *dist_params, bz)

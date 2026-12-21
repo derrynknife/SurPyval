@@ -181,9 +181,11 @@ class AdditiveHazardsFitter(
         """
         Cumulative hazard :math:`H_0(x) + x \\beta' Z` at ``x`` for
         covariates ``Z``; ``params`` as for :meth:`hf`. At ``x = inf`` it
-        is the limit: ``inf`` where the limiting hazard
-        :math:`h_0(\\infty) + \\beta' Z` is positive, ``-inf`` where it is
-        negative (outside the support).
+        is the limit: ``H_0(inf)`` where :math:`\\beta' Z = 0`; otherwise
+        ``inf`` where the limiting hazard :math:`h_0(\\infty) + \\beta' Z`
+        is positive, ``-inf`` where it is negative (outside the support),
+        and ``nan`` where it is exactly 0 (the limit then depends on more
+        than the hazard).
         """
         # H(x | Z) = H_0(x) + integral_0^x beta'Z ds = H_0(x) + x * beta'Z.
         dist_params = np.array(params[: self.k_dist])
