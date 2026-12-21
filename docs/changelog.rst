@@ -709,6 +709,18 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` (with or without
+  ``misclassification``): on a fit with no finite maximum (``maximum``
+  is ``"no finite maximum"``), ``method='lr'`` is now refused by
+  ``param_cb``, ``cb`` and ``sojourn_cb`` with a ``ValueError`` saying
+  that the likelihood-ratio region is measured from the maximum, which
+  the fit does not have, and giving the fit's own remedy: leave the
+  transition, covariate or period that runs off out of the model and
+  refit. The searches returned finite bounds with no warning on some
+  parameters, and ``nan`` with a warning naming ``method='wald'``, itself
+  ``nan`` there, on others, which ones depending on the numpy build. A
+  model restored with ``from_dict`` refuses too. A fit with a finite
+  maximum is unchanged (#1980).
 
 **Maintenance.**
 

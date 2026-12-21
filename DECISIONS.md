@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-21
+
+### Every likelihood-ratio bound refuses on a panel multi-state fit with no finite maximum (21 Dec 2026, #1980)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| On a `PanelMultiState` or `PanelMultiStateRegression` fit (with or without `misclassification`) whose `maximum` is "no finite maximum", `method='lr'` is refused by name on every route (`param_cb`, `cb`, `sojourn_cb`) with a `ValueError` before any search: the likelihood-ratio region is measured from the maximum, and the fit has none. The alternative is the fit's own remedy (leave the transition, covariate or period that runs off out of the model, and refit; for a misclassification or initial probability at its edge, the fit's remedy for it). No other method is named: Wald is `nan` on these fits where the information matrix is not positive definite (#1976), and the bootstrap's refits run off too. The state is read from `maximum`, which `to_dict` keeps, so a restored model refuses too. Wald and the bootstrap are unchanged. `ParametricPanelMultiState` and its regression are not covered: their "no finite maximum" is a hazard run to 0 (`flag_run_off`), whose likelihood-ratio region is taken over the closed space from the maximum on that edge (11 Dec 2026, #1749) or refused already (#1760). | coordinator (21 Dec 2026), the maintainer may overrule | As Beta4 (19 Dec 2026) and ExcessHazard. On #1980's reproducers (the registry's fixtures with a column `cos(unit)`), the searches returned finite bounds with no warning on 4 or 5 of 12 parameters, which ones by numpy build; the check after every search (#1932) warned on 3 of 7 finite ones and confirmed 4, local extremes of a region measured from a point that is not a maximum. The 0.34 rule is that no likelihood-ratio bound is silent; none on such a fit can be confirmed. | done |
+
 ## 2026-12-20
 
 ### The rules the bounds matrix applies (20 Dec 2026)
