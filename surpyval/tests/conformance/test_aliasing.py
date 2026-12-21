@@ -249,13 +249,42 @@ def _one_case_a_class(params):
     return out
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        _slow_lr(c)
-        for c in _one_case_a_class(cases_for("aliasing", where=_has_param_cb))
-    ],
+#: The cases of the check below.
+EACH_METHOD_CASES = _one_case_a_class(
+    cases_for("aliasing", where=_has_param_cb)
 )
+
+
+def test_one_case_a_class_keeps_one_case_of_each_class():
+    """The check below runs on exactly one case, the first registered, of
+    each class in :data:`ONE_CASE_A_CLASS`. A filter that kept none of a
+    class's cases, or a key that names no registered class, would drop
+    the check on that class with nothing failing. Collection only: no
+    model is fitted."""
+    every = cases_for("aliasing", where=_has_param_cb)
+    for model_class in ONE_CASE_A_CLASS:
+        registered = [
+            c.id for c in every if c.values[0].model_class == model_class
+        ]
+        kept = [
+            c.id
+            for c in EACH_METHOD_CASES
+            if c.values[0].model_class == model_class
+        ]
+        assert registered, f"{model_class} has no case with param_cb"
+        assert kept == registered[:1], (model_class, kept)
+    # every other class keeps every case
+    others = [
+        c.id for c in every if c.values[0].model_class not in ONE_CASE_A_CLASS
+    ]
+    assert [
+        c.id
+        for c in EACH_METHOD_CASES
+        if c.values[0].model_class not in ONE_CASE_A_CLASS
+    ] == others
+
+
+@pytest.mark.parametrize("case", [_slow_lr(c) for c in EACH_METHOD_CASES])
 def test_each_method_answers_an_aliased_coefficient_as_an_estimated_one(
     case,
 ):
