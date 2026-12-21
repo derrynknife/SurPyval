@@ -422,6 +422,23 @@ v0.34 (unreleased)
   finite maximum the warning says so, and to leave the transition,
   covariate or period that runs off out of the model; otherwise, to
   simplify the model. Bounds that are not ``nan`` are unchanged.
+- ``covariance()``, ``standard_errors()``, ``occupancy_se`` and
+  ``misclassification_matrix_se()`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` on a fit with no covariance (its
+  information matrix not positive definite or not finite, or a model
+  restored from a save with none) were ``nan`` with no warning (#1983).
+  Each now says so in one warning a call, at the caller's line, with the
+  reason and the advice the Wald bounds give on the same fit. ``cb`` and
+  ``summary`` still warn once. A fit with a covariance is silent, as
+  before, and no value changes.
+- Restoring a panel multi-state model saved from a fit with no
+  covariance evaluated the information matrix again, to word its
+  warnings (#1982): up to 0.7 s a restore on a fit with misclassification.
+  ``to_dict`` now records whether the matrix was finite, and
+  ``from_dict`` reads it, so the restore takes about 1 ms and gives the
+  fit's words. A save written before (with no such entry) still restores
+  and warns correctly; only its restore evaluates the matrix. A save with
+  a covariance is unchanged.
 - ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
   ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
   an aliased covariate column were ``nan`` for every coefficient, the
