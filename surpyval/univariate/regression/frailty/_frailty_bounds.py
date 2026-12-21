@@ -113,7 +113,7 @@ def refit_bounds(
 
         return Resampling(counts, refit, units=inv)
 
-    out = RefitBounds(resampling, point)
+    out = RefitBounds(resampling, point, alternative="method='wald'")
     model.__dict__["_refit_bounds"] = out
     return out
 

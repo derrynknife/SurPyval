@@ -40,17 +40,22 @@ class RefitBounds:
     ``resampling()`` builds the model's :class:`Resampling`; ``point`` is
     the fit's parameters (the refits kept are dropped when it changes);
     ``g(fit)`` is the value of a refit the bounds' draws are read from by
-    ``value`` (by default the refit itself)."""
+    ``value`` (by default the refit itself); ``alternative`` is the bound
+    that needs no refits the model offers, which the warning of a value
+    every refit is on one side of names (by default none in
+    particular)."""
 
     def __init__(
         self,
         resampling: Callable[[], Resampling],
         point: npt.ArrayLike,
         g: Callable[[Any], Any] | None = None,
+        alternative: str | None = None,
     ) -> None:
         self._resampling = resampling
         self.point = np.asarray(point, dtype=float).tobytes()
         self.g = g
+        self.alternative = alternative
         self._kept: dict = {}
         self._rs: Resampling | None = None
 
@@ -114,7 +119,13 @@ class RefitBounds:
         missing = bool(np.isnan(draws).any())
         if kind == "bootstrap":
             return percentile_interval(
-                draws, alpha_ci, bound, est, nan_skip=missing, names=names
+                draws,
+                alpha_ci,
+                bound,
+                est,
+                nan_skip=missing,
+                names=names,
+                alternative=self.alternative,
             )
 
         def jack_value(fit: Any) -> Any:
@@ -124,7 +135,16 @@ class RefitBounds:
         jack, weights = jackknife_draws(
             self.resampling(), jack_value, self.jackknife()
         )
-        return bca_bounds(draws, est, jack, weights, alpha_ci, bound, names)
+        return bca_bounds(
+            draws,
+            est,
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            names,
+            alternative=self.alternative,
+        )
 
 
 def bca_bounds(
@@ -136,6 +156,7 @@ def bca_bounds(
     bound: str,
     names: Any = None,
     instead: str = INSTEAD,
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """The BCa interval (:func:`surpyval._bootstrap.bca_interval`) of
     each value of ``draws`` (one refit a row, shaped as ``estimate``
@@ -147,14 +168,18 @@ def bca_bounds(
     read from the refits (and its acceleration from the jackknife refits)
     that define it, and its bound is refused past half
     (:func:`surpyval._bootstrap.refuse_past_half`, naming it by
-    ``names`` and saying to use ``instead``)."""
+    ``names`` and saying to use ``instead``). The warning of a value every
+    refit is on one side of names ``alternative`` (the caller's bound that
+    needs no refits; by default none in particular)."""
     draws = np.asarray(draws, dtype=float)
     est = np.asarray(estimate, dtype=float)
     jack = np.asarray(jack, dtype=float)
     weights = np.asarray(weights, dtype=float)
     if not (np.isnan(draws).any() or np.isnan(jack).any()):
         a = jackknife_acceleration(jack, weights)
-        return bca_interval(draws, est, a.reshape(est.shape), alpha_ci, bound)
+        return bca_interval(
+            draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+        )
     flat, e = draws.reshape(draws.shape[0], -1), est.reshape(-1)
     refused = past_half(np.sum(np.isnan(flat), axis=0), flat.shape[0])
     refused &= ~np.isnan(e)
@@ -165,7 +190,9 @@ def bca_bounds(
             continue
         d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
         a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
-        out.append(bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound))
+        out.append(
+            bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound, alternative)
+        )
     cb = np.array(out, dtype=float)
     cb = refuse_past_half(
         flat, cb, bound, instead=instead, estimate=e, names=names

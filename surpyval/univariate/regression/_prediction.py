@@ -884,6 +884,7 @@ class RestrictedMeanMixin:
                 method,
                 skip_missing=True,
                 instead=_WHOLE_LINE_INSTEAD,
+                name="mean_cb",
                 names=[
                     f"the mean at covariate row {i}"
                     for i in range(rows.shape[0])
@@ -1214,7 +1215,14 @@ class RestrictedMeanMixin:
                     return self._mean_at(rows_c, p)
 
                 out = function_bounds(
-                    self, fits, value, None, alpha_ci, bound, method
+                    self,
+                    fits,
+                    value,
+                    None,
+                    alpha_ci,
+                    bound,
+                    method,
+                    name="mean_cb",
                 )
         else:
             params, center, cov = self._wald_state(robust, cluster, "wald")

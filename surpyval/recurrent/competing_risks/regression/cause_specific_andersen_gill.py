@@ -1222,6 +1222,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
 
     # -- simulation --------------------------------------------------------

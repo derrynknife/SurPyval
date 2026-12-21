@@ -216,7 +216,9 @@ def test_a_restored_competing_risks_regression_refuses_for_its_data():
 
 def test_the_competing_risks_bootstrap_does_not_send_the_user_to_lr():
     # The refits' warning of a competing-risks regression with a WeibullAH
-    # cause names the Wald bound alone.
+    # cause names no bound that needs no refits: not the likelihood ratio,
+    # which it refuses, nor the Wald bound, which that refusal does not
+    # name (#1949).
     model = _competing_risks(sp.WeibullAH)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -231,10 +233,10 @@ def test_the_competing_risks_bootstrap_does_not_send_the_user_to_lr():
         )
     messages = [str(w.message) for w in caught]
     assert any(
-        m.endswith("treat the bounds as rough, or use method='wald'.")
-        for m in messages
+        m.endswith("treat the bounds as rough.") for m in messages
     ), messages
     assert not any("method='lr'" in m for m in messages), messages
+    assert not any("method='wald'" in m for m in messages), messages
 
 
 def test_a_restored_weibull_ah_refuses_for_its_data(model):
@@ -435,14 +437,14 @@ def test_a_restored_interval_censored_multi_state_regression_refuses():
 
 
 def test_the_multi_state_bootstrap_advice_does_not_send_the_user_to_lr():
-    # The refits' warning of a multi-state model (refit_advice) names the
-    # Wald bound alone where a transition is a WeibullAH.
+    # The refits' warning of a multi-state model (refit_advice) names no
+    # bound that needs no refits where a transition is a WeibullAH: not
+    # the likelihood ratio, which it refuses, nor the Wald bound, which
+    # that refusal does not name (#1949).
     from surpyval.multistate._bounds import refit_advice
 
     model = _mgus2_multi_state(sp.WeibullAH)
-    assert refit_advice(model) == (
-        "treat the bounds as rough, or use method='wald'"
-    )
+    assert refit_advice(model) == "treat the bounds as rough"
     plain = _mgus2_multi_state(sp.WeibullPH)
     assert "method='lr'" in refit_advice(plain)
 

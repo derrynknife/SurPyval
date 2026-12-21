@@ -848,6 +848,7 @@ class LandmarkCox(SerialisableMixin):
             b.ravel(),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=names,
         )
         out = out.reshape(b.shape + out.shape[1:])
@@ -1386,6 +1387,7 @@ class LandmarkCox(SerialisableMixin):
             on_scale(curve(self), on),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
 
     def table(

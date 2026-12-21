@@ -380,12 +380,15 @@ def probability_bootstrap(
     rs = Resampling([n - k, k], lambda r: r.counts[1] / r.counts.sum())
     fits = bootstrap_draws(rs, lambda p: [p], n_boot, random_state)
     draws = fits.values.reshape(-1, 1)
+    exact = "method='exact' (the default)"
     if kind == "bootstrap":
-        out = percentile_interval(draws, alpha_ci, bound, p_hat)
+        out = percentile_interval(
+            draws, alpha_ci, bound, p_hat, alternative=exact
+        )
     else:
         jack, weights = jackknife_draws(rs, lambda p: [p])
         a = jackknife_acceleration(jack, weights)
-        out = bca_interval(draws, p_hat, a, alpha_ci, bound)
+        out = bca_interval(draws, p_hat, a, alpha_ci, bound, exact)
     return onp.atleast_1d(onp.asarray(out, dtype=float)[0])
 
 

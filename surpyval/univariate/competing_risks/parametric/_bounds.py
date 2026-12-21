@@ -322,13 +322,16 @@ def bca(
     value: Any,
     alpha_ci: float,
     bound: str,
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """Efron's BCa interval (:func:`surpyval.univariate._refit_bounds.
     bca_bounds`) of the case bootstrap's ``draws`` (one refit a row) about
     ``estimate``, the acceleration from the jackknife over the same units
     (each row of count ``n`` left out once, standing for its ``n`` units),
     ``value(refit)`` of each leave-one-out refit. The jackknife's refits
-    are kept on the model with the bootstrap's."""
+    are kept on the model with the bootstrap's. ``alternative`` is the
+    bound that needs no refits a warning of a value every refit is on one
+    side of names (by default none in particular)."""
     from surpyval._bootstrap import jackknife_draws, jackknife_fits
     from surpyval.univariate._refit_bounds import bca_bounds
 
@@ -337,7 +340,15 @@ def bca(
     if "jackknife" not in kept:
         kept["jackknife"] = jackknife_fits(rs)
     jack, weights = jackknife_draws(rs, value, kept["jackknife"])
-    return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
+    return bca_bounds(
+        draws,
+        estimate,
+        jack,
+        weights,
+        alpha_ci,
+        bound,
+        alternative=alternative,
+    )
 
 
 def refit_value(fit: Refit, what: str, t: npt.NDArray, event: Any) -> Any:

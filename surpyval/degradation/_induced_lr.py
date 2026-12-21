@@ -789,9 +789,14 @@ def _bootstrap(
     fits = bootstrap_draws(rs, lambda f: f.curve, n_boot, random_state)
     fits.warn(advice="treat the bounds as rough, or use method='lr'")
     estimate = _ff_of(on, fit.z(fit.theta, fit.design_at(t)))
+    lr = "method='lr'"
     if kind == "bootstrap":
-        return percentile_interval(fits.values, alpha_ci, bound, estimate)
+        return percentile_interval(
+            fits.values, alpha_ci, bound, estimate, alternative=lr
+        )
     from surpyval.univariate._refit_bounds import bca_bounds
 
     jack, weights = jackknife_draws(rs, lambda f: f.curve)
-    return bca_bounds(fits.values, estimate, jack, weights, alpha_ci, bound)
+    return bca_bounds(
+        fits.values, estimate, jack, weights, alpha_ci, bound, alternative=lr
+    )

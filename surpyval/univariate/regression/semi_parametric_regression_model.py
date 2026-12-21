@@ -1635,6 +1635,7 @@ class SemiParametricRegressionModel(
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=[f"time {v:g}" for v in t],
         )
 

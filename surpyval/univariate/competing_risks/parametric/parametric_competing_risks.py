@@ -1624,10 +1624,8 @@ class ParametricCompetingRisks(
         from surpyval._bootstrap import percentile_interval
 
         found = _bounds.refits(self, n_boot, random_state)
-        found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
-        )
+        alternative = "method='lr' or method='wald'"
+        found.warn(advice=f"treat the bounds as rough, or use {alternative}")
         if on == "cif":
             est = self.cif(t, event)
         elif event is None:
@@ -1647,8 +1645,13 @@ class ParametricCompetingRisks(
                 lambda fit: _bounds.refit_value(fit, on, t, event),
                 alpha_ci,
                 bound,
+                alternative,
             )
-        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
 
     def _cb_all_cause(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
@@ -1905,9 +1908,9 @@ class ParametricCompetingRisks(
             from surpyval._bootstrap import percentile_interval
 
             found = _bounds.refits(self, n_boot, random_state)
+            alternative = "method='lr' or method='wald'"
             found.warn(
-                advice="treat the interval as rough, or use method='lr' or "
-                "method='wald'",
+                advice=f"treat the interval as rough, or use {alternative}",
                 what="interval",
             )
             draws = np.empty((len(found.fits), 1))
@@ -1927,11 +1930,18 @@ class ParametricCompetingRisks(
                         ),
                         alpha_ci,
                         "two-sided",
+                        alternative,
                     )
                 )
             else:
                 lo, hi = np.ravel(
-                    percentile_interval(draws, alpha_ci, "two-sided", [mu])
+                    percentile_interval(
+                        draws,
+                        alpha_ci,
+                        "two-sided",
+                        [mu],
+                        alternative=alternative,
+                    )
                 )
         out["lower"], out["upper"] = float(lo), float(hi)
         return out

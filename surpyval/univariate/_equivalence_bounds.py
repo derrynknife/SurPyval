@@ -199,7 +199,9 @@ def refit_bounds(model: EquivalenceModel) -> RefitBounds:
     kept = model.__dict__.get("_refit_bounds")
     if kept is not None and kept.point == point.tobytes():
         return kept
-    out = RefitBounds(lambda: _resampling(model), point)
+    out = RefitBounds(
+        lambda: _resampling(model), point, alternative="method='lr'"
+    )
     model.__dict__["_refit_bounds"] = out
     return out
 
