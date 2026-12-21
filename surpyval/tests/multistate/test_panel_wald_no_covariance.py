@@ -108,11 +108,13 @@ def test_1960_each_wald_bound_with_no_covariance_warns_once(name):
         assert len(why) == 1, label
         message = str(why[0].message)
         assert message.startswith("The Wald confidence bound on "), label
-        # where the fit has no finite maximum, the likelihood-ratio and
-        # bootstrap bounds are no way out (they are not offered)
-        assert "no finite maximum" in message, label
-        assert "not usable either" in message, label
+        # the fit's remedy, and no alternative that has not been shown to
+        # work on the fit (on these fits the likelihood-ratio bound is
+        # finite on some parameters and nan on others)
+        assert "the fit has no finite maximum" in message, label
         assert "leave the transition, covariate or period" in message
+        assert "likelihood-ratio" not in message, label
+        assert "bootstrap" not in message, label
         # the warning points at the call, not into the library
         assert why[0].filename == __file__, label
     # the summary warns once, not once a parameter

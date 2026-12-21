@@ -1487,13 +1487,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         from surpyval.utils.linalg import warn_wald_undefined
 
         if getattr(self, "maximum", None) == "no finite maximum":
-            # (the likelihood-ratio region is measured from the maximum,
-            # and the bootstrap refits run off as the fit does)
             advice = (
-                "the fit has no finite maximum, so the likelihood-ratio "
-                "and bootstrap bounds are not usable either: leave the "
-                "transition, covariate or period that runs off out of the "
-                "model and refit"
+                "the fit has no finite maximum: leave the transition, "
+                "covariate or period that runs off out of the model and "
+                "refit"
             )
         else:
             advice = (

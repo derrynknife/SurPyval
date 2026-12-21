@@ -282,8 +282,7 @@ v0.34 (unreleased)
   call (#1960): only the fit had warned. ``param_cb``, ``cb`` and
   ``sojourn_cb`` by ``method='wald'`` now say so in one warning a call,
   and ``summary`` in one warning for the table. Where the fit has no
-  finite maximum the warning says that the likelihood-ratio and
-  bootstrap bounds are not usable either, and to leave the transition,
+  finite maximum the warning says so, and to leave the transition,
   covariate or period that runs off out of the model; otherwise, to
   simplify the model. Bounds that are not ``nan`` are unchanged.
 - ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
