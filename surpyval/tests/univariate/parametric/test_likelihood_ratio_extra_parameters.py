@@ -805,6 +805,25 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
     assert np.isnan(bound)
 
 
+@pytest.mark.parametrize("alpha_ci", [0.4, 0.5])
+def test_a_functions_bound_whose_level_excludes_the_fit_is_nan(alpha_ci):
+    # The same fit is outside the region at every one-sided level near one
+    # half, and at 0.5 itself (#1998), where the region of a fit that is
+    # the maximum is that fit: a function has no bound there either.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormal.fit(_near_normal(1), offset=True)
+    for bound in ("lower", "upper"):
+        with pytest.warns(RuntimeWarning, match="could not be found"):
+            got = model.cb(20.0, alpha_ci=alpha_ci, bound=bound, method="lr")
+        assert np.isnan(got)
+        with pytest.warns(RuntimeWarning, match="could not be found"):
+            got = model.quantile_cb(
+                0.4, alpha_ci=alpha_ci, bound=bound, method="lr"
+            )
+        assert np.isnan(got)
+
+
 # ---------------------------------------------------------------------------
 # An offset fit on the first failure, its likelihood unbounded there (#1689)
 # ---------------------------------------------------------------------------

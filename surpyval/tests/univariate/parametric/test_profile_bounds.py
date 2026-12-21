@@ -934,3 +934,54 @@ def test_a_one_sided_bound_at_one_half_is_the_estimate(fit, name, bound):
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=0.5, bound=bound, method="lr")
     assert got == pytest.approx([estimate], rel=1e-12)
+
+
+_ONE_HALF_FITS = {
+    "Weibull": lambda: sp.Weibull.fit(np.r_[1:9, 9.5]),
+    "Exponential": lambda: sp.Exponential.fit(np.r_[1:9, 9.5]),
+    "Geometric": lambda: fresh_conformance_fit("Geometric"),
+    "Weibull[offset]": lambda: fresh_conformance_fit("Weibull[offset]"),
+    "Weibull[lfp]": lambda: fresh_conformance_fit("Weibull[lfp]"),
+    "Weibull[zi]": lambda: fresh_conformance_fit("Weibull[zi]"),
+    "WeibullPH": lambda: fresh_conformance_fit("WeibullPH"),
+}
+
+
+@pytest.mark.parametrize("name", list(_ONE_HALF_FITS))
+def test_a_functions_one_sided_bound_at_one_half_is_the_estimate(name):
+    # #1998: the region at a critical value of 0 is the fit, so the bound on
+    # a function is the function there, with no warning. On a distribution
+    # every one of these raised "AttributeError: status" (the search ran
+    # with each parameter held at its own interval, a point at this level);
+    # on a regression they were the estimate to about 1e-5.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _ONE_HALF_FITS[name]()
+        at = (np.array([[0.3, 0.1]]),) if name == "WeibullPH" else ()
+        x = np.ravel(model.qf(0.4, *at))[0]
+        calls = {
+            on: (model.cb, (x, *at), {"on": on}, getattr(model, on)(x, *at))
+            for on in ("sf", "ff", "Hf", "hf", "df")
+        }
+        calls["qf"] = (model.quantile_cb, (0.4, *at), {}, model.qf(0.4, *at))
+        calls["mean"] = (model.mean_cb, at, {}, model.mean(*at))
+        if name != "Geometric":  # (a discrete distribution has no rmst)
+            rmst = model.rmst(x, *at)
+            rmst = rmst["rmst"] if isinstance(rmst, dict) else rmst
+            calls["rmst"] = (model.rmst_cb, (x, *at), {}, rmst)
+        if name != "WeibullPH":
+            calls["mrl"] = (model.mrl_cb, (x,), {}, model.mrl(x))
+            calls["cs"] = (model.cs_cb, (1.0, x), {}, model.cs(1.0, x))
+    for what, (method, args, options, estimate) in calls.items():
+        for bound in ("lower", "upper"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = method(
+                    *args, alpha_ci=0.5, bound=bound, method="lr", **options
+                )
+            np.testing.assert_allclose(
+                np.ravel(got),
+                np.ravel(estimate),
+                rtol=1e-12,
+                err_msg=f"{what}, {bound}",
+            )
