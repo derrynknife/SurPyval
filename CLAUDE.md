@@ -25,7 +25,8 @@ this summary, and fix them, not this file, when they are wrong.
   (`gh workflow run publish.yml --ref main -f version=X.Y`), which
   publishes, tags and creates the GitHub Release. Close the draft CI
   check of dev first (GitHub allows one open pull request `dev` ->
-  `main`), and reopen it, still a draft, after the release: with no
+  `main`), and reopen it, still a draft, once the publish workflow has
+  finished (it refuses a draft's run at the released commit): with no
   draft open, a push to `dev` runs nothing.
 - CI (`actions.yml`) runs on a pull request from `dev` into `main`; a
   newer push to `dev` cancels its out-of-date run. Pull requests into

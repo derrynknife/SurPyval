@@ -605,8 +605,10 @@ to ``dev``; and the **release**, which is not a draft. The workflow's
 the push set below, and anything else the full release set, so a release can
 never run the reduced set by mistake (a draft cannot be merged). To release,
 close the draft check and open the release pull request, not as a draft.
-After the release, reopen the draft check of dev (or open a new one, as a
-draft): with none open, a push to ``dev`` runs nothing.
+Once the publish workflow has finished, reopen the draft check of dev (or
+open a new one, as a draft): with none open, a push to ``dev`` runs nothing.
+Not sooner: a draft's run at the released commit would be the latest there,
+and the publish workflow refuses a run of the reduced set.
 
 .. list-table::
    :header-rows: 1
@@ -673,7 +675,9 @@ or renamed at the head must pass at the head, and a change to anything that
 ships or is tested needs a new run. The publish run logs which run each
 job's pass came from. A change to CI configuration alone therefore needs
 only its new or changed jobs run (re-run them in the run at the head), not
-the whole release run.
+the whole release run. The run at the head must still get as far as its
+calibration smoke jobs: they are created once the test parts finish, and the
+publish workflow refuses a run that has none.
 
 The release set runs once per release, on the release pull request. That
 run tests the pull request's merge result, so a
