@@ -28,6 +28,10 @@ deviance at which the function takes the bound's value (``_point_on``).
 A parameter's profile bound (``param_cb``) is checked the same way
 (``parameter_side_confirmed``), with the parameter as the function.
 
+At a one-sided level of one half the critical value is 0 and the region
+is the fit itself (#1698): nothing is probed, and the bound is compared
+with the fit (``_beyond_the_fit``).
+
 Only a point of the region counts: a probe that cannot take its step back
 into the region finds nothing. The function's gradient alone is not
 evidence: at an interior stationary point found to an optimiser's
@@ -349,9 +353,10 @@ def check_side(
     ``x``, the point the bound was found at; ``None`` where they find
     none (the bound is confirmed to the probes' reach), or where the bound
     is not finite or is the end of the function's range (``search.ends``),
-    which nothing passes. Raises ``Unchecked`` where the check cannot run:
-    no point of the region at the bound is known or found, or the probes
-    cannot step from it.
+    which nothing passes. Where the critical value is 0 the only point is
+    the fit (``_beyond_the_fit``). Raises ``Unchecked`` where the check
+    cannot run: no point of the region at the bound is known or found, or
+    the probes cannot step from it.
 
     ``search`` is the side's ``_PsiBoundSearch``. Without ``x`` the point
     is the one the search last settled at, or else a point it knows with
@@ -367,6 +372,8 @@ def check_side(
     held = _hold(search.model)
     try:
         with onp.errstate(all="ignore"), ignoring_warnings():
+            if search.crit <= 0:
+                return _beyond_the_fit(search, direction, bound)
             x = _point_of(search, bound, x)
             if x is None:
                 x = _point_on(search, direction, bound)
@@ -376,6 +383,25 @@ def check_side(
     finally:
         _release(search.model, held)
         search._restore_side_state(state)
+
+
+def _beyond_the_fit(
+    search: Any, direction: float, bound: float
+) -> npt.NDArray | None:
+    """``check_side`` where the critical value is 0, a one-sided level of
+    one half: the region ``{deviance <= 0}`` is the fit itself (#1698), so
+    the fit is the one point there is to find beyond ``bound``. Probes
+    would find the fit's own tolerance, not the region: a WeibullPH's
+    coefficient had a point of the fit's likelihood (a deviance of
+    -1.4e-13) 2.7e-6 beyond the estimate, which is its bound; and at a
+    Weibull's fit, whose gradient is 0, there was no slope to step
+    along."""
+    psi_hat = search.psi_u(search.u_hat)
+    if not onp.isfinite(psi_hat):
+        raise Unchecked("the function not finite at the fit")
+    if direction * (psi_hat - bound) > _lr_hair(bound):
+        return onp.asarray(search.u_hat, dtype=float)
+    return None
 
 
 def _contents(value: Any) -> Any:

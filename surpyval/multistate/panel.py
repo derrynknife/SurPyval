@@ -1274,7 +1274,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         The standard errors of :meth:`misclassification_matrix`, by the
         delta method: 0 for a probability held at a value (and for a
         state always read correctly), NaN where the information is
-        singular.
+        singular (with a warning saying why).
 
         Examples
         --------
@@ -1299,7 +1299,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if hd.n_e == 0:
             return np.zeros((K, K))
         if self._cov_theta is None:
-            return np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
+            out = np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
+            self._warn_no_covariance(
+                "The standard errors of the misclassification probabilities "
+                "are",
+                " for each estimated probability",
+            )
+            return out
         cov = self._cov_theta[Pq : Pq + hd.n_e, Pq : Pq + hd.n_e]
         var = np.einsum("akl,ab,bkl->kl", dE, cov, dE)
         return np.sqrt(np.maximum(var, 0.0))
@@ -1444,8 +1450,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         information (the Hessian of the negative log-likelihood, by
         central differences of its exact gradient), carried to the
         reported parameters by the delta method. NaN where the
-        information is singular.
+        information is singular, with a warning saying why.
         """
+        out = self._covariance()
+        self._warn_no_covariance("The covariance of the parameters is")
+        return out
+
+    def _covariance(self) -> npt.NDArray:
+        """:meth:`covariance`, with no warning of its own."""
         P = self._n_params
         if self._cov_theta is None:
             return np.full((P, P), np.nan)
@@ -1453,10 +1465,17 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         return J @ self._cov_theta @ J.T
 
     def standard_errors(self) -> npt.NDArray:
-        """The standard errors of :attr:`params`."""
+        """The standard errors of :attr:`params` (NaN, with a warning
+        saying why, where the information is singular)."""
+        out = self._standard_errors()
+        self._warn_no_covariance("The standard errors of the parameters are")
+        return out
+
+    def _standard_errors(self) -> npt.NDArray:
+        """:meth:`standard_errors`, with no warning of its own."""
         from surpyval.utils.linalg import standard_errors_of
 
-        return standard_errors_of(self.covariance())
+        return standard_errors_of(self._covariance())
 
     def _parameter_bounds(self) -> list[tuple]:
         H = self._layout.H
@@ -1518,6 +1537,34 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             return
         from surpyval.utils.linalg import warn_wald_undefined
 
+        reason, advice = self._no_covariance_why()
+        warn_wald_undefined(
+            what,
+            reason,
+            stacklevel=caller_stacklevel(),
+            advice=advice,
+        )
+
+    def _warn_no_covariance(self, subject: str, where: str = "") -> None:
+        """The one warning :meth:`covariance`, :meth:`standard_errors`,
+        ``occupancy_se`` and :meth:`misclassification_matrix_se` give when
+        the fit has no covariance: ``subject`` ("The ... is") is
+        undefined, why, and what to do, in the words of
+        :meth:`_warn_no_wald`. Nothing when the fit has a covariance."""
+        if self._cov_theta is not None:
+            return
+        reason, advice = self._no_covariance_why()
+        warnings.warn(
+            f"{subject} undefined: {reason}. nan is returned{where}; "
+            f"{advice}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _no_covariance_why(self) -> tuple[str, str]:
+        """Why the fit has no covariance, and what to do: the reason and
+        the advice of :meth:`_warn_no_wald` and
+        :meth:`_warn_no_covariance`."""
         if getattr(self, "maximum", None) == "no finite maximum":
             advice = (
                 "the fit has no finite maximum: leave the transition, "
@@ -1540,12 +1587,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 "not be evaluated at the estimate (it has infinite or nan "
                 "entries), so it has no standard errors"
             )
-        warn_wald_undefined(
-            what,
-            reason,
-            stacklevel=caller_stacklevel(),
-            advice=advice,
-        )
+        return reason, advice
 
     def param_cb(
         self,
@@ -1676,7 +1718,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             effect = H <= k < self._layout.P
             ratio = tuple(np.exp([est, lo, hi])) if effect else (np.nan,) * 3
             rows.append(
-                (est, float(self.standard_errors()[k]), lo, hi) + ratio
+                (est, float(self._standard_errors()[k]), lo, hi) + ratio
             )
         return pd.DataFrame(
             rows,
@@ -2008,6 +2050,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "cov_theta": (
                 None if self._cov_theta is None else self._cov_theta.tolist()
             ),
+            # (why the fit has no covariance, for the words of its
+            # warnings; a fit with a covariance has a finite matrix)
+            **(
+                {}
+                if self._cov_theta is not None
+                else {"information_finite": bool(self._information_finite)}
+            ),
             "_neg_ll": self._neg_ll,
             "n_obs": self.n_obs,
             "scale": self._scale,
@@ -2070,9 +2119,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         cov = model_dict.get("cov_theta")
         out._cov_theta = None if cov is None else np.asarray(cov, float)
         if cov is None:
-            # (why the fit has no covariance, for its Wald bounds' warning)
-            information = out._likelihood().hess(out._theta)
-            out._information_finite = bool(np.all(np.isfinite(information)))
+            # (why the fit has no covariance, for the words of its
+            # warnings: as the save records it, or, from a save written
+            # before it did, worked out again)
+            finite = model_dict.get("information_finite")
+            if finite is None:
+                information = out._likelihood().hess(out._theta)
+                finite = np.all(np.isfinite(information))
+            out._information_finite = bool(finite)
         out._neg_ll = float(model_dict["_neg_ll"])
         out.n_obs = int(model_dict["n_obs"])
         out.maximum = restored_maximum(model_dict)
@@ -2639,7 +2693,11 @@ class PanelMultiState(_PanelMultiStateBase):
         s = self._start(s)
         flat = np.asarray(x, dtype=float).ravel()
         rows = np.zeros((flat.size, len(self.covariate_names)))
-        return self._occ(flat, rows, state, s, from_state, se=True)
+        out = self._occ(flat, rows, state, s, from_state, se=True)
+        self._warn_no_covariance(
+            f"The standard error of the occupancy of {state!r} is"
+        )
+        return out
 
     @keeps_query_shape
     def cb(
@@ -2715,7 +2773,12 @@ class PanelMultiState(_PanelMultiStateBase):
                 n_boot, random_state,
             )  # fmt: skip
         p = self.occupancy(x, state, s, from_state)
-        se = self.occupancy_se(x, state, s, from_state)
+        # (occupancy_se's value, without its warning: the bound's own
+        # warning below says it)
+        start = self._start(s)
+        flat = np.asarray(x, dtype=float).ravel()
+        rows = np.zeros((flat.size, len(self.covariate_names)))
+        se = self._occ(flat, rows, state, start, from_state, se=True)
         self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
@@ -3131,7 +3194,11 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         s = self._start(s)
         flat = np.asarray(x, dtype=float).ravel()
         rows = self._rows(Z, flat.size)
-        return self._occ(flat, rows, state, s, from_state, se=True)
+        out = self._occ(flat, rows, state, s, from_state, se=True)
+        self._warn_no_covariance(
+            f"The standard error of the occupancy of {state!r} is"
+        )
+        return out
 
     @keeps_query_shape
     def cb(
@@ -3164,7 +3231,12 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
                 n_boot, random_state,
             )  # fmt: skip
         p = self.occupancy(x, Z, state, s, from_state)
-        se = self.occupancy_se(x, Z, state, s, from_state)
+        # (occupancy_se's value, without its warning: the bound's own
+        # warning below says it)
+        start = self._start(s)
+        flat = np.asarray(x, dtype=float).ravel()
+        rows = self._rows(Z, flat.size)
+        se = self._occ(flat, rows, state, start, from_state, se=True)
         self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
