@@ -31,6 +31,7 @@ from scipy.optimize import brentq
 from scipy.special import ndtri
 
 import surpyval as sp
+from surpyval.univariate.regression import _prediction
 
 # The conformance registry's additive hazards fixture, written out.
 X = [2.669, 3.021, 7.214, 6.186, 1.931, 2.893, 7.15, 6.086, 16.977, 2.701,
@@ -359,22 +360,37 @@ def test_a_baseline_under_another_name_is_checked_as_its_family(alias, family):
     assert f"({family}PH)" in said[0]
 
 
-@pytest.mark.parametrize(
-    "dist, low, count",
-    [
-        # the hazard x / sigma^2 is 0 at 0
-        ("Rayleigh", 1e-12, 8),
-        # the hazard behaves as beta / x at infinity
-        ("LogLogistic", 1e12, 6),
-    ],
-)
-def test_a_baseline_whose_least_hazard_is_0_is_checked_against_0(
-    dist, low, count
-):
+# An end of the support where each baseline's hazard is 0 (or tends to
+# it), and how many of the fixture's 8 rows its interval of beta'Z goes
+# below 0 at.
+ZERO_FLOOR = {
+    "Weibull": (1e-12, 5),
+    "LogNormal": (1e-12, 5),
+    "Normal": (-1e3, 5),
+    "Gumbel": (-1e3, 4),
+    "Logistic": (-1e3, 5),
+    "GumbelLEV": (-1e3, 5),
+    # x / sigma^2
+    "Rayleigh": (1e-12, 8),
+    # behaves as beta / x at infinity
+    "LogLogistic": (1e12, 6),
+    "InverseGaussian": (1e-12, 5),
+    "BirnbaumSaunders": (1e-12, 5),
+}
+
+
+def test_every_zero_floor_baseline_is_tested():
+    assert set(ZERO_FLOOR) == set(_prediction._ZERO_FLOOR)
+
+
+@pytest.mark.parametrize("dist", sorted(ZERO_FLOOR))
+def test_a_baseline_whose_least_hazard_is_0_is_checked_against_0(dist):
+    end, count = ZERO_FLOOR[dist]
     model = _fit_ah(dist)
     assert model._hazard_floor(np.asarray(model.params))[0] == "zero"
     params = np.asarray(model.params)[: model.k_dist]
-    assert model.distribution.hf(low, *params) < 1e-9
+    with np.errstate(all="ignore"):
+        assert 0 <= model.distribution.hf(end, *params) < 1e-9
     rows = np.asarray(
         [[0.0, 1.8], [1.0, 1.5], [0.0, 1.0], [1.0, 0.7],
          [0.0, 0.1], [1.0, 0.0], [0.0, 0.6], [1.0, 1.2]]
@@ -385,7 +401,27 @@ def test_a_baseline_whose_least_hazard_is_0_is_checked_against_0(
         f"mean_cb(method='wald'): at {count} of the 8 covariate rows"
     )
     assert "the interval of beta'Z at this level" in said[0]
-    assert "PH" not in said[0]  # SurPyval has no such PH model
+    # The PH model of the family, or of the PH factory (#1992)
+    named = f"{dist}PH" if hasattr(sp, f"{dist}PH") else f"PH({dist})"
+    assert said[0].endswith(f"a proportional hazards model ({named}).")
+
+
+INCREASING = ["Gumbel", "GumbelLEV", "Logistic", "Normal"]
+
+
+def test_every_increasing_whole_line_baseline_is_tested():
+    assert INCREASING == sorted(_prediction._INCREASING_WHOLE_LINE)
+
+
+@pytest.mark.parametrize("dist", INCREASING)
+def test_an_increasing_whole_line_baseline_names_rmst_cb(dist):
+    # beta'Z = -h_0(0) / 2: negative before 0 alone; -3 h_0(0): past 0.
+    model = _fit_ah(dist)
+    h = float(model.model.hf(0.0, np.zeros((1, 2)), *model.params)[0])
+    for b, serves in ((-0.5 * h, True), (-3.0 * h, False)):
+        _, said = _cb(model, [0.0, b / model.params[3]])
+        assert len(said) == 1
+        assert (RMST in said[0]) == serves
 
 
 def test_a_gompertz_baseline_is_checked_against_its_rate():
@@ -397,7 +433,7 @@ def test_a_gompertz_baseline_is_checked_against_its_rate():
     got, said = _edge(model, rows)
     assert np.all(np.isfinite(got)) and len(said) == 1
     assert "the interval of rate (the hazard at 0) + beta'Z" in said[0]
-    assert "(GompertzPH)" not in said[0]
+    assert said[0].endswith("a proportional hazards model (PH(Gompertz)).")
 
 
 def test_a_baseline_whose_least_hazard_is_not_known_says_so():
@@ -415,7 +451,8 @@ def test_a_baseline_whose_least_hazard_is_not_known_says_so():
         "the least value of the GeneralizedGamma baseline's hazard is not "
         "known here. Where it does, the bound extends the mean's linear "
         "approximation past where the mean exists and its coverage is not "
-        "known: treat it as approximate."
+        "known: treat it as approximate, or fit a proportional hazards "
+        "model (PH(GeneralizedGamma))."
     )
 
 

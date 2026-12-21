@@ -377,6 +377,34 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- The restricted mean of an additive hazards model is ``nan``, with one
+  warning, at a covariate row whose hazard ``h_0(t) + beta'Z`` is negative
+  on part of ``[0, tau]`` (#1972). The model is not a distribution there,
+  and ``sf`` was already ``nan``, but ``rmst``, ``rmst_cb`` (every method)
+  and ``rmst_diff`` returned numbers with no warning, one of them an RMST
+  of 5.0007 to ``tau = 5``. The warning counts the pairs of ``tau`` and
+  row and says what to use instead: rows where the model is a
+  distribution, a shorter ``tau`` where the hazard turns negative only
+  after 0, or a proportional hazards model. A bootstrap refit with no
+  restricted mean at a pair is left out of its interval and counted, and
+  past half of the refits the bound is refused, as for ``mean_cb``; that
+  changes the bootstrap and BCa bounds of the pairs with such refits. The
+  restricted mean of ``direct_adjustment`` is ``nan`` with a warning where
+  it averages over such a row. Every other restricted mean is unchanged.
+- ``cb``, ``rmst_cb`` and the other likelihood-ratio bounds of a regression
+  no longer raise scipy's "The function value at x=... is NaN; solver
+  cannot continue" (#1971). It came out on additive hazards fits that end
+  on the boundary of the model's support (a centred ``LogNormalAH``): the
+  bound is now ``nan`` with a warning that says so and names the Wald
+  bound, and the other bounds of the call are returned. ``cb`` with
+  ``method='lr'`` no longer searches at a time outside the support, whose
+  bound is ``nan``.
+- The additive hazards warnings name a proportional hazards model that
+  exists (#1992): ``NormalPH`` for ``AH(Gauss)`` (they named ``GaussPH``),
+  and ``PH(Gompertz)`` for a baseline with no model of its own (they named
+  ``GompertzPH``, or none). The bootstrap ``mean_cb`` of a baseline on the
+  whole line names ``rmst_cb`` only where every row with no mean has a
+  restricted mean.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

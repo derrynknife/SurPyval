@@ -864,7 +864,7 @@ class InferenceMixin:
             )
         if method != "wald":
             if lr:
-                out = cb_lr(self, x, Z, on, alpha_ci, bound)
+                out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
             else:
                 out = cb_bootstrap(
                     self,

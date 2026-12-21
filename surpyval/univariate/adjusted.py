@@ -29,12 +29,14 @@ caller's.
 from __future__ import annotations
 
 import numbers
+import warnings
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.validation import check_alpha_ci, check_option
+from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
@@ -305,6 +307,14 @@ class _Engine:
     ) -> float:
         raise NotImplementedError
 
+    def rmst_undefined(
+        self, tau: float, L: npt.NDArray, omega: npt.NDArray
+    ) -> npt.NDArray:
+        """The levels, ``(levels,)``, whose average takes in a row with no
+        restricted mean to ``tau``, warned of once where ``L`` asks for
+        one: none, but for an additive hazards model."""
+        return np.zeros(len(self.rows), dtype=bool)
+
     def last_time(self) -> float | None:
         """The largest observed time, where the model knows it."""
         return None
@@ -389,6 +399,46 @@ class _Parametric(_Engine):
 
     def row_rmst(self, tau: float) -> npt.NDArray:
         return self._rmst_at(self.params, tau)
+
+    def rmst_undefined(
+        self, tau: float, L: npt.NDArray, omega: npt.NDArray
+    ) -> npt.NDArray:
+        """An additive hazards model has no restricted mean at a row whose
+        hazard is negative on part of ``[0, tau]`` (the regression's
+        ``rmst`` is ``nan`` there, #1972), so an average over such a row
+        has none either."""
+        out = np.stack(
+            [
+                self.model._rmst_undefined(
+                    np.full(at.shape[0], tau), at, self.params
+                )[0]
+                for at in self.rows_c
+            ]
+        )
+        out &= np.asarray(omega) != 0
+        levels = np.asarray(out.any(axis=1))
+        asked = out[np.asarray(L) != 0]
+        if asked.any():
+            from surpyval.univariate.regression._prediction import (
+                _ph_model_named,
+            )
+
+            warnings.warn(
+                "The adjusted restricted mean to tau = {:g} is not defined, "
+                "and is nan: at {} of the {} covariate rows it averages, the "
+                "additive hazard is negative on part of "
+                "[0, tau], where the model is not a distribution. Use a "
+                "proportional hazards model{}, which has no such "
+                "limit.".format(
+                    tau,
+                    int(asked.sum()),
+                    asked.size,
+                    _ph_model_named(self.model.distribution),
+                ),
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return levels
 
     def rmst_var(
         self, tau: float, L: npt.NDArray, omega: npt.NDArray
@@ -989,7 +1039,13 @@ class AdjustedCurves:
         combined = L @ rows
         var = self._engine.rmst_var(tau, L, self._omega)
         var = var + float(self._sampling_var(combined))
-        return float(self._omega @ combined), var, rows @ self._omega
+        value, means = float(self._omega @ combined), rows @ self._omega
+        undefined = self._engine.rmst_undefined(tau, L, self._omega)
+        if undefined.any():
+            means = np.where(undefined, np.nan, means)
+            if undefined[L != 0].any():
+                value = var = float("nan")
+        return value, var, means
 
     def rmst(
         self, tau: float | None, level: Any, alpha_ci: float = 0.05
@@ -1015,7 +1071,10 @@ class AdjustedCurves:
         dict
             ``{"rmst", "se", "lower", "upper", "tau"}``; the interval is
             a Wald bound on the logit of ``rmst / tau``, so it stays in
-            ``(0, tau)``, as the regression models' ``rmst`` is.
+            ``(0, tau)``, as the regression models' ``rmst`` is. On an
+            additive hazards model it is ``nan``, with a warning, where
+            the hazard of a row averaged is negative on part of
+            ``[0, tau]``.
         """
         from scipy.special import expit, ndtri
 

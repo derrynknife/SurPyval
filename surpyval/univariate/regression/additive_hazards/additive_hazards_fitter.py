@@ -94,6 +94,7 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
+from .._prediction import _ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -341,8 +342,8 @@ class AdditiveHazardsFitter(
             "data. The maximum is on the boundary, as a threshold's is at "
             "the smallest observation, not at a stationary point, so the "
             "standard errors and Wald bounds are approximate. A "
-            "proportional hazards model (e.g. {}PH) has no such "
-            "boundary.".format(worst[1], self.dist.name),
+            "proportional hazards model{} has no such "
+            "boundary.".format(worst[1], _ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -537,9 +538,13 @@ class AdditiveHazardsFitter(
             "about beta. The covariate effect is too protective for the "
             "additive model to fit without the hazard nearly vanishing, "
             "so beta sits at the boundary and the baseline is "
-            "distorted. A proportional hazards model (e.g. {}PH) keeps "
+            "distorted. A proportional hazards model{} keeps "
             "the hazard positive by construction.".format(
-                x[i], h[i], h[i] / h0[i], info[i] / total, self.dist.name
+                x[i],
+                h[i],
+                h[i] / h0[i],
+                info[i] / total,
+                _ph_model_named(self.dist),
             ),
             stacklevel=caller_stacklevel(),
         )
@@ -820,9 +825,9 @@ class AdditiveHazardsFitter(
             raise ValueError(
                 "The additive hazards fit could not keep the hazard "
                 "h_0(x) + beta'Z positive at every observed time. A "
-                "proportional hazards model (e.g. {}PH) keeps the hazard "
+                "proportional hazards model{} keeps the hazard "
                 "positive by construction and may be more appropriate for "
-                "this data.".format(self.dist.name)
+                "this data.".format(_ph_model_named(self.dist))
             )
         # One warning: a likelihood with no finite maximum in a coefficient
         # (a level with no events drives it to -inf, the likelihood rising
