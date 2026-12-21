@@ -5,6 +5,22 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``mean_cb(..., method='wald')`` of an additive hazards model now warns
+  where the bound reaches parameters at which the mean is not defined:
+  where the Wald interval of ``q = (least baseline hazard) +
+  beta'(Z - center)``, at the level and side asked, goes below 0, so the
+  hazard turns negative there (#1973). The bound is unchanged; its
+  coverage there is not known. One warning a call counts the rows. The
+  baseline is read by its class (``AH(Gauss)`` is checked as
+  ``NormalAH``). Checked against a least hazard of 0: Weibull,
+  LogNormal, Normal, Gumbel, Logistic, GumbelLEV, Rayleigh, LogLogistic,
+  InverseGaussian, BirnbaumSaunders, a gamma with shape above 1 and a
+  Gompertz with negative shape. Checked against a parameter, its
+  uncertainty included: the exponential's rate, a gamma's rate where its
+  shape is 1 or less, a Gompertz's rate (its hazard at 0) where its shape
+  is 0 or more. On any other baseline (``AH(GeneralizedGamma)``, say) a
+  warning says the check was not run. On the conformance fixture it
+  fires at 4 or 5 of the 8 rows of each uncentred model.
 - **A likelihood-ratio bound on a function is checked after its search,
   and warns where it is not confirmed.** Probes step from the point where
   a side's search ended, along the directions the constraints active
@@ -361,6 +377,17 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``mean_cb(..., method='wald')`` (the default) of an additive hazards
+  model on a baseline on the whole line (``GumbelAH``, ``LogisticAH``,
+  ``NormalAH``) fitted with ``center=True`` was wrong at every covariate
+  row, often with no warning: ``[nan, nan]`` or an interval of width
+  1e15 at a row with a mean, a finite negative interval at a row
+  without one, and a row's bound depended on the rows asked with it
+  (#1957). Each mean is now read as ``mean()`` reads it, as the
+  uncentred bound already did. On every additive hazards baseline, a
+  row whose mean is not defined at the estimate (``mean()`` is ``nan``)
+  now has a ``nan`` bound, said in one warning; ``WeibullAH``,
+  ``GammaAH`` and ``LogNormalAH`` gave a number or ``[inf, inf]`` there.
 - ``cb(x, Z, method='bootstrap')`` and ``method='bca'`` of the parametric
   regression models with one time ``x`` and several covariate rows raised
   numpy's broadcast error from inside the refits (#1970), where the Wald
