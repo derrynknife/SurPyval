@@ -419,10 +419,6 @@ class _Parametric(_Engine):
         levels = np.asarray(out.any(axis=1))
         asked = out[np.asarray(L) != 0]
         if asked.any():
-            from surpyval.univariate.regression._prediction import (
-                _ph_model_named,
-            )
-
             warnings.warn(
                 "The adjusted restricted mean to tau = {:g} is not defined, "
                 "and is nan: at {} of the {} covariate rows it averages, the "
@@ -433,7 +429,7 @@ class _Parametric(_Engine):
                     tau,
                     int(asked.sum()),
                     asked.size,
-                    _ph_model_named(self.model.distribution),
+                    self.model._ph_alternative(),
                 ),
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),

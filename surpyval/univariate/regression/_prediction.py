@@ -717,6 +717,10 @@ class RestrictedMeanMixin:
         )
         return bool(found.fun < 0)
 
+    def _ph_alternative(self) -> str:
+        """``_ph_model_named`` of the model's baseline."""
+        return _ph_model_named(self.distribution)
+
     def _warn_rmst_undefined(
         self, what: str, undefined: npt.NDArray, later: npt.NDArray
     ) -> None:
