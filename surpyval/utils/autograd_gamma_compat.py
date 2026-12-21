@@ -1070,9 +1070,10 @@ class _ShapeMemo:
     and between the five-point differences of the gradient, which move
     one argument at a time. Locked, so threads share it safely (the lock
     is made anew in a forked child); a call whose inputs broadcast to more
-    than ``_MEMO_MOST`` values is not stored. The key holds a byte copy
-    of each input with its shape; the stored value is the function's own
-    output, and each call gets a copy of it."""
+    than ``_MEMO_MOST`` values, or with an input larger than that, is not
+    stored. The key holds a byte copy of each input with its shape; the
+    stored value is the function's own output, and each call gets a copy
+    of it."""
 
     def __init__(self, fn: Callable, size: int) -> None:
         self.fn = fn
@@ -1096,7 +1097,10 @@ class _ShapeMemo:
             )
         except ValueError:  # (not broadcastable: the call says so)
             return self.fn(a, b, x, upper)
-        if size > _MEMO_MOST:
+        # The key holds every input: an input larger than the limit is not
+        # kept either, though it broadcast to nothing (an (N, 1) against
+        # a (0,) is 0 values with N in its key).
+        if max(size, *(v.size for v in arrays)) > _MEMO_MOST:
             return self.fn(a, b, x, upper)
         key = (bool(upper),) + tuple((v.shape, v.tobytes()) for v in arrays)
         with self.lock:
@@ -1151,7 +1155,7 @@ _MEMO_MOST = 4096
 
 
 def _beta_logs(a: Boxable, b: Boxable, x: Boxable, upper: bool) -> Boxable:
-    """:func:`_beta_logs_uncached`, remembering the last 64 points
+    """:func:`_beta_logs_uncached`, remembering the last 64 calls
     (:class:`_ShapeMemo`)."""
     return _BETA_LOGS_MEMO(a, b, x, upper)
 
@@ -1330,7 +1334,7 @@ def _beta_log_shape_grad(
     a: Boxable, b: Boxable, x: Boxable, upper: bool
 ) -> tuple[Any, Any]:
     """:func:`_beta_log_shape_grad_uncached`, remembering the last 64
-    points (:class:`_ShapeMemo`): a gradient asks for the derivative in
+    calls (:class:`_ShapeMemo`): a gradient asks for the derivative in
     ``a`` and then in ``b`` at the same point, and both come from one
     pass."""
     return _SHAPE_GRAD_MEMO(a, b, x, upper)

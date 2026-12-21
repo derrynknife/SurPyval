@@ -11,6 +11,9 @@ power series is used there now. The references are mpmath's, at 400
 digits.
 """
 
+import os
+import signal
+
 import numpy as np
 import pytest
 from autograd import grad
@@ -310,6 +313,42 @@ def test_issue_1899_large_broadcast_results_are_not_kept():
     assert len(ag._SHAPE_GRAD_MEMO.store) == 0
 
 
+def test_issue_1947_a_large_input_broadcast_to_nothing_is_not_kept():
+    # An (N, 1) input against an x of shape (0,) broadcasts to no values,
+    # but its key would hold all N of it: an input larger than the limit
+    # is not stored either.
+    a = np.linspace(1.0, 3.0, ag._MEMO_MOST + 1)[:, None]
+    x = np.empty(0)
+    assert np.broadcast_shapes(a.shape, x.shape) == (a.size, 0)
+    for memo, plain, store in (
+        (ag._beta_logs, ag._beta_logs_uncached, ag._BETA_LOGS_MEMO),
+        (
+            ag._beta_log_shape_grad,
+            ag._beta_log_shape_grad_uncached,
+            ag._SHAPE_GRAD_MEMO,
+        ),
+    ):
+        got = memo(a, 5.0, x, False)
+        want = plain(a, 5.0, x, False)
+        got = got if isinstance(got, tuple) else (got,)
+        want = want if isinstance(want, tuple) else (want,)
+        for g, w in zip(got, want):
+            assert np.shape(g) == np.shape(w) == (a.size, 0)
+        key = (False,) + tuple(
+            (v.shape, v.tobytes()) for v in (a, np.asarray(5.0), x)
+        )
+        assert key not in store.store
+    # (the shape derivatives' own calls, on the broadcast empty arrays,
+    # are kept: their keys hold no values)
+    for memo in ag._MEMOS:
+        for key in memo.store:
+            assert sum(len(raw) for _, raw in key[1:]) <= 3 * 8 * ag._MEMO_MOST
+    # at the limit, a zero-size call is still kept
+    ag._clear_memos()
+    ag._beta_logs(a[: ag._MEMO_MOST], 5.0, x, False)
+    assert len(ag._BETA_LOGS_MEMO.store) == 1
+
+
 @pytest.mark.parametrize(
     "first, second",
     [
@@ -367,3 +406,57 @@ def test_issue_1899_a_forked_child_gets_new_locks():
         )
     finally:
         old[0].release()
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def test_issue_1947_a_fork_while_another_thread_holds_the_lock():
+    # The hook registered with os.register_at_fork at import: a child
+    # forked while another thread holds a memo's lock gets a new lock, so
+    # its first call does not wait for a thread the child does not have.
+    # Without the registration the child deadlocks; the parent waits up
+    # to 30 s and then kills it, so the test cannot hang a run. A child
+    # not reaped when the parent stops waiting, for any reason (an
+    # interrupted run too), is killed and reaped, so none is left behind.
+    import threading
+    import time
+
+    memo = ag._BETA_LOGS_MEMO
+    held, done = threading.Event(), threading.Event()
+
+    def hold():
+        with memo.lock:
+            held.set()
+            done.wait()
+
+    thread = threading.Thread(target=hold)
+    thread.start()
+    pid, status = None, None
+    try:
+        held.wait()
+        pid = os.fork()
+        if pid == 0:  # the child: never returns into pytest
+            code = 1
+            try:
+                got = ag._beta_logs(2.0, 3.0, 0.3, False)
+                want = ag._beta_logs_uncached(2.0, 3.0, 0.3, False)
+                code = 0 if got == want else 3
+            finally:
+                os._exit(code)
+        done.set()
+        thread.join()
+        for _ in range(300):
+            finished, waited = os.waitpid(pid, os.WNOHANG)
+            if finished:
+                status = waited
+                break
+            time.sleep(0.1)
+    finally:
+        done.set()
+        thread.join()
+        if pid and status is None:
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+    if status is None:
+        pytest.fail("the forked child deadlocked on the memo's lock")
+    assert os.waitstatus_to_exitcode(status) == 0

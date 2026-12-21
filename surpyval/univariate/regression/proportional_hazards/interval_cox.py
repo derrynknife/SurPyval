@@ -885,17 +885,20 @@ class IntervalCoxPHModel(
             if self._boot is not None and self._boot[0] == key:
                 return self._boot[1]
         p = np.asarray(self.beta).size
+        # (a refit drops the columns the fit dropped, as CoxPH's does; a
+        # resample that aliases a column the fit estimated fails)
+        kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, dtype=float)))
 
         def refit(sample: _Data) -> SimpleNamespace:
-            fit = _Fit(sample, np.arange(p), 1e-10)
+            fit = _Fit(sample, kept, 1e-10)
             aliased, scale = _aliased(sample)
-            if aliased.size:
+            if np.any(np.isin(aliased, kept)):
                 raise ValueError("a coefficient is aliased in the resample")
-            state = _check_maximum(fit, scale, np.arange(p), warn=False)
+            state = _check_maximum(fit, scale, kept, warn=False)
             beta = fit.solution.beta
             if state == "no finite maximum":
-                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
-            return SimpleNamespace(beta=beta, maximum=state)
+                beta = at_limit(beta, _runaway(fit, scale, kept))
+            return SimpleNamespace(beta=expand(beta, kept, p), maximum=state)
 
         rs = self._resampling(refit, "use method='profile'")
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
