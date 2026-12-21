@@ -1036,6 +1036,12 @@ class ParametricCompetingRisksRegression(
         if on == "cif":
             validate_cif_event(event)
         if method == "lr":
+            # (the cumulative incidence and the all-cause functions search
+            # every cause's likelihood: refused where a cause's model
+            # refuses it as a documented gap; a net function above is its
+            # cause's own model's, which refuses for itself)
+            method = self._bound_method("cb", method)
+        if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
         elif method in ("bootstrap", "bca"):
@@ -1068,6 +1074,35 @@ class ParametricCompetingRisksRegression(
             else:
                 out = self._cb_all_cause(t, rows, on, alpha_ci, bound)
         return restore(out)
+
+    def _bound_method(self, name: str, method: Any) -> str:
+        """``method`` of the bound method ``name``, checked: the
+        likelihood ratio is refused where a cause's model refuses it as a
+        documented gap (``_causes_lr_gap``: an additive hazards model on a
+        Weibull baseline), with that model's reason. Only where every
+        cause's model holds its data: otherwise ``_lr_region`` refuses for
+        want of it, naming what runs."""
+        models = getattr(self, "models", {})
+        held = all(
+            getattr(m, "data", None) is not None
+            and not getattr(m, "_restored", False)
+            for m in models.values()
+        )
+        gap = self._causes_lr_gap() if held else None
+        if gap is None:
+            return check_bound_method(self, name, method, _CB_METHODS)
+        offered = tuple(m for m in _CB_METHODS if m != "lr")
+        return check_bound_method(self, name, method, offered, lr=gap)
+
+    def _causes_lr_gap(self) -> tuple[str, str] | None:
+        """The documented likelihood-ratio gap of a cause's model
+        (``lr_gaps``), as ``(why, use)``, or ``None`` where no cause's
+        model has one."""
+        from surpyval.univariate.regression._inference import lr_gaps
+
+        return lr_gaps(
+            (f"cause {k!r}", m) for k, m in getattr(self, "models", {}).items()
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood over every cause's parameters, in the
@@ -1211,8 +1246,12 @@ class ParametricCompetingRisksRegression(
 
         found = refits(self, n_boot, random_state)
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice=(
+                "treat the bounds as rough, or use method='wald'"
+                if self._causes_lr_gap() is not None
+                else "treat the bounds as rough, or use method='lr' or "
+                "method='wald'"
+            )
         )
         if on == "cif":
             est = self.cif(t, rows, event)

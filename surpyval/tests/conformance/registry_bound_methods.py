@@ -238,10 +238,11 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
     },
     # The fixture's fit ran a onto the smallest observation, where the
-    # likelihood is unbounded: no maximum, so no likelihood-ratio bound,
-    # refused by name (#1862); the bootstrap stays
+    # likelihood is unbounded: no maximum, so no bound of any kind, each
+    # refused by name whatever its method= (#1862, the maintainer, 19 Dec
+    # 2026); the case sweeps none (registry_cases.py, _NO_BOUNDS)
     "Beta4": {
-        method: ("bootstrap", "bca")
+        method: ()
         for method in (
             "cb",
             "cs_cb",
@@ -419,8 +420,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second optimum at a large shape, where the search can stop
+    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
+        "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
         "cs_cb": ("bootstrap", "bca"),

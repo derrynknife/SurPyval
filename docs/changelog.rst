@@ -5,6 +5,51 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``method='lr'`` on a ``WeibullAH`` fit (an additive hazards model on a
+  Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
+  gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),
+  ``param_cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb`` and
+  ``cb_tvc`` raise a ``ValueError`` where they returned numbers, and so do
+  ``ParametricCompetingRisksRegression.cb`` with a ``WeibullAH`` cause and
+  the parametric multi-state models' ``cb`` and ``length_of_stay_cb`` with
+  a ``WeibullAH`` transition. Its likelihood-ratio region can hold a
+  second optimum at a large shape, and the search could stop at the first,
+  short of the region's extreme with no warning: on the conformance
+  fixture the 95% upper bound on ``hf(2)`` at ``Z = [0, 1.8]`` was
+  0.144041 where a point inside the region gives 0.156251 (7.8% short),
+  and quantile bounds were short too. The refusal names the argument and
+  the bounds to use instead: ``method='bootstrap'`` or ``method='bca'``
+  (the case bootstrap); on a ``WeibullAH`` fit to time-varying covariates,
+  which has no bootstrap, the Wald bound (the default), which is
+  approximate in small samples. A fit with weights keeps its own refusal
+  (the weighted likelihood-ratio statistic is not chi-squared), as before,
+  and a net function of a competing-risks cause that is not a
+  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  rebuilds its likelihood from its data (a panel model, or a joint fit to
+  interval-censored moves or right-truncated units) refuses too, naming
+  the Wald bound, as it has no bootstrap. The additive hazards docs give
+  the coverage of each bound method in a small-sample study. The
+  bootstrap's warnings about refits that did not reach a maximum (of the
+  model, and of the competing-risks and multi-state models built on it)
+  and the panel multi-state model's warning of a transition with few
+  moves no longer suggest ``method='lr'`` on such a model. The other
+  additive hazards baselines keep their likelihood-ratio bounds. The
+  issue tracking the search (#1884) stays open. The additive hazards
+  models' warning of a point outside their support now says that a bound
+  there is nan too, the model's value at that covariate row being
+  undefined, and to query rows inside the support.
+- **Fits of the families built on the incomplete beta are faster, with
+  the same results bit for bit (#1899).** A fit asks the incomplete beta
+  (``GeneralizedF``, ``Beta``, ``Beta4``, ``NegativeBinomial``,
+  ``Binomial``) for the same points again and again, within one
+  log-likelihood and between the differences its Hessian takes; the logs
+  and their derivatives in the shapes are now kept for the last 64
+  points (calls of up to 4,096 values once broadcast) and reused. On one machine a
+  ``GeneralizedF`` fit to eight left-truncated points took 60 s (93 s
+  before), ``fit_best`` on them 69 s (96 s), and ``fit_best`` on 100
+  right-truncated points 95 s (162 s). The one-point store
+  of the shape derivatives it replaces was not safe to share between
+  threads; the new one is locked.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
@@ -27,6 +72,33 @@ v0.34 (unreleased)
   ``AttributeError``); and a Polars or Arrow table is taken by
   ``BinomialRegression.fit_from_df`` too. Fits and their numbers are
   unchanged.
+- **Behaviour change: a ``Beta4`` fit with no finite maximum has no
+  bounds at all.** On a maximum-likelihood ``Beta4`` fit that ran a
+  support end onto its extreme observation (it warns "No finite maximum",
+  and ``model.maximum`` is ``"no finite maximum"``), ``param_cb``,
+  ``cb`` (every ``on=``), ``quantile_cb``, ``mean_cb``, ``mrl_cb``,
+  ``rmst_cb``, ``cs_cb`` and ``rmst`` now raise a ``ValueError`` whatever
+  their ``method=``: the Wald bound (the default) and the bootstrap and
+  BCa bounds as well as the likelihood-ratio bound, which was already
+  refused. They returned numbers: on the conformance fixture
+  (0.1, 0.2, 0.25 x2, 0.3, 0.4, 0.5, 0.55 x2, 0.6, 0.7, 0.8; ``a`` stops
+  on 0.1 with ``alpha`` = 1.001) ``model.cb([0.3, 0.5])`` gave
+  ``[[0.6753, 0.7538], [0.3569, 0.5099]]`` and ``mean_cb()``
+  ``[0.4104, 0.4934]``, and ``param_cb("alpha")`` ``[nan, nan]``; all
+  three are now refused. The fit is where the search stopped, not an
+  estimate, so no interval about it has a meaning (the fit's own warning
+  already called its bounds meaningless). The refusal names the end, the
+  observation and the shape, and the alternatives: refit with
+  ``how='MPS'`` and use its bootstrap or BCa bounds, or fix the ends
+  where they are known (``fixed={'a': ..., 'b': ...}``), which leaves a
+  two-parameter Beta on ``[a, b]`` with every bound. Its plot draws no
+  band. The same fit saved with ``to_dict()`` (without its data) and
+  read back with ``from_dict`` is refused too: a ``Beta4`` dict now
+  records ``"no_maximum"`` (``true`` or ``false``), and a dict written
+  before it is refused where its ``"maximum"`` is
+  ``"no finite maximum"``. A fit with both ends outside the data
+  (``model.maximum`` is ``"verified"``) keeps every bound, unchanged
+  (#1862).
 
 **Added.**
 
@@ -443,6 +515,11 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The ``coverage_check`` tests that turn every warning into an error no
+  longer depend on the machine's speed: they switch off the check's
+  notice of a long run, the one warning it reads from the clock, and
+  stay strict about every other warning. On a slow machine the notice
+  fired and failed a test (#1943).
 - The weekly coverage run measures the released code: the calibration
   studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
   so ``docs/Coverage.rst`` reports the coverage of the version a user

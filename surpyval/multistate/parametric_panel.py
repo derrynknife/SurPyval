@@ -615,10 +615,18 @@ class _PanelFit:
         few = np.flatnonzero(counts < FEW_MOVES)
         if few.size == 0:
             return
+        from surpyval.multistate._bounds import lr_gap
         from surpyval.utils.warnings import caller_stacklevel
 
         names = tm.transition_names()
         listed = ", ".join(f"{names[k]} {counts[k]}" for k in few)
+        # (a transition whose model refuses the likelihood ratio as a
+        # documented gap: the bootstrap alone is named)
+        use = (
+            "method='bootstrap'"
+            if lr_gap(self) is not None
+            else "method='lr' or method='bootstrap'"
+        )
         warnings.warn(
             f"{few.size} of the {counts.size} transitions had fewer than "
             f"{FEW_MOVES} observed moves (a unit seen in the first state "
@@ -627,7 +635,7 @@ class _PanelFit:
             "on them (cb, length_of_stay_cb) are unreliable with so few; "
             f"in simulation 95% bounds on a transition's parameters covered "
             f"as little as 74% below {FEW_MOVES}, and at least 92% from "
-            f"{FEW_MOVES} up. Use method='lr' or method='bootstrap' for "
+            f"{FEW_MOVES} up. Use {use} for "
             "cb and length_of_stay_cb, or add units or follow-up.",
             UserWarning,
             stacklevel=caller_stacklevel(),

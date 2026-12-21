@@ -115,6 +115,9 @@ def test_the_complement_is_computed_where_it_is_used(monkeypatch):
 
     new = _incomplete_logs()
     monkeypatch.setattr(agc, "_NEAR_ONE", -np.inf, raising=False)
+    # (the incomplete beta's memo would give the first call's values back:
+    # each point must be computed again under the changed constant)
+    agc._clear_memos()
     both = _incomplete_logs()
     for got, expected in zip(new, both):
         np.testing.assert_array_equal(got, expected)
