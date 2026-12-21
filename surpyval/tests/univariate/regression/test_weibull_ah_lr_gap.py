@@ -462,8 +462,9 @@ def test_the_alternatives_named_run_on_the_same_fit(model):
 
 
 def test_other_additive_hazards_baselines_keep_their_bounds():
-    # The refusal is WeibullAH's alone: an Exponential baseline has no
-    # shape, and its likelihood-ratio bound is offered as before.
+    # An Exponential baseline has no shape, and its likelihood-ratio bound
+    # is offered as before (the other refused baselines:
+    # test_additive_lr_gap.py).
     model = fresh_conformance_fit("ExponentialAH")
     name = model.parameter_names[0]
     lo, hi = model.param_cb(name, method="lr")

@@ -334,6 +334,17 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
+    "GammaAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
+    },
     "GumbelAH": {
         "mean_cb": ("bca",),
     },
@@ -369,8 +380,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "LogNormal[zi]": {
         "mean_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "LogisticAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "NegativeBinomial": {
         "cb": ("bootstrap", "bca"),
@@ -378,8 +397,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "NormalAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Poisson": {
         "cb": ("lr", "bootstrap", "bca"),

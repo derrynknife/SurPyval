@@ -5,6 +5,25 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``method='lr'`` on a ``NormalAH``, ``LogisticAH`` or ``GammaAH`` fit (and
+  on ``AH`` of a Normal, Logistic or Gamma baseline) is now refused, as on
+  ``WeibullAH`` below, a documented gap: every bound method that returned
+  numbers raises a ``ValueError``, and so do the competing-risks and
+  parametric multi-state models (panel included) with such a cause or
+  transition. On each baseline's conformance fixture the search stopped
+  short of a point in the estimate's own piece of the likelihood-ratio
+  region with no warning: ``NormalAH``'s 95% upper bound on ``hf(2)`` at
+  ``Z = [0, 1.8]`` was 0.154974 where the point gives 0.195191 (21%
+  short); ``LogisticAH``'s on ``Hf(8)`` at ``Z = [0, 1]`` 0.898781 against
+  0.969931 (7.3% short); and on ``GammaAH``, whose region holds a second
+  piece at a large shape that joins the estimate's between the 95% and 99%
+  levels, the 99% upper bounds on ``Hf``, ``hf`` and ``df`` at ``t = 2``,
+  ``Z = [0, 1.8]`` were 11 to 19% short. The refusal names the bootstrap
+  and BCa (on a fit to time-varying covariates, the Wald bound). A fit with
+  weights, and a model restored with ``from_dict``, keep their own
+  refusals, as does ``mean_cb`` on ``NormalAH`` and ``LogisticAH`` (whose
+  mean has no likelihood-ratio bound). ``ExponentialAH``, ``LogNormalAH``
+  and ``GumbelAH`` keep their likelihood-ratio bounds.
 - ``method='lr'`` on a ``WeibullAH`` fit (an additive hazards model on a
   Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
   gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),
