@@ -1289,6 +1289,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
         return Resampling(self.n, refit, multinomial=True)
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients (for
+        ``param_cb``: the last ``k`` parameters are the coefficients)."""
+        names = self.parameter_names
+        start = len(names) - self.beta.size
+        return [names[start + j] for j in self.aliased.tolist()]
+
     def param_cb(
         self,
         name: str | int,
@@ -1345,6 +1352,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)
         if np.isnan(self.params[index]):
+            from surpyval.univariate.regression._aliasing import (
+                aliased_bound,
+            )
+
+            aliased = aliased_bound(self, self.parameter_names[index], bound)
+            if aliased is not None:
+                return aliased if bound == "two-sided" else aliased[0]
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan
         q_ = self._design.q
