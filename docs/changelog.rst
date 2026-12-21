@@ -765,6 +765,12 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- A ``CoxPH`` fit with truncation (``tr=``) or with interval- or
+  left-censored rows (a ``CoxNPMLEModel``), its causes' form included,
+  now gives one value per covariate row for one time with several rows,
+  from ``sf``, ``ff``, ``Hf``, ``hf``, ``df`` and ``cif``, and one bound
+  per row from ``cb``, by every method, as the other Cox models do. It
+  gave the first row's value alone, with no warning (#1989).
 - ``PanelMultiState`` and ``PanelMultiStateRegression`` with
   ``misclassification``: a likelihood-ratio bound no longer raises
   ``OverflowError``. The search reads ``params`` and the likelihood at
