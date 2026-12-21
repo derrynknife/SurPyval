@@ -276,6 +276,16 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A Wald bound of ``PanelMultiState`` and ``PanelMultiStateRegression``
+  (with or without ``misclassification``) on a fit whose information
+  matrix is not positive definite was ``nan`` with no warning at the
+  call (#1960): only the fit had warned. ``param_cb``, ``cb`` and
+  ``sojourn_cb`` by ``method='wald'`` now say so in one warning a call,
+  and ``summary`` in one warning for the table. Where the fit has no
+  finite maximum the warning says that the likelihood-ratio and
+  bootstrap bounds are not usable either, and to leave the transition,
+  covariate or period that runs off out of the model; otherwise, to
+  simplify the model. Bounds that are not ``nan`` are unchanged.
 - ``mean_cb(..., method='bootstrap')`` and ``method='bca'`` of an
   additive hazards model on a baseline on the whole line (``GumbelAH``,
   ``LogisticAH``, ``NormalAH``) were ``[nan, nan]``, often with no
