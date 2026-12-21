@@ -606,3 +606,44 @@ def test_issue_1946_table_of_bounds_says_which_row_is_aliased(method):
             ["coef_1"],
         )
         assert np.isnan(named).all()
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_an_aliased_additive_column_is_said_so(method):
+    """cumulative_coefficients_cb on an aliased additive column: nan at
+    every time, before the first event time too, with one warning
+    naming it (it was nan, or 0 before the first event, with none); the
+    other terms' bounds are the fit's without the column."""
+    from surpyval.tests._helpers import aliased_answer
+
+    rng = np.random.default_rng(1)
+    n = 80
+    w, z = rng.normal(size=n), rng.normal(size=n)
+    x = rng.weibull(1.5, n) * np.exp(-0.4 * w + 0.3 * z)
+    c = (rng.uniform(size=n) < 0.2).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CoxAalen.fit(x, np.c_[w, z, z], c=c, additive=[1, 2])
+        ref = CoxAalen.fit(x, np.c_[w, z], c=c, additive=[1])
+    np.testing.assert_array_equal(model.aliased, [2])
+    t = [0.0, float(np.median(x))]
+    boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        got, other = aliased_answer(
+            lambda: model.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            ),
+            ["coef_2"],
+        )
+        assert not any("coef_2" in text for text in other), other
+        assert np.isnan(got[:, 2]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            want = ref.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            )
+        np.testing.assert_allclose(got[:, :2], want, rtol=1e-6)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.cumulative_coefficients_cb(t, terms=["coef_1"])
+    assert not any("not estimated" in str(w.message) for w in caught)

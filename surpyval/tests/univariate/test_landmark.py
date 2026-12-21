@@ -518,13 +518,36 @@ def test_aliased_covariate_warns_once_naming_it():
     assert np.isnan(model.params[1])
 
 
+def _effect_not_estimated(call, name):
+    """``call()``'s answer, checking that exactly one of its warnings is
+    the one of an effect not estimated, naming ``name`` in the fit
+    warning's causes and naming only the remedy that works; and the
+    texts of the others."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call()
+    texts = [str(w.message) for w in caught]
+    found = [t for t in texts if "was not estimated" in t]
+    assert len(found) == 1, texts
+    assert found[0].startswith(
+        f"The effect of the covariate {name!r} was not estimated: the "
+        "partial likelihood of the landmark data does not depend on it (a "
+        "covariate that repeats others, is constant, or does not vary at "
+        "the landmarks; see model.aliased)"
+    ), found[0]
+    assert found[0].endswith(
+        "Remove the covariate and refit to bound the other effects "
+        "without this warning."
+    ), found[0]
+    assert "combine" not in found[0] and "pooled" not in found[0]
+    return out, [t for t in texts if t not in found]
+
+
 @pytest.mark.parametrize("method", ["wald", "bootstrap"])
 def test_issue_1946_beta_cb_says_which_effect_is_aliased(method):
     """beta_cb: an aliased covariate's effect is nan with one warning
     naming it (it was nan with none), the others' bounds those of the
     fit without the column, one-sided too."""
-    from surpyval.tests._helpers import aliased_answer
-
     life = SurpyvalData(
         x=LIFE.x, c=LIFE.c, Z=np.c_[LIFE.Z, LIFE.Z[:, :1]], i=LIFE.i
     )
@@ -536,11 +559,11 @@ def test_issue_1946_beta_cb_says_which_effect_is_aliased(method):
         ref = LandmarkCox.fit(alone, **fit)
     boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
     for bound in ("two-sided", "lower"):
-        got, other = aliased_answer(
+        got, other = _effect_not_estimated(
             lambda: model.beta_cb(
                 [0.0, 1.0], bound=bound, method=method, **boot
             ),
-            ["Z1"],
+            "Z1",
         )
         assert not any("'Z1'" in text for text in other), other
         assert np.isnan(got[:, 1]).all()
@@ -553,6 +576,51 @@ def test_issue_1946_beta_cb_says_which_effect_is_aliased(method):
         warnings.simplefilter("always")
         ref.beta_cb(0.0, method=method, **boot)
     assert not any("not estimated" in str(w.message) for w in caught)
+
+
+def _common_switch(n=150, seed=3):
+    """Units with a fixed z1 and a covariate that steps 0 -> 1 at
+    t = 1.5 for every unit: the same for every unit at each landmark."""
+    rng = np.random.default_rng(seed)
+    items = []
+    for u in range(n):
+        z1 = float(rng.uniform() < 0.5)
+        t = rng.exponential(1 / (0.2 * np.exp(0.5 * z1)))
+        cens = rng.uniform(4, 10)
+        time = round(float(min(t, cens)), 2) + 0.005
+        outcome = {"observed": time} if t <= cens else {"right_censored": time}
+        items.append(
+            ItemLifetime(
+                u,
+                **outcome,
+                covariates={"z1": z1},
+                time_varying_covariates=StepSchedule.from_changepoints(
+                    [0, 1.5], [0, 1]
+                ),
+            )
+        )
+    return SurpyvalData.from_items(items)
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_a_covariate_equal_at_each_landmark_is_said_so(method):
+    """A covariate that is neither constant nor a combination of the
+    others, but the same for every unit at each landmark, is aliased
+    under the stratified baseline. beta_cb's warning gives the fit
+    warning's causes and the one remedy that works, removing it (not
+    "combine it with the columns it repeats": it repeats none)."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = LandmarkCox.fit(_common_switch(), at=[0, 1, 2], horizon=3)
+    assert model.aliased.tolist() == [1]
+    assert any(
+        "does not vary at the landmarks" in str(w.message) for w in caught
+    )
+    boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    got, _ = _effect_not_estimated(
+        lambda: model.beta_cb(0.0, method=method, **boot), "time_varying_0"
+    )
+    assert np.isnan(got[1]).all() and np.isfinite(got[0]).all()
 
 
 def test_issue_1602_landmark_data_refuses_an_infinite_exact_time():

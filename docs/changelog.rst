@@ -353,14 +353,18 @@ v0.34 (unreleased)
   ``param_cb`` on ``ProportionalIntensityHPP`` and
   ``ProportionalIntensityNHPP``, the bootstrap ``param_cb`` of
   ``PanelCountRegression``, ``param_cb(name=None)`` on ``BuckleyJames``,
-  ``RankAFT`` and ``CoxAalen``, ``LandmarkCox.beta_cb`` and
-  ``AalenAdditive.cumulative_coefficients_cb``. Each answered an aliased
+  ``RankAFT`` and ``CoxAalen``, ``LandmarkCox.beta_cb``, and the
+  ``cumulative_coefficients_cb`` of ``AalenAdditive`` and of
+  ``CoxAalen`` (an aliased additive column). Each answered an aliased
   coefficient with ``nan`` and no warning saying why (the proportional
   intensity models' Wald warning blamed the variance). Each is still
   ``nan``, now with #1936's one ``UserWarning``, by every method; a table
   of every coefficient's bounds sets the aliased rows to ``nan`` with one
-  warning naming them all. ``AalenAdditive``'s Wald bound on an aliased
-  column before the first event time was ``[0, 0]``; it is ``nan`` too.
+  warning naming them all. ``LandmarkCox``'s warning gives its fit
+  warning's causes (a covariate that repeats others, is constant, or does
+  not vary at the landmarks) and says to remove the covariate. The Wald
+  bound of ``AalenAdditive`` and ``CoxAalen`` on an aliased column before
+  the first event time was ``[0, 0]``; it is ``nan`` too.
   ``CoxAalen``'s bootstrap table no longer counts an aliased coefficient
   among those "the model estimates" that some refits could not.
   Every bound of a fit with no aliased column is unchanged, bit for bit.
