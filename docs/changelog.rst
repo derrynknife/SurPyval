@@ -765,18 +765,19 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
-- ``PanelMultiState`` and ``PanelMultiStateRegression`` (with or without
-  ``misclassification``): on a fit with no finite maximum (``maximum``
-  is ``"no finite maximum"``), ``method='lr'`` is now refused by
-  ``param_cb``, ``cb`` and ``sojourn_cb`` with a ``ValueError`` saying
-  that the likelihood-ratio region is measured from the maximum, which
-  the fit does not have, and giving the fit's own remedy: leave the
-  transition, covariate or period that runs off out of the model and
-  refit. The searches returned finite bounds with no warning on some
-  parameters, and ``nan`` with a warning naming ``method='wald'``, itself
-  ``nan`` there, on others, which ones depending on the numpy build. A
-  model restored with ``from_dict`` refuses too. A fit with a finite
-  maximum is unchanged (#1980).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: on a fit with no
+  finite maximum (``maximum`` is ``"no finite maximum"``), ``method='lr'``
+  is now refused by ``param_cb``, ``cb`` and ``sojourn_cb`` with a
+  ``ValueError`` saying that the likelihood-ratio region is measured from
+  the maximum, which the fit does not have, and giving the fit's own
+  remedy for what ran off: a transition, covariate or period, or a
+  misclassification or initial probability. The searches returned finite
+  bounds with no warning on some parameters, and ``nan`` with a warning
+  naming ``method='wald'``, itself ``nan`` there, on others, which ones
+  depending on the numpy build. A model restored with ``from_dict``
+  refuses too. A model without covariates, periods or misclassification
+  whose only run-off is an intensity at 0 keeps its bounds, and a fit with
+  a finite maximum is unchanged (#1980).
 - ``PanelMultiState`` and ``PanelMultiStateRegression`` with
   ``misclassification``: a likelihood-ratio bound no longer raises
   ``OverflowError``. The search reads ``params`` and the likelihood at

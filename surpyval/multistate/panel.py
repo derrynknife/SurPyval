@@ -1527,35 +1527,59 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         return names.index(name)
 
     def _refuse_lr_no_maximum(self, name: str) -> None:
-        """Refuse ``method='lr'`` on a fit with no finite maximum
-        (``maximum``, kept by ``to_dict``), before any search: the
-        likelihood-ratio region is measured from the maximum, and the fit
-        has none. The alternative is the fit's own remedy, as its warning
-        gave it; Wald is ``nan`` on such a fit and the bootstrap's refits
-        run off too, so neither is named."""
+        """Refuse ``method='lr'``, before any search, on a fit with no
+        finite maximum (``maximum``, kept by ``to_dict``): a
+        likelihood-ratio region is measured from the maximum, and there
+        is none to measure from (#1980).
+
+        One such fit keeps its bounds: without covariates, periods or
+        misclassification, where all that ran off is an intensity at 0.
+        Its maximum is on that edge of the closed parameter space, and the
+        region is taken over that space from it, as
+        ``ParametricPanelMultiState``'s is (#1749). With covariates or
+        periods, a restored model cannot tell such a fit from one whose
+        effect ran off. With misclassification, two states whose readings
+        are all exchanged fit as well as the fit itself, and from
+        probabilities at 0 some searches cross to that fit and some do
+        not.
+
+        The alternative named is the fit's own remedy for what ran off.
+        No other method is: ``'wald'`` is ``nan`` where the information
+        matrix is not positive definite (#1976) and meaningless for what
+        depends on the effect that ran off, the bootstrap's refits run off
+        too, and the refit has every method."""
         if getattr(self, "maximum", None) != "no finite maximum":
             return
-        fixes = [
-            "leave the transition, covariate or period that runs off out "
-            "of the model"
-        ]
-        hd = self._hidden
-        if hd is not None:
-            edge = hd.runaway(self._theta[self._layout.P :])
-            if any("recorded as" in n for n in edge):
-                fixes.append(
-                    "leave the misclassification pair whose probability "
-                    "runs off out of 'misclassification', or hold its "
-                    "probability at a value (a dict)"
-                )
-            if any("initial" in n for n in edge):
-                fixes.append("give 'initial_probabilities' as values")
+        hd, H, P = self._hidden, self._layout.H, self._layout.P
+        logq, effects = self._theta[:H], self._theta[H:P]
+        plain = hd is None and effects.size == 0
+        if plain and np.all(logq <= -_RUNAWAY_LOG_Q):
+            return
+        edge = [] if hd is None else hd.runaway(self._theta[P:])
+        fixes = []
+        if (
+            not edge
+            or np.any(np.abs(logq) > -_RUNAWAY_LOG_Q)
+            or np.any(np.abs(effects) > _RUNAWAY_BETA)
+        ):
+            fixes.append(
+                "leave the transition, covariate or period that runs off "
+                "out of the model"
+            )
+        if any("recorded as" in n for n in edge):
+            fixes.append(
+                "leave the misclassification pair whose probability runs "
+                "off out of 'misclassification', or hold its probability "
+                "at a value (a dict)"
+            )
+        if any("initial" in n for n in edge):
+            fixes.append("give 'initial_probabilities' as values")
         raise ValueError(
             f"method='lr' is refused by {bound_owner(self)}.{name} on this "
             "fit: a likelihood-ratio region is measured from the maximum "
             "of the likelihood, and this fit has none (its maximum is "
             "'no finite maximum', as the fit warned). To bound it, "
-            + "; or ".join(fixes)
+            + "; and ".join(fixes)
             + ", and refit."
         )
 
@@ -1653,7 +1677,10 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         subjects (each left out once). On a fit with no finite maximum
         (``maximum`` is ``"no finite maximum"``), ``'lr'`` is refused here
         and by :meth:`cb` and :meth:`sojourn_cb`: the region is measured
-        from the maximum, and the fit has none.
+        from the maximum, and the fit has none. A model without covariates,
+        periods or misclassification keeps it where all that ran off is an
+        intensity at 0: the maximum is on that edge, and the intensity's
+        bound is from 0 to its upper end.
 
         Examples
         --------
