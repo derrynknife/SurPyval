@@ -2276,6 +2276,19 @@ class JointFrailtyModel(
         and ``gamma``, taken as 0 in predictions."""
         return np.flatnonzero(np.isnan(self.beta))
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients, in both
+        hazards (for ``param_cb``; ``alpha`` is ``nan`` for another
+        reason, ``theta`` estimated at 0, so a ``nan`` alone does not
+        say a parameter is an aliased coefficient)."""
+        names = self.parameter_names
+        p = self.n_covariates
+        return [
+            names[6 + j + block * p]
+            for block in (0, 1)
+            for j in self.aliased.tolist()
+        ]
+
     def _p(self) -> npt.NDArray:
         """The parameters as the predictions take them: an aliased
         coefficient, or alpha on the boundary, as 0."""

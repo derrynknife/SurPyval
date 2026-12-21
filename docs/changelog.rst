@@ -293,12 +293,15 @@ v0.34 (unreleased)
   ``ProportionalOdds``, the frailty, Cox frailty and Cox mixed-effects
   models, ``BuckleyJames``, ``RankAFT``, ``CoxAalen`` (a named
   coefficient), the joint models, ``ExcessHazard``,
-  ``DiscreteTimeRegression``, ``JointFrailty`` and the recurrent shared
-  frailty models. Every other bound is unchanged. The models it does
-  not yet reach (``QuantileRegression``, the proportional intensity
-  models, ``PanelMultiStateRegression``, ``PanelCountRegression``, and
-  the ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
-  ``CoxAalen``) are #1946.
+  ``DiscreteTimeRegression``, ``JointFrailty``, the recurrent shared
+  frailty models and ``BinomialRegression`` (which now also refuses a
+  ``method`` it does not offer on an aliased coefficient, where it
+  returned ``nan``). Every other bound is unchanged. Not yet reached
+  (#1946): ``QuantileRegression``, the proportional intensity models,
+  ``PanelMultiStateRegression``, ``PanelCountRegression``, the
+  ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
+  ``CoxAalen``, ``LandmarkCox.beta_cb`` and
+  ``AalenAdditive.cumulative_coefficients_cb``.
 
 - A Gaussian or Student-t copula fit of three or more series whose
   correlation runs to 1 no longer runs its search to 20,000 iterations

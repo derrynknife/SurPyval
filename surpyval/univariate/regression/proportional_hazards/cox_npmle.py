@@ -1536,6 +1536,9 @@ class CoxNPMLEModel(
         method = bound_method(self, "param_cb", method)
         aliased = aliased_bound(self, name, bound)
         if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
             return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)

@@ -993,6 +993,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         determine: ``nan`` in ``coeffs``, taken as 0 in predictions."""
         return np.flatnonzero(np.isnan(self.coeffs))
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients (for
+        ``param_cb``: they follow the baseline parameters and theta)."""
+        names = self.parameter_names
+        return [names[self._k + 1 + j] for j in self.aliased.tolist()]
+
     @property
     def mean_frailty(self) -> float:
         """The mean of the frailty distribution: 1 for the gamma and the

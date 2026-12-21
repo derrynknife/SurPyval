@@ -271,10 +271,29 @@ def aliased_bound(model: Any, name: str, bound: str) -> Any:
     ``model.aliased`` -- so it has no bound by any method: ``nan`` on
     each side asked for (``bound``), with one warning that says so and
     what to do, the same whatever ``method``. Called by each
-    regression's ``param_cb`` once ``name`` and ``bound`` are checked and
-    before any method runs, so no method's own nan (a Wald variance, a
-    held parameter's profile, bootstrap refits with no value) answers in
-    its place."""
+    regression's ``param_cb`` once ``name``, ``bound`` and ``method`` are
+    checked (a method the model does not offer is refused by name first,
+    aliased coefficient or not) and before any method runs, so no
+    method's own nan (a Wald variance, a held parameter's profile,
+    bootstrap refits with no value) answers in its place. The caller
+    gives a one-sided answer the shape its methods give (this returns a
+    length-1 array).
+
+    Which parameters are aliased coefficients: a model that can report
+    another parameter as ``nan`` names them exactly, by the columns in
+    ``aliased``, with ``_aliased_parameters()`` (``JointFrailty``, whose
+    ``alpha`` is ``nan`` when ``theta`` is estimated at 0; also the
+    shared frailty and discrete-time models, whose layout fixes it).
+    ``BinomialRegression`` maps its index to the column itself. Elsewhere a
+    parameter is taken by its value: the models differ in how a
+    coefficient's name maps to a column of ``Z`` (by position after the
+    baseline parameters, per cause, per submodel, or by a data frame's
+    column names), and their fits put ``nan`` in ``params`` only at the
+    coefficients of the columns they list in ``aliased`` (each model's
+    ``expand`` of the kept columns' estimates). A parameter held
+    ``fixed`` is left to the method, and a non-finite variance or a
+    failed search is not a ``nan`` estimate, so neither is taken for
+    aliasing."""
     aliased = getattr(model, "aliased", None)
     if aliased is None or np.size(aliased) == 0:
         return None
@@ -282,8 +301,11 @@ def aliased_bound(model: Any, name: str, bound: str) -> Any:
     params = np.ravel(np.asarray(model.params, dtype=float))
     if params.size != len(names):
         return None
-    idx = names.index(name)
-    if not np.isnan(params[idx]) or name in (
+    exact = getattr(model, "_aliased_parameters", None)
+    if callable(exact):
+        if name not in exact():
+            return None
+    elif not np.isnan(params[names.index(name)]) or name in (
         getattr(model, "fixed", None) or ()
     ):
         return None

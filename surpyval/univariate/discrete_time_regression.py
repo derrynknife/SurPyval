@@ -1289,6 +1289,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
         return Resampling(self.n, refit, multinomial=True)
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients (for
+        ``param_cb``: the last ``k`` parameters are the coefficients)."""
+        names = self.parameter_names
+        start = len(names) - self.beta.size
+        return [names[start + j] for j in self.aliased.tolist()]
+
     def param_cb(
         self,
         name: str | int,
