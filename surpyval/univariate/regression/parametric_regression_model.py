@@ -149,6 +149,19 @@ LR_GAP_ADDITIVE: dict[str, str] = {
     "InverseGaussian": _second_piece("a large lam", "16%"),
     "GumbelLEV": _second_piece("a late location with a small sigma", "20%"),
     "LogLogistic": _second_piece("a large LogLogistic shape", "18%"),
+    "Gumbel": (
+        "its likelihood-ratio search can stop short of the region's extreme "
+        "with no warning at high levels (a 99% lower bound on the hazard was "
+        "found 4.5% above its value at a point inside the region); it is a "
+        "known gap, refused until the search reaches the region's extreme"
+    ),
+    "Rayleigh": (
+        "on a fit with center=True its likelihood-ratio search can stop at "
+        "the estimate, short of the region's extreme with no warning (a 95% "
+        "upper bound on the hazard was found 59% short of a point inside the "
+        "region, joined to the estimate by a path inside the region); it is "
+        "a known gap, refused until the search reaches the region's extreme"
+    ),
 }
 #: What to use instead: the case bootstrap, and on a fit to time-varying
 #: covariates (which has no bootstrap) the Wald bound alone.
@@ -891,9 +904,10 @@ class ParametricRegressionModel(
 
         An additive hazards model on a baseline of ``LR_GAP_ADDITIVE``
         (``WeibullAH``, ``NormalAH``, ``LogisticAH``, ``GammaAH``,
-        ``LogNormalAH``, or ``AH`` of one of those families, of a
-        BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, or of
-        one of them under another name) refuses them: the search
+        ``LogNormalAH``, ``GumbelAH``, or ``AH`` of one of those families,
+        of a BirnbaumSaunders, InverseGaussian, GumbelLEV, LogLogistic or
+        Rayleigh, or of one of them under another name) refuses them: the
+        search
         can stop short of its likelihood-ratio region's extreme with no
         warning (on the conformance fixtures, a 95% upper bound on the
         hazard 7.8% short on a Weibull baseline and 21% on a Normal one,

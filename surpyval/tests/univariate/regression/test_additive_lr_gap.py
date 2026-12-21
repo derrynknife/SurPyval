@@ -19,7 +19,12 @@ piece of it, with no warning.
   piece's and pass them. A bound is the first crossing of the function's
   profile (``Choosing a Model.rst``), so it should reach them; the 95%
   upper bounds on ``hf(3)`` at ``Z = [0, 1.8]`` were 16 to 20% short
-  (``test_the_dev_bound_was_short_of_the_region``).
+  (``test_the_bound_was_short_of_the_region``).
+- GumbelAH: the 99% lower bound on ``hf(14)`` at ``Z = [1, 0.7]`` was
+  0.183511 where a point of the region gives 0.175535.
+- ``AH(Rayleigh)`` fitted with ``center=True``: the 95% upper bound on
+  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.061590, where a point
+  of the region gives 0.148670 (59% short).
 
 The baseline is read by its class: ``AH(Gauss)`` is NormalAH.
 
@@ -29,7 +34,7 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-GumbelAH and ExponentialAH keep their bounds.
+ExponentialAH and ``AH(Gompertz)`` keep their bounds.
 """
 
 import re
@@ -42,7 +47,6 @@ from scipy import stats
 import surpyval as sp
 from surpyval.tests._helpers import (
     fresh_conformance_fit,
-    lift_weibull_ah_lr_gap,
 )
 
 ROW = np.array([[0.0, 1.8]])
@@ -79,10 +83,18 @@ REFUSED = {
         "LogLogistic",
         "a second piece, at a large LogLogistic shape,",
     ),
+    "GumbelAH": (
+        "Gumbel",
+        "a 99% lower bound on the hazard was found 4.5% above its value",
+    ),
+    "RayleighAH": (
+        "Rayleigh",
+        "a 95% upper bound on the hazard was found 59% short",
+    ),
 }
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
-WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH"}
+WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH", "GumbelAH"}
 
 
 def _fitter(owner):
@@ -448,13 +460,16 @@ def test_no_finite_maximum_advice_does_not_send_the_user_to_lr(owner):
     assert "use method='lr'" in refit_advice(plain)
 
 
-@pytest.mark.parametrize("owner", ["GumbelAH", "ExponentialAH"])
+@pytest.mark.parametrize("owner", ["GompertzAH", "ExponentialAH"])
 def test_the_other_additive_hazards_baselines_keep_their_bounds(owner):
     model = _fresh(owner)
     assert model._lr_gap() is None
-    name = model.parameter_names[0]
+    name = model.parameter_names[-1]
     lo, hi = model.param_cb(name, method="lr")
-    assert lo < model.params[0] < hi
+    assert lo < model.params[-1] < hi
+    est = float(np.ravel(model.sf(3.0, ROW))[0])
+    lo, hi = np.ravel(model.cb(3.0, ROW, method="lr"))
+    assert lo < est < hi
 
 
 @pytest.mark.parametrize(
@@ -475,90 +490,205 @@ def test_a_baseline_under_another_name_refuses_as_its_family(alias, family):
             assert f"method='{method}'" in message.split("Use ", 1)[1]
 
 
-#: The 95% bounds the search returned on ``sf(3)`` (lower) and ``hf(3)``
-#: (upper) at ``Z = [0, 1.8]``, with no warning but LogLogistic's on
-#: ``sf``, and two points of the region's second piece: ``A``, where both
-#: functions are inside those bounds, and ``B``, where both are past them.
+def test_the_baselines_surpyval_names_twice_are_tested():
+    # Every name of a distribution in the namespace whose class is another
+    # name's: a new alias of a refused baseline is refused with it.
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+
+    names = {}
+    for name in dir(sp):
+        dist = getattr(sp, name)
+        if isinstance(dist, ParametricFitter):
+            names.setdefault(type(dist), []).append(name)
+    twice = sorted(sorted(v) for v in names.values() if len(v) > 1)
+    assert twice == [["Galton", "LogNormal"], ["Gauss", "Normal"]]
+
+
+def test_composites_refuse_on_a_baseline_under_another_name():
+    model = _competing_risks({"a": sp.WeibullPH, "b": sp.AH(sp.Gauss)})
+    with pytest.raises(ValueError) as refusal:
+        model.cb(4.0, [[0.5]], "a", on="cif", method="lr")
+    assert "the model of cause 'b' is a GaussAH" in str(refusal.value)
+    assert REFUSED["NormalAH"][1] in str(refusal.value)
+
+
+#: What the search returned, with no warning but where said, and a path of
+#: straight segments inside the region from a point where the function is
+#: between the estimate and that bound to one where it is past it:
+#: ``(center, level, x, row, {on: (side, bound)}, path, baseline)``.
+#: (LogLogistic's ``sf`` bound warned.)
+_AT_3 = (False, 0.95, 3.0, [0.0, 1.8])
 SHORT = {
     "LogNormalAH": (
-        (0.66724882, 0.14235874),
-        [2.6771, 0.1506, 0.072, 0.0728],
-        [2.6853, 0.0927, 0.0713, 0.0952],
+        *_AT_3,
+        {"sf": (-1, 0.66724882), "hf": (1, 0.14235874)},
+        [[2.6771, 0.1506, 0.072, 0.0728], [2.6853, 0.0927, 0.0713, 0.0952]],
         lambda p: stats.lognorm(p[1], scale=np.exp(p[0])),
     ),
     "BirnbaumSaundersAH": (
-        (0.66864245, 0.13918448),
-        [0.0837, 14.0806, 0.1023, 0.0707],
-        [0.1107, 14.3019, 0.0747, 0.0931],
+        *_AT_3,
+        {"sf": (-1, 0.66864245), "hf": (1, 0.13918448)},
+        [
+            [0.0837, 14.0806, 0.1023, 0.0707],
+            [0.1107, 14.3019, 0.0747, 0.0931],
+        ],
         lambda p: stats.fatiguelife(p[0], scale=p[1]),
     ),
     "InverseGaussianAH": (
-        (0.66911843, 0.13853455),
-        [14.1448, 1547.0498, 0.0724, 0.0675],
-        [14.5186, 1299.4449, 0.0675, 0.0917],
+        *_AT_3,
+        {"sf": (-1, 0.66911843), "hf": (1, 0.13853455)},
+        [
+            [14.1448, 1547.0498, 0.0724, 0.0675],
+            [14.5186, 1299.4449, 0.0675, 0.0917],
+        ],
         lambda p: stats.invgauss(p[0] / p[1], scale=p[1]),
     ),
     "GumbelLEVAH": (
-        (0.66482852, 0.14625597),
-        [14.7596, 1.799, 0.1295, 0.059],
-        [13.6356, 1.2632, 0.0465, 0.102],
+        *_AT_3,
+        {"sf": (-1, 0.66482852), "hf": (1, 0.14625597)},
+        [[14.7596, 1.799, 0.1295, 0.059], [13.6356, 1.2632, 0.0465, 0.102]],
         lambda p: stats.gumbel_r(p[0], p[1]),
     ),
     "LogLogisticAH": (
-        (0.6585144, 0.15306698),
-        [14.7633, 14.3443, 0.126, 0.0419],
-        [14.6549, 16.4176, 0.0535, 0.1033],
+        *_AT_3,
+        {"sf": (-1, 0.6585144), "hf": (1, 0.15306698)},
+        [
+            [14.7633, 14.3443, 0.126, 0.0419],
+            [14.6549, 16.4176, 0.0535, 0.1033],
+        ],
         lambda p: stats.fisk(p[1], scale=p[0]),
+    ),
+    "GumbelAH": (
+        False,
+        0.99,
+        14.0,
+        [1.0, 0.7],
+        {"hf": (-1, 0.18351138)},
+        [
+            [14.8066, 3.1502, 0.1703, 0.0214],
+            [16.5527, 0.9114, 0.0626, 0.0661],
+        ],
+        lambda p: stats.gumbel_l(p[0], p[1]),
+    ),
+    "RayleighAH": (
+        True,
+        0.95,
+        3.0,
+        [0.0, 1.8],
+        {"hf": (1, 0.06159037)},
+        # (from the estimate itself)
+        [None, [6.5075, 0.0524, 0.0205], [5.2816, 0.0538, 0.0908]],
+        lambda p: stats.rayleigh(scale=p[0]),
     ),
 }
 
 
 @pytest.mark.parametrize("owner", sorted(SHORT))
-def test_the_dev_bound_was_short_of_the_region(owner, monkeypatch):
+def test_the_bound_was_short_of_the_region(owner):
     # The likelihood is written out here from scipy's baseline. A bound is
     # the first crossing of the function's profile, going out from the
-    # estimate. The estimate's piece takes every value up to the bound,
-    # and the straight path from A to B, inside the region throughout,
-    # every value from inside the bound to past it: so no crossing is at
-    # the bound.
-    (sf_lo, hf_hi), A, B, base = SHORT[owner]
-    model = _fresh(owner)
-    d = model.data
-    x, c, n = (np.ravel(v).astype(float) for v in (d.x, d.c, d.n))
-    Z = np.asarray(d.Z, float)
+    # estimate. The search's own path takes every value from the estimate
+    # to its bound, and the path here, inside the region throughout, every
+    # value from inside that bound to past it: so the first crossing is
+    # not at the bound.
+    center, level, t, row, bounds, path, base = SHORT[owner]
+    data = _fresh("ExponentialAH").data
+    x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
+    Z = np.asarray(data.Z, float)
+    model = _quiet(lambda: _fitter(owner).fit(x, Z, c=c, n=n, center=center))
+    mid = np.asarray(model.center, float) if center else np.zeros(2)
+    k = model.k_dist
 
-    def parts(p, t, z):
-        dist, b = base(p), z @ np.asarray(p[2:])
-        logsf = dist.logsf(t)
-        return np.exp(dist.logpdf(t) - logsf) + b, t * b - logsf
+    def parts(p, at, z):
+        dist, b = base(p), (z - mid) @ np.asarray(p[k:])
+        logsf = dist.logsf(at)
+        return np.exp(dist.logpdf(at) - logsf) + b, at * b - logsf
 
     def nll(p):
         h, H = parts(p, x, Z)
-        if np.any(h < 0) or np.any(H < 0):
+        if np.any(h < -1e-12) or np.any(H < -1e-12):
             return np.inf
         return float(n @ H - np.sum(n[c == 0] * np.log(h[c == 0])))
 
     best = nll(model.params)
     assert best == pytest.approx(model.neg_ll(), abs=1e-7)
-    path = [np.add(A, s * np.subtract(B, A)) for s in np.linspace(0, 1, 801)]
-    deviance = 2 * (np.array([nll(p) for p in path]) - best)
-    assert deviance.max() <= stats.chi2.ppf(0.95, 1)
-    assert deviance.min() > 0
-
-    def at_3(p):
-        h, H = parts(p, 3.0, ROW[0])
-        return float(np.exp(-H)), float(h)
-
-    (sf_est, hf_est), (sf_A, hf_A), (sf_B, hf_B) = map(
-        at_3, (model.params, A, B)
+    corners = [np.asarray(model.params if p is None else p) for p in path]
+    deviance = 2 * (
+        np.array(
+            [
+                nll(a + s * (b - a))
+                for a, b in zip(corners[:-1], corners[1:])
+                for s in np.linspace(0, 1, 401)
+            ]
+        )
+        - best
     )
-    assert sf_B < sf_lo * 0.95 and sf_lo < sf_A < sf_est
-    assert hf_B > hf_hi * 1.15 and hf_est < hf_A < hf_hi
-    lift_weibull_ah_lr_gap(monkeypatch)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        hf = np.ravel(model.cb(3.0, ROW, on="hf", method="lr"))
-    assert hf[1] == pytest.approx(hf_hi, rel=1e-4)
-    assert caught == []
-    sf = np.ravel(_quiet(lambda: model.cb(3.0, ROW, method="lr")))
-    assert sf[0] == pytest.approx(sf_lo, rel=1e-4)
+    # Inside the region, and not on the ridge where the likelihood is
+    # unbounded
+    assert deviance.max() <= stats.chi2.ppf(level, 1)
+    assert deviance.min() > -1e-6
+
+    def value(p, on):
+        h, H = parts(p, t, np.asarray(row))
+        return float(h if on == "hf" else np.exp(-H))
+
+    for on, (side, bound) in bounds.items():
+        est = value(model.params, on)
+        start, end = value(corners[0], on), value(corners[-1], on)
+        assert side * (bound - start) > -1e-6
+        assert side * (start - est) >= 0
+        assert side * (end - bound) > 0.04 * bound
+
+
+# -- a bound the search now reaches ------------------------------------------
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.02, 0.01, 0.005])
+def test_a_density_has_two_low_ends_on_the_exponentials_region(alpha_ci):
+    # df = h exp(-H) at a constant hazard h is h exp(-8 h) at x = 8: low
+    # where h is low and where it is high. A centred ExponentialAH is the
+    # uncentred model, whose region is the same, but its search stopped at
+    # the high-hazard end: 0.031088 at 99%, against 0.024104. The profile
+    # of h here is a convex problem, solved apart.
+    from scipy.optimize import brentq, minimize
+
+    row = np.array([0.0, 1.8])
+    data = _fresh("ExponentialAH").data
+    x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
+    Z = np.asarray(data.Z, float)
+
+    def nll(p):
+        h = p[0] + Z @ p[1:]
+        if np.any(h <= 0):
+            return np.inf
+        return float(n @ (h * x) - np.sum(n[c == 0] * np.log(h[c == 0])))
+
+    fits = [
+        _quiet(lambda: sp.ExponentialAH.fit(x, Z, c=c, n=n, center=center))
+        for center in (False, True)
+    ]
+    p = np.asarray(fits[0].params)
+    h_hat = float(p[0] + row @ p[1:])
+
+    def deviance(h):
+        start = p[1:] * h / h_hat
+        res = minimize(
+            lambda b: nll(np.array([h - row @ b, *b])),
+            start,
+            method="Nelder-Mead",
+            options={"xatol": 1e-11, "fatol": 1e-13, "maxiter": 4000},
+        )
+        return 2 * (res.fun - nll(p)) - stats.chi2.ppf(1 - alpha_ci, 1)
+
+    ends = [
+        brentq(deviance, h_hat * a, h_hat * b, xtol=1e-12)
+        for a, b in ((0.02, 1.0), (1.0, 6.0))
+    ]
+    want = min(h * np.exp(-8 * h) for h in ends)
+    for model in fits:
+        lo, _ = np.ravel(
+            model.cb(8.0, [row], on="df", method="lr", alpha_ci=alpha_ci)
+        )
+        assert lo == pytest.approx(want, rel=1e-6)

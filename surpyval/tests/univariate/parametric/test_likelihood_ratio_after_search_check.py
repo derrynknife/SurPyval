@@ -1065,111 +1065,6 @@ def test_the_frailty_limit_rule_cannot_fail_a_call():
 # -- new warnings at the ordinary levels, each shown true ------------------
 
 
-def _lognormal_ah_deviance(model):
-    """The deviance of the LogNormalAH fixture at parameters ``theta``,
-    independently of the package: the additive hazards likelihood written
-    out, ``h(t | z) = h0(t) + z b`` with ``h0`` the LogNormal hazard
-    (scipy's ``norm``), ``inf`` off the model's support (the cumulative
-    hazard below 0 at an observed point, or the hazard at a failure;
-    #828)."""
-    from scipy.stats import norm
-
-    d = model.data
-    x = np.asarray(d.x, dtype=float)
-    c = np.asarray(d.c)
-    n = np.asarray(d.n, dtype=float)
-    Z = np.asarray(d.Z, dtype=float)
-    failed = c == 0
-
-    def nll(theta):
-        mu, s, b = theta[0], theta[1], theta[2:]
-        if not s > 0:
-            return np.inf
-        with np.errstate(all="ignore"):
-            q = (np.log(x) - mu) / s
-            h = np.exp(norm.logpdf(q) - norm.logsf(q)) / (s * x) + Z @ b
-            H = -norm.logsf(q) + x * (Z @ b)
-        if not (np.all(h[failed] > 0) and np.all(H >= 0)):
-            return np.inf
-        return float(-(np.sum(n[failed] * np.log(h[failed])) - n @ H))
-
-    p = np.asarray(model.params, dtype=float)
-    assert nll(p) == pytest.approx(76.00490696777001, rel=1e-12)
-    return lambda theta: 2.0 * (nll(theta) - nll(p))
-
-
-def _lognormal_ah_at(t, z, kind):
-    """``kind`` (sf, hf, df) of the LogNormalAH at ``t`` and covariates
-    ``z``, as a function of the parameters."""
-    from scipy.stats import norm
-
-    def value(theta):
-        mu, s, b = theta[0], theta[1], theta[2:]
-        q = (np.log(t) - mu) / s
-        with np.errstate(all="ignore"):
-            h = np.exp(norm.logpdf(q) - norm.logsf(q)) / (s * t) + z @ b
-            H = -norm.logsf(q) + t * (z @ b)
-        return {"sf": np.exp(-H), "hf": h, "df": h * np.exp(-H)}[kind]
-
-    return value
-
-
-@pytest.mark.parametrize(
-    "on, at, side, alpha_ci, bound",
-    [
-        # sf(2) at Z = [1, 1.5]: the 99% one-sided upper bound (ff's and
-        # Hf's lower bounds are maps of it, and warn with it)
-        ("sf", 1, "upper", 0.01, 0.99353597),
-        # hf(0.5) at Z = [0, 1.8]: 99% two-sided, its lower side
-        ("hf", 0, "two-sided", 0.01, -0.03895258),
-        # df(0.5) at Z = [0, 1.8]: the 95% one-sided lower bound
-        ("df", 0, "lower", 0.05, -0.00688581),
-    ],
-)
-def test_lognormal_ah_bounds_short_of_the_region_warn(
-    on, at, side, alpha_ci, bound, monkeypatch
-):
-    # (LogNormalAH refuses method='lr', a documented gap; the check itself
-    # is what is tested here)
-    lift_weibull_ah_lr_gap(monkeypatch)
-    # The registry's LogNormalAH call (times paired with covariate rows):
-    # each bound is as on dev and warns, and the point of the region the
-    # check found beyond it is shown so independently: its deviance from
-    # the likelihood written out is within the critical value, it is on
-    # the model's support, and the function there is beyond the bound.
-    from surpyval._likelihood_ratio.search import _lr_hair
-    from surpyval.tests.conformance.registry import CASE_BY_NAME
-
-    case = CASE_BY_NAME["LogNormalAH"]
-    witnesses = []
-    real = check.check_side
-
-    def keep(search, direction, answer, x=None):
-        witness = real(search, direction, answer, x)
-        if witness is not None:
-            witnesses.append(search.theta_of(witness))
-        return witness
-
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(check, "check_side", keep)
-        out, messages = _registry_call("LogNormalAH", "cb", on, side, alpha_ci)
-    out = np.asarray(out, dtype=float)
-    found = float(out[at, 0] if side == "two-sided" else out[at])
-    assert found == pytest.approx(bound, rel=1e-6)
-    assert _unconfirmed(messages), messages
-    deviance = _lognormal_ah_deviance(fresh_conformance_fit("LogNormalAH"))
-    value = _lognormal_ah_at(float(case.x[at]), case.Z[at], on)
-    crit = critical_value(alpha_ci, side)
-    sign = 1.0 if side == "upper" else -1.0
-    beyond = [
-        float(value(theta))
-        for theta in witnesses
-        if deviance(theta) <= crit
-        and sign * (float(value(theta)) - found) > _lr_hair(found)
-    ]
-    assert beyond, (found, [float(value(t)) for t in witnesses])
-
-
 @pytest.mark.parametrize(
     "name, method, fname, kwargs, side, alpha_ci, pick, value",
     [
@@ -1250,11 +1145,15 @@ def test_lognormal_ah_bounds_short_of_the_region_warn(
     ],
 )
 def test_bounds_shown_short_by_the_review_warn(
-    name, method, fname, kwargs, side, alpha_ci, pick, value
+    name, method, fname, kwargs, side, alpha_ci, pick, value, monkeypatch
 ):
     # Each bound is as on dev, shown short of its region independently
     # in the review, and warns. (Occupancy is per state: 'healthy' is the
     # registry's first.)
+    if name == "GumbelAH":
+        # (it refuses method='lr', a documented gap; the check itself is
+        # what is tested here)
+        lift_weibull_ah_lr_gap(monkeypatch)
     from surpyval.tests.conformance import test_options as options
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
