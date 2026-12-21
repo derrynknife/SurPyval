@@ -377,6 +377,26 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- Likelihood-ratio bounds of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
+  lower bound about 1e-15 to 1e-18) with no warning, at any level, and
+  which calls did so depended on the processor and the numpy build
+  (#1954). The transition probabilities lost their digits once a rate
+  passed about 1e9 a gap, the likelihood read better than it is, and the
+  search ended there. They are now right at any rate. Where the data do
+  not reject any rate, however large (visits a fast exchange between two
+  states explains about as well as the fit), the bound is ``inf``, and
+  that of the mean stay 0; where the profile crosses the critical value,
+  the bound is the crossing (``sojourn_cb('ill', alpha_ci=0.2,
+  bound='lower')`` of the conformance fixture is 0.1123, for 1.6e-15 on
+  some builds). Fits, and Wald, bootstrap and BCa bounds, are unchanged.
+- Likelihood-ratio bounds of ``PanelMultiState`` (with no covariates,
+  periods or misclassification) on a fit with an intensity estimated at 0
+  could stop short of their region with no warning (#1954): the search
+  started from a log intensity near -20, where the likelihood is flat in
+  it. It now starts from the rate at 0, the edge of the closed space, as
+  ``ParametricPanelMultiState``'s does. An intensity such a fit's data say
+  nothing about has the upper bound ``inf`` (it was 8.5e37).
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

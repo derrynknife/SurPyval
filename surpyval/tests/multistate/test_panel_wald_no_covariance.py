@@ -284,6 +284,17 @@ def _patched_fit(monkeypatch, value):
     return fit
 
 
+def _misclassified_without_covariance():
+    """The misclassification fixture restored with no covariance: whether
+    :func:`_run_off`'s own has one depends on the build, and only a fit
+    with misclassification has ``misclassification_matrix_se``."""
+    fit = _fixture("PanelMultiState[misclassification]")
+    saved = fit.to_dict()
+    saved["cov_theta"] = None
+    saved["information_finite"] = True
+    return type(fit).from_dict(saved)
+
+
 def _no_covariance_fits(monkeypatch):
     """(reason, fit) for each reason a fit can have no covariance."""
     fits = []
@@ -298,6 +309,8 @@ def _no_covariance_fits(monkeypatch):
     )
     assert not fits[-1][1]._information_finite
     assert fits[-2][1]._information_finite
+    fits.append(("misclassification", _misclassified_without_covariance()))
+    assert fits[-1][1]._cov_theta is None
     return fits
 
 
