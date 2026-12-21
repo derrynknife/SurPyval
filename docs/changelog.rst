@@ -377,6 +377,18 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
+  estimate of data with interval- or left-censored units (or
+  right-truncated ones) said to use ``method='hall-wellner'``, which
+  refuses on the same fit (#1938). The data are now checked before the
+  method's name, so every ``method`` (``'bootstrap'``, ``'bca'`` and a
+  name that is not a band's among them) gets the refusal that says why no
+  band applies and to use ``cb(x)``, the pointwise bounds. On exact and
+  right-censored data, where the bands are offered, a method that is not
+  one of them keeps its message. ``scripts/bounds_matrix.py``'s survey
+  view reads a band row from its cells, as it reads the other columns, so
+  a band refused by design everywhere shows as refused by design, not as
+  a gap.
 - ``mean_cb(..., method='wald')`` (the default) of an additive hazards
   model on a baseline on the whole line (``GumbelAH``, ``LogisticAH``,
   ``NormalAH``) fitted with ``center=True`` was wrong at every covariate
