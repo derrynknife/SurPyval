@@ -568,6 +568,45 @@ def test_a_parameter_bound_not_confirmed_warns():
     assert "method='bootstrap'" in found[0]
 
 
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+@pytest.mark.parametrize(
+    "fixture, name",
+    [
+        ("Weibull", "alpha"),
+        ("Geometric", "p"),
+        ("Gamma[lfp]", "beta"),
+        ("WeibullPH", "coef_1"),
+        ("WeibullPO", "coef_0"),
+    ],
+)
+def test_a_parameters_bound_at_one_half_is_confirmed(fixture, name, bound):
+    # At alpha_ci = 0.5 one-sided the critical value is 0: the region is
+    # the fit itself, and the bound the estimate (#1698). Probed, the
+    # Weibull's and the Geometric's gave no slope to step along and the
+    # others' found points of the fit's own likelihood a few hairs out, so
+    # each warned of a bound that is right.
+    model = fresh_conformance_fit(fixture)
+    estimate = model.params[list(model.parameter_names).index(name)]
+    out, messages = _call(
+        lambda: model.param_cb(name, alpha_ci=0.5, bound=bound, method="lr")
+    )
+    assert not messages
+    assert out == pytest.approx([estimate], rel=1e-12)
+
+
+@pytest.mark.parametrize("direction", [-1.0, 1.0])
+def test_a_bound_short_of_the_fit_at_one_half_is_not_confirmed(direction):
+    # The fit is the region's one point: a bound planted 10 hairs short of
+    # the estimate has it as its witness.
+    model, region = _weibull_parameter_region()
+    crit = critical_value(0.5, "lower")
+    assert crit == 0
+    estimate = float(model.params[0])
+    assert parameter_side_confirmed(region, 0, crit, direction, estimate)
+    planted = estimate - direction * 10 * 1e-6 * max(1.0, abs(estimate))
+    assert not parameter_side_confirmed(region, 0, crit, direction, planted)
+
+
 def test_a_bound_taken_from_a_limit_is_checked():
     # LogNormal[offset]'s Hf(4) upper bound at 95% is its limit's (the
     # Normal the family tends to as the offset runs off, ``_lr_widen``):
