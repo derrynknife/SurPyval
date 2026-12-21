@@ -41,6 +41,7 @@ import numpy.typing as npt
 from autograd import grad
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
@@ -423,7 +424,9 @@ def lr_curve(
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
 
-        found = profile(rebuild, region, psi, alpha_ci, side)
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            found = profile(rebuild, region, psi, alpha_ci, side)
         out[j] = expit(found) if on == "cif" else np.exp(found)
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))

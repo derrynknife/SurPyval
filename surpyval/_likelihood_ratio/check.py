@@ -49,8 +49,9 @@ warning never names a method the fit does not offer.
 
 from __future__ import annotations
 
+import functools
 import warnings
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -135,18 +136,27 @@ def bound_as_asked(
 def asked_bound(bound: str | None) -> str | None:
     """``bound``, or the side the user asked for where a caller said
     (``bound_as_asked``)."""
-    asked = _ASKED.get()
-    return asked.get("bound", bound) if asked else bound
+    try:
+        asked = _ASKED.get()
+        return asked.get("bound", bound) if asked else bound
+    except Exception:
+        return bound
 
 
 def instead_text(instead: str | None = None) -> str:
-    """What a warning says to use: ``instead``, else what a caller said
-    runs on the fit (``bound_as_asked``), else no method by name."""
+    """What a warning says to use: what the outermost caller said runs on
+    the fit the user holds (``bound_as_asked``: a competing-risks model
+    whose cause model computes the bound offers the bootstrap, not the
+    cause model's ``coverage_check``), else ``instead``, the model
+    searched's own, else no method by name."""
+    try:
+        asked = _ASKED.get()
+        if asked and "instead" in asked:
+            return str(asked["instead"])
+    except Exception:
+        pass
     if instead is not None:
         return instead
-    asked = _ASKED.get()
-    if asked and "instead" in asked:
-        return str(asked["instead"])
     return _INSTEAD
 
 
@@ -163,29 +173,89 @@ def side_text(alpha_ci: float | None, bound: str | None) -> str:
     return at
 
 
+#: What a side's search and check found, where it is not confirmed, in
+#: the words of the warning (``warn_unsettled``).
+FOUND = {
+    "search": "its search did not converge there",
+    "witness": (
+        "the check after the search found a point further out at which "
+        "the likelihood is within the region's critical value"
+    ),
+    "unchecked": (
+        "the check after the search could not be run at the bound's point"
+    ),
+}
+
+# What the sides of the current call found (``reports``), in order.
+_FOUND: ContextVar[list[str] | None] = ContextVar(
+    "surpyval_lr_found", default=None
+)
+
+
+def reports(fn: Callable) -> Callable:
+    """``fn``, an entry point of the searches that warns of its sides
+    (``warn_unsettled``), with what its sides find kept for its warning
+    alone (``side_confirmed``, ``FOUND``)."""
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        token = _FOUND.set([])
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            _FOUND.reset(token)
+
+    return wrapper
+
+
+def note(reason: str) -> None:
+    """Keep ``reason`` (a key of ``FOUND``) for the current call's
+    warning, where a call keeps them (``reports``)."""
+    found = _FOUND.get()
+    if found is not None and reason not in found:
+        found.append(reason)
+
+
 def warn_unsettled(
     where: str,
     alpha_ci: float | None = None,
     bound: str | None = None,
     instead: str | None = None,
+    found: list[str] | None = None,
 ) -> None:
     """Warn, once at the caller, that a likelihood-ratio bound is the
-    most extreme point of the likelihood region its search found, but is
-    not confirmed as the region's extreme (#601): its search did not
-    converge there, the check after it (``check_side``) found a point of
-    the region further out, or the check could not be run. Names the
-    level and the bound asked for where the caller gives them (the side
-    as the user asked for it, ``bound_as_asked``: the searches' own side
-    is of the function they search, which can run the other way, a
-    survival function searched as its cumulative hazard), and what to use
-    instead on the fit (``instead_text``)."""
+    most extreme point its search found, but is not confirmed as the
+    region's extreme (#601), saying what was found (``FOUND``): its
+    search did not converge there, the check after it (``check_side``)
+    found a point further out where the likelihood is within the region,
+    or the check could not be run. The reasons are ``found``, or those
+    the current call's sides kept (``reports``), or, where neither says,
+    all three as the possibilities. No direction is claimed: a point
+    further out where the likelihood is within the region is what the
+    check found, and a bound can be past the region as well as short of
+    it, where the likelihood is not computed reliably (the coordinator's
+    ruling, 21 Dec 2026: a warning is true as worded). Names the level
+    and the bound asked for where the caller gives them (the side as the
+    user asked for it, ``bound_as_asked``: the searches' own side is of
+    the function they search, which can run the other way, a survival
+    function searched as its cumulative hazard), and what to use instead
+    on the fit (``instead_text``)."""
+    try:
+        kept = found if found is not None else _FOUND.get()
+        reasons = [FOUND[r] for r in (kept or []) if r in FOUND]
+    except Exception:
+        reasons = []
+    if reasons:
+        said = "; and ".join(reasons)
+    else:
+        said = (
+            f"{FOUND['search']}, {FOUND['witness']}, or the check after "
+            "the search could not be run at the bound's point"
+        )
     warnings.warn(
         f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
-        "is the most extreme point of the likelihood region its search "
-        "found, but it is not confirmed as the region's extreme: the "
-        "search did not converge there, a point of the region further "
-        "out was found beside it, or the check of its point could not be "
-        "run, so it may fall short of the region's extreme. "
+        "is the most extreme point its search found, but it is not "
+        f"confirmed as the region's extreme: {said}. "
         f"{instead_text(instead)}.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
@@ -195,12 +265,30 @@ def warn_unsettled(
 def side_confirmed(search: Any, direction: float, bound: float) -> bool:
     """Whether the check confirms ``bound``, the answer of ``search``'s
     side ``direction``: it ran and found no point of the region beyond
-    it (``check_side``). Never raises: a check that fails for any reason
-    leaves the bound unconfirmed, and it warns."""
+    it (``check_side``), and the search converged. What is found where it
+    is not is kept for the call's warning (``note``). Never raises: a
+    check that fails for any reason leaves the bound unconfirmed, and it
+    warns."""
     try:
-        return check_side(search, direction, bound) is None
+        if direction in search.unsettled_sides:
+            note("search")
     except Exception:
-        return False
+        pass
+    reason = side_reason(search, direction, bound)
+    if reason is not None:
+        note(reason)
+    return reason is None
+
+
+def side_reason(search: Any, direction: float, bound: float) -> str | None:
+    """``None`` where the check confirms ``bound`` (``check_side`` found
+    no witness), else what it found: ``"witness"`` or ``"unchecked"``
+    (``FOUND``). Never raises."""
+    try:
+        witness = check_side(search, direction, bound)
+    except Exception:
+        return "unchecked"
+    return None if witness is None else "witness"
 
 
 def check_side(
@@ -229,6 +317,7 @@ def check_side(
     if direction * (bound - end) >= 0:
         return None
     state = search._side_state()
+    held = _hold(search.model)
     try:
         with onp.errstate(all="ignore"), ignoring_warnings():
             x = _point_of(search, bound, x)
@@ -238,12 +327,79 @@ def check_side(
                 raise Unchecked("no point of the region at the bound")
             return _beyond(search, direction, bound, x)
     finally:
+        _release(search.model, held)
         search._restore_side_state(state)
+
+
+def _contents(value: Any) -> Any:
+    """A copy of what a container in a region's state holds (a tuple's
+    containers' contents), to put back in place (``_put_back``)."""
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, (set, list)):
+        return type(value)(value)
+    if isinstance(value, tuple):
+        return tuple(_contents(v) for v in value)
+    return None
+
+
+def _put_back(value: Any, contents: Any) -> None:
+    """``value``'s contents as ``_contents`` copied them, in place: a
+    likelihood may hold the container itself (a joint model's warm
+    starts, in its closure)."""
+    if isinstance(value, dict):
+        value.clear()
+        value.update(contents)
+    elif isinstance(value, set):
+        value.clear()
+        value.update(contents)
+    elif isinstance(value, list):
+        value[:] = contents
+    elif isinstance(value, tuple):
+        for v, c in zip(value, contents):
+            _put_back(v, c)
+
+
+def _hold(region: Any) -> tuple[dict, dict]:
+    """The state of ``region`` (a search's model), to leave as the check
+    found it (``_release``): every attribute, and the contents of each
+    container among them. The likelihood can depend on it: a joint
+    model's starts each Gauss-Hermite placement from the last modes
+    (``_lr_warm``), and the searches keep each likelihood computed
+    (``_lr_nll_memo``), so a point the check evaluated changed the
+    bounds searched after it (a WeibullJointPH's 80% lower bound on
+    sf(300), 0.82664849 after the check at 100 against 0.77294776)."""
+    state = getattr(region, "__dict__", None)
+    if state is None:
+        return {}, {}
+    return dict(state), {k: _contents(v) for k, v in state.items()}
+
+
+def _release(region: Any, held: tuple[dict, dict]) -> None:
+    """``region``'s state as ``_hold`` kept it: the attributes the check
+    added removed, each kept one put back, its containers' contents in
+    place."""
+    before, contents = held
+    state = getattr(region, "__dict__", None)
+    if state is None:
+        return
+    for key in [k for k in state if k not in before]:
+        del state[key]
+    for key, value in before.items():
+        state[key] = value
+        _put_back(value, contents[key])
 
 
 def parameter_side_confirmed(
     region: Any, idx: int, crit: float, direction: float, value: float
 ) -> bool:
+    """``parameter_side_reason`` is ``None``: the side is confirmed."""
+    return parameter_side_reason(region, idx, crit, direction, value) is None
+
+
+def parameter_side_reason(
+    region: Any, idx: int, crit: float, direction: float, value: float
+) -> str | None:
     """Whether the check confirms ``value``, side ``direction`` of the
     likelihood-ratio interval on parameter ``idx`` of ``region`` at
     ``crit`` (``_lr_param_side``, the walk of its profile): the check of
@@ -251,19 +407,20 @@ def parameter_side_confirmed(
     function, from the point of least deviance where it is ``value``.
     A side that is not finite, or is the edge of the parameter's space,
     is not checked here: an open side warns of itself, and nothing passes
-    the edge. Never raises: a check that fails leaves the side
-    unconfirmed, and it warns."""
+    the edge. ``None`` where the side is confirmed, else what the check
+    found (``FOUND``). Never raises: a check that fails leaves the side
+    unconfirmed (``"unchecked"``), and it warns."""
     try:
         if not onp.isfinite(value):
-            return True
+            return None
         coords, limits = region._lr_coords()
         free = _free_of(region)
         if idx not in free:
-            return True
+            return None
         w = float(coords[idx].to_u(value))
         lo, hi = coords[idx].ends
         if not (onp.isfinite(w) and lo < w < hi):
-            return True
+            return None
         box = region._lr_box(
             [coords[j] for j in free], [limits[j] for j in free]
         )
@@ -272,19 +429,25 @@ def parameter_side_confirmed(
             direction > 0 and b_hi is not None and w >= b_hi
         ):
             # (a data-derived limit of the parameter, its edge)
-            return True
-        search = region._psi_search_class(
-            region,
-            lambda theta: float(theta[idx]),
-            free,
-            crit,
-            (-onp.inf, onp.inf),
-            box,
-        )
-        x = _profile_point(region, search, idx, crit, direction, w)
-        return check_side(search, direction, value, x) is None
+            return None
+        held = _hold(region)
+        try:
+            search = region._psi_search_class(
+                region,
+                lambda theta: float(theta[idx]),
+                free,
+                crit,
+                (-onp.inf, onp.inf),
+                box,
+            )
+            with onp.errstate(all="ignore"), ignoring_warnings():
+                x = _profile_point(region, search, idx, crit, direction, w)
+            witness = check_side(search, direction, value, x)
+            return None if witness is None else "witness"
+        finally:
+            _release(region, held)
     except Exception:
-        return False
+        return "unchecked"
 
 
 def _profile_point(

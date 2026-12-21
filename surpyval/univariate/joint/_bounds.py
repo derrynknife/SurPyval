@@ -165,6 +165,9 @@ def region(model: JointModel) -> Any:
         cov,
         point,
     )
+    # (the placements' warm starts, so that the check after a search can
+    # leave them as it found them: the likelihood here depends on them)
+    out.__dict__["_lr_warm"] = starts
     model.__dict__["_lr_region"] = out
     return out
 

@@ -21,7 +21,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
 
-from surpyval._likelihood_ratio.check import warn_unsettled
+from surpyval._likelihood_ratio.check import reports, warn_unsettled
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
@@ -1191,6 +1191,7 @@ def param_cb_lr(
     return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 
+@reports
 def cb_lr(
     model: Any,
     x: npt.ArrayLike,
@@ -1267,6 +1268,7 @@ def _warn_band(
         )
 
 
+@reports
 def cb_tvc_lr(
     search: RegressionLikelihoodRatio,
     x: npt.NDArray,
@@ -1324,6 +1326,7 @@ def cb_tvc_lr(
     return (lower if bound == "lower" else upper).reshape(shape)
 
 
+@reports
 def quantile_cb_lr(
     model: Any,
     p: npt.NDArray,
@@ -1363,6 +1366,7 @@ def quantile_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def window_cb_lr(
     model: Any,
     xs: npt.NDArray,
@@ -1418,6 +1422,7 @@ def window_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def mean_cb_lr(
     model: Any,
     rows: npt.NDArray,
@@ -1471,6 +1476,7 @@ def mean_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def rmst_cb_lr(
     model: Any,
     taus: npt.NDArray,

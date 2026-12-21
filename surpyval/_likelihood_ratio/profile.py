@@ -44,7 +44,11 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._likelihood_ratio.check import bound_as_asked, warn_unsettled
+from surpyval._likelihood_ratio.check import (
+    bound_as_asked,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.search import (
     _FLOAT_MAX,
     critical_value,
@@ -59,6 +63,7 @@ if TYPE_CHECKING:
     )
 
 
+@reports
 def profile_bounds(
     region: LikelihoodRegion,
     psi: str | Callable[[npt.NDArray], float],

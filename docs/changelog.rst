@@ -18,14 +18,21 @@ v0.34 (unreleased)
   warns too; the check never fails a call. A parameter's profile bound
   (``param_cb``) is checked the same way, and so are the searches of a
   family's limit whose bound is taken. No bound changes: the number
-  returned is the search's, as before. The warning now names the level
-  and the side asked for (the lower bound of ``mtbf_cb`` or
-  ``next_failure_sf_cb``, which are mapped from an upper bound), and only
-  what the fit offers instead: ``method='bootstrap'`` (and
+  returned is the search's, as before, and the check leaves the
+  likelihood as it found it (a joint model's warm starts among it). The
+  warning now says what was found (the search did not converge, the check
+  found a point further out where the likelihood is within the critical
+  value, or the check could not run), names the level and the side asked
+  for (the lower bound of ``mtbf_cb``, ``next_failure_sf_cb``, or of
+  ``sf`` on a mixture, a competing-risks model, an excess-hazard model or
+  a joint frailty model, each mapped from an upper bound), and only what
+  the fit the user holds offers instead: ``method='bootstrap'`` (and
   ``coverage_check`` where it can simulate the fit's data) on a
-  univariate parametric fit, ``method='parametric_bootstrap'`` on a growth
-  fit of one system (and ``method='bootstrap'`` with several), and no
-  method by name where a model does not say. Bounds that now warn include an ``Exponential`` with an
+  univariate parametric fit, ``method='bootstrap'`` on a competing-risks
+  model fitted a cause at a time, ``method='parametric_bootstrap'`` on a
+  growth fit of one system (and ``method='bootstrap'`` with several), and
+  no method by name where a model does not say. Bounds that now warn
+  include an ``Exponential`` with an
   offset's lower bound on ``sf(9)`` at 95% (0.682055, against the
   region's 0.681674) and on the median at 99% (10.0422, against
   10.0274; #1926); and a ``ChangePoint``'s upper bound on the expected

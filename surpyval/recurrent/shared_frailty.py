@@ -1308,11 +1308,18 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             return
         kept = self.__dict__.get("_limit_deviance_kept", False)
         if kept is False:
-            params = np.asarray(region.params, dtype=float)
-            fitted = float(region._lr_full_neg_ll(params))
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                limits = region.dist._lr_limit_nlls(None, params)
-            kept = 2.0 * (min(limits.values()) - fitted) if limits else None
+            try:
+                params = np.asarray(region.params, dtype=float)
+                fitted = float(region._lr_full_neg_ll(params))
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    limits = region.dist._lr_limit_nlls(None, params)
+                kept = (
+                    2.0 * (min(limits.values()) - fitted) if limits else None
+                )
+            except Exception:
+                # (not found: the bound warns that it is not confirmed,
+                # and the call goes on as it would without the rule)
+                kept = float("nan")
             self.__dict__["_limit_deviance_kept"] = kept
         warn_limit_deviance(
             kept,

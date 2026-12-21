@@ -1189,7 +1189,12 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         if on == "sf" and bound != "two-sided":
             side = {"lower": "upper", "upper": "lower"}[bound]
         if method == "lr":
-            H = np.exp(_excess_bounds.lr_log_H(self, t, rows, alpha_ci, side))
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            # (a warning names the side asked for on sf)
+            with bound_as_asked(bound):
+                log_H = _excess_bounds.lr_log_H(self, t, rows, alpha_ci, side)
+            H = np.exp(log_H)
             if side != "two-sided":
                 H = H[:, 0]
         else:

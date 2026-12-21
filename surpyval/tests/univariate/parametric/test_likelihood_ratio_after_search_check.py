@@ -744,21 +744,530 @@ def test_a_probe_step_off_the_support_is_taken_back_onto_it():
     assert all(restored), restored
 
 
-def test_weibull_ah_hazard_lower_bound_at_95_percent_warns():
-    # #1880: WeibullAH's 95% lower bound on hf(2) at Z = [0, 1.8] is
-    # 0.0043609, where an independent profile gives 0.0041836 (recorded in
-    # #1880 by the review of #1879): its extreme is on the model's
-    # support, where the search's settling is weakest. The bound is as on
-    # dev, and warns.
-    model = fresh_conformance_fit("WeibullAH")
-    out, messages = _call(
-        lambda: model.cb(
-            [2.0], [[0.0, 1.8]], on="hf", alpha_ci=0.05, method="lr"
+# -- round 3 of the review -------------------------------------------------
+
+
+def _registry_call(
+    name, method, fname, side, alpha_ci, per_cause=None, kwargs=None
+):
+    """The registry's call of ``method`` (on ``fname``, with its own
+    ``kwargs`` but the method) on its fit of ``name``, forced to the
+    likelihood ratio, with what it warned."""
+    import dataclasses
+
+    from surpyval.tests.conformance import test_options as options
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    model = fresh_conformance_fit(name)
+    own = dict(kwargs or {})
+    for spec in case.bounds:
+        if spec.method != method:
+            continue
+        if {k: v for k, v in spec.kwargs.items() if k != "method"} != own:
+            continue
+        if fname is not None and fname not in (spec.on or (spec.point,)):
+            continue
+        if per_cause is not None and spec.per_cause != per_cause:
+            continue
+        spec = dataclasses.replace(spec, kwargs={**own, "method": "lr"})
+        event = case.events[0] if spec.per_cause else None
+        return _call(
+            lambda: options._call(
+                case, spec, model, side, alpha_ci, fname, event, None
+            )
         )
+    raise AssertionError(f"no {method} on {fname} for {name}")
+
+
+@pytest.mark.parametrize(
+    "name, method, per_cause",
+    [
+        ("Weibull", "cb", None),
+        ("MixtureModel", "cb", None),
+        ("ExcessHazard", "cb", None),
+        ("ParametricCompetingRisks", "cb", True),
+        ("ParametricCompetingRisks[interval]", "cb", False),
+        ("ParametricCompetingRisks[interval]", "cb", True),
+        ("JointFrailty", "sf_cb", None),
+    ],
+)
+def test_a_lower_bound_on_sf_warns_of_the_lower_bound(name, method, per_cause):
+    # Each searches sf's lower bound as the upper bound of the function
+    # it is a falling map of (Hf, the incidence); with the check planted
+    # unconfirmed, every warning names the lower bound, the side asked.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_reason", lambda *a: "witness")
+        _, messages = _registry_call(
+            name,
+            method,
+            None if method == "sf_cb" else "sf",
+            "lower",
+            0.05,
+            per_cause,
+        )
+    found = _unconfirmed(messages)
+    assert found, messages
+    for m in found:
+        assert "(the lower bound)" in m, m
+        assert "upper" not in m, m
+
+
+def test_a_cause_fitted_alone_is_told_what_its_model_offers():
+    # A ParametricCompetingRisks fitted a cause at a time bounds a cause's
+    # sf through the cause's Parametric fit, which has coverage_check; the
+    # competing-risks model has none, and its bootstrap runs.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_reason", lambda *a: "witness")
+        _, messages = _registry_call(
+            "ParametricCompetingRisks", "cb", "sf", "lower", 0.05, True
+        )
+    found = _unconfirmed(messages)
+    assert found, messages
+    for m in found:
+        assert "coverage_check" not in m, m
+        assert "Use method='bootstrap'." in m, m
+    model = fresh_conformance_fit("ParametricCompetingRisks")
+    assert not hasattr(model, "coverage_check")
+
+
+def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
+    # coverage_check refuses truncated data, so a truncated fit's warning
+    # names the bootstrap alone.
+    from surpyval.univariate.parametric._coverage_check import refusal
+
+    x = np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
+    model = surv.Weibull.fit(x, tl=np.full(x.size, 1.0))
+    assert refusal(model) is not None
+    assert model._lr_instead() == "Use method='bootstrap'"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_reason", lambda *a: "witness")
+        _, messages = _call(
+            lambda: model.cb([10.0], on="sf", alpha_ci=0.05, method="lr")
+        )
+    found = _unconfirmed(messages)
+    assert found and all("coverage_check" not in m for m in found)
+
+
+def test_a_model_that_does_not_say_is_told_no_method_by_name():
+    # A WienerProcess does not say what it offers: its warning names no
+    # method, and says how to find those its bound method offers.
+    model = fresh_conformance_fit("WienerProcess")
+    _, messages = _call(
+        lambda: model.cb([120.0], on="ff", alpha_ci=0.05, method="lr")
     )
-    lower = float(np.ravel(out)[0])
-    assert lower == pytest.approx(0.00436089, rel=1e-5)
-    assert lower - 0.0041836 > 1e-4
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
-    assert "alpha_ci=0.05" in found[0]
+    assert "method=" not in found[0]
+    assert check._INSTEAD in found[0]
+
+
+def test_a_warning_says_what_was_found():
+    # The check found a point further out where the likelihood is within
+    # the region: said as found, with no claim that the bound is short;
+    # where the check could not run, that is said instead.
+    model = fresh_conformance_fit("WienerProcess")
+    _, messages = _call(
+        lambda: model.cb([120.0], on="ff", alpha_ci=0.05, method="lr")
+    )
+    found = _unconfirmed(messages)
+    assert check.FOUND["witness"] in found[0]
+    assert check.FOUND["unchecked"] not in found[0]
+    assert "short" not in found[0]
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "side_reason", lambda *a: "unchecked")
+        _, messages = _call(
+            lambda: fresh_conformance_fit("WienerProcess").cb(
+                [120.0], on="ff", alpha_ci=0.05, method="lr"
+            )
+        )
+    found = _unconfirmed(messages)
+    assert check.FOUND["unchecked"] in found[0]
+    assert check.FOUND["witness"] not in found[0]
+
+
+def test_the_ends_of_a_one_parameter_band_are_checked():
+    # An Exponential's band is the extreme of the function over its rate's
+    # interval: where an end of that interval is not confirmed, a side of
+    # the band taken there warns; the band is as it was.
+    model = surv.Exponential.fit(
+        np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
+    )
+    before, messages = _call(
+        lambda: model.cb([10.0], on="sf", alpha_ci=0.05, method="lr")
+    )
+    assert not _unconfirmed(messages), messages
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "parameter_side_reason", lambda *a, **k: "witness")
+        import surpyval._likelihood_ratio.engine as engine
+
+        mp.setattr(engine, "parameter_side_reason", lambda *a, **k: "witness")
+        model = surv.Exponential.fit(
+            np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
+        )
+        out, messages = _call(
+            lambda: model.cb([10.0], on="sf", alpha_ci=0.05, method="lr")
+        )
+    np.testing.assert_array_equal(out, before)
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    # (what the end's check found, alone)
+    assert check.FOUND["witness"] in found[0]
+    assert check.FOUND["search"] not in found[0]
+
+
+def test_a_parameter_is_checked_from_its_profile_point():
+    # The parameter's side is checked from the point of its profile at the
+    # bound (the walk carried on), not found by the search for a point of
+    # a function's bound (``_point_on``), which may find none (a
+    # GeneralizedF at its generalised gamma edge).
+    model, region = _weibull_parameter_region()
+    crit = critical_value(0.05, "two-sided")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "_point_on", lambda *a: None)
+        for direction in (-1.0, 1.0):
+            value = region._lr_param_side(0, crit, direction)
+            assert parameter_side_confirmed(region, 0, crit, direction, value)
+
+
+@pytest.mark.parametrize(
+    "fitter, owner",
+    [
+        ("GoelOkumoto", "GrowthNHPPFitter._limit_log_likelihoods"),
+        ("EffortClock", "EffortClock._limit_log_likelihoods"),
+        ("ChangePoint", "ChangePoint._limit_log_likelihood"),
+    ],
+)
+def test_the_limit_rule_cannot_fail_a_call(fitter, owner):
+    # An error in a fitter's limit likelihood leaves the call as it would
+    # be without the rule: the bound as before, with a warning that the
+    # limit's deviance could not be found.
+    from surpyval.recurrent.parametric import clocks, software_growth
+
+    holder = {
+        "GrowthNHPPFitter": software_growth.GrowthNHPPFitter,
+        "EffortClock": clocks.EffortClock,
+        "ChangePoint": clocks.ChangePoint,
+    }[owner.split(".")[0]]
+
+    def call(model):
+        return model.cif_cb([50.0], alpha_ci=1e-3, method="lr")
+
+    before, _ = _call(lambda: call(fresh_conformance_fit(fitter)))
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("a fitter's own failure")
+
+    with pytest.MonkeyPatch.context() as mp:
+        model = fresh_conformance_fit(fitter)
+        mp.setattr(holder, owner.split(".")[1], broken)
+        out, messages = _call(lambda: call(model))
+    np.testing.assert_array_equal(out, before)
+    found = [m for m in messages if "could not be found" in m]
+    assert len(found) == 1, messages
+    assert "alpha_ci=0.001" in found[0]
+
+
+def test_the_frailty_limit_rule_cannot_fail_a_call():
+    from surpyval import CrowAMSAA
+    from surpyval.tests.conformance.registry_fixtures import (
+        frailty_recurrent_data,
+    )
+
+    d = frailty_recurrent_data()
+
+    def fit():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return CrowAMSAA.fit(
+                d["x"], d["i"], d["c"], d["n"], frailty="inverse_gaussian"
+            )
+
+    before, _ = _call(lambda: fit().cif_cb(55.0, alpha_ci=1e-3, method="lr"))
+    model = fit()
+    region = model._region()
+
+    real = type(region.dist)._lr_limit_nlls
+
+    def broken(self, data, *args, **kwargs):
+        # (the limit rule's own call, ``_warn_limit``: the searches' calls
+        # give their data)
+        if data is None:
+            raise RuntimeError("a limit's own failure")
+        return real(self, data, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(type(region.dist), "_lr_limit_nlls", broken)
+        out, messages = _call(
+            lambda: model.cif_cb(55.0, alpha_ci=1e-3, method="lr")
+        )
+    np.testing.assert_array_equal(out, before)
+    assert [m for m in messages if "could not be found" in m], messages
+
+
+# -- new warnings at the ordinary levels, each shown true ------------------
+
+
+def _lognormal_ah_deviance(model):
+    """The deviance of the LogNormalAH fixture at parameters ``theta``,
+    independently of the package: the additive hazards likelihood written
+    out, ``h(t | z) = h0(t) + z b`` with ``h0`` the LogNormal hazard
+    (scipy's ``norm``), ``inf`` off the model's support (the cumulative
+    hazard below 0 at an observed point, or the hazard at a failure;
+    #828)."""
+    from scipy.stats import norm
+
+    d = model.data
+    x = np.asarray(d.x, dtype=float)
+    c = np.asarray(d.c)
+    n = np.asarray(d.n, dtype=float)
+    Z = np.asarray(d.Z, dtype=float)
+    failed = c == 0
+
+    def nll(theta):
+        mu, s, b = theta[0], theta[1], theta[2:]
+        if not s > 0:
+            return np.inf
+        with np.errstate(all="ignore"):
+            q = (np.log(x) - mu) / s
+            h = np.exp(norm.logpdf(q) - norm.logsf(q)) / (s * x) + Z @ b
+            H = -norm.logsf(q) + x * (Z @ b)
+        if not (np.all(h[failed] > 0) and np.all(H >= 0)):
+            return np.inf
+        return float(-(np.sum(n[failed] * np.log(h[failed])) - n @ H))
+
+    p = np.asarray(model.params, dtype=float)
+    assert nll(p) == pytest.approx(76.00490696777001, rel=1e-12)
+    return lambda theta: 2.0 * (nll(theta) - nll(p))
+
+
+def _lognormal_ah_at(t, z, kind):
+    """``kind`` (sf, hf, df) of the LogNormalAH at ``t`` and covariates
+    ``z``, as a function of the parameters."""
+    from scipy.stats import norm
+
+    def value(theta):
+        mu, s, b = theta[0], theta[1], theta[2:]
+        q = (np.log(t) - mu) / s
+        with np.errstate(all="ignore"):
+            h = np.exp(norm.logpdf(q) - norm.logsf(q)) / (s * t) + z @ b
+            H = -norm.logsf(q) + t * (z @ b)
+        return {"sf": np.exp(-H), "hf": h, "df": h * np.exp(-H)}[kind]
+
+    return value
+
+
+@pytest.mark.parametrize(
+    "on, at, side, alpha_ci, bound",
+    [
+        # sf(2) at Z = [1, 1.5]: the 99% one-sided upper bound (ff's and
+        # Hf's lower bounds are maps of it, and warn with it)
+        ("sf", 1, "upper", 0.01, 0.99353597),
+        # hf(0.5) at Z = [0, 1.8]: 99% two-sided, its lower side
+        ("hf", 0, "two-sided", 0.01, -0.03895258),
+        # df(0.5) at Z = [0, 1.8]: the 95% one-sided lower bound
+        ("df", 0, "lower", 0.05, -0.00688581),
+    ],
+)
+def test_lognormal_ah_bounds_short_of_the_region_warn(
+    on, at, side, alpha_ci, bound
+):
+    # The registry's LogNormalAH call (times paired with covariate rows):
+    # each bound is as on dev and warns, and the point of the region the
+    # check found beyond it is shown so independently: its deviance from
+    # the likelihood written out is within the critical value, it is on
+    # the model's support, and the function there is beyond the bound.
+    from surpyval._likelihood_ratio.search import _lr_hair
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME["LogNormalAH"]
+    witnesses = []
+    real = check.check_side
+
+    def keep(search, direction, answer, x=None):
+        witness = real(search, direction, answer, x)
+        if witness is not None:
+            witnesses.append(search.theta_of(witness))
+        return witness
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(check, "check_side", keep)
+        out, messages = _registry_call("LogNormalAH", "cb", on, side, alpha_ci)
+    out = np.asarray(out, dtype=float)
+    found = float(out[at, 0] if side == "two-sided" else out[at])
+    assert found == pytest.approx(bound, rel=1e-6)
+    assert _unconfirmed(messages), messages
+    deviance = _lognormal_ah_deviance(fresh_conformance_fit("LogNormalAH"))
+    value = _lognormal_ah_at(float(case.x[at]), case.Z[at], on)
+    crit = critical_value(alpha_ci, side)
+    sign = 1.0 if side == "upper" else -1.0
+    beyond = [
+        float(value(theta))
+        for theta in witnesses
+        if deviance(theta) <= crit
+        and sign * (float(value(theta)) - found) > _lr_hair(found)
+    ]
+    assert beyond, (found, [float(value(t)) for t in witnesses])
+
+
+@pytest.mark.parametrize(
+    "name, method, fname, kwargs, side, alpha_ci, pick, value",
+    [
+        # Occupancy of 'healthy' at t = 0.5, 95% two-sided, its lower side:
+        # a point of the region 1.18e-5 beyond on the search's scale (4.2
+        # hairs; multi-start SLSQP, the review of #1932), for both bound
+        # types and both panel models.
+        (
+            "PanelMultiState",
+            "cb",
+            "occupancy",
+            {"bound_type": "log-log"},
+            "two-sided",
+            0.05,
+            (0, 0),
+            0.3049063616,
+        ),
+        (
+            "PanelMultiState",
+            "cb",
+            "occupancy",
+            {"bound_type": "plain"},
+            "two-sided",
+            0.05,
+            (0, 0),
+            0.3049063617,
+        ),
+        (
+            "ParametricPanelMultiState",
+            "cb",
+            "occupancy",
+            {"bound_type": "log-log"},
+            "two-sided",
+            0.05,
+            (0, 0),
+            0.3049063616,
+        ),
+        (
+            "ParametricPanelMultiState",
+            "cb",
+            "occupancy",
+            {"bound_type": "plain"},
+            "two-sided",
+            0.05,
+            (0, 0),
+            0.3049063616,
+        ),
+        # 'ill -> healthy' at 99% one-sided upper: 1.13e15, a crossing read
+        # where the likelihood breaks down; the profile levels off at
+        # deviance 0.9475, under the critical value 5.4119, out to 1e8, so
+        # the side is the edge (the review of #1932).
+        (
+            "PanelMultiState",
+            "param_cb",
+            None,
+            {},
+            "upper",
+            0.01,
+            (2,),
+            1134155706119593.2,
+        ),
+        # GumbelAH's qf(0.05) at Z = [0, 1.8], 99% two-sided, its lower
+        # side: a point of the region at -7.5946 (deviance 6.6348966010210
+        # against 6.6348966010212, from an independent likelihood; the
+        # review of #1932), where that row's hazard is negative below
+        # about -8.
+        (
+            "GumbelAH",
+            "quantile_cb",
+            "qf",
+            {},
+            "two-sided",
+            0.01,
+            (0, 0),
+            -7.5417099702,
+        ),
+    ],
+)
+def test_bounds_shown_short_by_the_review_warn(
+    name, method, fname, kwargs, side, alpha_ci, pick, value
+):
+    # Each bound is as on dev, shown short of its region independently
+    # in the review, and warns. (Occupancy is per state: 'healthy' is the
+    # registry's first.)
+    from surpyval.tests.conformance import test_options as options
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    if method == "cb" and fname == "occupancy":
+        import dataclasses
+
+        case = CASE_BY_NAME[name]
+        spec = next(
+            s
+            for s in case.bounds
+            if s.method == "cb"
+            and {k: v for k, v in s.kwargs.items() if k != "method"} == kwargs
+        )
+        spec = dataclasses.replace(spec, kwargs={**kwargs, "method": "lr"})
+        model = fresh_conformance_fit(name)
+        out, messages = _call(
+            lambda: options._call(
+                case,
+                spec,
+                model,
+                side,
+                alpha_ci,
+                "occupancy",
+                "healthy",
+                None,
+            )
+        )
+    else:
+        out, messages = _registry_call(
+            name, method, fname, side, alpha_ci, kwargs=kwargs
+        )
+    assert float(np.asarray(out)[pick]) == pytest.approx(value, rel=1e-6)
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert check.FOUND["witness"] in found[0]
+
+
+@pytest.mark.parametrize(
+    "state, alpha_ci, bound, value",
+    [
+        # (the region runs to 0: these are right to warn)
+        ("ill", 0.05, "two-sided", 5.85398982e-16),
+        ("healthy", 0.05, "lower", 7.1385836e-16),
+    ],
+)
+def test_a_sojourn_bound_short_of_zero_warns(state, alpha_ci, bound, value):
+    model = fresh_conformance_fit("PanelMultiState")
+    out, messages = _call(
+        lambda: model.sojourn_cb(
+            state, alpha_ci=alpha_ci, bound=bound, method="lr"
+        )
+    )
+    assert float(np.ravel(out)[0]) == pytest.approx(value, rel=1e-6)
+    assert len(_unconfirmed(messages)) == 1, messages
+
+
+def test_a_bound_past_its_region_is_not_said_to_be_short():
+    # PanelMultiState's 80% one-sided lower bound on the sojourn in 'ill'
+    # is 1.6e-15, as on dev, where the profile of the total exit intensity
+    # crosses near 0.098 (#1954): the bound is past its region, and the
+    # point the check finds further out is where the likelihood breaks
+    # down. The warning says what was found, that the side is not
+    # confirmed, and claims no direction (the coordinator's ruling, 21 Dec
+    # 2026).
+    model = fresh_conformance_fit("PanelMultiState")
+    out, messages = _call(
+        lambda: model.sojourn_cb(
+            "ill", alpha_ci=0.2, bound="lower", method="lr"
+        )
+    )
+    assert float(np.ravel(out)[0]) == pytest.approx(1.60558371e-15, rel=1e-6)
+    found = _unconfirmed(messages)
+    assert len(found) == 1, messages
+    assert "(the lower bound)" in found[0]
+    assert check.FOUND["witness"] in found[0]
+    for claim in ("short", "fall", "narrow", "too "):
+        assert claim not in found[0], found[0]

@@ -29,7 +29,9 @@ from scipy.special import expit
 
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
-    parameter_side_confirmed,
+    note,
+    parameter_side_reason,
+    reports,
     warn_unsettled,
 )
 from surpyval._likelihood_ratio.search import (
@@ -1266,12 +1268,15 @@ class LikelihoodRatioSearches:
             # not confirmed (once per side and fit, as the side is kept)
             checked = self.__dict__.setdefault("_lr_param_checked", {})
             if key not in checked:
-                checked[key] = parameter_side_confirmed(
+                checked[key] = parameter_side_reason(
                     self, idx, crit, float(np.sign(direction)), value
                 )
-            if not checked[key]:
+            if checked[key] is not None:
                 warn_unsettled(
-                    f"on '{name}'", bound=side, instead=self._lr_instead()
+                    f"on '{name}'",
+                    bound=side,
+                    instead=self._lr_instead(),
+                    found=[checked[key]],
                 )
             return
         beyond = self.__dict__.get("_lr_unresolved", {}).get(key)
@@ -2112,6 +2117,7 @@ class LikelihoodRatioSearches:
                 points.append(theta)
         self.__dict__.setdefault("_lr_points", {})[key] = points
 
+    @reports
     def _summary_cb_lr(
         self,
         fns: list,
@@ -2307,6 +2313,7 @@ class LikelihoodRatioSearches:
 
         return g
 
+    @reports
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         """Profile-likelihood (likelihood-ratio) band on a model function.
 
@@ -3077,10 +3084,14 @@ class LikelihoodRatioSearches:
             ):
                 key = self._lr_key(j, crit, d)
                 if key not in checked:
-                    checked[key] = parameter_side_confirmed(
+                    checked[key] = parameter_side_reason(
                         self, j, crit, d, float(value)
                     )
-                confirmed.append(checked[key])
+                confirmed.append(checked[key] is None)
+                if checked[key] is not None and any(
+                    side in asked and at == end for _, side, at in taken
+                ):
+                    note(checked[key])
             unsettled += sorted(
                 {
                     (i, side)

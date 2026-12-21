@@ -223,7 +223,18 @@ def limit_deviance(model: Any) -> float | None:
     or one rising as a power of time or effort, at the edge of the
     parameters) against the maximum-likelihood fit: twice the fit's
     log-likelihood less the limit's greatest (the fitter's own, as its
-    fit compares them); ``None`` for a model with no such limit."""
+    fit compares them); ``None`` for a model with no such limit, and
+    ``nan`` where it cannot be found (any error here, the fitter's limit
+    likelihoods among it: the bound then warns that it is not confirmed,
+    and the call goes on as it would without the rule)."""
+    try:
+        return _limit_deviance(model)
+    except Exception:
+        return float("nan")
+
+
+def _limit_deviance(model: Any) -> float | None:
+    """``limit_deviance``, kept on the model."""
     from .clocks import ChangePoint, EffortClock
     from .parametric_recurrence import ParametricRecurrenceModel
     from .software_growth import GrowthNHPPFitter
@@ -236,9 +247,11 @@ def limit_deviance(model: Any) -> float | None:
     kept = model.__dict__.get("_limit_deviance_kept", False)
     if kept is not False:
         return kept
+    model.__dict__["_limit_deviance_kept"] = float("nan")
     fitter, data = getattr(model, "dist", None), getattr(
         model, "_event_data", None
     )
+    out: float | None = None
     limits: list[float] = []
     if data is not None and getattr(model, "how", None) == "MLE":
         if isinstance(fitter, ChangePoint):
@@ -248,7 +261,6 @@ def limit_deviance(model: Any) -> float | None:
                 limits = [fitter._limit_log_likelihood(data, ratio)]
         elif isinstance(fitter, (EffortClock, GrowthNHPPFitter)):
             limits = list(fitter._limit_log_likelihoods(data))
-    out = None
     if limits:
         fitted = -float(model._neg_ll(np.asarray(model.params, dtype=float)))
         out = 2.0 * (fitted - max(limits))
@@ -297,7 +309,10 @@ def warn_limit_deviance(
     extreme is at the limit (the faults left, which are infinite there,
     or a parameter that grows without bound) is short of it, and the
     check of the bound's point (``check.check_side``) cannot see it (the
-    maintainer, 19 Dec 2026: no bound ships silent at any level)."""
+    maintainer, 19 Dec 2026: no bound ships silent at any level). A
+    ``deviance`` of ``nan`` is one that could not be found: whether the
+    limit is inside the region is not known, and the bound warns that it
+    is not confirmed."""
     from surpyval._likelihood_ratio.check import asked_bound, instead_text
     from surpyval._likelihood_ratio.search import (
         critical_value,
@@ -308,6 +323,19 @@ def warn_limit_deviance(
         return
     level, side = signed_side(alpha_ci, bound)
     crit = critical_value(level, side)
+    if np.isnan(deviance):
+        warnings.warn(
+            f"The likelihood-ratio bound of {fit} at alpha_ci={alpha_ci:g} "
+            f"({asked_bound(bound)}) is not confirmed: the deviance of "
+            f"{limit} against the fit could not be found, so whether the "
+            "limit is inside the likelihood-ratio region at this level "
+            f"(critical value {crit:.4g}), where the search over the "
+            "model's parameters could not reach it, is not known. "
+            f"{instead_text(instead)}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
     if not deviance <= crit:
         return
     warnings.warn(
