@@ -765,6 +765,18 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` with
+  ``misclassification``: a likelihood-ratio bound no longer raises
+  ``OverflowError``. The search reads ``params`` and the likelihood at
+  points far from the fit, and a misclassification probability's logit
+  past about 354 overflowed the square of the softmax's denominator. The
+  misclassification and initial probabilities are now a softmax scaled
+  by the largest logit, so at a far point they are 0 and 1 and the
+  likelihood a value or infinite. Where no logit is above 300 (every
+  ordinary fit) they are computed exactly as before, to the bit; beyond
+  that they agree within one machine epsilon wherever they were finite.
+  On the conformance fixture, ``param_cb('ill -> healthy: intensity',
+  method='lr')`` raised; it returns a bound (#1940).
 
 **Maintenance.**
 
