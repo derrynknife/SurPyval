@@ -477,35 +477,31 @@ def test_the_gradient_at_a_rate_of_0_is_exact():
 def test_an_intensity_the_data_say_nothing_about_is_unbounded():
     # No one is seen ill, and becoming ill is estimated at 0, so nothing
     # bounds the rate of dying from it: it had an upper bound of 8.5e37.
-    x, s, i = [], [], []
-    for unit, end in enumerate((1, 2, 2, 3, 4, 4)):
-        for t in range(end):
-            x.append(float(t)), s.append("healthy"), i.append(unit)
-        x.append(float(end)), i.append(unit)
-        s.append("dead" if unit % 3 else "healthy")
-    moves = [MOVES[0], MOVES[1], MOVES[3]]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = PanelMultiState.fit(x, s, i, transitions=moves)
+        model = PanelMultiState.fit(
+            x=[0, 1, 0, 1, 2, 0, 1],
+            s=["healthy", "dead", "healthy", "healthy", "dead"]
+            + ["healthy", "healthy"],
+            i=[1, 1, 2, 2, 2, 3, 3],
+            transitions=[MOVES[0], MOVES[3], MOVES[1]],
+        )
     assert model.maximum == "no finite maximum"
-    out = _silent(
-        lambda: model.param_cb("ill -> dead: intensity", method="lr")
+    found = {
+        name: _silent(lambda: model.param_cb(name, method="lr"))
+        for name in model.parameter_names
+    }
+    np.testing.assert_array_equal(
+        found["ill -> dead: intensity"], [0.0, np.inf]
     )
-    np.testing.assert_array_equal(out, [0.0, np.inf])
-    # dying from 'healthy' is a constant rate over 16 units of time: 4
-    # deaths at visits a unit apart
-    out = _silent(
-        lambda: model.param_cb("healthy -> dead: intensity", method="lr")
-    )
-    kept = sum(
-        a == b == "healthy" and j == k
-        for a, b, j, k in zip(s, s[1:], i, i[1:])
-    )
-    died = s.count("dead")
-
-    def nll(q):
-        return q * kept - died * np.log(-np.expm1(-q))
-
-    least = nll(np.log1p(died / kept))
+    # Leaving 'healthy' is a constant rate over four gaps of 1, two of
+    # them to a death: the likelihood of a rate q of dying is
+    # exp(-2 q) (1 - exp(-q)) ** 2, highest at log(2).
+    out = found["healthy -> dead: intensity"]
+    deviance = 2 * (2 * out - 2 * np.log(-np.expm1(-out)) - 4 * np.log(2))
     crit = _critical(0.05, "two-sided")
-    np.testing.assert_allclose(2 * (nll(out) - least), crit, rtol=1e-6)
+    np.testing.assert_allclose(deviance, crit, rtol=1e-6)
+    # and becoming ill, alone (then dying at once), has the same upper end
+    ill = found["healthy -> ill: intensity"]
+    assert ill[0] == 0.0
+    assert ill[1] == pytest.approx(out[1], rel=1e-6)
