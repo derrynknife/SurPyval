@@ -40,10 +40,9 @@ def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
     return past_half(np.sum(lacking, axis=0), lacking.shape[0])
 
 
-# What a whole-line additive hazards mean's bootstrap bound names in its
-# place where it cannot be had: the restricted mean needs no part of the
-# life before 0. (Its likelihood-ratio bound is refused, and a centred
-# fit's Wald bound is not reliable, #1957.)
+# What a whole-line additive hazards mean's bootstrap and Wald bounds name
+# in their place where they cannot be had: the restricted mean needs no
+# part of the life before 0. (Its likelihood-ratio bound is refused.)
 _WHOLE_LINE_INSTEAD = (
     "rmst_cb(tau, Z), the mean up to a horizon tau, which needs no part "
     "of the life before 0"
@@ -1127,6 +1126,11 @@ class RestrictedMeanMixin:
             :meth:`cb` with ``method='lr'``), searched on the log of the
             mean above the support's start; it is slower, and needs the
             data.
+
+            On an additive hazards model, a row whose mean is not defined
+            at the estimate (:meth:`mean` is ``nan``: the additive hazard
+            turns negative somewhere) has a ``nan`` bound, said in a
+            warning.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -1220,11 +1224,19 @@ class RestrictedMeanMixin:
             params, center, cov = self._wald_state(robust, cluster, "wald")
             rows_c = np.asarray(self._centred(rows, center), dtype=float)
 
-            whole_line = not np.isfinite(lower) and not np.any(center)
+            additive = self._is_additive()
+            whole_line = not np.isfinite(lower) and (
+                additive or not np.any(center)
+            )
 
             def mean_at(q: Any) -> npt.NDArray:
                 if not whole_line:
                     return self._mean_at(rows_c, q)
+                if additive:
+                    # Additive hazards on the whole line, centred or not:
+                    # mean()'s, of the model at q with its baseline at
+                    # the fit's centre, row by row (#1957).
+                    return self._whole_line_mean(rows, q, center)
                 # A baseline on the whole line: the mean is mean()'s, with
                 # its part before 0 (which an additive hazards model works
                 # out along a schedule), at each parameter vector.
@@ -1260,7 +1272,57 @@ class RestrictedMeanMixin:
                 np.inf,
                 out,
             )
+            if additive:
+                out = self._undefined_mean_bounds(
+                    rows, mean if whole_line else None, center, out, bound
+                )
         return out[0] if out.shape[0] == 1 else out
+
+    def _undefined_mean_bounds(
+        self,
+        rows: npt.NDArray,
+        mean: npt.NDArray | None,
+        center: Any,
+        out: npt.NDArray,
+        bound: str,
+    ) -> npt.NDArray:
+        """The Wald ``mean_cb`` of an additive hazards model, ``out``,
+        with a ``nan`` bound at each covariate row whose mean is not
+        defined at the estimate (:meth:`mean` is ``nan``: the additive
+        hazard turns negative somewhere, so the model is no distribution
+        there), said in one warning (principle 13), as the bootstrap
+        bound does (#1939, #1957). ``mean`` is :meth:`mean`'s at the
+        rows where already worked out (a baseline on the whole line)."""
+        if mean is None:
+            mean = self._whole_line_mean(rows, self._eval_params(), center)
+        known = np.all(np.isfinite(rows), axis=1)
+        own = np.isnan(mean) & known
+        if not own.any():
+            return out
+        out = np.array(out, dtype=float)
+        out[own] = np.nan
+        centred = bool(np.any(center))
+        bz = "beta'(Z - center)" if centred else "beta'Z"
+        if np.isfinite(float(self.distribution.support[0])):
+            instead = (
+                "query rows where it is a distribution, or fit a "
+                "proportional hazards model (e.g. {}PH), which has no such "
+                "limit".format(self.distribution.name)
+            )
+        else:
+            instead = "use " + _WHOLE_LINE_INSTEAD
+        warnings.warn(
+            "mean_cb(method='wald'): the mean is not defined at the "
+            "estimate at {} of the {} covariate rows (mean() is nan there: "
+            "the additive hazard h_0(x) + {} turns negative somewhere, so "
+            "the model is not a distribution at those rows), so the bound "
+            "is nan there; {}.".format(
+                int(own.sum()), rows.shape[0], bz, instead
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return out
 
     def rmst_diff(
         self,
