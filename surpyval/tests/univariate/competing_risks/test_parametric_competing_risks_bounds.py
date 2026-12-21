@@ -536,3 +536,55 @@ def test_bca_contract():
     built = ParametricCompetingRisks.from_fitted(model.models)
     with pytest.raises(ValueError, match="method='wald'"):
         built.cb(5.0, "a", method="bca")
+
+
+def test_issue_1944_lr_curve_searches_a_point_whose_ceiling_is_nan(
+    monkeypatch,
+):
+    # A ceiling that is not a number (the model could not give cif(inf))
+    # was read as "certain": 0 < est < nan is false, so lr_curve gave the
+    # estimate as both bounds with no search and no warning. It now takes
+    # the scale's own ceiling and searches. The documented skips (an
+    # estimate of 0, or at a known ceiling) stay. The search is replaced
+    # by a stub returning a known pair on the searched scale.
+    from scipy.special import expit, logit
+
+    from surpyval.univariate.competing_risks.parametric import _bounds
+
+    searched = []
+    pair = np.array([logit(0.1), logit(0.3)])
+
+    def profile(rebuild, region, psi, alpha_ci, side):
+        searched.append(side)
+        return pair if side == "two-sided" else pair[:1]
+
+    monkeypatch.setattr(_bounds, "profile", profile)
+
+    def curve(on, est, ceiling, bound="two-sided"):
+        return _bounds.lr_curve(
+            None,
+            None,
+            on,
+            np.array(est, dtype=float),
+            np.array(ceiling, dtype=float),
+            None,
+            0.05,
+            bound,
+        )
+
+    out = curve("cif", [0.2], [np.nan])
+    np.testing.assert_allclose(out, [[0.1, 0.3]], rtol=1e-12)
+    assert searched == ["two-sided"]
+    lower = curve("cif", [0.2], [np.nan], bound="lower")
+    np.testing.assert_allclose(lower, [0.1], rtol=1e-12)
+    # On a cumulative hazard the stub's pair is on the log scale.
+    np.testing.assert_allclose(
+        curve("Hf", [0.2], [np.nan]), [np.exp(pair)], rtol=1e-12
+    )
+    # The documented skips: no failure possible yet, or certain.
+    searched.clear()
+    np.testing.assert_array_equal(
+        curve("cif", [0.0, 0.4, 0.4], [0.5, 0.4, np.nan]),
+        [[0.0, 0.0], [0.4, 0.4], expit(pair)],
+    )
+    assert searched == ["two-sided"]

@@ -105,12 +105,12 @@ v0.34 (unreleased)
   ``Binomial``) for the same points again and again, within one
   log-likelihood and between the differences its Hessian takes; the logs
   and their derivatives in the shapes are now kept for the last 64
-  points (calls of up to 4,096 values once broadcast) and reused. On one machine a
-  ``GeneralizedF`` fit to eight left-truncated points took 60 s (93 s
-  before), ``fit_best`` on them 69 s (96 s), and ``fit_best`` on 100
-  right-truncated points 95 s (162 s). The one-point store
-  of the shape derivatives it replaces was not safe to share between
-  threads; the new one is locked.
+  calls (each of up to 4,096 values once broadcast) and reused. On one
+  machine a ``GeneralizedF`` fit to eight left-truncated points took
+  60 s (93 s before), ``fit_best`` on them 69 s (96 s), and
+  ``fit_best`` on 100 right-truncated points 95 s (162 s). The one-point
+  store of the shape derivatives it replaces was not safe to share
+  between threads; the new one is locked.
 - Thirty-six ``fit_from_df`` and ``fit_bayes_from_df`` methods read
   their columns the same way: the recurrent fitters' shared methods (the
   NHPP, renewal and proportional-intensity families), the software
@@ -337,6 +337,51 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
+  ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
+  an aliased covariate column were ``nan`` for every coefficient, the
+  estimated ones too (#1959): every refit failed with "a coefficient is
+  aliased in the resample". A refit now drops the columns the fit
+  dropped, as ``CoxPH`` on interval-censored data does, so the estimated
+  coefficients get their bootstrap bounds; the aliased coefficient stays
+  ``nan`` with its own warning. A resample that aliases a column the fit
+  estimated is still a failed refit, counted in the warning. A fit with
+  no aliased column is unchanged.
+- ``mean_cb(..., method='bootstrap')`` and ``method='bca'`` of an
+  additive hazards model on a baseline on the whole line (``GumbelAH``,
+  ``LogisticAH``, ``NormalAH``) were ``[nan, nan]``, often with no
+  warning (#1939). Each refit's mean is now read as ``mean()`` reads it,
+  as the Wald bound does. A refit whose additive hazard turns negative
+  (no distribution, so no mean) is left out and counted in one
+  warning; past half of the refits the bound is refused, with a warning
+  that names ``rmst_cb``. Where ``mean()`` itself is ``nan``, the bound
+  is ``nan``, said in the same warning.
+- The likelihood-ratio band on the cumulative incidence of a
+  ``ParametricCompetingRisksRegression`` cause with an additive hazards
+  model (``ExponentialAH`` and the other ``AH`` baselines) is an
+  interval, not the point estimate as both bounds with no warning
+  (#1944).
+  The additive model's cumulative hazard ``H_0(x) + x beta'Z`` was
+  ``nan`` at ``x = inf`` for a covariate row with ``beta'Z < 0``
+  (``inf - inf``) or ``beta'Z = 0`` (``inf * 0``, so at ``Z = 0`` for
+  every baseline); the cause's ``cif(inf)`` and ``probability_of_cause``
+  were ``nan`` there, and the band, which takes ``cif(inf)`` as the
+  ceiling it tells a certain incidence by, skipped the point. At
+  ``x = inf`` the cumulative hazard is now its limit: ``inf`` where the
+  limiting hazard ``h_0(inf) + beta'Z`` is positive (``sf`` 0, ``ff``
+  1), ``-inf`` where it is negative (outside the model's support, so
+  ``nan`` with its warning in a fitted model's predictions), and ``nan``
+  where it is exactly 0. On the issue's fit, ``cif(inf)`` of the
+  ``ExponentialAH`` cause at ``Z = 0.5`` is 0.33632432 (it was ``nan``)
+  and its band at ``t = 4`` is [0.12683, 0.27767] (it was [0.19457,
+  0.19457]; the Wald band is [0.12959, 0.28160]). A likelihood-ratio
+  ``cb`` of either competing-risks model also no longer skips a point
+  whose ceiling is not a number: it takes the scale's own (1 for a
+  cumulative incidence) and searches. Finite times are unchanged bit for
+  bit. Such a search costs what the model's other points do: with an
+  additive hazards cause a band can take tens of minutes (the incidence
+  is computed by quadrature at each step), where it was given at once,
+  and wrongly; ``method="wald"`` takes seconds to under a minute.
 - ``param_cb`` on a coefficient the fit aliased (``nan``, listed in
   ``model.aliased``) now says so (#1936). It was ``[nan, nan]`` by every
   method, silently by ``method='lr'`` (and, on many models, by Wald and
@@ -577,6 +622,12 @@ v0.34 (unreleased)
   bounds, or the ends fixed where they are known. A fit with both ends
   outside the data (``model.maximum`` is ``"verified"``) keeps its
   likelihood-ratio bounds, unchanged (#1862).
+- ``Binomial``'s ``param_cb("n", method=...)`` now checks ``method``:
+  an unknown one raises the ``ValueError`` it raises for ``p``, naming
+  the argument and the methods there are. The number of trials is known,
+  so its bound is still its value; it was returned whatever ``method``
+  said. This is the row the bounds matrix lists as "method= is not
+  checked" (#1937).
 
 **Maintenance.**
 
@@ -674,9 +725,40 @@ v0.34 (unreleased)
   incidence integrand's evaluations below the absolute floor; the
   incomplete beta's tail is checked by its value alone. No package code
   changes.
+- The bounds matrix (:doc:`Bounds Matrix`) records a nan bound the
+  package documents as a state of its own, "undefined on this fit:
+  documented" (∅): every number nan, with a warning that has the words
+  of the script's ``DOCUMENTED_NAN`` entry for the case or class,
+  function and kind. The entries are the Wald bounds on the AMH
+  copula's ``theta`` on a bound of its space and on its joint functions
+  (:doc:`Multivariate Modelling with SurPyval`, ``CopulaModel.cb``), on
+  the restoration parameter of ARA, ARI and the generalised renewal
+  models on the edge of its range (:doc:`Recurrent Event Modelling with
+  SurPyval`), and an offset model's likelihood-ratio bounds where the
+  region reaches the offset at the first failure (:doc:`Parametric
+  SurPyval Modelling`: Weibull and Gamma with an offset). The totals
+  and the survey's view count it with the refusals by design; a
+  documented parameter of a ``param_cb`` whose other parameters have a
+  bound leaves the cell offered, as a refused one does. The page lists
+  each with the document it cites. A nan with no warning, or with other
+  words, stays unexplained. A refusal whose words say it is a known or
+  documented gap now reads as not built (a gap), not by design. The
+  rules the script applies to refusals, nan bounds, decisions and
+  evidence are recorded in ``DECISIONS.md`` (20 Dec 2026). The
+  committed matrix is regenerated with the release. No package code
+  changes.
 
 **Documentation.**
 
+- :doc:`Parametric Estimation` says a Wald bound does not exist where the
+  inverse of the observed information has a negative or non-finite
+  variance, as the warning says (it said "negative").
+- The ``coverage_check`` cells of ``docs/Coverage.rst`` no longer make
+  the docs build depend on the machine's speed. The check's notice of a
+  long run is estimated from the clock, so a slow build machine could
+  print it, and a cell that prints to stderr fails the build (``-W``).
+  A hidden cell now ignores that one notice; any other warning still
+  fails the build (#1953).
 - A new page, :doc:`Bounds Matrix`, generated by
   ``scripts/bounds_matrix.py``: every model of the conformance registry,
   every bound method its fit has (declared or found on the fit by name)
