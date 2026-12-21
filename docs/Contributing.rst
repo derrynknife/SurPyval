@@ -600,15 +600,13 @@ Two kinds of pull request from ``dev`` into ``main`` exist, one at a time
 (GitHub allows one open pull request between the same two branches): the
 **CI check of dev**, a *draft* that is never merged, which tests each push
 to ``dev``; and the **release**, which is not a draft. The workflow's
-``plan`` job tells them apart by the pull request's draft state (the
-maintainer's decision of 19 December 2026, ``DECISIONS.md``): a draft gets
+``plan`` job tells them apart by the pull request's draft state
+(``DECISIONS.md``, 19 Dec 2026): a draft gets
 the push set below, and anything else the full release set, so a release can
 never run the reduced set by mistake (a draft cannot be merged). To release,
-close the draft check and open the release pull request (not as a draft), or
-mark the draft ready for review: that starts a release run
-(``ready_for_review``). A release run is also the way to get a full run
-between releases: mark the check ready for review, and convert it back to a
-draft afterwards.
+close the draft check and open the release pull request, not as a draft.
+After the release, reopen the draft check of dev (or open a new one, as a
+draft): with none open, a push to ``dev`` runs nothing.
 
 .. list-table::
    :header-rows: 1
@@ -621,19 +619,21 @@ draft afterwards.
    * - Push to ``dev`` (the draft pull request into ``main``)
      - lint; the test suite with the conformance suite in full on 3.12
        (twelve parts that run at once; it measures coverage); on 3.11 and
-       3.13 one part each: the conformance sample of the tests not marked
+       3.13 two parts each: the conformance sample of the tests not marked
        slow (``-m 'not slow' --conformance-sample``) and the modules in
-       which a part on that interpreter has failed while 3.12 passed (the
+       which a part on 3.11 or 3.13 has failed and none on 3.12 (the
        list is ``QUICK`` in the ``plan`` job), without the long tests; the
        docstring examples on each interpreter; the PyMC and torch helpers;
        the wheel check and the documentation build. No calibration smoke
-       run. About an hour (estimated)
+       run. About 50 to 55 minutes (estimated)
    * - Pull request into ``main`` that is not a draft (the release)
      - all of the push set, with 3.11 and 3.13 run without the long tests
        and with a sample of the conformance suite (four parts each; see
-       "The 3.11 and 3.13 subsets" below) instead of the one part; and,
+       "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
        once the test parts have finished, every calibration study as a
-       smoke run and the scenario cards (on 3.12, in jobs that run at once)
+       smoke run and the scenario cards (on 3.12, in jobs that run at
+       once). About 1 h 50 min to 2 h 40 min (estimated, waits for
+       runners included)
    * - Nightly (11:47 UTC), on ``dev``
      - the 3.11 and 3.13 four-part sample, then the calibration smoke run.
        A scheduled run uses ``main``'s copy of the workflow, so the nightly
@@ -703,12 +703,16 @@ times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
 interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
-four-part sample runs on the release and nightly; a push to ``dev`` runs one
-part on each of 3.11 and 3.13 (the maintainer's decision of 19 December
-2026): of the sample, the conformance tests not marked slow and the modules
-listed in the ``plan`` job's ``QUICK``, those in which a 3.11 or 3.13 part
-has failed while every 3.12 part passed (the runs and causes are in
-DECISIONS.md, 19 Dec). Add a module to ``QUICK`` when that happens again.
+four-part sample runs on the release and nightly; a push to ``dev`` runs two
+parts on each of 3.11 and 3.13: of the sample, the conformance tests not
+marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
+which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
+causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
+four-part sample too: where the parametrisation the sample chooses is marked
+slow, it keeps the first that is not as well. The tests that failed so are
+also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
+list of long tests however long they take. When a test fails so again, add it
+there and its module to ``QUICK``.
 
 The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
@@ -724,9 +728,9 @@ Each release run records the times: download its
 ``test-durations`` artifact (from the ``coverage`` job; each test's mean over
 the interpreters that ran it) and commit it as
 ``.github/test_durations.json`` to refresh the balance, with the list of long
-tests regenerated from it. Take it from a green release run (or a draft check
-marked ready for review): a push run's artifact holds 3.11 and 3.13 times for
-the one-part subset only, which would weight those tests differently. By
+tests regenerated from it. Take it from a green release run: a push run's
+artifact holds 3.11 and 3.13 times for the two-part subset only, which would
+weight those tests differently. By
 ``gh api``: list the run's artifacts
 (``gh api repos/derrynknife/SurPyval/actions/runs/RUN/artifacts``) and
 download ``test-durations`` with

@@ -25,19 +25,20 @@ this summary, and fix them, not this file, when they are wrong.
   (`gh workflow run publish.yml --ref main -f version=X.Y`), which
   publishes, tags and creates the GitHub Release. Close the draft CI
   check of dev first (GitHub allows one open pull request `dev` ->
-  `main`), or mark it ready for review and use it as the release.
+  `main`), and reopen it, still a draft, after the release: with no
+  draft open, a push to `dev` runs nothing.
 - CI (`actions.yml`) runs on a pull request from `dev` into `main`; a
   newer push to `dev` cancels its out-of-date run. Pull requests into
   `dev` get no checks. What runs (`DECISIONS.md`, 19 Dec 2026):
   - **push** (each push to `dev` while the *draft* pull request `dev` ->
     `main`, the CI check of dev, is open): lint, 3.12 in full in twelve
-    parts, 3.11 and 3.13 in one part each (the conformance sample of the
+    parts, 3.11 and 3.13 in two parts each (the conformance sample of the
     tests not marked slow and the modules a version difference has broken
     before), doctests on all three, PyMC, torch, wheel, docs. No
     calibration smoke run.
-  - **release** (the pull request is not a draft; marking it ready for
-    review starts it; when in doubt the workflow runs this): all of push
-    with 3.11 and 3.13 in the four-part sample instead of one part, and
+  - **release** (the pull request is not a draft; when in doubt the
+    workflow runs this): all of push
+    with 3.11 and 3.13 in the four-part sample instead of two parts, and
     the calibration smoke run, started after the test parts finish.
   - **nightly** (11:47 UTC, `dev`): the four-part 3.11 and 3.13 sample and
     the calibration smoke run. A schedule runs `main`'s copy of the
@@ -67,11 +68,14 @@ this summary, and fix them, not this file, when they are wrong.
   never a smoke job.
 - The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
   (`.github/long_tests.txt`) and run a sample of the conformance suite
-  (one parametrisation per test and case), and run in full weekly
+  (one parametrisation per test and case, and one not marked slow where
+  that one is), and run in full weekly
   (`DECISIONS.md`, 17 Dec 2026). Refresh `.github/test_durations.json`
   from the `test-durations` artifact of a green release-mode run (the
   mean over interpreters), then regenerate the list
-  (`python scripts/long_tests.py > .github/long_tests.txt`).
+  (`python scripts/long_tests.py > .github/long_tests.txt`). A test that
+  fails on 3.11 or 3.13 and not on 3.12 goes in that script's
+  `NEVER_SKIP`, and its module in `QUICK` (`actions.yml`).
 
 ## Running things
 
@@ -92,9 +96,9 @@ flake8 surpyval conftest.py scripts
 mypy surpyval
 ```
 
-On CI a push to `dev` takes about an hour (estimated; 3.12 in twelve
-parts, 3.11 and 3.13 in one each), the release run longer (it adds the
-four-part samples and, after the tests, the calibration smoke run).
+On CI a push to `dev` takes about 50 to 55 minutes and the release run
+about 2 hours or more (both estimated): it adds the four-part samples
+and, after the tests, the calibration smoke run.
 
 The calibration studies take about 20 runner-hours in all (the smoke
 run, nightly and on the release, takes minutes a job); run the studies a
