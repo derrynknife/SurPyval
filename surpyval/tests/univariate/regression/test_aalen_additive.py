@@ -934,3 +934,41 @@ def test_1825_cumulative_coefficients_method_contract():
             return model.cumulative_coefficients_cb(T_CB, **kw)
 
     assert method_contract_problems(call, {"wald"}, {"bootstrap"}) == []
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_cumulative_coefficients_cb_says_which_is_aliased(method):
+    """cumulative_coefficients_cb: an aliased column's cumulative
+    coefficient is nan at every time, before the first event time too,
+    with one warning naming it (it was nan with none); the other terms'
+    bounds are the fit's without the column. A selection of terms
+    without it gives no warning."""
+    from surpyval.tests._helpers import aliased_answer
+
+    x, Z, c = _small()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AalenAdditive.fit(x, np.c_[Z, Z[:, 0]], c=c)
+        ref = sp.AalenAdditive.fit(x, Z, c=c)
+    assert_array_equal(model.aliased, [2])
+    t = [0.0, float(np.median(x))]
+    boot = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        got, other = aliased_answer(
+            lambda: model.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            ),
+            ["coef_2"],
+        )
+        assert not any("coef_2" in text for text in other), other
+        assert np.isnan(got[:, 3]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            want = ref.cumulative_coefficients_cb(
+                t, bound=bound, method=method, **boot
+            )
+        assert_allclose(got[:, :3], want, rtol=1e-6)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.cumulative_coefficients_cb(t, terms=["coef_0"])
+    assert not any("not estimated" in str(w.message) for w in caught)

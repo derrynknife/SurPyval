@@ -162,3 +162,33 @@ def test_aliased_model_round_trips_simulates_and_bootstraps_quietly(F, kw):
         assert np.all(np.isfinite(sim.mcf([10.0])))
         gof = model.cramer_von_mises(n_boot=5, random_state=1)
         assert 0 <= gof.p_value <= 1
+
+
+@pytest.mark.parametrize(
+    "method", ["wald", "lr", "bootstrap", "bca", "parametric_bootstrap"]
+)
+@pytest.mark.parametrize("F, kw", FITS)
+def test_issue_1946_bound_on_an_aliased_coefficient_says_so(F, kw, method):
+    """An aliased coefficient is in ``parameter_names`` but not in
+    ``params`` (the baseline's alone): its bound by every method is nan
+    with one warning naming it, before the method runs. The Wald
+    warning blamed the variance, and the other methods' nan were silent.
+    Each side has the estimated coefficient's shape."""
+    from surpyval.tests._helpers import aliased_answer
+
+    model, _ = _fit(F, np.c_[Z, Z], **kw)
+    assert model.parameter_names[-1] == "coef_1"
+    np.testing.assert_array_equal(model.aliased, [1])
+    boot = {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower", "upper"):
+        got, other = aliased_answer(
+            lambda: model.param_cb(
+                "coef_1", bound=bound, method=method, **boot
+            ),
+            ["coef_1"],
+        )
+        assert np.isnan(got).all() and not other, other
+        assert got.shape == ((2,) if bound == "two-sided" else (1,))
+    # A bound the model does not take is refused on it as on the others.
+    with pytest.raises(ValueError, match="bound"):
+        model.param_cb("coef_1", bound="both", method=method)
