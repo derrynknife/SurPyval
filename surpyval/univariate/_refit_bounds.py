@@ -98,13 +98,17 @@ class RefitBounds:
         random_state: Any,
         fits: Refits | None = None,
         names: Any = None,
+        alternative: str | None = None,
     ) -> npt.NDArray:
         """The ``kind`` interval (``"bootstrap"``, the percentile one, or
         ``"bca"``) of ``value(g(refit))`` over the refits (``fits``, or
         those of ``n_boot`` and ``random_state``), about ``estimate``,
         the model's own value (one per query point). ``names`` (one per
         value) name a value whose bound the engine's past-half rule
-        refuses (:func:`surpyval._bootstrap.refuse_past_half`)."""
+        refuses (:func:`surpyval._bootstrap.refuse_past_half`).
+        ``alternative`` stands in for the model's own, on a value whose
+        bound that needs no refits is not the others'."""
+        alternative = alternative or self.alternative
         if fits is None:
             fits = self.refits(n_boot, random_state)
         est = np.asarray(estimate, dtype=float)
@@ -125,7 +129,7 @@ class RefitBounds:
                 est,
                 nan_skip=missing,
                 names=names,
-                alternative=self.alternative,
+                alternative=alternative,
             )
 
         def jack_value(fit: Any) -> Any:
@@ -143,7 +147,7 @@ class RefitBounds:
             alpha_ci,
             bound,
             names,
-            alternative=self.alternative,
+            alternative=alternative,
         )
 
 

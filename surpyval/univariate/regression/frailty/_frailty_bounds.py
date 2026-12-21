@@ -130,10 +130,13 @@ def boot_param_cb(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """``param_cb(method=kind)``: the ``kind`` interval of the refits'
     parameter ``name`` (``nan`` for an aliased coefficient), with the one
-    warning about the refits."""
+    warning about the refits. ``alternative`` stands in for the bound
+    that needs no refits (:func:`refit_bounds`'s, the likelihood ratio)
+    on a parameter that does not take it."""
     idx = list(model.parameter_names).index(name)
     fits = rb.refits(n_boot, random_state)
     fits.warn(
@@ -158,5 +161,6 @@ def boot_param_cb(
         random_state,
         fits,
         names=[name],
+        alternative=alternative,
     )
     return np.atleast_1d(cb[0])

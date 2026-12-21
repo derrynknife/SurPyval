@@ -14,6 +14,7 @@ tests force it: ``one_sided`` moves every refit the check sees above the
 estimate, and the warning the model's own call makes is read.
 """
 
+import pickle
 import re
 import warnings
 
@@ -299,6 +300,16 @@ def test_a_frailty_model_names_the_likelihood_ratio(one_sided):
         assert set(followed) == {"lr"}
         low, high = followed["lr"]
         assert low == 0.0 and 0.0 < high < 5.0, (fitter, followed)
+        # A pickle drops the profile of a CoxFrailty's theta, and the
+        # likelihood ratio refuses there: nothing is named. A coefficient's,
+        # and a WeibullFrailty's, are searched from the data it keeps.
+        restored = pickle.loads(pickle.dumps(model))
+        for name in ("theta", model.parameter_names[-2]):
+            followed = _followed(
+                lambda **k: restored.param_cb(name, **k), n_boot=3
+            )
+            kept = fitter is sp.WeibullFrailty or name != "theta"
+            assert set(followed) == ({"lr"} if kept else set()), name
 
 
 # -- composites ---------------------------------------------------------------
