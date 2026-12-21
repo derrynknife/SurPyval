@@ -813,7 +813,9 @@ class BivariateNonParametric(SerialisableMixin):
                 return S if on == "sf" else 1 - S1 - S2 + S
 
             draws = self._bootstrap(grid, stat, n_boot, random_state)
-            out = percentile_interval(draws, alpha_ci, bound, value)
+            out = percentile_interval(
+                draws, alpha_ci, bound, value, alternative="method='wald'"
+            )
             out = out.reshape(len(flat), len(sides))
         if bound != "two-sided":
             out = out[:, 0]

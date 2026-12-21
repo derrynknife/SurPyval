@@ -60,6 +60,7 @@ from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    bound_owner,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -1079,21 +1080,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
         maximum = "verified"
-        # the log intensities over every gap's covariates and periods (in
-        # units of the mean gap): one that runs to 0, or to infinity, for
-        # some of the units has no finite maximum
-        owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
-        logq = lik.engine.layout.design(lik.U[owner], period) @ theta[:Pq]
         names = data.tm.transition_names()
-        runaway = [
-            names[h]
-            for h in range(H)
-            if np.min(logq[:, h]) < _RUNAWAY_LOG_Q
-            or np.max(logq[:, h]) > -_RUNAWAY_LOG_Q
-        ]
-        beta_runaway = np.abs(theta[H:Pq]) > _RUNAWAY_BETA
+        to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
+        runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
         edge = [] if hidden is None else hidden.runaway(theta[Pq:])
-        if runaway or np.any(beta_runaway) or edge:
+        if runaway or effect or edge:
             maximum = "no finite maximum"
         else:
             with np.errstate(all="ignore"), ignoring_warnings():
@@ -1525,6 +1516,61 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         return names.index(name)
 
+    def _refuse_lr_no_maximum(self, name: str) -> None:
+        """Refuse ``method='lr'``, before any search, on a fit with no
+        finite maximum (``maximum``, kept by ``to_dict``): a
+        likelihood-ratio region is measured from the maximum, and there
+        is none to measure from (#1980).
+
+        One such fit keeps its bounds: without covariates, periods or
+        misclassification, where all that ran off is an intensity at 0.
+        Its maximum is on that edge of the closed parameter space, and the
+        region is taken over that space from it, as
+        ``ParametricPanelMultiState``'s is (#1749). With covariates or
+        periods, what ran off can be an effect, which has no value on the
+        edge to measure a region from; such a fit is refused whichever it
+        is. With misclassification, two states whose readings
+        are all exchanged fit as well as the fit itself, and from
+        probabilities at 0 some searches cross to that fit and some do
+        not.
+
+        The alternative named is the fit's own remedy for what ran off.
+        No other method is: ``'wald'`` is ``nan`` where the information
+        matrix is not positive definite (#1976) and meaningless for what
+        depends on the effect that ran off, the bootstrap's refits run off
+        too, and the refit has every method."""
+        if getattr(self, "maximum", None) != "no finite maximum":
+            return
+        hd, H, P = self._hidden, self._layout.H, self._layout.P
+        to_0, to_inf, effect = _run_offs(
+            self._likelihood(), self._theta[:P], H
+        )
+        if hd is None and P == H and not np.any(to_inf):
+            return
+        edge = [] if hd is None else hd.runaway(self._theta[P:])
+        fixes = []
+        if not edge or effect or np.any(to_0 | to_inf):
+            fixes.append(
+                "leave the transition, covariate or period that runs off "
+                "out of the model"
+            )
+        if any("recorded as" in n for n in edge):
+            fixes.append(
+                "leave the misclassification pair whose probability runs "
+                "off out of 'misclassification', or hold its probability "
+                "at a value (a dict)"
+            )
+        if any("initial" in n for n in edge):
+            fixes.append("give 'initial_probabilities' as values")
+        raise ValueError(
+            f"method='lr' is refused by {bound_owner(self)}.{name} on this "
+            "fit: a likelihood-ratio region is measured from the maximum "
+            "of the likelihood, and this fit has none (its maximum is "
+            "'no finite maximum', as the fit warned). To bound it, "
+            + "; and ".join(fixes)
+            + ", and refit."
+        )
+
     def _warn_no_wald(self, what: str) -> None:
         """The one warning a Wald bound gives when the fit has no
         covariance (its information matrix is not finite, or not positive
@@ -1616,7 +1662,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         ``n_boot`` and integer seed); ``'bca'`` is Efron's
         bias-corrected and accelerated (BCa) interval of the same refits
         (Efron 1987), its acceleration from the jackknife over the
-        subjects (each left out once).
+        subjects (each left out once). On a fit with no finite maximum
+        (``maximum`` is ``"no finite maximum"``), ``'lr'`` is refused here
+        and by :meth:`cb` and :meth:`sojourn_cb`: the region is measured
+        from the maximum, and the fit has none. A model without covariates,
+        periods or misclassification keeps it where all that ran off is an
+        intensity at 0: the maximum is on that edge, and the intensity's
+        bound is from 0 to its upper end.
 
         Examples
         --------
@@ -1632,6 +1684,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         array([0.299, 2.539])
         """
         method = check_bound_method(self, "param_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("param_cb")
         if method != "wald":
             from surpyval.multistate import _panel_bounds
 
@@ -2284,6 +2338,23 @@ def _viterbi(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
     return path
 
 
+def _run_offs(
+    lik: _Likelihood, theta: npt.NDArray, H: int
+) -> tuple[npt.NDArray, npt.NDArray, bool]:
+    """What leaves a fit with no finite maximum: which of the ``H`` moves'
+    intensities run to 0, and which to infinity, for some of the units,
+    and whether a covariate or period effect runs off. ``theta`` is the
+    intensities' part of the search vector; the log intensities are read
+    over every gap's covariates and periods, in units of the mean gap."""
+    owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
+    logq = lik.engine.layout.design(lik.U[owner], period) @ theta
+    return (
+        np.min(logq, axis=0) < _RUNAWAY_LOG_Q,
+        np.max(logq, axis=0) > -_RUNAWAY_LOG_Q,
+        bool(np.any(np.abs(theta[H:]) > _RUNAWAY_BETA)),
+    )
+
+
 def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
     """Fisher scoring with the outer product of the units' scores (the
     BHHH matrix, which needs only the gradient), each step halved until
@@ -2765,6 +2836,8 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.041, 0.639])
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             rows = np.zeros((np.size(x), len(self.covariate_names)))
@@ -2841,6 +2914,8 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.394, 3.346])
         """
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("sojourn_cb")
         rows = np.zeros((1, len(self.covariate_names)))
         if method != "wald":
             return self._sojourn_by(
@@ -3223,6 +3298,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         at the same covariates ``Z``).
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             rows = self._rows(Z, np.size(x))
@@ -3262,6 +3339,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("sojourn_cb")
         if method != "wald":
             return self._sojourn_by(
                 method, state, self._z(Z), alpha_ci, bound, n_boot,

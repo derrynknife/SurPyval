@@ -916,6 +916,7 @@ class RecurrentCoxModel(SerialisableMixin):
                     _FITTER_NAME.get(self.kind, "the recurrent fitter")
                 )
             )
+        aliased = np.flatnonzero(np.isnan(self.params))
         if method == "bootstrap":
             return self.cox._bootstrap_cb(
                 x,
@@ -930,8 +931,9 @@ class RecurrentCoxModel(SerialisableMixin):
                 # A WLW event number is one some item reached: a resample
                 # whose items all have fewer events has no such stratum.
                 eventless_missing=self.kind == WLW and self.max_events is None,
+                # (the robust bound is refused below with an aliased column)
+                alternative=None if aliased.size else "method='wald'",
             )
-        aliased = np.flatnonzero(np.isnan(self.params))
         if aliased.size:
             raise ValueError(
                 "The robust bounds on cif need each item's influence on "

@@ -941,6 +941,7 @@ class CompetingRisks(SerialisableMixin):
                 _table_value(own, on, k, self.how, q),
                 nan_skip=True,
                 instead="method='wald'",
+                alternative="method='wald'",
             )
 
         first, last = float(self.x[0]), float(self.x[-1])
@@ -1250,7 +1251,11 @@ class CompetingRisks(SerialisableMixin):
         else:
             fits.warn(likelihood=False, advice="treat the bounds as rough")
         lower, upper = percentile_interval(
-            fits.values.reshape(-1), alpha_ci, "two-sided", mu
+            fits.values.reshape(-1),
+            alpha_ci,
+            "two-sided",
+            mu,
+            alternative="method='wald'",
         )
         return float(lower), float(upper)
 
