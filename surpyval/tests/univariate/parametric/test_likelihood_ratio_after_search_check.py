@@ -456,8 +456,20 @@ def test_a_one_sided_bound_on_sf_warns_of_its_own_side():
 # -- no bound goes unchecked and unwarned --------------------------------
 
 
+def _keep_no_points(mp):
+    """The check without the points a search kept at its bounds. Whether a
+    search keeps one depends on the processor's last digits: CoxLewis's
+    call below kept five of its six, or three, on two processors."""
+    point_of = check._point_of
+    mp.setattr(
+        check,
+        "_point_of",
+        lambda s, b, x: None if x is None else point_of(s, b, x),
+    )
+
+
 def test_a_bound_with_no_point_is_found_one_and_checked():
-    # CoxLewis's remaining faults at 80%: the upper bound is a root of
+    # CoxLewis's remaining faults at 80%: an upper bound can be a root of
     # the walk of the function's profile, with no point of the region the
     # search kept. The check finds the point of least deviance where the
     # function takes the bound's value, and confirms it (silent).
@@ -471,29 +483,32 @@ def test_a_bound_with_no_point_is_found_one_and_checked():
         return x
 
     with pytest.MonkeyPatch.context() as mp:
+        _keep_no_points(mp)
         mp.setattr(check, "_point_on", point_on)
         out, messages = _call(
             lambda: model.remaining_faults_cb(
                 [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
             )
         )
-    assert seen and all(x is not None for x in seen)
+    # (both sides at each of the three times)
+    assert len(seen) == 6 and all(x is not None for x in seen)
     assert not _unconfirmed(messages), messages
     assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
 
 
 def test_a_bound_whose_point_cannot_be_found_warns():
-    # As above, with no point to be found: the bound is not confirmed, and
-    # warns; it is returned as it was.
+    # As above, with no point to be found: no bound is confirmed, and each
+    # time's two warn, once; they are returned as they were.
     model = fresh_conformance_fit("CoxLewis")
     with pytest.MonkeyPatch.context() as mp:
+        _keep_no_points(mp)
         mp.setattr(check, "_point_on", lambda s, d, b: None)
         out, messages = _call(
             lambda: model.remaining_faults_cb(
                 [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
             )
         )
-    assert len(_unconfirmed(messages)) == 1, messages
+    assert len(_unconfirmed(messages)) == 3, messages
     assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
 
 
