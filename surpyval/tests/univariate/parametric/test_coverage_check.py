@@ -8,7 +8,9 @@ estimate must be within three Monte Carlo standard errors of it. The
 seeds and replicate counts were fixed before the first run.
 """
 
+import math
 import warnings
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -35,7 +37,13 @@ def exponential():
 
 
 def _quiet(call, *args, **kwargs):
-    with warnings.catch_warnings():
+    """Every warning is an error, but the check's notice of a long run is
+    off: it is the one warning read from the clock, so with it on, the
+    result would depend on the machine's speed (#1943)."""
+    with (
+        warnings.catch_warnings(),
+        mock.patch.object(_coverage_check, "LONG_RUN", math.inf),
+    ):
         warnings.simplefilter("error")
         return call(*args, **kwargs)
 
@@ -806,6 +814,9 @@ def test_bound_failures_are_counted_by_type(exponential, monkeypatch):
         return cb(self, x, *args, **kwargs)
 
     monkeypatch.setattr(surv.Parametric, "cb", mixed)
+    # the notice of a long run (read from the clock) is a warning naming
+    # coverage_check too: off, so the count is the same on any machine
+    monkeypatch.setattr(_coverage_check, "LONG_RUN", math.inf)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         check = exponential.coverage_check([1.0], n_sim=10, random_state=1)

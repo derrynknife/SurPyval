@@ -492,6 +492,11 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The ``coverage_check`` tests that turn every warning into an error no
+  longer depend on the machine's speed: they switch off the check's
+  notice of a long run, the one warning it reads from the clock, and
+  stay strict about every other warning. On a slow machine the notice
+  fired and failed a test (#1943).
 - The weekly coverage run measures the released code: the calibration
   studies of ``calibration-weekly.yml`` check out ``main``, not ``dev``,
   so ``docs/Coverage.rst`` reports the coverage of the version a user
