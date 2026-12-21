@@ -202,6 +202,24 @@ REFUSALS = [
 ]
 
 
+#: A refusal whose words say it is a known gap (WeibullAH's
+#: likelihood-ratio refusal, #1929, as the registry's fit gives it): not
+#: built, though it gives a reason.
+REFUSALS.append(
+    (
+        "'method' must be one of 'wald', 'bootstrap' or 'bca'; got 'lr'. "
+        "WeibullAH.cb has no likelihood-ratio bound: its likelihood-ratio "
+        "region can hold a second optimum, at a large Weibull shape, and "
+        "the search can stop at the first, short of the region's extreme "
+        "with no warning (a 95% upper bound on the hazard was found 7.8% "
+        "short of a point inside the region); it is a known gap, refused "
+        "until the search reaches the second optimum. Use "
+        "method='bootstrap' or method='bca' (the case bootstrap).",
+        "not built",
+    )
+)
+
+
 @pytest.mark.parametrize("message, expected", REFUSALS)
 def test_refusal_class(matrix, message, expected):
     assert matrix.refusal_class(message) == expected
@@ -713,3 +731,146 @@ def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
     assert where in section
     assert "model.param_cb('rho', method='wald')" in section
     assert "undefined on this fit, documented: every number nan" in page
+
+
+def test_the_case_entry_beats_the_class_and_the_function_beats_star(
+    fresh_used, monkeypatch
+):
+    m = fresh_used
+    words = r"The Wald confidence bound on the parameter 'rho'"
+    for key, where in (
+        (("RenewalModel", "param_cb", "wald"), "the class's"),
+        (("ARA", "*", "wald"), "the case's, any function"),
+        (("ARA", "param_cb", "wald"), "the case's, this function"),
+    ):
+        monkeypatch.setitem(m.DOCUMENTED_NAN, key, (where, words))
+    call = _nan_call("wald", [ARA_RHO])
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the case's, this function"
+    monkeypatch.delitem(m.DOCUMENTED_NAN, ("ARA", "param_cb", "wald"))
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the case's, any function"
+    monkeypatch.delitem(m.DOCUMENTED_NAN, ("ARA", "*", "wald"))
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the class's"
+
+
+def test_the_detail_is_the_warning_that_matched(fresh_used):
+    m = fresh_used
+    first = (
+        "RuntimeWarning: The bound was checked after the search and "
+        "could not be confirmed."
+    )
+    call = _nan_call("lr", [first, OFFSET_LR])
+    state = _classify(m, call, CB_ROW, "Weibull[offset]", "Parametric")
+    assert state[0] == m.DOCUMENTED
+    # (the second warning, its white space as the match read it)
+    assert state[2] == " ".join(OFFSET_LR.split())
+
+
+def test_a_long_warning_is_matched_whole(fresh_used):
+    """A joint function's warning quotes every point of the query: the
+    entry's words come after the first 300 characters of a long one."""
+    m = fresh_used
+    points = [[float(i), float(i + 1)] for i in range(30)]
+    warning = (
+        f"RuntimeWarning: The Wald confidence bound on sf at x = {points} "
+        "is undefined: its delta-method variance is negative or not "
+        "finite, so the parameter covariance is not positive definite."
+    )
+    assert len(warning) > 300 and len(warning) <= m.WARNING_KEEP
+    state = _classify(
+        m, _nan_call("wald", [warning]), CB_ROW, "AMHCopula", "CopulaModel"
+    )
+    assert state[0] == m.DOCUMENTED
+    assert len(state[2]) <= 300
+
+
+def test_a_documented_parameter_merges_as_a_refused_one(matrix, data):
+    """A param_cb whose one parameter is documented and the others
+    offered is offered, with the parameter listed, and the page lists it
+    with its document; every parameter documented is documented."""
+    from types import SimpleNamespace
+
+    m = matrix
+    assert m._merge(
+        [
+            (m.OFFERED, "", "", "alpha"),
+            (m.DOCUMENTED, "the page", ARA_RHO, "rho"),
+        ]
+    ) == (m.OFFERED, "", "", ["rho"])
+    assert m._merge(
+        [
+            (m.DOCUMENTED, "the page", ARA_RHO, "rho"),
+            (m.DOCUMENTED, "the page", ARA_RHO, "q"),
+        ]
+    ) == (m.DOCUMENTED, "the page", ARA_RHO, ["rho", "q"])
+
+    def returned(values, warnings_seen=()):
+        call = _nan_call("wald", warnings_seen, values=values)
+        call["kwargs"] = {"method": "wald"}
+        return call
+
+    row = {
+        "function": "param_cb",
+        "target": None,
+        "kind_of_bound": "param",
+        "parts": ["alpha", "beta", "rho"],
+        "swept": ["wald"],
+    }
+    out = {**PARAM_ROW, "target": None}
+    calls = {
+        "param_cb|None|wald|alpha": returned(("1.0", "2.0")),
+        "param_cb|None|wald|beta": returned(("0.5", "1.5")),
+        "param_cb|None|wald|rho": returned(("nan", "nan"), [ARA_RHO]),
+    }
+    # (the conformance suite's refusal checks are not needed: no refusals)
+    builder = m._Builder({}, SimpleNamespace(_refusal_problem=None))
+    builder.current = "ARA"
+    builder.recalls, builder.retimes = {}, {}
+    # (the committed data's reasons first, so its cells' indices hold)
+    for text in data["reasons"]:
+        builder.keep(text)
+    cell = builder.cell(
+        row, out, calls, "param_cb|None|", "wald", "RenewalModel"
+    )
+    assert cell["state"] == m.OFFERED
+    assert cell["refused_for"] == ["rho"]
+    where = m.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    assert builder.reasons[cell["documented"]["where"]] == where
+    assert cell["documented"]["parts"] == ["rho"]
+
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "ARA"]
+    small["reasons"] = list(builder.reasons)
+    target = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
+    )
+    target["cells"]["wald"] = cell
+    lists = matrix._lists(small)
+    assert [(i["case"], i["cell"]) for i in lists["documented"]] == [
+        ("ARA", m.OFFERED)
+    ]
+    page = matrix.render(small)
+    assert "model.param_cb('rho', method='wald')" in page
+    assert (
+        "documented (counted with the refusals by design): 0 cells, and 1 "
+        "parameters of offered cells" in page
+    )
+
+
+def test_every_closing_decision_is_a_heading_of_decisions(matrix):
+    headings = {
+        line[4:].strip()
+        for line in (ROOT / "DECISIONS.md").read_text().splitlines()
+        if line.startswith("### ")
+    }
+    missing = sorted(
+        {v[0] for v in matrix.CLOSED_BY_DECISION.values()} - headings
+    )
+    assert not missing, (
+        "CLOSED_BY_DECISION cites decisions that are not headings of "
+        f"DECISIONS.md: {missing}"
+    )

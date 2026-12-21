@@ -125,6 +125,11 @@ GROUPS: OrderedDict[str, tuple[str, ...]] = OrderedDict(
 GROUP_OF = {kind: group for group, kinds in GROUPS.items() for kind in kinds}
 RESAMPLED = ("bootstrap", "bca", "parametric_bootstrap")
 N_BOOT = 5
+#: How much of a warning a call keeps ("Category: message"): enough that a
+#: DOCUMENTED_NAN pattern is matched on the whole warning, not on a cut
+#: one (a joint function's warning quotes every point of the query). The
+#: page shows less.
+WARNING_KEEP = 2000
 
 #: The states of a cell.
 OFFERED, REFUSED, NOT_FEASIBLE, UNEXPLAINED = (
@@ -770,9 +775,9 @@ def _probe_one(case, model, row, kind, part, timeout, whole=False, extra=None):
                 continue
             kept = []
             for w in caught:
-                text = f"{w.category.__name__}: {w.message}"
+                text = f"{w.category.__name__}: {w.message}"[:WARNING_KEEP]
                 if text not in kept:
-                    kept.append(text[:300])
+                    kept.append(text)
             record["warnings"] = kept[:3]
         break
     record["seconds"] = round(time.perf_counter() - started, 2)
@@ -1522,9 +1527,17 @@ CLOSED_BY_DECISION: dict[tuple[str, str, str], tuple[str, str]] = {
 #: reported)
 CLOSED_USED: set = set()
 
-_WALD_DOC = (
-    "docs/Parametric Estimation.rst (a Wald bound needs a positive "
-    "variance)"
+_RESTORATION_DOC = (
+    "docs/Recurrent Event Modelling with SurPyval.rst (a restoration "
+    "parameter on the edge of its range has no standard error)"
+)
+_AMH_DOC = (
+    "docs/Multivariate Modelling with SurPyval.rst (a parameter on a bound "
+    "of its space, an AMH theta of 1, has no Wald interval)"
+)
+_AMH_CB_DOC = (
+    "CopulaModel.cb's docstring (a delta-method variance that is not "
+    "positive gives nan, with a warning)"
 )
 _WALD_PD = (
     r"The Wald confidence bound on the parameter '{name}' is undefined: "
@@ -1532,8 +1545,9 @@ _WALD_PD = (
     r"information matrix is not positive definite"
 )
 _OFFSET_LR = (
-    "Parametric.cb's docstring (an offset model's region that reaches the "
-    "first failure with its offset)",
+    "docs/Parametric SurPyval Modelling.rst (an offset model's region that "
+    "reaches the offset at the first failure: the bounds on functions of "
+    "the model are nan, with a warning)",
     r"The likelihood-ratio region of this offset model at this level "
     r"reaches the first failure with its offset, where the likelihood is "
     r"unbounded",
@@ -1549,7 +1563,7 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
     # the AMH copula's theta on the edge of its support (-1, 1)
     **{
         ("AMHCopula", fn, "wald"): (
-            _WALD_DOC,
+            _AMH_DOC,
             r"The Wald confidence bound on the parameter 'theta' is "
             r"undefined: the estimate \S+ is on the edge of its support",
         )
@@ -1557,20 +1571,26 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
     },
     # ... and so a negative delta-method variance of its joint functions
     ("AMHCopula", "cb", "wald"): (
-        _WALD_DOC,
+        _AMH_CB_DOC,
         r"The Wald confidence bound on \w+ at x = .* is undefined: its "
         r"delta-method variance is negative or not finite",
     ),
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
-    ("ARA", "param_cb", "wald"): (_WALD_DOC, _WALD_PD.format(name="rho")),
-    ("ARI", "param_cb", "wald"): (_WALD_DOC, _WALD_PD.format(name="rho")),
+    ("ARA", "param_cb", "wald"): (
+        _RESTORATION_DOC,
+        _WALD_PD.format(name="rho"),
+    ),
+    ("ARI", "param_cb", "wald"): (
+        _RESTORATION_DOC,
+        _WALD_PD.format(name="rho"),
+    ),
     ("GeneralizedRenewal", "param_cb", "wald"): (
-        _WALD_DOC,
+        _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
     ("GeneralizedRenewal[kijima ii]", "param_cb", "wald"): (
-        _WALD_DOC,
+        _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
@@ -1587,12 +1607,13 @@ def documented_nan(
     function: str,
     kind: str | None,
     warnings_seen: list[str] | None,
-) -> str | None:
+) -> tuple[str, str] | None:
     """Where the package documents a nan bound of ``kind`` on
     ``function`` of case ``case`` (of class ``cls``) that came with the
-    warnings ``warnings_seen``, or None: the first entry of
-    :data:`DOCUMENTED_NAN` for the case or class, the function or "*",
-    whose words one of the warnings has."""
+    warnings ``warnings_seen``, and the warning that says so, or None:
+    the first entry of :data:`DOCUMENTED_NAN` for the case, then the
+    class, for the function, then "*", whose words one of the warnings
+    has (the first such warning)."""
     texts = [" ".join(str(w).split()) for w in warnings_seen or ()]
     if kind is None:
         return None
@@ -1602,9 +1623,12 @@ def documented_nan(
         for fn in (function, "*"):
             key = (name, fn, kind)
             found = DOCUMENTED_NAN.get(key)
-            if found and any(re.search(found[1], t) for t in texts):
-                DOCUMENTED_USED.add(key)
-                return found[0]
+            if not found:
+                continue
+            for text in texts:
+                if re.search(found[1], text):
+                    DOCUMENTED_USED.add(key)
+                    return found[0], text
     return None
 
 
@@ -2765,11 +2789,12 @@ def _classify(call, row, default_call, problem_of, case=None, cls=None):
             and result.get("nan") == result.get("size")
             and call.get("warnings")
         ):
-            where = documented_nan(
+            found = documented_nan(
                 case, cls, row["function"], kind, call["warnings"]
             )
-            if where:
-                return DOCUMENTED, where, call["warnings"][0][:300]
+            if found:
+                # (the warning that matched, as the page shows it)
+                return DOCUMENTED, found[0], found[1][:300]
         if not result.get("finite"):
             what = "returned no finite number (NaN)"
             if row.get("nan_ok"):
@@ -2817,7 +2842,8 @@ def _classify(call, row, default_call, problem_of, case=None, cls=None):
 
 #: The rule that splits a refusal: it is NOT BUILT (a gap) where its own
 #: words say the bound has not been built or computed for this model
-#: (check_bound_method's generic reasons among them), and BY DESIGN where
+#: (check_bound_method's generic reasons among them), or that its refusal
+#: is a known or documented gap, and BY DESIGN where
 #: they give a reason the bound does not exist for it (no likelihood to
 #: profile, a cube-root limit, no pivot, ...). Read on the refusal's
 #: reason, the message less its list of values and its "Use ..."
@@ -2827,7 +2853,8 @@ NOT_BUILT_TEXT = re.compile(
     r"|\bnot (?:yet )?implemented\b"
     r"|\bno\b[^.;]*?\b(?:is|are) (?:built|offered)\b"
     r"|\b(?:is|are) built (?:only )?for\b[^.;]*\bnot for\b"
-    r"|\bmethod='bca' is offered by\b",
+    r"|\bmethod='bca' is offered by\b"
+    r"|\b(?:known|documented) gap\b",
     re.IGNORECASE,
 )
 
@@ -2890,15 +2917,19 @@ def _merge(parts):
         )
     parts = estimated or parts[:1]
     states = [p[0] for p in parts]
-    for state in (UNEXPLAINED, "slow", DOCUMENTED):
+    for state in (UNEXPLAINED, "slow"):
         if state in states:
             bad = [p for p in parts if p[0] == state]
             return bad[0][:3] + ([p[3] for p in bad],)
     if all(s == OFFERED for s in states):
         return parts[0][:3] + ([],)
     if OFFERED in states:
+        # (a documented part merges as a refused part does: the cell is
+        # offered, and the part is listed; Builder.cell keeps its document)
         refused = [p[3] for p in parts if p[0] != OFFERED]
         return (OFFERED, "", "", refused)
+    if all(s == DOCUMENTED for s in states):
+        return parts[0][:3] + ([p[3] for p in parts],)
     return parts[0][:3] + ([],)
 
 
@@ -3043,6 +3074,7 @@ class _Builder:
 
     def cell(self, row, out, calls, prefix, kind, cls):
         parts, texts, messages, notes = [], {}, {}, {}
+        documented: dict[str, tuple] = {}
         by_part: dict = {}
         for part in row["parts"]:
             own_notes: dict = {}
@@ -3084,6 +3116,8 @@ class _Builder:
                             (cls, row["function"], kind, found)
                         )
             parts.append((*state, part))
+            if state[0] == DOCUMENTED:
+                documented[part] = (state[1], state[2])
             if state[0] in (UNEXPLAINED, "slow", SKIPPED, DOCUMENTED):
                 texts[part] = _call_text(row, call, part)
             if call.get("status") == "valueerror":
@@ -3107,6 +3141,17 @@ class _Builder:
             # (the call of the part whose state and detail the cell shows)
             first = refused_parts[0] if refused_parts else None
             cell["call"] = texts.get(first) or next(iter(texts.values()), "")
+        if documented and state != DOCUMENTED:
+            # documented parts of a cell that shows another state (an
+            # offered param_cb whose other parameters have a bound): the
+            # page lists them with their document all the same
+            first = next(iter(documented))
+            cell["documented"] = {
+                "parts": list(documented),
+                "where": self.keep(documented[first][0]),
+                "warning": self.keep(documented[first][1]),
+                "call": texts.get(first, ""),
+            }
         if messages and state in (REFUSED, NOT_FEASIBLE):
             message = next(iter(messages.values()))
             cell["reason"] = self.keep(_reason(message))
@@ -3581,10 +3626,24 @@ class _Lister:
                 "kind": kind,
                 "where": cell.get("sub", ""),
                 "call": cell.get("call", ""),
+                "cell": state,
             }
             if "detail" in cell:
                 item["warning"] = self.reasons[cell["detail"]]
             self.documented.append(item)
+        elif "documented" in cell:
+            part = cell["documented"]
+            self.documented.append(
+                {
+                    "case": case["case"],
+                    "function": label,
+                    "kind": kind,
+                    "where": self.reasons[part["where"]],
+                    "call": part["call"],
+                    "warning": self.reasons[part["warning"]],
+                    "cell": state,
+                }
+            )
         if "seconds" in cell and state != "slow":
             self.took.append(
                 {
@@ -3667,7 +3726,7 @@ class _Lister:
         if state == REFUSED and kind in KINDS:
             judged = feasibility(cls, names, row["function"], kind)
             if all(
-                c["state"] in (REFUSED, NOT_FEASIBLE)
+                c["state"] in (REFUSED, NOT_FEASIBLE, DOCUMENTED)
                 for c in row["cells"].values()
             ):
                 # every kind refused: the function itself does not apply
@@ -4217,7 +4276,8 @@ SYMBOLS = (
         "◌",
         "refused as not built: a ValueError whose reason says the bound is "
         'not built for this fit ("is not built", "not implemented", '
-        '"no ... is built" or "offered", "built for X, not for Y"; '
+        '"no ... is built" or "offered", "built for X, not for Y", '
+        '"method=\'bca\' is offered by", a "known" or "documented gap"; '
         "check_bound_method's generic reasons among them; the script's "
         "refusal_class)",
     ),
@@ -4228,8 +4288,10 @@ SYMBOLS = (
         "warning that says why and that matches the script's "
         "DOCUMENTED_NAN entry for the case or class, function and kind "
         "(the page or docstring that documents it); counted with the "
-        "refusals by design, and listed below. A nan with no warning, or "
-        "with other words, is unexplained",
+        "refusals by design, and listed below. A documented parameter of a "
+        "param_cb whose other parameters have a bound leaves the cell "
+        "offered, as a refused one does, and is listed below too. A nan "
+        "with no warning, or with other words, is unexplained",
     ),
     (
         "?",
@@ -4440,6 +4502,7 @@ def render(data):
     add("")
     lists = data["lists"]
     row_level = sum(1 for u in lists["unexplained"] if u["kind"] == UNKNOWN)
+    documented = sum(1 for d in lists["documented"] if d["cell"] == DOCUMENTED)
     add(
         f"Gaps: {len(lists['gaps'])} (by class and kind); refusals that do "
         "not name the argument, the reason or an alternative: "
@@ -4453,7 +4516,8 @@ def render(data):
         f"{len(lists['unexplained']) - row_level} cells, and {row_level} "
         "row whose method= is not checked; undefined on this fit, "
         "documented (counted with the refusals by design): "
-        f"{len(lists['documented'])} cells; still running at the limit: "
+        f"{documented} cells, and {len(lists['documented']) - documented} "
+        "parameters of offered cells; still running at the limit: "
         f"{len(lists['slow'])} cells; disagreements with the registry: "
         f"{len(lists['disagreements'])} cells; bound methods the registry "
         f"does not declare: {len(lists['undeclared'])}; not called: "
@@ -4730,8 +4794,10 @@ def _render_documented(lists: dict[str, Any], add: Any) -> None:
         "documents that nan: the warning has the words of the script's "
         "``DOCUMENTED_NAN`` entry for the case or class, function and "
         "kind, which cites the document. Counted with the refusals by "
-        "design in the totals and the survey's view. By document, each "
-        "cell with its call and the warning."
+        "design in the totals and the survey's view. A parameter of a "
+        "``param_cb`` whose other parameters have a bound merges as a "
+        "refused parameter does: the cell is offered, and the parameter is "
+        "listed here. By document, each call with its warning."
     )
     add("")
     if not lists["documented"]:
@@ -4745,8 +4811,13 @@ def _render_documented(lists: dict[str, Any], add: Any) -> None:
         add("")
         for item in items:
             text = f"- {_rst(item['case'])}: {_literal(item['call'])}"
+            if item.get("cell", DOCUMENTED) != DOCUMENTED:
+                text += f" (the cell: {item['cell']}, for its other parts)"
             if item.get("warning"):
-                text += f" ({_rst(item['warning'][:200])})"
+                warning = item["warning"]
+                if len(warning) > 200:
+                    warning = warning[:200].rsplit(" ", 1)[0] + " ..."
+                text += f": {_rst(warning)}"
             add(text)
         add("")
 

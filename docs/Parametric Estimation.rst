@@ -1295,7 +1295,7 @@ probabilities. Where the hazard or density is 0 (below an offset, say) both
 bounds are 0.
 
 A Wald bound needs a positive variance. Where the inverse of the observed
-information has a negative variance -- it is not positive definite, typically
+information has a negative or non-finite variance -- it is not positive definite, typically
 because an estimate is on or near a boundary of the parameter space -- or
 where an estimate sits on the edge of its support, no Wald bound exists:
 ``param_cb`` and ``cb`` return ``nan`` there, with a warning saying why. A
