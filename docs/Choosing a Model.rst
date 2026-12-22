@@ -378,9 +378,12 @@ data set has the 90% set [2.8, 6.9] and [11.25, 17.92] and the interval
 [11.25, 17.92] (#1739). Finding every piece would need a global search of
 the profile, which is not done. A band's bound on a function (``cb``,
 ``quantile_cb``, ``mean_cb``) is that function's first crossing in the same
-way: a LogNormalAH's 1e-10 upper bound on ``hf(13.81)`` is 1.2109, where
-another piece of the region, with the baseline's ``sigma`` near 0.05,
-reaches 3.119.
+way. The pieces are those of the function's values, not of the parameters:
+a set of parameters apart from the estimate's still counts where its values
+of the function overlap those around the estimate. The additive hazards
+models on most baselines have such a set, which the search does not reach,
+so their likelihood-ratio bounds are refused (:doc:`/Regression Modelling
+with SurPyval`).
 
 Compare models only on the same data: an AIC from one data set says nothing
 about a fit to another.

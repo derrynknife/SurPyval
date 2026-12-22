@@ -1,4 +1,4 @@
-"""NormalAH, LogisticAH and GammaAH refuse their likelihood-ratio bounds.
+"""Additive hazards baselines that refuse their likelihood-ratio bounds.
 
 As ``WeibullAH`` does (``test_weibull_ah_lr_gap.py``), a documented gap
 (maintainer, 19 Dec 2026): on each baseline's conformance fixture the
@@ -13,6 +13,20 @@ piece of it, with no warning.
   the estimate's between the 95% and 99% levels; at 99% the upper bounds
   on ``Hf``, ``hf`` and ``df`` at ``t = 2``, ``Z = [0, 1.8]`` were 11 to
   19% short. At 95% that fixture shows no shortfall.
+- LogNormalAH, and ``AH`` of a BirnbaumSaunders, InverseGaussian,
+  GumbelLEV or LogLogistic: the region has a second piece, apart from the
+  estimate's, whose values of the bounded function overlap the estimate's
+  piece's and pass them. A bound is the first crossing of the function's
+  profile (``Choosing a Model.rst``), so it should reach them; the 95%
+  upper bounds on ``hf(3)`` at ``Z = [0, 1.8]`` were 16 to 20% short
+  (``test_the_bound_was_short_of_the_region``).
+- GumbelAH: the 99% lower bound on ``hf(14)`` at ``Z = [1, 0.7]`` was
+  0.183511 where a point of the region gives 0.175535.
+- ``AH(Rayleigh)`` fitted with ``center=True``: the 95% upper bound on
+  ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.061590, where a point
+  of the region gives 0.148670 (59% short).
+
+The baseline is read by its class: ``AH(Gauss)`` is NormalAH.
 
 The check after the search does not see these cases (the more extreme
 point lies in a far basin), so the refusal is the models' own rule. Each
@@ -20,7 +34,7 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-LogNormalAH, GumbelAH and ExponentialAH keep their bounds.
+ExponentialAH and ``AH(Gompertz)`` keep their bounds.
 """
 
 import re
@@ -28,9 +42,12 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import surpyval as sp
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+)
 
 ROW = np.array([[0.0, 1.8]])
 
@@ -49,10 +66,49 @@ REFUSED = {
         "a second piece, at a large Gamma shape, which at high levels "
         "joins the estimate's",
     ),
+    "LogNormalAH": ("LogNormal", "a second piece, at a small sigma,"),
+    "BirnbaumSaundersAH": (
+        "BirnbaumSaunders",
+        "a second piece, at a small alpha,",
+    ),
+    "InverseGaussianAH": (
+        "InverseGaussian",
+        "a second piece, at a large lam,",
+    ),
+    "GumbelLEVAH": (
+        "GumbelLEV",
+        "a second piece, at a late location with a small sigma,",
+    ),
+    "LogLogisticAH": (
+        "LogLogistic",
+        "a second piece, at a large LogLogistic shape,",
+    ),
+    "GumbelAH": (
+        "Gumbel",
+        "a 99% lower bound on the hazard was found 4.5% above its value",
+    ),
+    "RayleighAH": (
+        "Rayleigh",
+        "a 95% upper bound on the hazard was found 59% short",
+    ),
 }
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
 #: own refusal, which names the Wald bound, comes first.
-WHOLE_LINE = {"NormalAH", "LogisticAH"}
+WHOLE_LINE = {"NormalAH", "LogisticAH", "GumbelLEVAH", "GumbelAH"}
+
+
+def _fitter(owner):
+    """The fitter of ``owner``: ``sp.NormalAH``, or ``AH`` of the baseline
+    where SurPyval has no model by that name (``GumbelLEVAH``)."""
+    return getattr(sp, owner, None) or sp.AH(getattr(sp, owner[:-2]))
+
+
+def _fresh(owner):
+    """``owner`` fitted to the additive hazards conformance fixture."""
+    if hasattr(sp, owner):
+        return fresh_conformance_fit(owner)
+    d = fresh_conformance_fit("ExponentialAH").data
+    return _quiet(lambda: _fitter(owner).fit(d.x, d.Z, c=d.c, n=d.n))
 
 
 def _quiet(f):
@@ -63,7 +119,7 @@ def _quiet(f):
 
 @pytest.fixture(scope="module", params=sorted(REFUSED))
 def fitted(request):
-    return request.param, fresh_conformance_fit(request.param)
+    return request.param, _fresh(request.param)
 
 
 def _calls(model):
@@ -98,6 +154,8 @@ def _check_refusal(message, owner, name, given="lr"):
     assert f"{owner}.{name} has no likelihood-ratio bound" in message
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
+    assert "only on the baselines where they were checked" in message
+    assert "Exponential and Gompertz" in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -135,7 +193,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
     # bound in any case: that refusal, which names the Wald bound, is
     # given as before, not the gap's.
     for owner in sorted(WHOLE_LINE):
-        model = fresh_conformance_fit(owner)
+        model = _fresh(owner)
         with pytest.raises(ValueError) as refusal:
             model.mean_cb(ROW, method="lr")
         message = str(refusal.value)
@@ -146,7 +204,7 @@ def test_a_whole_line_mean_keeps_its_own_refusal():
 
 @pytest.mark.parametrize("owner", sorted(REFUSED))
 def test_the_baseline_given_to_AH_is_refused_too(owner):
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     dist = getattr(sp, REFUSED[owner][0])
     model = _quiet(lambda: sp.AH(dist).fit(data.x, data.Z, c=data.c, n=data.n))
     with pytest.raises(ValueError) as refusal:
@@ -158,10 +216,10 @@ def test_the_baseline_given_to_AH_is_refused_too(owner):
 def test_a_fit_to_time_varying_covariates_names_only_what_runs(owner):
     # Such a fit has no bootstrap either: the likelihood-ratio refusal,
     # and the bootstrap's, name the Wald bound alone, with its caveat.
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     x = np.ravel(data.x)
     model = _quiet(
-        lambda: getattr(sp, owner).fit_tvc(
+        lambda: _fitter(owner).fit_tvc(
             np.arange(x.size),
             np.zeros(x.size),
             x,
@@ -208,10 +266,10 @@ def test_a_weighted_fit_keeps_the_weights_refusal(owner):
     # Wald bound on the robust covariance, which runs: given as before.
     from surpyval.utils.weights import WeightedRefusal
 
-    data = fresh_conformance_fit(owner).data
+    data = _fresh(owner).data
     x = np.ravel(data.x)
     model = _quiet(
-        lambda: getattr(sp, owner).fit(
+        lambda: _fitter(owner).fit(
             x,
             np.asarray(data.Z, float),
             c=np.ravel(data.c),
@@ -228,6 +286,12 @@ def test_a_weighted_fit_keeps_the_weights_refusal(owner):
         assert REFUSED[owner][1] not in str(refusal.value)
 
 
+#: Baselines whose hazard dies away after its peak: a refit with
+#: ``beta'Z < 0`` has a survival that does not fall to 0, whose mean reads
+#: as infinite, and the mean's upper bound with it.
+DYING_HAZARD = {"LogNormalAH", "LogLogisticAH"}
+
+
 def test_the_alternatives_named_run_on_the_same_fit(fitted):
     # Every bound method by the bootstrap and BCa, the mean of a baseline
     # on the whole line included (whose likelihood-ratio refusal is its
@@ -237,6 +301,9 @@ def test_the_alternatives_named_run_on_the_same_fit(fitted):
         for method in ("bootstrap", "bca"):
             kwargs = {"method": method, "n_boot": 20, "random_state": 1}
             lo, hi = _quiet(lambda: np.ravel(call(model, kwargs)))
+            if name == "mean_cb" and owner in DYING_HAZARD:
+                assert np.isfinite(lo) and lo <= hi, (label, method)
+                continue
             assert np.isfinite([lo, hi]).all() and lo <= hi, (label, method)
     est = float(np.ravel(model.hf(2.0, ROW))[0])
     lo, hi = np.ravel(model.cb(2.0, ROW, on="hf"))
@@ -251,7 +318,9 @@ def test_the_bootstraps_warning_does_not_send_the_user_to_lr(fitted):
             2.0, ROW, on="hf", method="bootstrap", n_boot=20, random_state=1
         )
     messages = [str(w.message) for w in caught]
-    assert any("treat the bounds as rough" in m for m in messages), messages
+    # (every one of GumbelAH's refits reached a verified maximum)
+    if owner != "GumbelAH":
+        assert any("treat the bounds as rough" in m for m in messages)
     assert not any("method='lr'" in m for m in messages), messages
 
 
@@ -265,7 +334,7 @@ def _competing_risks(models):
 
 @pytest.mark.parametrize("owner", sorted(REFUSED))
 def test_a_competing_risks_regression_refuses(owner):
-    model = _competing_risks({"a": sp.WeibullPH, "b": getattr(sp, owner)})
+    model = _competing_risks({"a": sp.WeibullPH, "b": _fitter(owner)})
     for event, on in (("a", "cif"), (None, "sf")):
         with pytest.raises(ValueError) as refusal:
             model.cb(4.0, [[0.5]], event, on=on, method="lr")
@@ -310,7 +379,7 @@ def test_a_multi_state_regression_refuses(owner):
         _mgus2_multi_state,
     )
 
-    model = _mgus2_multi_state(getattr(sp, owner))
+    model = _mgus2_multi_state(_fitter(owner))
     for name, call in (
         ("cb", lambda: model.cb(120, [1], "pcm", method="lr")),
         (
@@ -345,7 +414,7 @@ def _run_off_panel(owner):
     Z = (visits["i"] % 2).astype(float)
     model = {t: sp.ExponentialPH for t in TM.transitions}
     if owner is not None:
-        model[("healthy", "ill")] = getattr(sp, owner)
+        model[("healthy", "ill")] = _fitter(owner)
     return _quiet(
         lambda: ParametricPanelMultiStateRegression.fit(
             visits["x"],
@@ -404,13 +473,248 @@ def test_no_finite_maximum_advice_does_not_send_the_user_to_lr(owner):
     assert "use method='lr'" in refit_advice(plain)
 
 
-@pytest.mark.parametrize("owner", ["LogNormalAH", "GumbelAH", "ExponentialAH"])
+@pytest.mark.parametrize("owner", ["GompertzAH", "ExponentialAH"])
 def test_the_other_additive_hazards_baselines_keep_their_bounds(owner):
-    # LogNormalAH's far piece of the region does not join the estimate's
-    # at 95% or 99% (its 99% margin is 0.52); GumbelAH's one shortfall
-    # found is warned by the check after the search.
-    model = fresh_conformance_fit(owner)
+    model = _fresh(owner)
     assert model._lr_gap() is None
-    name = model.parameter_names[0]
+    name = model.parameter_names[-1]
     lo, hi = model.param_cb(name, method="lr")
-    assert lo < model.params[0] < hi
+    assert lo < model.params[-1] < hi
+    est = float(np.ravel(model.sf(3.0, ROW))[0])
+    lo, hi = np.ravel(model.cb(3.0, ROW, method="lr"))
+    assert lo < est < hi
+
+
+@pytest.mark.parametrize(
+    "alias, family", [("Gauss", "NormalAH"), ("Galton", "LogNormalAH")]
+)
+def test_a_baseline_under_another_name_refuses_as_its_family(alias, family):
+    model = _fresh(alias + "AH")
+    np.testing.assert_array_equal(model.params, _fresh(family).params)
+    for label, (name, call) in _calls(model).items():
+        if name == "mean_cb" and family in WHOLE_LINE:
+            continue
+        with pytest.raises(ValueError) as refusal:
+            call(model, {"method": "lr"})
+        message = str(refusal.value)
+        assert f"{alias}AH.{name} has no likelihood-ratio bound" in message
+        assert REFUSED[family][1] in message
+        for method in ("bootstrap", "bca"):
+            assert f"method='{method}'" in message.split("Use ", 1)[1]
+
+
+def test_the_baselines_surpyval_names_twice_are_tested():
+    # Every name of a distribution in the namespace whose class is another
+    # name's: a new alias of a refused baseline is refused with it.
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+
+    names = {}
+    for name in dir(sp):
+        dist = getattr(sp, name)
+        if isinstance(dist, ParametricFitter):
+            names.setdefault(type(dist), []).append(name)
+    twice = sorted(sorted(v) for v in names.values() if len(v) > 1)
+    assert twice == [["Galton", "LogNormal"], ["Gauss", "Normal"]]
+
+
+def test_composites_refuse_on_a_baseline_under_another_name():
+    model = _competing_risks({"a": sp.WeibullPH, "b": sp.AH(sp.Gauss)})
+    with pytest.raises(ValueError) as refusal:
+        model.cb(4.0, [[0.5]], "a", on="cif", method="lr")
+    assert "the model of cause 'b' is a GaussAH" in str(refusal.value)
+    assert REFUSED["NormalAH"][1] in str(refusal.value)
+
+
+#: What the search returned, with no warning but where said, and a path of
+#: straight segments inside the region from a point where the function is
+#: between the estimate and that bound to one where it is past it:
+#: ``(center, level, x, row, {on: (side, bound)}, path, baseline)``.
+#: (LogLogistic's ``sf`` bound warned.)
+_AT_3 = (False, 0.95, 3.0, [0.0, 1.8])
+SHORT = {
+    "LogNormalAH": (
+        *_AT_3,
+        {"sf": (-1, 0.66724882), "hf": (1, 0.14235874)},
+        [[2.6771, 0.1506, 0.072, 0.0728], [2.6853, 0.0927, 0.0713, 0.0952]],
+        lambda p: stats.lognorm(p[1], scale=np.exp(p[0])),
+    ),
+    "BirnbaumSaundersAH": (
+        *_AT_3,
+        {"sf": (-1, 0.66864245), "hf": (1, 0.13918448)},
+        [
+            [0.0837, 14.0806, 0.1023, 0.0707],
+            [0.1107, 14.3019, 0.0747, 0.0931],
+        ],
+        lambda p: stats.fatiguelife(p[0], scale=p[1]),
+    ),
+    "InverseGaussianAH": (
+        *_AT_3,
+        {"sf": (-1, 0.66911843), "hf": (1, 0.13853455)},
+        [
+            [14.1448, 1547.0498, 0.0724, 0.0675],
+            [14.5186, 1299.4449, 0.0675, 0.0917],
+        ],
+        lambda p: stats.invgauss(p[0] / p[1], scale=p[1]),
+    ),
+    "GumbelLEVAH": (
+        *_AT_3,
+        {"sf": (-1, 0.66482852), "hf": (1, 0.14625597)},
+        [[14.7596, 1.799, 0.1295, 0.059], [13.6356, 1.2632, 0.0465, 0.102]],
+        lambda p: stats.gumbel_r(p[0], p[1]),
+    ),
+    "LogLogisticAH": (
+        *_AT_3,
+        {"sf": (-1, 0.6585144), "hf": (1, 0.15306698)},
+        [
+            [14.7633, 14.3443, 0.126, 0.0419],
+            [14.6549, 16.4176, 0.0535, 0.1033],
+        ],
+        lambda p: stats.fisk(p[1], scale=p[0]),
+    ),
+    "GumbelAH": (
+        False,
+        0.99,
+        14.0,
+        [1.0, 0.7],
+        {"hf": (-1, 0.18351138)},
+        [
+            [14.8066, 3.1502, 0.1703, 0.0214],
+            [16.5527, 0.9114, 0.0626, 0.0661],
+        ],
+        lambda p: stats.gumbel_l(p[0], p[1]),
+    ),
+    "RayleighAH": (
+        True,
+        0.95,
+        3.0,
+        [0.0, 1.8],
+        {"hf": (1, 0.06159037)},
+        # (from the estimate itself)
+        [None, [6.5075, 0.0524, 0.0205], [5.2816, 0.0538, 0.0908]],
+        lambda p: stats.rayleigh(scale=p[0]),
+    ),
+}
+
+
+@pytest.mark.parametrize("owner", sorted(SHORT))
+def test_the_bound_was_short_of_the_region(owner):
+    # The likelihood is written out here from scipy's baseline. A bound is
+    # the first crossing of the function's profile, going out from the
+    # estimate. The search's own path takes every value from the estimate
+    # to its bound, and the path here, inside the region throughout, every
+    # value from inside that bound to past it: so the first crossing is
+    # not at the bound.
+    center, level, t, row, bounds, path, base = SHORT[owner]
+    data = _fresh("ExponentialAH").data
+    x, c, n = (np.ravel(v).astype(float) for v in (data.x, data.c, data.n))
+    Z = np.asarray(data.Z, float)
+    model = _quiet(lambda: _fitter(owner).fit(x, Z, c=c, n=n, center=center))
+    mid = np.asarray(model.center, float) if center else np.zeros(2)
+    k = model.k_dist
+
+    def parts(p, at, z):
+        dist, b = base(p), (z - mid) @ np.asarray(p[k:])
+        logsf = dist.logsf(at)
+        return np.exp(dist.logpdf(at) - logsf) + b, at * b - logsf
+
+    def nll(p):
+        h, H = parts(p, x, Z)
+        if np.any(h < -1e-12) or np.any(H < -1e-12):
+            return np.inf
+        return float(n @ H - np.sum(n[c == 0] * np.log(h[c == 0])))
+
+    best = nll(model.params)
+    assert best == pytest.approx(model.neg_ll(), abs=1e-7)
+    corners = [np.asarray(model.params if p is None else p) for p in path]
+    deviance = 2 * (
+        np.array(
+            [
+                nll(a + s * (b - a))
+                for a, b in zip(corners[:-1], corners[1:])
+                for s in np.linspace(0, 1, 401)
+            ]
+        )
+        - best
+    )
+    # Inside the region, and not on the ridge where the likelihood is
+    # unbounded
+    assert deviance.max() <= stats.chi2.ppf(level, 1)
+    assert deviance.min() > -1e-6
+
+    def value(p, on):
+        h, H = parts(p, t, np.asarray(row))
+        return float(h if on == "hf" else np.exp(-H))
+
+    for on, (side, bound) in bounds.items():
+        est = value(model.params, on)
+        start, end = value(corners[0], on), value(corners[-1], on)
+        assert side * (bound - start) > -1e-6
+        assert side * (start - est) >= 0
+        assert side * (end - bound) > 0.04 * bound
+
+
+# -- every other baseline ----------------------------------------------------
+
+CHECKED = {"Exponential", "Gompertz"}
+
+
+def _refuses_unless_checked(dist):
+    """Whether an additive hazards model on ``dist`` refuses the
+    likelihood-ratio bounds, read without fitting it."""
+    from types import SimpleNamespace
+
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    model = SimpleNamespace(
+        distribution=dist, is_tvc=False, _is_additive=lambda: True
+    )
+    return ParametricRegressionModel._lr_gap(model)
+
+
+def test_every_baseline_is_on_the_list_or_refuses():
+    from surpyval.univariate.parametric.parametric_fitter import (
+        ParametricFitter,
+    )
+
+    seen = set()
+    for name in dir(sp):
+        dist = getattr(sp, name)
+        if not isinstance(dist, ParametricFitter):
+            continue
+        gap = _refuses_unless_checked(dist)
+        family = type(dist).__name__.rstrip("_")
+        assert (gap is None) == (family in CHECKED), name
+        seen.add(family)
+        if gap is not None:
+            assert gap[0].endswith("the region: Exponential and Gompertz")
+    assert CHECKED < seen and len(seen) > 25
+
+
+def test_a_users_own_baseline_refuses_and_its_alternatives_run():
+    # A Weibull hazard under a user's name: nobody has checked its bounds,
+    # and the refusal says that alone.
+    dist = sp.CustomDistribution(
+        "Gompertz",
+        lambda x, a, b: (b / a) * (x / a) ** (b - 1),
+        ["a", "b"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+    d = _fresh("ExponentialAH").data
+    model = _quiet(lambda: sp.AH(dist).fit(d.x, d.Z, c=d.c, n=d.n))
+    with pytest.raises(ValueError) as refusal:
+        model.cb(3.0, ROW, method="lr")
+    message = str(refusal.value)
+    assert "they have not been checked on this baseline" in message
+    assert "Exponential and Gompertz" in message
+    assert "inside the region" not in message
+    for method in ("bootstrap", "bca"):
+        assert f"method='{method}'" in message.split("Use ", 1)[1]
+        got = _quiet(
+            lambda: model.cb(3.0, ROW, method=method, n_boot=8, random_state=1)
+        )
+        assert np.all(np.isfinite(got))
