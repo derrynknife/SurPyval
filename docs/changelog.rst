@@ -996,6 +996,22 @@ for an option's value.
   with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
   with an independent high-precision sum over the periods to about
   1e-12 (#1664).
+- A joint model's likelihood-ratio bound no longer depends on what was
+  asked of the fit before it. The likelihood integrates over each item's
+  own marker path, around the item's most likely one, which was searched
+  for from where the last likelihood had left it. After a bound whose
+  search went far out, that path could no longer be found: every
+  likelihood read as 0, and the next bound asked for came back as the
+  estimate itself, with no warning, or as ``nan``. A ``WeibullJointPH``
+  fit linked by value and slope gave 0.5552, the estimate, as its 99%
+  lower bound on ``sf(600)`` after the two-sided 99% bounds on the same
+  fit, and 0.3467 on its own. The first bound asked of a fit could be
+  wrong too, since one search visits many points: on a fit to 18
+  simulated items the 99% lower bound on ``sf(250)`` was 0.9504, the
+  estimate, and is 0.8432. The search now always starts from each item's
+  path at the fit. A bound this did not reach moves only in its last
+  digits. This is also why a bound could differ in the last bits after the
+  model was pickled (#1964, #1816).
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a
