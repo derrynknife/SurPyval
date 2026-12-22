@@ -253,7 +253,10 @@ class _Side:
         direction: float,
         crit: float,
         least: float = _FAR,
+        retry: bool = True,
     ) -> None:
+        #: Whether a rejected point is searched again from ``moves``.
+        self.retry = retry
         #: How far the side is followed at least.
         self.least = least
         c = np.asarray(c, dtype=float)
@@ -319,7 +322,8 @@ class _Side:
         for start in starts:
             found = _held_minimum(self.closed, base, self.N, start, self.H0)
             best = min((best, found), key=lambda f: f[0])
-        if wide or not 2.0 * (best[0] - self.nll_hat) <= self.crit:
+        rejected = not 2.0 * (best[0] - self.nll_hat) <= self.crit
+        if wide or (rejected and self.retry):
             for move in self.moves:
                 out = max(t, 5.0) * move
                 start = self.N.T @ (self.hat + out)
@@ -621,8 +625,12 @@ def _further(
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
     fitted = _Closed(model)
     starts = [(fitted, fitted.start)]
+    # (without covariates or periods the retries of a rejected point found
+    # no more starts, at most of the cost of a fit with several states)
+    retry = model._layout.P > model._layout.H
     for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
-        down = _Side(model, np.eye(model._theta.size)[h], -1.0, crit, _NEAR)
+        c = np.eye(model._theta.size)[h]
+        down = _Side(model, c, -1.0, crit, _NEAR, retry)
         if down.open:
             starts.append((down.closed, down.point(*down.path[-1])))
     found = np.array(out, dtype=float).reshape(est.size, -1)
@@ -652,13 +660,24 @@ def _extreme_from(
     at most ``level``; ``nan`` where it reaches none."""
     from scipy.optimize import minimize
 
+    kept: dict = {}
+
     def logit(phi: npt.NDArray) -> tuple:
-        p, g = value_of(closed.theta(phi))
-        q = p * (1.0 - p)
-        return np.log(p) - np.log1p(-p), closed.by_phi(phi, g) / q
+        # (the search asks for the value and then for the gradient)
+        key = phi.tobytes()
+        if key not in kept:
+            p, g = value_of(closed.theta(phi))
+            q = p * (1.0 - p)
+            kept.clear()
+            kept[key] = (
+                np.log(p) - np.log1p(-p),
+                closed.by_phi(phi, g) / q,
+            )
+        return kept[key]
 
     def room(phi: npt.NDArray) -> float:
-        return max(level - 1e-8 - 2.0 * closed.fun(phi), -1e6)
+        # (with its gradient, which the likelihood keeps)
+        return max(level - 1e-8 - 2.0 * closed.both(phi)[0], -1e6)
 
     x = np.asarray(start, dtype=float)
     for _ in range(3):

@@ -433,8 +433,8 @@ v0.34 (unreleased)
   ``ParametricPanelMultiStateRegression``, whose bounds are unchanged.
   ``param_cb`` does not warn: none of its ends compared was short. A
   ``cb`` call of the two Markov classes takes longer, the more so with
-  more times and states: 2.3 s for 0.9 s at two times on the fixture, 8 s
-  for 1.1 s with a covariate, and 43 s for 3 s on a fit with five states.
+  more times and states: 1.8 s for 0.9 s at two times on the fixture, 6 s
+  for 1.1 s with a covariate, and 8 s for 3 s on a fit with five states.
 - The Wald ``quantile_cb`` (the default) now warns where the probability
   asked for is near the share that can ever fail (``lfp=True`` and the
   cure regressions) or the share failed at 0 (``zi=True`` and the
