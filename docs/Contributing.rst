@@ -31,6 +31,30 @@ annotations: every function in the package must be type annotated
 (``disallow_untyped_defs``); only the tests, ``conftest.py`` and ``scripts/``
 are exempt.
 
+**Which mypy result counts.** mypy's result depends on the Python it runs
+under and on the versions of mypy and numpy, whose type stubs change from
+release to release. The result that counts is the lint job's: Python 3.12
+with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1).
+numpy is not pinned, because the test jobs install the same file and are
+to run on the newest numpy each Python has; the package was last checked
+with 2.5.5. ``pandas-stubs`` is not part of that environment: with it
+installed mypy reports errors in the pandas calls that the lint job does
+not. The test packages (``hypothesis``, ``pymongo``) are part of it: without
+them mypy cannot resolve the tests' imports. To run mypy as the lint job
+does:
+
+.. code-block:: bash
+
+    python3.12 -m venv .venv-mypy
+    .venv-mypy/bin/pip install -r requirements_dev.txt
+    .venv-mypy/bin/mypy surpyval
+
+On Python 3.11 the newest numpy is 2.4, whose stubs give
+``numpy.linalg.qr(a, mode="r")`` the wrong return type, so mypy reports one
+error there (``"QRResult" has no attribute "T"``, in
+``univariate/joint/_likelihood.py``). It is not a fault in the code; do not
+silence it with a ``type: ignore``.
+
 To run the tests as continuous integration does:
 
 .. code-block:: bash
