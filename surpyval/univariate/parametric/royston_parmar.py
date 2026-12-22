@@ -623,13 +623,11 @@ class RoystonParmarModel(
         return self.qf(u)
 
     def mean(self) -> float:
-        """Mean life, by integrating the survival function."""
-        from scipy.integrate import quad
+        """Mean life, by integrating the survival function; infinite where
+        that falls no faster than ``1 / t``."""
+        from surpyval.univariate.regression.tvc_path import integrate_life
 
-        val, _ = quad(
-            lambda t: float(np.ravel(self.sf(t))[0]), 0, np.inf, limit=200
-        )
-        return val
+        return integrate_life(self.sf, 0.0, self.Hf)
 
     # -- confidence bounds -------------------------------------------------
 

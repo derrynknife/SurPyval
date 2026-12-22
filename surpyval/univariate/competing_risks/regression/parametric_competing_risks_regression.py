@@ -652,6 +652,8 @@ class ParametricCompetingRisksRegression(
         >>> model.mean([[0], [1]]).round(4)
         array([7.4784, 5.0858])
         """
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
         rows = self._rows(Z)
         lower = min(
             float(self.models[k].distribution.support[0]) for k in self.causes
@@ -663,22 +665,30 @@ class ParametricCompetingRisksRegression(
                 continue
             with np.errstate(all="ignore"), ignoring_warnings():
                 median = float(np.ravel(self.qf(0.5, row))[0])
-                above = quad(
-                    lambda t: float(np.ravel(self.sf(t, row))[0]),
+                if not np.isfinite(median):
+                    out[i] = median
+                    continue
+                above = integrate_life(
+                    lambda t: self.sf(t, row),
                     median,
-                    np.inf,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
-                below = quad(
-                    lambda t: float(np.ravel(self.ff(t, row))[0]),
-                    lower,
-                    median,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
+                    lambda t: self.Hf(t, row),
+                )
+                if np.isfinite(lower):
+                    below = quad(
+                        lambda t: float(np.ravel(self.ff(t, row))[0]),
+                        lower,
+                        median,
+                        epsabs=0.0,
+                        epsrel=1e-10,
+                        limit=500,
+                    )[0]
+                else:
+                    # (what is below the median, seen from it)
+                    below = integrate_life(
+                        lambda u: self.ff(median - u, row),
+                        0.0,
+                        lambda u: -np.log(self.ff(median - u, row)),
+                    )
             out[i] = median + above - below
         single = np.ndim(Z) <= 1 and rows.shape[0] == 1
         return out[0] if single else out

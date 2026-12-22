@@ -635,7 +635,7 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         warning); ``susceptible=True`` gives the mean life of a unit that
         does fail, by numerical integration of its survival.
         """
-        from scipy.integrate import quad
+        from ..tvc_path import integrate_life
 
         _, theta = self._parts(Z)
         out = onp.full(theta.shape, onp.nan)
@@ -646,13 +646,12 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
             rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
             rows = onp.broadcast_to(rows, (theta.size, rows.shape[1]))
             for j in onp.flatnonzero(finite):
-                row = rows[j : j + 1]
 
-                def surv(t: float, row: Any = row) -> float:
-                    return float(self._susceptible_call("sf", t, row))
+                def of(fn: str, row: Any = rows[j : j + 1]) -> Any:
+                    return lambda t: self._susceptible_call(fn, t, row)
 
                 with ignoring_warnings():
-                    out[j] = quad(surv, 0.0, onp.inf, limit=200)[0]
+                    out[j] = integrate_life(of("sf"), 0.0, of("Hf"))
         return float(out[0]) if out.size == 1 else out
 
     def distribution_at(self, Z: Any) -> Any:

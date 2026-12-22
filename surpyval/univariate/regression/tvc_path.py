@@ -1270,6 +1270,52 @@ def integrate_to_infinity(
         edges = stretch(end, end * 2.0 ** np.arange(0, _TAIL_STEP + 1))
 
 
+def integrate_life(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    origin: float,
+    hazard: Callable[[npt.NDArray], npt.NDArray],
+) -> float:
+    r"""
+    :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
+    that falls to 0 as a survival function does, or ``inf`` where it falls
+    too slowly, in any unit of time.
+
+    It is :func:`integrate_to_infinity` with panels scaled by how long the
+    cumulative ``hazard`` takes to grow by 1 from ``origin`` (a power of
+    2; 1 where it never does): the nodes of a rule over the whole
+    half-line are at most a few hundred from ``origin`` in any unit, so
+    lives of ten million cycles gave -1, and lives of 1e-5, 0.
+
+    Examples
+    --------
+    A mean life of ten million cycles:
+
+    >>> import numpy as np
+    >>> mean = integrate_life(
+    ...     lambda t: np.exp(-t / 1e7), 0.0, lambda t: t / 1e7
+    ... )
+    >>> bool(np.isclose(mean, 1e7, rtol=1e-9))
+    True
+    """
+    steps = 2.0 ** np.arange(-100, 101)
+    with np.errstate(all="ignore"):
+        H = np.asarray(hazard(origin + np.append(steps, 0.0)), dtype=float)
+        grown = H[:-1] - H[-1] >= 1.0
+
+        def quiet(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                return np.asarray(func(t), dtype=float)
+
+        value, tail = integrate_to_infinity(
+            quiet,
+            origin,
+            float(steps[np.argmax(grown)]) if grown.any() else 1.0,
+            1e-11,
+            settled=0.0,
+        )
+    return value if tail is None else np.inf
+
+
 def integrate_on(
     func: Callable[[npt.NDArray], npt.NDArray],
     origin: float,

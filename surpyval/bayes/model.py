@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy import integrate, optimize, special, stats
+from scipy import optimize, special, stats
 
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.posterior import Posterior
@@ -1418,6 +1418,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         """The mean residual life of a new unit at ``x``: the expected
         further life of one that has survived to ``x``, from the
         predictive survival function."""
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
         xs = np.atleast_1d(np.asarray(x, dtype=float))
         out = np.empty(xs.shape)
         lomax = self._lomax()
@@ -1434,10 +1436,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             if s <= 0 or np.isnan(s):
                 out[i] = np.nan
                 continue
-            val, _ = integrate.quad(
-                lambda t: float(self.sf(t)), xi, np.inf, limit=200
-            )
-            out[i] = val / s
+            rest = integrate_life(self.sf, xi, lambda t: -np.log(self.sf(t)))
+            out[i] = rest / s
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))
 
     # ------------------------------------------------------------------
