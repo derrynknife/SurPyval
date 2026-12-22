@@ -436,12 +436,11 @@ class DiscreteGrowthModel(SerialisableMixin):
             ``"upper"``.
         method : str, optional
             ``"wald"`` (the default), ``"lr"`` or
-            ``"parametric_bootstrap"``. ``"bootstrap"``, its old name here,
-            is deprecated and will be removed in v0.34 (``"bootstrap"`` is
-            the case bootstrap everywhere else, and is then refused, as
-            ``"bca"`` is: the stages of one programme are one series, with
-            no independent units to resample). ``"exact"`` is refused: no
-            closed-form interval is built.
+            ``"parametric_bootstrap"``. ``"bootstrap"`` (the case
+            bootstrap, as everywhere) and ``"bca"`` are refused: the
+            stages of one programme are one series, with no independent
+            units to resample. So is ``"exact"``: no closed-form interval
+            is built.
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, by default 1000
             (``method="parametric_bootstrap"`` only).
@@ -502,8 +501,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         (``method="lr"``, maximum likelihood fits: the profile of the next
         stage's reliability, the parameters with that reliability held at
         each value refitted), or the parametric bootstrap's percentiles
-        (``method="parametric_bootstrap"``; ``"bootstrap"``, its old name,
-        is deprecated and will be removed in v0.34). ``trials`` is for
+        (``method="parametric_bootstrap"``). ``trials`` is for
         :class:`CrowAMSAADiscrete` only (the next configuration's trials,
         by default as many as the last).
 
@@ -548,10 +546,6 @@ class DiscreteGrowthModel(SerialisableMixin):
         case bootstrap, BCa and ``'exact'`` are refused by name, with the
         reason and what this model offers."""
         owner = type(self._fitter).__name__.rstrip("_")
-        # The old name of the parametric bootstrap, read as it with a
-        # FutureWarning until it is removed (REMOVED_IN); from then on
-        # 'bootstrap' reaches the check below and is refused by name.
-        method = _renamed_bootstrap(f"{owner}.{what}", method)
         offered: tuple[str, ...] = ("wald",)
         if self.method == "mle":
             offered += ("lr",)
@@ -852,24 +846,6 @@ class DiscreteGrowthModel(SerialisableMixin):
         lines.append(f"Stages : {len(self.data)}")
         lines.append(f"Next   : {self.next_reliability():.6g}")
         return "\n".join(lines)
-
-
-def _renamed_bootstrap(where: str, method: Any) -> Any:
-    """``method``, with ``"bootstrap"``, the old name of this model's
-    parametric bootstrap, read as ``"parametric_bootstrap"`` and a
-    ``FutureWarning`` (deprecated in v0.33: ``"bootstrap"`` is the case
-    bootstrap everywhere, and a growth test, one series of stages, has
-    none; the maintainer, 12 Dec 2026)."""
-    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
-
-    return renamed_value(
-        where,
-        "method",
-        method,
-        {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN,
-        same="the same seeded draws and bound",
-    )
 
 
 def _growth_region(model: DiscreteGrowthModel) -> Any:

@@ -423,6 +423,11 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
 
     # -- the two parts ------------------------------------------------------
 
+    _share_kind = "limit"
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        return self.model._dist_params_at(Z, params)[-1]
+
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
         """F0's parameters and theta at each row of ``Z``."""
         rows = self._rows(Z)

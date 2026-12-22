@@ -94,10 +94,6 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
-    "bootstrap_cb": "the non-parametric estimates' old name of "
-    "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
-    "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
-    "checked equal in tests/univariate/nonparametric/test_cb_bootstrap.py",
     "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
     "coefficient's posterior median and of its param_cri (swept), checked "
     "against them in tests/bayes/test_cox_bayes.py",
@@ -151,6 +147,11 @@ NOT_SWEPT = {
     "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
     "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
+    "bound_check": "a check of one of param_cb's bounds (swept) by the "
+    "ordinary fit with the parameter held there: alpha_ci and bound are "
+    "passed on to param_cb, not an interval of its own; checked in "
+    "conformance/test_bound_check.py and "
+    "univariate/parametric/test_bound_check.py",
     "coverage_check": "a simulation of the coverage of one of the model's "
     "bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and "
     "bound are passed on to that bound, not an interval of its own; "
@@ -3422,13 +3423,15 @@ _TIME_FUNCTIONS: tuple[str, ...] = (
     "mcf",
     "cb",
 )
-_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "bootstrap_cb", "band")
+_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "band")
 _TIME_FUNCTIONS += ("iif_cb", "mtbf", "mtbf_cb")
 
 
-def _default_is(name, value, own=None):
-    # ``own``: documented exceptions, {class name suffix: its default}.
+def _default_is(name, value, own=None, methods=None):
+    # ``own``: documented exceptions, {class name suffix: its default};
+    # ``methods``: those of one method on every class, {method: default}.
     own = own or {}
+    methods = methods or {}
 
     def check(sigs):
         return [
@@ -3437,6 +3440,7 @@ def _default_is(name, value, own=None):
             for p in ps
             if p.name == name
             and p.default != value
+            and not (m in methods and p.default == methods[m])
             and not any(
                 o.endswith(k) and p.default == v for k, v in own.items()
             )
@@ -3568,6 +3572,9 @@ CONVENTIONS = {
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
             },
+            # bound_check checks a bound on a parameter, and refuses a
+            # function ('sf' included): on= leaves room for them (#2004)
+            methods={"bound_check": "param"},
         ),
     ),
     "interp": ("interp= defaults to 'step'", _default_is("interp", "step")),

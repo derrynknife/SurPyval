@@ -5,13 +5,12 @@ non-parametric estimates.
 :class:`~surpyval.univariate.nonparametric.nonparametric.NonParametric`
 inherits, holds ``band`` (the Hall-Wellner and equal precision bands) and
 its critical values, and the percentile bounds of the refitted resamples
-(``cb(method='bootstrap')``, and ``bootstrap_cb``, deprecated).
+(``cb(method='bootstrap')``).
 """
 
 from __future__ import annotations
 
 import functools
-import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +26,7 @@ from surpyval._bootstrap import (
     check_n_boot,
     percentile_interval,
 )
+from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -615,18 +615,6 @@ class BandsMixin:
         draws = fits.values.reshape(-1, 3)[:, side]
         return float(percentile_interval(draws, alpha_ci, "upper"))
 
-    def _bootstrap_lr_reason(self) -> str:
-        """Why the deprecated ``bootstrap_cb`` refuses ``method='lr'``: it
-        is the bootstrap, and the likelihood-ratio bound, where there is
-        one, is ``cb``'s."""
-        why = self._lr_unavailable()
-        if why is not None:
-            return why[0]
-        return (
-            "bootstrap_cb is the bootstrap; the likelihood-ratio bound is "
-            "cb's, with its method set to 'lr'"
-        )
-
     def _band_sample_size(self) -> float:
         """The sample size N of ``band``: the number of items fitted,
         from the data or, restored without them, as ``to_dict`` stored it.
@@ -1172,84 +1160,12 @@ class BandsMixin:
             )
         return t_l, t_u
 
-    @keeps_query_shape
-    def bootstrap_cb(
-        self,
-        x: npt.ArrayLike,
-        bound: str = "two-sided",
-        alpha_ci: float = 0.05,
-        n_boot: int = 200,
-        random_state: int | None = None,
-        method: str = "bootstrap",
-    ) -> npt.NDArray:
-        r"""
-        The case bootstrap's percentile bounds of the survival function:
-        ``cb(x, bound=bound, alpha_ci=alpha_ci, method='bootstrap',
-        n_boot=n_boot, random_state=random_state)``, which gives the same
-        bounds (see there).
-
-        .. deprecated:: 0.33
-           Use ``cb(x, method='bootstrap')`` (D3 of the bounds plan:
-           every bootstrap bound is ``method='bootstrap'``). Removed in
-           v0.34.
-
-        Raises
-        ------
-
-        ValueError
-            If the model does not hold the data it was fitted with: a
-            model from ``from_xrd`` or ``fit_from_ecdf``, or one restored
-            from a dictionary written without ``with_data=True``; if it is
-            a weighted Kaplan-Meier, Nelson-Aalen or Fleming-Harrington
-            estimate (use ``cb``, whose variance is the robust one); or
-            if ``method`` is not ``'bootstrap'``, ``bound`` is unknown or
-            ``n_boot`` is not a positive integer.
-        """
-        from surpyval.utils.deprecation import REMOVED_IN
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            f"{self._display_name()}.bootstrap_cb is deprecated and will be "
-            f"removed in v{REMOVED_IN}; use cb(x, method='bootstrap', "
-            "n_boot=..., random_state=...), the same bounds.",
-            FutureWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        if self.weighted and self.model != "Turnbull":
-            from surpyval.utils.weights import refuse_weighted
-
-            raise refuse_weighted(
-                "bootstrap_cb",
-                "a weighted bootstrap of the estimate is not built yet",
-                "Use cb(), whose bounds use the robust variance of the "
-                "weighted estimate.",
-            )
-        check_alpha_ci(alpha_ci)
-        self._check_resamplable()
-        # (after the checks of the model's state, so that what a refusal
-        # names is there: a weighted Turnbull estimate has no Wald cb)
-        wald: str | tuple[str, str] = (
-            "this method is the bootstrap of the estimate",
-            "cb(x), the normal-approximation bounds",
-        )
-        if getattr(self, "_weighted_without_variance", lambda: False)():
-            wald = "a weighted Turnbull estimate has no variance formula"
-        check_bound_method(
-            self,
-            "bootstrap_cb",
-            method,
-            ("bootstrap",),
-            wald=wald,
-            lr=self._bootstrap_lr_reason(),
-        )
-        return self.cb(
-            x,
-            bound=bound,
-            alpha_ci=alpha_ci,
-            method="bootstrap",
-            n_boot=n_boot,
-            random_state=random_state,
-        )
+    #: Removed in v0.34 (deprecated in v0.33).
+    bootstrap_cb = RemovedName(
+        "call cb(x, method='bootstrap', n_boot=..., random_state=...), "
+        "which gives the same bounds",
+        "0.34",
+    )
 
     def _bootstrap_refits(
         self,
