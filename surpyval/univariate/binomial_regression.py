@@ -61,7 +61,7 @@ LINKS = ("logit", "probit", "cloglog")
 _BOUNDS = ("two-sided", "lower", "upper")
 _CB_METHODS = ("wald", "lr", "parametric_bootstrap")
 #: Why ``method="bootstrap"`` (the case bootstrap) is refused, and what to
-#: use: its parametric bootstrap was called ``"bootstrap"`` until v0.33.
+#: use: its parametric bootstrap was called ``"bootstrap"`` before v0.34.
 _NO_CASE_BOOTSTRAP = (
     "the case bootstrap (the demand rows resampled) is not built for it",
     "method='parametric_bootstrap' (failures simulated from the fit and "
@@ -718,9 +718,8 @@ class BinomialRegressionModel(SerialisableMixin):
             or ``"upper"``.
         method : str, optional
             ``"wald"``, ``"lr"`` or ``"parametric_bootstrap"``.
-            ``"bootstrap"``, its old name here, gives the same seeded
-            draws and bound with a ``FutureWarning`` until v0.34
-            (``"bootstrap"`` is the case bootstrap everywhere).
+            ``"bootstrap"`` is refused: it is the case bootstrap
+            everywhere, which is not built here.
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, 1000 by default.
         random_state : None, int or numpy.random.Generator, optional
@@ -846,19 +845,8 @@ class BinomialRegressionModel(SerialisableMixin):
         return _pick((lo[0], hi[0]), bound)
 
     def _checked_method(self, method: str, name: str) -> str:
-        """``method`` for the bound method ``name``, its old spelling
-        renamed (with the deprecation warning) and checked against those
+        """``method`` for the bound method ``name``, checked against those
         the model offers, refused by name otherwise."""
-        from surpyval.utils.deprecation import REMOVED_IN, renamed_value
-
-        method = renamed_value(
-            f"{type(self).__name__}.{name}",
-            "method",
-            method,
-            {"bootstrap": "parametric_bootstrap"},
-            removed_in=REMOVED_IN,
-            same="the same seeded draws and bound",
-        )
         return check_bound_method(
             self, name, method, _CB_METHODS, bootstrap=_NO_CASE_BOOTSTRAP
         )

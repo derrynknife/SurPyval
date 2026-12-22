@@ -351,13 +351,18 @@ def bca(
     are kept on the model with the bootstrap's. ``alternative`` is the
     bound that needs no refits a warning of a value every refit is on one
     side of names (by default none in particular)."""
-    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval._bootstrap import (
+        jackknife_draws,
+        kept_jackknife_fits,
+        warn_jackknife,
+    )
     from surpyval.univariate._refit_bounds import bca_bounds
 
     rs = resampling(model)
     kept = model.__dict__.setdefault("_boot_refits", {})
     if "jackknife" not in kept:
-        kept["jackknife"] = jackknife_fits(rs)
+        kept["jackknife"] = kept_jackknife_fits(rs)
+    warn_jackknife(kept["jackknife"])
     jack, weights = jackknife_draws(rs, value, kept["jackknife"])
     return bca_bounds(
         draws,

@@ -423,6 +423,11 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
 
     # -- the two parts ------------------------------------------------------
 
+    _share_kind = "limit"
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        return self.model._dist_params_at(Z, params)[-1]
+
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
         """F0's parameters and theta at each row of ``Z``."""
         rows = self._rows(Z)
@@ -467,8 +472,9 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         :meth:`sf`.
         """
         t = onp.asarray(x, dtype=float)
-        S = onp.asarray(self.sf(t, Z), dtype=float)
         cure = onp.asarray(self.cure_probability(Z), dtype=float)
+        check_paired_rows(t.size, cure.size, grid=False)
+        S = onp.asarray(self.sf(t, Z), dtype=float)
         with onp.errstate(all="ignore"):
             out = cure / S
         return onp.where(onp.isnan(S), onp.nan, onp.minimum(out, 1.0))

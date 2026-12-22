@@ -81,8 +81,7 @@ _NO_BOOTSTRAP = (
     "whose upper bound says when N is unbounded, or method='wald'",
 )
 
-#: Why a model without its failure times has no parametric bootstrap.
-#: Why one campaign has no BCa bound.
+#: Why one campaign has no BCa bound (``LittlewoodVerrall`` reads it too).
 _NO_BCA = (
     "BCa's acceleration is the jackknife over the units the case "
     "bootstrap resamples, and one campaign is one series of failures with "
@@ -91,7 +90,7 @@ _NO_BCA = (
     "jackknife of a simulation is not defined)"
 )
 
-
+#: Why a model without its failure times has no parametric bootstrap.
 _NO_SIMULATION = (
     "it simulates the campaign again as it was run (to its last failure, "
     "or to the end of testing), and this model does not hold its failure "

@@ -68,13 +68,14 @@ def lr_paired_cb(
     region: Any,
 ) -> npt.NDArray:
     """The likelihood-ratio bound(s) on ``g(t, theta, z)`` at each time of
-    ``x`` with its own row of ``Z`` (one row is every time's), one search
-    per time, as the predictions pair them."""
+    ``x`` with its own row of ``Z`` (one row is every time's, and one time
+    every row's), one search per pair, as the predictions pair them."""
     from surpyval.utils.shapes import covariate_rows
 
-    rows = np.broadcast_to(
-        covariate_rows(np.asarray(Z, dtype=float), p), (x.size, p)
-    )
+    rows = covariate_rows(np.asarray(Z, dtype=float), p)
+    size = rows.shape[0] if x.size == 1 else x.size
+    x = np.broadcast_to(x, (size,))
+    rows = np.broadcast_to(rows, (size, p))
     return np.concatenate(
         [
             lr_function_cb(

@@ -451,16 +451,14 @@ def test_bounds_through_the_model_are_the_modes_own(three_modes):
             model.mtbf_cb(_T, cause, method="exact"),
             own.mtbf_cb(_T, method="exact"),
         )
-        # ... and by their old name, deprecated (D3, 10 Dec 2026), with
-        # one warning naming this model's method
+        # ... whose old name, removed in v0.34 (D3, 10 Dec 2026), is
+        # refused naming this model's method and the new one
         for name in ("mtbf_cb", "iif_cb"):
-            with pytest.warns(FutureWarning) as caught:
-                crow = getattr(model, name)(_T, cause, method="crow")
-            assert len(caught) == 1
-            assert f"CauseSpecificNHPP.{name}: method='crow'" in str(
-                caught[0].message
+            with pytest.raises(ValueError, match="use method='exact'") as no:
+                getattr(model, name)(_T, cause, method="crow")
+            assert str(no.value).startswith(
+                f"CauseSpecificNHPP.{name}: method='crow' is not accepted"
             )
-            assert np.array_equal(crow, getattr(own, name)(_T, method="exact"))
     with pytest.raises(ValueError, match="Unknown cause 'x'"):
         model.cif_cb(xt, "x")
     with pytest.raises(ValueError, match="Unknown cause 'x'"):
