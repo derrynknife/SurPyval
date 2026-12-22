@@ -129,6 +129,16 @@ v0.35 (unreleased)
   first reading failed where its path got there, or, where that was before age
   0, had failed by that reading (left censored). Paths that cross once do not
   change, nor does ``inv_path`` itself (#1794).
+- **A failed prediction no longer breaks a model fitted with a formula.** After
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
+  refused covariates it had taken before. Every family with a formula did so,
+  and now none does. A row of dtype ``object``
+  (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
+  ``FactorEncodingError: Term `load` has generated columns that are
+  inconsistent with specification``, and now gives the value that the same row
+  gives with numeric columns; a ``None`` there is a missing value (``nan``). A
+  column that needs numbers and holds text is refused by name: "Column 'load'
+  of Z does not hold numbers" (#1920).
 
 v0.34 (22 December 2026)
 ------------------------
