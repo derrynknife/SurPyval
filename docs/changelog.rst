@@ -1049,10 +1049,12 @@ for an option's value.
   that they agree within one machine epsilon wherever they were finite.
   On the conformance fixture, ``param_cb('ill -> healthy: intensity',
   method='lr')`` raised; it returns a bound (#1940).
-- A vine's pair-copula parameter within rounding of a closed bound of its
-  family (the AMH's ``theta = 1``), where the pair's likelihood there is
-  no lower, is now the bound, as a bivariate copula fit's is since 0.33;
-  it could come back a few units in the last place inside it (#1814).
+- A vine's pair-copula parameter that stops a few units in the last place
+  inside a closed bound of its family (the AMH's ``theta = 1``) is now
+  the bound where the pair's computed likelihood there is no lower, the
+  rule a bivariate copula fit has followed since 0.33. Where rounding
+  makes the likelihood at the bound lower in its last digits, which is
+  the usual case, the parameter stays as it was (#1814).
 
 **Maintenance.**
 
