@@ -58,6 +58,32 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **Likelihood-ratio bounds of an offset model could come from where its
+  likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
+  without limit as the offset approaches the first failure. The search could
+  get there although the region around the estimate ends before it, and the
+  bound was then 0, infinite or a number that means nothing, sometimes with no
+  warning: a 95% upper bound on ``alpha`` of 45.4 where the region ends at
+  34.7. The search now stays on the estimate's side of the highest point of
+  the offset's own profile, unless the region at that level does reach past
+  it. The bounds on ``sf``, the quantiles and other functions that were
+  ``nan`` at such a level, with a warning that the region reaches the first
+  failure, are now numbers.
+- The same bounds of a fit whose offset runs off to minus infinity (it warns
+  "No finite maximum"). The bounds on ``sf`` and the quantiles could rest on an
+  offset so far from the data that the times all rounded to one number: 0 for
+  the 95% lower bound on a LogLogistic's 0.8 quantile where the region ends at
+  33.31, and 0.5 for one on its ``sf`` in place of 0.548. The search of a
+  function now stops short of that, and starts near the data as well as from
+  the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
+  for about 10, is searched along the way its parameters move together. A
+  bound on a function of such a fit can take up to about twice as long. This
+  also mends the bounds of the fit in #1926 whose offset runs off, which were
+  0.6% to 2.6% short.
+- The same bounds where the first failure is known only to an interval: the
+  likelihood is bounded there, and the bounds are no longer the ends of the
+  parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
+  where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step

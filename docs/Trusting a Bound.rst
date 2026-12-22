@@ -344,11 +344,10 @@ it can matter, unless its entry says otherwise:
   region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
-- *A distribution with an offset.* Likelihood-ratio bounds can stop short: by
-  0.06% and 0.15% on two bounds measured; and on one of 24 simulated data sets,
-  whose fit says that it has no finite maximum (the offset runs off to minus
-  infinity), by 0.6% to 2.6% at 80%. There the fit's own warning says that a
-  bound on a function can be short; not every such bound repeats it (#1926).
+- *An Exponential with an offset.* A likelihood-ratio bound on a function
+  can stop short: by 0.06% and 0.15% on two bounds measured, and by 0.1% to
+  0.8% on 7 of the 840 ends of 20 simulated data sets. Each of those 7 warned
+  (#1926).
 - *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
   a likelihood-ratio bound on a function (``cb``) at 99% can wander without
   end, so it is stopped after it has tried 20,000 sets of parameter values a

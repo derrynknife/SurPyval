@@ -15,6 +15,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### Likelihood-ratio bounds of offset models: the corner at the first failure (22 Dec 2026, #2075)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| It is done in `_likelihood_ratio_extended.py`; the shared search is not changed. | coordinator | The shared search serves every model (19 Dec 2026). | done |
+| Whether the region of an offset model reaches the corner at the first failure is decided by one number, the highest deviance of the offset's own profile on the way there (`_lr_offset_pass`), found once a fit. At a critical value below it the offset is held to the estimate's side of that point in every search (`_at_level`); at or above it the answers are as they were: the edge for a parameter, `nan` with a warning for a function. | coordinator (the idea), proposed (the details) | The walk stepped over the peak where it is narrow (2.5e-5 from the first failure on one data set). No point of the region is lost: past its own crossing the offset's profile stays above the critical value up to the peak. | done |
+| What the walks solve is kept apart for the two kinds of level (`_lr_key`). | proposed | The walks share their points between levels, and a profile with the offset held back is another profile. | done |
+| There is a corner only where a failure is seen exactly at the offset's limit. | proposed | A first failure known to an interval, or only to be before a time, has a probability there, not a density: the likelihood is bounded. | done |
+| A fit whose offset ran off gets three things of its own. The search of a function takes the offset no further than a million ranges of the data below the first failure (`_within_digits`). It is searched again from the best fit with the offset near the data, and the further answer kept (`FarFitSearch`). And each profile also starts from the member of the family at the fit's place and spread that has the held value (`_lr_ridge_starts`). The last two are for a fit more than ten ranges out, so no other fit's numbers change. | proposed | At 1e18 below the data the times less the offset are one double and the likelihood is rounding, which gave `sf` 0.5 and a quantile 0. The region is a ridge over orders of magnitude, and searches from the fit stay at its end. | done |
+| The 85% one-sided lower bound on `beta` of the conformance suite's offset Gamma is 0.162758, not the 0 that a test held it to since #1690. | proposed | The offset's profile peaks at 1.328 there and the critical value is 1.074, by the package and by a separate grid search. | done |
+
 ### A check of one bound on a function (22 Dec 2026, #2064)
 
 | Decision | By | Reason | Status |
