@@ -31,6 +31,9 @@ from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.regression import _bootstrap, _prediction
 
 UNDEFINED = "is negative on part of [0, tau]"
+#: The Wald bound's own warning, at a row with a restricted mean whose
+#: failure rate's interval goes below 0 (#1987).
+REACH = "the bound can reach parameters at which the failure rate"
 DATA = CASE_BY_NAME["NormalAH"].data()
 KINDS = {
     "GumbelAH": stats.gumbel_l,
@@ -196,9 +199,11 @@ def test_a_hazard_of_0_at_0_keeps_its_number(name):
     row = _row_with(model, -h)
     for scale in (1 - 2**-52, 1.0, 1 + 2**-52):
         res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row * scale))
-        assert np.all(np.isfinite(res)) and said == []
+        assert np.all(np.isfinite(res))
+        assert len(said) == 1 and REACH in said[0]
     res, said = _said(lambda: model.rmst_cb([0.0, 5.0], row * (1 + 1e-12)))
     assert np.all(np.isnan(res)) and len(said) == 1
+    assert UNDEFINED in said[0]
 
 
 @pytest.mark.parametrize("name", ["WeibullAH", "LogNormalAH", "Rayleigh"])
@@ -383,7 +388,8 @@ def test_a_row_that_mean_cb_sends_to_rmst_cb_has_a_number_there():
                 assert ("rmst_cb(tau, Z)" in said[0]) == serves, (name, b)
                 got, said = _said(lambda: model.rmst_cb([1.0, 5.0], row))
                 assert np.all(np.isfinite(got)) == serves, (name, b)
-                assert len(said) == int(not serves)
+                assert len(said) == 1
+                assert (REACH if serves else UNDEFINED) in said[0]
 
 
 # -- the bootstrap's refits --------------------------------------------------
@@ -479,7 +485,9 @@ def test_the_bootstrap_mean_names_rmst_cb_only_where_it_serves():
         assert ("proportional hazards model (GumbelPH)" in said[0]) != serves
         got, said = _said(lambda: model.rmst_cb(5.0, rows))
         assert np.all(np.isfinite(got)) == serves
-        assert len(said) == int(not serves)
+        assert sum(UNDEFINED in s for s in said) == int(not serves)
+        # (the first row has one, whose bound can reach a negative rate)
+        assert sum(REACH in s for s in said) == int(rows[0][1] == 1.8)
 
 
 def test_a_row_refused_past_half_has_a_restricted_mean():
@@ -497,7 +505,7 @@ def test_a_row_refused_past_half_has_a_restricted_mean():
     assert "covariate row 0 is refused (nan): 7 of the 12" in refused[0]
     assert "Use rmst_cb(tau, Z)" in refused[0]
     got, said = _said(lambda: model.rmst_cb([1.0, 5.0, 15.0], row))
-    assert np.all(np.isfinite(got)) and said == []
+    assert np.all(np.isfinite(got)) and len(said) == 1 and REACH in said[0]
 
 
 # -- the likelihood-ratio searches (#1971) -----------------------------------

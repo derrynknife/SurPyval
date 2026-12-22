@@ -1013,7 +1013,9 @@ class RestrictedMeanMixin:
         counted in a warning, and past half of the refits the bound is
         refused; and the likelihood-ratio bound takes in the models of its
         region with none by their integral of ``sf``, up to ``tau``, as
-        :meth:`cb` takes in those whose ``sf`` would be above 1.
+        :meth:`cb` takes in those whose ``sf`` would be above 1. The Wald
+        bound warns as :meth:`cb` does, of the rows where it can reach a
+        negative failure rate.
 
         Parameters
         ----------
@@ -1119,7 +1121,21 @@ class RestrictedMeanMixin:
                 self, fits, value, None, alpha_ci, bound, method
             )
         value_, se = self._rmst_wald(t, rows, robust, cluster, undefined)
-        return self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
+        out = self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
+        if self._is_additive():
+            params, center, cov = self._wald_state(robust, cluster, method)
+            self._warn_wald_past_support(
+                "rmst_cb",
+                np.asarray(rows, dtype=float),
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+                undefined,
+            )
+        return out
 
     def _additive_rmst_bounds(
         self,
@@ -1952,6 +1968,108 @@ class RestrictedMeanMixin:
             return "zero", -1, ""
         return "unknown", -1, ""
 
+    def _least_hazard_low(
+        self,
+        rows: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        at: int,
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+        """The lower end, at each covariate row, of the Wald interval of an
+        additive hazards model's least hazard ``q = inf h_0 + beta'(Z -
+        center)`` at the level asked (one-sided for a one-sided
+        ``bound``), with its standard error, its gradient in the
+        parameters (one row each) and the covariance used, 0 at a
+        parameter with none. ``inf h_0`` is the parameter ``at``
+        (:meth:`_hazard_floor`), or 0 where ``at`` is negative."""
+        from scipy.special import ndtri
+
+        k = int(cast(Any, self).k_dist)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        cov = np.asarray(cov, dtype=float)
+        usable = np.isfinite(np.diag(cov))
+        cov_u = np.where(usable[:, None] & usable[None, :], cov, 0.0)
+        G = np.zeros((rows.shape[0], params.size))
+        G[:, k:] = np.nan_to_num(rows_c)
+        if at >= 0:
+            G[:, at] = 1.0
+        G[:, ~usable] = 0.0
+        q_hat = G @ np.nan_to_num(np.asarray(params, dtype=float))
+        with np.errstate(all="ignore"):
+            se_q = np.sqrt(np.einsum("ri,ij,rj->r", G, cov_u, G))
+        two = bound == "two-sided"
+        z = ndtri(1.0 - (alpha_ci / 2.0 if two else alpha_ci))
+        with np.errstate(invalid="ignore"):
+            return q_hat - z * se_q, se_q, G, cov_u
+
+    def _warn_wald_past_support(
+        self,
+        what: str,
+        rows: npt.NDArray,
+        out: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        named: npt.NDArray | None = None,
+    ) -> None:
+        """Warn, once, of the covariate ``rows`` of an additive hazards
+        model at which the Wald bounds ``out`` of ``what`` (``cb``,
+        ``quantile_cb`` or ``rmst_cb``) can reach parameters at which the
+        model is not a distribution: those where the lower end of the
+        least hazard's own interval is below 0 (:meth:`_least_hazard_low`,
+        the check of ``mean_cb``, whichever side is asked). Where the
+        baseline's least hazard is not known it is taken as 0, which it is
+        never below, so that is said as "may be". ``out`` has a bound a
+        row, or several at the only row. The count is of the distinct
+        rows (a query of one row at many times is one row), without those
+        whose bounds are all ``nan``, or that the call has already warned
+        of as no distribution at the estimate: the rows of the points
+        ``named``. An end below 0 by no more than the rounding of
+        ``beta'(Z - center)`` (the covariate means of a centred fit) is
+        not negative."""
+        if not self._is_additive():
+            return
+        floor, at, _ = self._hazard_floor(params)
+        n = rows.shape[0]
+        low, _, _, cov_u = self._least_hazard_low(
+            rows, params, center, cov, alpha_ci, bound, at
+        )
+        # (the rounding of beta'(Z - center), and of its standard error)
+        size = np.array(params, dtype=float)
+        size = np.abs(size) + 10.0 * np.sqrt(np.abs(np.diag(cov_u)))
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        slack = self._covariate_rounding(rows_c, size, center)
+        known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
+        with np.errstate(invalid="ignore"):
+            reach = (low < -slack) & known.any(axis=1)
+        distinct, which = unique_rows(rows)
+        hit = np.zeros(distinct.shape[0], dtype=bool)
+        hit[which[reach]] = True
+        if named is not None:
+            hit[which[np.asarray(named).reshape(n, -1).any(axis=1)]] = False
+        if not hit.any():
+            return
+        warnings.warn(
+            "{}(method='wald'): at {} of the {} covariate rows the bound can "
+            "reach parameters at which the failure rate h_0(x) + {} {} "
+            "negative at some times, where the model is not a distribution. "
+            "Treat the bound there as approximate, and compare it with "
+            "method='bootstrap' where this fit offers it.".format(
+                what,
+                int(hit.sum()),
+                distinct.shape[0],
+                "beta'(Z - center)" if np.any(center) else "beta'Z",
+                "may be" if floor == "unknown" else "is",
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
     def _warn_mean_bound_past_support(
         self,
         rows: npt.NDArray,
@@ -1984,8 +2102,6 @@ class RestrictedMeanMixin:
         < 0``, ``'lower'`` where it is positive (where the sign cannot be
         worked out, the row is checked)."""
         floor, at, label = self._hazard_floor(params)
-        from scipy.special import ndtri
-
         values = np.asarray(out, dtype=float).reshape(rows.shape[0], -1)
         finite = np.all(np.isfinite(values), axis=1)
         if not finite.any():
@@ -2014,23 +2130,12 @@ class RestrictedMeanMixin:
                 stacklevel=caller_stacklevel(),
             )
             return
-        k = int(cast(Any, self).k_dist)
-        rows_c = np.asarray(self._centred(rows, center), dtype=float)
-        cov = np.asarray(cov, dtype=float)
-        usable = np.isfinite(np.diag(cov))
-        cov_u = np.where(usable[:, None] & usable[None, :], cov, 0.0)
-        G = np.zeros((rows.shape[0], params.size))
-        G[:, k:] = np.nan_to_num(rows_c)
-        if floor == "param":
-            G[:, at] = 1.0
-        G[:, ~usable] = 0.0
-        q_hat = G @ np.nan_to_num(np.asarray(params, dtype=float))
-        with np.errstate(all="ignore"):
-            se_q = np.sqrt(np.einsum("ri,ij,rj->r", G, cov_u, G))
+        q_low, se_q, G, cov_u = self._least_hazard_low(
+            rows, params, center, cov, alpha_ci, bound, at
+        )
         two = bound == "two-sided"
-        z = ndtri(1.0 - (alpha_ci / 2.0 if two else alpha_ci))
         with np.errstate(invalid="ignore"):
-            reach = finite & (q_hat - z * se_q < 0)
+            reach = finite & (q_low < 0)
         if not two:
             for i in np.flatnonzero(reach):
                 v = cov_u @ G[i]
