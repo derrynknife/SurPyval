@@ -49,9 +49,10 @@ v0.35 (unreleased)
   27569.73. The life is now solved from the cumulative hazard there, for
   every distribution that takes ``hr``; a life past the largest float is
   still ``inf``. Where the power was just above 0 (below 2.2e-308) it had
-  lost digits, and a finite life moves: at ``hr=0.001``, by up to 0.4% for
-  most distributions and by up to 7% on a tail that falls as a power of time
-  (``LogLogistic``, ``GeneralizedF``, ``BetaGeometric``) (#1910).
+  lost digits, and a finite life moves: at ``hr=0.001``, by less than 0.2%
+  for a ``Weibull`` or a ``Gamma``, and by more on a long tail
+  (``LogLogistic.from_params([100, 3], hr=0.001).isf(0.47468)`` was 5.87e109
+  and is 7.35e109) (#1910).
 - **``qf_tvc`` of an additive hazards model whose hazard falls to 0.** Where
   the hazard along the path reaches 0 part-way between two of its points, a
   probability reached before then could be given as never reached. For the
