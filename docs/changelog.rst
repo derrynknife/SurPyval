@@ -40,6 +40,39 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
+  ``random`` of a model with a small ``hr`` gave an infinite life where the
+  life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
+  survival probability was raised to ``1 / hr``, which is 0 in floating point
+  (``5e-4 ** 100``).
+  ``Weibull.from_params([1000, 2], hr=0.01).isf(5e-4)`` was ``inf`` and is
+  27569.73. The life is now solved from the cumulative hazard there, for
+  every distribution that takes ``hr``; a life past the largest float is
+  still ``inf``. Where the power was just above 0 (below 2.2e-308) it had
+  lost digits, and a finite life moves: at ``hr=0.001``, by less than 0.2%
+  for a ``Weibull`` or a ``Gamma``, and by more on a long tail
+  (``LogLogistic.from_params([100, 3], hr=0.001).isf(0.47468)`` was 5.87e109
+  and is 7.35e109) (#1910).
+- **``qf_tvc`` of an additive hazards model whose hazard falls to 0.** Where
+  the hazard along the path reaches 0 part-way between two of its points, a
+  probability reached before then could be given as never reached. For the
+  ``WeibullAH`` model of parameters 81.63, 2.271 and 0.00815 and
+  ``CovariatePath.from_points([-50, 0, 200], [1, 1, -60])``,
+  ``qf_tvc([0.0139, 0.01398], path)`` was ``[inf, inf]``, with a warning, and
+  is ``[3.20503155, 3.40307222]``. The search now finds where the hazard first
+  falls to 0, along a path or on a step of a schedule, before it says that a
+  probability is never reached (#1858).
+- **An additive hazards model at time 0 and just after, at the covariate means
+  of a centred fit.** ``sf(0, Z.mean(axis=0))`` was ``nan`` for about half of
+  the fits with ``center=True`` on a baseline whose hazard starts at 0
+  (``WeibullAH``, ``LogNormalAH``, ``GammaAH``), and is 1: the means worked out
+  again differ from the kept centre in the last bit, and a hazard of -1e-17
+  was read as negative. The same ``nan`` came at any other time where the
+  baseline's hazard is smaller than that rounding (``LogNormalAH`` at 0.1 on
+  lives of about 80, a ``NormalAH`` far before 0), and in ``ff``, ``Hf``,
+  ``hf``, ``df``, ``qf`` and the bounds of ``cb``. All are now the baseline's
+  own values there. A hazard negative by more than that rounding is ``nan``
+  with its warning, as before (#2014).
 - A Bayesian prior built with a hazard ratio is the distribution it
   describes (#1906). ``Gamma.from_params([1, 500], hr=3)``, which is
   Gamma(1, 1500), was read as Gamma(1, 500): as the prior of an
