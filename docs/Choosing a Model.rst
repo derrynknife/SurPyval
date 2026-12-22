@@ -369,8 +369,8 @@ distributions as weak:
     print("R(50), likelihood ratio:", weibull.cb(50, method="lr"))
     print("B10, likelihood ratio  :", weibull.quantile_cb(0.1, method="lr"))
 
-A bound can come with a warning. :doc:`Trusting a Bound` says what each one
-means, how far a bound without one can be trusted, and how to check a bound
+A bound can come with a warning. :doc:`Trusting a Bound` says what the main
+ones mean, how far a bound without one can be trusted, and how to check a bound
 yourself.
 
 Compare models only on the same data: an AIC from one data set says nothing

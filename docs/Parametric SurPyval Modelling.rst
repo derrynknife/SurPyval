@@ -2449,8 +2449,8 @@ instead on this fit. A bound on a parameter (``param_cb``) is checked the
 same way. For example, an Exponential with an offset, fitted to 15 units
 whose first failure is at 7.411 (two of them censored), has a 95% lower bound
 on ``sf(9)`` of 0.682055, where the region reaches 0.681674: the bound warns.
-:doc:`Trusting a Bound` has every warning, what it means and what the check
-cannot see.
+:doc:`Trusting a Bound` has the main warnings, what they mean and what the
+check cannot see.
 
 That check is part of the search it checks. To confirm a bound on a parameter
 without relying on it, call ``bound_check``: it holds the parameter at the

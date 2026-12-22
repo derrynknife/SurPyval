@@ -1316,8 +1316,8 @@ for an option's value.
 **Documentation.**
 
 - A new page, :doc:`Trusting a Bound`: what is tested about a confidence
-  bound and what is not, what each warning means and what to do about it,
-  what the warnings cannot see, how to check a bound yourself, and the
+  bound and what is not, what the main warnings mean and what to do about
+  them, what they cannot see, how to check a bound yourself, and the
   shortfalls known at this release. What :doc:`Choosing a Model` and
   :doc:`Parametric SurPyval Modelling` said of this moved there, and both
   link to it (#2005).
