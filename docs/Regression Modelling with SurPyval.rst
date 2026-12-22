@@ -2645,12 +2645,13 @@ likelihood region, which is where its profile deviance reaches the
 (a second or so a bound, against milliseconds), and are the ones to use
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
-(AL)`_ below). An additive hazards model has them only on an Exponential or
-a Gompertz baseline (``ExponentialAH``, ``AH(Gompertz)``), a known gap:
-those are the baselines where they were checked against an independent
-search of the region. On every other one compared the search could stop
+(AL)`_ below). An additive hazards model has them only on an Exponential
+baseline (``ExponentialAH``), a known gap: that is the baseline where they
+were checked against an independent search of the region. On every other
+one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 7.8%
-short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on
+short on ``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
+``LogisticAH``, 17% on
 ``LogNormalAH`` and 59% on ``AH(Rayleigh)`` fitted with ``center=True``,
 and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
@@ -3857,8 +3858,9 @@ the same ``sf_tvc`` / ``Hf_tvc``:
 - ``CovariatePath.from_points(times, values, period=None)`` draws straight
   lines between ``(time, value)`` points. A time given twice is a jump.
 - ``CovariatePath.from_callable(func, p=1, breakpoints=None, period=None)``
-  wraps a vectorised function of time. List any kinks or jumps in
-  ``breakpoints`` so the integration lines up with them.
+  wraps a vectorised function of time. List its kinks and jumps in
+  ``breakpoints`` so the integration lines up with them: a function needs
+  them for an exact answer.
 
 With ``period`` either one repeats. The type of ``Z`` picks the method: a
 ``StepSchedule`` is still summed exactly, and along a ``CovariatePath`` the
@@ -3866,7 +3868,12 @@ model's hazard is integrated,
 :math:`H(t) = \int_0^t h\bigl(u \mid Z(u)\bigr)\, du`, by adaptive
 Gauss-Kronrod quadrature to a relative error of about :math:`10^{-10}` on
 :math:`H`. If that target is missed (a path that oscillates without limit,
-say), one ``RuntimeWarning`` says at how many of the query times. A path
+say), one ``RuntimeWarning`` says at how many of the query times. With no
+``breakpoints`` given for a function, its jumps and kinks are looked for: a
+jump is reached to about :math:`10^{-10}` and a kink to a few
+:math:`10^{-9}`. A brief change, one that comes and goes between a few of the
+times the quadrature samples (an hour's pulse in a year of steady load), can be
+missed whole, and nothing warns of it, so list every one you know. A path
 that would need more than a million quadrature panels, such as a fast cycle
 over a long horizon, raises a ``ValueError``. Cox needs no quadrature: its
 baseline hazard is a step function, so only the covariate just before each

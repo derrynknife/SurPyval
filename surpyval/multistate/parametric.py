@@ -461,11 +461,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
         0 and its family reaches 0 only as a limit no member reaches
         (``_bounds.no_lr_at_limit``), or where a transition's regression
         refuses it as a documented gap (``_bounds.lr_gap``: an additive
-        hazards model on a baseline other than the Exponential and the
-        Gompertz), with that model's reason, wherever the model can build
-        its likelihood (``_holds_likelihood``). A restored model holds no
-        fitters, so its bootstrap does not run and the Wald bound is
-        named."""
+        hazards model on a baseline other than the Exponential), with that
+        model's reason, wherever the model can build its likelihood
+        (``_holds_likelihood``). A restored model holds no fitters, so its
+        bootstrap does not run and the Wald bound is named."""
         from surpyval.multistate import _bounds
         from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
             LR_GAP_USE_WALD,
@@ -511,6 +510,18 @@ class _ParametricMultiStateBase(SerialisableMixin):
     ) -> Any:
         """The model fitted again, as it was, to the spells ``data``."""
         return type(self)._fit(data, Z, fitters, self.clock)
+
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """What a model says of its likelihood-ratio search of the values
+        ``est`` (each between 0 and ``span``) before it runs: nothing,
+        but on a panel fit (``parametric_panel._PanelFit``)."""
 
     def _bounds_by(
         self,
@@ -578,6 +589,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 np.ravel(f(x_arr[j], *z, state, start, from_state))[0]
             )
 
+        self._warn_lr_search(what, est, span, alpha_ci, bound)
         return _bounds.logit_bounds(
             lambda theta: _bounds.at_params(self, theta),
             region,

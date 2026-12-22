@@ -498,6 +498,40 @@ def resampling(model: Any) -> Any:
     )
 
 
+def warn_may_stop_short(
+    what: str,
+    searched: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str,
+    refits: bool = True,
+) -> None:
+    """Warn that a likelihood-ratio bound on ``what``, a function of a
+    panel fit's parameters, is not known to be its region's: the search
+    ends at the furthest of the extremes it finds, and there can be others
+    (#2016). Once a call, whatever is asked, where any value is
+    ``searched`` (not one at its limit): not at a one-sided 0.5, where the
+    region is the fit. ``refits`` is whether the model can bootstrap (a
+    restored parametric model cannot)."""
+    import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
+
+    if bound != "two-sided" and alpha_ci == 0.5:
+        return
+    if not np.any(searched):
+        return
+    warnings.warn(
+        f"The likelihood-ratio bound on {what} of a panel fit may stop "
+        "short of its region: the values the data do not reject can reach "
+        "further in more than one direction, and the search does not find "
+        "every one. "
+        + ("Compare it" if refits else "Refit the model and compare it")
+        + " with method='bootstrap'.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def logit_bounds(
     rebuild_at: Any,
     region: Any,
