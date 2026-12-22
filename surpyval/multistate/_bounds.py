@@ -498,6 +498,30 @@ def resampling(model: Any) -> Any:
     )
 
 
+def warn_may_stop_short(
+    what: str = "a state occupation probability", refits: bool = True
+) -> None:
+    """Warn that a likelihood-ratio bound on ``what`` of a panel fit with
+    covariates is not known to be its region's: the search ends at the
+    furthest of the extremes it finds, and there can be others (#2016).
+    Once a call, whatever is asked. ``refits`` is whether the model can
+    bootstrap (a restored parametric model cannot)."""
+    import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        f"The likelihood-ratio bound on {what} of a panel fit with "
+        "covariates may stop short of its region: the values the data do "
+        "not reject can reach further in more than one direction, and the "
+        "search does not find every one. "
+        + ("Compare it" if refits else "Refit the model and compare it")
+        + " with method='bootstrap'.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def logit_bounds(
     rebuild_at: Any,
     region: Any,

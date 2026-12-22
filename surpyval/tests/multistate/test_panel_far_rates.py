@@ -715,7 +715,7 @@ def _regression_of_25():
 )
 def test_a_probability_past_a_nearer_extreme(state, t, side, dev, inside):
     # The search from the parameters' profiles stopped at a nearer
-    # extreme, short by 1.2% and 0.19% with no warning. ``inside`` is a
+    # extreme, short by 1.2% and 0.19%. ``inside`` is a
     # point (log intensities, coefficients) this file's own likelihood
     # puts in the region, and its own probability there is further out.
     model = _regression_of_25()
@@ -731,11 +731,124 @@ def test_a_probability_past_a_nearer_extreme(state, t, side, dev, inside):
     sign = 1.0 if side else -1.0
     assert sign * (there - dev) > 1e-3 * dev
     ask = dict(state=state, method="lr")
-    out = np.ravel(_silent(lambda: model.cb(t, Z=[1.0], alpha_ci=0.01, **ask)))
+    # (a fit with covariates says that the search may stop short)
+    with pytest.warns(RuntimeWarning, match=MAY_STOP):
+        out = np.ravel(model.cb(t, Z=[1.0], alpha_ci=0.01, **ask))
     assert sign * (out[side] - there) > 0
     assert out[side] == pytest.approx(there, rel=1e-3)
     bound = ("lower", "upper")[side]
-    one = _silent(
-        lambda: model.cb(t, Z=[1.0], alpha_ci=0.005, bound=bound, **ask)
+    with pytest.warns(RuntimeWarning, match=MAY_STOP):
+        one = model.cb(t, Z=[1.0], alpha_ci=0.005, bound=bound, **ask)
+    assert float(one) == pytest.approx(out[side], rel=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# With covariates the search is not known to find every extreme (#2016)
+# ---------------------------------------------------------------------------
+MAY_STOP = "may stop short of its region"
+
+
+def _said(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        call()
+    return [
+        (str(w.message), w.category, w.filename)
+        for w in caught
+        if MAY_STOP in str(w.message)
+    ]
+
+
+def _one_warning(call, what, alternative):
+    ((message, category, filename),) = _said(call)
+    assert category is RuntimeWarning
+    assert filename == __file__
+    assert f"bound on {what} of a panel fit with covariates" in message
+    assert message.endswith(f"{alternative} with method='bootstrap'.")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "PanelMultiStateRegression",
+        "PanelMultiStateRegression[misclassification]",
+    ],
+)
+def test_a_regressions_lr_cb_warns_once_a_call(case, monkeypatch):
+    from surpyval.multistate import _panel_bounds
+
+    model = fresh_conformance_fit(case)
+    # (what is said does not depend on the search, which is minutes long
+    # with misclassification)
+    monkeypatch.setattr(
+        _panel_bounds, "logit_bounds", lambda a, b, est, *c: est
     )
-    assert one[0] == pytest.approx(out[side], rel=1e-6)
+    monkeypatch.setattr(_panel_bounds, "_further", lambda a, b, out, *c: out)
+    ask = dict(state="ill", method="lr")
+    Z = [[0.0], [1.0], [1.0]]
+    probability = "a state occupation probability"
+    for kwargs in ({}, {"alpha_ci": 0.2, "bound": "upper"}):
+        _one_warning(
+            lambda: model.cb([1.0, 2.0, 4.0], Z=Z, **ask, **kwargs),
+            probability,
+            "Compare it",
+        )
+    restored = type(model).from_dict(model.to_dict())
+    _one_warning(
+        lambda: restored.cb(1.0, Z=[1.0], **ask), probability, "Compare it"
+    )
+    # nothing is searched at a one-sided 0.5
+    for bound in ("lower", "upper"):
+        assert not _said(
+            lambda: model.cb(2.0, Z=[1.0], alpha_ci=0.5, bound=bound, **ask)
+        )
+    ask["method"] = "wald"
+    assert not _said(lambda: model.cb(2.0, Z=[1.0], **ask))
+    ask.update(method="bootstrap", n_boot=3, random_state=1)
+    if "[" not in case:
+        assert not _said(lambda: model.cb(2.0, Z=[1.0], **ask))
+
+
+def test_the_parametric_twin_warns_as_well():
+    # The same model on the same data, with the same region, and its bounds
+    # stopped short of it on the same fits (#2016's survey).
+    from surpyval import ExponentialPH
+    from surpyval.multistate import ParametricPanelMultiStateRegression
+
+    model = _regression_of_25()
+    d = model._data
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        twin = ParametricPanelMultiStateRegression.fit(
+            d.x,
+            Z=d.Z,
+            s=list(d.labels),
+            i=list(d.unit),
+            transitions=MOVES,
+            exact_entry="dead",
+            model=ExponentialPH,
+        )
+    assert twin.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-5)
+    ask = dict(state="dead", alpha_ci=0.01, method="lr")
+    _one_warning(
+        lambda: twin.cb([1.0, 2.0], Z=[1.0], **ask),
+        "a state occupation probability",
+        "Compare it",
+    )
+    restored = type(twin).from_dict(twin.to_dict())
+    _one_warning(
+        lambda: restored.length_of_stay_cb(2.0, Z=[1.0], **ask),
+        "an expected length of stay",
+        "Refit the model and compare it",
+    )
+    ask.update(alpha_ci=0.5, bound="upper")
+    assert not _said(lambda: twin.cb(2.0, Z=[1.0], **ask))
+    assert not _said(
+        lambda: twin.cb(2.0, Z=[1.0], state="dead", method="wald")
+    )
+
+
+def test_a_plain_panel_fits_lr_cb_does_not_warn():
+    model = fresh_conformance_fit("PanelMultiState")
+    for method in ("lr", "wald"):
+        assert not _said(lambda: model.cb(2.0, "ill", method=method))

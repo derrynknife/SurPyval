@@ -56,6 +56,7 @@ from surpyval.multistate._bounds import (
     logit_bounds,
     no_refits_alternative,
     refit_advice,
+    warn_may_stop_short,
 )
 from surpyval.univariate.competing_risks.parametric._bounds import profile
 from surpyval.utils.warnings import ignoring_warnings
@@ -556,8 +557,18 @@ def occupancy_lr(
         alpha_ci,
         bound,
     )
-    if not inside:
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    signed = signed_side(alpha_ci, bound)
+    crit = critical_value(*signed)
+    if not inside or crit == 0:
+        # (nothing is searched: at a one-sided 0.5 the region is the fit)
         return out
+    if model._layout.n_cov:
+        warn_may_stop_short()
     b = model.transitions.index(state)
 
     def value_of(theta: npt.NDArray, j: int) -> tuple:
@@ -566,7 +577,7 @@ def occupancy_lr(
         )
         return float(p[0]), G[0]
 
-    return _further(model, est, out, value_of, alpha_ci, bound)
+    return _further(model, est, out, value_of, crit, signed[1])
 
 
 def _further(
@@ -574,8 +585,8 @@ def _further(
     est: npt.NDArray,
     out: npt.NDArray,
     value_of: Any,
-    alpha_ci: float,
-    bound: str,
+    crit: float,
+    side: str,
 ) -> npt.NDArray:
     """The bounds ``out`` on the probabilities ``est`` (``value_of(theta,
     j)``, each with its gradient), taken further where a constrained
@@ -592,25 +603,20 @@ def _further(
       flat, and nothing leads a search to it. The start is joined to the
       estimate by the points followed.
 
-    A bound is only ever replaced by a point of the region beyond it."""
-    from surpyval._likelihood_ratio.search import (
-        critical_value,
-        signed_side,
-    )
-
-    signed = signed_side(alpha_ci, bound)
-    crit = critical_value(*signed)
+    A bound is only ever replaced by a point of the region beyond it.
+    With covariates the region reaches out in more directions than these
+    starts cover, and the caller warns there (``warn_may_stop_short``)."""
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
     fitted = _Closed(model)
     starts = [(fitted, fitted.start)]
     for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
-        side = _Side(model, np.eye(model._theta.size)[h], -1.0, crit, _NEAR)
-        if side.open:
-            starts.append((side.closed, side.point(*side.path[-1])))
+        down = _Side(model, np.eye(model._theta.size)[h], -1.0, crit, _NEAR)
+        if down.open:
+            starts.append((down.closed, down.point(*down.path[-1])))
     found = np.array(out, dtype=float).reshape(est.size, -1)
     with np.errstate(all="ignore"), ignoring_warnings():
         for j in np.flatnonzero((est > 0) & (est < 1)):
-            for k, sign in enumerate(signs[signed[1]]):
+            for k, sign in enumerate(signs[side]):
                 for closed, start in starts:
                     value = _extreme_from(
                         closed,

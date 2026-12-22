@@ -1334,6 +1334,35 @@ class ParametricPanelMultiStateRegression(
         out._check_moves()
         return out
 
+    # -- bounds -------------------------------------------------------------
+
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn that the likelihood-ratio search may stop short of its
+        region (``_bounds.warn_may_stop_short``, #2016), where one runs
+        (not at a one-sided 0.5, where the region is the fit) and a
+        covariate is estimated."""
+        from surpyval.multistate._bounds import warn_may_stop_short
+
+        searched = np.any((est > 0) & (est < span))
+        if bound != "two-sided" and alpha_ci == 0.5:
+            searched = False
+        if searched and np.any(np.isfinite(self.betas)):
+            warn_may_stop_short(
+                (
+                    "a state occupation probability"
+                    if what == "P"
+                    else "an expected length of stay"
+                ),
+                getattr(self, "_fitters", None) is not None,
+            )
+
     # -- serialisation ------------------------------------------------------
 
     def to_dict(self) -> dict:

@@ -3341,6 +3341,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         ``random_state`` included: the likelihood-ratio bound is over
         every intensity and coefficient, and each bootstrap refit is read
         at the same covariates ``Z``).
+        The likelihood-ratio bound can stop short of its region here, and
+        says so in a warning: compare it with ``method='bootstrap'``.
         """
         method = check_bound_method(self, "cb", method, _METHODS)
         if method == "lr":

@@ -15,11 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
-### `cb` of the panel models searched from intensities near 0 (22 Dec 2026, #2016)
+### `cb` of the panel models by the likelihood ratio: more starts, and a warning with covariates (22 Dec 2026, #2016)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| The likelihood-ratio `cb` of `PanelMultiState` and its regression is searched again, outside the shared search, from each intensity whose profile stays in the region as it goes to 0 (`_panel_bounds._from_near_zero`; the start is the end of the points `_Side` followed, so it is joined to the estimate). The further of the two answers is the bound, so none gets nearer. Intensities estimated at 0 already start there. | coordinator (22 Dec 2026) | A bound within 0.1% of its region's end counts as right in 0.34; the fixture's `cb(4.0, 'ill')` was short by 0.8% at 0.2 and 0.5% at 0.05, silently. The shared search is not changed in 0.34 (19 Dec 2026). On 696 ends of 18 fits, five were short by more than 0.05% before and none after, against a search from more starts. | done |
+| The likelihood-ratio `cb` of `PanelMultiState` and its regression is searched again, outside the shared search, from the estimate and from each intensity whose profile stays in the region as it goes to 0 (`_panel_bounds._further`; the latter start is the end of the points `_Side` followed, so it is joined to the estimate). The further of the answers is the bound, so none gets nearer. | coordinator (22 Dec 2026) | A bound within 0.1% of its region's end counts as right in 0.34; on the registry's plain fixture `cb(4.0, 'ill')` was short by 0.8% at 0.2 and 0.5% at 0.05, silently. The shared search is not changed in 0.34 (19 Dec 2026). On 696 ends of 18 fits with no covariate, five were short by more than 0.05% before and none after, against a search from more starts. | done |
+| Every likelihood-ratio `cb` on a panel fit with covariates warns, once a call, that the bound may stop short of its region, and to compare it with `method='bootstrap'` (`_bounds.warn_may_stop_short`): `PanelMultiStateRegression`, misclassified or not, and `ParametricPanelMultiStateRegression`, whose `length_of_stay_cb` goes through the same search and warns too. Not at a one-sided 0.5, where nothing is searched. | coordinator (22 Dec 2026); `length_of_stay_cb`, proposed | Every likelihood-ratio bound is checked or warned (19 Dec 2026). On 1,080 ends of 30 simulated regressions, 42 were short by more than 0.1% by the shared search and 16 with the starts above, 15 of them silently; the parametric model stopped short on the same ends. Starts from every parameter's own profile left three of the 16 short, at several times the cost, and went past the reference in places, so no set of starts is known to find every end. | done |
+
 ### The likelihood of an accelerated failure time fit to time-varying covariates reads the covariates it is given (22 Dec 2026, #2017)
 
 | Decision | By | Reason | Status |
