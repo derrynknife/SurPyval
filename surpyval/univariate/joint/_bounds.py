@@ -131,7 +131,11 @@ class _Enough(BaseException):
     cannot be computed, and go on.)"""
 
 
-class _LimitedSearch(EstimateAtOneHalf._psi_search_class):
+#: The univariate models' search for a bound on a function.
+_Search: Any = EstimateAtOneHalf._psi_search_class
+
+
+class _LimitedSearch(_Search):
     """The search for a bound on a function, each side stopped at
     ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
     of the region that the search has evaluated, and the side is unsettled:
