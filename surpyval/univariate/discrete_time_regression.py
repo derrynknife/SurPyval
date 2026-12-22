@@ -1245,7 +1245,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         values = self._boot(value, n_boot, random_state)
         jack, weights = jackknife_draws(self._resampling(), value)
         ends = bca_bounds(
-            values, value(curve), jack, weights, 2.0 * tail, "two-sided"
+            values,
+            value(curve),
+            jack,
+            weights,
+            2.0 * tail,
+            "two-sided",
+            alternative="method='lr'",
         )
         return ends[..., 0], ends[..., 1]
 

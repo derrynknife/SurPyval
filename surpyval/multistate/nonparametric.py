@@ -753,6 +753,7 @@ class MultiState(SerialisableMixin):
             np.ravel(p),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
         return out.reshape(x.shape + out.shape[1:])
 

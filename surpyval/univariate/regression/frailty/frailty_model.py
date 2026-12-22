@@ -525,6 +525,7 @@ class _SharedFrailty(
                 bound,
                 n_boot,
                 random_state,
+                self._refits_alternative(name),
             )
             return out
         cov = self.covariance()
@@ -612,6 +613,12 @@ class _SharedFrailty(
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
+
+    def _refits_alternative(self, name: str) -> str | None:
+        """What the warning of a one-sided bootstrap of the parameter
+        ``name`` says to use where that is not the likelihood ratio
+        (``_frailty_bounds.refit_bounds``)."""
+        return None
 
     def _cluster_bootstrap(self) -> Any:
         data = self._fit_rows()

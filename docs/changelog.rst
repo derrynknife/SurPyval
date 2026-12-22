@@ -139,6 +139,28 @@ v0.34 (unreleased)
   models' warning of a point outside their support now says that a bound
   there is nan too, the model's value at that covariate row being
   undefined, and to query rows inside the support.
+- The bootstrap's warning that every refit lies strictly on one side of
+  an estimate (from ``method='bootstrap'`` and ``method='bca'``) no longer
+  says "Use method='lr'" on every model. It names a bound that needs no
+  refits and that the same call takes on that fit: the likelihood-ratio
+  bound (``method='pivotal'`` on a probability-plotting fit), or
+  ``method='wald'`` where there is none (Aalen's additive model, the
+  landmark and Cox-Aalen models, a weighted fit's robust bound and
+  others), or both. It names none in particular where the fit has none (a
+  fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
+  refuses the likelihood ratio as a documented gap (``WeibullAH``,
+  ``NormalAH``, ``LogisticAH``, ``GammaAH`` and the competing-risks and
+  multi-state models with such a cause or transition, for the bounds that
+  read it). For the same reason the refits' warning of
+  a parametric regression compares the bounds with ``method='lr'`` only
+  where the bound asked offers it (not on a weighted fit, nor on
+  ``mean_cb`` of an additive hazards model on a baseline on the whole
+  line); the competing-risks and multi-state models' refits warnings name
+  no bound (they named ``method='wald'``) where a cause or transition has
+  the gap, as that refusal names no Wald bound, nor where the causes were
+  fitted by MPP or MPS, which have neither bound; and the refusal of
+  fractional counts by the bootstrap names no method. No bound changes
+  (#1949).
 - **Fits of the families built on the incomplete beta are faster, with
   the same results bit for bit (#1899).** A fit asks the incomplete beta
   (``GeneralizedF``, ``Beta``, ``Beta4``, ``NegativeBinomial``,
@@ -455,6 +477,23 @@ v0.34 (unreleased)
   finite maximum the warning says so, and to leave the transition,
   covariate or period that runs off out of the model; otherwise, to
   simplify the model. Bounds that are not ``nan`` are unchanged.
+- ``covariance()``, ``standard_errors()``, ``occupancy_se`` and
+  ``misclassification_matrix_se()`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` on a fit with no covariance (its
+  information matrix not positive definite or not finite, or a model
+  restored from a save with none) were ``nan`` with no warning (#1983).
+  Each now says so in one warning a call, at the caller's line, with the
+  reason and the advice the Wald bounds give on the same fit. ``cb`` and
+  ``summary`` still warn once. A fit with a covariance is silent, as
+  before, and no value changes.
+- Restoring a panel multi-state model saved from a fit with no
+  covariance evaluated the information matrix again, to word its
+  warnings (#1982): up to 0.7 s a restore on a fit with misclassification.
+  ``to_dict`` now records whether the matrix was finite, and
+  ``from_dict`` reads it, so the restore takes about 1 ms and gives the
+  fit's words. A save written before (with no such entry) still restores
+  and warns correctly; only its restore evaluates the matrix. A save with
+  a covariance is unchanged.
 - ``IntervalCoxPH.param_cb(..., method='bootstrap')``, and
   ``covariance`` and ``standard_errors`` by the bootstrap, on a fit with
   an aliased covariate column were ``nan`` for every coefficient, the
@@ -781,9 +820,54 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: on a fit with no
+  finite maximum (``maximum`` is ``"no finite maximum"``), ``method='lr'``
+  is now refused by ``param_cb``, ``cb`` and ``sojourn_cb`` with a
+  ``ValueError`` saying that the likelihood-ratio region is measured from
+  the maximum, which the fit does not have, and giving the fit's own
+  remedy for what ran off: a transition, covariate or period, or a
+  misclassification or initial probability. The searches returned finite
+  bounds with no warning on some parameters, and ``nan`` with a warning
+  naming ``method='wald'``, itself ``nan`` there, on others, which ones
+  depending on the numpy build. A model restored with ``from_dict``
+  refuses too. A model without covariates, periods or misclassification
+  whose only run-off is an intensity at 0 keeps its bounds, and a fit with
+  a finite maximum is unchanged (#1980).
+- A ``CoxPH`` fit with truncation (``tr=``) or with interval- or
+  left-censored rows (a ``CoxNPMLEModel``), its causes' form included,
+  now gives one value per covariate row for one time with several rows,
+  from ``sf``, ``ff``, ``Hf``, ``hf``, ``df`` and ``cif``, and one bound
+  per row from ``cb``, by every method, as the other Cox models do. It
+  gave the first row's value alone, with no warning (#1989).
+- ``PanelMultiState`` and ``PanelMultiStateRegression`` with
+  ``misclassification``: a likelihood-ratio bound no longer raises
+  ``OverflowError``. The search reads ``params`` and the likelihood at
+  points far from the fit, and a misclassification probability's logit
+  past about 354 overflowed the square of the softmax's denominator. The
+  misclassification and initial probabilities are now a softmax scaled
+  by the largest logit, so at a far point they are 0 and 1 and the
+  likelihood a value or infinite. Where no logit is above 300 (every
+  ordinary fit) they are computed exactly as before, to the bit; beyond
+  that they agree within one machine epsilon wherever they were finite.
+  On the conformance fixture, ``param_cb('ill -> healthy: intensity',
+  method='lr')`` raised; it returns a bound (#1940).
 
 **Maintenance.**
 
+- CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
+  ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
+  twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
+  conformance sample of the tests not marked slow and the modules a
+  difference between interpreters has broken before. It runs no
+  calibration smoke run. A pull request into ``main`` that is not a draft
+  (the release) runs everything: the twelve parts, the four-part 3.11
+  and 3.13 sample and, after the test parts, the calibration smoke run.
+  A nightly run on ``dev`` runs the four-part sample and the smoke run,
+  from the next release (a schedule runs ``main``'s copy of the
+  workflow). The recorded test times are refreshed from dev runs of 19
+  and 21 December (``.github/test_durations.json``; 147 long tests).
+  The tests that have failed on 3.11 or 3.13 and not on 3.12 are never on
+  the list of long tests, so the release runs them on all three.
 - The ``coverage_check`` tests that turn every warning into an error no
   longer depend on the machine's speed: they switch off the check's
   notice of a long run, the one warning it reads from the clock, and

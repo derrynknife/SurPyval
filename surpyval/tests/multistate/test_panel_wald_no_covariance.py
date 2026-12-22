@@ -231,7 +231,254 @@ def test_1960_a_restored_fit_names_the_same_reason(monkeypatch):
     fit = PanelMultiState.fit(**_DOCTEST_DATA)
     saved = fit.to_dict()
     saved["cov_theta"] = None
-    # a saved fit with no covariance: the reason is found again
+    # a save written before the reason was stored (#1982): the reason is
+    # found again from the information matrix
+    assert "information_finite" not in saved
     assert PanelMultiState.from_dict(saved)._information_finite
     _nan_hessian_at(monkeypatch, fit._theta)
     _check_not_finite(PanelMultiState.from_dict(saved))
+
+
+# -- #1982 and #1983 --------------------------------------------------------
+#
+# A fit with no covariance, for each reason it can have none: no finite
+# maximum (the run-off fixture); a maximum whose information matrix is
+# not positive definite; an information matrix that is not finite. The
+# last two are made by patching the Hessian at the estimate, as above,
+# and the restores below run without the patch, so a restore that
+# worked the reason out again would give other words than the fit.
+
+
+def _hessian_at(monkeypatch, theta_hat, value):
+    """The likelihood's Hessian made ``value(H)`` at ``theta_hat`` only."""
+    from surpyval.multistate import panel
+
+    hess = panel._Likelihood.hess
+
+    def patched(self, theta):
+        out = hess(self, theta)
+        return value(out) if np.array_equal(theta, theta_hat) else out
+
+    monkeypatch.setattr(panel._Likelihood, "hess", patched)
+
+
+def _patched_fit(monkeypatch, value):
+    """The docstring fit with its Hessian at the estimate made
+    ``value(H)`` (or, with ``value`` None, a finite Hessian that is
+    taken as not positive definite); the patch is undone before it
+    returns."""
+    from surpyval.multistate import panel
+
+    theta_hat = PanelMultiState.fit(**_DOCTEST_DATA)._theta
+    with monkeypatch.context() as m:
+        if value is None:
+            m.setattr(panel, "_inverse_information", lambda H: None)
+        else:
+            _hessian_at(m, theta_hat, value)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            fit = PanelMultiState.fit(**_DOCTEST_DATA)
+    np.testing.assert_array_equal(fit._theta, theta_hat)
+    assert fit.maximum == "verified"
+    assert fit._cov_theta is None
+    return fit
+
+
+def _no_covariance_fits(monkeypatch):
+    """(reason, fit) for each reason a fit can have no covariance."""
+    fits = []
+    for name in CASE_NAMES:
+        fit = _run_off(name)
+        if fit._cov_theta is None:  # (on every build for the first)
+            assert fit._information_finite
+            fits.append((f"no finite maximum {name}", fit))
+    fits.append(("not positive definite", _patched_fit(monkeypatch, None)))
+    fits.append(
+        ("not finite", _patched_fit(monkeypatch, lambda H: np.nan * H))
+    )
+    assert not fits[-1][1]._information_finite
+    assert fits[-2][1]._information_finite
+    return fits
+
+
+def _covariance_calls(model):
+    """The four calls of #1983, as (label, call)."""
+    regression = hasattr(model, "betas")
+    z = [[0.0] * len(model.covariate_names)] if regression else []
+    state = model.states[0]
+    calls = [
+        ("covariance", model.covariance),
+        ("standard_errors", model.standard_errors),
+        (
+            "occupancy_se",
+            lambda: model.occupancy_se([1.0, 2.0, 4.0], *z, state=state),
+        ),
+    ]
+    if model._hidden is not None:
+        calls.append(
+            ("misclassification_matrix_se", model.misclassification_matrix_se)
+        )
+    return calls
+
+
+def _messages(model):
+    """Every warning's words, call by call, over the Wald bounds, the
+    summary and the four calls of #1983."""
+    calls = _wald_calls(model) + _covariance_calls(model)
+    calls.append(("summary", model.summary))
+    out = []
+    for label, call in calls:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            call()
+        out.append((label, [str(w.message) for w in caught]))
+    return out
+
+
+def _count_hessians(monkeypatch):
+    """A list that grows by one at each evaluation of the likelihood's
+    Hessian."""
+    from surpyval.multistate import panel
+
+    calls = []
+    hess = panel._Likelihood.hess
+
+    def counted(self, theta):
+        calls.append(1)
+        return hess(self, theta)
+
+    monkeypatch.setattr(panel._Likelihood, "hess", counted)
+    return calls
+
+
+def test_1982_a_restore_does_not_evaluate_the_information(monkeypatch):
+    for reason, fit in _no_covariance_fits(monkeypatch):
+        saved = fit.to_dict()
+        assert saved["cov_theta"] is None
+        assert saved["information_finite"] is fit._information_finite
+        with monkeypatch.context() as m:
+            hessians = _count_hessians(m)
+            restored = type(fit).from_dict(saved)
+            assert hessians == [], reason
+        assert restored._information_finite is fit._information_finite
+        # the restored model gives the fit's words, call by call
+        assert _messages(restored) == _messages(fit), reason
+
+
+def test_1982_an_older_save_works_the_reason_out_again(monkeypatch):
+    # a save without the reason (written before #1982): its restore
+    # evaluates the information matrix once, and warns as the fit does
+    for reason, fit in _no_covariance_fits(monkeypatch):
+        saved = fit.to_dict()
+        del saved["information_finite"]
+        with monkeypatch.context() as m:
+            if not fit._information_finite:
+                _hessian_at(m, fit._theta, lambda H: np.nan * H)
+            hessians = _count_hessians(m)
+            restored = type(fit).from_dict(saved)
+            assert len(hessians) == 1, reason
+        assert restored._information_finite is fit._information_finite
+        assert _messages(restored) == _messages(fit), reason
+
+
+def test_1982_a_save_with_a_covariance_is_as_before(monkeypatch):
+    for name in CASE_NAMES:
+        fit = _fixture(name)
+        saved = fit.to_dict()
+        assert "information_finite" not in saved
+        with monkeypatch.context() as m:
+            hessians = _count_hessians(m)
+            restored = type(fit).from_dict(saved)
+            assert hessians == []
+        np.testing.assert_array_equal(restored._cov_theta, fit._cov_theta)
+        assert restored._information_finite
+
+
+def test_1982_copies_keep_the_reason(monkeypatch):
+    import copy
+    import pickle
+
+    from surpyval.multistate import _panel_bounds
+
+    for reason, fit in _no_covariance_fits(monkeypatch):
+        words = _messages(fit)
+        copies = {
+            "with_params": fit.with_params(fit.params),
+            "copy": copy.copy(fit),
+            "deepcopy": copy.deepcopy(fit),
+            "pickle": pickle.loads(pickle.dumps(fit)),
+            "at_theta": _panel_bounds.at_theta(fit, fit._theta),
+        }
+        for how, other in copies.items():
+            assert other._information_finite is fit._information_finite
+            assert _messages(other) == words, (reason, how)
+        # a copy at other parameters keeps the fit's reason: it is not
+        # worked out again where the matrix differs
+        moved = fit.with_params(fit.params * 1.5)
+        assert moved._information_finite is fit._information_finite
+
+
+def _why(model):
+    """The reason and the advice ``param_cb`` gives on ``model``."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb(model.parameter_names[0])
+    (message,) = [str(w.message) for w in caught]
+    reason, rest = message.split(" is undefined: ", 1)[1].split(". nan ")
+    return reason, rest.split("; ", 1)[1]
+
+
+def test_1983_each_call_with_no_covariance_warns_once(monkeypatch):
+    for reason, fit in _no_covariance_fits(monkeypatch):
+        reason_words, advice = _why(fit)
+        for label, call in _covariance_calls(fit):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                out = np.asarray(call(), dtype=float)
+            assert len(caught) == 1, (reason, label)
+            (w,) = caught
+            message = str(w.message)
+            assert w.category is RuntimeWarning
+            # at the caller's line, in the words of the Wald bounds
+            assert w.filename == __file__, (reason, label)
+            assert f" undefined: {reason_words}. nan is returned" in message
+            assert message.endswith(f"; {advice}"), (reason, label, message)
+            assert "the optimum may be at a parameter boundary" not in message
+            # the values are as they were: nan where a variance is needed
+            if label == "misclassification_matrix_se":
+                assert "for each estimated probability" in message
+                assert np.any(np.isnan(out)), (reason, label)
+                assert np.all(np.isnan(out) | (out == 0)), (reason, label)
+            else:
+                assert np.all(np.isnan(out)), (reason, label)
+
+
+def test_1983_each_call_with_a_covariance_is_silent():
+    for name in CASE_NAMES:
+        model = _fixture(name)
+        assert model._cov_theta is not None
+        for label, call in _covariance_calls(model):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                out = np.asarray(call(), dtype=float)
+            assert caught == [], (name, label)
+            assert not np.all(np.isnan(out)), (name, label)
+
+
+def test_1983_cb_and_summary_still_warn_once(monkeypatch):
+    for reason, fit in _no_covariance_fits(monkeypatch):
+        for label, words in _messages(fit):
+            assert len(words) == 1, (reason, label, words)
+            if label in ("cb", "summary"):
+                assert words[0].startswith("The Wald confidence bound on ")
+
+
+def test_1983_misclassification_se_without_misclassification_is_as_was():
+    model = _without_covariance(PanelMultiState.fit(**_DOCTEST_DATA))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(
+            ValueError, match="fitted with 'misclassification'"
+        ):
+            model.misclassification_matrix_se()
+    assert caught == []

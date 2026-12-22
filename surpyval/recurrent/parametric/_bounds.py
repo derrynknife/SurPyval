@@ -647,7 +647,9 @@ def interval(
     acceleration is read value by value from the leave-one-out refits
     that determine it. ``instead`` is the bound a refused one names,
     ``why`` what leaves a value undetermined where the caller knows it
-    (a run-off), and ``names`` the values' names for the refusal."""
+    (a run-off), and ``names`` the values' names for the refusal;
+    ``instead`` is also the bound the warning of a value every refit is
+    on one side of names."""
     if bca and isinstance(rs, Simulation):
         raise ValueError(
             "The BCa interval reads the case bootstrap's jackknife, and the "
@@ -668,6 +670,7 @@ def interval(
             nan_skip=bool(missing.any()),
             instead=instead,
             names=names,
+            alternative=instead,
         )
 
     def or_nan(fit: Any) -> Any:
@@ -691,7 +694,9 @@ def interval(
         d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
         a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
         out.append(
-            bca_interval(draws[d, j], estimate[j], a[0], alpha_ci, bound)
+            bca_interval(
+                draws[d, j], estimate[j], a[0], alpha_ci, bound, instead
+            )
         )
     return refuse_past_half(
         draws,

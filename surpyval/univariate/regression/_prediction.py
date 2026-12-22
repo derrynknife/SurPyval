@@ -1155,6 +1155,7 @@ class RestrictedMeanMixin:
             alpha_ci,
             bound,
             method,
+            "rmst_cb",
             instead,
             [
                 f"the restricted mean to tau = {taus[i]:g} at position {i}"
@@ -1228,6 +1229,7 @@ class RestrictedMeanMixin:
             alpha_ci,
             bound,
             method,
+            "mean_cb",
             _WHOLE_LINE_INSTEAD,
             [f"the mean at covariate row {i}" for i in range(n)],
             "mean",
@@ -1277,21 +1279,22 @@ class RestrictedMeanMixin:
         alpha_ci: float,
         bound: str,
         method: str,
+        name: str,
         instead: str,
         names: list[str],
         noun: str,
         places: str,
         why: str,
     ) -> tuple[npt.NDArray, list[str]]:
-        """The bootstrap or BCa bounds of ``value(params, center)``, a
-        function (the ``noun``) an additive hazards model's refit does not
-        always define (``nan``): a refit without it is left out of that
-        value's interval, and past half of the refits the engine refuses
-        the bound, naming it by ``names`` and pointing to ``instead``. A
-        value not defined at the estimate (``own``) is ``nan``. Returned
-        with the parts of the warning that counts the refits left out
-        (over ``places``, for the reason ``why``;
-        :meth:`_warn_refits_lacking`)."""
+        """The bootstrap or BCa bounds, for the bound method ``name``, of
+        ``value(params, center)``, a function (the ``noun``) an additive
+        hazards model's refit does not always define (``nan``): a refit
+        without it is left out of that value's interval, and past half of
+        the refits the engine refuses the bound, naming it by ``names`` and
+        pointing to ``instead``. A value not defined at the estimate
+        (``own``) is ``nan``. Returned with the parts of the warning that
+        counts the refits left out (over ``places``, for the reason
+        ``why``; :meth:`_warn_refits_lacking`)."""
         from ._bootstrap import _jackknife, function_bounds
 
         kept_values: dict = {}
@@ -1312,6 +1315,7 @@ class RestrictedMeanMixin:
                 method,
                 skip_missing=True,
                 instead=instead,
+                name=name,
                 names=names,
             ),
             dtype=float,
@@ -1645,7 +1649,14 @@ class RestrictedMeanMixin:
                     return self._mean_at(rows_c, p)
 
                 out = function_bounds(
-                    self, fits, value, None, alpha_ci, bound, method
+                    self,
+                    fits,
+                    value,
+                    None,
+                    alpha_ci,
+                    bound,
+                    method,
+                    name="mean_cb",
                 )
         else:
             params, center, cov = self._wald_state(robust, cluster, "wald")
