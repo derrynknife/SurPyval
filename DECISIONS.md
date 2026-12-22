@@ -27,6 +27,14 @@ Design decisions made while working on the open issues, with the reason for each
 | A fit that is not at a maximum (an offset that ran onto the first failure) is counted and its bounds are not asked for. A limited-failure Weibull on left-truncated data is left out. | proposed | The first has no region about it; the second's slices need not be one piece, which the method needs. | done |
 | The job stands beside the workflow's other three, which stay as they are, so a run by hand runs all four. | proposed | The script can be run on its own with one command. A schedule uses `main`'s copy of the workflow, so the job starts by itself only after the next release. | done |
 
+### Which crossing of the threshold is a unit's failure (22 Dec 2026, #1794)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A unit fails at the first time from its own first reading on at which its path reaches the threshold. It matters only to a path that can cross more than once (`PathModel._crossings`: the quadratic and the spline); the others keep their `inv_path`. | coordinator (22 Dec 2026) | First passage (Meeker and Escobar 1998, ch. 13). The first crossing after age 0 can be one before any reading, about which the data say nothing. | done |
+| A path past the threshold at that reading failed at its last crossing before it, where that is after age 0; otherwise it had failed by the reading (left censored). | proposed | It is what `_induced_times` and every path that crosses once do: a straight path that crossed at 50 and was first read at 100 has the failure time 50, and does not move. | done |
+| The failed side is read from the units' own crossings, those that go the way the unit's readings moved. | proposed | A path that turns back can leave the failed side after its readings, and its vote would be the wrong way. | done |
+
 ### A model gives its own likelihood-ratio bounds where its region has a closed form (22 Dec 2026)
 
 A closed form belongs to the model, and the shared search serves the rest. A distribution that has one defines `_lr_closed_form(model, kind, at, crit)`, which returns the least and the greatest value of what is asked for over the region of deviance at most `crit`, or `None` to hand over to the search. `LikelihoodRatioMixin._lr_closed_form` asks it first, for `param_cb`, `cb`, `quantile_cb` and `mean_cb` alike, and settles the level and the side, so a model says nothing of either; a refusal of a wrong name or option stays the search's. The model states in one method when its formula holds (the `Uniform`'s is `_lr_triangle`), and anything not covered there is searched. `surpyval/_likelihood_ratio/` does not know of it. The tests compare the formula with a grid of the region that uses none of the package, fail if the search is asked where the formula holds, and check that it is asked where it does not. The searches keep a test of their own on the same region (a `Uniform` with a truncation window far outside the data).

@@ -54,13 +54,14 @@ from .degradation_model import (  # noqa: F401
     DegradationModel,
     _failure_side,
     _is_regression_fitter,
-    _path_at,
+    _past_by,
 )
 from .path_models import (
     PATH_MODELS,
     PathModel,
     SplinePath,
     get_path_model,
+    pick_passage,
 )
 from .population import reml_estimate, reml_estimate_nonlinear
 from .rul import InducedFailureDistribution, RULPrediction  # noqa: F401
@@ -95,6 +96,7 @@ class _UnitFits:
 
     path_params: npt.NDArray
     pseudo: npt.NDArray
+    start: npt.NDArray
     last_time: npt.NDArray
     estimation_cov_sum: npt.NDArray
     link_params: npt.NDArray
@@ -105,6 +107,59 @@ class _UnitFits:
     design_by_unit: list = field(default_factory=list)
     link_design_by_unit: list = field(default_factory=list)
     link_estimation_covs: list = field(default_factory=list)
+
+
+def _first_passages(
+    path_model: PathModel,
+    fits: _UnitFits,
+    crossings: npt.NDArray,
+    threshold: float,
+    y: npt.NDArray,
+) -> npt.NDArray:
+    """Each unit's failure time where its path can cross the threshold
+    more than once: the first passage from its own first reading on
+    (``path_models.pick_passage``), of the ``crossings`` before and after
+    it (a row a unit).
+
+    Which side is the failed one is read from the units' own crossings:
+    the first from the start on, or the one before it for a path that
+    has none after. A path that turns back can cross out of the failed
+    side, so the units count whose crossing goes the way their path moved
+    over their readings, and all of them where none does."""
+    before, after = crossings[:, 0], crossings[:, 1]
+    own = np.where(np.isfinite(after), after, before)
+    crosses = np.isfinite(own)
+    if not crosses.any():
+        return own
+
+    def level(times: npt.NDArray) -> npt.NDArray:
+        return np.array(
+            [
+                float(np.ravel(path_model.path(t, *row))[0])
+                for t, row in zip(times, fits.path_params)
+            ]
+        )
+
+    at_start = level(fits.start)
+    moved = np.sign(level(fits.last_time) - at_start)
+    with np.errstate(invalid="ignore"):
+        way = np.sign(
+            level(np.where(crosses, own * (1.0 + 1e-6) + 1e-12, 0.0))
+            - level(np.where(crosses, own, 0.0))
+        )
+    voters = crosses & (way == moved)
+    if not voters.any():
+        voters = crosses
+    side = _failure_side(
+        path_model, fits.path_params[voters], own[voters], threshold, y
+    )
+    past = side * (at_start - threshold) >= 0
+    return np.array(
+        [
+            pick_passage(b, a, p, s)
+            for b, a, p, s in zip(before, after, past, fits.start)
+        ]
+    )
 
 
 class _Population(NamedTuple):
@@ -143,7 +198,10 @@ class DegradationAnalysis_(FitterRepr):
     at their first measurement -- the path crossed at or before time zero
     -- have failed by then and are left censored at their first
     measurement time (with a warning). The side of the threshold that
-    counts as failed is read from the units whose paths cross it. A unit
+    counts as failed is read from the units whose paths cross it. A path
+    that can cross it more than once (the quadratic and the spline) fails
+    at the first crossing from the unit's own first reading on, or, where
+    it is past the threshold by then, at the last one before. A unit
     whose path crosses only after its last reading fails at the
     extrapolated crossing by default (counted as "Extrapolated Units"),
     or is right censored at that reading with ``running="censor"`` or
@@ -627,13 +685,16 @@ class DegradationAnalysis_(FitterRepr):
         fits = _UnitFits(
             path_params=np.empty((len(units), n_params)),
             pseudo=np.empty(len(units)),
+            start=np.empty(len(units)),
             last_time=np.empty(len(units)),
             estimation_cov_sum=np.zeros((n_params, n_params)),
             link_params=np.empty((len(units), n_params)),
         )
+        crossings: list[Any] = []
         for idx, unit in enumerate(units):
             mask = i_arr == unit
             x_unit, y_unit = x_path[mask], y_arr[mask]
+            start = max(float(x_unit.min()), 0.0)
             if len(np.unique(x_unit)) < n_params:
                 raise ValueError(
                     "Unit {} needs measurements at {} or more distinct "
@@ -646,7 +707,11 @@ class DegradationAnalysis_(FitterRepr):
                 params, crossing, rss, inv_jtj, jacobian = kept[key]
             else:
                 params = path_model.fit(x_unit, y_unit)
-                crossing = path_model.inv_path(threshold, *params)
+                # a path that can cross more than once gives those about
+                # the unit's first reading, chosen between below
+                crossing = path_model._crossings(threshold, start, *params)
+                if crossing is None:
+                    crossing = path_model.inv_path(threshold, *params)
                 residuals = y_unit - path_model.path(x_unit, *params)
                 rss = residuals @ residuals
                 jacobian = path_model.jacobian(x_unit, *params)
@@ -654,7 +719,8 @@ class DegradationAnalysis_(FitterRepr):
                 if kept is not None:
                     kept[key] = (params, crossing, rss, inv_jtj, jacobian)
             fits.path_params[idx] = params
-            fits.pseudo[idx] = crossing
+            crossings.append(crossing)
+            fits.start[idx] = start
             fits.last_time[idx] = x_unit.max()
 
             fits.rss_total += rss
@@ -674,6 +740,12 @@ class DegradationAnalysis_(FitterRepr):
                 fits.link_estimation_covs.append(
                     safe_inv(link_jacobian.T @ link_jacobian)
                 )
+        if isinstance(crossings[0], tuple):
+            fits.pseudo[:] = _first_passages(
+                path_model, fits, np.array(crossings), threshold, y_arr
+            )
+        else:
+            fits.pseudo[:] = crossings
         return fits
 
     @staticmethod
@@ -1110,9 +1182,9 @@ class DegradationAnalysis_(FitterRepr):
         for idx in np.flatnonzero(~events):
             x_unit = x_by_unit[idx]
             positive = x_unit[x_unit > 0]
-            t_ref = positive.min() if positive.size else x_unit.min()
-            level = _path_at(path_model, float(t_ref), path_params[idx])[0]
-            if not side * (level - threshold) >= 0:
+            if not _past_by(
+                path_model, x_unit, path_params[idx], side, threshold
+            )[0]:
                 continue
             if not positive.size:
                 raise ValueError(

@@ -116,6 +116,19 @@ v0.35 (unreleased)
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
+- **The failure time of a degradation path that crosses its threshold more
+  than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
+  the first crossing from the unit's own first reading on. It took the first
+  after age 0, which can be where the fitted curve, before any reading, came
+  the other way through the threshold: eight units falling through 400 and
+  read at ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733
+  (before their first readings) and a rising failure side, with no warning, and
+  have 11,142, 10,930 and 11,036, those of the same units read at 100 to 1000
+  moved by 10,000. The life model, ``cb``, ``induced_life``, ``predict_rul``
+  and ``predict_failure_time`` follow. A unit already past the threshold at its
+  first reading failed where its path got there, or, where that was before age
+  0, had failed by that reading (left censored). Paths that cross once do not
+  change, nor does ``inv_path`` itself (#1794).
 
 v0.34 (22 December 2026)
 ------------------------
