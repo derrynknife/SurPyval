@@ -15,7 +15,7 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
-### A check of one bound on a function (22 Dec 2026, #2004)
+### A check of one bound on a function (22 Dec 2026, #2064)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|

@@ -5,8 +5,8 @@ v0.35 (unreleased)
 
 **Added.**
 
-- **A bound on a function can be confirmed.** ``bound_check`` took a bound on
-  a parameter; it now takes one on ``sf``, ``ff``, ``Hf``, ``hf``, ``df``, a
+- **A bound on a function can be confirmed** (#2064). ``bound_check`` took a
+  bound on a parameter; it now takes one on ``sf``, ``ff``, ``Hf``, ``hf``, ``df``, a
   quantile or the mean, named as ``coverage_check`` names it:
   ``model.bound_check(0.1, on="quantile")``,
   ``model.bound_check(10, on="sf", Z=[1.0])`` on a regression,
