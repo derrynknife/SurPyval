@@ -250,6 +250,22 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
 
 **Added.**
 
+- **A check of one bound on a parameter, by the ordinary fit.**
+  ``model.bound_check(x, alpha_ci=..., bound=..., method="lr", values=...)``,
+  on the parametric models and the parametric regressions, holds the parameter
+  ``x`` at its bound, refits everything else with ``fit(fixed=...)`` on the
+  model's own data and options, and returns a ``BoundCheck``: for each side the
+  drop ``2 * (neg_ll(held) - neg_ll(fit))``, its chi-squared p-value, and for a
+  likelihood-ratio bound the drop expected (3.8415 at a two-sided 95%) and a
+  verdict: the bound agrees, is short of its region, is past it, is open, or
+  cannot be confirmed (the refit or the model reached no verified maximum, or
+  the refit fits better than the model). The refit uses none of the code that
+  searches for the bound. ``values=`` holds the parameter at further values, to
+  look past a bound; ``print`` gives a table and ``plot`` draws it. A Wald,
+  bootstrap, BCa or exact bound gets its p-value and no verdict. Bounds on
+  functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
+  bound yourself".
+
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
@@ -319,7 +335,8 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   ch. 14), its acceleration from the jackknife over the same units, on
   the shared engine (``surpyval._bootstrap``), now on:
   ``CopulaModel.param_cb``, ``cb``, ``kendall_tau_cb`` and
-  ``spearman_rho_cb`` (the jackknife over the rows; a measure's interval
+  ``spearman_rho_cb`` (the jackknife leaving out one unit at a time, a
+  row of count ``n`` being ``n`` units; a measure's interval
   is the BCa interval of the measure itself);
   ``DestructiveDegradationModel.cb`` (over the specimens);
   ``DiscreteTimeRegressionModel.param_cb`` (over the units);
@@ -334,7 +351,8 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   (``PanelMultiState``, ``PanelMultiStateRegression``) ``cb``,
   ``param_cb`` and ``sojourn_cb`` (over the subjects). The jackknife's
   refits are kept with the bootstrap's; a jackknife refit that fails is
-  left out and counted in a warning. Each is checked against the
+  left out and counted in a warning, on every call that reads the kept
+  refits. Each is checked against the
   textbook formula computed from refits made by hand. The percentile
   bootstrap's numbers are unchanged.
 - ``DiscreteTimeRegressionModel.cb(method="bca")``,
@@ -458,6 +476,61 @@ for an option's value.
 
 **Fixed.**
 
+- A BCa bound read from a jackknife some of whose refits failed says so
+  on every call (#1907). The jackknife's refits are kept on the model,
+  and "k of the n jackknife refits (one unit left out) failed" was
+  warned only when they were first drawn, so a second ``method="bca"``
+  call, or a bound on another quantity of the same fit, gave a bound
+  from the partial jackknife without it; the bootstrap's own refits
+  were already warned of on every call. This was so for every model
+  that keeps its jackknife refits, the univariate distributions,
+  regressions and mixtures included (models that draw their jackknife
+  again on each call warned every time already). The warning's text is
+  unchanged; no number changes.
+- A copula model restored with ``from_dict`` refuses ``method="bca"``
+  and ``method="bootstrap"`` naming the method given and
+  ``method="wald"``, which works from the saved covariance (#1907): it
+  said only "A bootstrap refits the model to resamples of its data, and
+  a model restored from a dictionary keeps none: refit the model to the
+  data for bootstrap bounds." It now says, for ``method="bca"``,
+  "method='bca' refits the model to resamples of its data, and a model
+  restored from a dictionary keeps none. Use method='wald' (the
+  default), from the saved covariance, or refit the model to its data
+  for method='bca'." Where the restored model has no Wald bound either
+  (saved without its covariance, or a joint probability with a
+  non-parametric margin), it says "method='bca' refits the model to
+  resamples of its data, and a model restored from a dictionary keeps
+  none. Its Wald bound is unavailable here too (method='wald' says
+  why): refit the model to its data for method='bca'." A copula model
+  built with ``from_params`` said "A bootstrap refits the model to
+  resamples of its data, and this model was built from its parameters
+  with `from_params`: fit it to data for bounds." and now says
+  "method='bca' refits the model to resamples of its data, and this
+  model was built from its parameters with `from_params`: fit it to
+  data for bounds." (``'bootstrap'`` in each where that was the method
+  given). The refusal of the Wald ``cb`` with a non-parametric margin
+  says to refit a restored model to its data, where it named the
+  bootstrap, which such a model has not.
+- The Wald ``quantile_cb`` (the default) now warns where the probability
+  asked for is near the share that can ever fail (``lfp=True`` and the
+  cure regressions) or the share failed at 0 (``zi=True`` and the
+  zero-inflated regressions) (#2013). There the bound was wrong with no
+  warning: a single point, ``[inf, inf]`` or ``[0, 0]``, on one side of
+  the estimated share, and finite, or above 0, just on the other, however
+  uncertain the share. With ``f0`` 0.10 (95% interval 0.042 to 0.219) the
+  bound at ``p = 0.09`` is ``[0, 0]`` and the likelihood-ratio bound
+  ``[0, 2.57]``. The call warns once, where ``p`` is inside the share's
+  own Wald interval at the level and on the side asked for (at the
+  covariate row, on a regression; at the hazard ratio, on a model with
+  ``hr``). Where the follow-up ends before the curve levels off, the Wald
+  upper limit of ``lfp_p`` is far too low, so past it the call also reads
+  the likelihood-ratio limit, and warns up to that one (or at every ``p``
+  past the share, on a fit without a confirmed one: weights, no data).
+  Such a call runs one search, about 0.2 s at 300 units and 2 s at
+  100,000. It gives the interval and names a bound the fit offers that
+  follows the share's error: ``method='lr'`` on a distribution,
+  ``method='bootstrap'`` on a weighted fit and on the regressions, none on
+  a model without its data. The number returned is unchanged.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and
@@ -979,6 +1052,9 @@ for an option's value.
 
 **Maintenance.**
 
+- The panel regression's BCa reference test checks the same textbook
+  interval on 30 subjects (80 before), in about a third of the time
+  (#1907).
 - CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
   ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
   twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
@@ -1112,6 +1188,9 @@ for an option's value.
 
 **Documentation.**
 
+- The multivariate guide and this changelog say what the copula's BCa
+  jackknife leaves out: one unit at a time, a row of count ``n`` being
+  ``n`` units (they said "the rows") (#1907).
 - :doc:`Parametric Estimation` says a Wald bound does not exist where the
   inverse of the observed information has a negative or non-finite
   variance, as the warning says (it said "negative").

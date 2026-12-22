@@ -1294,12 +1294,14 @@ short of its level, inside the Monte Carlo error of 200 samples, 7.4).
 bounds gives Efron's bias-corrected and accelerated (BCa) interval of the
 same refits instead of the percentile one: its bias correction from the
 share of refits below the estimate, its acceleration from the jackknife
-over the same units (the model refitted with each row left out once).
+over the same units (the model refitted with each unit left out once; a
+row of count ``n`` is ``n`` units, whose removals are the same refit).
 
-Refits that fail are left out and counted in a warning. A restored model
-keeps the covariance of its fit and how it was worked out
-(``"covariance_method"`` in its dictionary), but no data, so it has no
-bootstrap.
+Refits that fail are left out and counted in a warning, on every call
+that reads them. A restored model keeps the covariance of its fit and how
+it was worked out (``"covariance_method"`` in its dictionary), but no
+data, so it has no bootstrap: ``method="bootstrap"`` and ``method="bca"``
+refuse, naming ``method="wald"`` where the saved covariance gives it.
 
 **Profile-likelihood bounds.** ``method="lr"`` on ``param_cb``, ``cb``,
 ``kendall_tau_cb`` and ``spearman_rho_cb`` gives the likelihood-ratio
