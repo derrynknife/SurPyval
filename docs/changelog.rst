@@ -14,7 +14,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
 
 - ``method='lr'`` is now offered on an additive hazards model only where its
   bounds were checked against an independent search of the
-  likelihood-ratio region: on an Exponential or a Gompertz baseline.
+  likelihood-ratio region: on an Exponential baseline.
   ``LogNormalAH``, ``GumbelAH`` and ``AH`` of any other baseline, a user's
   own included, now refuse it, as ``WeibullAH``, ``NormalAH``,
   ``LogisticAH`` and ``GammaAH`` do, and so do the competing-risks and
@@ -23,7 +23,9 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   fixture the 95% upper bound on ``hf(3)`` at ``Z = [0, 1.8]`` was 16 to
   20% short on LogNormal, BirnbaumSaunders, InverseGaussian, GumbelLEV and
   LogLogistic, and 59% short on ``AH(Rayleigh)`` fitted with
-  ``center=True``; ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
+  ``center=True``; the 95% lower bound on ``hf(11)`` of an
+  ``AH(Gompertz)`` was 0.1093 where the region reaches 0.0904, and
+  ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
   ``Z = [1, 0.7]`` was 0.1835 where the region reaches 0.1744. The refusal
   names the bootstrap and BCa (on a fit to time-varying covariates, the
   Wald bound).
@@ -174,7 +176,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   others), or both. It names none in particular where the fit has none (a
   fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
   refuses the likelihood ratio as a documented gap (an additive hazards
-  model on a baseline other than the Exponential and the Gompertz, and the
+  model on a baseline other than the Exponential, and the
   competing-risks and multi-state models with such a cause or transition,
   for the bounds that read it). For the same reason the refits' warning of
   a parametric regression compares the bounds with ``method='lr'`` only
@@ -480,6 +482,37 @@ for an option's value.
 
 **Fixed.**
 
+- The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
+  at the wrong one of the density's two low ends, with no warning: a fit
+  with ``center=True`` gave a 99% lower bound on ``df(8)`` at
+  ``Z = [0, 1.8]`` of 0.0311, above its own 98% bound, where it is
+  0.0241. They are now read from the interval of the hazard, on which
+  alone the density depends.
+- The likelihood-ratio bounds of an additive hazards model no longer depend
+  on the unit of time. The searches' tolerance is not small beside a very
+  small hazard, density or cumulative hazard, whose bounds stopped short
+  with no warning: with times 1,000 times larger, bounds on ``hf`` and
+  ``df`` of an ``ExponentialAH`` were up to 1.6% off, and the 95% lower
+  bound on ``Hf(0.001)`` was 0.5% off in any unit. Each such function is
+  now searched as a multiple of its own size.
+- ``cb(..., method='lr')`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could stop short of its region with no
+  warning (#2016), at a nearer extreme of the probability than the
+  region's. On the conformance fixture the 80% upper bound on being
+  ``'ill'`` at 4 was 0.33388, where the region reaches 0.33654 (0.8%
+  short). The bound is now also searched from the estimate, and from each
+  intensity near 0 that the region holds, and is only ever taken further.
+  It can still stop short, so every likelihood-ratio bound that is
+  searched on a function of a panel multi-state fit now warns, once a
+  call, that it may stop short of its region, and says to compare it with
+  ``method='bootstrap'``: ``cb`` and ``sojourn_cb`` of the two classes
+  above, and ``cb`` and ``length_of_stay_cb`` of
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression``, whose bounds are unchanged.
+  ``param_cb`` does not warn: none of its ends compared was short. A
+  ``cb`` call of the two Markov classes takes longer, the more so with
+  more times and states: 1.8 s for 0.9 s at two times on the fixture, 6 s
+  for 1.1 s with a covariate, and 8 s for 3 s on a fit with five states.
 - The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
   could stop far short of their region with no warning, at any level,
   where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).
@@ -653,8 +686,8 @@ for an option's value.
 - ``cb``, ``rmst_cb`` and the other likelihood-ratio bounds of a regression
   no longer raise scipy's "The function value at x=... is NaN; solver
   cannot continue" (#1971). It came out on additive hazards fits that end
-  on the boundary of the model's support (a centred ``LogNormalAH``, which
-  now refuses these bounds, and an ``AH(Gompertz)``, which keeps them): the
+  on the boundary of the model's support (a centred ``LogNormalAH`` and an
+  ``AH(Gompertz)``, which now refuse these bounds): the
   bound is now ``nan`` with a warning that says so and names the Wald
   bound, and the other bounds of the call are returned. ``cb`` with
   ``method='lr'`` no longer searches at a time outside the support, whose

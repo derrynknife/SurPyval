@@ -1220,7 +1220,14 @@ def test_a_panel_sojourn_lower_bound_is_its_regions(
         )
     )
     assert float(np.ravel(out)[0]) == pytest.approx(value, rel=1e-6, abs=0)
-    assert messages == []
+    # The check confirms it. Where a side is searched (not the lower side
+    # alone, at 0), the one warning is that of every panel model's bound
+    # on a function (#2016).
+    if value == 0.0 and bound == "lower":
+        assert messages == []
+    else:
+        (message,) = messages
+        assert "may stop short of its region" in message
 
 
 # -- round 4 of the review -------------------------------------------------
