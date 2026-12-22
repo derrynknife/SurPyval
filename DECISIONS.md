@@ -20,6 +20,11 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The likelihood-ratio `cb` of `PanelMultiState` and its regression is searched again, outside the shared search, from each intensity whose profile stays in the region as it goes to 0 (`_panel_bounds._from_near_zero`; the start is the end of the points `_Side` followed, so it is joined to the estimate). The further of the two answers is the bound, so none gets nearer. Intensities estimated at 0 already start there. | coordinator (22 Dec 2026) | A bound within 0.1% of its region's end counts as right in 0.34; the fixture's `cb(4.0, 'ill')` was short by 0.8% at 0.2 and 0.5% at 0.05, silently. The shared search is not changed in 0.34 (19 Dec 2026). On 696 ends of 18 fits, five were short by more than 0.05% before and none after, against a search from more starts. | done |
+### The likelihood of an accelerated failure time fit to time-varying covariates reads the covariates it is given (22 Dec 2026, #2017)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `_aft_tvc_neg_ll`, the `neg_ll` of the fitter a `fit_tvc` accelerated failure time model carries, reads the covariates of the `data` it is passed (the model's episodes as given, or a copy centred for a search), and the fit's own centred ones only with `None`, as the fit's search calls it. It ignored `data` before. | proposed | The parameters reported go with the covariates as given and those of `_inference_state` with the centred ones, so a likelihood that holds one set of covariates is right for one of the two: `param_cb(method='lr')` searches at the reported parameters and read the other. Reading `data` is what every other fitter's `neg_ll` does, so no caller needs a special case, and a model pickled before the change is right too (its data hold the covariates as given). The test refits with the parameter held at each bound, which uses nothing of the search. | done |
 
 ## 2026-12-21
 
