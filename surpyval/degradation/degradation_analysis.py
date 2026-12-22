@@ -120,13 +120,15 @@ def _first_passages(
     more than once (``path_models.entry_time``), of its path's
     ``crossings``.
 
-    The failed side is read from the readings against the threshold, not
-    from the crossings, which can go out of it: it is the side the units
-    moved to over their readings, each from its path at its first and last
-    one. A unit that stayed on one side and moved away from the threshold
-    says nothing: it has failed and gone on, or has yet to turn back. Where
-    all did that, they are taken to have failed if any of their paths came
-    through the threshold that way after age 0, and to turn back if not."""
+    The failed side is read from the readings against the threshold, one
+    vote a unit, from its path at its first and last reading. A unit that
+    crossed over between them, or moved towards the threshold, votes for
+    the side it moved to. One that stayed on a side and moved away from
+    the threshold has either failed, where its path came into that side
+    after age 0, and votes for it; or has yet to turn back, where its path
+    leaves it later, and votes for the other; or says nothing. (Counting
+    the first crossing after the start of every unit instead, one that
+    failed and climbs back out long after votes the wrong way.)"""
 
     def level(times: npt.NDArray) -> npt.NDArray:
         return np.array(
@@ -151,14 +153,21 @@ def _first_passages(
     away = (np.sign(first - threshold) == moved) & (
         np.sign(last - threshold) == moved
     )
-    votes = float(np.sum(moved[~away]))
-    if votes != 0:
-        return entries(np.sign(votes))
-    side = float(np.sign(np.sum(moved)))
-    if side == 0:
-        side = 1.0 if threshold >= float(np.median(y)) else -1.0
-    out = entries(side)
-    return out if np.isfinite(out).any() else entries(-side)
+    votes = np.where(away, 0.0, moved)
+    if away.any():
+        came, leaves = np.isfinite(entries(1.0)), np.isfinite(entries(-1.0))
+        # for a unit below the threshold, into its side is downward
+        down = moved < 0
+        came, leaves = (
+            np.where(down, leaves, came),
+            np.where(down, came, leaves),
+        )
+        votes = np.where(away & came, moved, votes)
+        votes = np.where(away & ~came & leaves, -moved, votes)
+    for ballot in (votes, moved[~away]):
+        if np.sum(ballot) != 0:
+            return entries(float(np.sign(np.sum(ballot))))
+    return entries(1.0 if threshold >= float(np.median(y)) else -1.0)
 
 
 class _Population(NamedTuple):

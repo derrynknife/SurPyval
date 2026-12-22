@@ -124,8 +124,8 @@ v0.35 (unreleased)
   side from those crossings. So eight units falling through 400 and read at
   ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
   their first readings) and a rising failure side, with no warning, and have
-  11,142, 10,930 and 11,036. The failed side is now the one the readings move
-  to. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
+  11,142, 10,930 and 11,036. The failed side is now read from the readings
+  against the threshold. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
   ``predict_failure_time`` follow. A unit on the failed side at its first
   reading whose path was there since age 0 had failed by that reading (left
   censored). Paths that cross once do not change, nor does ``inv_path`` itself

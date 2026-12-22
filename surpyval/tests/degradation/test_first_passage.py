@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 from scipy.interpolate import CubicSpline
 
+from surpyval import Weibull
 from surpyval.degradation import (
     DegradationAnalysis,
     LinkedPathModel,
@@ -281,18 +282,63 @@ def test_a_spline_that_failed_twice_before_its_first_reading():
         np.testing.assert_allclose(get[key], value, rtol=1e-8, err_msg=key)
 
 
-def test_the_side_is_the_one_the_readings_move_to():
-    # Two units fall through 90; three were first read under it, on
-    # parabolas that climb back out long after their last readings. Those
-    # three later crossings, upward, are the majority, and no failures.
+def test_units_that_climb_back_out_do_not_turn_the_side_round():
+    # Three units fall through 90; two were first read under it and climb
+    # back out long after their last readings, which is no failure
     times = np.arange(1.0, 9.0)
-    falls = [(times, 85.0, 0.05, 15.0 + k) for k in range(2)]
-    failed = [(times, 80.0, 0.02, 15.0 + k) for k in range(3)]
+    falls = [(times, 85.0, 0.05, 15.0 + k) for k in range(3)]
+    failed = [(times, 80.0, 0.02, 15.0 + k) for k in range(2)]
     x, y, i = _parabolas([*falls, *failed])
     model = _fit(x, y, i, threshold=90.0)
-    want = [15.0 - 10.0, 16.0 - 10.0]
-    np.testing.assert_allclose(model.pseudo_failure_times[:2], want, rtol=1e-6)
-    np.testing.assert_array_equal(model.c, [0, 0, -1, -1, -1])
+    want = [5.0, 6.0, 7.0]
+    np.testing.assert_allclose(model.pseudo_failure_times[:3], want, rtol=1e-6)
+    np.testing.assert_array_equal(model.c, [0, 0, 0, -1, -1])
+
+
+def _dipping():
+    """Ten units that dip and rise through 100 after their last reading:
+    two are read at 107 at age 0, eight at 92."""
+    t, n = np.arange(0, 41, 5.0), 10
+    rng = np.random.default_rng(1)
+    x, i = np.tile(t, n), np.repeat(np.arange(n), t.size)
+    level = np.full(n, 65.0)
+    level[:2] = 80.0
+    y = level[i] + 0.04 * (x - 26) ** 2 + rng.normal(0, 0.3, x.size)
+    return x, y, i
+
+
+def test_two_units_do_not_outvote_eight():
+    x, y, i = _dipping()
+    model = _fit(x, y, i, threshold=100.0)
+    # the later root of each unit's own parabola
+    want = []
+    for unit in range(2, 10):
+        coefs = np.polyfit(x[i == unit], y[i == unit], 2)
+        want.append(np.roots(coefs - np.array([0, 0, 100.0])).max())
+    assert 55.4 < min(want) and max(want) < 56.2
+    assert model._failure_side == 1.0
+    np.testing.assert_allclose(model.pseudo_failure_times[2:], want, rtol=1e-8)
+    np.testing.assert_array_equal(model.c, [-1, -1] + [0] * 8)
+    # the two were over 100 since age 0: failed by their first reading
+    # after it, at 5
+    life = Weibull.fit(np.r_[5.0, 5.0, want], c=np.r_[-1, -1, np.zeros(8)])
+    np.testing.assert_allclose(model.ff(20.0), life.ff(20.0), rtol=1e-4)
+    unit = i == 5
+    got = model.predict_failure_time(x[unit], y[unit])
+    np.testing.assert_allclose(got, want[3], rtol=1e-8)
+
+
+def test_units_all_first_read_after_they_failed():
+    # Each fell through 90 at v - 10, after age 0, before its first reading
+    # at 12, and climbs back out at v + 10: it failed on the way in
+    times = 12.0 + np.arange(6.0)
+    vertices = np.array([18.0, 19.0, 20.0, 21.0])
+    x, y, i = _parabolas([(times, 80.0, 0.1, v) for v in vertices])
+    model = _fit(x, y, i, threshold=90.0)
+    np.testing.assert_allclose(
+        model.pseudo_failure_times, vertices - 10.0, rtol=1e-6
+    )
+    assert model._failure_side == -1.0
 
 
 class _Mine(PathModel):
