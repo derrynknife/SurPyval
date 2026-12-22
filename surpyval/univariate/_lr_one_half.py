@@ -9,10 +9,11 @@ at this level, and a search with every variable held returns no answer.
 
 A fit that is not the maximum (a simpler model the family tends to fits
 better, ``_lr_reference_deviance`` above 0) is outside the region, here and
-at every level whose critical value is below that deviance. It has no bound
-there: ``nan``, with a warning that says why, as a parameter's bound is.
-(The search is not asked there either: it returned the fit itself on one
-side or both, with no warning.)
+at every level whose critical value is below that deviance. The search took
+the value at the fit in all the same, so that an end, or both, could be that
+value with no warning. It is left out there (``_past_the_fit``): an end is
+what the searches found elsewhere in the region, or the simpler model's own
+(``_lr_widen``), or ``nan``, and a warning says so.
 """
 
 from __future__ import annotations
@@ -25,9 +26,40 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval._likelihood_ratio.search import (
+    LimitFit,
+    critical_value,
+    signed_side,
+)
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_edge_start import EdgeStartSearch
+
+#: The sides of a bound, in the order of its columns: -1 lower, 1 upper.
+_SIDES = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
+
+
+def _past_the_fit(
+    found: Any,
+    at_fit: list[float],
+    bound: str,
+    unsettled: list[tuple[int, float]] | None,
+) -> npt.NDArray:
+    """The bounds ``found`` at a level that leaves the fit out, without the
+    ends that are the function's value at the fit (``at_fit``): each becomes
+    an empty range's (infinity for a lower end, minus infinity for an
+    upper), which a limit's own replaces (``_lr_widen``), or ``nan``
+    (``EstimateAtOneHalf._told``)."""
+    out = np.array(found, dtype=float)
+    ends = out.reshape(len(out), -1)
+    for k, side in enumerate(_SIDES[bound]):
+        there = np.isclose(ends[:, k], at_fit, rtol=1e-6, atol=0.0)
+        ends[there, k] = -side * np.inf
+        if unsettled:
+            unsettled[:] = [
+                (i, s) for i, s in unsettled if s != side or not there[i]
+            ]
+    return out
 
 
 class EstimateAtOneHalf(LikelihoodRatioSearches):
@@ -39,24 +71,22 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
 
     _psi_search_class = EdgeStartSearch
 
-    def _lr_leaves_fit_out(self, what: str, crit: float) -> bool:
-        """Whether the fit is outside the region at ``crit``, with the
-        warning of it for a function's bound (``_lr_side_warnings`` gives a
-        parameter's)."""
-        deviance = self._lr_reference_deviance()
-        if not deviance > crit:
-            return False
-        warnings.warn(
-            f"The likelihood-ratio bound {what} could not be found: the fit "
-            "is not the maximum of the likelihood, and is outside the region "
-            f"at this level (its deviance from the best fit, {deviance:.4g}, "
-            f"is above the critical value {crit:.4g}). A simpler model the "
-            "family tends to fits the data better (see the fit's warning); "
-            "fit it instead. nan is returned.",
-            RuntimeWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return True
+    def _lr_leaves_fit_out(self, crit: float) -> bool:
+        """Whether the fit itself is outside the region at ``crit``: a
+        simpler model the family tends to fits better, by more than the
+        level allows."""
+        return self._lr_reference_deviance() > crit
+
+    def _lr_limit_deviance(self, fit: LimitFit, crit: float) -> float | None:
+        """``LikelihoodRatioSearches._lr_limit_deviance``, but at a level
+        that leaves the fit out for every limit whose deviance is below
+        ``crit``: no piece of the region holds the estimate there, so none
+        has to run from it to the limit."""
+        if not self._lr_leaves_fit_out(crit):
+            return super()._lr_limit_deviance(fit, crit)
+        theirs = fit.model._lr_searches()._lr_reference_nll()
+        deviance = 2.0 * (theirs - self._lr_reference_nll())
+        return max(float(deviance), 0.0) if deviance < crit else None
 
     def _cb_lr_at(
         self,
@@ -66,12 +96,16 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         bound: str,
         unsettled: list[tuple[int, float]] | None = None,
     ) -> Any:
-        """``LikelihoodRatioSearches._cb_lr_at``, but ``nan`` at a level
-        that leaves the fit out."""
-        if self._lr_leaves_fit_out(f"on {on}", crit):
-            n = np.atleast_1d(t).size
-            return np.full((n, 2) if bound == "two-sided" else n, np.nan)
-        return super()._cb_lr_at(t, on, crit, bound, unsettled)
+        """``LikelihoodRatioSearches._cb_lr_at``, but at a level that
+        leaves the fit out, without the value there (``_past_the_fit``)."""
+        if not self._lr_leaves_fit_out(crit):
+            return super()._cb_lr_at(t, on, crit, bound, unsettled)
+        with ignoring_warnings():  # (``_told`` says what was not found)
+            found = super()._cb_lr_at(t, on, crit, bound, unsettled)
+        g = self._cb_lr_on_func(on)
+        theta = np.array(self.params, dtype=float)
+        at_fit = [float(g(time, theta)) for time in np.atleast_1d(t)]
+        return _past_the_fit(found, at_fit, bound, unsettled)
 
     def _summary_cb_lr_at(
         self,
@@ -82,14 +116,67 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         scale: tuple | None = None,
         unsettled: list[tuple[int, float]] | None = None,
     ) -> npt.NDArray:
-        """``LikelihoodRatioSearches._summary_cb_lr_at``, but ``nan`` at a
-        level that leaves the fit out."""
-        if self._lr_leaves_fit_out(f"on {what}", crit):
-            n = len(fns)
-            return np.full((n, 2) if bound == "two-sided" else n, np.nan)
-        return super()._summary_cb_lr_at(
-            fns, crit, bound, what, scale, unsettled
+        """``LikelihoodRatioSearches._summary_cb_lr_at``, but at a level
+        that leaves the fit out, without the value there
+        (``_past_the_fit``)."""
+        ask = (fns, crit, bound, what, scale, unsettled)
+        if not self._lr_leaves_fit_out(crit):
+            return super()._summary_cb_lr_at(*ask)
+        with ignoring_warnings():  # (``_told`` says what was not found)
+            found = super()._summary_cb_lr_at(*ask)
+        theta = np.array(self.params, dtype=float)
+        at_fit = [float(f(theta)) for f in fns]
+        return _past_the_fit(found, at_fit, bound, unsettled)
+
+    def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
+        """``LikelihoodRatioSearches._cb_lr``, with a warning at a level
+        that leaves the fit out (``_told``)."""
+        out = super()._cb_lr(t, on, alpha_ci, bound)
+        return self._told(out, f"on {on}", alpha_ci, bound)
+
+    def _summary_cb_lr(
+        self,
+        fns: list,
+        alpha_ci: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
+    ) -> npt.NDArray:
+        """``LikelihoodRatioSearches._summary_cb_lr``, with a warning at a
+        level that leaves the fit out (``_told``)."""
+        out = super()._summary_cb_lr(
+            fns, alpha_ci, bound, what, scale, limit_fns
         )
+        return self._told(out, f"on {what}", alpha_ci, bound)
+
+    def _told(self, out: Any, what: str, alpha_ci: float, bound: str) -> Any:
+        """The bounds ``out`` on a function, with a warning where the level
+        leaves the fit out, and ``nan`` for an end that neither the searches
+        nor a limit of the family gave there (``_past_the_fit``)."""
+        if self._lr_extended() is not None:
+            return out  # those searches have told
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        crit = critical_value(alpha_ci, bound)
+        if not self._lr_leaves_fit_out(crit):
+            return out
+        out = np.array(out, dtype=float)
+        ends = out.reshape(len(out), -1)
+        for k, side in enumerate(_SIDES[bound]):
+            ends[ends[:, k] == -side * np.inf, k] = np.nan
+        warnings.warn(
+            f"The likelihood-ratio bound {what} is at a level that rejects "
+            "the fit itself: a simpler model the family tends to fits the "
+            "data better (see the fit's warning), and the fit's deviance "
+            f"from it, {self._lr_reference_deviance():.4g}, is above the "
+            f"critical value {crit:.4g}. The bound is over the parameters "
+            "the level allows, near that model, and need not hold the value "
+            "at the fit; it is nan where it could not be found. Fit the "
+            "simpler model instead.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return out
 
     @staticmethod
     def _lr_crossing(

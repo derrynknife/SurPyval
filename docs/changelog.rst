@@ -58,6 +58,28 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
+  grows and ``mu`` falls to 0 the family tends to a power law that ends,
+  ``F(x) = (x / b)**c``. On some data that limit fits better than the
+  estimates, where the search stopped at a lower peak of the likelihood, and
+  the fit said ``"verified"``: about one in ten of the fits to random samples
+  of 10 to 80 lives, by up to 2.0 in log-likelihood. Such a fit now warns "No
+  finite maximum", with ``b``, ``c`` and both log-likelihoods, and
+  ``model.maximum`` is ``"no finite maximum"``, as a ``GeneralizedF``'s is at a
+  limit of its own. The estimates, standard errors and Wald bounds are
+  unchanged. ``fit_best`` sets such a fit aside, so its choice can change.
+  See :doc:`univariate/expo_weibull`.
+- **A likelihood-ratio bound on a function, at a level that rejects the fit
+  itself** (#2083). Where a limit of the family fits better than the estimates
+  (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
+  measured from that limit, and at a low level the estimates can be outside
+  it. ``cb``, ``quantile_cb`` and ``mean_cb`` could then give the value at the
+  estimates as one end or both, with no warning: 9.99309 and 9.99309 for the
+  80% bounds on the mean of an ``ExpoWeibull`` for 12 lives. They now give the
+  range over the models that the level allows, 8.43986 to 13.1953 there, or
+  ``nan`` where it is not found, and warn that the level rejects the fit.
+  ``bound_check`` measures from that limit too: of a right bound on such a fit
+  it said "model not at a maximum".
 - **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
   ``random`` of a model with a small ``hr`` gave an infinite life where the
   life is finite (with ``hr=0.01``, below a survival of about 6e-4): the

@@ -130,6 +130,18 @@ likelihood-ratio bound is the end of it.
    * - ... *could not be found; nan is returned*
      - The search failed. There is no number to use.
      - Another ``method=``, or a time or level less far out.
+   * - ... *the fit is not the maximum of the likelihood, and is outside the
+       region at this level* (a parameter)
+     - A simpler model that the family tends to fits so much better that, at
+       this level, the data reject the fit itself. There is no interval around
+       it.
+     - Fit the model that the fit's own warning names. At a higher level the
+       fit may be inside the region again, and have a bound.
+   * - ... *is at a level that rejects the fit itself* (a reliability, a life
+       or a mean)
+     - The same. The bound is over the models that the level does allow, near
+       the simpler one, so it can leave out the value at the fit.
+     - The same.
    * - ... *is the edge of its space*
      - The data cannot say how large (or how small) the value might be, at this
        level.
@@ -145,7 +157,8 @@ likelihood-ratio bound is the end of it.
      - A few in a few hundred matter little. With many, use
        ``method="lr"`` where the model offers it.
    * - *No finite maximum* (when the model was fitted)
-     - The fit ran off without settling: the data do not determine this model.
+     - The fit ran off without settling, or a limit of the family fits better
+       than the estimates: the data do not determine this model.
        ``model.maximum`` says so. Some of its bounds are refused.
      - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
        where it is offered, can still say which values the data rule out. Or
@@ -262,10 +275,12 @@ of model.
 *Agrees* is said only of a best fit that was confirmed. Where the best fit is
 infinitely far away, as for some sides of a ``LogNormal`` with an offset, that
 may not be possible, and the answer is *not confirmed*: neither right nor
-wrong. And the refit starts from several points but cannot try every one, so on
-a model of three parameters or more a *past*, or in rare cases an *agrees*, can
-come from a fit that is not the best there is. *Short* is always shown by a fit
-that is inside the region.
+wrong. (Where the bound is measured from a limit of the family that fits better
+than the fit, as an ``ExpoWeibull``'s and a ``GeneralizedF``'s can be, so is
+the check.) And the refit starts from several points but cannot try every one,
+so on a model of three parameters or more a *past*, or in rare cases an
+*agrees*, can come from a fit that is not the best there is. *Short* is always
+shown by a fit that is inside the region.
 
 .. jupyter-execute::
     :hide-code:
@@ -370,9 +385,19 @@ it can matter, unless its entry says otherwise:
   past the observation, to infinity. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
   region: there is none. Hold the ends if you know them (#1872).
-- *ExpoWeibull.* The likelihood-ratio upper bound on the mean can be infinite
+- *ExpoWeibull,* the mean. The likelihood-ratio upper bound can be infinite
   where the right one is not: on one data set it is infinite at 96% and above,
   and the right one at 99% is 42.0. An infinite one says so (#2047).
+- *ExpoWeibull,* a fit that warned of a power law that fits better. A
+  likelihood-ratio interval is the piece of the region around the estimate. On
+  one data set the 80% bounds on the life that 10% of the units fail before were
+  3.47 and 5.35, where the power law alone allows 2.10 to 5.56. The fit's
+  warning says that this can happen, the bound does not; ``bound_check`` with
+  ``values=`` shows it (:doc:`univariate/expo_weibull`).
+- *ExpoWeibull,* where the data allow its other limit, a Fréchet distribution.
+  A likelihood-ratio bound on a function that ends there is a little short,
+  with no warning: by 0.14% of its value at the most on the bounds measured
+  (#2084).
 
 **Slow:**
 

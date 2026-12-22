@@ -914,6 +914,15 @@ worth knowing what they are, because they explain the warnings you may see.
    offset onto the first failure) is a maximum on the edge of the space,
    not a runaway.
 
+   A search can also stop, verified, at a peak that is not the highest,
+   with a limit of the family above it. Two families are known to do so,
+   and their fits are compared with that limit: an ExpoWeibull with the
+   power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
+   (:doc:`univariate/expo_weibull`), and a GeneralizedF with an asymmetric
+   Laplace of the log time (:doc:`univariate/generalized_f`). Where the
+   limit is the more likely, the fit warns "No finite maximum" and names it,
+   and the estimates are those of the peak.
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
@@ -1376,6 +1385,16 @@ is about :math:`10^{-8}`, and a few parts in :math:`10^{7}` for an
 ExpoWeibull's. Where a search is still moving out when it stops, the
 bound returned is the most extreme point of the region it found, with a
 warning saying so.
+
+Where such a simpler model fits better than the fit itself, the fit warns
+"No finite maximum", and the deviance is measured from the simpler model (with
+zero inflation, a limited failure population or a known hazard ratio, from the
+fit). At a level whose critical value is below the fit's own deviance the data
+reject the fit itself. A parameter then has no interval around its estimate, and
+its bound is ``nan``. A bound on a function is over the members that the level
+does allow, near the simpler model, and can leave out the function's value at
+the fit; it is ``nan`` where the search does not find it. Both come with a
+warning.
 
 The coverage of the Wald, likelihood-ratio and bootstrap bounds measured
 in the release run's calibration studies, by family, kind of data and

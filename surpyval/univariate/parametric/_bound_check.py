@@ -1299,6 +1299,9 @@ def bound_check(
     expected, far = _expected_drop(alpha_ci, bound)
     tol = RELATIVE * expected + ABSOLUTE
     base, model_at = _measured_from(model, problem)
+    # A level that leaves the fit out has its region to one side of the
+    # estimate, which a right bound can then be past
+    holds_the_fit = 2.0 * (float(model.neg_ll()) - base) <= expected
     # (at a level of one half the bound is the estimate)
     doubt = _doubt(model, regression) if expected > ABSOLUTE else None
 
@@ -1344,7 +1347,11 @@ def bound_check(
         """The verdict on a likelihood-ratio bound's side."""
         below = (side == "lower") != far
         gap = value - problem.estimate
-        if expected > ABSOLUTE and (gap > 0 if below else gap < 0):
+        if (
+            holds_the_fit
+            and expected > ABSOLUTE
+            and (gap > 0 if below else gap < 0)
+        ):
             return "wrong side"
         if isinstance(problem, FunctionProblem):
             if state in ("below", "refit failed"):

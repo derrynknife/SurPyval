@@ -10,8 +10,9 @@ of the fits to 10 to 80 random units that said "verified" was such a one.
 The likelihood-ratio bounds are measured from the limit, so they were right
 where the fit is inside the region. Where it is outside (a level whose
 critical value is below the fit's own deviance from the limit) a bound on a
-function was the function at the fit, on one side or both, in silence; a
-bound on a parameter was ``nan`` with a warning, as both are now.
+function took the value at the fit for an end, or for both, in silence. It
+is the limit's own there now, with a warning (a parameter's is ``nan``, with
+one, as before).
 
 ``bound_check`` measured from the fit and refitted members only: it called
 right bounds "short", and "past".
@@ -24,7 +25,8 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.optimize import minimize
+from scipy.optimize import brentq, minimize
+from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.univariate.parametric._function_check import (
@@ -42,6 +44,11 @@ C = [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0]
 #: critical value of an 80% bound (1.6424) and inside a 90% one's (2.7055)
 OUTSIDE = [0.65, 1.33, 2.23, 3.78, 5.12, 6.78, 8.08, 8.91, 13.2, 17.49]
 OUTSIDE += [24.67, 27.01]
+#: 12 units, 3 of them censored: a deviance of 2.1846, and a fitted mean of
+#: 38.87 where the limit's is 11.4
+FAR_X = [30.46, 0.65, 18.54, 1.88, 11.47, 12.44, 3.11, 10.44, 1.33, 0.28]
+FAR_X += [25.46, 3.31]
+FAR_C = [0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0]
 #: 12 failures close below their largest: the region of the 10% life ends
 #: at the limit, on its upper side
 AT_THE_LIMIT = [3.84, 5.96, 6.99, 8.48, 8.57, 9.24, 9.52, 9.97, 10.12]
@@ -281,6 +288,29 @@ def test_bootstrap_refits_skip_the_comparison(monkeypatch):
     np.testing.assert_array_equal(refit.params, model.params)
 
 
+@pytest.mark.parametrize("censored, most", [(False, 20), (True, 80)])
+def test_the_comparison_costs_a_few_evaluations(monkeypatch, censored, most):
+    # On complete data the limit's best end is the largest life, which one
+    # more evaluation confirms; and a limit well short of the fit is not
+    # searched to the last digit. It took 226 and 124, more than the fit
+    calls = []
+    original = type(sp.ExpoWeibull)._power_law_limit
+
+    def counting(self, neg_ll, *args):
+        def counted(theta):
+            calls.append(1)
+            return neg_ll(theta)
+
+        return original(self, counted, *args)
+
+    monkeypatch.setattr(type(sp.ExpoWeibull), "_power_law_limit", counting)
+    x = sp.Weibull.random(2000, 10, 1.5, random_state=3)
+    end = 9.4 if censored else np.inf
+    model, caught = _fit(np.minimum(x, end), c=(x > end).astype(int))
+    assert model.maximum == "verified" and caught == []
+    assert 0 < len(calls) <= most
+
+
 def test_a_fit_with_a_parameter_held_is_left_alone():
     # The limit cannot follow it
     model, caught = _fit(X, c=C, fixed={"mu": 2.3})
@@ -304,32 +334,74 @@ def test_fit_best_sets_it_aside():
 # -- the bounds ---------------------------------------------------------------
 
 
+def _power_law_range(f, x, crit):
+    """The least and the most of ``f(c, b)`` over the power laws whose
+    likelihood on the complete ``x`` is within ``crit / 2`` of the best."""
+    x = np.array(x, dtype=float)
+    n, logs, last = x.size, np.log(x), x.max()
+
+    def ll(c, b):
+        return n * np.log(c) - n * c * np.log(b) + (c - 1) * logs.sum()
+
+    best = n / np.sum(np.log(last / x))
+    floor = ll(best, last) - crit / 2
+    out = []
+    for b in last * np.exp(np.r_[0.0, np.geomspace(1e-7, 1.0, 400)]):
+        top = n / np.sum(np.log(b / x))
+        if ll(top, b) < floor:
+            break
+        out += [
+            f(brentq(lambda c: ll(c, b) - floor, *ends, xtol=1e-14), b)
+            for ends in ((top / 50, top), (top, 50 * top))
+        ]
+    return [min(out), max(out)]
+
+
 @pytest.mark.parametrize(
-    "bound",
+    "bound, function",
     [
-        lambda m, a: m.cb([3.0, 7.43], on="sf", alpha_ci=a, method="lr"),
-        lambda m, a: m.cb([3.0, 7.43], on="Hf", alpha_ci=a, method="lr"),
-        lambda m, a: m.quantile_cb(0.1, alpha_ci=a, method="lr"),
-        lambda m, a: m.mean_cb(alpha_ci=a, method="lr"),
-        lambda m, a: m.quantile_cb(
-            0.1, alpha_ci=a / 2, bound="lower", method="lr"
+        (
+            lambda m, **a: m.cb(7.43, on="sf", **a),
+            lambda c, b: 1 - (7.43 / b) ** c,
         ),
+        (
+            lambda m, **a: m.quantile_cb(0.1, **a),
+            lambda c, b: b * 0.1 ** (1 / c),
+        ),
+        (lambda m, **a: m.mean_cb(**a), lambda c, b: b * c / (c + 1)),
     ],
-    ids=["sf", "Hf", "quantile", "mean", "one-sided"],
+    ids=["sf", "quantile", "mean"],
 )
-def test_a_level_that_leaves_the_fit_out_has_no_bound(bound):
-    # At 80% the bounds were the function at the fit: 9.99309 to 9.99309
-    # on the mean, an upper one of 1.259 on the 10% life
+def test_a_level_that_leaves_the_fit_out_is_bounded_by_the_limit(
+    bound, function
+):
+    # At 80% the bounds took the function at the fit for an end, with no
+    # warning: 9.99309 to 9.99309 on the mean, for 8.43986 to 13.19533
     model = _quietly(OUTSIDE)
+    want = _power_law_range(function, OUTSIDE, chi2.isf(0.2, 1))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        out = bound(model, 0.2)
-    assert np.isnan(out).all()
+        both = bound(model, alpha_ci=0.2, method="lr")
+        lower = bound(model, alpha_ci=0.1, bound="lower", method="lr")
+        upper = bound(model, alpha_ci=0.1, bound="upper", method="lr")
+    assert np.ravel(both) == pytest.approx(want, rel=1e-4)
+    assert np.ravel(lower) == pytest.approx(want[:1], rel=1e-4)
+    assert np.ravel(upper) == pytest.approx(want[1:], rel=1e-4)
     said = [str(w.message) for w in caught]
-    assert len(said) == 1 and caught[0].filename == __file__
-    assert "could not be found: the fit is not the maximum" in said[0]
-    assert "is outside the region at this level" in said[0]
-    assert "1.895, is above the critical value 1.642" in said[0]
+    assert len(said) == 3 and {w.filename for w in caught} == {__file__}
+    for message in said:
+        assert "is at a level that rejects the fit itself" in message
+        assert "1.895, is above the critical value 1.642" in message
+
+
+def test_a_bound_need_not_hold_the_estimate_there():
+    # The estimate of the mean is 38.87, and every model the level allows
+    # has a mean below 15.2: ``bound_check`` said "wrong side"
+    model = _quietly(FAR_X, c=FAR_C)
+    with pytest.warns(RuntimeWarning, match="need not hold the value at"):
+        check = model.bound_check(on="mean", alpha_ci=0.2)
+    assert model.mean() > 38 and check.held[1] < 15.2
+    assert check.status == ["agrees", "agrees"]
 
 
 def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():

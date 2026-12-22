@@ -757,7 +757,8 @@ class Parametric(
           found, and the fit warned so;
         - ``"no finite maximum"``: a maximum-likelihood fit to data on
           which the likelihood has no finite maximum (a parameter runs
-          off to a limit of its range); the fit warned "No finite
+          off to a limit of its range, or such a limit fits better than
+          the maximum the search found); the fit warned "No finite
           maximum", and the parameters are where the search stopped;
         - ``"not applicable"``: the parameters do not come from
           maximising the likelihood -- a fit by ``how="MPS"``, ``"MSE"``,

@@ -650,7 +650,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             )
 
         with ignoring_warnings(), onp.errstate(all="ignore"):
-            found = self._power_law_limit(fit_neg_ll, surv_data)
+            found = self._power_law_limit(fit_neg_ll, surv_data, neg_ll)
         if found is None:
             return False
         limit_neg_ll, power, end = found
@@ -672,18 +672,21 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         return True
 
     def _power_law_limit(
-        self, neg_ll: Any, data: SurpyvalData
+        self, neg_ll: Any, data: SurpyvalData, fitted: float
     ) -> tuple[float, float, float] | None:
         """The best of the members next to the power-law limit ``F = (x /
         b)**c``, as ``(nll, c, b)``: those with ``beta`` at
         ``_POWER_LAW_BETA``, ``mu = c / beta`` and ``alpha`` just past
         ``b``, by ``neg_ll`` of the parameters; ``None`` where no unit is
-        known to have lived.
+        known to have lived. A search that is seen to end well above
+        ``fitted``, the fit's own, is not finished.
 
         ``b`` is at least the longest time a unit is known to have lived.
         It is that time where the longest is a failure and few are censored
         near it, and past it otherwise (units still running at the end of a
-        test), so both are tried."""
+        test). Without truncation the limit's log-likelihood is concave in
+        ``(c, c log b)``: a best ``c`` at that time that no later ``b``
+        improves is the maximum. With it both are tried."""
         from scipy.optimize import minimize, minimize_scalar
 
         x = onp.asarray(data.x, dtype=float)
@@ -706,23 +709,44 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         def start(end: float) -> float:
             return -float(onp.log(max(onp.log(end / lived).mean(), 1e-8)))
 
+        def limit(
+            value: float, log_c: float, log_past: float
+        ) -> tuple[float, float, float] | None:
+            if not onp.isfinite(value):
+                return None
+            end = last * (1.0 + float(onp.exp(log_past)))
+            return value, float(onp.exp(log_c)), end
+
+        found = (onp.inf, 0.0, 0.0)
         u = start(last)
-        at_last = minimize_scalar(
-            nll, bounds=(u - 3.0, u + 3.0), method="bounded"
-        )
-        past = minimize(
-            lambda v: nll(v[0], v[1]),
-            [start(last * (1.0 + onp.exp(-1.0))), -1.0],
-            method="Nelder-Mead",
-            options={"xatol": 1e-6, "fatol": 1e-9, "maxiter": 400},
-        )
-        found = [(float(at_last.fun), float(at_last.x), -onp.inf)]
-        found.append((float(past.fun), float(past.x[0]), float(past.x[1])))
-        best, log_c, log_past = min(found)
-        if not onp.isfinite(best):
-            return None
-        end = last * (1.0 + float(onp.exp(log_past)))
-        return best, float(onp.exp(log_c)), end
+        if onp.isfinite(nll(u)):
+            at_last = minimize_scalar(
+                nll, bounds=(u - 3.0, u + 3.0), method="bounded"
+            )
+            found = (float(at_last.fun), float(at_last.x), -onp.inf)
+            truncated = onp.isfinite(data.t).any()
+            if not truncated and nll(found[1], onp.log(1e-6)) >= found[0]:
+                return limit(*found)
+        u = start(last * (1.0 + onp.exp(-1.0)))
+        simplex = onp.array([[u, -1.0], [u + 0.5, -1.0], [u, -2.0]])
+        for _ in range(12):
+            past = minimize(
+                lambda v: nll(v[0], v[1]),
+                simplex[0],
+                method="Nelder-Mead",
+                options={
+                    "xatol": 1e-6,
+                    "fatol": 1e-9,
+                    "maxfev": 40,
+                    "initial_simplex": simplex,
+                },
+            )
+            simplex, values = past.final_simplex
+            left = values[-1] - values[0]
+            if past.success or values[0] - fitted > 20.0 * left:
+                break
+        found = min(found, (float(past.fun), *map(float, past.x)))
+        return limit(*found)
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False

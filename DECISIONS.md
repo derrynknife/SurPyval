@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### An ExpoWeibull fit below its power-law limit says so (22 Dec 2026, #2083)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An `ExpoWeibull` maximum-likelihood fit (no offset) whose log-likelihood is below that of the power law `(x / b)**c`, the family's limit as `beta` grows with `beta mu` held, by more than 1e-9 of itself, warns "No finite maximum", names `b` and `c`, and has that `maximum`, as the `GeneralizedF` does at its own limit. The estimates stay. | proposed | The search stops at a peak on the near side of a ridge, where every test of a maximum passes: about one in ten of the fits that said "verified" on random samples. Not chosen: to move the estimates to the limit, which is no member of the family and has no standard errors. | done |
+| The limit's log-likelihood is that of the members next to it (`beta = 1e10`), under the fit's zero inflation, limited failure population and hazard ratio. Without truncation it is concave in `(c, c log b)`, so a best `c` at the longest life that no later `b` improves ends the search: 14 evaluations on complete data. Not compared under a hazard ratio below 1, where the limit's density is infinite at its end, nor in a bootstrap's refits. | proposed | One likelihood for every kind of data, and next to no cost: 0.1 s of a fit to 100,000 lives that takes 0.7 s. | done |
+| A likelihood-ratio bound on a function at a level that leaves the fit outside the region never takes the value at the fit for an end, for every family (`EstimateAtOneHalf`): it is what the searches find in the rest of the region, or the better-fitting limit's own, or `nan`, always with a warning. A parameter's stays `nan`, with one. | proposed | The search starts at the fit, and gave the function there for one end or both, in silence: 9.99309 twice for a mean whose range is 8.43986 to 13.1953. Not chosen: `nan` for every end, which would lose those that were right. | done |
+| `bound_check` measures from the limit where the bounds are, and with a function held refits the limit as well as the family. At a level that leaves the fit out, an end past the estimate is not on the "wrong side". | proposed | Measured from the fit, right bounds were "short"; the family's refit alone stopped on its way to the limit, and right bounds were "past". | done |
+
 ### A check of one bound on a function (22 Dec 2026, #2064)
 
 | Decision | By | Reason | Status |
