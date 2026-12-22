@@ -5,6 +5,24 @@ v0.35 (unreleased)
 
 **Added.**
 
+- **A bound on a function can be confirmed** (#2064). ``bound_check`` took a
+  bound on a parameter; it now takes one on ``sf``, ``ff``, ``Hf``, ``hf``,
+  ``df``, a quantile or the mean, named as ``coverage_check`` names it:
+  ``model.bound_check(0.1, on="quantile")``,
+  ``model.bound_check(10, on="sf", Z=[1.0])`` on a regression,
+  ``model.bound_check(on="mean")``. It holds the function at its bound, fits
+  the model again, and says whether the fit gets worse by as much as a
+  likelihood-ratio bound's should. It uses none of the code that searched for
+  the bound. It takes the parametric distributions, with an offset, a
+  limited-failure proportion or zero inflation too, and the parametric
+  regressions; one time, probability or covariate row a call. ``rmst_cb``,
+  ``mrl_cb``, ``cs_cb``, ``cb_tvc`` and a quantile of a discrete distribution
+  are not taken yet. A warning that a likelihood-ratio bound on one of these
+  functions may be wrong now gives the ``bound_check`` call that checks it.
+  On a ``Beta4`` with an end not held, ``bound_check`` no longer says that a
+  bound agrees, on a parameter either: it can miss what the search missed, so
+  it says "not confirmed", and the warning names the bootstrap.
+  See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
   point.** The printed model then has one line more: "Maximum: local. The
   likelihood has no highest point for this data, which is common for additive
@@ -40,6 +58,14 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **A likelihood-ratio bound that never returned, and one that raised an
+  error.** ``param_cb`` could run for ever on a parameter with no end short of
+  infinity, where the likelihood worked out again past the search's last step
+  was too low at every point (the two-sided bounds on a ``LogNormal``'s ``mu``
+  for 29 left-truncated lives). It now gives the infinite end with its warning.
+  ``cb`` and ``quantile_cb`` could raise "The function value at x=... is NaN;
+  solver cannot continue." (a ``LogNormal`` on 10 left-truncated lives), and
+  now give the bound (#2078).
 - **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
   ``random`` of a model with a small ``hr`` gave an infinite life where the
   life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
@@ -140,6 +166,10 @@ v0.35 (unreleased)
   gives with numeric columns; a ``None`` there is a missing value (``nan``). A
   column that needs numbers and holds text is refused by name: "Column 'load'
   of Z does not hold numbers" (#1920).
+- A gap from ``conditional_gaps``, or a time from ``next_failure_qf``, that is
+  past the largest float (1.8e308) is ``inf``, where a very small draw (any
+  such draw, for a mixture) gave a number near 1e308. One between 9e307 and
+  that float is found (#1912).
 
 v0.34 (22 December 2026)
 ------------------------

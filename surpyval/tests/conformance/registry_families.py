@@ -140,9 +140,10 @@ PROPERTIES: dict[str, str] = {
     ),
     # test_bound_check.py, for the models with ``bound_check``.
     "bound_check": (
-        "the likelihood-ratio param_cb bounds at 0.05 are where the "
-        "ordinary fit, the parameter held there, falls by the chi-squared "
-        "critical value (#2004)"
+        "the likelihood-ratio bounds at 0.05, on the parameters and on "
+        "functions of them, are where the likelihood of a refit with what "
+        "is bounded held there falls by the chi-squared critical value "
+        "(#2004)"
     ),
     # test_surviving_level.py, for the cases of SURVIVING_LEVEL.
     "surviving_level": (

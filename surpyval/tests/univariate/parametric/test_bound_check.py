@@ -465,7 +465,7 @@ def test_an_exact_bound():
 @pytest.mark.parametrize(
     "kwargs, words",
     [
-        ({"on": "sf"}, "on functions are not checked yet.*coverage_check"),
+        ({"on": "rmst"}, "one of sf, ff, Hf, hf, df, param, quantile, mean"),
         ({"x": "gamma"}, r"unknown parameter 'gamma'.*\['alpha', 'beta'\]"),
         ({"x": 3}, "name the parameter"),
         ({"bound": "both"}, "bound"),
@@ -690,7 +690,8 @@ def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
     says = "can be short of the region's extreme"
     with pytest.warns(RuntimeWarning, match=says) as said:
         beta4.param_cb("alpha", method="lr")
-    assert "bound_check('alpha', alpha_ci=0.05)" in str(said[0].message)
+    assert "bound_check(" not in str(said[0].message)
+    assert "method='bootstrap'" in str(said[0].message)
     for call in (
         lambda: beta4.cb([0.5], method="lr"),
         lambda: beta4.quantile_cb(0.5, method="lr"),
@@ -699,7 +700,7 @@ def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
         with pytest.warns(RuntimeWarning, match=says) as said:
             call()
         assert len(said) == 1
-        assert "bound_check" not in str(said[0].message)
+        assert "bound_check(" not in str(said[0].message)
         assert "method='bootstrap'" in str(said[0].message)
 
 

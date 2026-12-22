@@ -509,13 +509,18 @@ class LikelihoodRatioMixin:
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         """The family's own bounds (``_lr_closed_form``), or
-        ``LikelihoodRatioSearches._cb_lr``."""
+        ``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
+        the bound with ``bound_check``."""
+        from ._bound_check import function_advice
+
         if on in CB_ON:
             own = self._lr_closed_form(on, t, alpha_ci, bound)
             if own is not None:
                 return own
-        out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
-        self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
+        instead = function_advice(self, on, t, alpha_ci, bound)
+        with bound_as_asked(instead=instead):
+            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
         return out
 
     def _summary_cb_lr(

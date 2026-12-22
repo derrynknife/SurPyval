@@ -1756,9 +1756,18 @@ class RestrictedMeanMixin:
                     "mean needs a schedule, mean_tvc): use method='wald' "
                     "or method='bootstrap'."
                 )
+            from surpyval._likelihood_ratio.check import bound_as_asked
+            from surpyval.univariate.parametric._bound_check import (
+                function_advice,
+            )
+
             from ._likelihood_ratio import mean_cb_lr
 
-            out = mean_cb_lr(self, rows, alpha_ci, bound)
+            instead = function_advice(
+                self, "mean", None, alpha_ci, bound, rows
+            )
+            with bound_as_asked(instead=instead):
+                out = mean_cb_lr(self, rows, alpha_ci, bound)
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 

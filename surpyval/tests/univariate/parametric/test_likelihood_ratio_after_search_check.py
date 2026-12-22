@@ -185,7 +185,7 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
         "alpha_ci=0.05 (one or both sides of the two-sided bound)" in found[0]
     )
     assert "method='bootstrap'" in found[0]
-    assert "coverage_check" in found[0]
+    assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
 def test_offset_exponential_median_lower_at_99_percent_warns():
@@ -1263,6 +1263,9 @@ def test_a_cure_models_two_sided_quantile_warns_at_the_level_asked(name):
     two_sided = "alpha_ci=0.05 (one or both sides of the two-sided bound)"
     assert all(two_sided in m for m in on_qf), on_qf
     assert not any("0.025" in m for m in messages), messages
+    # (and so does the call it gives to check the bound with)
+    call = "bound_check(p, on='quantile', Z=row, alpha_ci=0.05)"
+    assert all(call in m for m in on_qf), on_qf
     assert not any("(the lower bound)" in m for m in messages), messages
 
 
@@ -1583,6 +1586,8 @@ def test_a_cure_models_one_sided_bound_beyond_one_half_names_it(name):
     assert warned, messages
     assert all("alpha_ci=0.7 (the lower bound)" in m for m in warned), warned
     assert not any("0.3" in m or "(the upper bound)" in m for m in warned)
+    call = "bound_check(p, on='quantile', Z=row, alpha_ci=0.7, bound='lower')"
+    assert all(call in m for m in warned), warned
 
 
 @pytest.mark.parametrize(

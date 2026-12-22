@@ -901,6 +901,9 @@ class InferenceMixin:
         coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import bound_method, cb_bootstrap
         from ._likelihood_ratio import cb_lr
 
@@ -931,7 +934,9 @@ class InferenceMixin:
             )
         if method != "wald":
             if lr:
-                out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
+                instead = function_advice(self, on, x, alpha_ci, bound, rows)
+                with bound_as_asked(instead=instead):
+                    out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
             else:
                 out = cb_bootstrap(
                     self,
@@ -1147,13 +1152,22 @@ class InferenceMixin:
         """The bounds of :meth:`quantile_cb` at the probabilities
         ``probs``, all in (0, 1), paired with the covariate ``rows`` (one
         row each)."""
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import quantile_cb_bootstrap
         from ._likelihood_ratio import quantile_cb_lr
 
         lr = method == "lr"
         t_hat = np.asarray(self.qf(probs, rows), dtype=float).reshape(-1)
         if lr:
-            return quantile_cb_lr(self, probs, rows, t_hat, alpha_ci, bound)
+            instead = function_advice(
+                self, "quantile", probs, alpha_ci, bound, rows
+            )
+            with bound_as_asked(instead=instead):
+                return quantile_cb_lr(
+                    self, probs, rows, t_hat, alpha_ci, bound
+                )
         if method in ("bootstrap", "bca"):
             return quantile_cb_bootstrap(
                 self,
