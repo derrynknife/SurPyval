@@ -370,10 +370,11 @@ class ProportionalIntensityModel(
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
-        Z = named_covariates(Z, self.feature_names)
         if hasattr(self.dist, "inv_cif"):
+            Z = np.asarray(self._query_rows(x, Z), dtype=float)
             return self.dist.inv_cif(
-                x / np.exp(self._coef() @ Z), *self.params
+                np.asarray(x, dtype=float) / np.exp(Z @ self._coef()),
+                *self.params,
             )
         else:
             raise ValueError(f"Inverse cif undefined for {self.dist.name}")
@@ -942,7 +943,7 @@ class ProportionalIntensityModel(
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        Z = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        Z = np.asarray(self._query_rows(x, Z), dtype=float)
         n_dist_params = len(self.params)
         baseline = getattr(self.dist, function)
 

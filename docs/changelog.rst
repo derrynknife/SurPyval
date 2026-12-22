@@ -3,6 +3,13 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Upgrading from 0.33.** The names and option values 0.33 deprecated are
+removed (see **Removed**): run your code or tests on 0.33 with
+``-W error::FutureWarning`` first, and each old name fails with the line
+to change. On 0.34 each raises an error that names its replacement.
+(``release_time_cb(method="bootstrap")`` of several systems fails there
+too, on the notice that its bounds changed in 0.33: it needs no change.)
+
 **Changed.**
 
 - ``method='lr'`` is now offered on an additive hazards model only where its
@@ -344,7 +351,8 @@ v0.34 (unreleased)
   ch. 14), its acceleration from the jackknife over the same units, on
   the shared engine (``surpyval._bootstrap``), now on:
   ``CopulaModel.param_cb``, ``cb``, ``kendall_tau_cb`` and
-  ``spearman_rho_cb`` (the jackknife over the rows; a measure's interval
+  ``spearman_rho_cb`` (the jackknife leaving out one unit at a time, a
+  row of count ``n`` being ``n`` units; a measure's interval
   is the BCa interval of the measure itself);
   ``DestructiveDegradationModel.cb`` (over the specimens);
   ``DiscreteTimeRegressionModel.param_cb`` (over the units);
@@ -359,7 +367,8 @@ v0.34 (unreleased)
   (``PanelMultiState``, ``PanelMultiStateRegression``) ``cb``,
   ``param_cb`` and ``sojourn_cb`` (over the subjects). The jackknife's
   refits are kept with the bootstrap's; a jackknife refit that fails is
-  left out and counted in a warning. Each is checked against the
+  left out and counted in a warning, on every call that reads the kept
+  refits. Each is checked against the
   textbook formula computed from refits made by hand. The percentile
   bootstrap's numbers are unchanged.
 - ``DiscreteTimeRegressionModel.cb(method="bca")``,
@@ -447,8 +456,154 @@ v0.34 (unreleased)
   that is not built in (a user's own ``Copula``) is still evaluated on
   the probability scale, clipped as before.
 
+**Removed.**
+
+What 0.33 deprecated is gone. Each old name or value now raises, naming
+its replacement: an ``AttributeError`` for the method, a ``ValueError``
+for an option's value.
+
+- ``bootstrap_cb`` of the non-parametric estimates (``KaplanMeier``,
+  ``NelsonAalen``, ``FlemingHarrington`` and ``Turnbull``): call
+  ``cb(x, method="bootstrap", n_boot=..., random_state=...)``, which gives
+  the same bounds.
+- ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and
+  ``CauseSpecificNHPP``): ``method="exact"``, the same bound.
+- ``method="analytic"`` on ``DegradationModel.cb`` and
+  ``life_parameter_covariance``: ``method="wald"``, the same bound.
+- ``method="percentile"`` on ``PanelCountRegression.param_cb``:
+  ``method="bootstrap"`` (the default), the same bound. Its
+  ``method="normal"``, the interval from the bootstrap's standard error,
+  is dropped: use ``method="bootstrap"``, the percentiles of the same
+  refits.
+- ``method="bootstrap"`` where it named the parametric bootstrap: on the
+  discrete growth models (``CrowAMSAADiscrete`` and the rest),
+  ``BinomialRegression``, the maturity projections, and
+  ``release_time_cb`` of one system. Use
+  ``method="parametric_bootstrap"``: the same seeded draws and bounds.
+  ``"bootstrap"`` is the case bootstrap everywhere, and each of these
+  refuses it, saying why.
+- ``release_time_cb(method="bootstrap")`` of several systems no longer
+  warns on each call that it became the case bootstrap in v0.33. Its
+  bounds are unchanged.
+- Development: ``REMOVED_IN`` is now ``"0.35"`` and ``REMOVED_IN_NEXT``
+  ``"0.36"`` (0.34 deprecates nothing);
+  ``surpyval.utils.removed_names.removed_value`` takes ``same=``, what the
+  old value and its replacement share.
+
 **Fixed.**
 
+- ``cb(..., method='lr')`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could stop short of its region with no
+  warning (#2016), at a nearer extreme of the probability than the
+  region's. On the conformance fixture the 80% upper bound on being
+  ``'ill'`` at 4 was 0.33388, where the region reaches 0.33654 (0.8%
+  short). The bound is now also searched from the estimate, and from each
+  intensity near 0 that the region holds, and is only ever taken further.
+  It can still stop short, so every likelihood-ratio bound that is
+  searched on a function of a panel multi-state fit now warns, once a
+  call, that it may stop short of its region, and says to compare it with
+  ``method='bootstrap'``: ``cb`` and ``sojourn_cb`` of the two classes
+  above, and ``cb`` and ``length_of_stay_cb`` of
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression``, whose bounds are unchanged.
+  ``param_cb`` does not warn: none of its ends compared was short. A
+  ``cb`` call of the two Markov classes takes longer, the more so with
+  more times and states: 1.8 s for 0.9 s at two times on the fixture, 6 s
+  for 1.1 s with a covariate, and 8 s for 3 s on a fit with five states.
+- The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
+  could stop far short of their region with no warning, at any level,
+  where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).
+  The search for the other parameters' profile stayed at an ``lfp_p`` of
+  1, so it read the plain distribution's profile and not the
+  limited-failure one's. The bound most often short was the upper bound on
+  a shape: on 5 failures and 10 survivors, the 95% upper bound on a
+  Weibull's ``beta`` was 4.44 and is 6.05. About one such fit in ten was
+  affected, large samples among them. The bounds on functions (``cb`` and
+  the rest) are corrected with them. Fits with ``lfp_p`` well inside its
+  range are unchanged.
+- One time (or probability) with several covariate rows now gives one
+  value, or one bound, per row, the same as with it repeated once per
+  row, from the functions and bounds that did not pair them so:
+
+  - ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` of ``AdditiveHazards``,
+    the Lin-Ying model, which raised numpy's broadcast error (#1995);
+  - the likelihood-ratio ``cif_cb`` and ``iif_cb`` of the proportional
+    intensity models, and ``mtbf_cb`` and the bounds on the totals of
+    ``CauseSpecificProportionalIntensity``, which raised it too (#1996);
+  - ``cri``, ``qf`` and ``quantile_cri`` of a Bayesian regression (a cure
+    and a zero-inflated one among them), ``quantile_cri`` of a Bayesian
+    frailty fit, and ``cri`` and ``quantile_cri`` of a Bayesian Cox fit
+    with the time in an array of one, which raised numpy's reshape or
+    broadcast error (#1997);
+  - ``qf`` of a Bayesian frailty fit, which gave the first row's
+    quantile alone, with no warning (#1997);
+  - ``inv_cif`` of a proportional intensity model, which raised numpy's
+    matmul error (#1996).
+
+- ``inv_cif`` of a proportional intensity model reads several rows of
+  covariates one row per item, as ``cif`` does. It read them by column:
+  ``inv_cif([1, 2], rows.T)`` was the call that worked, and it is now
+  ``inv_cif([1, 2], rows)``. Covariates by column are refused, except
+  where there are as many rows as covariates: such a square array was
+  read by column and is now read by row, so the same call gives other
+  numbers, with no warning (#1996).
+
+- ``qf`` and ``quantile_cri`` of a Bayesian regression fitted from a
+  formula with a categorical column take a ``DataFrame`` of covariates,
+  as ``sf`` and ``cri`` do; they raised "could not convert string to
+  float". ``quantile_cri(p, 0.3)`` on a fit with two covariates is
+  refused, as by ``qf``; it used 0.3 for both, with no warning (#1997).
+
+- The refusal of times and covariate rows that do not pair told the user
+  to "pass grid=True" on methods that have no ``grid`` (#2002): ``cb`` of
+  ``CoxPH`` (by either likelihood) and of ``IntervalCoxPH``; ``qf`` of
+  the frailty, Lin-Ying, Aalen, Cox-Aalen, Buckley-James, rank-based AFT
+  and Bayesian regressions; the functions of
+  ``ParametricCompetingRisksRegression``; ``cif``, ``sf`` and ``cif_cb``
+  of the recurrent Cox models, and the totals of
+  ``CauseSpecificAndersenGill``; ``cure_given_survival`` of the cure
+  regressions; and a Bayesian regression's ``cri`` and ``quantile_cri``.
+  It now says to evaluate one row at a time there, and names
+  ``grid=True`` only where the method takes it. The Wald ``cif_cb``
+  and ``iif_cb`` of the proportional intensity models, and ``mtbf_cb``
+  and the bounds on the totals of ``CauseSpecificProportionalIntensity``,
+  raised numpy's broadcast error on such rows, and now give the same
+  refusal.
+- A BCa bound read from a jackknife some of whose refits failed says so
+  on every call (#1907). The jackknife's refits are kept on the model,
+  and "k of the n jackknife refits (one unit left out) failed" was
+  warned only when they were first drawn, so a second ``method="bca"``
+  call, or a bound on another quantity of the same fit, gave a bound
+  from the partial jackknife without it; the bootstrap's own refits
+  were already warned of on every call. This was so for every model
+  that keeps its jackknife refits, the univariate distributions,
+  regressions and mixtures included (models that draw their jackknife
+  again on each call warned every time already). The warning's text is
+  unchanged; no number changes.
+- A copula model restored with ``from_dict`` refuses ``method="bca"``
+  and ``method="bootstrap"`` naming the method given and
+  ``method="wald"``, which works from the saved covariance (#1907): it
+  said only "A bootstrap refits the model to resamples of its data, and
+  a model restored from a dictionary keeps none: refit the model to the
+  data for bootstrap bounds." It now says, for ``method="bca"``,
+  "method='bca' refits the model to resamples of its data, and a model
+  restored from a dictionary keeps none. Use method='wald' (the
+  default), from the saved covariance, or refit the model to its data
+  for method='bca'." Where the restored model has no Wald bound either
+  (saved without its covariance, or a joint probability with a
+  non-parametric margin), it says "method='bca' refits the model to
+  resamples of its data, and a model restored from a dictionary keeps
+  none. Its Wald bound is unavailable here too (method='wald' says
+  why): refit the model to its data for method='bca'." A copula model
+  built with ``from_params`` said "A bootstrap refits the model to
+  resamples of its data, and this model was built from its parameters
+  with `from_params`: fit it to data for bounds." and now says
+  "method='bca' refits the model to resamples of its data, and this
+  model was built from its parameters with `from_params`: fit it to
+  data for bounds." (``'bootstrap'`` in each where that was the method
+  given). The refusal of the Wald ``cb`` with a non-parametric margin
+  says to refit a restored model to its data, where it named the
+  bootstrap, which such a model has not.
 - The Wald ``quantile_cb`` (the default) now warns where the probability
   asked for is near the share that can ever fail (``lfp=True`` and the
   cure regressions) or the share failed at 0 (``zi=True`` and the
@@ -990,6 +1145,9 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The panel regression's BCa reference test checks the same textbook
+  interval on 30 subjects (80 before), in about a third of the time
+  (#1907).
 - CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
   ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
   twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
@@ -1123,6 +1281,9 @@ v0.34 (unreleased)
 
 **Documentation.**
 
+- The multivariate guide and this changelog say what the copula's BCa
+  jackknife leaves out: one unit at a time, a row of count ``n`` being
+  ``n`` units (they said "the rows") (#1907).
 - :doc:`Parametric Estimation` says a Wald bound does not exist where the
   inverse of the observed information has a negative or non-finite
   variance, as the warning says (it said "negative").

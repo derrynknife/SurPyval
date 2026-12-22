@@ -64,7 +64,12 @@ from surpyval.bayes.target import (
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
-from surpyval.utils.shapes import covariate_rows, keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+    paired_shape,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -2025,6 +2030,19 @@ class BayesianRegression(BayesianResult):
         """
         return self._predict("Hf", x, Z, grid)
 
+    def _paired(
+        self, values: npt.NDArray, Z: Any
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The flat times (or probabilities) and the covariate rows of a
+        query, a single value being every row's (#1997), as a single row
+        is every value's. For the methods with no ``grid``, which the
+        refusal of rows that do not pair does not name (#2002)."""
+        rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
+        check_paired_rows(values.size, len(rows), grid=False)
+        if values.size == 1:
+            values = np.broadcast_to(values, (len(rows),))
+        return values, rows
+
     def _draw_quantiles(self, p: npt.NDArray, Z: Any) -> npt.NDArray:
         """Each predictive draw's own quantile function at ``(p, Z)``:
         one row per draw."""
@@ -2056,7 +2074,8 @@ class BayesianRegression(BayesianResult):
         p : array like or scalar
             Probabilities; outside [0, 1] gives ``nan``.
         Z : array like or DataFrame
-            One row per probability, or one row for all of them.
+            One row per probability, or one row for all of them; or one
+            probability for several rows.
 
         Examples
         --------
@@ -2076,8 +2095,8 @@ class BayesianRegression(BayesianResult):
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
-        per_draw = self._draw_quantiles(p, Z)
-        rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
+        p, rows = self._paired(p, Z)
+        per_draw = self._draw_quantiles(p, rows)
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
         for i, pi in enumerate(p):
@@ -2185,7 +2204,8 @@ class BayesianRegression(BayesianResult):
         x : array like or scalar
             The times.
         Z : array like or DataFrame
-            The covariates: one row per time, or one row for all.
+            The covariates: one row per time, or one row for all; or one
+            time for several rows.
         on : {'sf', 'ff', 'Hf', 'hf', 'df'}, optional
             The function (``'R'`` and ``'F'`` are ``'sf'`` and ``'ff'``).
             Default ``'sf'``.
@@ -2215,7 +2235,10 @@ class BayesianRegression(BayesianResult):
                 "of a parameter.)"
             )
         levels = interval_levels(alpha_ci, bound)
-        shape = np.shape(x)
+        flat, rows = self._paired(
+            np.reshape(np.asarray(x, dtype=float), -1), Z
+        )
+        shape = paired_shape(x, flat.size)
         # ff and Hf are falling functions of sf: their interval is sf's,
         # transformed, so the three agree exactly (as the predictive's do)
         # rather than by the interpolation between draws.
@@ -2233,13 +2256,12 @@ class BayesianRegression(BayesianResult):
             ) -> npt.NDArray:
                 return weighted_quantile(per_draw(x, Z), self._weights(), at)
 
-            flat = np.reshape(np.asarray(x, dtype=float), -1)
             if via_sf:
-                sf = self._point._eval(at_level, flat, Z, 1.0)
+                sf = self._point._eval(at_level, flat, rows, 1.0)
                 with np.errstate(divide="ignore"):
                     value = 1.0 - sf if on == "ff" else -np.log(sf)
             else:
-                value = self._point._eval(at_level, flat, Z, below)
+                value = self._point._eval(at_level, flat, rows, below)
             out.append(np.reshape(value, shape))
         return np.stack(out, axis=-1) if len(out) == 2 else out[0]
 
@@ -2270,10 +2292,11 @@ class BayesianRegression(BayesianResult):
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
-        shape = np.shape(p)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
-        per_draw = self._draw_quantiles(flat, Z)
+        flat, rows = self._paired(flat, Z)
+        shape = paired_shape(p, flat.size)
+        per_draw = self._draw_quantiles(flat, rows)
         out = [
             np.reshape(
                 weighted_quantile(per_draw, self._weights(), level), shape

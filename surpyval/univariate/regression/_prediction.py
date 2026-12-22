@@ -255,14 +255,16 @@ class ConditionalSurvivalMixin:
 
 
 def paired_probabilities(
-    p: npt.ArrayLike, rows: npt.NDArray, grid: bool = False
+    p: npt.ArrayLike, rows: npt.NDArray, grid: bool | None = None
 ) -> tuple[npt.NDArray, npt.NDArray, tuple[int, int] | None]:
     """The probabilities ``p`` (flat) and covariate ``rows`` of a
     regression model's ``qf(p, Z)``, one problem each: paired as ``sf``
     pairs times with rows (one row for every ``p``, or one ``p`` for
     every row), or, with ``grid``, every ``p`` for every row, with the
-    ``(len(rows), len(p))`` shape to give the result. A probability
-    outside [0, 1] is ``nan``, with one warning (#611)."""
+    ``(len(rows), len(p))`` shape to give the result. A ``qf`` that has no
+    ``grid`` leaves it out, and the refusal of rows that do not pair does
+    not name it (#2002). A probability outside [0, 1] is ``nan``, with one
+    warning (#611)."""
     u = np.asarray(p, dtype=float).reshape(-1)
     rows = np.asarray(rows, dtype=float)
     shape = None
@@ -271,7 +273,7 @@ def paired_probabilities(
         u = np.tile(u, shape[0])
         rows = np.repeat(rows, shape[1], axis=0)
     else:
-        check_paired_rows(u.size, rows.shape[0])
+        check_paired_rows(u.size, rows.shape[0], grid=grid is not None)
         size = u.size if rows.shape[0] == 1 else max(u.size, rows.shape[0])
         u = np.broadcast_to(u, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))

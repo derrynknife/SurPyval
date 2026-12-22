@@ -358,31 +358,21 @@ def test_weights_are_refused_naming_the_models_that_take_them():
         sp.BinomialRegression.fit_from_df(df, w_col="w")
 
 
-def test_bootstrap_is_the_old_name_of_the_parametric_bootstrap():
+def test_bootstrap_is_refused_naming_the_parametric_bootstrap():
     # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
-    # bootstrap everywhere; this model's simulation from the fit is
-    # 'parametric_bootstrap'. The old name gives the same seeded draws
-    # with a FutureWarning until v0.34, then refuses, naming the new one.
-    import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN
-
-    def release(version):
-        return tuple(int(p) for p in version.split(".")[:2])
-
+    # bootstrap everywhere, not built here; until v0.34 it named this
+    # model's simulation from the fit, 'parametric_bootstrap'.
     model = BinomialRegression.fit(Y, M, Z)
     kw = {"n_boot": 50, "random_state": 7}
-    new = model.cb([30, 1], method="parametric_bootstrap", **kw)
-    new_p = model.param_cb(1, method="parametric_bootstrap", **kw)
-    if release(surpyval.__version__) >= release(REMOVED_IN):
-        with pytest.raises(ValueError, match="parametric_bootstrap"):
-            model.cb([30, 1], method="bootstrap", **kw)
-        return
-    with pytest.warns(FutureWarning, match="parametric_bootstrap"):
-        old = model.cb([30, 1], method="bootstrap", **kw)
-    np.testing.assert_array_equal(old, new)
-    with pytest.warns(FutureWarning, match="param_cb"):
-        old_p = model.param_cb(1, method="bootstrap", **kw)
-    np.testing.assert_array_equal(old_p, new_p)
+    for name, call in (
+        ("cb", lambda how: model.cb([30, 1], method=how, **kw)),
+        ("param_cb", lambda how: model.param_cb(1, method=how, **kw)),
+    ):
+        with pytest.raises(ValueError, match="case bootstrap") as err:
+            call("bootstrap")
+        assert f".{name} has no bootstrap bound" in str(err.value)
+        assert "Use method='parametric_bootstrap'" in str(err.value)
+        assert np.all(np.isfinite(call("parametric_bootstrap")))
 
 
 # -- a one-sided likelihood-ratio bound above one half (#1832) --------------

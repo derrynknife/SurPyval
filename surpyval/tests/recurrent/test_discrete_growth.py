@@ -16,7 +16,6 @@ import pandas as pd
 import pytest
 from autograd import grad
 
-import surpyval
 from surpyval.recurrent import (
     CrowAMSAADiscrete,
     DiscreteGrowthModel,
@@ -581,8 +580,8 @@ def test_method_contract(name, what):
     # The discrete growth models are out of the conformance registry
     # (registry.py: not xcnt data), so their method= contract is checked
     # here with the registry's own check: 'wald', 'lr' and
-    # 'parametric_bootstrap' offered; 'bootstrap' (read as the parametric
-    # one until v0.34), 'bca' and 'exact' refused by name.
+    # 'parametric_bootstrap' offered; 'bootstrap', 'bca' and 'exact'
+    # refused by name.
     import warnings
 
     from surpyval.tests.conformance.test_options import (
@@ -595,11 +594,8 @@ def test_method_contract(name, what):
         problems = method_contract_problems(
             _call(model, what),
             swept=(),
-            offered=("wald", "lr", "parametric_bootstrap", "bootstrap"),
+            offered=("wald", "lr", "parametric_bootstrap"),
             same=("wald",),
-            # (each kind must reach its engine: 'bootstrap' the
-            # parametric one's while it is read as that)
-            renamed={"bootstrap": "parametric_bootstrap"},
         )
     assert problems == []
 
@@ -627,17 +623,10 @@ def test_method_contract_of_a_least_squares_fit(what):
 
 
 @pytest.mark.parametrize("what", _EVERY)
-def test_case_bootstrap_is_refused_by_name_once_its_alias_is_gone(
-    what, monkeypatch
-):
-    # 'bootstrap' is read as 'parametric_bootstrap' until v0.34
-    # (_renamed_bootstrap); the check behind it already refuses the case
-    # bootstrap by name, with the reason, for when the alias is removed.
-    from surpyval.recurrent import discrete_growth
-
-    monkeypatch.setattr(
-        discrete_growth, "_renamed_bootstrap", lambda where, method: method
-    )
+def test_the_case_bootstrap_is_refused_naming_the_parametric_one(what):
+    # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
+    # bootstrap everywhere, and a growth test, one series of stages, has
+    # none; until v0.34 it named the parametric bootstrap here.
     model = SMALL["lloyd-lipow"]()
     args = (3,) if what == "reliability_cb" else ()
     with pytest.raises(ValueError) as refusal:
@@ -645,7 +634,7 @@ def test_case_bootstrap_is_refused_by_name_once_its_alias_is_gone(
     message = str(refusal.value)
     assert "no bootstrap bound" in message
     assert "one series" in message
-    assert "method='parametric_bootstrap'" in message
+    assert "method='parametric_bootstrap'" in message[message.index("Use ") :]
 
 
 # -- refusals and display -----------------------------------------------------
@@ -792,36 +781,6 @@ def test_bootstrap_refusals():
         amsaa.reliability_cb(9, method="parametric_bootstrap", n_boot=10)
     with pytest.raises(ValueError, match="offers 'wald', 'lr' and"):
         amsaa.reliability_cb(4, method="no-such")
-
-
-@pytest.mark.parametrize("where", ["reliability_cb", "next_reliability_cb"])
-def test_bootstrap_is_the_deprecated_name_of_the_parametric_bootstrap(where):
-    # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
-    # bootstrap everywhere; here it was the parametric one, so it is read
-    # as 'parametric_bootstrap' with a FutureWarning until v0.34, giving
-    # the same bounds, and then refused.
-    from surpyval.utils.deprecation import REMOVED_IN
-
-    amsaa = CrowAMSAADiscrete.fit(HANDBOOK_FAILURES, HANDBOOK_TRIALS)
-    call = getattr(amsaa, where)
-    args = (4,) if where == "reliability_cb" else ()
-    kw = dict(n_boot=50, random_state=2)
-    new = call(*args, method="parametric_bootstrap", **kw)
-    if _release(surpyval.__version__) >= _release(REMOVED_IN):
-        with pytest.raises(ValueError, match="parametric_bootstrap"):
-            call(*args, method="bootstrap", **kw)
-        return
-    with pytest.warns(FutureWarning) as caught:
-        old = call(*args, method="bootstrap", **kw)
-    message = str(caught[0].message)
-    assert f"CrowAMSAADiscrete.{where}: method='bootstrap'" in message
-    assert "method='parametric_bootstrap'" in message
-    assert f"v{REMOVED_IN}" in message
-    np.testing.assert_array_equal(old, new)
-
-
-def _release(version):
-    return tuple(int(p) for p in version.split(".")[:2])
 
 
 # -- saving -------------------------------------------------------------------

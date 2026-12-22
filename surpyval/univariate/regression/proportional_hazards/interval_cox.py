@@ -1305,6 +1305,8 @@ class IntervalCoxPHModel(
             wald=_CURVE_WALD_REFUSAL["interval"],
             lr=lr,
         )
+        covariates = covariate_rows(self._prepare_Z(Z), np.size(self.beta))
+        check_paired_rows(np.size(x), covariates.shape[0], grid=False)
         point = np.asarray(getattr(self, on)(x, Z), dtype=float)
         own = np.isnan(np.asarray(self.beta, dtype=float))
 
