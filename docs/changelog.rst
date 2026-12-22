@@ -1002,6 +1002,21 @@ for an option's value.
   ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
   ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
   bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- ``Hf_tvc``, ``sf_tvc`` and ``qf_tvc`` along a
+  ``CovariatePath.from_callable`` with no ``breakpoints`` missed their
+  ``1e-10`` accuracy at some sharp changes of the covariate, with no
+  warning: by about 4e-6 of the cumulative hazard in the case reported,
+  and by up to 4e-3 among 3000 jumps placed at random, one in ten of
+  which missed the target. A jump or kink just inside the end of a
+  quadrature panel changes no value the quadrature samples there, and its
+  error estimate said 0. The panels' ends are now
+  looked at too, so refinement goes on until the target is reached, or
+  the call warns, once, that it was not. ``cb_tvc`` and ``mean_tvc`` are
+  built on them, so they move as well. Along a path with its breakpoints
+  given, or from points, every value is unchanged. The documentation now
+  says that a function of time needs its ``breakpoints`` for an exact
+  answer, and that a change too brief to be sampled is missed without
+  them (#1918).
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
   asked with it). The hazard, or for accelerated failure time and life

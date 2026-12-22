@@ -98,6 +98,22 @@ _W_GAUSS[[1, 3, 5]] = _WG[:3]
 _W_GAUSS[[13, 11, 9]] = _WG[:3]
 _W_GAUSS[7] = _WG[3]
 
+
+def _end_weights() -> npt.NDArray:
+    """The weights ``(2, 15)`` on the values at the 15 nodes of the
+    polynomial through them, at the panel's two ends, -1 and 1."""
+    apart = _NODES[:, None] - _NODES[None, :]
+    np.fill_diagonal(apart, 1.0)
+    out = np.empty((2, _NODES.size))
+    for row, end in enumerate((-1.0, 1.0)):
+        to_end = np.tile(end - _NODES, (_NODES.size, 1))
+        np.fill_diagonal(to_end, 1.0)
+        out[row] = np.prod(to_end / apart, axis=1)
+    return out
+
+
+_W_ENDS = _end_weights()
+
 #: A path whose knots and query times need more panels than this raises a
 #: ``ValueError`` (it repeats too often for the horizon asked); refinement
 #: stops before passing it, and warns.
@@ -374,9 +390,15 @@ class CovariatePath:
         ``func`` takes a one-dimensional array of ``n`` times and returns
         the covariate at each, shape ``(n,)`` (for one covariate) or
         ``(n, p)``; a scalar is taken as constant. Its values must be
-        finite. The quadrature finds kinks and jumps by refining around
-        them, but list any you know in ``breakpoints`` so the panels line
-        up with them: it is faster and certain. With ``period`` the path at
+        finite. List the times of its kinks and jumps in ``breakpoints``:
+        the quadrature's panels then line up with them, and only then is a
+        path made of flat stretches integrated exactly (to rounding).
+        With none given the quadrature looks for a sharp change where the
+        values it samples show one, and closes in on it to its accuracy of
+        about ``1e-10`` of the cumulative hazard, or warns that it did not
+        reach it. A change so brief that it falls between the times
+        sampled (a short pulse on an otherwise flat path) is not seen, and
+        no warning can say so. With ``period`` the path at
         ``t`` is ``func(t mod period)``, so ``func`` need only describe one
         period, and ``breakpoints`` lie in ``[0, period]``.
 
@@ -387,7 +409,8 @@ class CovariatePath:
         p : int, optional
             Number of covariates. Default 1.
         breakpoints : array_like, optional
-            Times at which ``func`` has a kink or a jump.
+            Times at which ``func`` has a kink or a jump: all of them, as
+            with any given the others are not looked for as closely.
         period : float, optional
             The repetition period, if the path repeats.
 
@@ -501,6 +524,13 @@ class CovariatePath:
         if known.any():
             out[known] = self._values(u[known])
         return out
+
+    @property
+    def _unmarked(self) -> bool:
+        """Whether the path is a function given with no breakpoints: its
+        kinks and jumps, if it has any, are then for the quadrature to
+        find (:func:`hidden_error`, #1918)."""
+        return self._kind == "callable" and self._knots.size == 0
 
     def _n_breakpoints(self, t_max: float) -> int:
         """How many breakpoints :meth:`breakpoints` would return up to
@@ -680,18 +710,58 @@ class CovariatePath:
 # Families supply ``panel_terms(a, b)``: for panels [a_i, b_i] it returns the
 # exact frozen-covariate increment on each, the correction integrand at the
 # 15 Kronrod nodes of each, the |integrand| there (for the rounding floor)
-# and an optional per-panel flag. The engine knows nothing about families.
+# and an optional per-panel flag; along a path whose kinks and jumps are not
+# known, also a fifth array, each panel's :func:`hidden_error`. The engine
+# knows nothing about families.
+
+
+def inside_ends(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
+    """A time just inside each end of the panels ``[a, b]``, ``(m, 2)``: a
+    few ulps in, so that a jump at the end itself (the end of a period)
+    is not read from its other side."""
+    ulps = 16 * np.finfo(float).eps * np.maximum(np.abs(a), np.abs(b))
+    nudge = np.minimum(ulps, 0.25 * (1.0 + _NODES[0]) * (b - a))
+    return np.column_stack([a + nudge, b - nudge])
+
+
+def hidden_error(
+    a: npt.NDArray, b: npt.NDArray, g: npt.NDArray, ends: npt.NDArray
+) -> npt.NDArray:
+    """
+    The error on each panel ``[a, b]`` that its 15 nodes cannot show
+    (#1918): a jump or a kink between the outermost node and the panel's
+    end changes no value at a node, so the Kronrod and Gauss sums agree
+    however large it is. (One jump between any other two nodes always
+    sets them apart.) ``g`` holds the integrand at the nodes and ``ends``
+    its values just inside the two ends (:func:`inside_ends`); the
+    polynomial through the nodes, carried on to the end, is what the
+    quadrature took the integrand to be there, and its distance from the
+    value at the end, over the length between the node and the end, is the
+    error. For an integrand smooth on the panel it is rounding.
+    """
+    outer = g[:, [0, -1]]
+    with np.errstate(invalid="ignore", over="ignore"):
+        carried = np.column_stack(
+            [outer[:, k] + (g - outer[:, [k]]) @ _W_ENDS[k] for k in range(2)]
+        )
+        gap = 0.5 * (b - a) * (1.0 + _NODES[0])
+        out = gap * np.abs(ends - carried).sum(axis=1)
+    # An integrand infinite at an end (a hazard singular at 0) or that
+    # overflows says nothing about the path.
+    return np.where(np.isfinite(out), out, 0.0)
 
 
 def _evaluate_panels(
     panel_terms: Callable, a: npt.NDArray, b: npt.NDArray
 ) -> tuple[npt.NDArray, ...]:
-    exact, g, scale, flag = panel_terms(a, b)
+    exact, g, scale, flag, *hidden = panel_terms(a, b)
     half = 0.5 * (b - a)
     with np.errstate(invalid="ignore", over="ignore"):
         kronrod = half * (g @ _W_KRONROD)
         gauss = half * (g @ _W_GAUSS)
         err = np.abs(kronrod - gauss)
+        if hidden:
+            err = np.maximum(err, hidden[0])
         noise = _ROUNDING * half * (scale @ _W_KRONROD)
         value = exact + kronrod
     # A hazard that overflows on a panel (one growing exponentially along
@@ -1046,6 +1116,7 @@ def integrate_to_infinity(
     rtol: float,
     knots: Callable[[float], npt.NDArray] | None = None,
     edges_out: list | None = None,
+    unmarked: bool = False,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
@@ -1065,7 +1136,8 @@ def integrate_to_infinity(
     a fraction never fails), the integral so far and ``(T, f(T))``. The
     final panel edges (from ``origin``) are appended to ``edges_out``,
     when given, to integrate on again with no refinement
-    (:func:`integrate_on`).
+    (:func:`integrate_on`). ``unmarked`` says that ``f`` may jump at times
+    ``knots`` does not list, which are looked for (:func:`hidden_error`).
     """
 
     # The outer edges so far. They are passed with every call: an
@@ -1084,8 +1156,15 @@ def integrate_to_infinity(
         m = a.shape[0]
         mid, half = 0.5 * (a + b), 0.5 * (b - a)
         u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
-        values = at(u).reshape(m, -1)
-        return np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+        if unmarked:
+            u = np.concatenate([u, inside_ends(a, b).ravel()])
+        found = at(u)
+        values = found[: m * _NODES.size].reshape(m, -1)
+        out = np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+        if not unmarked:
+            return out
+        ends = found[m * _NODES.size :].reshape(m, 2)
+        return *out, hidden_error(a, b, values, ends)
 
     def stretch(lo: float, edges: npt.NDArray) -> npt.NDArray:
         # The panel edges of [lo, edges[-1]], with the knots inside it.
@@ -1197,6 +1276,7 @@ def integrate_rate_to_infinity(
     rtol: float,
     knots: Callable[[float], npt.NDArray] | None = None,
     edges_out: list | None = None,
+    unmarked: bool = False,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a hazard, or a rate
@@ -1213,10 +1293,11 @@ def integrate_rate_to_infinity(
     integral that is not finite already is returned as it is. Otherwise
     ``f`` is still falling, too slowly to tell whether its integral
     converges: the integral so far is returned with ``(T, f(T))``.
-    ``edges_out`` is as for :func:`integrate_to_infinity`.
+    ``edges_out`` and ``unmarked`` are as for
+    :func:`integrate_to_infinity`.
     """
     value, tail = integrate_to_infinity(
-        func, origin, scale, rtol, knots, edges_out
+        func, origin, scale, rtol, knots, edges_out, unmarked
     )
     if tail is None:
         return value, None

@@ -303,7 +303,10 @@ lines between points (``from_points``, a repeated time being a jump) or a
 vectorised function of time (``from_callable``), either optionally periodic.
 ``sf_tvc`` / ``Hf_tvc`` integrate the model's hazard along it to a relative
 error of about ``1e-10`` (``cb_tvc`` and ``mean_tvc`` build on them), and Cox
-sums its baseline jumps along it exactly.
+sums its baseline jumps along it exactly. A function of time with kinks or
+jumps needs them listed in ``breakpoints`` for an exact answer: with none
+listed they are looked for, to the same ``1e-10``, and one too brief to be
+sampled is missed.
 It is a known, external path. A fitted model is evaluated along it, and
 item records whose ``time_varying_covariates`` are paths are fitted on
 them, each path cut into steps (``to_steps``) that are halved until the
