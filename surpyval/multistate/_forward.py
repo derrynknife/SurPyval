@@ -50,6 +50,7 @@ import numpy.typing as npt
 from scipy.linalg import expm
 
 from surpyval.multistate._core import with_diagonal
+from surpyval.multistate._hazards import refuse_undefined
 
 #: The default accuracy of :math:`P(s, t)`: the largest absolute error of
 #: a row (the sum of the absolute errors of its elements).
@@ -96,14 +97,7 @@ def _checked(
     cumhaz: Hazards, t: npt.NDArray, rate: bool = False
 ) -> npt.NDArray:
     H = np.asarray(cumhaz(t, rate), dtype=float)
-    if np.any(np.isnan(H)):
-        bad = t[np.any(np.isnan(H), axis=1)]
-        raise ValueError(
-            "A transition's cumulative hazard is not defined (NaN) at "
-            f"t = {bad[0]:g}, so the transition probabilities cannot be "
-            "found there: predict from a start 's' inside the support of "
-            "every transition's distribution."
-        )
+    refuse_undefined(H, cumhaz, t)
     return H
 
 

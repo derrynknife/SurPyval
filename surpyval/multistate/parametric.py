@@ -18,6 +18,7 @@ from surpyval.multistate._base import (
 )
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate.regression import _covariates
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
@@ -901,17 +902,24 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """The transitions' cumulative hazards at ``t`` (their hazards
         with ``rate``), as :func:`_forward.plan` takes them; ``z`` a row
         of covariates, or a covariate path."""
-        if _tvc.is_path(z):
-            return _tvc.path_cumhaz(models, z, self._path_origin(z))
 
-        def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
+        def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
                     out[:, h] = np.ravel(self._Hf(m, t, z, rate))
             return out
 
-        return H
+        return TransitionHazards(
+            (
+                _tvc.path_cumhaz(models, z, self._path_origin(z))
+                if _tvc.is_path(z)
+                else at_row
+            ),
+            models,
+            self.transitions.transition_names(),
+            reset=self.clock == "reset",
+        )
 
     def _start(self, s: float | None) -> float:
         if s is None:

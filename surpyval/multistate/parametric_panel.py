@@ -16,6 +16,7 @@ from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
 )
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -409,6 +410,8 @@ class _PanelFit:
                 pdata, hazard, pattern, cls._batched(rows), max_moves
             )
 
+        names = pdata.tm.transition_names()
+
         def hazards(models: list, p: int) -> Any:
             def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
                 out = np.empty((t.size, len(models)))
@@ -417,7 +420,7 @@ class _PanelFit:
                         out[:, h] = np.ravel(hazard(m, t, rate, p))
                 return out
 
-            return H
+            return TransitionHazards(H, models, names, fitting=True)
 
         one = cls._batched(rows)
 
