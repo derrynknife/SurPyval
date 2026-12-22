@@ -81,9 +81,11 @@ SurPyval warns you, apart from the `Known limits`_ below. A bound that breaks
 this is a fault: please
 `report it <https://github.com/derrynknife/SurPyval/issues>`_.
 
-*Where it should be* is the end of the range of values that the method defines.
-How often such a range holds the truth is another matter, the method's
-coverage.
+*Where it should be* is the end of the range of values around the estimate that
+the method defines. How often such a range holds the truth is another matter,
+the method's coverage. All of this is said of a fit that reached its maximum
+(``model.maximum`` is ``"verified"``). Where the fit itself warned, take that
+as a warning about its bounds too.
 
 It stops at 99% for two reasons. That is where the tests are. And further out
 the method itself is a rough approximation at the sample sizes most people
@@ -224,12 +226,15 @@ says less.
 - **An interval is one piece.** Sometimes two separate ranges of values both
   fit the data, and the interval reports only the one around the estimate. It
   is found by walking out from the estimate to the first value that is rejected
-  on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II
-  fit's ``alpha`` on a small data set has the 90% set [2.8, 6.9] and
-  [11.25, 17.92], and the interval [11.25, 17.92]. Finding every piece
-  would need a global search, which is not done. A bound on a function (``cb``,
-  ``quantile_cb``, ``mean_cb``) is one piece of that function's values in the
-  same way.
+  on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II fit's
+  ``alpha`` on a small data set has the 90% set [2.8, 6.9] and [11.25, 17.92],
+  and the interval [11.25, 17.92]. An ExpoWeibull fitted to few lives can have
+  a second range near a simpler model: on 15 lives, the 80% bounds on the time
+  by which 10% fail were 0.208 and 1.55, and the second range went down to
+  0.130 (#2091). ``bound_check`` calls that lower bound short. Finding every
+  piece would need a global search, which is not done. A bound on a function
+  (``cb``, ``quantile_cb``, ``mean_cb``) is one piece of that function's values
+  in the same way.
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method

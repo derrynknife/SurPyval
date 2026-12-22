@@ -23,7 +23,7 @@ from scipy.stats import norm
 
 from surpyval.multistate import PanelMultiState, _generator
 from surpyval.multistate import panel as pm
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import PAST_TESTED, fresh_conformance_fit
 
 STATES = ("healthy", "ill", "dead")
 MOVES = [
@@ -175,11 +175,13 @@ MAY_STOP = "may stop short of its region"
 
 
 def _warned(call):
-    """The call's value, where it gives that warning once and no other."""
+    """The call's value, where it gives that warning once and no other but
+    the one on a level past 99%."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         out = np.ravel(call())
-    (message,) = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    (message,) = [m for m in said if PAST_TESTED not in m]
     assert MAY_STOP in message
     return out
 
