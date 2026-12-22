@@ -43,6 +43,10 @@ _FELT_HAZARD = 30.0
 # additive model's support: enough to close any bracket to adjacent floats.
 _LEFT_END_STEPS = 2200
 
+# The most halvings qf_tvc takes to find where an additive hazard along a
+# path first falls to 0 (_rise_end).
+_RISE_END_STEPS = 200
+
 
 def _infinite_mean_text(
     life: str, at: float, sf_end: float, before: float
@@ -2444,6 +2448,18 @@ class TVCEvaluationMixin:
                 # An additive hazard has gone negative along the path: H
                 # is nan from there on, so no later age reaches a target.
                 break
+        # An additive hazard can fall to 0 between two ages of the grid, and
+        # all of the rise of H before it be stepped over.
+        grid, H_grid = self._qf_tvc_rise_ends(
+            grid,
+            H_grid,
+            path,
+            accumulates,
+            max(origin, 0.0),
+            target,
+            H_at,
+            state,
+        )
         out = np.full(target.shape, np.inf)
         unfound = 0
         if np.isnan(H_grid).all():
@@ -2517,6 +2533,75 @@ class TVCEvaluationMixin:
             self._warn_negative_hazard(1, 1, stacklevel=6)
         self._warn_tvc(out, 0, state["accuracy"], stacklevel=6)
         return out
+
+    def _qf_tvc_rise_ends(
+        self,
+        grid: npt.NDArray,
+        H_grid: npt.NDArray,
+        path: Any,
+        accumulates: bool,
+        first: float,
+        target: npt.NDArray,
+        H_at: Any,
+        state: dict[str, Any],
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The ages ``grid`` of :meth:`_qf_tvc_calls` and the cumulative
+        hazards there, with the ages added at which an additive hazard
+        falls to 0 between two of them, where the cumulative hazard stops
+        rising: those that reach a target which neither of the two does.
+        Where one reaches every target, the ages tried past it are no part
+        of the answers, and are left out of ``state["falls"]``. No other
+        family's hazard falls below 0: its grid is returned as it is.
+
+        The grid holds the path's knots, so between two of its ages the
+        path is one segment (past the first repetition of a path that
+        repeats, it may be more). Along a ``CovariatePath``
+        (``accumulates``) H is ``nan`` past the first fall, so only the
+        first zero of the hazard counts; along a step schedule each one
+        can."""
+        if not self._is_additive():
+            return grid, H_grid
+        params, center = self._tvc_theta(None)
+
+        def h(t: npt.NDArray, left: bool) -> npt.NDArray:
+            # The hazard along the path, before (``left``) or after a jump
+            zc = self._centred(path._values(t, left=left), center)
+            with np.errstate(all="ignore"):
+                out = np.asarray(self.model.hf(t, zc, *params), dtype=float)
+            return np.broadcast_to(out.ravel(), t.shape)
+
+        def negative(t: float) -> bool:
+            return bool(h(np.array([t]), True)[0] < 0)
+
+        top = float(np.max(target))
+        after = h(grid[:-1], False)
+        before = h(grid[1:], True)
+        falls = (before < 0) | (accumulates & np.isnan(H_grid[1:]))
+        falls &= (after >= 0) & (grid[:-1] >= first)
+        falls &= ~np.isnan(H_grid[:-1])
+        ends: list[tuple[int, float, float]] = []
+        run = _np.maximum.accumulate(np.nan_to_num(H_grid, nan=-np.inf))
+        for i in np.flatnonzero(falls):
+            if run[i] >= top:
+                break
+            found = _rise_end(
+                float(grid[i]), float(grid[i + 1]), negative, H_at, accumulates
+            )
+            if found is not None:
+                t, H = found
+                passed = max(run[i], np.nan_to_num(H_grid[i + 1], nan=-np.inf))
+                if np.any((target > passed) & (target <= H)):
+                    ends.append((int(i) + 1, t, H))
+                    if H >= top:
+                        state["falls"] = [f[f <= t] for f in state["falls"]]
+                        break
+            if accumulates:
+                break
+        if ends:
+            at, ages, H_ends = zip(*ends)
+            grid = np.insert(grid, at, ages)
+            H_grid = np.insert(H_grid, at, H_ends)
+        return grid, H_grid
 
     def _tvc_time_scale(
         self, origin: float, zc: npt.NDArray, params: npt.NDArray
@@ -2728,6 +2813,43 @@ class TVCEvaluationMixin:
             alpha_ci,
             bound,
         )
+
+
+def _rise_end(
+    lo: float,
+    hi: float,
+    negative: Any,
+    H_at: Any,
+    first_only: bool,
+) -> tuple[float, float] | None:
+    """The age in ``(lo, hi)`` at which an additive hazard, not negative
+    at ``lo``, first falls to 0, and the cumulative hazard there; ``None``
+    where there is none to be found.
+
+    ``negative(t)`` says whether the hazard at ``t`` is below 0: its zero
+    is found by bisection to the last float before it. With ``first_only``
+    (a ``CovariatePath``) ``H_at`` is ``nan`` past any fall, so where it is
+    at that zero, or the hazard at ``hi`` is above 0 again, there is an
+    earlier fall: ``hi`` comes in by halves until it is inside it."""
+    for _ in range(_RISE_END_STEPS):
+        if negative(hi):
+            a, b = lo, hi
+            while a < (mid := 0.5 * (a + b)) < b:
+                a, b = (a, mid) if negative(mid) else (mid, b)
+            H = float(H_at(np.array([a]))[0])
+            if not np.isnan(H):
+                return a, H
+            hi = a
+        if not first_only:
+            return None
+        mid = 0.5 * (lo + hi)
+        if not lo < mid < hi:
+            return None
+        if negative(mid) or np.isnan(H_at(np.array([mid]))[0]):
+            hi = mid
+        else:
+            lo = mid
+    return None
 
 
 def _worse(a: tuple | None, b: tuple | None) -> tuple | None:

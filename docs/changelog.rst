@@ -52,6 +52,15 @@ v0.35 (unreleased)
   lost digits, and a finite life moves: at ``hr=0.001``, by up to 0.4% for
   most distributions and by up to 7% on a tail that falls as a power of time
   (``LogLogistic``, ``GeneralizedF``, ``BetaGeometric``) (#1910).
+- **``qf_tvc`` of an additive hazards model whose hazard falls to 0.** Where
+  the hazard along the path reaches 0 part-way between two of its points, a
+  probability reached before then could be given as never reached. For the
+  ``WeibullAH`` model of parameters 81.63, 2.271 and 0.00815 and
+  ``CovariatePath.from_points([-50, 0, 200], [1, 1, -60])``,
+  ``qf_tvc([0.0139, 0.01398], path)`` was ``[inf, inf]``, with a warning, and
+  is ``[3.20503155, 3.40307222]``. The search now finds where the hazard first
+  falls to 0, along a path or on a step of a schedule, before it says that a
+  probability is never reached (#1858).
 
 v0.34 (22 December 2026)
 ------------------------
