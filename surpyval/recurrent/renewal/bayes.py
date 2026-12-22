@@ -715,10 +715,10 @@ class SimulatedCount:
 
     def cdf(self, k: npt.ArrayLike) -> npt.NDArray:
         """The probability of ``k`` failures or fewer."""
-        k = np.floor(np.asarray(k, dtype=float))
-        idx = np.clip(k, 0, len(self._cdf) - 1).astype(int)
+        at: npt.NDArray = np.floor(np.asarray(k, dtype=float))
+        idx = np.clip(at, 0, len(self._cdf) - 1).astype(int)
         return np.where(
-            k < 0, 0.0, np.where(k >= len(self._cdf), 1.0, self._cdf[idx])
+            at < 0, 0.0, np.where(at >= len(self._cdf), 1.0, self._cdf[idx])
         )
 
     def quantile(self, p: npt.ArrayLike) -> npt.NDArray:
