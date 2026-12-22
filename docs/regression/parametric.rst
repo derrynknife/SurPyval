@@ -123,6 +123,54 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+**A fit that prints "Maximum: local".** Many additive hazards models print
+this::
+
+    Maximum             : local. The likelihood has no highest point for this data,
+                          which is common for additive hazards. These are the
+                          sensible estimates, and nothing is wrong with your data.
+
+Usually there is nothing to do about it. The estimates are at a peak of the
+likelihood, and the standard errors and the Wald bounds describe that peak.
+The line says only that the likelihood is higher somewhere else, at
+parameters that describe nothing real. ``model.maximum`` is then
+``"local maximum"``.
+
+With few units (30 or fewer, say), look at the baseline all the same. Now and
+then the peak itself puts almost all of the baseline's failures at the last
+few times: a Weibull ``beta`` far above what the subject allows, with a wide
+interval. Then hold that parameter, as shown below, or use a simpler baseline.
+
+The line is common where the covariates are positive. In simulated samples of
+50 units with one covariate and a Weibull baseline, it came up in 198 of 200
+fits to complete data and in 172 of 200 with about 20% of the units censored.
+It never came up with a covariate centred on 0, or one that marks two groups
+(0 or 1): a failure with no covariate effect needs the baseline.
+
+*Why.* Where the largest observation is a failure, a baseline that can
+concentrate at one time can be squeezed into it: a Weibull's ``alpha`` at
+that time and ``beta`` growing, a Normal's ``sigma`` falling to 0. Such a
+baseline says that nothing fails but by the covariates until one instant,
+when everything does. If the covariate term alone can account for every
+earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
+the log-likelihood then rises without limit, as the log of the baseline's
+hazard at the last failure. The same is known of a three-parameter Weibull
+whose threshold nears the first failure (Smith, 1985). It happens on the
+Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and Gompertz baselines;
+the Exponential's hazard is constant, and cannot. The other baselines
+``AH(dist)`` takes, one of your own included, are not checked for it.
+
+How remote the higher values are depends on the size of the sample: in
+simulations of complete data on a Weibull baseline of shape 2, the shape had
+to pass about 600 with 20 units, 4e5 with 60 and 1e37 with 500 (medians) for
+the likelihood to be above the fit's.
+
+To be rid of it, hold the parameter that runs off (``fixed={'beta': value}``
+on a Weibull, ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or
+Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
+Gompertz), or fit a proportional hazards model, whose covariates cannot
+account for a failure where the baseline's hazard is 0.
+
 Likelihood-ratio bounds are offered on an Exponential baseline alone
 (``ExponentialAH``), where they were checked against an independent search
 of the likelihood-ratio region. On every other baseline, one of your own

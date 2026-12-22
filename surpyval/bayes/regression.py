@@ -63,6 +63,7 @@ from surpyval.bayes.target import (
     register_target,
 )
 from surpyval.serialisation import require_model_tag, stamp_schema
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -1511,7 +1512,10 @@ def _check_flat(mle: Any, data: Any, bound: BoundPriors) -> None:
             f"{', '.join(improper)}; give each a prior (for example "
             "prior.around(value, between=(low, high)))."
         )
-    if set(improper) == set(bound.free_names) and mle.maximum != "verified":
+    if (
+        set(improper) == set(bound.free_names)
+        and mle.maximum not in AT_A_MAXIMUM
+    ):
         raise ValueError(
             "Every parameter has no prior (flat), and the data alone do "
             "not determine them: the maximum-likelihood fit's maximum is "

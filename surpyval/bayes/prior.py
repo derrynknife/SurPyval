@@ -29,6 +29,7 @@ from scipy import stats
 
 from surpyval.bayes.transforms import Transform
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
 __all__ = [
@@ -1502,7 +1503,7 @@ def from_model(
             f"or a Bayesian fit; got {type(model).__name__}."
         )
     maximum = getattr(model, "maximum", None)
-    if maximum != "verified":
+    if maximum not in AT_A_MAXIMUM:
         raise ValueError(
             f"The earlier fit's maximum is {maximum!r}, not 'verified', so "
             "its covariance cannot be trusted as a summary of its data. "

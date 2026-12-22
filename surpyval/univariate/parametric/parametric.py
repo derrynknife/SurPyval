@@ -749,6 +749,9 @@ class Parametric(
         - ``"verified"``: a maximum-likelihood fit whose answer is
           verifiably a maximum (a zero gradient and a positive-definite
           Hessian), or exact (a closed form);
+        - ``"local maximum"``: such an answer where the likelihood is
+          known to be unbounded elsewhere, which only an additive hazards
+          regression reports;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
@@ -5429,7 +5432,8 @@ class Parametric(
         """The likelihood-ratio bounds on the quantiles ``qf(args)``, the
         mean (``args`` ``[None]``) or the mean residual lives
         ``mrl(args)`` (``kind``), on the ``scale`` of ``_summary_scale``
-        (or the one given), through ``_summary_cb_lr``.
+        (or the one given), through ``_summary_cb_lr``, or from the
+        family's closed form where it has one (``_lr_closed_form``).
 
         For an offset, limited-failure or zero-inflated model they are
         functions of every fitted parameter (``ExtendedLikelihoodRatio``),
@@ -5457,6 +5461,9 @@ class Parametric(
 
         fns: list[Callable[..., Any]]
         if extended is None:
+            own = self._lr_closed_form(kind, args, alpha_ci, bound)
+            if own is not None:
+                return own
             fns = self._lr_plain_fns(kind, args)
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
