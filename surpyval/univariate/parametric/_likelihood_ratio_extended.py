@@ -191,6 +191,35 @@ class ExtendedProblem(LikelihoodProblem):
             for lo, hi in self.searches._bounds
         ]
 
+    def profile_starts(self) -> Callable[..., list] | None:
+        """The family's own starts for a profile search and, of a
+        limited-failure model, the fit with ``lfp_p`` at the share of the
+        units that failed (``_lr_failed_share``).
+
+        With another parameter held, the likelihood can have two minima in
+        ``lfp_p`` and the rest: at 1, where the model is the plain one with
+        a later life, and inside, where the units that survived never
+        fail. The searches start from the fit and from the walk's own
+        points, so with the estimate at or near 1 they could all end at
+        the first: a Weibull's 80% upper bound on ``beta`` came back open
+        where it is 5.81. Without right truncation the best ``lfp_p`` is
+        never below the share that failed, whatever the other parameters,
+        so that share is the other end to start from."""
+        family = super().profile_starts()
+        share = self.searches._lr_failed_share()
+        if share is None:
+            return family
+
+        def starts(searches: Any, theta: npt.NDArray, idx: int) -> list:
+            out = [] if family is None else list(family(searches, theta, idx))
+            if idx != searches._p_idx:
+                at = onp.array(theta, dtype=float)
+                at[searches._p_idx] = share
+                out.append(at)
+            return out
+
+        return starts
+
     def function(self, name: str) -> Callable[..., Any]:
         """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
         of the time itself (``gamma`` is in ``phi``: the mixin's searches
@@ -292,6 +321,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if kept is None:
             kept = self.__dict__["_lr_problem_kept"] = ExtendedProblem(self)
         return kept
+
+    def _lr_failed_share(self) -> float | None:
+        """The share of the units that failed, where ``lfp_p`` is searched
+        for and some did not; ``None`` otherwise."""
+        if self._p_idx is None or self._p_idx in self._held:
+            return None
+        c = onp.asarray(self.surv_data.c)
+        n = onp.asarray(self.surv_data.n, dtype=float)
+        share = float(n[c != 1].sum() / n.sum())
+        return share if 0.0 < share < 1.0 else None
 
     def _split(self, phi: npt.NDArray) -> tuple[npt.NDArray, Any, Any, Any]:
         """``(core, gamma, p, f0)`` of the vector ``phi``."""
