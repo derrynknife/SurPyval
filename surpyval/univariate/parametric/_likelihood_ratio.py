@@ -394,6 +394,7 @@ class LikelihoodRatioMixin:
         lfp: bool
         zi: bool
         surv_data: SurpyvalData
+        dist: Any
 
     def __getstate__(self) -> dict:
         """What pickles: everything but the likelihood-ratio searches and
