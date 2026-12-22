@@ -347,11 +347,14 @@ def test_a_local_maximum_is_a_fit_a_prior_can_be_made_from():
 
 
 def test_a_bound_on_a_local_maximum_is_checked_as_on_a_verified_one():
-    # (a check would say "model not at a maximum")
+    # (a check would say "model not at a maximum", or "not confirmed" where
+    # a refit of its own is one: here at the upper bound)
     model = _fit_with("Gompertz")
     assert model.maximum == "local maximum"
-    check = _quiet(model.bound_check, "coef_0", method="lr")
-    assert check.status == ["agrees", "agrees"]
+    check = _quiet(model.bound_check, "coef_0", method="wald")
+    assert check.maximum[1] == "local maximum"
+    assert check.status == ["", ""]
+    assert min(check.drop) > 0
 
 
 def test_the_wald_bounds_and_the_bootstrap_are_as_of_a_verified_fit():

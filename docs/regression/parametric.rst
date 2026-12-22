@@ -141,21 +141,21 @@ printed model says so. Its standard errors and Wald bounds describe that
 maximum. How remote the higher values are depends on the size of the sample:
 in simulations of complete data on a Weibull baseline of shape 2, the shape
 had to pass about 600 with 20 units, 4e5 with 60 and 1e37 with 500 (medians)
-for the likelihood to be above the fit's. Likelihood-ratio bounds are refused on
-these baselines but the Gompertz (below). Holding the parameter that runs off
-removes the ridge (``fixed={'beta': value}`` on a Weibull or
+for the likelihood to be above the fit's. Likelihood-ratio bounds are refused
+on these baselines (below). Holding the parameter that runs off removes the
+ridge (``fixed={'beta': value}`` on a Weibull or
 ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or Logistic,
 ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a Gompertz), and so
 does a proportional hazards model, whose covariates cannot account for a
 failure where the baseline's hazard is 0. The other baselines ``AH(dist)``
 takes, one of your own included, are not checked for it.
 
-Likelihood-ratio bounds are offered on an Exponential and a Gompertz
-baseline alone (``ExponentialAH``, ``AH(Gompertz)``), where they were
-checked against an independent search of the likelihood-ratio region. On
-every other baseline, one of your own included, they are a known gap: the
-search can stop short of the region's extreme with no warning. A 95% bound
-was found 7.8% short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on
+Likelihood-ratio bounds are offered on an Exponential baseline alone
+(``ExponentialAH``), where they were checked against an independent search
+of the likelihood-ratio region. On every other baseline, one of your own
+included, they are a known gap: the search can stop short of the region's
+extreme with no warning. A 95% bound was found 7.8% short on
+``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
 ``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
 BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
 ``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
