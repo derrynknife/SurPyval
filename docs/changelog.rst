@@ -60,6 +60,17 @@ v0.35 (unreleased)
   100 and 300 and ``u`` of 0.5, 0.5 and 0.1 the gaps were 185.50, 185.50
   and 616.20; they are 185.87, 200.74 and 906.58. The renewal models'
   simulations are unchanged.
+- ``mrl()`` of a Bayesian fit is infinite where the mean residual life is
+  (#2058): where the posterior gives more than 1e-12 of its probability to
+  parameters whose mean is infinite, the rule ``mean()`` already had. A
+  ``LogLogistic`` fit to 40 lives of shape 0.7 gave ``mrl(0.0)`` of -15.3,
+  and gives ``inf``. This reaches ordinary fits: with lives of shape 2,
+  whose posterior puts 1e-6 on a ``beta`` of 1 or below, it was 12.1 and is
+  ``inf``, as ``mean()`` was; a limited failure population's is ``inf``
+  too. Where the mean is finite but the tail too heavy for scipy's
+  integral, the value now comes from the mean's closed form (with ``beta``
+  between 1.02 and 1.3, ``mrl(0.0)`` was 60.315 and is 60.319), and
+  scipy's ``IntegrationWarning`` no longer reaches the user.
 
 v0.34 (22 December 2026)
 ------------------------

@@ -8,6 +8,7 @@ import pickle
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import special
 
 import surpyval as sp
 from surpyval.bayes import BayesianParametric
@@ -1014,3 +1015,49 @@ def test_fit_bayes_weights_refusal_for_a_fitter_without_weights():
     with pytest.raises(ValueError, match="takes no weights either") as e:
         sp.Bernoulli.fit_bayes([0, 1, 1], w=[1, 1, 2])
     assert "w=w" not in str(e.value)
+
+
+# ---------------------------------------------------------------------------
+# The mean residual life of a heavy tail
+# ---------------------------------------------------------------------------
+def _loglogistic_lives(shape):
+    u = np.random.default_rng(4).random(40)
+    return 10 * (1 / u - 1) ** (1 / shape)
+
+
+@pytest.mark.filterwarnings("error")
+def test_issue_2058_mrl_is_infinite_where_the_mean_is():
+    # -15.3 at 0 before the fix
+    model = sp.LogLogistic.fit_bayes(_loglogistic_lives(0.7))
+    assert model.mrl(0.0) == np.inf
+    np.testing.assert_array_equal(model.mrl([0.0, 50.0]), [np.inf, np.inf])
+    with pytest.warns(UserWarning, match="infinite"):
+        assert model.mean() == np.inf
+
+
+@pytest.mark.filterwarnings("error")
+def test_issue_2058_mrl_with_a_little_weight_on_an_infinite_mean():
+    # About 1e-6 of the posterior has beta at or below 1: 12.106 at 0,
+    # with scipy's IntegrationWarning, before the fix
+    model = sp.LogLogistic.fit_bayes(_loglogistic_lives(2.0))
+    assert model.mrl(0.0) == np.inf
+
+
+@pytest.mark.filterwarnings("error")
+def test_issue_2058_mrl_of_a_heavy_tail_with_a_finite_mean():
+    # beta known, 1.05: every point's mean is finite, and the integral of
+    # its survival from x is alpha / beta B(1 - 1 / beta, 1 / beta)
+    # I(1 - 1 / beta, 1 / beta) at 1 / (1 + (x / alpha) ** beta)
+    beta = 1.05
+    model = sp.LogLogistic.fit_bayes(
+        _loglogistic_lives(beta), fixed={"beta": beta}
+    )
+    alpha = model.posterior.points[
+        :, model.posterior.parameter_names.index("alpha")
+    ]
+    x = np.array([0.0, 50.0, 5000.0])
+    a, b = 1 - 1 / beta, 1 / beta
+    left = 1 / (1 + (x[:, None] / alpha) ** beta)
+    rest = alpha / beta * special.beta(a, b) * special.betainc(a, b, left)
+    want = rest @ model.posterior.weights / (left @ model.posterior.weights)
+    np.testing.assert_allclose(model.mrl(x), want, rtol=1e-8)
