@@ -51,6 +51,7 @@ from surpyval._bootstrap import (
     bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     offered_alternative,
     percentile_interval,
 )
@@ -1454,19 +1455,9 @@ class CoxNPMLEModel(
             )
         return self._fit_data
 
-    def _bootstrap(self, n_boot: Any, random_state: Any) -> tuple:
-        """``n_boot`` case-bootstrap refits: their coefficients (one row
-        each, ``nan`` where a refit failed) and models, kept for a repeat
-        call with the same integer seed."""
-        n_boot = check_n_boot(n_boot)
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the rows the model was fitted to."""
         rows = self._need_data("The bootstrap")
-        key = None
-        if isinstance(random_state, (int, np.integer)) and not isinstance(
-            random_state, bool
-        ):
-            key = (n_boot, int(random_state))
-            if key in self._boot:
-                return self._boot[key]
         counts = np.asarray(rows.n, dtype=float)
         if not np.allclose(counts, np.round(counts)):
             raise ValueError(
@@ -1477,9 +1468,26 @@ class CoxNPMLEModel(
         def refit(resample: Resample) -> CoxNPMLEModel:
             return _refit(self, rows.subset(resample.counts))
 
-        rs = Resampling(np.round(counts), refit, multinomial=True)
+        return Resampling(np.round(counts), refit, multinomial=True)
+
+    def _bootstrap(self, n_boot: Any, random_state: Any) -> tuple:
+        """``n_boot`` case-bootstrap refits: their coefficients (one row
+        each, ``nan`` where a refit failed) and models, kept for a repeat
+        call with the same integer seed."""
+        n_boot = check_n_boot(n_boot)
+        self._need_data("The bootstrap")
+        key = None
+        if isinstance(random_state, (int, np.integer)) and not isinstance(
+            random_state, bool
+        ):
+            key = (n_boot, int(random_state))
+            if key in self._boot:
+                return self._boot[key]
         fits = bootstrap_draws(
-            rs, lambda m: at_limit(m.params, m._runaway), n_boot, random_state
+            self._resampling(),
+            lambda m: at_limit(m.params, m._runaway),
+            n_boot,
+            random_state,
         )
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
@@ -1533,7 +1541,12 @@ class CoxNPMLEModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             # (a one-sided bootstrap bound is 0-d here, the others (1,))
             if method == "bootstrap" and bound != "two-sided":
@@ -1562,6 +1575,19 @@ class CoxNPMLEModel(
             bound,
             name=name,
         )
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "bootstrap":
+            check_n_boot(n_boot)
+            self._resampling()
+            check_refits(n_boot, random_state)
 
     def _parameter_bounds(self) -> list[tuple[None, None]]:
         """The support of each coefficient: unbounded."""
