@@ -2180,7 +2180,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         method = self._bound_method("param_cb", method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             return aliased
         if method == "lr":
@@ -2202,6 +2207,19 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 half = q * se / (1 - est**2)
                 return np.tanh(np.arctanh(est) + signs * half)
             return est + signs * q * se
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        from ._bounds import refit_bounds
+
+        if method == "wald":
+            self.covariance()
+        elif method != "lr":
+            refit_bounds(self).check(n_boot, random_state)
 
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """
