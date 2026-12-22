@@ -39,7 +39,6 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
 
-from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
 from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
@@ -47,6 +46,7 @@ from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
 from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
 from surpyval._likelihood_ratio.search import critical_value, signed_side
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -200,7 +200,7 @@ class ExtendedProblem(LikelihoodProblem):
         return f
 
 
-class ExtendedLikelihoodRatio(LikelihoodRatioSearches):
+class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     """The likelihood-ratio searches of a fitted offset, limited-failure
     or zero-inflated :class:`Parametric` model ``model``, over the vector
     ``phi`` of its fitted parameters in the order of ``model.param_map``:
