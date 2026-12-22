@@ -1,5 +1,26 @@
 Changelog
 ==
+v0.35 (unreleased)
+------------------
+
+**Added.**
+
+- **An additive hazards model says where its likelihood has no highest
+  point.** The printed model then has one line more: "Maximum: local. The
+  likelihood has no highest point for this data, which is common for additive
+  hazards. These are the sensible estimates, and nothing is wrong with your
+  data." ``model.maximum`` is ``"local maximum"`` there, a new value, where it
+  was ``"verified"``. Nothing warns, and the estimates, standard errors and
+  bounds are unchanged. It is decided from the data, not from where the fit
+  stopped, for the Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and
+  Gompertz baselines; :doc:`regression/parametric` says why it happens. A
+  competing-risks or multi-state model on such a fit reports it too
+  (``combined_maximum`` ranks it below ``"verified"`` and above
+  ``"unverified"``), and ``prior.from_model`` and ``fit_bayes`` take such a
+  fit as they did. Code that compares ``maximum`` with ``"verified"`` should
+  allow it. A saved model that says ``"local maximum"`` is refused by SurPyval
+  0.34 and earlier.
+
 v0.34 (22 December 2026)
 ------------------------
 
@@ -296,22 +317,6 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
   bound yourself".
 
-- **An additive hazards fit says where its likelihood has no highest
-  point.** With a Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma or
-  Gompertz baseline, the likelihood is unbounded where the largest
-  observation is a failure and some coefficients give a positive covariate
-  effect at every earlier failure: the baseline concentrates at that last
-  failure, and the likelihood rises as the log of its hazard there. That is
-  so on every complete sample with positive covariates. ``model.maximum`` is
-  then ``"local maximum"``, a new value, where it was ``"verified"``, and the
-  printed model has a "Maximum" line. Whether it is so is decided from the
-  data, not from where the fit stopped. The estimates, standard errors and
-  bounds are unchanged. ``combined_maximum`` ranks it below ``"verified"``
-  and above ``"unverified"``, so a competing-risks or multi-state model on
-  such a fit reports it too. ``prior.from_model`` and ``fit_bayes`` take such
-  a fit as they did. Code that compares ``maximum`` with ``"verified"``
-  should allow it. A saved model that says ``"local maximum"`` is refused by
-  SurPyval 0.33 and earlier.
 - **Warnings about a likelihood-ratio bound say how to check it.** Where the
   bound is on a parameter and ``bound_check`` takes the fit, the warning that it
   could not be confirmed gives the call to make, such as

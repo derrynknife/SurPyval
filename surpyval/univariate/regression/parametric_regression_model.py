@@ -1305,11 +1305,12 @@ class ParametricRegressionModel(
         )
         if self.maximum == "local maximum":
             out += (
-                "\nMaximum             : local -- the likelihood is "
-                "unbounded as the baseline"
-                "\n                      concentrates at the last failure; "
-                "the values are the"
-                "\n                      interior estimate"
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data,"
+                "\n                      which is common for additive "
+                "hazards. These are the"
+                "\n                      sensible estimates, and nothing is "
+                "wrong with your data."
             )
         data_line = self._data_repr()
         if data_line:

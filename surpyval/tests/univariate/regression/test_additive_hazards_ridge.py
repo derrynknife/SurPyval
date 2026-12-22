@@ -272,7 +272,9 @@ def test_the_allowed_coefficients_are_a_linear_programmes(center):
 def test_a_fit_with_a_ridge_is_a_local_maximum(name):
     model = _fit_with(name)
     assert model.maximum == "local maximum"
-    assert "Maximum             : local -- " in repr(model)
+    assert (
+        "Maximum             : local. The likelihood has no highest point"
+    ) in repr(model)
 
 
 @pytest.mark.parametrize("name", ["Gumbel", "Weibull", "Logistic"])

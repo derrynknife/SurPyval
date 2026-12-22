@@ -268,7 +268,7 @@ it:
      - Whether the fit reached a maximum of the likelihood: ``"verified"``,
        ``"local maximum"`` (an additive hazards fit whose likelihood has no
        highest point), ``"unverified"``, ``"no finite maximum"`` or
-       ``"not applicable"``. SurPyval 0.33 and earlier refuse a dictionary
+       ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``.
    * - ``data_summary``
      - The "Data" line of the model's printout.
