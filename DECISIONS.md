@@ -22,6 +22,13 @@ Design decisions made while working on the open issues, with the reason for each
 | `docs/Trusting a Bound.rst` says in one place what is tested about a bound and what is not, what the main warnings mean and what to do, what they cannot see, how to check a bound (`bound_check`, `coverage_check`, a second method), and the shortfalls known at the release. | maintainer | Making every bound right for any model, any data and any level is out of reach; a user should be able to see the limits and have the tools to check. | done |
 | The page's "Known limits" is brought up to date at each release: a shortfall that is found and not fixed is listed there, with its issue. What two other pages said of the check after a search and of an interval being one piece moved there. | proposed | A list that is not kept is worse than none, and three accounts of the same thing drift apart. | done |
 
+### The bootstrap bound on an additive hazards mean on a positive support (22 Dec 2026, #2006)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The rule of #1939 for a baseline on the whole line holds on a positive support too: a refit whose additive hazard is negative somewhere has no mean at that row, is left out of the row's interval and counted in one warning, and past half of the refits the bound is refused, here naming `method='wald'`. A row with no mean at the estimate has a `nan` bound, and the engine is no longer asked for one. | proposed | `mean()` is `nan` there, and the integral of `exp(-H)` that the bounds read is a number, or `inf`, for something that is no distribution. One rule for every baseline. | done |
+| The Wald and the bootstrap bounds on the mean take each mean, the estimate's and a refit's, from `mean()` itself wherever the additive hazard can be negative (`beta'(Z - center)` below minus the least value of the baseline hazard, `_hazard_floor`), and from the integral of `exp(-H)` elsewhere. Not chosen: to call a mean undefined wherever the hazard is negative at any time. | proposed | A Weibull's hazard with a shape below 1 falls to 0 far out, where nothing is left alive: `mean()` has a mean there, and the integral read `inf`, as `sf` rises again beyond. The default bound was `[inf, inf]`, with no warning, and the bootstrap's upper end `inf`. | done |
+
 ### A joint model's likelihood is a function of the parameters alone (22 Dec 2026, #1964)
 
 | Decision | By | Reason | Status |
@@ -4981,3 +4988,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The suite runs in eight parts per interpreter (120-minute limit, 40-minute per-test limit), balanced by `.github/test_durations.json` refreshed from the 0.33 release run; a test with no recorded time counts as the mean recorded time (was the median); a part runs its units recorded at a minute or more first, longest first (`_slowest_first`, xdist's reorder by unit size off); the doctests are a job of their own; `faulthandler_timeout` (41 minutes) names a test stuck in C code holding the GIL. A Markov panel model's matrix exponential gives nan for a 1-norm above 2**126. | proposed | On the 0.33 release run part 5 was cancelled at 120 minutes on every interpreter: two option-sweep tests hung in scipy's `expm` (no return for a norm from about 3.4e38, holding the GIL, so no time limit fired), and a third of the suite's time was in tests the times file did not have, each counted as a few milliseconds. | done |
+
+### The mypy environment (22 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| mypy is checked in one environment: Python 3.12 with a fresh `requirements_dev.txt`, which pins `mypy==2.4.1`; `pandas-stubs` is not part of it. numpy is not pinned there. On 3.11 the one error left (`numpy.linalg.qr(..., mode="r")` typed as a `QRResult` by numpy 2.4's stubs) is left as it is (#1804). | proposed | The result depends on the Python, numpy and mypy versions. The test jobs install the same file, so a numpy pin would hold them back (and 2.5 does not install on 3.11); the lint result does not need one today. | done |

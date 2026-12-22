@@ -482,6 +482,33 @@ for an option's value.
 
 **Fixed.**
 
+- ``mean_cb(method='bootstrap')`` and ``'bca'`` of an additive hazards
+  model on a positive support (``WeibullAH``, ``GammaAH``,
+  ``ExponentialAH`` and the rest) gave a number at a covariate row where
+  ``mean()`` is ``nan``, as the hazard ``h_0(x) + beta'(Z - center)`` turns
+  negative there, and read the refits whose hazard turns negative as if
+  they had a mean (#2006). A row with no mean at the estimate now has a
+  ``nan`` bound, and a refit with none at a row is left out of that row's
+  interval, both said in one warning; past half of the refits the bound is
+  refused, as on the whole line since #1939. An upper bound such a refit
+  made ``inf`` is now a number. ``mean_cb(method='bca')`` at a row with no
+  mean no longer says as well that only 0 refits could be used, on any
+  baseline.
+- ``mean_cb`` of an additive hazards model whose baseline hazard falls to 0
+  (a Weibull with a shape below 1) gave ``[inf, inf]`` with no warning, by
+  the default Wald method, at a covariate row where the hazard turns
+  negative only far past every life, and an upper end of ``inf`` by the
+  bootstrap: ``mean()`` has a mean there. Both now take the means from
+  ``mean()`` (#2006).
+- A multi-state model with an additive hazards transition, asked at a
+  covariate row where that hazard is negative, says so (#1981): which
+  transition, that the hazard or its integral is negative at that time, and
+  what to do (other covariates, a start ``s`` past those times, or a
+  proportional hazards model for that transition). It said that the
+  cumulative hazard "is not defined (NaN)" and to predict from a start
+  ``s``, which does not help where the hazard is negative throughout, and a
+  fit, which takes no ``s``, said the same. For any other transition the
+  error now names it. No prediction changes.
 - The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
   at the wrong one of the density's two low ends, with no warning: a fit
   with ``center=True`` gave a 99% lower bound on ``df(8)`` at
