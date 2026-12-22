@@ -38,17 +38,6 @@ on:
     # Saturdays at 14:00 UTC (Sunday 00:00 in eastern Australia)
     - cron: '0 14 * * 6'
   workflow_dispatch:
-    inputs:
-      only_lr_bounds:
-        description: "Run the likelihood-ratio bounds check alone (the lr-bounds job)"
-        required: false
-        type: boolean
-        default: false
-      lr_bounds_seed:
-        description: "Its seed (default: this ISO year and week, as 202652)"
-        required: false
-        type: string
-        default: ''
 
 # One weekly run at a time; a run by hand while one is going waits.
 concurrency:
@@ -59,7 +48,6 @@ permissions: {}
 
 jobs:
   calibration:
-    if: ${{ !inputs.only_lr_bounds }}
     permissions:
       contents: read
     uses: ./.github/workflows/calibration.yml
@@ -69,7 +57,6 @@ jobs:
 
   # The weekly-only groups (correctness tests, not studies) on ``dev``.
   weekly-only:
-    if: ${{ !inputs.only_lr_bounds }}
     permissions:
       contents: read
     uses: ./.github/workflows/calibration.yml
@@ -86,7 +73,6 @@ jobs:
   # before a release, not after. Eight parts an interpreter,
   # balanced by the recorded times, as the release run's were.
   suite:
-    if: ${{ !inputs.only_lr_bounds }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -132,9 +118,7 @@ jobs:
   # a finding to report and fix on dev. The seed is the ISO year and week;
   # the log has each finding's data, call, numbers and the command that
   # reproduces it, and the job's summary the table. The schedule checks
-  # ``dev``; a run by hand checks the branch it starts from. To run it
-  # alone, from dev before the next release as well:
-  #   gh workflow run calibration-weekly.yml --ref dev -f only_lr_bounds=true
+  # ``dev``; a run by hand checks the branch it starts from.
   lr-bounds:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -157,10 +141,9 @@ jobs:
 
       - name: Check the bounds
         env:
-          SEED: ${{ inputs.lr_bounds_seed }}
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
           MKL_NUM_THREADS: '1'
         run: >-
-          python scripts/lr_bounds_check.py ${SEED:+--seed "$SEED"}
+          python scripts/lr_bounds_check.py
           --minutes 45 --summary "$GITHUB_STEP_SUMMARY"

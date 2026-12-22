@@ -454,8 +454,10 @@ set again:
 .. code-block:: bash
 
     python scripts/lr_bounds_check.py --seed 202652 --only 17
-    # the job alone, from dev
-    gh workflow run calibration-weekly.yml --ref dev -f only_lr_bounds=true
+
+The schedule uses the workflow file on ``main``, so the job runs by itself
+only from the release after the one that adds it. The script can be run
+at any time, with ``--seed`` for a given week's data.
 
 When a known limit is fixed or added, change ``known_limit`` in the script
 with the page.
