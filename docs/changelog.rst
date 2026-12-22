@@ -51,8 +51,11 @@ v0.35 (unreleased)
   refuses it and says to pass the equivalent distribution without ``hr=``.
   The gradient of ``log_posterior_and_grad`` left the ratio out too.
   ``prior.from_model`` refuses a fit made with ``hr=``, whose parameters
-  leave the ratio out, and a prior's description names its ``hr``,
-  ``gamma``, ``lfp_p`` and ``f0``: "Gamma(1, 500, hr=3)".
+  are those of the lives without the ratio. If the new lives have the same
+  ratio, fit the old data without ``hr=`` and pass that fit; if they do
+  not, give the fit's parameters with ``prior.from_params(dist, params,
+  within=...)``. A prior's description names its ``hr``, ``gamma``,
+  ``lfp_p`` and ``f0``: "Gamma(1, 500, hr=3)".
 - ``surpyval.recurrent.conditional_gaps`` of a Bayesian fit solves with the
   fit's own (predictive) cumulative hazard, not the distribution's at the
   posterior medians (#1911). For ``Exponential.fit_bayes([100, 250, 400],
