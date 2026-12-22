@@ -2109,7 +2109,7 @@ class Parametric(
 
     def bound_check(
         self,
-        x: str,
+        x: Any = None,
         on: str = "param",
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
@@ -2118,14 +2118,17 @@ class Parametric(
         bound_options: dict | None = None,
     ) -> BoundCheck:
         r"""
-        Check one bound on a parameter with the ordinary fit: hold the
-        parameter at the bound, refit everything else, and see how much
-        worse the fit gets.
+        Check one bound, on a parameter or on a function of them: hold it
+        at the bound, refit everything else, and see how much worse the fit
+        gets.
 
         The refit is the distribution's ``fit`` on the model's own data with
         the parameter added to ``fixed=``, so it uses none of the code that
-        computed the bound. Twice the fall in the log-likelihood,
-        ``2 * (neg_ll(held) - neg_ll(fit))``, is the bound's *drop*. The
+        computed the bound. A function (``on=``) is held by a refit of its
+        own, over every parameter with the function kept at the bound,
+        which uses none of that code either. Twice the fall in the
+        log-likelihood, ``2 * (neg_ll(held) - neg_ll(fit))``, is the
+        bound's *drop*. The
         likelihood-ratio region is the values whose drop is within the
         chi-squared critical value (one degree of freedom), so at a
         likelihood-ratio bound the drop is that critical value: 3.8415 at
@@ -2135,20 +2138,25 @@ class Parametric(
 
         **What it does not show.** A matching drop shows that the bound is
         on the region's edge, not that no other piece of the region lies
-        further out. ``values=`` is how to look: hold the parameter at
-        values past the bound, and one that is inside the region is said
-        so. Nor does it say how often such a bound holds the truth, which
+        further out. ``values=`` is how to look: hold it at values past
+        the bound, and one that is inside the region is said so. Nor does
+        it say how often such a bound holds the truth, which
         :meth:`coverage_check` measures.
 
         Parameters
         ----------
-        x : str
-            The parameter, by name, as :meth:`param_cb` takes it: one that
-            was estimated (``"gamma"``, ``"lfp_p"`` and
-            ``"f0"`` too, where the model has them).
+        x : str or float, optional
+            What to check. With ``on="param"``, the parameter, by name, as
+            :meth:`param_cb` takes it: one that was estimated
+            (``"gamma"``, ``"lfp_p"`` and ``"f0"`` too, where the model has
+            them). With a function, one time; with ``on="quantile"``, one
+            probability; with ``on="mean"``, leave it out.
         on : str, optional
-            What is bounded. Only ``"param"`` (the default) is checked
-            now; bounds on functions are refused.
+            What is bounded: ``"param"`` (:meth:`param_cb`, the default),
+            ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
+            (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
+            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
+            it.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
@@ -2156,16 +2164,16 @@ class Parametric(
             one-sided bound expects the critical value of its own tail
             (2.7055 at 0.05, and 0 at 0.5, where it is the estimate).
         method : str, optional
-            The bound's method, any :meth:`param_cb` takes. ``"lr"`` (the
+            The bound's method, any that bound takes. ``"lr"`` (the
             default) has an expected drop and a verdict. Another
             (``"wald"``, ``"bootstrap"``, ``"bca"``, ``"exact"``) has neither:
             its p-value says what level the likelihood gives that bound.
-            ``None`` is ``param_cb``'s own default.
+            ``None`` is the bound's own default.
         values : float or array like, optional
-            Further values to hold the parameter at: past a bound, or
+            Further values to hold it at: past a bound, or
             inside one that is open or that warned.
         bound_options : dict, optional
-            Further keywords for ``param_cb``, such as ``{"n_boot": 999,
+            Further keywords for the bound, such as ``{"n_boot": 999,
             "random_state": 1}``.
 
         Returns
@@ -2181,16 +2189,20 @@ class Parametric(
         ValueError
             For a model without its data, a fit not by maximum
             likelihood, a fit with weights, a parameter that was fixed or
-            that ``fixed=`` cannot hold, an ``on`` other than
-            ``"param"``, a value outside the parameter's range, and
-            whatever ``param_cb`` itself refuses, with its message.
+            that ``fixed=`` cannot hold, more than one time or
+            probability, a quantile of a discrete distribution, a value
+            outside the range of what is held, and whatever the bound
+            itself refuses, with its message.
 
         Notes
         -----
-        The refit is started from the model's estimate as well as from
-        the fit's own start, and the better kept; where neither reaches a
-        verified maximum it is followed from the estimate to the bound in
-        steps.
+        The refit with a parameter held is started from the model's
+        estimate as well as from the fit's own start, and the better kept;
+        where neither reaches a verified maximum it is followed from the
+        estimate to the bound in steps. The refit with a function held is
+        followed there in steps and started from points around the
+        estimate too, and is a verified maximum where no step along the
+        parameters that keep the function at its value finds a better fit.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
         it). A bound short of its region, or past it, by 1% of its
@@ -2201,9 +2213,11 @@ class Parametric(
 
         The verdicts of a likelihood-ratio bound (``status``):
         ``"agrees"``, ``"short"`` and ``"past"`` as above; ``"open"``, the
-        edge of the parameter's space (0, ``inf``, or an end the data
-        set), which is not judged; ``"better fit"``, the held refit fits
-        better than the model, so the model is not at its maximum;
+        edge of its space (0, ``inf``, an end the data set, or the most
+        or the least a function can be: an Exponential's density at a
+        time has a highest value over its rate), which is not judged;
+        ``"better fit"``, the held refit fits better than the model, so
+        the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.
         A refit that stops short gives too large a drop, never too small,
         so ``"short"`` holds whatever the refit reached.
@@ -2221,6 +2235,12 @@ class Parametric(
         (array([1.34 , 3.602]), array([3.8415, 3.8415]))
         >>> check.agrees
         True
+
+        A bound on a function, the life that 10% fail before:
+
+        >>> check = model.bound_check(0.1, on="quantile")
+        >>> check.held.round(3), check.drop.round(4)
+        (array([1.604, 6.265]), array([3.8415, 3.8415]))
 
         A Wald bound has no expected drop; the likelihood gives its two
         ends different p-values, where the method means 0.05 for both:
@@ -4741,7 +4761,13 @@ class Parametric(
         if self._is_exact("quantile_cb", method, bootstrap=True):
             return self._quantile_cb_exact(probs, alpha_ci, bound)
         if self._is_lr("quantile_cb", method, bootstrap=True):
-            return self._lr_summary("qf", probs, alpha_ci, bound)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            from ._bound_check import function_advice
+
+            instead = function_advice(self, "quantile", probs, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                return self._lr_summary("qf", probs, alpha_ci, bound)
         if kind:
             from . import _bootstrap
 
@@ -4860,7 +4886,13 @@ class Parametric(
                 self, alpha_ci, bound, n_boot, random_state, kind
             )
         if self._is_lr("mean_cb", method, bootstrap=True):
-            out = self._lr_summary("mean", [None], alpha_ci, bound)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            from ._bound_check import function_advice
+
+            instead = function_advice(self, "mean", None, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
         ctx = self._cb_context()
 
@@ -6257,8 +6289,9 @@ class Parametric(
         ``cb``."""
         from surpyval._likelihood_ratio.check import bound_as_asked
 
-        # (a warning names the side asked for on the quantile)
-        with bound_as_asked(bound):
+        # (a warning names the side asked for on the quantile, which
+        # bound_check does not take)
+        with bound_as_asked(bound, instead=self._lr_instead()):
             if bound == "two-sided":
                 b = self.cb(k, on="ff", alpha_ci=alpha_ci, method=method)
                 return float(b[1] if end == "upper" else b[0])

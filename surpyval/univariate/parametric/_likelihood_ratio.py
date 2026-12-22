@@ -462,9 +462,14 @@ class LikelihoodRatioMixin:
         return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
-        """``LikelihoodRatioSearches._cb_lr``."""
-        out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
-        self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
+        """``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
+        the bound with ``bound_check``."""
+        from ._bound_check import function_advice
+
+        instead = function_advice(self, on, t, alpha_ci, bound)
+        with bound_as_asked(instead=instead):
+            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
         return out
 
     def _summary_cb_lr(

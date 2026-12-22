@@ -15,6 +15,18 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### A check of one bound on a function (22 Dec 2026, #2004)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `bound_check` takes a bound on a function too: `on="sf"`, `"ff"`, `"Hf"`, `"hf"`, `"df"`, `"quantile"` or `"mean"`, named as `coverage_check` names them, with the covariate row as `Z=` on a regression. A warning about such a bound gives the call. | the maintainer | A user should be able to confirm a bound, and a warning about one should name the call that does. | decided |
+| One time, probability or covariate row a call; an array is refused. | proposed | A `BoundCheck` is one bound with one estimate; `coverage_check` reports a line a point because it measures a method. | proposed |
+| The function is held by a refit of its own (`univariate/parametric/_function_check.py`), over every estimated parameter: each step solves along the constraint's gradient for the value held, then takes Newton steps along the constraint, with finite differences of the model's own likelihood and functions. `sf`, `ff`, `Hf` and a quantile are one constraint, on the log of the cumulative hazard. It calls nothing of `surpyval._likelihood_ratio`. | proposed | `fit(fixed=)` cannot hold a function, and solving for a scale by hand would need a formula for each family. | proposed |
+| "Agrees" needs a verified maximum on the constraint: the Newton step left is worth less than 1e-6, and no step either way along any direction is better; along a level direction (a maximum at a parameter's infinity) a refit from ever further out may gain at most 1e-5. "Short" is said only where a point past the bound is found inside the region. | proposed | A drop found is never below the true one, so only a small one is proof by itself. | proposed |
+| A density or hazard bound that is the function's own highest value is "open": nothing past it can be held. | proposed | An Exponential's density at a time is at most `1 / (e x)` whatever the rate, and the region holds it, so its drop is right to be smaller. | proposed |
+| An offset is also held at ten distances from the first failure, and the refit goes on from each that is better than its neighbours. A point where the likelihood is unbounded (an offset a hair from the first failure) is not counted. | proposed | On the data set of #1926 the likelihood with the median held has two maxima over the offset; the refit from the estimate found only the far one, and called the short bound right. | proposed |
+| A quantile of a discrete distribution is refused, with `ff` at the count to check instead; `rmst_cb`, `mrl_cb`, `cs_cb` and `cb_tvc` are left for later. | proposed | It moves in steps, so it cannot be held at a value. | proposed |
+
 ### One page on how far to trust a bound (21 Dec 2026, #2005)
 
 | Decision | By | Reason | Status |

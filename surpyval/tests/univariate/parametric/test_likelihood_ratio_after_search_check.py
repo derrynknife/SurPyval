@@ -185,7 +185,7 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
         "alpha_ci=0.05 (one or both sides of the two-sided bound)" in found[0]
     )
     assert "method='bootstrap'" in found[0]
-    assert "coverage_check" in found[0]
+    assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
 def test_offset_exponential_median_lower_at_99_percent_warns():

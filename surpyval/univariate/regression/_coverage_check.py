@@ -372,7 +372,7 @@ def _check_labels(model: Any, Z: Any) -> None:
         )
 
 
-def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
+def covariate_vector(model: Any, Z: Any, on: str) -> npt.NDArray:
     """The one covariate row the bound is checked at, as numbers: read as
     the model's own ``sf`` and bounds read it (``prepare_Z``: a Series or
     dict by name for a model with named covariates), with a single
@@ -491,7 +491,7 @@ def target(
             return m.param_cb(list(m.parameter_names)[i], **kw)
 
         return x, np.array([value]), param_bound
-    row = _row(model, Z, on)
+    row = covariate_vector(model, Z, on)
     if on == "mean":
         if x is not None:
             raise ValueError(
@@ -536,7 +536,7 @@ def covariate_names(model: Any) -> list[str]:
 def covariate_row(model: Any, on: str, Z: Any) -> npt.NDArray | None:
     """The covariate row a function, quantile or mean bound is checked
     at, for the result (none for a parameter)."""
-    return None if on == "param" else _row(model, Z, on)
+    return None if on == "param" else covariate_vector(model, Z, on)
 
 
 #: The regression family of the check.

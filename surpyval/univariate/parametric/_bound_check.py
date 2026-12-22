@@ -45,6 +45,16 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
+from ._function_check import (
+    LEVEL,
+    FunctionProblem,
+    NotMet,
+    Refit,
+    plain_problem,
+    regression_problem,
+)
+
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
@@ -60,6 +70,12 @@ ABSOLUTE = 1e-6
 #: How far outside a bound, relative to its distance from the estimate,
 #: the parameter is held to see whether the likelihood has ended there.
 OUTWARD = 1e-4
+#: How near a bound no parameters reach must come to one they do for it to
+#: be the function's own end: the share a bound may be out by.
+WITHIN = 1e-3
+#: And how far a function is: less than a bound too short to agree is
+#: short by.
+PAST = 1e-5
 
 #: What each status says (``BoundCheck.verdicts``), in the user's words.
 VERDICTS = {
@@ -80,8 +96,8 @@ VERDICTS = {
         "the one it bounds"
     ),
     "open": (
-        "open: the bound is the edge of the parameter's space, with "
-        "nothing past it to hold; not judged (look inside it with values=)"
+        "open: the bound is the edge of its space, with nothing past it to "
+        "hold; not judged (look inside it with values=)"
     ),
     "missing": "missing: the method gave no bound (nan) on this side",
     "better fit": (
@@ -96,8 +112,7 @@ VERDICTS = {
         "so a drop from it shows nothing"
     ),
     "refit failed": (
-        "not confirmed: the model could not be fitted with the parameter "
-        "held there"
+        "not confirmed: the model could not be fitted with it held there"
     ),
     "on the edge": "on the edge of the likelihood-ratio region",
     "inside": "inside the likelihood-ratio region",
@@ -120,23 +135,28 @@ VERDICTS = {
 _BEING_CHECKED = "The status this check gives the bound says whether it is"
 #: The keywords of ``param_cb`` the check sets itself.
 _OWN = ("name", "alpha_ci", "bound", "method")
+#: And of ``cb``, ``quantile_cb`` and ``mean_cb``.
+_OWN_FUNCTION = ("x", "p", "Z", "on", "alpha_ci", "bound", "method")
 
 
 @dataclass(frozen=True, repr=False)
 class BoundCheck:
     """The result of ``bound_check`` on a parametric model or a
-    parametric regression: how much worse the fit gets with a parameter
-    held at its bound, against what a likelihood-ratio bound should give.
+    parametric regression: how much worse the fit gets with a parameter,
+    or a function of the parameters, held at its bound, against what a
+    likelihood-ratio bound should give.
 
     One entry per value held: the sides of the bound (``"lower"``,
     ``"upper"``), then each of ``values`` (``"value"``).
 
     Attributes
     ----------
-    x : str
-        The parameter.
+    x : str, float or None
+        The parameter; the time of a function, the probability of a
+        quantile, or ``None`` for the mean.
     on : str
-        What is bounded: ``"param"``.
+        What is bounded: ``"param"``, a function (``"sf"``, ``"ff"``,
+        ``"Hf"``, ``"hf"``, ``"df"``), ``"quantile"`` or ``"mean"``.
     method : str or None
         The bound's method, as asked for.
     alpha_ci : float
@@ -144,14 +164,14 @@ class BoundCheck:
     bound : str
         ``"two-sided"``, ``"lower"`` or ``"upper"``.
     estimate : float
-        The model's estimate of the parameter.
+        The model's estimate of what is bounded.
     sides : list of str
         What each entry is: ``"lower"``, ``"upper"`` or ``"value"``.
     held : numpy.ndarray
-        The value the parameter was held at.
+        The value it was held at.
     drop : numpy.ndarray
         ``2 * (neg_ll(held) - neg_ll(fit))``, twice how far the
-        log-likelihood falls with the parameter held there and everything
+        log-likelihood falls with it held there and everything
         else refitted; ``nan`` where nothing was held (an open side, a
         missing bound) or the refit failed.
     p_value : numpy.ndarray
@@ -180,6 +200,9 @@ class BoundCheck:
         expected drop.
     messages : list of str
         What the refit said where it failed, else ``""``.
+    Z : numpy.ndarray or None
+        The covariate row of a regression's function; ``None`` for a
+        parameter and for a plain model.
 
     Examples
     --------
@@ -192,7 +215,7 @@ class BoundCheck:
     (array([3.841, 3.841]), 3.841)
     """
 
-    x: str
+    x: str | float | None
     on: str
     method: str | None
     alpha_ci: float
@@ -207,6 +230,7 @@ class BoundCheck:
     maximum: list[str | None]
     status: list[str]
     messages: list[str]
+    Z: npt.NDArray | None = None
 
     @property
     def verdicts(self) -> list[str]:
@@ -255,12 +279,26 @@ class BoundCheck:
             return False
         return None if "open" in sides else True
 
+    def _what(self) -> str:
+        """What is bounded, in a few words."""
+        if self.on == "param":
+            return str(self.x)
+        if self.on == "mean":
+            return "Mean"
+        if self.on == "quantile":
+            return f"Quantile at p = {self.x:g}"
+        return f"{self.on} at x = {self.x:g}"
+
+    def _call(self) -> str:
+        """The bound method called, on what."""
+        return _call_text(BOUND_METHOD[self.on], self.x, self.on, self.Z)
+
     def __repr__(self) -> str:
         header = "Bound Check"
         lines = [
             header,
             "=" * len(header),
-            f"Bound            : param_cb({self.x!r}), {self.bound}, "
+            f"Bound            : {self._call()}, {self.bound}, "
             f"method={self.method or 'default'}, alpha_ci={self.alpha_ci:g}",
             f"Estimate         : {self.estimate:.6g}",
         ]
@@ -367,10 +405,23 @@ class BoundCheck:
                 linewidth=1.2,
                 label=f"Expected drop, {self.expected:.4g}",
             )
-        ax.set_xlabel(self.x)
+        ax.set_xlabel(self._what())
         ax.set_ylabel("Drop, 2 (neg_ll held - neg_ll)")
         plotting.style_legend(ax, fontsize="small")
         return ax
+
+
+def _call_text(
+    name: str, x: Any, on: str, Z: Any, *more: str, check: bool = False
+) -> str:
+    """The call ``name(x, ...)`` of a bound, or of the ``check`` of it."""
+    parts = [] if on == "mean" else [repr(x)]
+    if on in FUNCTIONS or (check and on != "param"):
+        parts.append(f"on={on!r}")
+    if Z is not None:
+        row = np.ravel(np.asarray(Z, dtype=float)).tolist()
+        parts.append(f"Z={row!r}")
+    return f"{name}({', '.join([*parts, *more])})"
 
 
 def _number(value: float, spec: str) -> str:
@@ -413,10 +464,13 @@ class _Problem:
 STEPS = 8
 
 
-def _hold(problem: _Problem, value: float) -> _Held:
+def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
     """The best of the refits with the parameter held at ``value``: from
     the fit's own start and from the model's estimate, and, where neither
-    ran or reached a verified maximum, followed there (:func:`_follow`)."""
+    ran or reached a verified maximum, followed there (:func:`_follow`).
+    A function's are :meth:`FunctionProblem.hold`'s."""
+    if isinstance(problem, FunctionProblem):
+        return _hold_function(problem, value)
     best = _best_of(
         [lambda s=s: problem.fit(value, s) for s in problem.starts]
     )
@@ -425,10 +479,49 @@ def _hold(problem: _Problem, value: float) -> _Held:
     return best
 
 
-def _follow(problem: _Problem, value: float, best: _Held) -> _Held:
+def _hold_function(
+    problem: FunctionProblem, value: float, near: Any = None
+) -> _Held:
+    """The refit with a function held at ``value``, its ``model`` the
+    point it reached."""
+    try:
+        found = problem.hold(value, near)
+    except NotMet:
+        return _Held(
+            np.inf,
+            message="no values of the parameters were found that bring the "
+            "function there",
+        )
+    held = _held_function(found)
+    if near is None and not found.verified:
+        held = _wider(problem, value, held)
+    return held
+
+
+def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
+    """The better of ``best`` and the refits started further out."""
+    wide = problem.hold_wide(value)
+    if wide is None or wide.neg_ll > best.neg_ll:
+        return best
+    return _held_function(wide)
+
+
+def _held_function(found: Refit) -> _Held:
+    reached = "verified" if found.verified else "unverified"
+    return _Held(found.neg_ll, reached, model=found.z)
+
+
+def _follow(
+    problem: _Problem | FunctionProblem, value: float, best: _Held
+) -> _Held:
     """The better of ``best`` and the refit followed to ``value`` from the
     estimate: held at steps on the way, each refit the start of the next
-    (even steps of a positive parameter's log)."""
+    (even steps of a positive parameter's log). A function's refit was
+    followed there to begin with, and is started again from further out."""
+    if isinstance(problem, FunctionProblem):
+        # (one not verified was already)
+        done = best.maximum != "verified"
+        return best if done else _wider(problem, value, best)
     if len(problem.starts) < 2:
         return best
     positive = problem.low == 0 and problem.high == np.inf
@@ -621,11 +714,14 @@ def _is_regression(model: Any) -> bool:
     return isinstance(model, ParametricRegressionModel)
 
 
-def _refuse_model(model: Any, regression: bool) -> None:
-    """Refuse a model the check cannot refit with a parameter held."""
+def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
+    """Refuse a model the check cannot refit with a parameter, or a
+    function (``on``), held."""
     fitter = model.model if regression else model.dist
     fit = getattr(fitter, "fit", None)
-    if fit is None or "fixed" not in inspect.signature(fit).parameters:
+    if on != "param":
+        _refuse_function(model, fitter, regression, on)
+    elif fit is None or "fixed" not in inspect.signature(fit).parameters:
         name = getattr(fitter, "name", type(fitter).__name__)
         raise ValueError(
             f"bound_check holds a parameter with fixed= and refits, and "
@@ -660,7 +756,7 @@ def _refuse_model(model: Any, regression: bool) -> None:
             "bound_check does not take a fit with weights w: the drop in a "
             "weighted likelihood is not chi-squared, so it has no expected "
             "value and no p-value. Use a bound from the robust covariance "
-            "(param_cb(method='wald')) or the bootstrap (method="
+            f"({BOUND_METHOD[on]}(method='wald')) or the bootstrap (method="
             "'bootstrap')."
         )
     if getattr(model, "penalty", None) is not None:
@@ -668,6 +764,91 @@ def _refuse_model(model: Any, regression: bool) -> None:
             "bound_check does not take a penalised fit: it has no "
             "confidence bounds to check. Refit without the penalty."
         )
+
+
+def function_advice(
+    model: Any, on: str, x: Any, alpha_ci: float, bound: str, Z: Any = None
+) -> str | None:
+    """What a warning about the likelihood-ratio bound on a function says
+    to do, as :func:`advice` does of a parameter's: the ``bound_check``
+    call, for the one point ``x`` asked for or for each of several.
+    ``Z`` is the bound's covariate rows, prepared. ``None`` where the
+    check does not take the fit or the function."""
+    if not hasattr(model, "bound_check"):
+        return None
+    on = {"R": "sf", "F": "ff"}.get(on, on)
+    try:
+        regression = _is_regression(model)
+        _refuse_model(model, regression, on)
+    except ValueError:
+        return None
+    points = np.ravel(np.asarray([0.0] if on == "mean" else x, dtype=float))
+    more = [f"alpha_ci={alpha_ci:g}"]
+    if bound != "two-sided":
+        more.append(f"bound={bound!r}")
+    parts = [] if on == "mean" else ["p" if on == "quantile" else "x"]
+    several = points.size != 1
+    if not several and parts:
+        parts = [repr(float(points[0]))]
+    parts.append(f"on={on!r}")
+    if regression:
+        rows = np.atleast_2d(np.asarray(Z, dtype=float))
+        one = rows.shape[0] == 1
+        several = several or not one
+        parts.append(f"Z={rows[0].tolist()!r}" if one else "Z=row")
+    call = f"bound_check({', '.join([*parts, *more])})"
+    each = f" (one {'p' if on == 'quantile' else 'x'} a call)"
+    if regression:
+        each = " (one point and one covariate row a call)"
+    each = each if several else ""
+    name = BOUND_METHOD[on]
+    other = (
+        f"another of the methods {name} offers"
+        if regression
+        else "method='bootstrap'"
+    )
+    return (
+        f"Check it with {call}{each}, which fits the model again with it "
+        f"held at the bound, or compare it with {other}"
+    )
+
+
+def _refuse_function(
+    model: Any, fitter: Any, regression: bool, on: str
+) -> None:
+    """Refuse a model none of whose functions, or not ``on``, the check
+    can hold."""
+    name = getattr(fitter, "name", type(fitter).__name__)
+    if not hasattr(fitter, "neg_ll" if regression else "_neg_ll_func"):
+        raise ValueError(
+            f"bound_check of a bound on a function fits {name} again by its "
+            "likelihood over its parameters, which it does not have."
+        )
+    if on == "quantile" and getattr(fitter, "discrete", False):
+        raise ValueError(
+            f"bound_check does not take a quantile of {name}, a discrete "
+            "distribution: it moves in steps, so it cannot be held at a "
+            "value. A bound k on it is read from the bounds on ff: check "
+            "those with bound_check(k, on='ff')."
+        )
+
+
+def _function_point(on: str, x: Any) -> float | None:
+    """The one time, or probability, a function's bound is checked at."""
+    if on == "mean":
+        if x is not None:
+            raise ValueError(
+                f"x: on='mean' checks mean_cb, which takes no x; got {x!r}. "
+                "Leave x out."
+            )
+        return None
+    points = check_points(on, x)
+    if points.size != 1:
+        raise ValueError(
+            f"x: bound_check checks one bound at a time; got {points.size} "
+            f"points for on={on!r}. Call it once for each."
+        )
+    return float(points[0])
 
 
 def _refuse_parameter(model: Any, x: Any, regression: bool) -> None:
@@ -739,40 +920,44 @@ def advice(model: Any, name: Any, alpha_ci: float, bound: str) -> str | None:
     )
 
 
-def _bound_options(model: Any, options: Any) -> dict:
-    """The bound's further keywords, checked against ``param_cb``'s."""
+def _bound_options(model: Any, options: Any, on: str = "param") -> dict:
+    """The bound's further keywords, checked against its method's."""
     if options is None:
         return {}
+    name = BOUND_METHOD[on]
     if not isinstance(options, dict):
         raise ValueError(
-            "bound_options must be a dict of param_cb's own keywords (such "
+            f"bound_options must be a dict of {name}'s own keywords (such "
             f"as {{'n_boot': 999, 'random_state': 1}}); got {options!r}."
         )
-    own = sorted(str(k) for k in options if k in _OWN)
+    sets = _OWN if on == "param" else _OWN_FUNCTION
+    own = sorted(str(k) for k in options if k in sets)
     if own:
         raise ValueError(
             f"bound_options: pass {', '.join(own)} as bound_check's own "
-            "argument (the parameter's name is x), not in bound_options."
+            "argument (what is bounded is x), not in bound_options."
         )
-    if "Z" in options:
+    if on == "param" and "Z" in options:
         raise ValueError(
             "bound_options: Z asks param_cb for the distribution's "
             "parameter at covariate rows, which is a function of the "
-            "fitted parameters, and bound_check does not check bounds on "
-            "functions yet. Leave Z out to check a fitted parameter."
+            "fitted parameters that bound_check does not check. Leave Z out "
+            "to check a fitted parameter."
         )
-    takes = set(inspect.signature(type(model).param_cb).parameters)
-    takes -= {"self", "Z", *_OWN}
+    takes = set(inspect.signature(getattr(type(model), name)).parameters)
+    takes -= {"self", "Z", *sets}
     unknown = sorted(str(k) for k in options if k not in takes)
     if unknown:
         raise ValueError(
             f"bound_options: {', '.join(unknown)} is not a keyword of "
-            f"param_cb; it takes {', '.join(sorted(takes))}."
+            f"{name}; it takes {', '.join(sorted(takes))}."
         )
     return dict(options)
 
 
-def _check_values(values: Any, x: str, problem: _Problem) -> npt.NDArray:
+def _check_values(
+    values: Any, what: str, problem: _Problem | FunctionProblem
+) -> npt.NDArray:
     if values is None:
         return np.empty(0)
     try:
@@ -781,12 +966,12 @@ def _check_values(values: Any, x: str, problem: _Problem) -> npt.NDArray:
         out = np.array([np.nan])
     if out.ndim != 1 or not np.isfinite(out).all():
         raise ValueError(
-            f"values: give finite numbers to hold {x!r} at, one or a 1-D "
+            f"values: give finite numbers to hold {what} at, one or a 1-D "
             f"array; got {values!r}."
         )
     if ((out < problem.low) | (out > problem.high)).any():
         raise ValueError(
-            f"values: {x!r} can be held only within its range, "
+            f"values: {what} can be held only within its range, "
             f"{problem.low:g} to {problem.high:g}; got {values!r}."
         )
     return out
@@ -801,6 +986,37 @@ def _expected_drop(alpha_ci: float, bound: str) -> tuple[float, bool]:
     estimate (a one-sided level above one half)."""
     tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
     return float(ndtri(tail) ** 2), tail > 0.5
+
+
+def _function_ends_there(
+    problem: FunctionProblem,
+    value: float,
+    held: _Held,
+    highest: float,
+    way: float,
+) -> bool:
+    """Whether a function's bound at ``value``, whose drop is smaller than
+    expected, is right all the same: just past it, away from the estimate,
+    no values of the parameters whose ``neg_ll`` is below ``highest``, the
+    region's, are found (``way`` is -1 for a lower end, 1 for an upper
+    one). So it is where the function has its own maximum inside the
+    region (an Exponential's density at a time, over its rate), and where
+    the likelihood ends. Where nothing brings the function to ``value``
+    itself, a hair inside it must be in the region: the maximum is then at
+    a parameter's infinity (a negative binomial's at its Poisson limit)."""
+    gap = abs(value - problem.estimate)
+    if gap <= 1e-9 * abs(value) or not np.isfinite(gap):
+        gap = abs(value)
+    if not np.isfinite(held.neg_ll):
+        inside = _hold_function(problem, value - way * WITHIN * gap)
+        return inside.neg_ll < highest
+    past = value + way * PAST * gap
+    if not problem.low < past < problem.high:
+        return True
+    return not (
+        _hold_function(problem, past, held.model).neg_ll < highest
+        or _hold_function(problem, past).neg_ll < highest
+    )
 
 
 def _ends_there(problem: _Problem, value: float, held: _Held) -> bool:
@@ -847,6 +1063,87 @@ def _judge(
     return "above" if drop > expected + tol else "on"
 
 
+def _checked(
+    model: Any,
+    x: Any,
+    on: Any,
+    alpha_ci: Any,
+    bound: Any,
+    method: Any,
+    Z: Any,
+) -> tuple[Any, npt.NDArray | None]:
+    """The arguments checked: what is bounded, ``x``, and the covariate
+    row of a regression's function (``None`` for the rest)."""
+    if on not in ON:
+        raise ValueError(
+            f"on: bound_check checks a bound on one of {', '.join(ON)}; got "
+            f"{on!r}. Compare another bound with the same bound by another "
+            "method."
+        )
+    check_option("bound", bound, BOUNDS)
+    check_alpha_ci(alpha_ci)
+    if method is not None and not isinstance(method, str):
+        raise ValueError(
+            f"method must be the name of one of {BOUND_METHOD[on]}'s methods "
+            f"(such as 'lr', 'wald' or 'bootstrap'), or None; got {method!r}."
+        )
+    regression = _is_regression(model)
+    _refuse_model(model, regression, on)
+    if on == "param":
+        if Z is not None:
+            raise ValueError(
+                "Z: on='param' checks param_cb of a fitted parameter, which "
+                f"takes no covariate row; got {Z!r}. Leave Z out."
+            )
+        _refuse_parameter(model, x, regression)
+        return x, None
+    x = _function_point(on, x)
+    if not regression:
+        return x, None
+    from surpyval.univariate.regression._coverage_check import (
+        covariate_vector,
+    )
+
+    return x, covariate_vector(model, Z, on)
+
+
+def _bound_itself(
+    model: Any, x: Any, row: npt.NDArray | None, on: str, asked: dict
+) -> npt.NDArray:
+    """The bound checked, by its own method. What it refuses and warns of
+    is the user's, but for the advice to check it, which is being done."""
+    from surpyval._likelihood_ratio.check import bound_as_asked
+
+    given: list[Any] = [] if on == "mean" else [x]
+    if row is not None:
+        given.append(row)
+    if on in FUNCTIONS:
+        asked = {**asked, "on": on}
+    with bound_as_asked(instead=_BEING_CHECKED):
+        out = getattr(model, BOUND_METHOD[on])(*given, **asked)
+    return np.asarray(out, dtype=float).reshape(-1)
+
+
+def _measured_from(
+    model: Any, problem: _Problem | FunctionProblem
+) -> tuple[float, str]:
+    """The ``neg_ll`` a drop is measured from, and what the model's fit is
+    at (``Parametric.maximum``). A function's refits say more of a fit that
+    is at no verified maximum: whether one from it finds a better."""
+    base, reached = float(model.neg_ll()), model.maximum
+    if reached == "verified" or not isinstance(problem, FunctionProblem):
+        return base, reached
+    highest = problem.highest()
+    if highest is None:
+        return base, reached
+    if reached == "no finite maximum":
+        # The fit stops on the way to the level the likelihood rises to,
+        # and the region is measured from that level
+        return min(base, highest.neg_ll), "verified"
+    settled = highest.neg_ll > base - LEVEL
+    return base, "verified" if settled else reached
+
+
 def bound_check(
     model: Any,
     x: Any,
@@ -856,46 +1153,35 @@ def bound_check(
     method: str | None,
     values: Any,
     bound_options: Any,
+    Z: Any = None,
 ) -> BoundCheck:
     """``Parametric.bound_check`` and
     ``ParametricRegressionModel.bound_check`` (see their docstrings)."""
-    if on != "param":
-        raise ValueError(
-            "bound_check checks a bound on a parameter, on='param'; bounds "
-            f"on functions are not checked yet. Got on={on!r}: measure how "
-            "often such a bound holds the truth with coverage_check(x, "
-            "on=...)."
-        )
-    check_option("bound", bound, BOUNDS)
-    check_alpha_ci(alpha_ci)
-    if method is not None and not isinstance(method, str):
-        raise ValueError(
-            "method must be the name of one of param_cb's methods (such as "
-            f"'lr', 'wald' or 'bootstrap'), or None; got {method!r}."
-        )
+    x, row = _checked(model, x, on, alpha_ci, bound, method, Z)
     regression = _is_regression(model)
-    _refuse_model(model, regression)
-    _refuse_parameter(model, x, regression)
-    options = _bound_options(model, bound_options)
-    problem = (_regression_problem if regression else _plain_problem)(model, x)
-    extra = _check_values(values, x, problem)
-
-    # The bound itself: what it refuses and warns of is the user's, but
-    # for the advice to check it, which is being done
-    from surpyval._likelihood_ratio.check import bound_as_asked
-
-    with bound_as_asked(instead=_BEING_CHECKED):
-        out = model.param_cb(
-            x, alpha_ci=alpha_ci, bound=bound, method=method, **options
-        )
-    ends = np.asarray(out, dtype=float).reshape(-1)
+    options = _bound_options(model, bound_options, on)
+    asked = {"alpha_ci": alpha_ci, "bound": bound, "method": method, **options}
+    problem: _Problem | FunctionProblem
+    if on == "param":
+        make = _regression_problem if regression else _plain_problem
+        problem = make(model, x)
+        extra = _check_values(values, repr(x), problem)
+        ends = _bound_itself(model, x, row, on, asked)
+    else:
+        # (a model whose bound is refused may have no problem to make)
+        ends = _bound_itself(model, x, row, on, asked)
+        if row is None:
+            problem = plain_problem(model, on, x)
+        else:
+            problem = regression_problem(model, on, x, row)
+        extra = _check_values(values, on, problem)
     sides = ["lower", "upper"] if bound == "two-sided" else [bound]
     is_lr = method is not None and canonical_bound_method(method, ("lr",)) == (
         "lr"
     )
     expected, far = _expected_drop(alpha_ci, bound)
     tol = RELATIVE * expected + ABSOLUTE
-    base = float(model.neg_ll())
+    base, model_at = _measured_from(model, problem)
 
     drops: list[float] = []
     maxima: list[str | None] = []
@@ -913,7 +1199,7 @@ def bound_check(
             if np.isfinite(held.neg_ll):
                 drop = 2.0 * (held.neg_ll - base)
             target = expected if is_lr else np.nan
-            state = _judge(held, drop, target, tol, model.maximum)
+            state = _judge(held, drop, target, tol, model_at)
             if (
                 side != "value"
                 and drop > target + tol
@@ -922,7 +1208,7 @@ def bound_check(
                 # (that one was followed already)
                 held = _follow(problem, value, held)
                 drop = 2.0 * (held.neg_ll - base)
-                state = _judge(held, drop, target, tol, model.maximum)
+                state = _judge(held, drop, target, tol, model_at)
             if not is_lr:
                 state = "" if state == "on" else state
             elif side == "value":
@@ -940,8 +1226,16 @@ def bound_check(
         gap = value - problem.estimate
         if expected > ABSOLUTE and (gap > 0 if below else gap < 0):
             return "wrong side"
+        if isinstance(problem, FunctionProblem):
+            if state in ("below", "refit failed"):
+                highest = base + (expected - tol) / 2.0
+                way = -1.0 if below else 1.0
+                if _function_ends_there(problem, value, held, highest, way):
+                    return "open"
+        elif state == "below" and _ends_there(problem, value, held):
+            return "open"
         if state == "below":
-            return "open" if _ends_there(problem, value, held) else "short"
+            return "short"
         return {"on": "agrees", "above": "past"}.get(state, state)
 
     def _place(value: float, state: str) -> str:
@@ -987,4 +1281,5 @@ def bound_check(
         maximum=maxima,
         status=status,
         messages=messages,
+        Z=row,
     )

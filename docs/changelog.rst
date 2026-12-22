@@ -5,6 +5,21 @@ v0.35 (unreleased)
 
 **Added.**
 
+- **A bound on a function can be confirmed.** ``bound_check`` took a bound on
+  a parameter; it now takes one on ``sf``, ``ff``, ``Hf``, ``hf``, ``df``, a
+  quantile or the mean, named as ``coverage_check`` names it:
+  ``model.bound_check(0.1, on="quantile")``,
+  ``model.bound_check(10, on="sf", Z=[1.0])`` on a regression,
+  ``model.bound_check(on="mean")``. It holds the function at its bound, fits
+  the model again, and says whether the fit gets worse by as much as a
+  likelihood-ratio bound's should. It uses none of the code that searched for
+  the bound. It takes the parametric distributions, with an offset, a
+  limited-failure proportion or zero inflation too, and the parametric
+  regressions; one time, probability or covariate row a call. ``rmst_cb``,
+  ``mrl_cb``, ``cs_cb``, ``cb_tvc`` and a quantile of a discrete distribution
+  are not taken yet. A warning that a likelihood-ratio bound on one of these
+  functions may be wrong now gives the ``bound_check`` call that checks it.
+  See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
   point.** The printed model then has one line more: "Maximum: local. The
   likelihood has no highest point for this data, which is common for additive
