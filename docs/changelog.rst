@@ -324,7 +324,11 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   fitter's rule on each simulated data set, and kept where the user gave them
   (its spline baseline now records which, ``knots_given``). The covariate row
   is taken as the model's own ``sf`` takes it, a Series or dict by name for a
-  fit with named covariates. Time-varying covariates, truncated and left- or
+  fit with named covariates; on a fit from plain arrays, whose rows are read in
+  order, a Series labelled by the coefficients' names out of their order
+  (``coef_1, coef_0``) is refused. A refused row's message gives the names the
+  row is read by: for a formula, its variables, not its design columns.
+  Time-varying covariates, truncated and left- or
   interval-censored data, weighted and penalised fits, the distributional, cure
   and zero-inflated regressions, the proportional odds, additive hazards and
   accelerated life families, a discrete or custom baseline, aliased
@@ -1008,6 +1012,22 @@ for an option's value.
   with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
   with an independent high-precision sum over the periods to about
   1e-12 (#1664).
+- A joint model's likelihood-ratio bound no longer depends on what was
+  asked of the fit before it. The likelihood integrates over each item's
+  own marker path, around the item's most likely one, which was searched
+  for from where the last likelihood had left it. After a bound whose
+  search went far out, that path could no longer be found: every
+  likelihood read as 0, and the next bound asked for came back as the
+  estimate itself, with no warning, or as ``nan``. A ``WeibullJointPH``
+  fit linked by value and slope gave 0.5552, the estimate, as its 99%
+  lower bound on ``sf(600)`` after the two-sided 99% bounds on the same
+  fit, and 0.3467 on its own. The first bound asked of a fit could be
+  wrong too, since one search visits many points: on a fit to 18
+  simulated items the 99% lower bound on ``sf(250)`` was 0.9504, the
+  estimate, and is 0.8432. The search now always starts from each item's
+  path at the fit. A bound this did not reach moves only in its last
+  digits. This is also why a bound could differ in the last bits after the
+  model was pickled (#1964, #1816).
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a
@@ -1051,6 +1071,21 @@ for an option's value.
   ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
   ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
   bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- ``Hf_tvc``, ``sf_tvc`` and ``qf_tvc`` along a
+  ``CovariatePath.from_callable`` with no ``breakpoints`` missed their
+  ``1e-10`` accuracy at some sharp changes of the covariate, with no
+  warning: by about 4e-6 of the cumulative hazard in the case reported,
+  and by up to 4e-3 among 3000 jumps placed at random, one in ten of
+  which missed the target. A jump or kink just inside the end of a
+  quadrature panel changes no value the quadrature samples there, and its
+  error estimate said 0. The panels' ends are now looked at too: a jump is
+  reached to about ``1e-10`` and a kink to a few ``1e-9``. ``cb_tvc`` and
+  ``mean_tvc`` are built on them, so they move as well. Along a path with
+  its breakpoints given, or from points, every value is unchanged. The
+  documentation now says that a function of time needs its ``breakpoints``
+  for an exact answer, and that without them a brief change, one that comes
+  and goes between a few of the times sampled, can be missed whole, with no
+  warning (#1918).
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
   asked with it). The hazard, or for accelerated failure time and life

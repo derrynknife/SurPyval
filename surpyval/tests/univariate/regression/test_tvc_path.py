@@ -456,6 +456,73 @@ def test_callable_jump_declared_or_found(breakpoints):
         assert _rel(model.Hf_tvc(tt, path), ref) < RTOL
 
 
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "WeibullPO"])
+def test_issue_1918_sharp_changes_not_declared_reach_the_target(name):
+    """A jump between a panel's outermost node and its end changes no
+    value the quadrature sampled: refinement stopped there, about 1e-6
+    from the answer here, with no warning."""
+    model = _model(getattr(sp, name), [4000.0, 1.5, 0.8])
+    knots = [0, 999.999, 1000, 2999.999, 3000]
+    points = CovariatePath.from_points(knots, [1.0, 1.0, 2.0, 2.0, 0.5])
+    call = CovariatePath.from_callable(lambda u: points(u))
+    declared = CovariatePath.from_callable(
+        lambda u: points(u), breakpoints=knots
+    )
+    tt = np.linspace(200, 6000, 59)
+    ref = model.Hf_tvc(tt, points)
+    np.testing.assert_array_equal(model.Hf_tvc(tt, declared), ref)
+    p = np.linspace(0.01, 0.99, 99)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _rel(model.Hf_tvc(tt, call), ref) < RTOL
+        lives = model.qf_tvc(p, call)
+    assert _rel(model.Hf_tvc(lives, points), -np.log1p(-p)) < RTOL
+
+
+def test_issue_1918_a_jump_anywhere_reaches_the_target():
+    # Wherever the jump falls against the panels, by the closed form.
+    lam, beta = 0.1, 0.9
+    model = _model(sp.ExponentialPH, [lam, beta])
+    tt = np.array([12.3, 30.0])
+    for at in np.random.default_rng(1918).uniform(1, 12, 200):
+        path = CovariatePath.from_callable(
+            lambda u, at=at: (u > at).astype(float)
+        )
+        ref = lam * (tt + np.expm1(beta) * (tt - at))
+        assert _rel(model.Hf_tvc(tt, path), ref) < RTOL, at
+
+
+def test_issue_1918_a_jump_before_0_reaches_the_target():
+    # The integral from -inf of a baseline defined below 0 looks for the
+    # jump too.
+    model = _model(sp.NormalPH, [10.0, 6.0, 0.9])
+    tt = np.array([0.0, 5.0, 12.3])
+    for at in np.random.default_rng(1918).uniform(-12, -1, 40):
+
+        def jump(u, at=at):
+            return (u > at).astype(float)
+
+        ref = model.Hf_tvc(
+            tt, CovariatePath.from_callable(jump, breakpoints=[at])
+        )
+        got = model.Hf_tvc(tt, CovariatePath.from_callable(jump))
+        assert _rel(got, ref) < RTOL, at
+
+
+def test_issue_1918_a_path_whose_changes_are_known_is_not_searched():
+    # Declared breakpoints, and a path through points, are integrated on
+    # the same nodes as before: nothing is sampled at the panels' ends.
+    known = CovariatePath.from_callable(np.sin, breakpoints=[1.0])
+    points = CovariatePath.from_points([0, 1], [0.0, 1.0])
+    model = _model(sp.WeibullPH, [10, 2, 0.7])
+    a, b = np.array([0.0, 1.0]), np.array([1.0, 3.0])
+    for path in (known, points):
+        assert len(model._path_panel_terms(path)(a, b)) == 4
+    smooth = CovariatePath.from_callable(np.sin)
+    *_, scale, _, hidden = model._path_panel_terms(smooth)(a, b)
+    assert np.all(hidden < 1e-9 * scale.max())
+
+
 def test_from_points_jumps_equal_the_step_schedule():
     # The same changes given as jumps of a path and as change-points.
     model = _model(sp.WeibullPH, [10, 2, 0.7])
