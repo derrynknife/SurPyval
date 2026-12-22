@@ -282,50 +282,58 @@ def test_a_spline_that_failed_twice_before_its_first_reading():
         np.testing.assert_allclose(get[key], value, rtol=1e-8, err_msg=key)
 
 
-def test_units_that_climb_back_out_do_not_turn_the_side_round():
-    # Three units fall through 90; two were first read under it and climb
-    # back out long after their last readings, which is no failure
+def test_units_yet_to_turn_back_are_not_outvoted_by_fewer_that_fell():
+    # Two units fall through 90 at v - 10 and climb back at v + 10, so
+    # their readings, falling, say which way they vote. Three are first
+    # read under 90, go down, and climb through it at v + sqrt(500), once:
+    # most of the units start under the threshold, and failure is above it
     times = np.arange(1.0, 9.0)
-    falls = [(times, 85.0, 0.05, 15.0 + k) for k in range(3)]
-    failed = [(times, 80.0, 0.02, 15.0 + k) for k in range(2)]
-    x, y, i = _parabolas([*falls, *failed])
+    falls = [(times, 85.0, 0.05, 15.0 + k) for k in range(2)]
+    climb = [(times, 80.0, 0.02, 15.0 + k) for k in range(3)]
+    x, y, i = _parabolas([*falls, *climb])
     model = _fit(x, y, i, threshold=90.0)
-    want = [5.0, 6.0, 7.0]
-    np.testing.assert_allclose(model.pseudo_failure_times[:3], want, rtol=1e-6)
-    np.testing.assert_array_equal(model.c, [0, 0, 0, -1, -1])
+    want = 15.0 + np.arange(3) + np.sqrt(500)
+    np.testing.assert_allclose(model.pseudo_failure_times[2:], want, rtol=1e-6)
+    np.testing.assert_array_equal(model.pseudo_failure_times[:2], [1.0, 1.0])
+    np.testing.assert_array_equal(model.c, [-1, -1, 0, 0, 0])
+    assert model._failure_side == 1.0
 
 
-def _dipping():
+def _dipping(high):
     """Ten units that dip and rise through 100 after their last reading:
-    two are read at 107 at age 0, eight at 92."""
+    the first ``high`` are read at 107 at age 0, the others at 92."""
     t, n = np.arange(0, 41, 5.0), 10
     rng = np.random.default_rng(1)
     x, i = np.tile(t, n), np.repeat(np.arange(n), t.size)
     level = np.full(n, 65.0)
-    level[:2] = 80.0
+    level[:high] = 80.0
     y = level[i] + 0.04 * (x - 26) ** 2 + rng.normal(0, 0.3, x.size)
     return x, y, i
 
 
-def test_two_units_do_not_outvote_eight():
-    x, y, i = _dipping()
+@pytest.mark.parametrize("high", [0, 1, 2])
+def test_a_few_units_do_not_outvote_the_rest(high):
+    x, y, i = _dipping(high)
     model = _fit(x, y, i, threshold=100.0)
     # the later root of each unit's own parabola
     want = []
-    for unit in range(2, 10):
+    for unit in range(high, 10):
         coefs = np.polyfit(x[i == unit], y[i == unit], 2)
         want.append(np.roots(coefs - np.array([0, 0, 100.0])).max())
-    assert 55.4 < min(want) and max(want) < 56.2
+    assert 55.3 < min(want) and max(want) < 56.2
     assert model._failure_side == 1.0
-    np.testing.assert_allclose(model.pseudo_failure_times[2:], want, rtol=1e-8)
-    np.testing.assert_array_equal(model.c, [-1, -1] + [0] * 8)
-    # the two were over 100 since age 0: failed by their first reading
-    # after it, at 5
-    life = Weibull.fit(np.r_[5.0, 5.0, want], c=np.r_[-1, -1, np.zeros(8)])
+    np.testing.assert_allclose(
+        model.pseudo_failure_times[high:], want, rtol=1e-8
+    )
+    c = np.r_[-np.ones(high), np.zeros(10 - high)]
+    np.testing.assert_array_equal(model.c, c)
+    # those over 100 since age 0 had failed by their first reading after
+    # it, at 5
+    life = Weibull.fit(np.r_[np.full(high, 5.0), want], c=c)
     np.testing.assert_allclose(model.ff(20.0), life.ff(20.0), rtol=1e-4)
     unit = i == 5
     got = model.predict_failure_time(x[unit], y[unit])
-    np.testing.assert_allclose(got, want[3], rtol=1e-8)
+    np.testing.assert_allclose(got, want[5 - high], rtol=1e-8)
 
 
 def test_units_all_first_read_after_they_failed():

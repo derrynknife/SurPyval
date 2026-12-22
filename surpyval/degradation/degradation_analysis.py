@@ -120,54 +120,48 @@ def _first_passages(
     more than once (``path_models.entry_time``), of its path's
     ``crossings``.
 
-    The failed side is read from the readings against the threshold, one
-    vote a unit, from its path at its first and last reading. A unit that
-    crossed over between them, or moved towards the threshold, votes for
-    the side it moved to. One that stayed on a side and moved away from
-    the threshold has either failed, where its path came into that side
-    after age 0, and votes for it; or has yet to turn back, where its path
-    leaves it later, and votes for the other; or says nothing. (Counting
-    the first crossing after the start of every unit instead, one that
-    failed and climbs back out long after votes the wrong way.)"""
+    Which side is the failed one is the units' vote. A unit whose path
+    crosses one way after age 0 votes for the side it crosses to, whenever
+    it does. One whose path crosses both ways votes by its readings, for
+    the way its path moves from its first to its last: only one of its
+    crossings is a failure, and which one is what the side decides. With
+    no majority it is the threshold against the median reading, as for the
+    paths that cross once (``_failure_side``)."""
 
-    def level(times: npt.NDArray) -> npt.NDArray:
-        return np.array(
-            [
-                float(np.ravel(path_model.path(t, *row))[0])
-                for t, row in zip(times, fits.path_params)
-            ]
-        )
+    def level(t: float, row: npt.NDArray) -> float:
+        return float(np.ravel(path_model.path(t, *row))[0])
 
-    def entries(side: float) -> npt.NDArray:
-        return np.array(
-            [
-                float(entry_time(path_model, threshold, t, start, side, *row))
-                for t, start, row in zip(
-                    crossings, fits.start, fits.path_params
-                )
-            ]
-        )
-
-    first, last = level(fits.start), level(fits.last_time)
-    moved = np.sign(last - first)
-    away = (np.sign(first - threshold) == moved) & (
-        np.sign(last - threshold) == moved
+    votes = 0.0
+    for times, row, first, last in zip(
+        crossings, fits.path_params, fits.start, fits.last_time
+    ):
+        times = np.sort(np.ravel(times))
+        times = times[np.isfinite(times) & (times > 0)]
+        if not times.size:
+            continue
+        # the path between its crossings, and past the last of them
+        ends = np.concatenate([[0.0], times, [3.0 * times[-1]]])
+        above = [
+            level(t, row) > threshold for t in (ends[:-1] + ends[1:]) / 2.0
+        ]
+        ways = {
+            float(b) - float(a)
+            for a, b in zip(above[:-1], above[1:])
+            if a != b
+        }
+        if len(ways) == 2:
+            votes += np.sign(level(last, row) - level(first, row))
+        elif ways:
+            votes += ways.pop()
+    side = float(np.sign(votes))
+    if side == 0:
+        side = 1.0 if threshold >= float(np.median(y)) else -1.0
+    return np.array(
+        [
+            float(entry_time(path_model, threshold, t, start, side, *row))
+            for t, start, row in zip(crossings, fits.start, fits.path_params)
+        ]
     )
-    votes = np.where(away, 0.0, moved)
-    if away.any():
-        came, leaves = np.isfinite(entries(1.0)), np.isfinite(entries(-1.0))
-        # for a unit below the threshold, into its side is downward
-        down = moved < 0
-        came, leaves = (
-            np.where(down, leaves, came),
-            np.where(down, came, leaves),
-        )
-        votes = np.where(away & came, moved, votes)
-        votes = np.where(away & ~came & leaves, -moved, votes)
-    for ballot in (votes, moved[~away]):
-        if np.sum(ballot) != 0:
-            return entries(float(np.sign(np.sum(ballot))))
-    return entries(1.0 if threshold >= float(np.median(y)) else -1.0)
 
 
 class _Population(NamedTuple):
