@@ -130,11 +130,16 @@ this::
                           which is common for additive hazards. These are the
                           sensible estimates, and nothing is wrong with your data.
 
-There is nothing to do about it. The estimates are at a peak of the
+Usually there is nothing to do about it. The estimates are at a peak of the
 likelihood, and the standard errors and the Wald bounds describe that peak.
 The line says only that the likelihood is higher somewhere else, at
 parameters that describe nothing real. ``model.maximum`` is then
 ``"local maximum"``.
+
+With few units (30 or fewer, say), look at the baseline all the same. Now and
+then the peak itself puts almost all of the baseline's failures at the last
+few times: a Weibull ``beta`` far above what the subject allows, with a wide
+interval. Then hold that parameter, as shown below, or use a simpler baseline.
 
 It is common where the covariates are positive. In simulated samples of 50
 units with one covariate and a Weibull baseline, it came up in 198 of 200
