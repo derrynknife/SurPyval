@@ -460,11 +460,10 @@ class _ParametricMultiStateBase(SerialisableMixin):
         0 and its family reaches 0 only as a limit no member reaches
         (``_bounds.no_lr_at_limit``), or where a transition's regression
         refuses it as a documented gap (``_bounds.lr_gap``: an additive
-        hazards model on a baseline other than the Exponential and the
-        Gompertz), with that model's reason, wherever the model can build
-        its likelihood (``_holds_likelihood``). A restored model holds no
-        fitters, so its bootstrap does not run and the Wald bound is
-        named."""
+        hazards model on a baseline other than the Exponential), with that
+        model's reason, wherever the model can build its likelihood
+        (``_holds_likelihood``). A restored model holds no fitters, so its
+        bootstrap does not run and the Wald bound is named."""
         from surpyval.multistate import _bounds
         from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
             LR_GAP_USE_WALD,
