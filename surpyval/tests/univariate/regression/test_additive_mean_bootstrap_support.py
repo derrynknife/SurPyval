@@ -17,6 +17,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.integrate import quad
+from scipy.special import ndtri
 
 import surpyval as sp
 from surpyval._bootstrap import percentile_interval
@@ -56,21 +57,25 @@ def _of_mean_cb(caught, method):
 
 
 def _weibull_mean(params, z, center):
-    """The mean life of an additive hazards Weibull, by quadrature:
-    ``nan`` where ``beta'(z - center) < 0`` (the shape is above 1, so
-    ``h_0`` is 0 at 0)."""
+    """The mean life of an additive hazards Weibull, by quadrature. Where
+    ``b = beta'(z - center) < 0``, ``nan`` if the hazard is negative at a
+    time some units reach: with a shape above 1 it is from 0 on (``h_0``
+    is 0 there), and below 1 from where ``h_0`` has fallen to ``-b``."""
     alpha, beta = params[:2]
-    assert beta > 1
     b = float(np.dot(params[2:], np.asarray(z) - np.asarray(center)))
+
+    def sf(t):
+        return np.exp(-((t / alpha) ** beta) - b * t)
+
+    end = np.inf
     if b < 0:
-        return np.nan
-    return quad(
-        lambda t: np.exp(-((t / alpha) ** beta) - b * t),
-        0,
-        np.inf,
-        epsabs=1e-13,
-        epsrel=1e-12,
-    )[0]
+        if beta > 1:
+            return np.nan
+        end = alpha * (-b * alpha / beta) ** (1 / (beta - 1))
+        if sf(end) > 1e-15:
+            return np.nan
+        end = min(end, 1000 * alpha)
+    return quad(sf, 0, end, epsabs=1e-13, epsrel=1e-12, limit=500)[0]
 
 
 @pytest.mark.parametrize("bound", ["two-sided", "lower"])
@@ -205,10 +210,10 @@ def test_an_exponential_baseline_has_a_mean_down_to_its_rate():
         "ExpoWeibull",
     ],
 )
-def test_the_rows_with_no_mean_are_those_mean_says(baseline):
-    # The rule the refits are read by, against mean() of the model at the
-    # same parameters: the baselines whose least hazard is 0, is a
-    # parameter, or is not known.
+def test_a_refits_mean_is_the_one_mean_gives(baseline):
+    # What the refits are read by, against mean() of the model at the same
+    # parameters, the rows with none included: baselines whose least
+    # hazard is 0, is a parameter, or is not known.
     d = CASE_BY_NAME["NormalAH"].data()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -221,9 +226,80 @@ def test_the_rows_with_no_mean_are_those_mean_says(baseline):
             p = np.array(model.params, dtype=float)
             p[:k] *= np.exp(rng.normal(0, step, k))
             p[k:] += rng.normal(0, step, p.size - k)
-            none = np.isnan(model.with_params(p).mean(rows))
-            np.testing.assert_array_equal(
-                model._negative_somewhere(rows, p), none
+            mean = model.with_params(p).mean(rows)
+            np.testing.assert_allclose(
+                model._additive_mean(rows, p), mean, rtol=1e-8
             )
-            seen.extend(none)
+            seen.extend(np.isnan(mean))
     assert set(seen) == {True, False}
+
+
+@pytest.fixture(scope="module")
+def falling():
+    # A Weibull baseline of shape 0.77: its hazard falls to 0. At Z = 0.6
+    # the hazard is negative from t = 2e7 on, where no unit is left
+    # (sf < 1e-300), so the mean is defined.
+    rng = np.random.default_rng(21)
+    Z = rng.uniform(0, 2, (100, 1)).round(2)
+    x = (10 * rng.weibull(0.8, 100) / (1 + 0.2 * Z[:, 0])).round(3) + 0.001
+    model = sp.WeibullAH.fit(x=x, Z=Z, center=True)
+    alpha, beta, coef = model.params
+    h_0 = beta / alpha * (1e8 / alpha) ** (beta - 1)
+    assert beta < 1 and h_0 + coef * (0.6 - model.center[0]) < 0
+    return model
+
+
+def test_refits_negative_only_past_every_life_have_a_mean(falling):
+    # sf rises again from there: read a million typical lives out, the
+    # refits' means were infinite.
+    z = [0.6]
+    fits = _bootstrap.refits(falling, N_BOOT, SEED).draws.fits
+    means = np.array([_weibull_mean(f.params, z, f.center) for f in fits])
+    below = [np.dot(f.params[2:], z - np.asarray(f.center)) for f in fits]
+    assert np.all(np.isfinite(means)) and np.sum(np.array(below) < 0) > 6
+    got, caught = _caught(
+        lambda: falling.mean_cb(
+            z, method="bootstrap", n_boot=N_BOOT, random_state=SEED
+        )
+    )
+    np.testing.assert_allclose(
+        got, percentile_interval(means, 0.05, "two-sided"), rtol=1e-7
+    )
+    assert not _of_mean_cb(caught, "bootstrap")
+
+
+def test_the_wald_bound_on_a_mean_negative_only_past_every_life(falling):
+    # It was [inf, inf], with no warning.
+    z, theta = [0.6], np.array(falling.params, dtype=float)
+    mean = _weibull_mean(theta, z, falling.center)
+    grad = np.zeros(3)
+    for i, step in enumerate(1e-4 * np.abs(theta)):
+        up, down = theta.copy(), theta.copy()
+        up[i], down[i] = theta[i] + step, theta[i] - step
+        grad[i] = (
+            _weibull_mean(up, z, falling.center)
+            - _weibull_mean(down, z, falling.center)
+        ) / (2 * step)
+    se = np.sqrt(grad @ falling.covariance() @ grad)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = falling.mean_cb(z, alpha_ci=0.05)
+    assert falling.mean(z) == pytest.approx(mean, rel=1e-8)
+    np.testing.assert_allclose(
+        got, mean * np.exp(ndtri([0.025, 0.975]) * se / mean), rtol=1e-4
+    )
+
+
+@pytest.mark.parametrize("method", ["bootstrap", "bca"])
+def test_a_shape_held_at_1_is_the_exponential(method):
+    rng = np.random.default_rng(5)
+    Z = rng.uniform(0, 2, (60, 1))
+    x = rng.exponential(10, 60) / (1 + 0.5 * Z[:, 0])
+    held = sp.WeibullAH.fit(x=x, Z=Z, center=True, fixed={"beta": 1})
+    plain = sp.ExponentialAH.fit(x=x, Z=Z, center=True)
+    # (the hazard is the rate less 0.05 there: positive at every time)
+    got, wanted = (
+        m.mean_cb([0.2], method=method, n_boot=30, random_state=SEED)
+        for m in (held, plain)
+    )
+    np.testing.assert_allclose(got, wanted, rtol=1e-5)

@@ -488,6 +488,12 @@ for an option's value.
   made ``inf`` is now a number. ``mean_cb(method='bca')`` at a row with no
   mean no longer says as well that only 0 refits could be used, on any
   baseline.
+- ``mean_cb`` of an additive hazards model whose baseline hazard falls to 0
+  (a Weibull with a shape below 1) gave ``[inf, inf]`` with no warning, by
+  the default Wald method, at a covariate row where the hazard turns
+  negative only far past every life, and an upper end of ``inf`` by the
+  bootstrap: ``mean()`` has a mean there. Both now take the means from
+  ``mean()`` (#2006).
 - A multi-state model with an additive hazards transition, asked at a
   covariate row where that hazard is negative, says so (#1981): which
   transition, that the hazard or its integral is negative at that time, and

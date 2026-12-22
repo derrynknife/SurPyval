@@ -1196,30 +1196,45 @@ class RestrictedMeanMixin:
                 model.center = np.asarray(center, dtype=float)
             return np.atleast_1d(np.asarray(model.mean(rows), dtype=float))
 
-    def _negative_somewhere(
+    def _below_the_baseline(
         self, rows: npt.NDArray, params: Any, center: Any = None
     ) -> npt.NDArray:
         """The covariate ``rows`` (as given) at which an additive hazards
         model on a positive support, at ``params`` with the baseline at
-        ``center`` (the model's by default), has no mean: its hazard
-        ``h_0(t) + b``, ``b = beta'(Z - center)``, is below 0 somewhere by
-        more than the rounding error of ``b``. That is ``b`` below minus
-        the least baseline hazard (:meth:`_hazard_floor`); on a baseline
-        where that is not known, the rows with ``b < 0`` whose
-        :meth:`mean` is ``nan``."""
+        ``center`` (the model's by default), can have a negative hazard
+        ``h_0(t) + b``, ``b = beta'(Z - center)``: ``b`` is below minus the
+        least baseline hazard (:meth:`_hazard_floor`; 0 where that is not
+        known) by more than its rounding error."""
         params = np.asarray(params, dtype=float)
         rows_c = np.asarray(self._centred(rows, center), dtype=float)
         with np.errstate(all="ignore"):
             b = rows_c @ params[self._k_dist() :]
             b = b + self._covariate_rounding(rows_c, params, center)
         kind, i, _ = self._hazard_floor(params)
-        if kind != "unknown":
-            return b < (-params[i] if kind == "param" else 0.0)
-        out = b < 0
-        if out.any():
-            out[out] = np.isnan(
-                self._whole_line_mean(rows[out], params, center)
-            )
+        return b < (-params[i] if kind == "param" else 0.0)
+
+    def _additive_mean(
+        self, rows: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The mean life of an additive hazards model at the covariate
+        ``rows`` (as given), at ``params`` with the baseline at ``center``
+        (the model's by default), as ``mean_cb``'s Wald and bootstrap
+        bounds read it.
+
+        It is :meth:`_mean_at`'s, but :meth:`mean`'s own on a baseline on
+        the whole line, and where the hazard can be negative
+        (:meth:`_below_the_baseline`): ``nan`` where it is, and the mean
+        where it is so only past every life. A Weibull's hazard with a
+        shape below 1 falls to 0 far out, where ``sf`` has long been 0;
+        beyond, ``sf`` rises again, and :meth:`_mean_at` reads that as an
+        infinite mean."""
+        if not np.isfinite(float(self.distribution.support[0])):
+            return self._whole_line_mean(rows, params, center)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        out = self._mean_at(rows_c, params)
+        below = self._below_the_baseline(rows, params, center)
+        if below.any():
+            out[below] = self._whole_line_mean(rows[below], params, center)
         return out
 
     def _additive_mean_bounds(
@@ -1232,29 +1247,23 @@ class RestrictedMeanMixin:
     ) -> npt.NDArray:
         """``mean_cb(method='bootstrap' or 'bca')`` of an additive hazards
         model: the interval of each refit's mean at its parameters and
-        baseline point (:meth:`_whole_line_mean` on a baseline on the
-        whole line, else :meth:`_mean_at`). A refit whose additive hazard
-        turns negative somewhere (``h_0(t) + beta'Z < 0``; on the whole
-        line, far before 0, where ``h_0`` dies away) is no distribution
-        there and has no mean: it is left out of that row's interval,
-        which is from the refits that have one, counted in one warning,
-        and refused past half of the refits by the engine's rule, whose
-        warning names what serves. A row whose mean at the estimate is
-        not defined has a ``nan`` bound, said in the same warning (#1939;
-        on a positive support #2006)."""
+        baseline point (:meth:`_additive_mean`). A refit whose additive
+        hazard turns negative somewhere (``h_0(t) + beta'Z < 0``; on the
+        whole line, far before 0, where ``h_0`` dies away) is no
+        distribution there and has no mean: it is left out of that row's
+        interval, which is from the refits that have one, counted in one
+        warning, and refused past half of the refits by the engine's rule,
+        whose warning names what serves. A row whose mean at the estimate
+        is not defined has a ``nan`` bound, said in the same warning
+        (#1939; on a positive support #2006)."""
         whole_line = not np.isfinite(float(self.distribution.support[0]))
 
         def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
-            if whole_line:
-                return self._whole_line_mean(rows, p, center)
-            rows_c = np.asarray(self._centred(rows, center), float)
-            v = self._mean_at(rows_c, p)
-            v[self._negative_somewhere(rows, p, center)] = np.nan
-            return v
+            return self._additive_mean(rows, p, center)
 
         params = self._eval_params()
         n = rows.shape[0]
-        own = np.isnan(self._whole_line_mean(rows, params))
+        own = np.isnan(value(params))
         instead = (
             _WHOLE_LINE_INSTEAD
             if whole_line
@@ -1718,13 +1727,13 @@ class RestrictedMeanMixin:
             )
 
             def mean_at(q: Any) -> npt.NDArray:
+                if additive:
+                    # On the whole line, centred or not, mean()'s, of the
+                    # model at q with its baseline at the fit's centre,
+                    # row by row (#1957).
+                    return self._additive_mean(rows, q, center)
                 if not whole_line:
                     return self._mean_at(rows_c, q)
-                if additive:
-                    # Additive hazards on the whole line, centred or not:
-                    # mean()'s, of the model at q with its baseline at
-                    # the fit's centre, row by row (#1957).
-                    return self._whole_line_mean(rows, q, center)
                 # A baseline on the whole line: the mean is mean()'s, with
                 # its part before 0 (which an additive hazards model works
                 # out along a schedule), at each parameter vector.
@@ -1762,7 +1771,7 @@ class RestrictedMeanMixin:
             )
             if additive:
                 out = self._undefined_mean_bounds(
-                    rows, mean if whole_line else None, params, center, out
+                    rows, mean, params, center, out
                 )
                 self._warn_mean_bound_past_support(
                     rows, out, params, center, cov, alpha_ci, bound
@@ -1772,7 +1781,7 @@ class RestrictedMeanMixin:
     def _undefined_mean_bounds(
         self,
         rows: npt.NDArray,
-        mean: npt.NDArray | None,
+        mean: npt.NDArray,
         params: npt.NDArray,
         center: Any,
         out: npt.NDArray,
@@ -1782,9 +1791,8 @@ class RestrictedMeanMixin:
         defined at the estimate ``params`` (:meth:`mean` is ``nan``: the
         additive hazard turns negative somewhere, so the model is no
         distribution there), said in one warning (principle 13), as the
-        bootstrap bound does (#1939, #1957). ``mean`` is :meth:`mean`'s
-        at the rows where already worked out (a baseline on the whole
-        line).
+        bootstrap bound does (#1939, #1957). ``mean`` is the mean at the
+        rows there (:meth:`_additive_mean`).
 
         The warning names ``rmst_cb`` only where the hazard is negative
         before 0 alone at every such row: on the whole line, where
@@ -1793,8 +1801,6 @@ class RestrictedMeanMixin:
         restricted mean meets the negative hazard too (#1972), and the
         warning says to query rows where the model is a distribution or
         to fit the proportional hazards model."""
-        if mean is None:
-            mean = self._whole_line_mean(rows, params, center)
         known = np.all(np.isfinite(rows), axis=1)
         own = np.isnan(mean) & known
         if not own.any():
@@ -1937,17 +1943,13 @@ class RestrictedMeanMixin:
         with np.errstate(invalid="ignore"):
             reach = finite & (q_hat - z * se_q < 0)
         if not two:
-            whole_line = not np.isfinite(float(self.distribution.support[0]))
             for i in np.flatnonzero(reach):
                 v = cov_u @ G[i]
                 step = 1e-4 / se_q[i]
 
                 def mean_of(theta: npt.NDArray) -> float:
-                    if whole_line:
-                        got = self._whole_line_mean(rows[i : i + 1], theta)
-                    else:
-                        got = self._mean_at(rows_c[i : i + 1], theta)
-                    return float(np.asarray(got, dtype=float)[0])
+                    got = self._additive_mean(rows[i : i + 1], theta, center)
+                    return float(got[0])
 
                 with np.errstate(all="ignore"):
                     slope = mean_of(params + step * v) - mean_of(params)
