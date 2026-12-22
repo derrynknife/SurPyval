@@ -122,9 +122,13 @@ def _first_passages(
 
     Which side is the failed one is the units' vote. A unit whose path
     crosses one way after age 0 votes for the side it crosses to, whenever
-    it does. One whose path crosses both ways votes by its readings, for
-    the way its path moves from its first to its last: only one of its
-    crossings is a failure, and which one is what the side decides. With
+    it does. One whose path crosses both ways votes by its readings: for
+    the way of the first crossing between its first reading and its last,
+    as a unit starts out working, so that crossing is its failure; or,
+    with none between them, for the way its path moves from the first to
+    the last. (Units first read past the threshold that recover within
+    their readings are so read as starting out working: they are the mirror
+    image of units that fail, which their readings cannot tell apart.) With
     no majority it is the threshold against the median reading, as for the
     paths that cross once (``_failure_side``)."""
 
@@ -150,7 +154,13 @@ def _first_passages(
             if a != b
         }
         if len(ways) == 2:
-            votes += np.sign(level(last, row) - level(first, row))
+            # (a path that only touches the threshold does not cross it)
+            own = (first < times) & (times < last)
+            own &= np.array(above[:-1]) != np.array(above[1:])
+            if own.any():
+                votes += 1.0 if above[int(np.argmax(own)) + 1] else -1.0
+            else:
+                votes += np.sign(level(last, row) - level(first, row))
         elif ways:
             votes += ways.pop()
     side = float(np.sign(votes))

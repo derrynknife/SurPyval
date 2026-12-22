@@ -336,6 +336,28 @@ def test_a_few_units_do_not_outvote_the_rest(high):
     np.testing.assert_allclose(got, want[5 - high], rtol=1e-8)
 
 
+@pytest.mark.parametrize("way", [1.0, -1.0], ids=["rising", "falling"])
+def test_units_that_fail_and_recover_within_their_readings(way):
+    # Six units pass 100 at about age 9, turn back at 30 to 36 and end at
+    # about 52, below the 85 they began at; and their mirror image in the
+    # threshold, which falls to failure
+    t, n = np.arange(0, 81, 10.0), 6
+    rng = np.random.default_rng(1)
+    x, i = np.tile(t, n), np.repeat(np.arange(n), t.size)
+    vertex = rng.uniform(30, 36, n)
+    y = 118 - 0.03 * (x - vertex[i]) ** 2 + rng.normal(0, 0.5, x.size)
+    # the earlier root of each unit's own parabola
+    want = []
+    for unit in range(n):
+        coefs = np.polyfit(x[i == unit], y[i == unit], 2)
+        want.append(np.roots(coefs - np.array([0, 0, 100.0])).min())
+    assert 6.9 < min(want) and max(want) < 11.3
+    model = _fit(x, 100.0 + way * (y - 100.0), i, threshold=100.0)
+    assert model._failure_side == way
+    np.testing.assert_allclose(model.pseudo_failure_times, want, rtol=1e-8)
+    np.testing.assert_array_equal(model.c, np.zeros(n))
+
+
 def test_units_all_first_read_after_they_failed():
     # Each fell through 90 at v - 10, after age 0, before its first reading
     # at 12, and climbs back out at v + 10: it failed on the way in

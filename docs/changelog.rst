@@ -151,7 +151,9 @@ v0.35 (unreleased)
   ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
   their first readings) and a rising failure side, with no warning, and have
   11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
-  side is the failed one by the way its readings move. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
+  side is the failed one by its first crossing within its readings, or by the
+  way they move where it has none there; so units first read past the threshold
+  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
   ``predict_failure_time`` follow. A unit on the failed side at its first
   reading whose path was there since age 0 had failed by that reading (left
   censored). Paths that cross once do not change, nor does ``inv_path`` itself
