@@ -514,10 +514,10 @@ for an option's value.
   median was 11.9 for 5.34. The bounds are now searched from points of the
   likelihood region where the function is inside its range, as an offset
   model's have been at a time before its estimated offset. The hazard and
-  the density at time 0 are not among them (#2045): a ``Weibull``,
-  ``Gamma`` or ``LogLogistic`` fit still has ``[inf, inf]`` or ``[0, 0]``
-  there where the data allow shapes on both sides of 1, which makes the
-  bounds ``[0, inf]``.
+  the density at time 0 of a ``Weibull``, ``Gamma`` or ``LogLogistic`` fit,
+  infinite for a shape below 1 and 0 for one above it, had ``[inf, inf]``
+  or ``[0, 0]``; where the data allow shapes on both sides of 1 the bounds
+  are ``[0, inf]`` (#2045).
 - The Wald bounds of ``mean_cb`` and ``mrl_cb`` say so where the mean is
   infinite at the estimate because of a heavy tail, and name the methods
   that can still bound it (#2040). They stay ``[inf, inf]``, as do those of
