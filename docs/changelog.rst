@@ -306,6 +306,28 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   (#2047); and, in the warning of a fit whose offset runs off, those on a
   function (#1926). No bound changes.
 
+- **Six known faults that said nothing now warn.** No number changes, and each
+  stays under "Known limits" in :doc:`Trusting a Bound` until it is fixed:
+
+  - the Wald bounds of an additive hazards regression (``cb``, ``quantile_cb``,
+    ``rmst_cb``) where the interval reaches parameters at which the hazard is
+    negative, as ``mean_cb`` does (#1987);
+  - ``direct_adjustment`` on an additive hazards regression, where some of the
+    rows averaged over have a negative cumulative hazard, so that the adjusted
+    survival can be above 1 (#2007);
+  - ``Hf_tvc``, ``sf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` along a
+    ``CovariatePath`` given as a function that changes so briefly that the call
+    missed it: list the times in ``breakpoints``;
+  - ``cb(method="bootstrap")`` of a ``DiscreteTimeRegression`` with covariates,
+    whose bounds are approximate, as each refit's curve is read at covariates
+    scaled as the original fit scaled them (``method="lr"`` and the Wald
+    default are not affected) (#1894);
+  - the likelihood-ratio bounds of an ``ExponentialAH`` with a constant among
+    its covariates, which can be short (#2049);
+  - a bootstrap or BCa bound at 99% or above that rests on the most extreme
+    refit or two, as a two-sided 99% bound from 200 refits does: the warning
+    gives the ``n_boot`` to ask for (#1907).
+
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
@@ -539,6 +561,15 @@ for an option's value.
   one of its own family, and was right.) The mean and moments of a
   zero-inflated model with an offset and a hazard ratio counted the units
   dead on arrival as failing at the offset.
+- The mean life of a ``RoystonParmar``, of a
+  ``ParametricCompetingRisksRegression`` and of a promotion-time cure
+  (``mean(susceptible=True)``), and the ``mrl`` of a Bayesian fit, depended on
+  the unit of time in the same way, with no warning (#2041). Lives in the
+  millions had a mean of -1 and lives near 1e-6 a mean of 0; the
+  competing-risks mean counted only the part up to its median. They are now
+  the same in every unit, and ``inf`` where the survival falls no faster than
+  ``1 / t`` (a ``RoystonParmar`` on the odds scale with a last slope below 1
+  gave a number).
 - ``mean`` and ``moment`` of a custom distribution, and of a model with a
   hazard ratio, gave a number where the integral is infinite, with no
   warning, and the bounds followed it (#2040): 2778 for a log-logistic life
