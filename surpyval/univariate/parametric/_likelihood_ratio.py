@@ -504,34 +504,6 @@ class ParametricSearches(EstimateAtOneHalf):
             return found
         return "guard", float("nan"), None
 
-    def _lr_beyond_steps(  # type: ignore[override]
-        self,
-        coord: Any,
-        deviance: Callable[[float], float],
-        w: float,
-        w_end: float,
-        direction: Any,
-        crit: float,
-        infinite_above: bool,
-        d_edge: float | None = None,
-    ) -> tuple[float, bool]:
-        """The engine's, but not towards infinity for a family whose
-        likelihood rounding decides far out (``_lr_rounding``): the walk
-        ends at the last place where there is one, and past it the other
-        parameters are held short of where they go, so what is read there
-        is the limit's: the side is open. Where the walk read the profile
-        as level the engine looks past it all the same, unless the last
-        step itself, solved again, is above ``crit``: its bracket has no
-        lower end then, and its search for a crossing did not end (the 99%
-        upper bound on ``b`` of 60 draws of a Beta(6, 6))."""
-        edge = float(coord.edge(direction))
-        if getattr(self.dist, "_lr_rounding", None) and np.isinf(edge):
-            if infinite_above or not deviance(w) < crit:
-                return edge, not infinite_above
-        return super()._lr_beyond_steps(
-            coord, deviance, w, w_end, direction, crit, infinite_above, d_edge
-        )
-
     def _lr_unbounded_ends(self, crit: float) -> tuple[list[int], list[int]]:
         """``(reached, able)``: the ends of the support on which the region
         at ``crit`` reaches a likelihood without limit, and all that can.
