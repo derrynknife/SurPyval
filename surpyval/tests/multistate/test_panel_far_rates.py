@@ -659,3 +659,83 @@ def test_a_probability_reaches_where_an_intensity_is_near_0(
         )
     )
     assert one[0] == pytest.approx(out[side], rel=1e-6)
+
+
+def _regression_of_25():
+    """25 units with one covariate, visited up to four times, deaths timed
+    exactly: a verified maximum."""
+    from surpyval.multistate import PanelMultiStateRegression
+
+    g = np.random.default_rng(8)
+    x, z, s, i = [], [], [], []
+    for unit in range(25):
+        value = float(g.choice([0.0, 0.5, 1.0], size=1)[0])
+        Q = RECOVERY * np.exp(0.5 * value)
+        state, t = int(g.random() < 0.4), 0.0
+        x.append(t), z.append([value]), s.append(STATES[state])
+        i.append(unit)
+        for _ in range(4):
+            gap = float(g.choice([0.5, 1.0, 1.5]))
+            p = np.clip(expm(Q * gap)[state], 0, 1)
+            state = int(g.choice(3, p=p / p.sum()))
+            if state == 2:
+                gap *= float(np.round(g.uniform(0.2, 0.95), 2))
+            t += gap
+            x.append(t), z.append([value]), s.append(STATES[state])
+            i.append(unit)
+            if state == 2:
+                break
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return PanelMultiStateRegression.fit(
+            x, np.array(z), s, i, transitions=MOVES, exact_entry="dead"
+        )
+
+
+@pytest.mark.parametrize(
+    "state, t, side, dev, inside",
+    [
+        (
+            "ill",
+            4.0,
+            1,
+            0.4444814,
+            [-1.31492, -2.05117, -1.63061, 0.04164]
+            + [1.45657, -2.3004, 0.49082, -1.75964],
+        ),
+        (
+            "dead",
+            1.0,
+            0,
+            0.0906391,
+            [-0.96906, -2.97655, -1.95221, 0.09683]
+            + [0.87549, -2.90739, 1.5191, -1.8076],
+        ),
+    ],
+)
+def test_a_probability_past_a_nearer_extreme(state, t, side, dev, inside):
+    # The search from the parameters' profiles stopped at a nearer
+    # extreme, short by 1.2% and 0.19% with no warning. ``inside`` is a
+    # point (log intensities, coefficients) this file's own likelihood
+    # puts in the region, and its own probability there is further out.
+    model = _regression_of_25()
+    assert model.maximum == "verified"
+    crit = _critical(0.01, "two-sided")
+    inside = np.array(inside)
+    assert _covariate_deviance(model, inside) < crit
+    d = model._data
+    first = [d.labels[k] for k in d.first_rows()]
+    start = np.array([first.count(v) for v in STATES]) / len(first)
+    P = _closed_form(np.exp(inside[:4] + inside[4:]), t)
+    there = (start @ P)[STATES.index(state)]
+    sign = 1.0 if side else -1.0
+    assert sign * (there - dev) > 1e-3 * dev
+    ask = dict(state=state, method="lr")
+    out = np.ravel(_silent(lambda: model.cb(t, Z=[1.0], alpha_ci=0.01, **ask)))
+    assert sign * (out[side] - there) > 0
+    assert out[side] == pytest.approx(there, rel=1e-3)
+    bound = ("lower", "upper")[side]
+    one = _silent(
+        lambda: model.cb(t, Z=[1.0], alpha_ci=0.005, bound=bound, **ask)
+    )
+    assert one[0] == pytest.approx(out[side], rel=1e-6)
