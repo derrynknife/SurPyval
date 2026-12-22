@@ -399,6 +399,40 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- One time (or probability) with several covariate rows now gives one
+  value, or one bound, per row, the same as with it repeated once per
+  row, from the functions and bounds that did not pair them so:
+
+  - ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` of ``AdditiveHazards``,
+    the Lin-Ying model, which raised numpy's broadcast error (#1995);
+  - the likelihood-ratio ``cif_cb``, ``iif_cb`` and ``mtbf_cb`` of the
+    proportional intensity models, and the bounds on the totals of
+    ``CauseSpecificProportionalIntensity``, which raised it too (#1996);
+  - ``cri``, ``qf`` and ``quantile_cri`` of a Bayesian regression (a cure
+    and a zero-inflated one among them), ``quantile_cri`` of a Bayesian
+    frailty fit, and ``cri`` and ``quantile_cri`` of a Bayesian Cox fit
+    with the time in an array of one, which raised numpy's reshape or
+    broadcast error (#1997);
+  - ``qf`` of a Bayesian frailty fit, which gave the first row's
+    quantile alone, with no warning (#1997);
+  - ``inv_cif`` of a proportional intensity model, which raised numpy's
+    matmul error, and with as many rows as covariates read the
+    covariates transposed, with no warning (#1996).
+
+- The refusal of times and covariate rows that do not pair told the user
+  to "pass grid=True" on methods that have no ``grid`` (#2002): ``cb`` of
+  ``CoxPH`` (by either likelihood) and of ``IntervalCoxPH``; ``qf`` of
+  the frailty, Lin-Ying, Aalen, Cox-Aalen, Buckley-James, rank-based AFT
+  and Bayesian regressions; the functions of
+  ``ParametricCompetingRisksRegression``; ``cif``, ``sf`` and ``cif_cb``
+  of the recurrent Cox models, and the totals of
+  ``CauseSpecificAndersenGill``; ``cure_given_survival`` of the cure
+  regressions; and a Bayesian regression's ``cri`` and ``quantile_cri``.
+  It now says to evaluate one row at a time there, and names
+  ``grid=True`` only where the method takes it. The Wald ``cif_cb``,
+  ``iif_cb`` and ``mtbf_cb`` of the proportional intensity models (those
+  of a total among them) raised numpy's broadcast error on such rows, and
+  now give the same refusal.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and

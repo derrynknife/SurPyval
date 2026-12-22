@@ -478,8 +478,9 @@ class AdditiveHazardsModel(
         rows = self._prepare_Z(Z)
         # Rows and times paired, as for the other models (#488, #657)
         check_paired_rows(x.size, rows.shape[0], grid=False)
-        bz = np.broadcast_to(
-            np.asarray(rows @ self._coef(), dtype=float), x.shape
+        # (one time is every row's, as one row is every time's: #1995)
+        x, bz = np.broadcast_arrays(
+            x, np.asarray(rows @ self._coef(), dtype=float)
         )
         # Past the last observed time there is no risk set: hold (#400).
         x_held = np.where(x > self.x[-1], self.x[-1], x)

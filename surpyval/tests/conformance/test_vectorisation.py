@@ -17,12 +17,16 @@ A model's functions are elementwise in the query, and keep its shape
   together gives what each gives alone, and one vector broadcasts over
   every time (the survival-tree routing bug);
 - one time with several covariate rows gives what the time repeated once
-  per row gives, from every function and every bound of a function: a
-  ``CoxPH`` fit by its full likelihood gave the first row's value alone,
-  in silence (#1989), and the bootstrap raised numpy's broadcast error
-  (#1970). A model that does not pair them refuses, saying how to ask.
+  per row gives, from every function, quantile and bound: a ``CoxPH`` fit
+  by its full likelihood gave the first row's value alone, in silence
+  (#1989), as did a Bayesian frailty fit's quantile (#1997), and other
+  bounds raised numpy's broadcast error (#1970, #1995, #1996, #1997). A
+  model that does not pair them refuses, saying how to ask;
+- rows that pair with no time are refused, and the refusal names
+  ``grid=True`` only where the method takes it (#2002).
 """
 
+import inspect
 import re
 import warnings
 
@@ -182,6 +186,10 @@ ONE_TIME_SLOW = frozenset(
 )
 
 
+#: How a refusal of covariate rows starts.
+REFUSED = r"Z (has|must be) .*\brows?\b"
+
+
 def _one_time_bounds():
     """(case, bound) for every bound of a function of a model with
     covariates."""
@@ -204,70 +212,35 @@ def _one_time_bounds():
     return params
 
 
-def _check_one_time(case, label, f, t, Z):
-    """``f(t, Z)``, one time ``t`` with the rows ``Z``, against ``f`` at
-    ``t`` repeated once per row, with the time given as a scalar and as an
-    array of one. The reasons of the known failures met, each keyed
-    ``"one_time[<function or bound>][<scalar or array>]"`` and so as
-    narrow as its fault, are returned: numpy's shape error is asserted
-    there, so that a fix fails the test until the entry is deleted."""
-    if case.model_class in ONE_TIME_REFUSED:
-        try:
-            f(t, Z)
-        except ValueError as e:
-            assert re.match(r"Z (has|must be) .*\brows?\b", str(e)), e
-            return []
-        # (a function that pairs them, as the Cox causes' sf does)
-    try:
-        ref = np.asarray(f(np.full(len(Z), t), Z), float)
-    except ValueError:
-        # A model of one covariate vector a call refuses rows either way.
-        assert case.z_style == "single", label
-        with pytest.raises(ValueError):
-            f(t, Z)
-        return []
-    assert ref.shape[0] == len(Z), (label, ref.shape)
-    known = []
-    for form, x in (("scalar", t), ("array", np.array([t]))):
-        reason = case.xfail.get(f"one_time[{label}][{form}]")
-        if reason:
-            with pytest.raises(ValueError, match="broadcast|cannot reshape"):
-                f(x, Z)
-            known.append(reason)
-            continue
-        got = np.asarray(f(x, Z), float)
-        assert got.shape == ref.shape, (label, got.shape, ref.shape)
-        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0, err_msg=label)
-    return known
-
-
-@pytest.mark.parametrize("case", cases_for("one_time"))
-def test_one_time_with_several_rows(case):
-    model = fitted(case)
-    known = []
+def _paired_calls(case, model):
+    """``(label, method, values, call)`` of each function of a model with
+    covariates, and of its ``qf(p, Z)`` (which the registry lists only
+    where it needs no covariates): ``call(values, Z)`` calls it."""
     for fname, event in calls(case):
         if fname in case.jump_functions:
             # (a jump between the query's points: not a function of the
             # time alone)
             continue
-        x = query(case, fname)
-        known += _check_one_time(
-            case,
-            fname,
-            lambda x, Z, f=fname, e=event: call_native(
-                case, model, f, x, Z, e
-            ),
-            x[len(x) // 2],
-            case.Z,
-        )
-    if known:
-        pytest.xfail("; ".join(sorted(set(known))))
+
+        def function(x, Z, fname=fname, event=event):
+            return call_native(case, model, fname, x, Z, event)
+
+        yield fname, getattr(model, fname), query(case, fname), function
+    if "qf" not in case.functions and hasattr(model, "qf"):
+        takes = inspect.signature(model.qf).parameters
+        kwargs = {k: v for k, v in case.call_kwargs.items() if k in takes}
+
+        def quantile(p, Z):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return model.qf(p, Z, **kwargs)
+
+        yield "qf", model.qf, Q_PROBS, quantile
 
 
-@pytest.mark.parametrize("case, spec", _one_time_bounds())
-def test_one_time_with_several_rows_bounds(case, spec):
-    """Of the first function the method bounds, two-sided."""
-    model = fitted(case)
+def _paired_bound(case, spec, model):
+    """The first function ``spec`` bounds, two-sided, as
+    :func:`_paired_calls` gives a function: ``(method, values, call)``."""
     kwargs = dict(spec.kwargs)
     if spec.on:
         kwargs["on"] = spec.on[0]
@@ -278,13 +251,76 @@ def test_one_time_with_several_rows_bounds(case, spec):
         x = np.asarray(spec.query, float) if spec.query else case.x
     else:
         x = Q_PROBS
+    method = getattr(model, spec.method)
 
     def bound(x, Z):
         # (the values: the warnings are test_warnings.py's)
         with warnings.catch_warnings(), np.errstate(all="ignore"):
             warnings.simplefilter("ignore")
-            return getattr(model, spec.method)(x, Z, *cause, **kwargs)
+            return method(x, Z, *cause, **kwargs)
 
-    known = _check_one_time(case, spec.name, bound, x[len(x) // 2], case.Z[:4])
-    if known:
-        pytest.xfail("; ".join(sorted(set(known))))
+    return method, x, bound
+
+
+def _check_one_time(case, label, f, t, Z):
+    """``f(t, Z)``, one time ``t`` with the rows ``Z``, against ``f`` at
+    ``t`` repeated once per row, with the time given as a scalar and as an
+    array of one."""
+    if case.model_class in ONE_TIME_REFUSED:
+        try:
+            f(t, Z)
+        except ValueError as e:
+            assert re.match(REFUSED, str(e)), e
+            return
+        # (a function that pairs them, as the Cox causes' sf does)
+    try:
+        ref = np.asarray(f(np.full(len(Z), t), Z), float)
+    except ValueError:
+        # A model of one covariate vector a call refuses rows either way.
+        assert case.z_style == "single", label
+        with pytest.raises(ValueError):
+            f(t, Z)
+        return
+    assert ref.shape[0] == len(Z), (label, ref.shape)
+    for x in (t, np.array([t])):
+        got = np.asarray(f(x, Z), float)
+        assert got.shape == ref.shape, (label, got.shape, ref.shape)
+        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0, err_msg=label)
+
+
+def _check_unpaired(label, method, f, x, Z):
+    """Two times with three rows are refused, and the refusal says to
+    pass ``grid=True`` where ``method`` takes it, and only there."""
+    with pytest.raises(ValueError) as refusal:
+        f(x[:2], Z[:3])
+    said = str(refusal.value)
+    assert re.match(REFUSED, said), (label, said)
+    takes_grid = "grid" in inspect.signature(method).parameters
+    assert ("grid=True" in said) == takes_grid, (label, said)
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_one_time_with_several_rows(case):
+    model = fitted(case)
+    for label, _, x, f in _paired_calls(case, model):
+        _check_one_time(case, label, f, x[len(x) // 2], case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_one_time_with_several_rows_bounds(case, spec):
+    """Of the first function the method bounds, two-sided."""
+    _, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_one_time(case, spec.name, bound, x[len(x) // 2], case.Z[:4])
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_rows_that_do_not_pair(case):
+    model = fitted(case)
+    for label, method, x, f in _paired_calls(case, model):
+        _check_unpaired(label, method, f, x, case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_rows_that_do_not_pair_bounds(case, spec):
+    method, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_unpaired(spec.name, method, bound, x, case.Z)
