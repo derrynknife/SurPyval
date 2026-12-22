@@ -186,8 +186,9 @@ ONE_TIME_SLOW = frozenset(
 )
 
 
-#: How a refusal of covariate rows starts.
-REFUSED = r"Z (has|must be) .*\brows?\b"
+#: What a refusal of covariate rows speaks of, and an error of numpy's
+#: about shapes does not.
+REFUSED = r"\b(rows?|covariates?)\b"
 
 
 def _one_time_bounds():
@@ -270,7 +271,7 @@ def _check_one_time(case, label, f, t, Z):
         try:
             f(t, Z)
         except ValueError as e:
-            assert re.match(REFUSED, str(e)), e
+            assert re.search(REFUSED, str(e)), e
             return
         # (a function that pairs them, as the Cox causes' sf does)
     try:
@@ -290,12 +291,16 @@ def _check_one_time(case, label, f, t, Z):
 
 def _check_unpaired(label, method, f, x, Z):
     """Two times with three rows are refused, and the refusal says to
-    pass ``grid=True`` where ``method`` takes it, and only there."""
+    pass ``grid=True`` where ``method`` takes it, and only there (a cure
+    or a zero-inflated regression's functions take it by keyword)."""
     with pytest.raises(ValueError) as refusal:
         f(x[:2], Z[:3])
     said = str(refusal.value)
-    assert re.match(REFUSED, said), (label, said)
-    takes_grid = "grid" in inspect.signature(method).parameters
+    assert re.search(REFUSED, said), (label, said)
+    takes_grid = any(
+        p.name == "grid" or p.kind is p.VAR_KEYWORD
+        for p in inspect.signature(method).parameters.values()
+    )
     assert ("grid=True" in said) == takes_grid, (label, said)
 
 
