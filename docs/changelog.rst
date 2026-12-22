@@ -399,6 +399,15 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- ``cb(..., method='lr')`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could stop short of its region with no
+  warning (#2016): the part of the region where an intensity goes to 0
+  was missed where the probability's extreme is there. On the
+  conformance fixture the 80% upper bound on being ``'ill'`` at 4 was
+  0.33388, where the region reaches 0.33654 (0.8% short). The bound is
+  now also searched from each intensity near 0 that the region holds, and
+  is only ever taken further. A call takes longer: about 2 s more at two
+  times on the fixture, and 6 s with a covariate.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and

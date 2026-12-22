@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-22
+
+### `cb` of the panel models searched from intensities near 0 (22 Dec 2026, #2016)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio `cb` of `PanelMultiState` and its regression is searched again, outside the shared search, from each intensity whose profile stays in the region as it goes to 0 (`_panel_bounds._from_near_zero`; the start is the end of the points `_Side` followed, so it is joined to the estimate). The further of the two answers is the bound, so none gets nearer. Intensities estimated at 0 already start there. | coordinator (22 Dec 2026) | A bound within 0.1% of its region's end counts as right in 0.34; the fixture's `cb(4.0, 'ill')` was short by 0.8% at 0.2 and 0.5% at 0.05, silently. The shared search is not changed in 0.34 (19 Dec 2026). On 696 ends of 18 fits, five were short by more than 0.05% before and none after, against a search from more starts. | done |
+
 ## 2026-12-21
 
 ### Panel multi-state likelihood-ratio bounds at rates far from the fit, and from an intensity at 0 (21 Dec 2026, #1954)
