@@ -1341,7 +1341,7 @@ class NonParametric(
             alpha_ci / 2`` levels of the refits' survival there, each the
             ``(n_boot + 1) p``-th smallest (Davison and Hinkley 1997,
             section 5.2.2). These are the bounds ``bootstrap_cb`` gave
-            (deprecated in v0.33). The percentile interval respects a
+            (removed in v0.34). The percentile interval respects a
             monotone map (Efron and Tibshirani 1993, section 13.6), so the
             bounds on ``'ff'`` and ``'Hf'`` are those on ``'sf'`` mapped;
             ``bound_type`` and ``dist`` do not apply to it. With

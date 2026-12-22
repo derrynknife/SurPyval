@@ -90,13 +90,12 @@ demonstration needs):
   at which the profile likelihood has fallen by the chi-squared amount.
   It is the better bound with few trials or a reliability near 1.
 - ``method="parametric_bootstrap"``, for data given as failures and
-  trials, is the parametric bootstrap (``"bootstrap"``, its old name
-  here, is deprecated and will be removed in v0.34: ``"bootstrap"`` is
-  the case bootstrap everywhere else, and a growth test, one series of
-  stages, has none): the test is rerun ``n_boot`` times (1000 by
-  default) with the fitted model as the truth, each rerun refitted, and
-  the bounds are the percentiles of the refitted reliabilities. Give
-  ``random_state`` to repeat it exactly.
+  trials, is the parametric bootstrap: the test is rerun ``n_boot``
+  times (1000 by default) with the fitted model as the truth, each rerun
+  refitted, and the bounds are the percentiles of the refitted
+  reliabilities. Give ``random_state`` to repeat it exactly.
+  (``"bootstrap"``, the case bootstrap, is refused: a growth test is one
+  series of stages, with no independent units to resample.)
 
 A one-sided bound at ``alpha_ci`` above one half is on the far side of
 the estimate (the other side's bound at ``1 - alpha_ci``). ``"bca"`` and
