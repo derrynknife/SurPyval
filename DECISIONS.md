@@ -27,6 +27,15 @@ Design decisions made while working on the open issues, with the reason for each
 | An offset is also held at ten distances from the first failure, and the refit goes on from each that is better than its neighbours. A point where the likelihood is unbounded (an offset a hair from the first failure) is not counted. | proposed | On the data set of #1926 the likelihood with the median held has two maxima over the offset; the refit from the estimate found only the far one, and called the short bound right. | proposed |
 | A quantile of a discrete distribution is refused, with `ff` at the count to check instead; `rmst_cb`, `mrl_cb`, `cs_cb` and `cb_tvc` are left for later. | proposed | It moves in steps, so it cannot be held at a value. | proposed |
 
+### A model gives its own likelihood-ratio bounds where its region has a closed form (22 Dec 2026)
+
+A closed form belongs to the model, and the shared search serves the rest. A distribution that has one defines `_lr_closed_form(model, kind, at, crit)`, which returns the least and the greatest value of what is asked for over the region of deviance at most `crit`, or `None` to hand over to the search. `LikelihoodRatioMixin._lr_closed_form` asks it first, for `param_cb`, `cb`, `quantile_cb` and `mean_cb` alike, and settles the level and the side, so a model says nothing of either; a refusal of a wrong name or option stays the search's. The model states in one method when its formula holds (the `Uniform`'s is `_lr_triangle`), and anything not covered there is searched. `surpyval/_likelihood_ratio/` does not know of it. The tests compare the formula with a grid of the region that uses none of the package, fail if the search is asked where the formula holds, and check that it is asked where it does not. The searches keep a test of their own on the same region (a `Uniform` with a truncation window far outside the data).
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A closed form of a likelihood-ratio region is in the model itself, as above; the `Uniform` on exact data is the first. | maintainer | A formula is right at every level and takes no search, and the shared search need not know of any one family. | done |
+| The `Uniform`'s formula is not used on truncated data, with an end fixed, or at a level so near 1 that its critical value is infinite in double precision. Its `cs_cb`, `mrl_cb` and `rmst_cb` are still searched. | proposed | With an end fixed the region is an interval, and a truncation window can cut the triangle. The last three were not part of the first step; they have closed forms on the same triangle. | open |
+
 ### One page on how far to trust a bound (21 Dec 2026, #2005)
 
 | Decision | By | Reason | Status |
