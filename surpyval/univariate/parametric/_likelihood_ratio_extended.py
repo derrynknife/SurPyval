@@ -59,6 +59,11 @@ _LR_ON_EDGE = 1e-3
 #: the offset's profile, at ``spread * 10**k`` below its estimate.
 _LR_LIMIT_RUNGS = 8
 
+#: The most the deviance rises from the fit to ``lfp_p`` at 1, the others
+#: held, for the searches to move it in its edge coordinate
+#: (``ExtendedLikelihoodRatio._lr_edges``): the rise that sets the
+#: coordinate's own scale, so 1 is within that scale of the estimate.
+_LR_NEAR_EDGE = 1.0
 
 #: The first step of that walk where the parameter has no Wald standard
 #: error (an estimate on the edge has none).
@@ -384,6 +389,42 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             # edge, where the fit stopped short of it
             kept[idx] = max(float(dev), 0.0) if not onp.isnan(dev) else dev
         return kept[idx]
+
+    def _lr_edges(self) -> list[tuple[float | None, float | None]]:
+        """The edge coordinates' scales
+        (``LikelihoodRatioSearches._lr_edges``), with one for ``lfp_p``
+        wherever its closed edge, 1, is within that scale of the estimate
+        (``_LR_NEAR_EDGE``).
+
+        The searches moved ``lfp_p`` in its logit, scaled by the logit's
+        Wald standard error. With the estimate at 1, where the fit stops a
+        few millionths short, or a few thousandths below it, that is in
+        the hundreds or thousands: a search from the estimate ran to the
+        end of the logit, or did not move, and kept an ``lfp_p`` of 1
+        where the deviance falls all the way in to 0.4. It read the plain
+        model's profile for the limited-failure one's: a Weibull's 95%
+        upper bound on ``beta`` was 4.44 for 6.05, with no warning
+        (#2026)."""
+        edges = super()._lr_edges()
+        idx = self._p_idx
+        if idx is None or idx in self._held or edges[idx][1] is not None:
+            return edges
+        theta = onp.asarray(self.params, dtype=float)
+        key = theta.tobytes()
+        kept = self.__dict__.get("_lr_p_edge_kept")
+        if kept is None or kept[0] != key:
+            at_one = theta.copy()
+            at_one[idx] = 1.0
+            scale = None
+            with ignoring_warnings(), onp.errstate(all="ignore"):
+                nll_hat = float(self._lr_neg_ll(theta))
+                rise = 2.0 * (float(self._lr_neg_ll(at_one)) - nll_hat)
+                if rise <= _LR_NEAR_EDGE:
+                    scale = self._lr_edge_scale(idx, 1.0, -1.0, 1.0, nll_hat)
+            kept = self.__dict__["_lr_p_edge_kept"] = (key, scale)
+        out = list(edges)
+        out[idx] = (edges[idx][0], kept[1])
+        return out
 
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """One side of the likelihood-ratio interval on ``phi[idx]``; see

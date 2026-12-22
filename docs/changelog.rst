@@ -417,6 +417,17 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
+  could stop far short of their region with no warning, at any level,
+  where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).
+  The search for the other parameters' profile stayed at an ``lfp_p`` of
+  1, so it read the plain distribution's profile and not the
+  limited-failure one's. The bound most often short was the upper bound on
+  a shape: on 5 failures and 10 survivors, the 95% upper bound on a
+  Weibull's ``beta`` was 4.44 and is 6.05. About one such fit in ten was
+  affected, large samples among them. The bounds on functions (``cb`` and
+  the rest) are corrected with them. Fits with ``lfp_p`` well inside its
+  range are unchanged.
 - The Wald ``quantile_cb`` (the default) now warns where the probability
   asked for is near the share that can ever fail (``lfp=True`` and the
   cure regressions) or the share failed at 0 (``zi=True`` and the
