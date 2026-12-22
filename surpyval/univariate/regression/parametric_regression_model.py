@@ -337,6 +337,9 @@ class ParametricRegressionModel(
     #: (``surpyval.utils.no_maximum``): ``"verified"`` (a zero gradient and
     #: a positive-definite Hessian), ``"unverified"`` or ``"no finite
     #: maximum"``, each as the fit's warnings say (principles 12 and 13);
+    #: ``"local maximum"`` for an additive hazards fit that is one, on a
+    #: likelihood that is unbounded as the baseline concentrates at the
+    #: last failure (``additive_hazards._ridge``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
     #: Whether the model was fitted to time-varying covariates
@@ -1300,6 +1303,15 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
+        if self.maximum == "local maximum":
+            out += (
+                "\nMaximum             : local. The likelihood has no "
+                "highest point for this data,"
+                "\n                      which is common for additive "
+                "hazards. These are the"
+                "\n                      sensible estimates, and nothing is "
+                "wrong with your data."
+            )
         data_line = self._data_repr()
         if data_line:
             out += "\nData                : " + data_line

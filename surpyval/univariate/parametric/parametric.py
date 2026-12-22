@@ -749,6 +749,9 @@ class Parametric(
         - ``"verified"``: a maximum-likelihood fit whose answer is
           verifiably a maximum (a zero gradient and a positive-definite
           Hessian), or exact (a closed form);
+        - ``"local maximum"``: such an answer where the likelihood is
+          known to be unbounded elsewhere, which only an additive hazards
+          regression reports;
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;

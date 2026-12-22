@@ -35,23 +35,34 @@ from surpyval.utils.warnings import caller_stacklevel
 #: finite maximum"``, one that warns its search did not reach a verified
 #: maximum (:func:`warn_unverified`) is ``"unverified"``, and a fit that
 #: warns neither is ``"verified"``: its answer has a zero gradient and a
-#: positive-definite Hessian (or is exact, a closed form). ``"not
+#: positive-definite Hessian (or is exact, a closed form). ``"local
+#: maximum"`` is such an answer where the likelihood is known to be
+#: unbounded elsewhere (an additive hazards model whose baseline can
+#: concentrate at the last failure): the sensible, interior estimate, but
+#: not the highest point of the likelihood, which has none. ``"not
 #: applicable"`` is a model whose parameters do not come from maximising a
 #: likelihood, and ``"unknown"`` one restored from a dictionary saved
 #: without it.
 MAXIMUM_STATES = (
     "verified",
+    "local maximum",
     "unverified",
     "no finite maximum",
     "not applicable",
     "unknown",
 )
 
+#: The states of a fit whose answer is a stationary point with a
+#: positive-definite information: where its standard errors, and a test
+#: against a model nested in it, have their usual footing.
+AT_A_MAXIMUM = ("verified", "local maximum")
+
 
 def combined_maximum(states: Iterable[str]) -> str:
     """The ``maximum`` of a model fitted in parts (a cause at a time, a
     margin at a time): the worst of its parts' states -- ``"no finite
-    maximum"``, then ``"unverified"``, then ``"unknown"`` -- and
+    maximum"``, then ``"unverified"``, then ``"local maximum"``, then
+    ``"unknown"`` -- and
     ``"verified"`` only where every part with a likelihood is; ``"not
     applicable"`` where none has one.
 
@@ -60,11 +71,19 @@ def combined_maximum(states: Iterable[str]) -> str:
     >>> from surpyval.utils.no_maximum import combined_maximum
     >>> combined_maximum(["verified", "unverified"])
     'unverified'
+    >>> combined_maximum(["verified", "local maximum"])
+    'local maximum'
     >>> combined_maximum(["verified", "not applicable"])
     'verified'
     """
     found = set(states)
-    for state in ("no finite maximum", "unverified", "unknown", "verified"):
+    for state in (
+        "no finite maximum",
+        "unverified",
+        "local maximum",
+        "unknown",
+        "verified",
+    ):
         if state in found:
             return state
     return "not applicable"
