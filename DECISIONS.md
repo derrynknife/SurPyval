@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### Likelihood-ratio searches with `lfp_p` estimated at or near 1 (22 Dec 2026, #2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where 1 is within one unit of deviance of the estimate of `lfp_p`, the other parameters held (`_LR_NEAR_EDGE`), the likelihood-ratio searches of a limited-failure fit move `lfp_p` in the engine's edge coordinate, as they do a parameter estimated on the edge of its space, and not in its logit. The override is the family's own (`ExtendedLikelihoodRatio._lr_edges`); the engine is unchanged. | proposed | The fit stops a few millionths short of 1, more than the engine's rule for "on the edge" allows, and the logit's Wald standard error, the searches' scale, is then in the thousands: the search stayed at 1. An extra start inside the space and a cap on the scale, together, also gave the parameters' profiles, but left some of `cb`'s bounds off their end. The rule takes in estimates near 1 because the same bounds were short with the estimate at 0.998 to 0.99999; at 0.9 and 0.99 the two coordinates give the same bounds to 1e-9. | done |
+
 ### One time with several covariate rows, and what a refusal of rows that do not pair says (22 Dec 2026, #1995, #1996, #1997, #2002)
 
 | Decision | By | Reason | Status |
