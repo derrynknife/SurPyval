@@ -308,7 +308,11 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   fitter's rule on each simulated data set, and kept where the user gave them
   (its spline baseline now records which, ``knots_given``). The covariate row
   is taken as the model's own ``sf`` takes it, a Series or dict by name for a
-  fit with named covariates. Time-varying covariates, truncated and left- or
+  fit with named covariates; on a fit from plain arrays, whose rows are read in
+  order, a Series labelled by the coefficients' names out of their order
+  (``coef_1, coef_0``) is refused. A refused row's message gives the names the
+  row is read by: for a formula, its variables, not its design columns.
+  Time-varying covariates, truncated and left- or
   interval-censored data, weighted and penalised fits, the distributional, cure
   and zero-inflated regressions, the proportional odds, additive hazards and
   accelerated life families, a discrete or custom baseline, aliased
