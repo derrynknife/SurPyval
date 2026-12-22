@@ -406,6 +406,81 @@ v0.34 (unreleased)
   0.0241. Each ``df`` bound of these fits is now searched a second time
   from the edges of the region along the hazard and the cumulative hazard,
   and the further answer is given.
+- Likelihood-ratio bounds of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
+  lower bound about 1e-15 to 1e-18) with no warning, at any level, and
+  which calls did so depended on the processor and the numpy build
+  (#1954). The transition probabilities lost their digits once a rate
+  passed about 1e9 a gap, the likelihood read better than it is, and the
+  search ended there. They are now right at any rate. Where the data do
+  not reject any rate, however large (visits a fast exchange between two
+  states explains about as well as the fit), the bound is ``inf``, and
+  that of the mean stay 0; where the profile crosses the critical value,
+  a bound of ``param_cb`` or ``sojourn_cb`` is the crossing
+  (``sojourn_cb('ill', alpha_ci=0.2, bound='lower')`` of the conformance
+  fixture is 0.1123, for 1.6e-15 on some builds). ``cb`` reads the same
+  corrected probabilities. Fits whose rates are not large, and their Wald
+  bounds, are unchanged. A bootstrap or BCa bound changes where a refit
+  ran off to a large rate (such refits have no finite maximum, before and
+  after, and are counted in the bound's warning); every other refit is
+  the same.
+- Likelihood-ratio bounds of ``PanelMultiState`` (with no covariates,
+  periods or misclassification) on a fit with an intensity estimated at 0
+  could stop short of their region with no warning (#1954): the search
+  started from a log intensity near -20, where the likelihood is flat in
+  it. It now starts from the rate at 0, the edge of the closed space, as
+  ``ParametricPanelMultiState``'s does. An intensity such a fit's data say
+  nothing about has the upper bound ``inf`` (it was 8.5e37). The answer
+  of ``param_cb``'s search is also checked against the parameter's
+  profile, followed from the estimate, and taken out to its crossing
+  where it is short.
+- A one-sided likelihood-ratio bound on a function at ``alpha_ci=0.5``
+  (``cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``mrl_cb`` and
+  ``cs_cb`` with ``method='lr'``) raised an error in 0.33: ``status`` (an
+  ``AttributeError``) on most parametric distributions, and ``xtol too
+  small`` on some fits of any model (#1998). The critical value is 0
+  there, so the bound is the estimate, as a parameter's bound at that
+  level is, and it is now returned with no warning. On the other models
+  with a likelihood-ratio bound on a function (the parametric regressions
+  and the recurrent-event models among them) it was within about 1e-4 of
+  the estimate, or ``nan`` with a warning at some covariate rows far from
+  the data, and is now the estimate itself. A fit that is not the maximum
+  (a simpler model fits better) has ``nan`` there, with a warning (a
+  discrete quantile, ``inf`` with a warning). Bounds at every other level
+  are unchanged.
+- The restricted mean of an additive hazards model is ``nan``, with one
+  warning, at a covariate row whose hazard ``h_0(t) + beta'Z`` is negative
+  on part of ``[0, tau]`` (#1972). The model is not a distribution there,
+  and ``sf`` was already ``nan``, but ``rmst``, ``rmst_cb`` (every method)
+  and ``rmst_diff`` returned numbers with no warning, one of them an RMST
+  of 5.0007 to ``tau = 5``. The warning counts the pairs of ``tau`` and
+  row and says what to use instead: rows where the model is a
+  distribution, a shorter ``tau`` where the hazard turns negative only
+  after 0, or a proportional hazards model. A bootstrap refit with no
+  restricted mean at a pair is left out of its interval and counted, and
+  past half of the refits the bound is refused, as for ``mean_cb``; that
+  changes the bootstrap and BCa bounds of the pairs with such refits. The
+  restricted mean of ``direct_adjustment`` is ``nan`` with a warning where
+  it averages over such a row. Every other restricted mean is unchanged.
+- ``cb``, ``rmst_cb`` and the other likelihood-ratio bounds of a regression
+  no longer raise scipy's "The function value at x=... is NaN; solver
+  cannot continue" (#1971). It came out on additive hazards fits that end
+  on the boundary of the model's support (a centred ``LogNormalAH``): the
+  bound is now ``nan`` with a warning that says so and names the Wald
+  bound, and the other bounds of the call are returned. ``cb`` with
+  ``method='lr'`` no longer searches at a time outside the support, whose
+  bound is ``nan``.
+- ``mean`` and ``mean_cb`` of an additive hazards model fitted with
+  ``center=True`` were often ``nan`` at the covariate means
+  (``Z.mean(axis=0)``), where ``beta'(Z - center)`` is 0 but for its
+  rounding error, about -1e-17: the hazard was read as negative. A
+  negative value no larger than that error now counts as 0.
+- The additive hazards warnings name a proportional hazards model that
+  exists (#1992): ``NormalPH`` for ``AH(Gauss)`` (they named ``GaussPH``),
+  and ``PH(Gompertz)`` for a baseline with no model of its own (they named
+  ``GompertzPH``, or none). The bootstrap ``mean_cb`` of a baseline on the
+  whole line names ``rmst_cb`` only where every row with no mean has a
+  restricted mean.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which
@@ -794,6 +869,16 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``param_cb`` on a coefficient the fit aliased now refuses what the
+  asked method refuses on an estimated one, in the same words, before it
+  answers ``nan``, on every regression that aliases a coefficient: an
+  ``n_boot`` that is not a whole number of at least 2 or a seed that is
+  not one (``method="bootstrap"``, ``"bca"`` or
+  ``"parametric_bootstrap"``), ``n_boot`` given to ``CoxAalen``'s Wald
+  bound, ``cluster`` labels that do not match the rows, and a bound that
+  needs data or a covariance the model does not have. Each was answered
+  with ``nan`` and the aliased-coefficient warning. A valid call is
+  answered as before (#1985).
 - ``PanelMultiState`` and ``PanelMultiStateRegression``: on a fit with no
   finite maximum (``maximum`` is ``"no finite maximum"``), ``method='lr'``
   is now refused by ``param_cb``, ``cb`` and ``sojourn_cb`` with a

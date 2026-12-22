@@ -157,3 +157,34 @@ def test_a_warning_is_of_the_answer_given(monkeypatch):
     assert "at x = [2.0]" in said
     assert check.FOUND["search"] in said
     assert check.FOUND["witness"] not in said
+
+
+@pytest.mark.parametrize("stops", ["df", "df-further"])
+def test_a_search_that_stops(monkeypatch, stops):
+    # Stopped at parameters with no likelihood, the first search leaves
+    # the bound not found and the warning says why; the second leaves the
+    # first's answer, with nothing to say.
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    model = _fit(True)
+    band = lr.RegressionLikelihoodRatio._lr_band
+
+    def stopping(self, queries, order, psi_of, key_of, kind, *rest):
+        if kind == stops:
+            raise ValueError(
+                "The function value at x=0.1 is NaN; solver cannot continue."
+            )
+        return band(self, queries, order, psi_of, key_of, kind, *rest)
+
+    monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", stopping)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = model.cb(X, [0.0, 1.8], on="df", method="lr", alpha_ci=0.01)
+    said = [str(w.message) for w in caught]
+    if stops == "df":
+        assert np.all(np.isnan(got))
+        (lost,) = said
+        assert "at x = [8.0] (a search stopped at parameters" in lost
+    else:
+        np.testing.assert_allclose(got, [0.031088, 0.045985], rtol=2e-5)
+        assert said == []

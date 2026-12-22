@@ -91,3 +91,81 @@ def test_the_issues_likelihood_ratio_bound_does_not_raise(fitted):
     if np.all(np.isfinite(out)):
         k = fitted.parameter_names.index("ill -> healthy: intensity")
         assert out[0] <= fitted.params[k] <= out[1]
+
+
+def _several_in_a_row():
+    """Four states, with several estimated pairs in one row (and a held
+    one beside them), one alone in another, and three estimated initial
+    probabilities' logits."""
+    from surpyval.multistate._hidden import Hidden
+    from surpyval.multistate.transitions import TransitionMatrix
+
+    tm = TransitionMatrix([(0, 1), (1, 2), (2, 3)], states=[0, 1, 2, 3])
+    pairs = [(0, 1), (0, 2), (0, 3), (1, 0), (1, 2), (1, 3), (2, 1)]
+    held = [np.nan, np.nan, np.nan, np.nan, 0.15, np.nan, np.nan]
+    return Hidden(tm, pairs, np.array(held), np.zeros(4), [0, 1, 2, 3])
+
+
+#: Near and far logits, alike and mixed: the six pairs' (three of row 0,
+#: two of row 1, one of row 2), then the three initial ones'.
+LOGITS = [
+    (0.3, -1.2, 0.8, -2.0, 0.1, 1.5, 0.4, -0.7, 1.1),
+    (30.0, 29.0, -3.0, -25.0, 2.0, 35.0, 33.0, 32.5, -8.0),
+    (400.0, 399.0, 401.5, -400.0, 400.0, 700.0, 380.0, 381.0, 379.0),
+    (800.0, -800.0, 799.0, 1e4, 1e4 - 2.0, -1e4, -1e4, 900.0, 901.0),
+    (-800.0, -1e4, -400.0, -720.0, -745.0, 1e4, -800.0, -801.0, -1e4),
+]
+
+
+@pytest.mark.parametrize("logits", LOGITS)
+def test_each_row_of_the_derivatives_sums_to_0(logits):
+    hd = _several_in_a_row()
+    eta_e, eta_pi = hd.split(np.array(logits))
+    E, dE = hd.emission(eta_e)
+    pi, dpi = hd.initial(eta_pi)
+    assert dE.shape == (6, 4, 4) and dpi.shape == (3, 4)
+    np.testing.assert_allclose(E.sum(axis=1), 1.0, rtol=0, atol=5e-16)
+    np.testing.assert_allclose(pi.sum(), 1.0, rtol=0, atol=5e-16)
+    np.testing.assert_allclose(dE.sum(axis=2), 0.0, rtol=0, atol=5e-16)
+    np.testing.assert_allclose(dpi.sum(axis=1), 0.0, rtol=0, atol=5e-16)
+
+
+@pytest.mark.parametrize("logits", LOGITS)
+def test_the_derivatives_of_several_pairs_in_a_row_are_exact(logits):
+    mp = pytest.importorskip("mpmath")
+    hd = _several_in_a_row()
+    eta_e, eta_pi = hd.split(np.array(logits))
+    E, dE = hd.emission(eta_e)
+    pi, dpi = hd.initial(eta_pi)
+
+    def softmax(etas, whole):
+        """The first (logit 0) and the others' shares of ``whole``, and
+        their derivatives by each logit (one row each)."""
+        w = [mp.mpf(1)] + [mp.exp(mp.mpf(float(v))) for v in etas]
+        total = mp.fsum(w)
+        p = [v / total for v in w]
+        d = [
+            [whole * p[a] * ((a == b) - p[b]) for a in range(len(w))]
+            for b in range(1, len(w))
+        ]
+        return [whole * v for v in p], d
+
+    with mp.workdps(60):
+        expected, dexpected = np.eye(4), np.zeros((6, 4, 4))
+        expected[1, 2] = 0.15
+        for row, cols, where, whole in (
+            (0, [0, 1, 2, 3], [0, 1, 2], mp.mpf(1)),
+            (1, [1, 0, 3], [3, 4], 1 - mp.mpf(0.15)),
+            (2, [2, 1], [5], mp.mpf(1)),
+        ):
+            p, d = softmax(eta_e[where], whole)
+            expected[row, cols] = [float(v) for v in p]
+            for j, by in zip(where, d):
+                dexpected[j, row, cols] = [float(v) for v in by]
+        p, d = softmax(eta_pi, mp.mpf(1))
+        start = [float(v) for v in p]
+        dstart = [[float(v) for v in by] for by in d]
+    np.testing.assert_allclose(E, expected, rtol=1e-13, atol=1e-300)
+    np.testing.assert_allclose(pi, start, rtol=1e-13, atol=1e-300)
+    np.testing.assert_allclose(dE, dexpected, rtol=0, atol=5e-16)
+    np.testing.assert_allclose(dpi, dstart, rtol=0, atol=5e-16)

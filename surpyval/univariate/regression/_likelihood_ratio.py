@@ -27,7 +27,6 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
-from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
@@ -35,6 +34,7 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     signed_side,
 )
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -64,6 +64,30 @@ _FURTHER = 1e-6
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
 LR_NAMES = ("lr", "likelihood", "likelihood-ratio", "profile")
+
+
+#: What a call's searches keep (``check.note``) where one stopped at
+#: parameters with no likelihood (``_stopped_on_nan``).
+_STOPPED = "stopped"
+
+
+def _stopped_on_nan(err: ValueError) -> bool:
+    """Whether ``err`` is scipy's root finder's, asked for a function that
+    is ``nan`` at a point."""
+    return "is NaN; solver cannot continue" in str(err)
+
+
+def _why_not_found() -> str:
+    """Why the current call's bound was not found, in its warning's
+    words."""
+    if _STOPPED in found_so_far():
+        return (
+            "a search stopped at parameters where the likelihood or the "
+            "function bounded is not defined, as it can on a fit at the "
+            "boundary of the model's support, or the constrained optimiser "
+            "failed from every start"
+        )
+    return "the constrained optimiser failed from every start"
 
 
 def is_lr(owner: Any, name: str, method: str | None) -> bool:
@@ -144,7 +168,7 @@ class RegionProblem(LikelihoodProblem):
         ]
 
 
-class LikelihoodRegion(LikelihoodRatioSearches):
+class LikelihoodRegion(EstimateAtOneHalf):
     """The likelihood-ratio searches over the free parameters of a fitted
     model's likelihood: ``neg_ll(theta)``, the negative log-likelihood at
     the full parameter vector ``theta`` (in the order of ``names``),
@@ -695,10 +719,6 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     )
                     try:
                         again = side(i, k, "df-further")
-                    except ValueError:
-                        # (the root finder's, at parameters with no
-                        # likelihood: the first answer stands)
-                        again = (np.nan, False, [])
                     finally:
                         self._further_psi = ()
                     out_by = (again[0] - best) * (1.0 if k else -1.0)
@@ -709,6 +729,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     failed.add(i)
                 if unsure:
                     unsettled.add(i)
+                if unsure or np.isnan(best):
+                    # (what was found, or why nothing was, for the warning)
                     for reason in found:
                         note(reason)
         return out[0], out[1], sorted(failed), sorted(unsettled)
@@ -762,8 +784,38 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """``_lr_band``, with the positions whose search did not converge
         on either side (a regression model has no family limits, so each
-        is warned of as it is)."""
-        lower, upper, failed, unsettled = self._lr_band(*args)
+        is warned of as it is).
+
+        A search that steps to parameters where the likelihood is not
+        defined can stop there with the root finder's own error (a fit on
+        the boundary of an additive hazards model's support, #1971). Each
+        query is then searched alone, and one whose search stops is not
+        found (``failed``), which the call's warning says
+        (``_why_not_found``); the others are what they are without it, as
+        a bound does not depend on the other queries (``_lr_band``)."""
+        try:
+            lower, upper, failed, unsettled = self._lr_band(*args)
+        except ValueError as err:
+            if not _stopped_on_nan(err):
+                raise
+            queries, order, *rest = args
+            lower = np.full(len(queries), np.nan)
+            upper = np.full(len(queries), np.nan)
+            failed, unsettled = [], []
+            for i in (int(i) for i in order):
+                try:
+                    lo, hi, bad, unsure = self._lr_band(
+                        queries[i : i + 1], np.array([0]), *rest
+                    )
+                except ValueError as err_i:
+                    if not _stopped_on_nan(err_i):
+                        raise
+                    note(_STOPPED)
+                    failed.append(i)
+                    continue
+                lower[i], upper[i] = lo[0], hi[0]
+                failed += [i] if bad else []
+                unsettled += [(i, side) for _, side in unsure]
         return lower, upper, failed, sorted({i for i, _ in unsettled})
 
     def _side_by_side(
@@ -1333,13 +1385,16 @@ def cb_lr(
     on: str,
     alpha_ci: float,
     bound: str,
+    outside: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """``cb(method="lr")``: at each time and covariate row, the extreme
     of ``on`` over the likelihood region of all the model's free
     parameters, ``{theta : 2[nll(theta) - nll_hat] <= chi2_1}``, as the
     univariate ``cb(method="lr")`` finds it (``RegressionLikelihoodRatio
     .band``). Below the support the bound is the estimate (``sf`` is 1
-    there), as the Wald bound's."""
+    there), as the Wald bound's. At a point ``outside`` an additive
+    hazards model's support at the estimate the bound is ``nan``, and is
+    not searched for."""
     check_option("on", on, CB_ON)
     check_option("bound", bound, BOUNDS)
     on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1359,7 +1414,10 @@ def cb_lr(
     lower = np.full(n, np.nan)
     upper = np.full(n, np.nan)
     below = t < model.distribution.support[0]
-    inside = np.flatnonzero(~below)
+    searched = ~below
+    if outside is not None:
+        searched = searched & ~np.broadcast_to(outside, (n,))
+    inside = np.flatnonzero(searched)
     failed: list[float] = []
     unsettled: list[float] = []
     if inside.size:
@@ -1394,8 +1452,8 @@ def _warn_band(
     if failed:
         warnings.warn(
             "The likelihood-ratio bound could not be found at "
-            f"x = {sorted(set(failed))} (the constrained optimiser "
-            "failed from every start); nan is returned there. "
+            f"x = {sorted(set(failed))} ({_why_not_found()}); nan is "
+            "returned there. "
             "method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1490,7 +1548,7 @@ def quantile_cb_lr(
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
             f"The likelihood-ratio bound on qf could not be found at p = {at} "
-            "(the constrained optimiser failed from every start); nan is "
+            f"({_why_not_found()}); nan is "
             "returned there. method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1545,8 +1603,8 @@ def window_cb_lr(
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the conditional survival could "
-            f"not be found at positions {failed} (the constrained optimiser "
-            "failed from every start); nan is returned there. "
+            f"not be found at positions {failed} ({_why_not_found()}); nan "
+            "is returned there. "
             "method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1599,8 +1657,8 @@ def mean_cb_lr(
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
-            f"the covariate rows {failed} (the constrained optimiser failed "
-            "from every start); nan is returned there. method='wald' gives "
+            f"the covariate rows {failed} ({_why_not_found()}); nan is "
+            "returned there. method='wald' gives "
             "a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1617,6 +1675,7 @@ def rmst_cb_lr(
     rows: npt.NDArray,
     alpha_ci: float,
     bound: str,
+    undefined: npt.NDArray,
 ) -> npt.NDArray:
     """``rmst_cb(method="lr")``: at each pair of horizon ``taus[i]`` and
     covariate row ``rows[i]`` (as given), the extreme of the restricted
@@ -1624,7 +1683,11 @@ def rmst_cb_lr(
     Where the restricted mean at the estimate is 0 (``tau = 0``) or
     ``tau`` (no failure is possible before ``tau``), every model in the
     region gives that value too, and the bound is it, as the Wald
-    bound's."""
+    bound's. At the pairs ``undefined`` (no restricted mean at the
+    estimate, ``_rmst_undefined``) it is ``nan``. A model of the region
+    with none at a pair inside at the estimate counts by its integral of
+    ``sf``, up to ``tau``, as ``band`` counts one whose ``Hf`` is
+    negative up to ``sf = 1``."""
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
@@ -1634,6 +1697,7 @@ def rmst_cb_lr(
     crit = critical_value(alpha_ci, bound)
     with ignoring_warnings():
         at = np.asarray(model._rmst_at(taus, rows_c, search.params), float)
+    at = np.where(undefined, np.nan, at)
     lower = np.where(want[0], at, np.nan)
     upper = np.where(want[1], at, np.nan)
     inside = np.flatnonzero(np.isfinite(at) & (at > 0) & (at < taus))
@@ -1655,8 +1719,8 @@ def rmst_cb_lr(
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the restricted mean could not be "
-            f"found at positions {failed} (the constrained optimiser failed "
-            "from every start); nan is returned there. method='wald' gives "
+            f"found at positions {failed} ({_why_not_found()}); nan is "
+            "returned there. method='wald' gives "
             "a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
