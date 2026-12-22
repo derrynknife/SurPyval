@@ -428,6 +428,47 @@ def test_a_known_edge_deviance_above_crit_is_crossed():
     assert got == pytest.approx(np.sqrt(38400.0), rel=1e-10)
 
 
+@pytest.mark.parametrize("w", [-1.0, -3.0, -5.4e14, -512090847015888.5])
+def test_a_side_above_crit_all_the_way_out_ends(w):
+    # Solved again past the walk, the deviance can be above crit at every
+    # point (a LogNormal's mu on left-truncated lives): there is no point
+    # below it to find by halving the distance to the end, and halfway
+    # between two neighbouring doubles can be the nearer one for ever
+    # (#2078). The side is the edge, in doubt.
+    coord = _LRCoord(None, None)
+    asked = []
+
+    def deviance(v):
+        asked.append(v)
+        assert len(asked) < 200
+        return np.inf
+
+    beyond = engine.LikelihoodRatioSearches._lr_beyond_steps
+    got = beyond(coord, deviance, w, coord.ends[0], -1.0, 1.6, True)
+    assert got == (-np.inf, False)
+
+
+def test_a_ray_with_no_deviance_on_the_way_has_no_crossing():
+    # nan between the estimate and a point above crit: brentq refuses it,
+    # and the bounds on a function raised its error (#2078).
+    def excess(u):
+        return np.nan if 0.5 < u[0] < 1.5 else u[0] ** 2 - 2.0
+
+    crossing = engine.LikelihoodRatioSearches._lr_crossing
+    assert crossing(excess, np.zeros(1), np.ones(1), 2.0) is None
+
+    x = [35.43, 64.24, 57.94, 87.25, 48.02, 67.89, 76.33, 87.25, 36.55, 26.59]
+    c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0]
+    tl = [32.24, 39.47, 56.52, 48.36, 41.82, 35.33, 53.45, 48.91, 32.45, 20.17]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (no finite maximum)
+        model = sp.LogNormal.fit(x, c=c, tl=tl)
+        got = model.cb([57.94], alpha_ci=0.2, bound="upper", method="lr")
+    # (the largest sf over the region: the likelihood written out with
+    # scipy.stats, on a grid and then polished)
+    assert got[0] == pytest.approx(0.0503014, rel=1e-4)
+
+
 def test_a_side_levelling_off_to_a_limit_is_the_edge():
     # An offset LogNormal's offset levels off on its way to -inf, where
     # the family tends to the Normal, whose deviance is below the critical

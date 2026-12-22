@@ -80,6 +80,14 @@ v0.35 (unreleased)
   ``nan`` where it is not found, and warn that the level rejects the fit.
   ``bound_check`` measures from that limit too: of a right bound on such a fit
   it said "model not at a maximum".
+- **A likelihood-ratio bound that never returned, and one that raised an
+  error.** ``param_cb`` could run for ever on a parameter with no end short of
+  infinity, where the likelihood worked out again past the search's last step
+  was too low at every point (the two-sided bounds on a ``LogNormal``'s ``mu``
+  for 29 left-truncated lives). It now gives the infinite end with its warning.
+  ``cb`` and ``quantile_cb`` could raise "The function value at x=... is NaN;
+  solver cannot continue." (a ``LogNormal`` on 10 left-truncated lives), and
+  now give the bound (#2078).
 - **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
   ``random`` of a model with a small ``hr`` gave an infinite life where the
   life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
@@ -156,6 +164,10 @@ v0.35 (unreleased)
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
+- A gap from ``conditional_gaps``, or a time from ``next_failure_qf``, that is
+  past the largest float (1.8e308) is ``inf``, where a very small draw (any
+  such draw, for a mixture) gave a number near 1e308. One between 9e307 and
+  that float is found (#1912).
 
 v0.34 (22 December 2026)
 ------------------------

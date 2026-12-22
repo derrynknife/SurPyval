@@ -222,6 +222,42 @@ def test_issue_1912_a_scalar_age_and_draw_give_a_scalar_gap(name):
     )
 
 
+def _huge_lives() -> dict:
+    mixture = surv.MixtureModel(surv.Weibull, m=2)
+    mixture.params = np.array([[1e300, 0.1], [1e302, 0.1]])
+    mixture.w = np.array([0.25, 0.75])
+    return {
+        "weibull": surv.Weibull.from_params([1e300, 0.1]),
+        "weibull, no hf": _WeibullWithoutRate(1e300, 0.1),
+        "lognormal": surv.LogNormal.from_params([0, 300]),
+        "mixture": mixture,
+    }
+
+
+@pytest.mark.parametrize("age", [0.0, 5.0])
+@pytest.mark.parametrize("name", sorted(_huge_lives()))
+def test_issue_1912_a_gap_past_the_largest_float_is_infinite(name, age):
+    # The Weibull's is 1e300 * (-log u) ** 10, 1.5e313 at u = 1e-9.
+    lifetime = _huge_lives()[name]
+    draws = np.array([1e-9, 0.5, 1e-300])
+    gaps = conditional_gaps(lifetime, np.full(3, age), draws)
+    np.testing.assert_array_equal(np.isinf(gaps), [True, False, True])
+    assert conditional_gaps(lifetime, age, 1e-9) == np.inf
+
+
+@pytest.mark.parametrize("life", [1.2e308, 1.5e308, 1.79e308])
+def test_issue_1912_a_gap_past_the_last_doubling_is_found(life):
+    # Doubling from 1 passes the largest float after 9e307. The closed
+    # form is H(life) = (life / alpha) ** beta.
+    lifetime = _WeibullWithoutRate(1e295, 0.1)
+    target = lifetime.Hf(np.array([life]))
+    hazard = _lifetime_functions(lifetime)[0]
+    found = _bracket_and_solve(hazard, np.zeros(1), target)
+    np.testing.assert_allclose(found, life, rtol=1e-13)
+    gap = conditional_gaps(lifetime, 0.0, np.exp(-target[0]))
+    np.testing.assert_allclose(gap, life, rtol=1e-12)
+
+
 def test_a_lifetime_without_a_rate_is_bracketed():
     # A non-parametric lifetime's hf is the jumps of a step function, not
     # a rate: no Newton steps.

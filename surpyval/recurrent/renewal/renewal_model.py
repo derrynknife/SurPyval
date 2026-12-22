@@ -948,6 +948,9 @@ def _bracket_and_solve(
         with np.errstate(over="ignore"):
             step[growing] *= 2.0
             hi[growing] = lo[growing] + step[growing]
+    # Where the doubling went past the largest float, the root is below
+    # that float or past it: H there tells which (at infinity H is inf).
+    hi = np.minimum(hi, np.finfo(float).max)
     # Past a bounded support H can be inf or nan; bisect until hi is a
     # finite point at or above the target so the root is bracketed.
     g_hi = g(hi, everything)
@@ -955,7 +958,7 @@ def _bracket_and_solve(
         bad = np.flatnonzero(~np.isfinite(g_hi))
         if not bad.size:
             break
-        mid = 0.5 * (lo[bad] + hi[bad])
+        mid = 0.5 * lo[bad] + 0.5 * hi[bad]
         up = g(mid, bad) < 0
         lo[bad[up]] = mid[up]
         hi[bad[~up]] = mid[~up]
@@ -963,7 +966,8 @@ def _bracket_and_solve(
     # H jumps to infinity at the end of the support: fail there.
     out = np.where(np.isfinite(g_hi), hi, lo)
     # H never reaches the target (it levels off below it, as with a
-    # limited-failure population): the event never comes.
+    # limited-failure population, or reaches it past the largest float):
+    # the event never comes.
     short = np.isfinite(g_hi) & (g_hi < 0)
     out[short] = np.inf
     rest = np.flatnonzero(np.isfinite(g_hi) & (g_hi > 0))
