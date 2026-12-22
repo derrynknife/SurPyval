@@ -8,7 +8,10 @@ estimate must be within three Monte Carlo standard errors of it. The
 seeds and replicate counts were fixed before the first run.
 """
 
+import math
+import types
 import warnings
+from unittest import mock
 
 import numpy as np
 import pytest
@@ -35,7 +38,13 @@ def exponential():
 
 
 def _quiet(call, *args, **kwargs):
-    with warnings.catch_warnings():
+    """Every warning is an error, but the check's notice of a long run is
+    off: it is the one warning read from the clock, so with it on, the
+    result would depend on the machine's speed (#1943)."""
+    with (
+        warnings.catch_warnings(),
+        mock.patch.object(_coverage_check, "LONG_RUN", math.inf),
+    ):
         warnings.simplefilter("error")
         return call(*args, **kwargs)
 
@@ -399,6 +408,33 @@ def test_a_long_run_says_its_cost_first(exponential, monkeypatch):
     monkeypatch.setattr(_coverage_check, "LONG_RUN", 0.0)
     with pytest.warns(UserWarning, match="should take about"):
         exponential.coverage_check([1.0], n_sim=3, random_state=1)
+
+
+def _ticking(monkeypatch, step):
+    """The check's clock, moved on ``step`` seconds at each read: a
+    replicate then takes ``step`` seconds on any machine."""
+    now = [0.0]
+
+    def tick():
+        now[0] += step
+        return now[0]
+
+    monkeypatch.setattr(
+        _coverage_check, "time", types.SimpleNamespace(perf_counter=tick)
+    )
+
+
+def test_a_run_estimated_within_the_limit_is_silent(exponential, monkeypatch):
+    _ticking(monkeypatch, 2.0)  # 20 replicates of 2 s: 40 s, within 60 s
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        exponential.coverage_check([1.0], n_sim=20, random_state=1)
+
+
+def test_a_run_estimated_past_the_limit_says_so(exponential, monkeypatch):
+    _ticking(monkeypatch, 4.0)  # 20 replicates of 4 s: 80 s, past 60 s
+    with pytest.warns(UserWarning, match="about 80 s"):
+        exponential.coverage_check([1.0], n_sim=20, random_state=1)
 
 
 # -- refusals -----------------------------------------------------------------
@@ -806,6 +842,9 @@ def test_bound_failures_are_counted_by_type(exponential, monkeypatch):
         return cb(self, x, *args, **kwargs)
 
     monkeypatch.setattr(surv.Parametric, "cb", mixed)
+    # the notice of a long run (read from the clock) is a warning naming
+    # coverage_check too: off, so the count is the same on any machine
+    monkeypatch.setattr(_coverage_check, "LONG_RUN", math.inf)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         check = exponential.coverage_check([1.0], n_sim=10, random_state=1)

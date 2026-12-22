@@ -7,6 +7,8 @@ negative of the textbook ``gamma``), so a positive coefficient shortens life --
 matching ``WeibullAFT``/``LogNormalAFT``.
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -365,3 +367,43 @@ def test_buckley_james_wald_bound_does_not_depend_on_the_units():
     Z[:, 1] *= 1e7
     b = BuckleyJames.fit(x, Z, c=c).param_cb(method="wald")
     np.testing.assert_allclose(b[1] * 1e7, a[1], rtol=1e-6)
+
+
+def _issue_1946_data():
+    rng = np.random.default_rng(0)
+    n = 60
+    z = rng.normal(size=n)
+    x = rng.weibull(1.5, n) * np.exp(0.5 * z)
+    c = (rng.uniform(size=n) < 0.2).astype(int)
+    return x, np.c_[z, z], c
+
+
+@pytest.mark.parametrize("method", ["wald", "bootstrap"])
+def test_issue_1946_table_of_bounds_says_which_row_is_aliased(method):
+    """param_cb(None): the aliased coefficient's row is nan with one
+    warning naming it (it was nan with none), the same warning as a bound
+    asked on it by name; the other row is the one asked by name."""
+    from surpyval.tests._helpers import aliased_answer
+
+    x, Z, c = _issue_1946_data()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = BuckleyJames.fit(x=x, Z=Z, c=c)
+    np.testing.assert_array_equal(model.aliased, [1])
+    kw = {} if method == "wald" else {"n_boot": 20, "random_state": 0}
+    for bound in ("two-sided", "lower"):
+        table, other = aliased_answer(
+            lambda: model.param_cb(None, bound=bound, method=method, **kw),
+            ["coef_1"],
+        )
+        assert not any("coef_1" in text for text in other), other
+        assert np.isnan(table[1]).all() and np.isfinite(table[0]).all()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            first = model.param_cb("coef_0", bound=bound, method=method, **kw)
+        np.testing.assert_array_equal(table[0], first)
+        named, _ = aliased_answer(
+            lambda: model.param_cb("coef_1", bound=bound, method=method, **kw),
+            ["coef_1"],
+        )
+        assert np.isnan(named).all()

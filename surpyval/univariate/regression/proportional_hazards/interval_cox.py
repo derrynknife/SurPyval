@@ -78,6 +78,8 @@ from surpyval._bootstrap import (
     bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
+    offered_alternative,
     percentile_interval,
 )
 from surpyval._parameter_bounds import ParameterBoundsMixin
@@ -131,7 +133,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
@@ -879,19 +887,22 @@ class IntervalCoxPHModel(
             if self._boot is not None and self._boot[0] == key:
                 return self._boot[1]
         p = np.asarray(self.beta).size
+        # (a refit drops the columns the fit dropped, as CoxPH's does; a
+        # resample that aliases a column the fit estimated fails)
+        kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, dtype=float)))
 
         def refit(sample: _Data) -> SimpleNamespace:
-            fit = _Fit(sample, np.arange(p), 1e-10)
+            fit = _Fit(sample, kept, 1e-10)
             aliased, scale = _aliased(sample)
-            if aliased.size:
+            if np.any(np.isin(aliased, kept)):
                 raise ValueError("a coefficient is aliased in the resample")
-            state = _check_maximum(fit, scale, np.arange(p), warn=False)
+            state = _check_maximum(fit, scale, kept, warn=False)
             beta = fit.solution.beta
             if state == "no finite maximum":
-                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
-            return SimpleNamespace(beta=beta, maximum=state)
+                beta = at_limit(beta, _runaway(fit, scale, kept))
+            return SimpleNamespace(beta=expand(beta, kept, p), maximum=state)
 
-        rs = self._resampling(refit, "use method='profile'")
+        rs = self._resampling(refit, self._INSTEAD)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
@@ -1093,6 +1104,17 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
+            return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
@@ -1103,6 +1125,9 @@ class IntervalCoxPHModel(
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
+                alternative=offered_alternative(
+                    lambda m: bound_method(self, "param_cb", m), ("lr",)
+                ),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1113,6 +1138,23 @@ class IntervalCoxPHModel(
             bound,
             name=name,
         )
+
+    #: What a fit with fractional counts is told to use for the
+    #: bootstrap of its coefficients.
+    _INSTEAD = "use method='profile'"
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "bootstrap":
+            check_n_boot(n_boot)
+            self._resampling(lambda sample: sample, self._INSTEAD)
+            check_refits(n_boot, random_state)
 
     def _lr_region(self) -> Any:
         from .._likelihood_ratio import LikelihoodRegion
@@ -1294,6 +1336,8 @@ class IntervalCoxPHModel(
             estimate=point,
             nan_skip=True,
             instead="an earlier time, which more of the refits reach",
+            alternative="a parametric fit (such as WeibullPH), whose curves "
+            "have bounds that need no refits",
         )
         nan = np.isnan(point)
         if bound == "two-sided":

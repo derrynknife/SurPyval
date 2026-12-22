@@ -123,6 +123,30 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+Likelihood-ratio bounds are offered on an Exponential and a Gompertz
+baseline alone (``ExponentialAH``, ``AH(Gompertz)``), where they were
+checked against an independent search of the likelihood-ratio region. On
+every other baseline, one of your own included, they are a known gap: the
+search can stop short of the region's extreme with no warning. A 95% bound
+was found 7.8% short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on
+``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
+BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
+``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
+on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
+competing-risks or multi-state model with such a cause or transition). Use
+``method='bootstrap'`` or ``method='bca'``.
+
+At small sample sizes every bound method of an additive hazards model can
+fall short of its nominal level on some targets. In a study of 74
+simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard
+error about 0.03 to 0.04), the lowest coverage seen for each method was:
+the bootstrap 0.865 (a coefficient), BCa 0.811 (the baseline's shape,
+``beta``) and Wald 0.784 (``beta``). The Wald bound, the default and the
+only bound of a ``WeibullAH`` fit to time-varying covariates, is
+approximate in small samples. On such fits the bootstrap often warns that
+some of its refits did not reach a verified maximum.
+
 Pre-built instances: ``ExponentialAH``, ``NormalAH``, ``WeibullAH``,
 ``GumbelAH``, ``LogisticAH``, ``LogNormalAH``, ``GammaAH``.
 

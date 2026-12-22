@@ -496,7 +496,18 @@ class CopulaModel(
         jack, weights = jackknife_draws(
             rs, lambda m: onp.ravel(value(m)), kept
         )
-        return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
+        # (the one-sided refits warning names the likelihood-ratio bound
+        # where the model has one; else none in particular)
+        alternative = "method='lr'" if self._lr_refusal() is None else None
+        return bca_bounds(
+            draws,
+            estimate,
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative=alternative,
+        )
 
     # -- the profile likelihood (#1636) -------------------------------------
     def _lr_refusal(self) -> tuple[str, str] | None:

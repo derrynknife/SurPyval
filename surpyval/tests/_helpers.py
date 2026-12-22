@@ -60,6 +60,26 @@ def fresh_conformance_fit(name):
         return case.fit(case.data())
 
 
+def lift_weibull_ah_lr_gap(monkeypatch):
+    """Let a WeibullAH fit (or another additive hazards fit with the
+    gap) run the likelihood-ratio searches it refuses.
+
+    ``WeibullAH`` refuses ``method='lr'`` as a documented gap (its region
+    can hold a second optimum the search can stop short of), as do the
+    baselines outside ``LR_CHECKED_ADDITIVE``. The tests
+    that use its fixture to check the shared search engine itself (the
+    support constraint, a walk off the doubles' range, the band's own
+    points) still run the engine on it: this lifts the refusal for one
+    test, and says nothing about the bound a user is offered."""
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    monkeypatch.setattr(
+        ParametricRegressionModel, "_lr_gap", lambda self, name=None: None
+    )
+
+
 def finite_difference_covariance(model, rel_step=1e-3):
     """A parametric regression model's covariance and an independent one.
 
@@ -587,3 +607,28 @@ def textbook_bca(draws, estimate, jackknife, alpha_ci=0.05, bound="two-sided"):
         level = norm.cdf(z0 + z / (1 - a * z))
         out.append(np.quantile(draws, level, method="weibull"))
     return np.array(out) if bound == "two-sided" else out[0]
+
+
+def aliased_answer(call, names):
+    """Run ``call()`` (a bound on coefficients the fit aliased) recording
+    every warning, check that exactly one of them is the aliasing
+    warning and that it names each of ``names`` (one: the coefficient
+    asked for; several: a table's aliased rows) and says what to do, and
+    return ``(answer, the other warnings' texts)``."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = call()
+    texts = [str(w.message) for w in caught]
+    found = [t for t in texts if "was not estimated" in t]
+    assert len(found) == 1, texts
+    if len(names) == 1:
+        start = f"The coefficient {names[0]!r} was not estimated: its"
+        assert found[0].startswith(start), found[0]
+        assert "Remove the column from Z" in found[0], found[0]
+    else:
+        listed = ", ".join(repr(name) for name in names)
+        assert found[0].startswith(
+            f"The coefficients {listed} were not estimated: their"
+        ), found[0]
+        assert "Remove the columns from Z" in found[0], found[0]
+    return out, [t for t in texts if t not in found]

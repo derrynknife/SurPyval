@@ -57,6 +57,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     refuse_past_half,
 )
 from surpyval.serialisation import (
@@ -87,7 +88,9 @@ from .._aliasing import (
     aliased_columns,
     constant_columns,
     dataframe_covariates,
+    not_estimated_bound,
     warn_aliased,
+    warn_not_estimated,
 )
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
@@ -512,6 +515,16 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
 
     # -- bootstrap ----------------------------------------------------------
 
+    def _need_data(self) -> tuple:
+        """The data the bootstrap refits, or a refusal saying what to
+        do."""
+        if self._data is None:
+            raise ValueError(
+                "The bootstrap needs the fit data, which this model does "
+                "not carry; refit it with QuantileRegression.fit."
+            )
+        return self._data
+
     def _refits(
         self, n_boot: int, random_state: Any, upto: float
     ) -> list[_Process | None]:
@@ -519,11 +532,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         the grid up to the level ``upto`` (1 for the whole process);
         ``None`` for a resample that cannot determine every coefficient.
         Kept for a repeat call with the same ``n_boot`` and integer seed."""
-        if self._data is None:
-            raise ValueError(
-                "The bootstrap needs the fit data, which this model does "
-                "not carry; refit it with QuantileRegression.fit."
-            )
+        data = self._need_data()
         n_boot = check_n_boot(n_boot)
         key = None
         if isinstance(random_state, (int, np.integer)) and not isinstance(
@@ -536,7 +545,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 and self._boot[1] >= upto
             ):
                 return self._boot[2]
-        Y, delta, Z, n = self._data
+        Y, delta, Z, n = data
         p = Z.shape[1]
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
         grid = _grid(self.step)
@@ -667,6 +676,15 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 f"Unknown coefficient {name!r}; this model's are {names}."
             )
         self._level(tau)
+        aliased = [names[1 + j] for j in self.aliased]
+        if name is not None and name in aliased:
+            # (not estimated at any level: no refit is asked for, but what
+            # the refits refuse is refused, #1985; a one-sided bound is a
+            # scalar, as for the others)
+            self._need_data()
+            check_refits(n_boot, random_state)
+            out = not_estimated_bound(name, bound)
+            return out if bound == "two-sided" else out[0]
         refits = self._refits(n_boot, random_state, float(tau))
         draws = np.full((n_boot, 1 + self.coefs.shape[1]), np.nan)
         for k, fit in enumerate(refits):
@@ -699,7 +717,11 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             out = out.reshape(-1, 2)
         else:
             out = out.reshape(-1)
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        out[1 + self.aliased] = np.nan
+        warn_not_estimated(aliased)
+        return out
 
     #: Removed in v0.31 (deprecated in v0.30).
     bootstrap_ci = RemovedName(

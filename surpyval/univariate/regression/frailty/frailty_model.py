@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._aliasing import aliased_bound
 from .._concordance import ConcordanceMixin
 from .._penalised import PenalisedModelMixin
 from .._prediction import (
@@ -509,6 +510,14 @@ class _SharedFrailty(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            return aliased
         if method == "lr":
             return self._lr_param_cb(name, alpha_ci, bound)
         if method != "wald":
@@ -521,6 +530,7 @@ class _SharedFrailty(
                 bound,
                 n_boot,
                 random_state,
+                self._refits_alternative(name),
             )
             return out
         cov = self.covariance()
@@ -561,6 +571,24 @@ class _SharedFrailty(
             with np.errstate(over="ignore"):
                 return est * np.exp(signs * q * se / est)
         return est + signs * q * se
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "lr":
+            self._check_lr_coefficient()
+        elif method == "wald":
+            self.covariance()
+        else:
+            self._cluster_bootstrap().check(n_boot, random_state)
+
+    def _check_lr_coefficient(self) -> None:
+        """Refuse the likelihood-ratio bound of a coefficient where the
+        fit cannot give one (a model without its data is refused by
+        ``param_cb`` before)."""
 
     #: The kinds of ``param_cb`` bound the model has (``lr`` where a
     #: subclass gives ``_lr_param_cb``).
@@ -608,6 +636,12 @@ class _SharedFrailty(
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
+
+    def _refits_alternative(self, name: str) -> str | None:
+        """What the warning of a one-sided bootstrap of the parameter
+        ``name`` says to use where that is not the likelihood ratio
+        (``_frailty_bounds.refit_bounds``)."""
+        return None
 
     def _cluster_bootstrap(self) -> Any:
         data = self._fit_rows()

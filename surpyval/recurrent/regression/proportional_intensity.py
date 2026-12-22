@@ -23,6 +23,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
+    not_estimated_bound,
     warn_aliased,
 )
 from surpyval.univariate.regression._penalised import (
@@ -861,6 +862,21 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("param_cb", method)
+        names = self.parameter_names
+        if name in names and self.aliased.size:
+            k = names.index(name)
+            if k >= len(self.params) and not self._estimated()[k]:
+                # An aliased coefficient (held at 0 in the fit) has no
+                # bound by any method: nan with one warning that says so,
+                # before a method's own nan answers in its place.
+                check_alpha_ci(alpha_ci)
+                check_option("bound", bound, BOUNDS)
+                # What the method refuses is refused first (#1985).
+                if method not in ("wald", "lr"):
+                    from surpyval._bootstrap import check_refits
+
+                    check_refits(n_boot, random_state)
+                return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
         check_alpha_ci(alpha_ci)

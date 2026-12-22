@@ -33,18 +33,12 @@ _OPTION_FAILURES: dict[str, dict[str, str]] = {
     # 2.7e-16, ARA's rho at 1 - 3e-16, ARI's at 1 -- now has a
     # profile-likelihood interval from the edge, and the other parameters
     # the Wald intervals of the model held there, #461.)
-    "Beta4": _each(
-        ("cb_contains",),
-        "param_cb[wald]",
-        _NEGATIVE_VARIANCE + " -8.4e-5 for alpha = 1.00008, whose fit "
-        "runs to the edge)",
-    ),
+    # (Beta4's alpha at 1.00008 with a negative variance, #461: its fit
+    # has no finite maximum, and every bound of it is now refused, #1862.)
 }
 # The issue tracking each case's option failures (by key where a case
 # has failures of more than one kind); it leads each reason.
-_OPTION_ISSUES: dict[str, str | dict[str, str]] = {
-    "Beta4": "#461",
-}
+_OPTION_ISSUES: dict[str, str | dict[str, str]] = {}
 for _name, _failures in _OPTION_FAILURES.items():
     _issue = _OPTION_ISSUES[_name]
     _failures = {
@@ -102,6 +96,58 @@ for _name, _reason in _COMPARISON_FAILURES.items():
 _SCALE_FAILURES: dict[str, dict[str, str]] = {}
 for _name, _failures in _SCALE_FAILURES.items():
     KNOWN_FAILURES[_name] = {**KNOWN_FAILURES.get(_name, {}), **_failures}
+
+
+# -- one time with several covariate rows (test_vectorisation.py) -----------
+# numpy's shape error in place of one value (or bound) per row; the time
+# repeated once per row works. Keyed "one_time[<function or bound>][<form>]",
+# the form the time was given in, "scalar" or "array" (of one).
+_ONE_TIME_BAYES = (
+    "#1997: the credible bounds of a Bayesian regression at one time are "
+    "not reshaped to one per covariate row"
+)
+_ONE_TIME_LR = (
+    "#1996: the likelihood-ratio bounds of a proportional intensity model "
+    "do not broadcast one time against several covariate rows"
+)
+_ONE_TIME_FAILURES: dict[str, tuple[tuple[str, ...], str]] = {
+    "AdditiveHazards": (
+        ("sf", "ff", "Hf", "hf", "df"),
+        "#1995: the Lin-Ying model does not broadcast one time against "
+        "several covariate rows",
+    ),
+    "ProportionalIntensityNHPP": (("cif_cb[lr]",), _ONE_TIME_LR),
+    "CauseSpecificProportionalIntensity": (
+        ("total_cif_cb[lr]",),
+        _ONE_TIME_LR,
+    ),
+    "WeibullFrailty[bayes]": (("quantile_cri",), _ONE_TIME_BAYES),
+    **{
+        f"{_name}[bayes]": (("cri", "quantile_cri"), _ONE_TIME_BAYES)
+        for _name in (
+            "WeibullPH",
+            "WeibullPO",
+            "ExponentialAH",
+            "RoystonParmarPH",
+            "WeibullMixtureCure",
+            "WeibullPromotionTimeCure",
+            "WeibullZeroInflated",
+            "WeibullDistributional",
+            "CoxPH",
+        )
+    },
+}
+for _name, (_labels, _reason) in _ONE_TIME_FAILURES.items():
+    KNOWN_FAILURES[_name] = {
+        **KNOWN_FAILURES.get(_name, {}),
+        **{
+            f"one_time[{_label}][{_form}]": _reason
+            for _label in _labels
+            for _form in ("scalar", "array")
+            # (a scalar time works on the Bayesian Cox model)
+            if (_name, _form) != ("CoxPH[bayes]", "scalar")
+        },
+    }
 
 
 # Known failures whose outcome depends on the numpy / scipy / BLAS build,

@@ -63,6 +63,24 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
+def lr_gap(model: Any) -> tuple[str, str] | None:
+    """The documented likelihood-ratio gap of a transition's model
+    (``lr_gaps``: an additive hazards regression on a baseline
+    outside ``LR_CHECKED_ADDITIVE``),
+    as ``(why, use)``, or ``None`` where no transition has one (or
+    ``model`` holds no transitions' models)."""
+    from surpyval.univariate.regression._inference import lr_gaps
+
+    if not hasattr(model, "transitions") or not hasattr(model, "_models"):
+        return None
+    return lr_gaps(
+        (f"the move {name}", m)
+        for name, m in zip(
+            model.transitions.transition_names(), model._models()
+        )
+    )
+
+
 def refit_advice(model: Any) -> str:
     """What the refits' warning advises: the bounds that need no refits,
     where the model has them. A model whose own likelihood has no finite
@@ -73,13 +91,20 @@ def refit_advice(model: Any) -> str:
     names it; elsewhere it is refused too, and the
     advice is the fit's own: change the model as its warning says, which
     depends on what ran off (a transition, a covariate, a probability, a
-    hazard under truncation)."""
+    hazard under truncation). A model a transition of which refuses the
+    likelihood ratio as a documented gap (``lr_gap``) is not sent to it,
+    nor to the Wald bound, which that refusal does not name (#1949)."""
+    gap = lr_gap(model) is not None
     if getattr(model, "maximum", None) != "no finite maximum":
+        if gap:
+            # (nor the Wald bound, which the refusal of the likelihood
+            # ratio does not name either: not sound enough there, #1929)
+            return "treat the bounds as rough"
         return "treat the bounds as rough, or use method='lr' or method='wald'"
     # (only a transition's hazard at 0 is an edge the search reaches; a
     # fit with no finite maximum for another reason, or a model without
     # the transitions' own fits, has no likelihood-ratio bound here)
-    lr = bool(run_off(model)) and no_lr_at_limit(model) is None
+    lr = bool(run_off(model)) and no_lr_at_limit(model) is None and not gap
     if lr:
         return (
             "treat the bounds as rough, or use method='lr', whose set "
@@ -92,6 +117,23 @@ def refit_advice(model: Any) -> str:
         "available either: change the model as its fit's warning says, "
         "and bound the refitted model"
     )
+
+
+def no_refits_alternative(model: Any) -> str | None:
+    """The bounds that need no refits which the refits' warning of a value
+    every refit is on one side of names (#1949), as :func:`refit_advice`
+    names them: the likelihood-ratio and Wald bounds of a model with a
+    finite maximum; the likelihood-ratio bound alone of one without,
+    where its set includes the hazard at 0; and none on a model a
+    transition of which refuses the likelihood ratio as a documented
+    gap (``lr_gap``), or one without a finite maximum otherwise."""
+    if lr_gap(model) is not None:
+        return None
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return "method='lr' or method='wald'"
+    if run_off(model) and no_lr_at_limit(model) is None:
+        return "method='lr'"
+    return None
 
 
 def zero_at(model: Any) -> int | None:
@@ -521,8 +563,13 @@ def bootstrap_bounds(
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):
             draws[b] = value(fit)
+    alternative = no_refits_alternative(model)
     if method == "bootstrap":
-        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
     from surpyval._bootstrap import (
         jackknife_draws,
         kept_jackknife_fits,
@@ -536,4 +583,6 @@ def bootstrap_bounds(
         kept["jackknife"] = kept_jackknife_fits(rs)
     warn_jackknife(kept["jackknife"])
     jack, weights = jackknife_draws(rs, value, kept["jackknife"])
-    return bca_bounds(draws, est, jack, weights, alpha_ci, bound)
+    return bca_bounds(
+        draws, est, jack, weights, alpha_ci, bound, alternative=alternative
+    )

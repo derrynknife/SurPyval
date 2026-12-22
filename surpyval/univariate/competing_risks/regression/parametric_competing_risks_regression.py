@@ -941,6 +941,16 @@ class ParametricCompetingRisksRegression(
         cumulative incidence and the log of the cumulative hazard. With
         one cause it is the cause's own bound.
 
+        It can be slow on the cumulative incidence. Each step of the
+        search computes the incidence by quadrature (see :meth:`cif`),
+        and a band takes several hundred steps. With an additive hazards
+        cause a step takes 0.3 to 2.4 s, so one band can take tens of
+        minutes, and on ``ExponentialAH`` causes several minutes (one
+        machine, one thread). On the same machine ``method="wald"`` takes
+        seconds to under a minute, and ``method="bootstrap"`` (200 refits
+        by default) takes minutes, up to about a quarter of an hour with
+        an additive hazards cause.
+
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
         Hinkley 1997 §5.2): the rows resampled with replacement, each
@@ -1036,6 +1046,12 @@ class ParametricCompetingRisksRegression(
         if on == "cif":
             validate_cif_event(event)
         if method == "lr":
+            # (the cumulative incidence and the all-cause functions search
+            # every cause's likelihood: refused where a cause's model
+            # refuses it as a documented gap; a net function above is its
+            # cause's own model's, which refuses for itself)
+            method = self._bound_method("cb", method)
+        if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
         elif method in ("bootstrap", "bca"):
@@ -1068,6 +1084,36 @@ class ParametricCompetingRisksRegression(
             else:
                 out = self._cb_all_cause(t, rows, on, alpha_ci, bound)
         return restore(out)
+
+    def _bound_method(self, name: str, method: Any) -> str:
+        """``method`` of the bound method ``name``, checked: the
+        likelihood ratio is refused where a cause's model refuses it as a
+        documented gap (``_causes_lr_gap``: an additive hazards model on a
+        baseline outside ``LR_CHECKED_ADDITIVE``), with that model's
+        reason. Only where every
+        cause's model holds its data: otherwise ``_lr_region`` refuses for
+        want of it, naming what runs."""
+        models = getattr(self, "models", {})
+        held = all(
+            getattr(m, "data", None) is not None
+            and not getattr(m, "_restored", False)
+            for m in models.values()
+        )
+        gap = self._causes_lr_gap() if held else None
+        if gap is None:
+            return check_bound_method(self, name, method, _CB_METHODS)
+        offered = tuple(m for m in _CB_METHODS if m != "lr")
+        return check_bound_method(self, name, method, offered, lr=gap)
+
+    def _causes_lr_gap(self) -> tuple[str, str] | None:
+        """The documented likelihood-ratio gap of a cause's model
+        (``lr_gaps``), as ``(why, use)``, or ``None`` where no cause's
+        model has one."""
+        from surpyval.univariate.regression._inference import lr_gaps
+
+        return lr_gaps(
+            (f"cause {k!r}", m) for k, m in getattr(self, "models", {}).items()
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood over every cause's parameters, in the
@@ -1210,9 +1256,15 @@ class ParametricCompetingRisksRegression(
         from surpyval._bootstrap import percentile_interval
 
         found = refits(self, n_boot, random_state)
+        # A cause's model with the documented likelihood-ratio gap: these
+        # bounds (on the cumulative incidence or all causes) read every
+        # cause's model, so no bound that needs no refits is named, the
+        # Wald bound no more than its refusal names it (#1929, #1949).
+        gap = self._causes_lr_gap() is not None
+        alternative = None if gap else "method='lr' or method='wald'"
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, rows, event)
@@ -1246,10 +1298,15 @@ class ParametricCompetingRisksRegression(
                 lambda fit: np.broadcast_to(value(fit), t.shape),
                 alpha_ci,
                 bound,
+                alternative=alternative,
             )
         return np.asarray(
             percentile_interval(
-                draws, alpha_ci, bound, np.asarray(est, dtype=float)
+                draws,
+                alpha_ci,
+                bound,
+                np.asarray(est, dtype=float),
+                alternative=alternative,
             )
         )
 

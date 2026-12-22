@@ -713,3 +713,32 @@ def test_issue_1658_mean_function_wald_refusal_gives_the_reason(which):
     assert "Wellner and Zhang 2000" in message
     assert "Use method='bootstrap' (the default;" in message
     assert "Kosorok 2008" in message
+
+
+def test_issue_1946_bootstrap_bound_on_an_aliased_coefficient_says_so():
+    """The bootstrap bound on an aliased coefficient is nan with one
+    warning naming it (it was nan with none), with each side's shape the
+    estimated coefficient's; Wald and likelihood ratio are refused by
+    name on it as on the other."""
+    from surpyval.tests._helpers import aliased_answer
+
+    z = np.asarray(Z, dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = PanelCountRegression.fit(X, np.c_[z, z], N, i=I)
+    np.testing.assert_array_equal(model.aliased, [1])
+    kw = {"n_boot": 20, "random_state": 0}
+    got, other = aliased_answer(
+        lambda: model.param_cb("coef_1", **kw), ["coef_1"]
+    )
+    assert got.shape == (2,) and np.isnan(got).all() and not other
+    for side in ("lower", "upper"):
+        got, _ = aliased_answer(
+            lambda: model.param_cb("coef_1", bound=side, **kw), ["coef_1"]
+        )
+        want = _quiet(model.param_cb, "coef_0", bound=side, **kw)
+        assert type(got) is type(want) and got.shape == want.shape
+        assert np.isnan(got)
+    for method in ("wald", "lr"):
+        with pytest.raises(ValueError, match="'method' must be 'bootstrap'"):
+            model.param_cb("coef_1", method=method)

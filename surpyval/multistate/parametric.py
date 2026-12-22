@@ -458,14 +458,46 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a transition's hazard runs to
         0 and its family reaches 0 only as a limit no member reaches
-        (``_bounds.no_lr_at_limit``)."""
+        (``_bounds.no_lr_at_limit``), or where a transition's regression
+        refuses it as a documented gap (``_bounds.lr_gap``: an additive
+        hazards model on a baseline other than the Exponential and the
+        Gompertz), with that model's reason, wherever the model can build
+        its likelihood (``_holds_likelihood``). A restored model holds no
+        fitters, so its bootstrap does not run and the Wald bound is
+        named."""
         from surpyval.multistate import _bounds
+        from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
+            LR_GAP_USE_WALD,
+        )
 
         why = _bounds.no_lr_at_limit(self)
+        if why is None and self._holds_likelihood():
+            why = _bounds.lr_gap(self)
+            if why is not None and getattr(self, "_fitters", None) is None:
+                why = (why[0], LR_GAP_USE_WALD)
         if why is None:
             return check_bound_method(self, name, method, _METHODS)
         offered = tuple(m for m in _METHODS if m != "lr")
         return check_bound_method(self, name, method, offered, lr=why)
+
+    def _holds_likelihood(self) -> bool:
+        """Whether the model can build the likelihood its likelihood-ratio
+        bounds search (``_bounds.likelihood_region``): a fitted model; a
+        restored one where the likelihood is the joint one over its own
+        data (visits, interval-censored moves or right-truncated units),
+        which ``from_dict`` rebuilds. A restored model whose likelihood is
+        the sum of its transitions' own holds no transition's data, and
+        is refused for want of it."""
+        if getattr(self, "_fitters", None) is not None:
+            return True
+        if getattr(self, "_panel", None) is not None:
+            return True
+        data = getattr(self, "_data", None)
+        return (
+            getattr(self, "_joint", None) is not None
+            and data is not None
+            and (data.has_intervals or data.tr is not None)
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood (``_bounds.likelihood_region``)."""

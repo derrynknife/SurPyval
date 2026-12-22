@@ -1245,7 +1245,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         values = self._boot(value, n_boot, random_state)
         jack, weights = jackknife_draws(self._resampling(), value)
         ends = bca_bounds(
-            values, value(curve), jack, weights, 2.0 * tail, "two-sided"
+            values,
+            value(curve),
+            jack,
+            weights,
+            2.0 * tail,
+            "two-sided",
+            alternative="method='lr'",
         )
         return ends[..., 0], ends[..., 1]
 
@@ -1288,6 +1294,13 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             return curve
 
         return Resampling(self.n, refit, multinomial=True)
+
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients (for
+        ``param_cb``: the last ``k`` parameters are the coefficients)."""
+        names = self.parameter_names
+        start = len(names) - self.beta.size
+        return [names[start + j] for j in self.aliased.tolist()]
 
     def param_cb(
         self,
@@ -1345,6 +1358,22 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)
         if np.isnan(self.params[index]):
+            from surpyval._bootstrap import check_refits
+            from surpyval.univariate.regression._aliasing import (
+                aliased_bound,
+            )
+
+            def check() -> None:
+                # (what the method's refits refuse, with none drawn)
+                if method in ("bootstrap", "bca"):
+                    self._resampling()
+                    check_refits(n_boot, random_state)
+
+            aliased = aliased_bound(
+                self, self.parameter_names[index], bound, check
+            )
+            if aliased is not None:
+                return aliased if bound == "two-sided" else aliased[0]
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan
         q_ = self._design.q
