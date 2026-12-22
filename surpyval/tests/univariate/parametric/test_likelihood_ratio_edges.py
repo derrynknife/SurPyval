@@ -785,8 +785,11 @@ def test_lr_band_of_the_uniform_follows_the_support_edge():
     assert lo < hi == model.params[0] == 2.411
 
 
+@pytest.mark.parametrize("searched", [False, True])
 @pytest.mark.parametrize("alpha", [0.01, 0.05, 0.2])
-def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(alpha):
+def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(
+    alpha, searched
+):
     # On exact data the likelihood is (b - a)^-n for a <= min(x) = m and
     # b >= max(x) = M, so the region is the triangle {a <= m, b >= M,
     # b - a <= W}, W = (M - m) exp(crit / 2n). The sf is a ratio of
@@ -795,9 +798,13 @@ def test_lr_band_of_the_uniform_is_the_extreme_of_its_triangle(alpha):
     # corners. The bands stopped inside it by up to 3e-9; taken onto the
     # region's boundary they are its extremes to rounding at 95% and
     # 80%, and at 99% to the 1e-11 the parameters' bounds, which make the
-    # searches' box, are solved to.
+    # searches' box, are solved to. On exact data the bounds now come from
+    # the triangle itself; a truncation window far outside it leaves the
+    # region as it is, and is searched.
     model = fresh_conformance_fit("Uniform")
     d = CASE_BY_NAME["Uniform"].data()
+    if searched:
+        model = surv.Uniform.fit(d["x"], n=d["n"], tl=-1e3, tr=1e3)
     assert np.all(d["c"] == 0)
     n = int(np.sum(d["n"]))
     m, M = float(np.min(d["x"])), float(np.max(d["x"]))

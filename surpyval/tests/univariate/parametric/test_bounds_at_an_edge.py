@@ -9,7 +9,10 @@ warning. So can a quantile above the share of units estimated to fail,
 whose bound was found, but short.
 
 The ``Uniform``'s region is a triangle in its two ends, so its bounds are
-written out; the others are found by hand along one parameter.
+written out; the others are found by hand along one parameter. On exact data
+it computes them from that triangle itself, so each of its tests is on a
+truncated fit too, with a window so wide that the region is the same: those
+bounds are searched for.
 """
 
 import warnings
@@ -27,10 +30,11 @@ from surpyval.tests._helpers import no_warnings, quietly
 LEVELS = [0.2, 0.05, 0.01]
 
 
-@pytest.fixture(scope="module")
-def uniform():
+@pytest.fixture(scope="module", params=["closed form", "searched"])
+def uniform(request):
     x = np.random.default_rng(1).uniform(2, 9, 40)
-    return sp.Uniform.fit(x), x.min(), x.max(), len(x)
+    window = {} if request.param == "closed form" else {"tl": -1e3, "tr": 1e3}
+    return sp.Uniform.fit(x, **window), x.min(), x.max(), len(x)
 
 
 def _widest(uniform, alpha_ci):
@@ -81,17 +85,22 @@ def test_the_uniform_density_past_an_end_is_largest_where_it_jumps(
     uniform, alpha_ci
 ):
     # 1 / (b - a) from the first end at which t is inside, 0 before it: an
-    # extreme inside the region, which the check after the search does not
+    # extreme inside the region, which the check after a search does not
     # confirm, and it says so
     model, lo, hi, _ = uniform
+    searched = np.isfinite(model.surv_data.t).any()
     w = _widest(uniform, alpha_ci)
     past = 0.4 * (lo + w - hi)
     for t, narrowest in (
         (hi + past, hi + past - lo),
         (lo - past, hi - lo + past),
     ):
-        with pytest.warns(RuntimeWarning, match="not confirmed"):
-            bounds = model.cb(t, on="df", alpha_ci=alpha_ci, method="lr")
+        asked = {"on": "df", "alpha_ci": alpha_ci, "method": "lr"}
+        if searched:
+            with pytest.warns(RuntimeWarning, match="not confirmed"):
+                bounds = model.cb(t, **asked)
+        else:
+            bounds = no_warnings(model.cb, t, **asked)
         np.testing.assert_allclose(bounds, [0, 1 / narrowest], rtol=1e-6)
 
 
