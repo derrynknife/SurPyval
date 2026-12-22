@@ -1931,8 +1931,12 @@ def _boot_bounds(
     replicates' errors ``z(est) - z(real)`` give ``z(point) - error``
     quantiles, mapped back.
     """
+    from surpyval._bootstrap import warn_end_refits
+
+    alpha_ci = 2 * tail if bound == "two-sided" else tail
     if real is None:
         draws = _defined_rows(est)
+        warn_end_refits(draws, alpha_ci, bound, default_rule=True)
         lo = np.quantile(draws, tail, axis=0)
         hi = np.quantile(draws, 1 - tail, axis=0)
     else:
@@ -1946,6 +1950,7 @@ def _boot_bounds(
         # 1 (a reliability): an error of -inf on z, kept, since it is a
         # real outcome of such a test.
         error = _defined_rows(z(est) - z(real))
+        warn_end_refits(error, alpha_ci, bound, default_rule=True)
         z_low = z(point) - np.quantile(error, 1 - tail, axis=0)
         z_high = z(point) - np.quantile(error, tail, axis=0)
         if scale == "log":

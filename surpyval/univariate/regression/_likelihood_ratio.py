@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from scipy.special import expit
 
@@ -44,6 +45,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._aliasing import constant_columns
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -1471,6 +1473,45 @@ class _HCrossing:
         return float(step)
 
 
+def _warn_rate_in_columns(model: Any) -> None:
+    """Warn that the likelihood-ratio bounds of an additive hazards model
+    on the Exponential baseline can stop short where its covariate columns
+    hold a constant: one that is constant, or some that add up to one (an
+    indicator for every group). The baseline's hazard is a constant too,
+    so the likelihood is level along their difference; the fit does not
+    see the column as aliased (it is, on a baseline with a scale:
+    :func:`._fit_skeleton.alias_coefficients`), and the search can lose its way
+    along that line."""
+    if not model._is_additive():
+        return
+    names = list(model.parameter_names)
+    k = int(model.k_dist)
+    free = [j for j, name in enumerate(names[k:]) if name not in model.fixed]
+    if not free or any(name in model.fixed for name in names[:k]):
+        return
+    Z = onp.asarray(model.data.Z, dtype=float)[:, free]
+    ones = onp.ones(Z.shape[0])
+    share = onp.linalg.lstsq(Z, ones, rcond=None)[0]
+    if not onp.allclose(Z @ share, ones, rtol=0, atol=1e-9):
+        return
+    constant = [
+        names[k + free[j]] for j in onp.flatnonzero(constant_columns(Z))
+    ]
+    if constant:
+        what, instead = f"the column of '{constant[0]}' is constant", "it"
+    else:
+        what = "some covariate columns add up to a constant"
+        instead = "one of them"
+    warnings.warn(
+        f"The likelihood-ratio bounds of this fit can be short: {what}, and "
+        "so is the baseline's failure rate, so the data cannot tell them "
+        "apart and the search for a bound can stop early. Fit the model "
+        f"without {instead}, or check a parameter's bound with bound_check.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
     """The likelihood-ratio searches of ``model``: in the
     parameterisation its bounds on the functions are computed in
@@ -1486,6 +1527,7 @@ def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
             "to, which a model restored from a dict does not keep; use "
             "method='wald'."
         )
+    _warn_rate_in_columns(model)
     with ignoring_warnings():
         # The searches need no covariance (it only scales their steps):
         # without one, they go on without it.
