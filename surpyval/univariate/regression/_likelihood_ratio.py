@@ -855,6 +855,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         kind: str,
         crit: float,
         ends: tuple[float, float],
+        value: Callable[[Any], Any] = float,
     ) -> _Side:
         """The ``k``-th side (0 lower, 1 upper) of ``psi_of(i, .)``, on its
         own scale, whether it is not confirmed, and what was found, for a
@@ -874,7 +875,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         function at a point of the region, so the further one is never
         past it), with its own findings and no other's. The size is a
         power of 2, so that dividing by it and multiplying back is
-        exact."""
+        exact. A side whose bound (``value`` of it) is at the end of its
+        range already, an ``sf`` of 1, is not searched again."""
 
         @reports
         def search(size: float) -> _Side:
@@ -899,6 +901,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         size = size if size < _SMALL else 1.0
         best = search(size)
         for _ in range(4):
+            if value(best[0]) == value(ends[k]):
+                break
             if not 0.0 < abs(best[0]) < _SMALL * size:
                 break
             slack = 1e-6 * size
@@ -954,7 +958,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         (``_own_size_side``)."""
 
         def side_of(i: int, k: int) -> _Side:
-            return self._own_size_side(i, k, psi_of, key_of, kind, crit, ends)
+            return self._own_size_side(
+                i, k, psi_of, key_of, kind, crit, ends, value
+            )
 
         return self._sides(n, order, side_of, value, want)
 

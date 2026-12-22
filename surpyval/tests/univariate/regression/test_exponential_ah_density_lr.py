@@ -210,6 +210,17 @@ def test_a_small_function_is_bounded_as_a_large_one(center, alpha_ci):
         np.testing.assert_allclose(got, exact, rtol=2e-6)
 
 
+def test_a_bound_at_the_end_of_its_range_is_not_searched_again():
+    # The region reaches a cumulative hazard of 0 (and below) at 2, so sf
+    # is bounded by 1 there: there is nothing to doubt.
+    model = _fit(False, baseline="Gompertz")
+    for on, bound, end in (("sf", "upper", 1.0), ("Hf", "lower", 0.0)):
+        got = _silently(
+            model.cb, 2.0, [ROWS[0]], on=on, bound=bound, alpha_ci=0.01
+        )
+        assert got == end
+
+
 def test_a_hazard_estimated_next_to_0_has_a_size():
     # At a row where the centred fit's hazard is 0, and where it is 7e-11,
     # which is no size to search in.
