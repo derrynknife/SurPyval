@@ -1,0 +1,200 @@
+"""The logic of ``scripts/lr_bounds_check.py``, the weekly check of the
+likelihood-ratio bounds on random data: its reference against closed
+forms, and that a wrong bound is found and counted where it belongs."""
+
+import datetime
+import importlib.util
+import math
+import sys
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy.optimize import brentq
+from scipy.stats import chi2
+
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "lr_bounds_check.py"
+C95 = float(chi2.ppf(0.95, 1))
+
+
+@pytest.fixture(scope="module")
+def lr():
+    spec = importlib.util.spec_from_file_location("lr_bounds_check", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    # (registered first: its dataclasses look their module up by name)
+    sys.modules["lr_bounds_check"] = module
+    try:
+        spec.loader.exec_module(module)
+        yield module
+    finally:
+        sys.modules.pop("lr_bounds_check", None)
+
+
+@pytest.fixture
+def one_level(lr, monkeypatch):
+    """95%, two-sided, alone."""
+    monkeypatch.setattr(lr, "ALPHAS", (0.05,))
+    monkeypatch.setattr(lr, "SIDES", ("two-sided",))
+
+
+def index_of(lr, model, kind):
+    return lr.COMBINATIONS.index((model, kind))
+
+
+def test_the_reference_is_a_lognormals_closed_form(lr):
+    # Complete data: n log(1 + (xbar - mu)^2 / s^2) = c, and
+    # n (log(sigma^2 / s^2) + s^2 / sigma^2 - 1) = c.
+    case = lr.draw_case(5, index_of(lr, "LogNormal", "complete"))
+    y = np.log(case.lo)
+    n, mu, s = len(y), y.mean(), y.std()
+    reference = lr.Reference(lr.Likelihood(case), {"mu": mu, "sigma": s})
+    half = s * math.sqrt(math.expm1(C95 / n))
+
+    def deviance(sigma):
+        return n * (2 * math.log(sigma / s) + (s / sigma) ** 2 - 1) - C95
+
+    for side in (-1, 1):
+        end = reference.end(("param", "mu"), C95, side)
+        assert end.value == pytest.approx(mu + side * half, rel=1e-7)
+        end = reference.end(("param", "sigma"), C95, side)
+        known = brentq(deviance, *sorted((s, s * 10.0**side)), xtol=1e-14)
+        assert end.value == pytest.approx(known, rel=1e-7)
+
+
+@pytest.mark.parametrize("model", ["Weibull", "Weibull offset", "WeibullPH"])
+def test_lamberts_w_and_bisection_give_the_same_slices(lr, model):
+    case = lr.draw_case(3, index_of(lr, model, "truncated"))
+    like = lr.Likelihood(case)
+    assert like.closed
+    rng = np.random.default_rng(1)
+    g = rng.normal(0.0, 0.3, (20, len(like.names) - 1))
+    closed, searched = like.slices(g), lr.SearchedSlices(like, g)
+    np.testing.assert_allclose(closed.top, searched.top, rtol=1e-9)
+    level = float(np.median(closed.top)) - 1.0
+    for a, b in zip(closed.ends(level), searched.ends(level), strict=True):
+        np.testing.assert_array_equal(np.isnan(a), np.isnan(b))
+        np.testing.assert_allclose(a, b, rtol=1e-7, atol=1e-7)
+
+
+def test_an_offset_that_runs_off_leaves_the_region_open(lr):
+    # The 95% region of these 33 units runs along a ridge to an offset of
+    # minus infinity, as the scale and the shape grow with it.
+    case = lr.draw_case(1, index_of(lr, "Weibull offset", "complete"))
+    model = lr.fit(case)
+    reference = lr.Reference(lr.Likelihood(case), lr.estimates(case, model))
+    for target, side in ((("param", "beta"), 1), (("param", "gamma"), -1)):
+        end = reference.end(target, C95, side)
+        assert end.open
+        at = model.beta if target[1] == "beta" else model.gamma
+        assert lr.is_right(target, side * math.inf, end, at, side)
+        assert not lr.is_right(target, at + side, end, at, side)
+    assert not reference.end(("param", "beta"), C95, -1).open
+
+
+def planted(lr, target, k, share, warn=None):
+    """SurPyval's bounds, with one end moved by ``share`` of itself."""
+
+    def ask(case, model, asked, alpha, side):
+        out = lr.surpyval_bound(case, model, asked, alpha, side).copy()
+        if asked == target:
+            out[k] *= 1 + share
+            if warn:
+                warnings.warn(warn, RuntimeWarning, stacklevel=1)
+        return out
+
+    return ask
+
+
+@pytest.mark.parametrize(
+    "model, kind",
+    [("Weibull", "one time"), ("Gamma", "interval"), ("WeibullPH", "random")],
+)
+@pytest.mark.parametrize("share", [-0.002, 0.002], ids=["short", "past"])
+def test_a_planted_wrong_bound_is_found(lr, one_level, model, kind, share):
+    case = lr.draw_case(2, index_of(lr, model, kind))
+    target = case.targets()[-1]
+    result = lr.check(case, planted(lr, target, 1, share))
+    assert not result.trouble and not result.skipped
+    (finding,) = result.findings
+    assert finding.verdict == "silent"
+    assert (finding.target, finding.side) == (target, "upper")
+    assert finding.off == pytest.approx(share, abs=1e-5)
+    assert result.right == result.ends - 1
+    assert lr.is_red([result])
+
+
+def test_a_wrong_bound_that_warned_is_not_red(lr, one_level):
+    case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
+    target = ("param", "beta")
+    text = "The likelihood-ratio upper bound on 'beta' is not confirmed"
+    for k, verdict in ((1, "warned"), (0, "silent")):
+        ask = planted(lr, target, k, 0.01 * (-1) ** k, text)
+        result = lr.check(case, ask)
+        assert [f.verdict for f in result.findings] == [verdict]
+        assert lr.is_red([result]) == (verdict == "silent")
+
+
+def test_nan_and_errors(lr, one_level):
+    case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
+
+    def ask(case, model, target, alpha, side):
+        if target[0] == "sf":
+            raise ZeroDivisionError("planted")
+        if target[0] == "quantile":
+            warnings.warn("no bound: nan is returned", stacklevel=1)
+        return np.full(2, math.nan)
+
+    result = lr.check(case, ask)
+    verdicts = [f.verdict for f in result.findings]
+    assert verdicts == ["silent"] * 4 + ["no number"] * 2
+    assert len(result.trouble) == 1 and "planted" in result.trouble[0]
+
+
+def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
+    offset = lr.draw_case(1, index_of(lr, "Weibull offset", "random"))
+    plain = lr.draw_case(1, index_of(lr, "Weibull", "random"))
+    ran_off = ["No finite maximum: the Weibull likelihood keeps increasing"]
+
+    def known(case, got, said=()):
+        f = lr.Finding(
+            "silent", ("param", "alpha"), 0.05, "upper", "upper", got, 100.0
+        )
+        return lr.known_limit(case, f, 1, list(said))
+
+    assert known(offset, 99.85)
+    assert not known(offset, 100.15)  # past, not short
+    assert not known(offset, 99.0)
+    assert known(offset, 97.4, ran_off)
+    assert not known(offset, 90.0, ran_off)
+    assert not known(plain, 99.85)
+
+
+def test_a_seed_draws_the_same_data_and_the_printed_code_fits_it(lr):
+    import surpyval
+
+    assert lr.seed_of(datetime.date(2026, 12, 22)) == 202652
+    assert lr.seed_of(datetime.date(2027, 1, 1)) == 202653
+    for index in range(len(lr.COMBINATIONS)):
+        case, again = lr.draw_case(9, index), lr.draw_case(9, index)
+        np.testing.assert_array_equal(case.lo, again.lo)
+        assert 10 <= len(case.c) <= 200
+        assert (case.lo >= case.tl).all()
+    for model, kind in (("WeibullPH", "truncated"), ("Weibull lfp", "random")):
+        case = lr.draw_case(9, index_of(lr, model, kind))
+        names = {"surpyval": surpyval}
+        exec(lr.data_text(case), names)
+        fitted = lr.estimates(case, lr.fit(case))
+        assert lr.estimates(case, names["model"]) == fitted
+
+
+def test_the_summary_counts_and_lists_every_wrong_bound(lr):
+    result = lr.Result(7, 3, "Gamma", "complete", ends=48, right=46)
+    for verdict in ("silent", "warned"):
+        result.findings.append(
+            lr.Finding(verdict, ("sf", 2.0), 0.01, "lower", "lower", 0.11, 0.1)
+        )
+    text = lr.summary(7, [result], 2)
+    assert "| **All** | 1 | 48 | 46 | 1 | 1 | 0 | 0 | 0 | 0 |" in text
+    assert text.count("sf(2), 99% lower, lower end | 0.11 | 0.1 | +10%") == 2
+    assert "Stopped at its time limit, 2 planned" in text

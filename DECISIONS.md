@@ -15,6 +15,18 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### A weekly check of the likelihood-ratio bounds on random data (22 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Once a week `scripts/lr_bounds_check.py` draws new data, fits distributions and Weibull regressions of two and three parameters, and compares their likelihood-ratio bounds at 80%, 95% and 99% with a reference worked out another way: the job `lr-bounds` of `calibration-weekly.yml`, 60 minutes at most. It reports and gates nothing. Red is an end further than 0.1% from the region's end that came without a warning and is not a known limit, or a bound that raised or did not finish. A wrong end that warned, a known limit, and a `nan` that warned are counted by themselves. | maintainer | The fixed test cases find the faults someone thought of; a wrong bound should show up on its own. | done |
+| The seed is the ISO year and week, printed, and `--seed` runs one again, so each run is new data and still repeatable. A data set depends on the seed and its own number alone (`--only`). | maintainer | A finding must be reproducible by one command, and no seed is chosen after its result is seen. | done |
+| The reference shares nothing with `surpyval._likelihood_ratio`: the likelihoods are written in the script; all parameters but one are scanned on a grid and the last one's slice is exact at each point (Lambert's W, or bisection); neighbouring points in the region are joined and the piece with the estimate kept; its extremes are polished, and no step leaves the piece. | maintainer (the method), proposed (the details) | The reference is always the value at a point of the piece, so a bound called short is short. | done |
+| 0.1% is of the region's end, or of its distance from the estimate where that is larger, for a value that can be negative (`mu`, `gamma`, a coefficient, a quantile). | proposed | 0.1% of an end that happens to be next to 0 is next to nothing. | done |
+| Of the known limits only the offset's (#1926) can be met by these models. It excuses a short end by up to 0.2%, or 3% where the fit says that it has no finite maximum, about what the page measured; a larger one, or one past the region, is a finding. | proposed | "Can stop short" without a size would hide any fault of an offset model. | done |
+| A fit that is not at a maximum (an offset that ran onto the first failure) is counted and its bounds are not asked for. A limited-failure Weibull on left-truncated data is left out. | proposed | The first has no region about it; the second's slices need not be one piece, which the method needs. | done |
+| `only_lr_bounds` runs the job alone, by hand, from the branch the run starts on. | maintainer | A schedule uses `main`'s copy of the workflow, so the job starts by itself only after the next release. | done |
+
 ### One page on how far to trust a bound (21 Dec 2026, #2005)
 
 | Decision | By | Reason | Status |

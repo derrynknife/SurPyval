@@ -38,6 +38,17 @@ on:
     # Saturdays at 14:00 UTC (Sunday 00:00 in eastern Australia)
     - cron: '0 14 * * 6'
   workflow_dispatch:
+    inputs:
+      only_lr_bounds:
+        description: "Run the likelihood-ratio bounds check alone (the lr-bounds job)"
+        required: false
+        type: boolean
+        default: false
+      lr_bounds_seed:
+        description: "Its seed (default: this ISO year and week, as 202652)"
+        required: false
+        type: string
+        default: ''
 
 # One weekly run at a time; a run by hand while one is going waits.
 concurrency:
@@ -48,6 +59,7 @@ permissions: {}
 
 jobs:
   calibration:
+    if: ${{ !inputs.only_lr_bounds }}
     permissions:
       contents: read
     uses: ./.github/workflows/calibration.yml
@@ -57,6 +69,7 @@ jobs:
 
   # The weekly-only groups (correctness tests, not studies) on ``dev``.
   weekly-only:
+    if: ${{ !inputs.only_lr_bounds }}
     permissions:
       contents: read
     uses: ./.github/workflows/calibration.yml
@@ -73,6 +86,7 @@ jobs:
   # before a release, not after. Eight parts an interpreter,
   # balanced by the recorded times, as the release run's were.
   suite:
+    if: ${{ !inputs.only_lr_bounds }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -109,3 +123,44 @@ jobs:
           --shard-durations=.github/test_durations.json
           --hang-limit=2400 --timeout=2460 --timeout-method=thread
           --durations=20
+
+  # The likelihood-ratio bounds on new random data each week, against a
+  # scan of the whole likelihood region (scripts/lr_bounds_check.py; the
+  # maintainer's decision of 22 December 2026, DECISIONS.md). It reports
+  # and gates nothing: red is a wrong bound that came without a warning
+  # and is not a known limit (or a bound that raised or did not finish),
+  # a finding to report and fix on dev. The seed is the ISO year and week;
+  # the log has each finding's data, call, numbers and the command that
+  # reproduces it, and the job's summary the table. The schedule checks
+  # ``dev``; a run by hand checks the branch it starts from. To run it
+  # alone, from dev before the next release as well:
+  #   gh workflow run calibration-weekly.yml --ref dev -f only_lr_bounds=true
+  lr-bounds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+
+      - name: Set-up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install SurPyval
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Check the bounds
+        env:
+          SEED: ${{ inputs.lr_bounds_seed }}
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+        run: >-
+          python scripts/lr_bounds_check.py ${SEED:+--seed "$SEED"}
+          --minutes 45 --summary "$GITHUB_STEP_SUMMARY"
