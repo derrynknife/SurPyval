@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-22
+
+### The Wald bound on a quantile near an estimated share (22 Dec 2026, #2013)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The Wald `quantile_cb` of a limited-failure, zero-inflated or cure model warns, once a call, where `p` is inside the share's own Wald interval, at the tail and on the side the call uses; the number does not change (`univariate/_quantile_at_share.py`). With L and U the share's limits: the lower bound is not to be trusted at `share <= p < U` and the upper at `L < p < share` (the share that can fail), and at `share < p < U` and `L < p <= share` (the share failed at 0). Beyond a one-sided level of one half, where the limit is on the other side of the estimate, it is the `p` between the two. An end that is `nan` is not counted (a cure regression past its share). | proposed | The delta method sees one side of the share: past it the quantile does not move with the parameters, so the bound is a point ([inf, inf], [0, 0]), and before it the bound is finite, or above 0, whatever the share's error. The maintainer's cut-off of 21 Dec 2026 puts a silent wrong bound at 95% in this release. | done |
+| The share's limits are those the model gives: `param_cb` of `lfp_p` and `f0` (read at the hazard ratio), and on a regression `cb` on `ff` at the row, at 0 or where it levels off. The warning names `method='lr'` on a distribution, `method='bootstrap'` where that is refused (weights) and on the regressions, whose likelihood-ratio quantile is `nan` past the share, and none on a model without its data. | proposed | A warning names a bound that runs on the fit (#1949). | done |
+| Where the share is estimated at its bound (`lfp_p` at 1, `f0` at 0) its Wald interval is 0 to 1, so the call warns at nearly every `p`, and says that interval means little there. | proposed | Silence would miss the case the warning is for: `lfp_p` at 1 has a likelihood-ratio lower limit below 1. | done |
+
 ## 2026-12-21
 
 ### Panel multi-state likelihood-ratio bounds at rates far from the fit, and from an intensity at 0 (21 Dec 2026, #1954)

@@ -34,6 +34,10 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.univariate._quantile_at_share import (
+    Share,
+    warn_quantile_at_share,
+)
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
@@ -4463,6 +4467,10 @@ class Parametric(
             zero-inflated model (a quantile at or above ``lfp_p`` is
             infinite, and one at or below ``f0`` is 0, and so are their
             bounds where the region reaches them).
+            The Wald bound does not follow the error of ``lfp_p`` or
+            ``f0``: where ``p`` is inside that share's own interval, on
+            the side asked for, it warns, and names a bound the fit offers
+            that does.
             For an offset model the Wald bound holds the offset at its
             estimate, with a warning; ``"bootstrap"`` and ``"bca"`` (the
             case bootstrap's percentile and BCa intervals of the refits'
@@ -5879,9 +5887,74 @@ class Parametric(
         mass = _hr.zero_mass(self) if self.hr != 1 else f0
         at_zero = (np.asarray(p, dtype=float) <= mass) & bool(self.zi)
         var = np.where(finite & ~at_zero, var, 0.0)
-        return self._summary_wald(
+        out = self._summary_wald(
             t, var, self._summary_scale(), alpha_ci, bound, "qf"
         )
+        if self.lfp or self.zi:
+            self._warn_quantile_at_share(p, out, ctx, alpha_ci, bound)
+        return out
+
+    def _warn_quantile_at_share(
+        self,
+        p: npt.NDArray,
+        out: npt.NDArray,
+        ctx: Any,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn where the Wald bound ``out`` on ``qf(p)`` is asked for at a
+        probability inside the Wald interval of the share that can ever
+        fail, or of the share failed at 0 (#2013): the limits
+        ``param_cb`` gives ``lfp_p`` and ``f0``, on the logit, read at the
+        model's hazard ratio."""
+        tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
+
+        def at_hr(v: Any) -> float:
+            return float(-onp.expm1(self.hr * onp.log1p(-v)))
+
+        shares = []
+        for kind, has, i in (
+            ("limit", self.lfp, ctx.n_core),
+            ("zero", self.zi, len(ctx.phi_hat) - 1),
+        ):
+            if not has:
+                continue
+            v = float(ctx.phi_hat[i])
+            limits: list[float | None] = [None, None]
+            with onp.errstate(all="ignore"):
+                u = onp.log(v) - onp.log1p(-v)
+                half = z(1 - tail) * onp.sqrt(ctx.cov[i, i]) / (v * (1 - v))
+                # (the quantile's upper bound goes with the share's lower
+                # limit, and its lower bound with the upper)
+                if bound != "lower":
+                    limits[0] = at_hr(expit(u - half))
+                if bound != "upper":
+                    limits[1] = at_hr(expit(u + half))
+                shares.append(Share(kind, at_hr(v), limits[0], limits[1]))
+        warn_quantile_at_share(
+            p,
+            out,
+            shares,
+            alpha_ci,
+            bound,
+            self._share_bound_instead,
+            "" if self.hr == 1 else f" (at the hazard ratio {self.hr:g})",
+        )
+
+    def _share_bound_instead(self) -> str | None:
+        """The ``quantile_cb`` this fit offers which follows the error of
+        ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
+        bootstrap, else none (a model without its data)."""
+        from surpyval._bootstrap import offered_alternative
+
+        def check(method: str) -> None:
+            self._refuse_weighted_method(method, bootstrap=True)
+            self._bound_kind("quantile_cb", method, bootstrap=True)
+
+        use = offered_alternative(check, ("lr",)) or offered_alternative(
+            check, ("bootstrap",)
+        )
+        return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(
         self, p: npt.NDArray, alpha_ci: float, bound: str, method: str
