@@ -323,7 +323,7 @@ class DiscreteGrowthModel(SerialisableMixin):
             draws = self._bootstrap(
                 lambda p: np.asarray(p, dtype=float), n_boot, random_state
             )
-            ends = _percentiles(draws, tail)
+            ends = _percentiles(draws, tail, bound)
         elif method == "lr":
             ends = self._param_lr(alpha_ci, bound)
         else:
@@ -468,7 +468,7 @@ class DiscreteGrowthModel(SerialisableMixin):
                 n_boot,
                 random_state,
             )
-            out = _percentiles(draws, tail)
+            out = _percentiles(draws, tail, bound)
         elif method == "wald":
             out = np.array([self._wald(self._at(si), tail) for si in flat])
         else:
@@ -537,7 +537,7 @@ class DiscreteGrowthModel(SerialisableMixin):
             n_boot,
             random_state,
         )
-        return _shape(_percentiles(draws, tail), (), bound)
+        return _shape(_percentiles(draws, tail, bound), (), bound)
 
     def _check_method(self, method: Any, what: str) -> str:
         """``method`` of the bound method ``what``, checked: ``'wald'``
@@ -889,9 +889,12 @@ def _growth_region(model: DiscreteGrowthModel) -> Any:
     )
 
 
-def _percentiles(draws: np.ndarray, tail: float) -> np.ndarray:
+def _percentiles(
+    draws: np.ndarray, tail: float, bound: str = "two-sided"
+) -> np.ndarray:
     """Rows ``[lower, upper]``, one per column of ``draws``: the ``tail``
-    and ``1 - tail`` percentiles of the replicates."""
+    and ``1 - tail`` percentiles of the replicates (``bound`` is the one
+    asked for, for the warning of too few of them)."""
     finite = np.isfinite(draws)
     if not np.all(finite):
         import warnings
@@ -914,6 +917,10 @@ def _percentiles(draws: np.ndarray, tail: float) -> np.ndarray:
             stacklevel=4,
         )
         return np.full((draws.shape[1], 2), np.nan)
+    from surpyval._bootstrap import warn_end_refits
+
+    alpha_ci = 2 * tail if bound == "two-sided" else tail
+    warn_end_refits(draws, alpha_ci, bound, default_rule=True)
     lo = np.quantile(draws, tail, axis=0)
     hi = np.quantile(draws, 1 - tail, axis=0)
     return np.column_stack([lo, hi])

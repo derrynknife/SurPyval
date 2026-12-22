@@ -25,6 +25,7 @@ from surpyval._bootstrap import (
     jackknife_acceleration,
     jackknife_draws,
     kept_jackknife_fits,
+    one_end_warning,
     past_half,
     percentile_interval,
     refuse_past_half,
@@ -199,15 +200,18 @@ def bca_bounds(
     refused = past_half(np.sum(np.isnan(flat), axis=0), flat.shape[0])
     refused &= ~np.isnan(e)
     out = []
-    for j in range(e.size):
-        if refused[j]:
-            out.append(np.full(2 if bound == "two-sided" else (), np.nan))
-            continue
-        d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
-        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
-        out.append(
-            bca_interval(flat[d, j], e[j], a[0], alpha_ci, bound, alternative)
-        )
+    with one_end_warning():
+        for j in range(e.size):
+            if refused[j]:
+                out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+                continue
+            d, jk = ~np.isnan(flat[:, j]), ~np.isnan(jack[:, j])
+            a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+            out.append(
+                bca_interval(
+                    flat[d, j], e[j], a[0], alpha_ci, bound, alternative
+                )
+            )
     cb = np.array(out, dtype=float)
     cb = refuse_past_half(
         flat, cb, bound, instead=instead, estimate=e, names=names

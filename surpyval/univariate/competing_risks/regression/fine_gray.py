@@ -84,6 +84,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    warn_end_refits,
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -2921,6 +2922,7 @@ class FineGrayModel(
         if on == "sf":
             draws = 1.0 - draws
             point = 1.0 - point
+        warn_end_refits(draws, alpha_ci, bound)
         out = np.asarray(percentile_bounds(draws, alpha_ci, bound))
         nan = np.isnan(point.ravel())
         out = np.where(nan[:, None] if out.ndim == 2 else nan, np.nan, out)
