@@ -45,7 +45,8 @@ this summary, and fix them, not this file, when they are wrong.
     the calibration smoke run. A schedule runs `main`'s copy of the
     workflow, so it starts only after the next release.
   - **weekly** (`calibration-weekly.yml`): the full studies on `main`,
-    3.11 and 3.13 in full and the weekly-only tests on `dev`.
+    3.11 and 3.13 in full, the weekly-only tests and the likelihood-ratio
+    bounds check on random data (`scripts/lr_bounds_check.py`) on `dev`.
 
   Locally, run the tests for what you changed (the
   touched modules' tests, their doctests, the matching `-k` conformance
