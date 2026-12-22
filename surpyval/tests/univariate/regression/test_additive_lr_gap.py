@@ -25,6 +25,8 @@ piece of it, with no warning.
 - ``AH(Rayleigh)`` fitted with ``center=True``: the 95% upper bound on
   ``hf(3)`` at ``Z = [0, 1.8]`` was the estimate, 0.061590, where a point
   of the region gives 0.148670 (59% short).
+- ``AH(Gompertz)``: the 95% lower bound on ``hf(11)`` at ``Z = [0, 1.8]``
+  was 0.109282 where a point of the region gives 0.0904 (22 Dec 2026).
 
 The baseline is read by its class: ``AH(Gauss)`` is NormalAH.
 
@@ -34,7 +36,7 @@ refusal names the argument, its baseline's reason and the bounds to use
 instead, which are checked to run on the same fit. The models built on
 such fits (a competing-risks regression's causes, a multi-state model's
 transitions, panel included) refuse it with the same reason.
-ExponentialAH and ``AH(Gompertz)`` keep their bounds.
+ExponentialAH alone keeps its bounds.
 """
 
 import re
@@ -90,6 +92,10 @@ REFUSED = {
     "RayleighAH": (
         "Rayleigh",
         "a 95% upper bound on the hazard was found 59% short",
+    ),
+    "GompertzAH": (
+        "Gompertz",
+        "a 95% lower bound on the hazard was found 21% above its value",
     ),
 }
 #: A whole-line baseline's mean has no likelihood-ratio bound at all: its
@@ -154,8 +160,8 @@ def _check_refusal(message, owner, name, given="lr"):
     assert f"{owner}.{name} has no likelihood-ratio bound" in message
     assert REFUSED[owner][1] in message, message
     assert "with no warning" in message
-    assert "only on the baselines where they were checked" in message
-    assert "Exponential and Gompertz" in message
+    assert "only where they were checked against an independent" in message
+    assert "on the Exponential baseline" in message
     assert "inside the region" in message
     # what to use instead: the bootstrap, not Wald
     use = message.split("Use ", 1)[1]
@@ -473,9 +479,8 @@ def test_no_finite_maximum_advice_does_not_send_the_user_to_lr(owner):
     assert "use method='lr'" in refit_advice(plain)
 
 
-@pytest.mark.parametrize("owner", ["GompertzAH", "ExponentialAH"])
-def test_the_other_additive_hazards_baselines_keep_their_bounds(owner):
-    model = _fresh(owner)
+def test_the_exponential_baseline_keeps_its_bounds():
+    model = _fresh("ExponentialAH")
     assert model._lr_gap() is None
     name = model.parameter_names[-1]
     lo, hi = model.param_cb(name, method="lr")
@@ -595,6 +600,21 @@ SHORT = {
         [None, [6.5075, 0.0524, 0.0205], [5.2816, 0.0538, 0.0908]],
         lambda p: stats.rayleigh(scale=p[0]),
     ),
+    "GompertzAH": (
+        False,
+        0.95,
+        11.0,
+        [0.0, 1.8],
+        {"hf": (-1, 0.10928196)},
+        [
+            [0.3, 0.002953, 0.12, 0.01791],
+            [0.42, 0.0006038, 0.118, 0.02798],
+            [0.54, 0.000117, 0.1164, 0.03391],
+            [0.66, 2.215e-05, 0.1161, 0.03678],
+            [0.78, 4.089e-06, 0.1151, 0.03976],
+        ],
+        lambda p: stats.gompertz(p[1] / p[0], scale=1 / p[0]),
+    ),
 }
 
 
@@ -657,7 +677,7 @@ def test_the_bound_was_short_of_the_region(owner):
 
 # -- every other baseline ----------------------------------------------------
 
-CHECKED = {"Exponential", "Gompertz"}
+CHECKED = {"Exponential"}
 
 
 def _refuses_unless_checked(dist):
@@ -690,7 +710,7 @@ def test_every_baseline_is_on_the_list_or_refuses():
         assert (gap is None) == (family in CHECKED), name
         seen.add(family)
         if gap is not None:
-            assert gap[0].endswith("the region: Exponential and Gompertz")
+            assert gap[0].endswith("region: on the Exponential baseline")
     assert CHECKED < seen and len(seen) > 25
 
 
@@ -698,7 +718,7 @@ def test_a_users_own_baseline_refuses_and_its_alternatives_run():
     # A Weibull hazard under a user's name: nobody has checked its bounds,
     # and the refusal says that alone.
     dist = sp.CustomDistribution(
-        "Gompertz",
+        "Exponential",
         lambda x, a, b: (b / a) * (x / a) ** (b - 1),
         ["a", "b"],
         ((0, None), (0, None)),
@@ -710,7 +730,7 @@ def test_a_users_own_baseline_refuses_and_its_alternatives_run():
         model.cb(3.0, ROW, method="lr")
     message = str(refusal.value)
     assert "they have not been checked on this baseline" in message
-    assert "Exponential and Gompertz" in message
+    assert "on the Exponential baseline" in message
     assert "inside the region" not in message
     for method in ("bootstrap", "bca"):
         assert f"method='{method}'" in message.split("Use ", 1)[1]

@@ -36,7 +36,11 @@ from surpyval.tests.conformance.registry_fixtures import (
     JOINT_ITEM,
     joint_data,
 )
-from surpyval.tests.univariate.joint._fleet import simulate_path
+from surpyval.tests.univariate.joint._fleet import (
+    TRUTH,
+    simulate,
+    simulate_path,
+)
 from surpyval.univariate.joint import _bounds
 from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint.joint_model import reported_params
@@ -606,13 +610,86 @@ def test_the_cif_bounds(causes):
     )
 
 
+def test_the_likelihood_does_not_depend_on_the_point_asked_before():
+    # Each item's mode is searched from its mode at the fit, whatever was
+    # asked for before (#1964). It was searched from the last point's: from
+    # this one's, which the search of sf(1200)'s 99% bound asks for, the
+    # likelihood read 2.5e99 next to the fit, and the bound asked for next
+    # was nan; after the whole search it was the estimate, with no warning.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit("WeibullJointPH[value+slope]")
+    far = {
+        "a": 3.02374,
+        "a_coef_0": -0.0814302,
+        "b": 7.70529,
+        "b_coef_0": -7.70163,
+        "sd_a": 0.562281,
+        "sd_b": 0.00102327,
+        "corr_a_b": 0.3477,
+        "sd_noise": 0.414661,
+        "alpha": 291.882,
+        "beta": 1.43834,
+        "coef_0": 0.898421,
+        "marker_effect": 2.01109,
+        "slope_effect": -1089.3,
+    }
+    far = np.array([far[name] for name in model.parameter_names])
+    region = _bounds.region(model)
+    fit = np.array(region.params)
+    alone = [region.neg_ll(theta) for theta in (fit, fit * 1.001)]
+    assert alone == pytest.approx([479.897039, 479.898078], abs=1e-6)
+    out = region.neg_ll(far)
+    assert out > 1e8
+    assert region.neg_ll(fit * 1.001) == alone[1]
+    assert region.neg_ll(fit) == alone[0]
+    assert region.neg_ll(far) == out
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower = model.cb(
+            [450.0],
+            [1.0],
+            markers={0.0: 3.1, 120.0: 3.4, 240.0: 3.6, 360.0: 3.9},
+            given=400.0,
+            on="sf",
+            alpha_ci=0.01,
+            bound="lower",
+            method="lr",
+        )
+    # (as on a fit asked nothing before; the estimate is 0.90187844)
+    assert lower == pytest.approx([0.8342089050], rel=1e-8)
+
+
+def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
+    # The fit holds the nodes while it searches, and the region places
+    # them at each point: beside this fit, a verified maximum, a point's
+    # log-likelihood is 9e-5 better. The shared search takes anything more
+    # than 3e-6 better for a likelihood that has failed, and the bound
+    # raised ("The function value at x=0.0031... is NaN"). The number is
+    # 0.33's, whose search did not ask for such a point (#1964).
+    truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
+    items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
+    model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
+    assert model.maximum == "verified"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        upper = model.cb(
+            [250.0],
+            markers={0.0: 3.0, 60.0: 3.3, 120.0: 3.4},
+            given=130.0,
+            alpha_ci=0.005,
+            bound="upper",
+            method="lr",
+        )
+    assert upper == pytest.approx([0.9929343196], rel=1e-8)
+
+
 def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
-    # The joint likelihood depends on what was evaluated before it: each
-    # Gauss-Hermite placement starts from the last modes, and the searches
-    # keep each likelihood they computed. The check after a search
-    # evaluates points of its own and leaves both as it found them, so
-    # the bound at 300 asked with 100 before it is dev's, and the same as
-    # alone to rounding (it was 0.82664849 with the check changing them).
+    # The searches keep each likelihood they computed, and the check after
+    # a search evaluates points of its own: it leaves what they kept as it
+    # found it, so the bound at 300 asked with 100 before it is the same
+    # as alone to rounding. (It was 0.82664849 with the check changing it,
+    # when each item's mode was searched from the last point's, #1964.)
     from surpyval.tests._helpers import fresh_conformance_fit
     from surpyval.tests.conformance.registry import CASE_BY_NAME
 
@@ -634,7 +711,5 @@ def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
             )
 
     both = lower([100.0, 300.0])
-    # (dev: 0.7729477555763922; alone, 0.7729477555764032, the placements
-    # starting from other modes)
     assert both[1] == pytest.approx(0.7729477555763922, rel=1e-12)
     assert both[1] == pytest.approx(lower([300.0])[0], rel=1e-12)

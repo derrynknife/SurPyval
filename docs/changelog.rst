@@ -14,7 +14,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
 
 - ``method='lr'`` is now offered on an additive hazards model only where its
   bounds were checked against an independent search of the
-  likelihood-ratio region: on an Exponential or a Gompertz baseline.
+  likelihood-ratio region: on an Exponential baseline.
   ``LogNormalAH``, ``GumbelAH`` and ``AH`` of any other baseline, a user's
   own included, now refuse it, as ``WeibullAH``, ``NormalAH``,
   ``LogisticAH`` and ``GammaAH`` do, and so do the competing-risks and
@@ -23,7 +23,9 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   fixture the 95% upper bound on ``hf(3)`` at ``Z = [0, 1.8]`` was 16 to
   20% short on LogNormal, BirnbaumSaunders, InverseGaussian, GumbelLEV and
   LogLogistic, and 59% short on ``AH(Rayleigh)`` fitted with
-  ``center=True``; ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
+  ``center=True``; the 95% lower bound on ``hf(11)`` of an
+  ``AH(Gompertz)`` was 0.1093 where the region reaches 0.0904, and
+  ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
   ``Z = [1, 0.7]`` was 0.1835 where the region reaches 0.1744. The refusal
   names the bootstrap and BCa (on a fit to time-varying covariates, the
   Wald bound).
@@ -174,7 +176,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   others), or both. It names none in particular where the fit has none (a
   fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
   refuses the likelihood ratio as a documented gap (an additive hazards
-  model on a baseline other than the Exponential and the Gompertz, and the
+  model on a baseline other than the Exponential, and the
   competing-risks and multi-state models with such a cause or transition,
   for the bounds that read it). For the same reason the refits' warning of
   a parametric regression compares the bounds with ``method='lr'`` only
@@ -306,7 +308,11 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   fitter's rule on each simulated data set, and kept where the user gave them
   (its spline baseline now records which, ``knots_given``). The covariate row
   is taken as the model's own ``sf`` takes it, a Series or dict by name for a
-  fit with named covariates. Time-varying covariates, truncated and left- or
+  fit with named covariates; on a fit from plain arrays, whose rows are read in
+  order, a Series labelled by the coefficients' names out of their order
+  (``coef_1, coef_0``) is refused. A refused row's message gives the names the
+  row is read by: for a formula, its variables, not its design columns.
+  Time-varying covariates, truncated and left- or
   interval-censored data, weighted and penalised fits, the distributional, cure
   and zero-inflated regressions, the proportional odds, additive hazards and
   accelerated life families, a discrete or custom baseline, aliased
@@ -499,6 +505,37 @@ for an option's value.
     the region reaches the extreme observation: the likelihood is unbounded
     there, and the extreme of a function over the region is not defined.
 
+- The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
+  at the wrong one of the density's two low ends, with no warning: a fit
+  with ``center=True`` gave a 99% lower bound on ``df(8)`` at
+  ``Z = [0, 1.8]`` of 0.0311, above its own 98% bound, where it is
+  0.0241. They are now read from the interval of the hazard, on which
+  alone the density depends.
+- The likelihood-ratio bounds of an additive hazards model no longer depend
+  on the unit of time. The searches' tolerance is not small beside a very
+  small hazard, density or cumulative hazard, whose bounds stopped short
+  with no warning: with times 1,000 times larger, bounds on ``hf`` and
+  ``df`` of an ``ExponentialAH`` were up to 1.6% off, and the 95% lower
+  bound on ``Hf(0.001)`` was 0.5% off in any unit. Each such function is
+  now searched as a multiple of its own size.
+- ``cb(..., method='lr')`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could stop short of its region with no
+  warning (#2016), at a nearer extreme of the probability than the
+  region's. On the conformance fixture the 80% upper bound on being
+  ``'ill'`` at 4 was 0.33388, where the region reaches 0.33654 (0.8%
+  short). The bound is now also searched from the estimate, and from each
+  intensity near 0 that the region holds, and is only ever taken further.
+  It can still stop short, so every likelihood-ratio bound that is
+  searched on a function of a panel multi-state fit now warns, once a
+  call, that it may stop short of its region, and says to compare it with
+  ``method='bootstrap'``: ``cb`` and ``sojourn_cb`` of the two classes
+  above, and ``cb`` and ``length_of_stay_cb`` of
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression``, whose bounds are unchanged.
+  ``param_cb`` does not warn: none of its ends compared was short. A
+  ``cb`` call of the two Markov classes takes longer, the more so with
+  more times and states: 1.8 s for 0.9 s at two times on the fixture, 6 s
+  for 1.1 s with a covariate, and 8 s for 3 s on a fit with five states.
 - The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
   could stop far short of their region with no warning, at any level,
   where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).
@@ -672,8 +709,8 @@ for an option's value.
 - ``cb``, ``rmst_cb`` and the other likelihood-ratio bounds of a regression
   no longer raise scipy's "The function value at x=... is NaN; solver
   cannot continue" (#1971). It came out on additive hazards fits that end
-  on the boundary of the model's support (a centred ``LogNormalAH``, which
-  now refuses these bounds, and an ``AH(Gompertz)``, which keeps them): the
+  on the boundary of the model's support (a centred ``LogNormalAH`` and an
+  ``AH(Gompertz)``, which now refuse these bounds): the
   bound is now ``nan`` with a warning that says so and names the Wald
   bound, and the other bounds of the call are returned. ``cb`` with
   ``method='lr'`` no longer searches at a time outside the support, whose
@@ -982,6 +1019,22 @@ for an option's value.
   with a period of 3 (a stepped path on ``LogisticPO``); it now agrees
   with an independent high-precision sum over the periods to about
   1e-12 (#1664).
+- A joint model's likelihood-ratio bound no longer depends on what was
+  asked of the fit before it. The likelihood integrates over each item's
+  own marker path, around the item's most likely one, which was searched
+  for from where the last likelihood had left it. After a bound whose
+  search went far out, that path could no longer be found: every
+  likelihood read as 0, and the next bound asked for came back as the
+  estimate itself, with no warning, or as ``nan``. A ``WeibullJointPH``
+  fit linked by value and slope gave 0.5552, the estimate, as its 99%
+  lower bound on ``sf(600)`` after the two-sided 99% bounds on the same
+  fit, and 0.3467 on its own. The first bound asked of a fit could be
+  wrong too, since one search visits many points: on a fit to 18
+  simulated items the 99% lower bound on ``sf(250)`` was 0.9504, the
+  estimate, and is 0.8432. The search now always starts from each item's
+  path at the fit. A bound this did not reach moves only in its last
+  digits. This is also why a bound could differ in the last bits after the
+  model was pickled (#1964, #1816).
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a
@@ -1025,6 +1078,21 @@ for an option's value.
   ``qf(0.8)``'s 7350 to 8381 and ``qf(0.95)``'s 1.372e6 to 2.063e6, the
   ``hf(13)`` lower 0.0099911 to 0.0099606, and the 99% two-sided upper
   bound on ``sf(1000)`` 0 to 0.0028208 (#1771).
+- ``Hf_tvc``, ``sf_tvc`` and ``qf_tvc`` along a
+  ``CovariatePath.from_callable`` with no ``breakpoints`` missed their
+  ``1e-10`` accuracy at some sharp changes of the covariate, with no
+  warning: by about 4e-6 of the cumulative hazard in the case reported,
+  and by up to 4e-3 among 3000 jumps placed at random, one in ten of
+  which missed the target. A jump or kink just inside the end of a
+  quadrature panel changes no value the quadrature samples there, and its
+  error estimate said 0. The panels' ends are now looked at too: a jump is
+  reached to about ``1e-10`` and a kink to a few ``1e-9``. ``cb_tvc`` and
+  ``mean_tvc`` are built on them, so they move as well. Along a path with
+  its breakpoints given, or from points, every value is unchanged. The
+  documentation now says that a function of time needs its ``breakpoints``
+  for an exact answer, and that without them a brief change, one that comes
+  and goes between a few of the times sampled, can be missed whole, with no
+  warning (#1918).
 - ``sf_tvc`` and ``Hf_tvc`` along a ``CovariatePath`` no longer raise
   ``OverflowError`` for a query time of ``inf`` (and lose the finite times
   asked with it). The hazard, or for accelerated failure time and life
