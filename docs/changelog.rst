@@ -38,6 +38,21 @@ v0.35 (unreleased)
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
 
+**Fixed.**
+
+- **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
+  ``random`` of a model with a small ``hr`` gave an infinite life where the
+  life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
+  survival probability was raised to ``1 / hr``, which is 0 in floating point
+  (``5e-4 ** 100``).
+  ``Weibull.from_params([1000, 2], hr=0.01).isf(5e-4)`` was ``inf`` and is
+  27569.73. The life is now solved from the cumulative hazard there, for
+  every distribution that takes ``hr``; a life past the largest float is
+  still ``inf``. Where the power was just above 0 (below 2.2e-308) it had
+  lost digits, and a finite life moves: at ``hr=0.001``, by up to 0.4% for
+  most distributions and by up to 7% on a tail that falls as a power of time
+  (``LogLogistic``, ``GeneralizedF``, ``BetaGeometric``) (#1910).
+
 v0.34 (22 December 2026)
 ------------------------
 
