@@ -60,9 +60,6 @@ _FLOAT_MAX = float(np.finfo(float).max)
 #: found (``found_so_far``).
 _Side = tuple[float, bool, list[str]]
 
-#: The most tangents a side of a density is approached by (``_low_density``).
-_TANGENTS = 8
-
 #: The size below which a function searched on its own scale is searched
 #: as a multiple of its size instead: the searches' tolerance, 1e-6 below
 #: 1, is no longer small beside it (``_own_size_side``).
@@ -426,74 +423,6 @@ def _constant_hazard_density(
     return density(h), unsure, found
 
 
-def _low_density(
-    side: _Side,
-    h_side: float | None,
-    hazard_side: Callable[[int], _Side],
-    tangent_side: Callable[[float], tuple[_Side, float | None]],
-) -> _Side:
-    """The lower side of a density ``h exp(-H)`` whose hazard varies with
-    time, given ``side``, the search's on the density itself, which can
-    be at the wrong one of its two low ends, and ``h_side``, the hazard
-    there (``None`` where it is not known).
-
-    ``-log df = H - log h`` is convex in ``(h, H)``, so it is nowhere below
-    its tangent at a hazard ``s``, ``1 - log s + H - h / s``: the point of
-    the region where ``H - h / s`` is most (``tangent_side``, with the
-    hazard at it) has a density no higher than the tangent says, and for
-    the best ``s`` it is the lowest. ``H - h / s`` has one high end where
-    ``df`` has two low ones, so the low end ``side`` is not at is
-    approached from the end of the interval of ``h`` next to it
-    (``hazard_side``), ``s`` moved to the hazard at the point found until
-    it stays, comes over to the other, or has too little left to gain to
-    be the lower of the two. At most ``_TANGENTS`` are taken; an answer
-    from the last of them is in doubt. Each answer is the density at a
-    point of the region the searches move in. That can hold a ridge where
-    the likelihood is unbounded (a hazard that is a spike at the last
-    failure), which no search here tells apart, so the caller warns.
-
-    Where the interval of ``h`` reaches 0, the lowest density is 0 or
-    less, and there is one low end; a search that stopped above 0 is
-    short of it, and is in doubt."""
-    best = side
-    ends = [hazard_side(k)[0] for k in (0, 1)]
-    if np.isnan(best[0]) or np.any(np.isnan(ends)):
-        return best
-    if ends[0] <= 0.0:
-        if best[0] > 0.0:
-            return best[0], True, [*best[2], "witness"]
-        return best
-    if h_side is not None and h_side > 0.0:
-        # The end further from it, in the ratio of the hazards
-        ends = [ends[0] if h_side**2 > ends[0] * ends[1] else ends[1]]
-    for end in ends:
-        s = end
-        for last in (*[False] * (_TANGENTS - 1), True):
-            if not np.isfinite(s) or s <= 0.0:
-                break
-            (top, unsure, found), h = tangent_side(s)
-            if np.isnan(top):
-                break
-            if h is None or h <= 0.0:
-                h = s
-            value = float(h * np.exp(-top - h / s))
-            if value < best[0] * (1.0 - 1e-6):
-                best = value, unsure, found
-            # How far the tangent is below at the point found, on the log
-            gap = h / s - 1.0 - np.log(h / s)
-            if gap < 1e-7 or value * np.exp(-4.0 * gap) > best[0] * 1.001:
-                break
-            if h_side is not None and (h - h_side) * (end - h_side) <= (
-                0.1 * (end - h_side) ** 2
-            ):
-                # It has come over to the low end ``side`` is at
-                break
-            if last:
-                best = best[0], True, [*best[2], "search"]
-            s = h
-    return best
-
-
 def _power_of_2(size: float) -> float:
     """The power of 2 at or below ``size``, a positive number."""
     return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
@@ -744,9 +673,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         so it can be low both where they are low and where they are high,
         and a search on ``df`` itself can stop at the wrong low end with
         nothing to say (a centred ExponentialAH's 99% lower bound on
-        ``df(8)`` was 0.0311 for 0.0241)."""
+        ``df(8)`` was 0.0311 for 0.0241). With an Exponential baseline it
+        is read from the interval of the hazard
+        (``_constant_hazard_density``); no other has likelihood-ratio
+        bounds (``LR_CHECKED_ADDITIVE``)."""
         model = self.fitted.model
-        family = _baseline_kind(self.dist)
+        constant = _baseline_kind(self.dist) == "Exponential"
 
         def key_of(i: int) -> tuple:
             return float(x[i]), rows[i].tobytes()
@@ -756,69 +688,22 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 i, k, psi, key_of, kind, crit, (-_FLOAT_MAX, _FLOAT_MAX)
             )
 
-        def at(fn: Any, i: int, theta: npt.NDArray) -> float:
-            v = fn(x[i : i + 1], rows[i : i + 1], *theta)
+        def hazard(i: int, theta: npt.NDArray) -> float:
+            v = model.hf(x[i : i + 1], rows[i : i + 1], *theta)
             return float(np.asarray(v, dtype=float).reshape(-1)[0])
 
-        def hazard(i: int, theta: npt.NDArray) -> float:
-            return at(model.hf, i, theta)
-
         def side_of(i: int, k: int) -> _Side:
-            def hazard_side(j: int) -> _Side:
-                return search(i, j, hazard, "hf")
-
-            if family == "Exponential":
-                return _constant_hazard_density(
-                    float(x[i]), hazard(i, self.params), k, hazard_side
-                )
-            if k == 1 or family != "Gompertz":
+            if not constant:
                 return search(i, k, psi_of, "df")
-
-            def with_hazard(
-                k: int, psi: Any, kind: str
-            ) -> tuple[_Side, float | None]:
-                """A side, and the hazard at the point it was found at."""
-                hazard_at: dict[float, float] = {}
-
-                def noted(i: int, theta: npt.NDArray) -> float:
-                    v = psi(i, theta)
-                    hazard_at[v] = hazard(i, theta)
-                    return v
-
-                side = search(i, k, noted, kind)
-                return side, hazard_at.get(side[0])
-
-            def tangent_side(s: float) -> tuple[_Side, float | None]:
-                return with_hazard(
-                    1,
-                    lambda i, theta: at(model.Hf, i, theta)
-                    - hazard(i, theta) / s,
-                    f"tangent-{s!r}",
-                )
-
-            kept = self.__dict__.setdefault("_low_densities", {})
-            key = (*key_of(i), crit)
-            if key not in kept:
-                kept[key] = _low_density(
-                    *with_hazard(0, psi_of, "df"), hazard_side, tangent_side
-                )
-            return kept[key]
+            return _constant_hazard_density(
+                float(x[i]),
+                hazard(i, self.params),
+                k,
+                lambda j: search(i, j, hazard, "hf"),
+            )
 
         order = np.argsort(x, kind="stable")
-        out = self._sides(len(x), order, side_of, lambda v: v, want)
-        if family == "Gompertz" and np.any(np.isfinite(out[0])):
-            warnings.warn(
-                "The likelihood-ratio lower bound on df of an additive "
-                "hazards model with a Gompertz baseline may not be the end "
-                "of its region: the density can be low in more than one "
-                "part of it, and the search can stop short of the lowest, "
-                "or go on to a hazard that is a spike at the last failure, "
-                "where the likelihood has no maximum. method='bootstrap' "
-                "gives a bound that does not search the region.",
-                RuntimeWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        return out
+        return self._sides(len(x), order, side_of, lambda v: v, want)
 
     def _size_at_fit(self, psi: Callable[[npt.NDArray], float]) -> float:
         """The size of ``psi`` at the estimate, always a positive number:

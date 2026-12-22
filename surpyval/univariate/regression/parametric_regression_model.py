@@ -113,11 +113,12 @@ def _second_piece(where: str, short: str) -> str:
 
 #: The additive hazards baselines whose likelihood-ratio bounds are offered:
 #: those where each bound compared with an independent search of the region
-#: was right, or warned. On every other baseline they are refused, one
-#: nobody has measured included (``_lr_gap``). The family is read from the
-#: baseline's class (``_baseline_kind``), so a baseline under another name
-#: (``Gauss``) is taken as its family.
-LR_CHECKED_ADDITIVE = ("Exponential", "Gompertz")
+#: was right, or warned: the Exponential, whose hazard at a covariate row is
+#: a constant. On every other baseline they are refused, one nobody has
+#: measured included (``_lr_gap``). The family is read from the baseline's
+#: class (``_baseline_kind``), so a baseline under another name (``Gauss``)
+#: is taken as its family.
+LR_CHECKED_ADDITIVE = ("Exponential",)
 
 #: What was found on the refused baselines that were compared, by family:
 #: the reason their refusal gives.
@@ -161,6 +162,13 @@ LR_GAP_ADDITIVE: dict[str, str] = {
         "with no warning at high levels (a 99% lower bound on the hazard was "
         "found 4.5% above its value at a point inside the region); it is a "
         "known gap, refused until the search reaches the region's extreme"
+    ),
+    "Gompertz": (
+        "its likelihood-ratio search can stop short of the region's extreme "
+        "with no warning (a 95% lower bound on the hazard was found 21% "
+        "above its value at a point inside the region, joined to the "
+        "estimate by a path inside the region); it is a known gap, refused "
+        "until the search reaches the region's extreme"
     ),
     "Rayleigh": (
         "on a fit with center=True its likelihood-ratio search can stop at "
@@ -940,9 +948,9 @@ class ParametricRegressionModel(
         if kind in LR_CHECKED_ADDITIVE:
             return None
         why = (
-            "{}. An additive hazards model has these bounds only on the "
-            "baselines where they were checked against an independent "
-            "search of the region: {}".format(
+            "{}. An additive hazards model has these bounds only where they "
+            "were checked against an independent search of the region: on "
+            "the {} baseline".format(
                 LR_GAP_ADDITIVE.get(kind, _NOT_CHECKED),
                 " and ".join(LR_CHECKED_ADDITIVE),
             )

@@ -1,5 +1,5 @@
 """The likelihood-ratio bounds of an ExponentialAH against their own
-profile, and the density and units of an AH(Gompertz).
+profile, in any unit of time.
 
 At a covariate row the model's hazard is a constant ``h = rate +
 beta'(Z - center)``, so ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` at a time
@@ -61,10 +61,9 @@ def _data(name="conformance"):
 
 
 @functools.lru_cache(maxsize=None)
-def _fit(center, name="conformance", baseline="Exponential", unit=1.0):
+def _fit(center, name="conformance", unit=1.0):
     x, Z, c, n = _data(name)
-    fitter = sp.AH(getattr(sp, baseline))
-    return quietly(fitter.fit, x * unit, Z, c=c, n=n, center=center)
+    return quietly(sp.ExponentialAH.fit, x * unit, Z, c=c, n=n, center=center)
 
 
 @functools.lru_cache(maxsize=None)
@@ -154,22 +153,12 @@ def test_the_density_on_both_sides_of_its_peak(center, name, row, alpha_ci):
 @pytest.mark.parametrize("alpha_ci", [0.05, 0.01])
 @pytest.mark.parametrize("on", ["hf", "df"])
 @pytest.mark.parametrize("center", [False, True])
-@pytest.mark.parametrize("baseline", ["Exponential", "Gompertz"])
 def test_the_bounds_do_not_depend_on_the_unit_of_time(
-    baseline, center, on, alpha_ci, bound
+    center, on, alpha_ci, bound
 ):
-    # At 1e5 a hazard's bound was up to 9% off. On the 45 rows, whose fits
-    # are inside their support: a Gompertz fit of the conformance data
-    # ends on the edge of its support with center=True, at a different
-    # point in each unit. The lower bound on a Gompertz's df is left out: it
-    # warns that it can be off, and in these data it is, in one unit or
-    # another (0.0104 or 0.0076 at 99%, one-sided).
-    upper_only = baseline == "Gompertz" and on == "df"
-    if upper_only and bound != "upper":
-        pytest.skip("the lower bound warns: test_a_low_density_that_varies")
-
+    # At 1e5 a hazard's bound was up to 9% off.
     def in_unit(unit):
-        model = _fit(center, "45 rows", baseline, unit)
+        model = _fit(center, "45 rows", unit)
         out = [
             _silently(
                 model.cb,
@@ -211,12 +200,11 @@ def test_a_small_function_is_bounded_as_a_large_one(center, alpha_ci):
 
 
 def test_a_bound_at_the_end_of_its_range_is_not_searched_again():
-    # The region reaches a cumulative hazard of 0 (and below) at 2, so sf
-    # is bounded by 1 there: there is nothing to doubt.
-    model = _fit(False, baseline="Gompertz")
+    # The centred fit's region reaches a hazard below 0 at Z = [0, 0], so
+    # sf is bounded by 1 there: there is nothing to doubt.
     for on, bound, end in (("sf", "upper", 1.0), ("Hf", "lower", 0.0)):
         got = _silently(
-            model.cb, 2.0, [ROWS[0]], on=on, bound=bound, alpha_ci=0.01
+            _fit(True).cb, 2.0, [[0, 0]], on=on, bound=bound, alpha_ci=0.01
         )
         assert got == end
 
@@ -231,138 +219,6 @@ def test_a_hazard_estimated_next_to_0_has_a_size():
     at_0, next_to = (_silently(model.cb, X, [row], on="hf") for row in rows)
     assert at_0[0] < -0.09 < 0.12 < at_0[1]
     np.testing.assert_allclose(next_to, at_0, rtol=1e-6)
-
-
-def _gompertz_low_density(x, row, alpha_ci):
-    """The lowest ``df(x)`` at ``row`` over the region of an uncentred
-    ``AH(Gompertz)`` on the conformance data, from the likelihood written
-    out: the lowest a constrained minimisation reaches from starts all
-    along the growth rate ``b`` of ``h_0(t) = A exp(b (t - T))``, ``T`` the
-    last failure. ``b`` is kept below 2: its profile deviance is over 10
-    from there to 5, which parts the estimate's region from a ridge where
-    ``b`` and ``A`` go to infinity and the likelihood with them."""
-    t, Z, c, n = _data()
-    row, died = np.asarray(row), c == 0
-    last = t[died].max()
-    model = _fit(False, baseline="Gompertz")
-    # The fitted baseline, from its hazard at two times
-    h1, h5 = (
-        float(np.ravel(model.model.hf_dist(v, *model.params[:2]))[0])
-        for v in (1.0, 5.0)
-    )
-    b = np.log(h5 / h1) / 4
-    q0 = np.r_[b, h1 * np.exp(b * (last - 1)), model.params[2:]]
-
-    def hazards(q, x, Z):
-        h0 = q[1] * np.exp(q[0] * (x - last))
-        H0 = (h0 - q[1] * np.exp(-q[0] * last)) / q[0]
-        return h0 + Z @ q[2:], H0 + x * (Z @ q[2:])
-
-    def nll(q):
-        h, H = hazards(q, t, Z)
-        if np.any(h[died] <= 0):
-            return np.inf
-        return float(n @ H - n[died] @ np.log(h[died]))
-
-    def density(q):
-        h, H = hazards(q, x, row)
-        return h * np.exp(-H)
-
-    def supported(q):
-        return np.concatenate(hazards(q, t, Z))
-
-    def within(q):
-        return max(crit - 2 * (nll(q) - best), -1e3)
-
-    best, crit, size = nll(q0), chi2.ppf(1 - alpha_ci, 1), density(q0)
-    assert best == pytest.approx(model.neg_ll(), rel=1e-9)
-    found = []
-    for growth in np.linspace(0.1, 1.6, 16):
-        with np.errstate(all="ignore"):
-            res = minimize(
-                lambda q: density(q) / size,
-                np.r_[growth, 3.0 * growth, q0[2:]],
-                method="SLSQP",
-                constraints=[
-                    {"type": "ineq", "fun": within},
-                    {"type": "ineq", "fun": supported},
-                ],
-                bounds=[(1e-3, 2.0), (1e-9, None), *[(None, None)] * 2],
-                options={"ftol": 1e-13, "maxiter": 400},
-            )
-            if within(res.x) > -1e-7 and np.all(supported(res.x) > -1e-9):
-                found.append(density(res.x))
-    return min(found)
-
-
-@pytest.mark.parametrize("unit", [1.0, 1e3])
-@pytest.mark.parametrize("alpha_ci", [0.05, 0.01])
-def test_a_low_density_that_varies(alpha_ci, unit):
-    # The search on df stopped at 0.0525 (95%) and 0.0422 (99%), the wrong
-    # one of the density's two low ends, with no warning.
-    row, x = (0.0, 0.3), 12.272
-    exact = _gompertz_low_density(x, row, alpha_ci)
-    assert exact == pytest.approx(
-        {0.05: 0.03604, 0.01: 0.02062}[alpha_ci], 1e-3
-    )
-    with pytest.warns(RuntimeWarning, match="may not be the end") as caught:
-        got = _fit(False, baseline="Gompertz", unit=unit).cb(
-            x * unit, [row], on="df", alpha_ci=alpha_ci, method="lr"
-        )
-    assert len(caught) == 1
-    assert np.ravel(got)[0] * unit == pytest.approx(exact, rel=1e-4)
-    # The upper bound alone reads nothing of it
-    _silently(
-        _fit(False, baseline="Gompertz", unit=unit).cb,
-        x * unit,
-        [row],
-        on="df",
-        alpha_ci=alpha_ci,
-        bound="upper",
-    )
-
-
-def test_the_lower_of_two_low_densities_is_taken():
-    from surpyval.univariate.regression._likelihood_ratio import _low_density
-
-    # A region that is the curve H = 2 h, 0.1 <= h <= 3: df = h exp(-2 h)
-    # is 0.0819 at the low end and 0.0074 at the high one.
-    curve = np.linspace(0.1, 3.0, 2901)
-
-    def tangent(s, unsure=False):
-        k = np.argmax(2 * curve - curve / s)
-        h = curve[k]
-        return (2 * h - h / s, unsure, ["search"] if unsure else []), h
-
-    ends = {0: (0.1, False, []), 1: (3.0, False, [])}
-    low, high = (h * np.exp(-2 * h) for h in (0.1, 3.0))
-    wrong = (low, True, ["witness"])
-    value, unsure, found = _low_density(wrong, 0.1, ends.get, tangent)
-    assert value == pytest.approx(high) and not unsure and found == []
-    # Where the search was, or its doubt, is the answer's own
-    value, unsure, found = _low_density(
-        (low, False, []), None, ends.get, lambda s: tangent(s, True)
-    )
-    assert value == pytest.approx(high) and unsure and found == ["search"]
-    right = (high, True, ["witness"])
-    assert _low_density(right, 3.0, ends.get, tangent) == right
-    # A hazard that can be 0: a lowest density above 0 is short
-    zero = {0: (-0.1, False, []), 1: (3.0, False, [])}
-    assert _low_density((low, False, []), 0.1, zero.get, tangent) == (
-        low,
-        True,
-        ["witness"],
-    )
-    # An answer still moving at the last tangent is in doubt
-    value, unsure, found = _low_density(
-        (0.5, False, []),
-        None,
-        ends.get,
-        lambda s: ((np.log(1.5 * s / 0.4) - 1.5, False, []), 1.5 * s),
-    )
-    assert value == pytest.approx(0.4) and unsure and "search" in found
-    below = (-0.2, False, [])
-    assert _low_density(below, -0.1, zero.get, tangent) == below
 
 
 def test_the_lower_end_of_the_density_moves_out_with_the_level():
