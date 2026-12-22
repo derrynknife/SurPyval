@@ -1294,8 +1294,6 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     elif warned_of(name, messages):
                         f.verdict = "warned"
                     out.findings.append(f)
-    if out.left:
-        out.trouble.append(f"its other {out.left} calls were not made")
     out.seconds = time.time() - began
     return out
 
@@ -1357,6 +1355,8 @@ def print_result(result: Result) -> None:
         print(f"SKIPPED: {result.skipped}")
     for text in result.trouble:
         print(f"TROUBLE: {text}")
+    if result.left:
+        print(f"TROUBLE: its other {result.left} calls were not made")
     numbers = [f for f in result.findings if f.verdict != "no number"]
     nans = [f for f in result.findings if f.verdict == "no number"]
     if nans:
@@ -1423,6 +1423,13 @@ def summary(seed: int, results: list[Result], planned: int) -> str:
             f"{level}, {f.side} end | {f.got:.8g} | {f.reference:.8g} | "
             f"{f.off_text} |"
         )
+    left = [r.left for r in results if r.left]
+    if left:
+        lines += [
+            "",
+            f"{sum(left)} more calls on {len(left)} data sets were not made, "
+            f"after {GIVE_UP} there did not finish.",
+        ]
     if len(results) < planned:
         lines += ["", f"**Stopped at its time limit, {planned} planned.**"]
     lines += [

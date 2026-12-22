@@ -190,8 +190,11 @@ def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
     # After as many as GIVE_UP, the others are left, and it says so.
     monkeypatch.setattr(lr, "GIVE_UP", 1)
     result = lr.check(case, ask)
-    assert "its other 2 calls were not made" in result.trouble[-1]
+    assert (len(result.trouble), result.left) == (1, 2)
     assert result.right == result.ends - 2 == 2
+    assert "2 more calls on 1 data sets were not made" in lr.summary(
+        2, [result], 1
+    )
 
 
 def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
