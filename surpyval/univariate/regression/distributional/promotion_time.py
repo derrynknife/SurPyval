@@ -472,8 +472,9 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         :meth:`sf`.
         """
         t = onp.asarray(x, dtype=float)
-        S = onp.asarray(self.sf(t, Z), dtype=float)
         cure = onp.asarray(self.cure_probability(Z), dtype=float)
+        check_paired_rows(t.size, cure.size, grid=False)
+        S = onp.asarray(self.sf(t, Z), dtype=float)
         with onp.errstate(all="ignore"):
             out = cure / S
         return onp.where(onp.isnan(S), onp.nan, onp.minimum(out, 1.0))
