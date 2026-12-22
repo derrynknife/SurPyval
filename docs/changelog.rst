@@ -58,6 +58,19 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **The bootstrap bounds on a curve of a** ``DiscreteTimeRegression``.
+  ``cb(method="bootstrap")`` read each refit's curve at covariates centred and
+  scaled as the original fit's, where the refit's coefficients are on the scale
+  of its own resample. The bounds are now the percentiles of the curves that
+  ``fit`` gives on the same resamples, a covariate that is constant on a
+  resample included, and the warning that they are approximate is gone. For
+  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
+  ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
+  ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
+  ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
+  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
+  reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
