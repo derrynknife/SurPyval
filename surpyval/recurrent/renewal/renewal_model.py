@@ -35,8 +35,10 @@ from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
+    ask_for_99_percent,
     check_bound_method,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
@@ -2519,6 +2521,7 @@ class RenewalModel(
         ):
             var = float(cov[k, k])
             if k == 0 and self._edge_value() is not None:
+                warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
                 with ignoring_warnings():
                     cb = self.param_cb(
                         self._restoration_param_name, alpha_ci, method="lr"
@@ -2732,6 +2735,7 @@ class RenewalModel(
             + (("parametric_bootstrap",) if simulated is None else ()),
             **refusals,
         )
+        warn_past_tested(alpha_ci, method)
         self._check_inference()
         check_alpha_ci(alpha_ci)
         names = self.parameter_names

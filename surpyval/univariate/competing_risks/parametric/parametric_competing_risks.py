@@ -98,6 +98,7 @@ from surpyval.utils.validation import (
     unknown_cause_error,
     validate_cif_event,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1484,6 +1485,7 @@ class ParametricCompetingRisks(
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
         method = check_bound_method(self, "cb", method, _CB_METHODS)
+        warn_past_tested(alpha_ci, method)
         if event is not None:
             self._check_event(event)
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1879,6 +1881,7 @@ class ParametricCompetingRisks(
         2.0452 0.7458
         """
         method = check_bound_method(self, "rmtl", method, _CB_METHODS)
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")

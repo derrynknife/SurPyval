@@ -21,7 +21,10 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
 )
-from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.validation import (
+    warn_outside_unit_interval,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .._covariate_link import CovariateLink
@@ -646,6 +649,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         array([[1.15, 1.67],
                [2.36, 3.39]])
         """
+        warn_past_tested(alpha_ci, method)
         if Z is None:
             return super().param_cb(
                 name,

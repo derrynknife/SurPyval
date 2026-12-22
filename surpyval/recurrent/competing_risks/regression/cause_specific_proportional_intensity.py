@@ -108,6 +108,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     unknown_cause_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, warn_no_covariance
 
@@ -1964,6 +1965,7 @@ class CauseSpecificProportionalIntensity(
         array([1.04, 6.01])
         """
         method = self._kind("cif_cb", method)
+        warn_past_tested(alpha_ci, method)
         self._check_cause(event)
         if method != "wald":
             return self.models[event].cif_cb(
@@ -2015,6 +2017,7 @@ class CauseSpecificProportionalIntensity(
         array([0.0173, 0.1001])
         """
         method = self._kind("iif_cb", method)
+        warn_past_tested(alpha_ci, method)
         self._check_cause(event)
         if method != "wald":
             return self.models[event].iif_cb(
@@ -2162,6 +2165,7 @@ class CauseSpecificProportionalIntensity(
         array([1.67, 7.34])
         """
         method = self._kind("total_cif_cb", method)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._total_other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2211,6 +2215,7 @@ class CauseSpecificProportionalIntensity(
         array([0.0278, 0.1224])
         """
         method = self._kind("total_iif_cb", method)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._total_other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2284,6 +2289,7 @@ class CauseSpecificProportionalIntensity(
         check_option("bound", bound, BOUNDS)
         from surpyval._likelihood_ratio.check import bound_as_asked
 
+        warn_past_tested(alpha_ci, method)
         with bound_as_asked(bound):
             cb = self.iif_cb(
                 x,
@@ -2362,6 +2368,7 @@ class CauseSpecificProportionalIntensity(
         check_option("bound", bound, BOUNDS)
         from surpyval._likelihood_ratio.check import bound_as_asked
 
+        warn_past_tested(alpha_ci, method)
         with bound_as_asked(bound):
             cb = self.total_iif_cb(
                 x,

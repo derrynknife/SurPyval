@@ -19,7 +19,12 @@ import numpy.typing as npt
 
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import keeps_query_shape
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_alpha_ci,
+    check_option,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .kinds import (
@@ -2735,6 +2740,7 @@ class TVCEvaluationMixin:
         from .tvc_path import CovariatePath
 
         method = bound_method(self, "cb_tvc", method, bca=True)
+        warn_past_tested(alpha_ci, method)
         lr = method == "lr"
         self._check_inference()
         check_option(

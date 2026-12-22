@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import warn_no_covariance
 
@@ -925,6 +926,7 @@ class CopulaModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._check_method("param_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
@@ -1069,6 +1071,7 @@ class CopulaModel(
         method = self._check_method(
             "cb", method, refused=("wald",) if stepped else ()
         )
+        warn_past_tested(alpha_ci, method)
         x = onp.atleast_2d(onp.asarray(x, dtype=float))
         if x.shape[1] != len(self.margins):
             raise ValueError(
@@ -1382,6 +1385,7 @@ class CopulaModel(
         size = 2 if bound == "two-sided" else 1
         if self.params.size == 0:
             return onp.full(size, estimate)
+        warn_past_tested(alpha_ci, method, depth=1)
         if method == "bca":
             # The BCa interval of the measure itself (its acceleration is
             # the measure's jackknife, not the parameter's).

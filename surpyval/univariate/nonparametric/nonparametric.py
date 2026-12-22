@@ -32,6 +32,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1489,6 +1490,7 @@ class NonParametric(
         _check_bound(bound)
         _check_interp(interp)
         method = self._check_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         if method == "bootstrap":
             # bound_type and dist are the Wald interval's; still checked
             check_option("bound_type", bound_type, POINTWISE_BOUND_TYPES)
@@ -1992,6 +1994,7 @@ class NonParametric(
         405-424.
         """
         method = self._check_method("quantile_cb", method)
+        warn_past_tested(alpha_ci, method)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
@@ -2131,6 +2134,7 @@ class NonParametric(
         the median survival time", Biometrics 38, 29-41.
         """
         method = self._check_method("median_cb", method)
+        warn_past_tested(alpha_ci, method)
         out = self.quantile_cb(
             0.5,
             alpha_ci=alpha_ci,
@@ -2401,6 +2405,7 @@ class NonParametric(
         array([3.36776153, 5.92390514])
         """
         method = self._check_method("mean_cb", method, lr="mean")
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         if method == "bootstrap":
             self._check_bootstrap_tau("mean_cb", tau)
@@ -2575,6 +2580,7 @@ class NonParametric(
         surpyval.rmst_diff : compare the RMST of two groups.
         """
         method = self._check_method("rmst", method, lr="mean")
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         from scipy.stats import norm
 

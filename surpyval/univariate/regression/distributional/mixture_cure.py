@@ -42,6 +42,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
+from surpyval.utils.validation import warn_past_tested
 from surpyval.utils.warnings import caller_stacklevel
 
 from . import _links
@@ -682,6 +683,7 @@ class MixtureCureModel(DistributionalRegressionModel):
         from surpyval.univariate.regression._bootstrap import bound_method
 
         self._refuse_wald(bound_method(self, "param_cb", method, bca=True))
+        warn_past_tested(alpha_ci, method)
         return super().param_cb(
             name,
             alpha_ci=alpha_ci,

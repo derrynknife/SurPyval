@@ -60,6 +60,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -318,6 +319,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_method(method, "param_cb")
+        warn_past_tested(alpha_ci, method)
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
         if method == "parametric_bootstrap":
             draws = self._bootstrap(
@@ -457,6 +459,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_method(method, "reliability_cb")
+        warn_past_tested(alpha_ci, method)
         s = np.asarray(stage, dtype=float)
         flat = s.reshape(-1)
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
@@ -522,6 +525,7 @@ class DiscreteGrowthModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_method(method, "next_reliability_cb")
+        warn_past_tested(alpha_ci, method)
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
         fitter, data = self._fitter, self._d
         r_hat = fitter._next(self.params, data, trials)  # valid trials

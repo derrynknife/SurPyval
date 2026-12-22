@@ -34,6 +34,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 
 from .growth_answers import GrowthAnswersMixin
@@ -831,6 +832,7 @@ class ParametricRecurrenceModel(
             )
         self._check_inference()
         method = self._bound_kind("cif_cb", method, self._param_cb_methods())
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -966,6 +968,7 @@ class ParametricRecurrenceModel(
         array([0.00188, 0.00591])
         """
         method = self._rate_method("iif_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         if method == "exact" and self.dist.name == HPP_NAME:
@@ -1104,6 +1107,7 @@ class ParametricRecurrenceModel(
         205.9
         """
         method = self._rate_method("mtbf_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         if method == "exact" and self.dist.name == HPP_NAME:
@@ -1355,6 +1359,7 @@ class ParametricRecurrenceModel(
             return super().param_cb(name, alpha_ci, bound, method)
         self._check_inference()
         method = self._bound_kind("param_cb", method, self._param_cb_methods())
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names

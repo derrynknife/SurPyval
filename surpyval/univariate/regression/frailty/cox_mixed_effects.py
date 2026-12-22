@@ -73,6 +73,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
@@ -1248,6 +1249,7 @@ class CoxMixedEffectsModel(
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         if name not in self.parameter_names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}. The variance "
