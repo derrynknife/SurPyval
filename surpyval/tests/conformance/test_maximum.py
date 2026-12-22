@@ -18,7 +18,9 @@ covariate fit where its fitter has one, the property checks that
 - the fit warned that it "did not reach a verified maximum" exactly when
   ``maximum`` is ``"unverified"`` (``warn_unverified``; a few fitters say
   so in their own words, :data:`OWN_WORDS`), and "No finite maximum"
-  exactly when it is ``"no finite maximum"`` (``warn_no_maximum``);
+  exactly when it is ``"no finite maximum"`` (``warn_no_maximum``), and
+  that it is a local maximum exactly when it is ``"local maximum"``
+  (``warn_no_highest_point``);
 - where ``maximum`` is ``"verified"`` or ``"local maximum"``, an
   independent check at the
   reported parameters passes: the gradient of the model's own negative
@@ -80,6 +82,7 @@ from surpyval.utils.no_maximum import AT_A_MAXIMUM, MAXIMUM_STATES
 
 UNVERIFIED = "did not reach a verified maximum"
 NO_MAXIMUM = "No finite maximum"
+LOCAL = "The fit is a local maximum"
 FITTED = ("verified", "local maximum", "unverified", "no finite maximum")
 
 # Fitters that say a search did not reach a verified maximum in their own
@@ -154,6 +157,12 @@ def _check(case, model, said, data):
         f"maximum={state!r} but the fit "
         f"{'warned' if no_maximum else 'did not warn'} 'No finite "
         f"maximum': {said}"
+    )
+    local = any(LOCAL in m for m in said)
+    assert local == (state == "local maximum"), (
+        f"maximum={state!r} but the fit "
+        f"{'warned' if local else 'did not warn'} that it is a local "
+        f"maximum: {said}"
     )
     if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
         return

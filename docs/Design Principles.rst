@@ -246,7 +246,7 @@ Estimation
     (``"verified"``, ``"unverified"`` or ``"no finite maximum"``, or
     ``"local maximum"`` for an additive hazards fit on a likelihood with no
     highest point), warns
-    exactly when it did not reach a maximum, its fixture's fit, its
+    exactly when that is not a verified maximum, its fixture's fit, its
     starved fit and its time-varying-covariate fit alike; and a verified
     maximum passes an independent check at the reported parameters (the
     gradient of the model's own likelihood ~0 and its Hessian positive

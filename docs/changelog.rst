@@ -259,6 +259,15 @@ v0.34 (unreleased)
   functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
   bound yourself".
 
+- **An additive hazards fit on a likelihood with no highest point warns.**
+  The fit (``"local maximum"``, below) warns once, naming the last failure
+  and the value of the baseline's shape past which the likelihood is above
+  the fit's, and says what removes it: holding that shape, or a proportional
+  hazards model. ``covariance``, ``standard_errors``, their robust forms and
+  every Wald bound warn once a call that they describe the local maximum, as
+  a competing-risks or multi-state model's do. ``summary`` and the printed
+  model do not repeat the fit's warning; the ``summary`` of a restored
+  model, whose fit has said nothing, gives it. No number changes.
 - **An additive hazards fit says where its likelihood has no highest
   point.** With a Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma or
   Gompertz baseline, the likelihood is unbounded where the largest

@@ -27,6 +27,11 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.utils.dataframe import fit_from_columns
+from surpyval.utils.no_maximum import (
+    combined_maximum,
+    quiet_local_covariance,
+    warn_local_covariance,
+)
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -806,9 +811,11 @@ class _ParametricMultiStateBase(SerialisableMixin):
             block_diagonal,
         )
 
-        return block_diagonal(
-            [np.atleast_2d(m.covariance()) for m in self._models()]
-        )
+        with quiet_local_covariance():
+            blocks = [np.atleast_2d(m.covariance()) for m in self._models()]
+        if self.maximum == "local maximum":
+            warn_local_covariance()
+        return block_diagonal(blocks)
 
     def standard_errors(self) -> npt.NDArray:
         """The standard errors of the parameter estimates, the square
@@ -825,8 +832,6 @@ class _ParametricMultiStateBase(SerialisableMixin):
         time."""
         if self._joint is not None:
             return self._joint.maximum
-        from surpyval.utils.no_maximum import combined_maximum
-
         return combined_maximum(
             getattr(m, "maximum", "unknown") for m in self._models()
         )
@@ -2679,10 +2684,19 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
 
         check_alpha_ci(alpha_ci)
         names = self.transitions.transition_names()
-        table = pd.concat(
-            {t: m.summary(alpha_ci) for t, m in zip(names, self._models())},
-            names=["transition"],
-        )
+        with quiet_local_covariance():
+            table = pd.concat(
+                {
+                    t: m.summary(alpha_ci)
+                    for t, m in zip(names, self._models())
+                },
+                names=["transition"],
+            )
+        if self.maximum == "local maximum" and any(
+            getattr(m, "_restored", False) for m in self._models()
+        ):
+            # (a fit has said so itself)
+            warn_local_covariance()
         if self._joint is not None:
             table = self._joint_summary(table, alpha_ci)
         return table

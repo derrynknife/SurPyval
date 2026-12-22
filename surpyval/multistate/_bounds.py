@@ -60,7 +60,10 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
     joint_region,
     no_data_error,
 )
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    quiet_local_covariance,
+)
 
 
 def lr_gap(model: Any) -> tuple[str, str] | None:
@@ -254,7 +257,8 @@ def likelihood_region(model: Any) -> Any:
     names = list(model.covariance_names)
     models = model._models()
     try:
-        cov = model.covariance()
+        with quiet_local_covariance():
+            cov = model.covariance()
     except (ValueError, np.linalg.LinAlgError):
         cov = None
     if getattr(model, "_panel", None) is not None:

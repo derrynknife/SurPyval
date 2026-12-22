@@ -30,6 +30,10 @@ from surpyval.utils.linalg import (
     sf_link_from_H,
     wald_bound_on_support,
 )
+from surpyval.utils.no_maximum import (
+    quiet_local_covariance,
+    warn_local_covariance,
+)
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
@@ -183,6 +187,12 @@ class InferenceMixin:
         if method == "lr":
             raise refuse_lr()
 
+    def _warn_if_local(self) -> None:
+        """Warn that the covariance asked for is of a local maximum of a
+        likelihood with no highest point, where the fit is one."""
+        if getattr(self, "maximum", None) == "local maximum":
+            warn_local_covariance(getattr(self, "_higher_at", ""))
+
     def covariance(self) -> npt.NDArray:
         """
         Approximate covariance matrix of the fitted parameters, ordered to
@@ -207,8 +217,10 @@ class InferenceMixin:
         """
         restored = self._restored_covariance
         if restored is not None:
+            self._warn_if_local()
             return restored
         self._check_inference()
+        self._warn_if_local()
         _, _, cov = self._inference_state()
         if self._fit_centring is not None:
             J = self._fit_centring[2]
@@ -536,7 +548,10 @@ class InferenceMixin:
         """
         from ._robust import robust_covariance
 
-        return robust_covariance(self, cluster)  # type: ignore[arg-type]
+        with quiet_local_covariance():
+            cov = robust_covariance(self, cluster)  # type: ignore[arg-type]
+        self._warn_if_local()
+        return cov
 
     def robust_standard_errors(
         self, cluster: npt.ArrayLike | None = None
@@ -570,6 +585,7 @@ class InferenceMixin:
         ``cluster`` without ``robust``, or ``robust`` with a method that
         uses no covariance, is refused."""
         check_robust_request(robust, cluster, method)
+        self._warn_if_local()
         if not robust:
             return self._inference_state()
         from ._robust import robust_inference_state

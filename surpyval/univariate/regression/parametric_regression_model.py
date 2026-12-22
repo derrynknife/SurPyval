@@ -18,7 +18,11 @@ from surpyval.univariate.information_criteria import (
 from surpyval.utils.covariates import loaded_coefficient_names
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.linalg import wald_bound_on_support
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    quiet_local_covariance,
+    restored_maximum,
+)
 from surpyval.utils.record_predict import PredictsRecordsMixin
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -334,6 +338,9 @@ class ParametricRegressionModel(
     #: last failure (``additive_hazards._ridge``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: Where the likelihood is higher than at a ``"local maximum"``, for
+    #: the warning of its standard errors; empty on a restored model.
+    _higher_at: str = ""
     #: Whether the model was fitted to time-varying covariates
     #: (``fit_tvc``, ``fit_tvc_timeline``), one data row per interval.
     is_tvc: bool = False
@@ -534,7 +541,8 @@ class ParametricRegressionModel(
         # repeated save/load cycles do not silently lose it (#261).
         if hasattr(self, "data") and getattr(self, "res", None) is not None:
             try:
-                cov = self.covariance()
+                with quiet_local_covariance():
+                    cov = self.covariance()
             except Exception:
                 cov = None
         else:
@@ -1130,13 +1138,17 @@ class ParametricRegressionModel(
                 "summary(robust=True, cluster=...) for standard errors "
                 "clustered by it."
             )
+        if self._restored:
+            # (a fit has said so itself)
+            self._warn_if_local()
         import pandas as pd
 
         from ._summary import coefficient_table
 
         params = np.asarray(self.params, dtype=float)
         if robust:
-            se = self._robust_summary_se(cluster)
+            with quiet_local_covariance():
+                se = self._robust_summary_se(cluster)
         else:
             se = self._summary_se()
         names = self.parameter_names
@@ -1336,7 +1348,9 @@ class ParametricRegressionModel(
                 ", ".join(f"{k} = {v:.6g}" for k, v in fixed.items())
             )
         out += self._penalty_printout()
-        table = self.summary()
+        # (the "Maximum" line above says what a local maximum's warning does)
+        with quiet_local_covariance():
+            table = self.summary()
         estimates = {
             "coef": "estimate",
             "se(coef)": "se",

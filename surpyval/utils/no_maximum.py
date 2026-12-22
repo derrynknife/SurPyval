@@ -26,7 +26,7 @@ import contextvars
 import warnings
 from collections.abc import Iterable, Iterator
 
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: The values of a fitted model's ``maximum``: whether the log-likelihood
 #: it reports is at a maximum (principles 12 and 13). The first three are
@@ -317,6 +317,93 @@ def warn_unverified(
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def warn_no_highest_point(why: str, state: str, advice: str) -> None:
+    """Warn that a fit's likelihood is unbounded away from the fit, which
+    is a ``"local maximum"`` of it (:data:`MAXIMUM_STATES`), or, by its
+    ``state``, not shown to be even that.
+
+    The message reads ``"The likelihood of this fit has no highest point:
+    <why>. <what the fit is>. <advice>."``, as a ``UserWarning`` attributed
+    to the first frame outside SurPyval. Nothing is given inside
+    :func:`quiet_maximum_warnings`.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import warn_no_highest_point
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_no_highest_point("it runs off", "local maximum", "Stop")
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    The likelihood of this fit has no highest point: it runs off. The fit is
+    a local maximum, the interior estimate; its standard errors and Wald
+    bounds describe that maximum. Stop.
+    """
+    if _QUIET.get():
+        return
+    what = (
+        "The fit is a local maximum, the interior estimate; its standard "
+        "errors and Wald bounds describe that maximum"
+        if state == "local maximum"
+        else "Nor is the fit shown to be a local maximum (its other warning "
+        "says why)"
+    )
+    warnings.warn(
+        f"The likelihood of this fit has no highest point: {why}. {what}. "
+        f"{advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+#: How the warning of a local maximum's covariance begins (a filter for
+#: the calls that make many, or whose fit has said it).
+_LOCAL_COVARIANCE = "The standard errors and Wald bounds of this model"
+
+
+def warn_local_covariance(where: str = "") -> None:
+    """Warn that standard errors or a Wald bound were asked of a fit that
+    is a ``"local maximum"``: ``where`` says where the likelihood is
+    higher, if the model knows.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.no_maximum import warn_local_covariance
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_local_covariance()
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    The standard errors and Wald bounds of this model describe a local
+    maximum of its likelihood, which has no highest point (see the model's
+    `maximum`).
+    """
+    warnings.warn(
+        f"{_LOCAL_COVARIANCE} describe a local maximum of its likelihood, "
+        f"which has no highest point{f' ({where})' if where else ''}"
+        "{}.".format("" if where else " (see the model's `maximum`)"),
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def quiet_local_covariance() -> ignoring_warnings:
+    """Hold back :func:`warn_local_covariance` in this thread, for a call
+    that reads several covariances (it says so once itself), or one whose
+    fit has said it.
+
+    Examples
+    --------
+    >>> from surpyval.utils.no_maximum import (
+    ...     quiet_local_covariance,
+    ...     warn_local_covariance,
+    ... )
+    >>> with quiet_local_covariance():
+    ...     warn_local_covariance()
+    """
+    return ignoring_warnings(message=_LOCAL_COVARIANCE)
 
 
 class NoFiniteMaximumError(ValueError):

@@ -90,7 +90,11 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import (
+    combined_maximum,
+    quiet_local_covariance,
+    warn_local_covariance,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -814,9 +818,11 @@ class ParametricCompetingRisksRegression(
         zero, exactly: the likelihood factorises over the causes, so
         their estimates are asymptotically independent.
         """
-        return block_diagonal(
-            [self.models[k].covariance() for k in self.causes]
-        )
+        with quiet_local_covariance():
+            blocks = [self.models[k].covariance() for k in self.causes]
+        if self.maximum == "local maximum":
+            warn_local_covariance()
+        return block_diagonal(blocks)
 
     @value_method
     def standard_errors(self) -> npt.NDArray:
@@ -857,10 +863,17 @@ class ParametricCompetingRisksRegression(
         import pandas as pd
 
         check_alpha_ci(alpha_ci)
-        return pd.concat(
-            {k: self.models[k].summary(alpha_ci) for k in self.causes},
-            names=["cause"],
-        )
+        with quiet_local_covariance():
+            table = pd.concat(
+                {k: self.models[k].summary(alpha_ci) for k in self.causes},
+                names=["cause"],
+            )
+        if self.maximum == "local maximum" and any(
+            self.models[k]._restored for k in self.causes
+        ):
+            # (a fit has said so itself)
+            warn_local_covariance()
+        return table
 
     def with_params(
         self, params: npt.ArrayLike
@@ -1158,7 +1171,8 @@ class ParametricCompetingRisksRegression(
                 )
             )
         try:
-            cov = self.covariance()
+            with quiet_local_covariance():
+                cov = self.covariance()
         except ValueError:
             cov = None
         return joint_region(
@@ -1322,9 +1336,14 @@ class ParametricCompetingRisksRegression(
         bound on ``log H``, ``Var H`` the sum of the causes'."""
         H = np.asarray(self.Hf(t, rows), dtype=float)
         var = np.zeros(t.shape)
+        if self.maximum == "local maximum":
+            warn_local_covariance()
         for k in self.causes:
             model = self.models[k]
-            cov = np.atleast_2d(np.asarray(model.covariance(), dtype=float))
+            with quiet_local_covariance():
+                cov = np.atleast_2d(
+                    np.asarray(model.covariance(), dtype=float)
+                )
 
             def H_of(values: npt.NDArray, model: Any = model) -> npt.NDArray:
                 with ignoring_warnings():

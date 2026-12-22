@@ -159,7 +159,7 @@ through each property that applies to it:
   (``test_maximum.py``): its model's ``maximum`` is ``"verified"``,
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
   unbounded elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
-  warns exactly when it is one of the last two, and a verified or local
+  warns exactly when it is one of the last three, and a verified or local
   maximum has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
   parameters. **A new likelihood fitter must set** ``maximum``

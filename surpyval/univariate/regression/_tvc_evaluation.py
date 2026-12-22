@@ -77,6 +77,8 @@ class TVCEvaluationMixin:
 
         def _check_inference(self) -> None: ...
 
+        def _warn_if_local(self) -> None: ...
+
         def _inference_state(
             self,
         ) -> tuple[npt.NDArray, npt.NDArray | None, npt.NDArray]: ...
@@ -2489,6 +2491,7 @@ class TVCEvaluationMixin:
             fits = tvc_refits(self, n_boot, random_state)
             params, center = self._eval_params(), self.center
         else:
+            self._warn_if_local()
             params, center, cov = self._inference_state()
         # The path's mesh, adapted at the fitted parameters and then held.
         frozen: dict = {}

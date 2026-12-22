@@ -73,7 +73,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.no_maximum import warn_no_highest_point, warn_unverified
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -95,13 +95,13 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
-from .._prediction import ph_model_named
+from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
-from ._ridge import find_ridge
+from ._ridge import Ridge, find_ridge
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -355,6 +355,26 @@ class AdditiveHazardsFitter(
             stacklevel=caller_stacklevel(),
         )
         return True
+
+    def _warn_of_ridge(self, ridge: Ridge, maximum: str, nll: float) -> str:
+        """Warn that the likelihood is unbounded along ``ridge``, passing
+        the fit's (``-nll``) at a spread the warning names; what it says of
+        where, for the standard errors' own warning."""
+        kind, shape = baseline_kind(self.dist), ridge.path.shape
+        at = f"x* = {ridge.x_star:.6g}"
+        passes = ridge.passes_at(-nll)
+        warn_no_highest_point(
+            f"it rises without limit as the {kind} baseline concentrates at "
+            f"the last failure, {at} ({ridge.path.words}), and is above the "
+            f"fit's where {passes}",
+            maximum,
+            f"Holding {shape} (fixed={{'{shape}': value}}) removes this, as "
+            f"does a proportional hazards model{ph_model_named(self.dist)}",
+        )
+        return (
+            f"it is higher as the baseline concentrates at the last failure, "
+            f"{at}, where {passes}"
+        )
 
     def random(
         self,
@@ -859,12 +879,16 @@ class AdditiveHazardsFitter(
             maximum = "unverified"
         elif not converged:
             warn_unverified("The additive hazards fit")
-        if maximum == "verified":
+        higher_at = ""
+        if not no_maximum:
             free = free_parameters(self, fixed, pmap)
             held = set(range(len(params))) - set(free)
-            if find_ridge(self, data, params, held) is not None:
+            ridge = find_ridge(self, data, params, held)
+            if ridge is not None:
                 # The likelihood has no highest point (``_ridge``)
-                maximum = "local maximum"
+                if maximum == "verified":
+                    maximum = "local maximum"
+                higher_at = self._warn_of_ridge(ridge, maximum, final_neg_ll)
 
         # beta'Z is added to the hazard: the link has no multiplier phi.
         reg_model = CovariateLink("Additive [beta'Z]", pmap)
@@ -883,6 +907,7 @@ class AdditiveHazardsFitter(
             centring=centring,
         )
         model.maximum = maximum
+        model._higher_at = higher_at
         # The exact information for the model's covariance (#392).
         keep_information(
             model,

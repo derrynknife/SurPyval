@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.no_maximum import quiet_local_covariance
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The targets that can be saved and rebuilt, by ``Target.tag``.
@@ -244,7 +245,8 @@ class Target:
 
     def covariance(self) -> npt.NDArray:
         """The maximum-likelihood fit's covariance, in ``names`` order."""
-        return np.asarray(self.mle.covariance(), dtype=float)
+        with quiet_local_covariance():
+            return np.asarray(self.mle.covariance(), dtype=float)
 
     def maximum(self) -> str:
         """Whether the maximum-likelihood fit's maximum is verified."""

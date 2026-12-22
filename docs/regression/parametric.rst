@@ -136,9 +136,11 @@ cannot. Such a baseline says that nothing can fail but by the covariates
 until one instant when everything does, which is not a finding about the
 data. The fit reported is the sensible, interior one, a local maximum of the
 likelihood, as for a three-parameter Weibull whose threshold nears the first
-failure (Smith, 1985). ``model.maximum`` is then ``"local maximum"``, and the
-printed model says so. Its standard errors and Wald bounds describe that
-maximum. How remote the higher values are depends on the size of the sample:
+failure (Smith, 1985). ``model.maximum`` is then ``"local maximum"``, the
+printed model says so, and the fit warns, naming the last failure and how far
+the baseline must be squeezed for the likelihood to be above the fit's. The
+standard errors and Wald bounds describe that maximum, and warn once a call
+that they do. How remote the higher values are depends on the size of the sample:
 in simulations of complete data on a Weibull baseline of shape 2, the shape
 had to pass about 600 with 20 units, 4e5 with 60 and 1e37 with 500 (medians)
 for the likelihood to be above the fit's. Likelihood-ratio bounds are refused on

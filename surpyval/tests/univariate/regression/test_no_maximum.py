@@ -365,6 +365,9 @@ def test_an_ordinary_fit_reads_no_profile(monkeypatch, fit):
     # so the third derivatives are never taken.
     calls = _count_profiles(monkeypatch)
     _, w = _fit(fit)
+    # (the AH fixture's likelihood is unbounded at its last failure: its fit
+    # says it is a local maximum, and nothing else)
+    w = [x for x in w if "The fit is a local maximum" not in str(x.message)]
     assert calls == [] and not w, [str(x.message) for x in w]
 
 

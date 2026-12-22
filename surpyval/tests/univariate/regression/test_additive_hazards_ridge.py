@@ -347,3 +347,135 @@ def test_the_wald_bounds_and_the_bootstrap_are_as_of_a_verified_fit():
         assert said[0][0] == said[1][0]
         if method == "bootstrap":
             assert said[0] == said[1]
+
+
+# ---------------------------------------------------------------------------
+# The warnings
+# ---------------------------------------------------------------------------
+def _said(call, *args, **kwargs):
+    """What a call says of the ridge, and its answer."""
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        out = call(*args, **kwargs)
+    said = [w for w in record if "no highest point" in str(w.message)]
+    assert all(w.filename == __file__ for w in said)
+    return [str(w.message) for w in said], out
+
+
+@pytest.mark.parametrize("name", list(FITTERS))
+def test_a_fit_with_a_ridge_says_so_once(name):
+    (said,), _ = _said(FITTERS[name].fit, **ah_data())
+    assert "The fit is a local maximum" in said
+    assert "x* = 16.977" in said and "where" in said and "fixed={'" in said
+
+
+def test_the_fits_warning_says_where_the_ridge_passes_it():
+    (said,), _ = _said(sp.WeibullAH.fit, **ah_data())
+    assert said == (
+        "The likelihood of this fit has no highest point: it rises without "
+        "limit as the Weibull baseline concentrates at the last failure, "
+        "x* = 16.977 (alpha at x* and beta growing), and is above the fit's "
+        "where beta is above about 1e+04. The fit is a local maximum, the "
+        "interior estimate; its standard errors and Wald bounds describe "
+        "that maximum. Holding beta (fixed={'beta': value}) removes this, "
+        "as does a proportional hazards model (WeibullPH)."
+    )
+
+
+def test_an_unverified_fit_with_a_ridge_gives_both_warnings():
+    rng = np.random.default_rng(3)
+    Z = rng.uniform(0.2, 1.5, (60, 2))
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        model = sp.WeibullAH.fit(10.0 * rng.weibull(2.0, 60), Z)
+    said = sorted(str(w.message) for w in record)
+    assert model.maximum == "unverified" and len(said) == 2
+    assert said[0].startswith("The additive hazards fit ended on the boundary")
+    assert "Nor is the fit shown to be a local maximum" in said[1]
+    assert _said(model.standard_errors)[0] == []
+
+
+@pytest.mark.parametrize("why", list(NO_RIDGE))
+def test_a_fit_without_a_ridge_says_nothing(why):
+    d, given = ah_data(), dict(NO_RIDGE[why])
+    if "extra" in given:
+        x, Z, c = given.pop("extra")
+        d["x"], d["Z"] = np.append(d["x"], x), np.vstack([d["Z"], Z])
+        d["c"], d["n"] = np.append(d["c"], c), np.append(d["n"], 1)
+    said, model = _said(sp.WeibullAH.fit, **d, **given)
+    assert said == [] and _said(model.standard_errors)[0] == []
+
+
+ROW = np.array([[0.5, 1.0]])
+WALD = {
+    "covariance": lambda m: m.covariance(),
+    "standard_errors": lambda m: m.standard_errors(),
+    "robust_standard_errors": lambda m: m.robust_standard_errors(),
+    "param_cb": lambda m: m.param_cb("beta"),
+    "param_cb robust": lambda m: m.param_cb("beta", robust=True),
+    "cb": lambda m: m.cb([3.0, 8.0], ROW),
+    "cb robust": lambda m: m.cb([3.0, 8.0], ROW, on="hf", robust=True),
+    "quantile_cb": lambda m: m.quantile_cb([0.1, 0.5], ROW),
+    "mean_cb": lambda m: m.mean_cb(ROW),
+    "rmst_cb": lambda m: m.rmst_cb(10.0, ROW),
+    "cs_cb": lambda m: m.cs_cb(2.0, 5.0, ROW),
+    "cb_tvc": lambda m: m.cb_tvc([3.0, 8.0], ROW, [0.0]),
+}
+
+
+@pytest.fixture(scope="module")
+def weibull():
+    return _fit_with("Weibull")
+
+
+@pytest.mark.parametrize("call", list(WALD))
+def test_standard_errors_and_wald_bounds_say_so_once_a_call(weibull, call):
+    (said,), out = _said(WALD[call], weibull)
+    assert said == (
+        "The standard errors and Wald bounds of this model describe a local "
+        "maximum of its likelihood, which has no highest point (it is higher "
+        "as the baseline concentrates at the last failure, x* = 16.977, "
+        "where beta is above about 1e+04)."
+    )
+    verified = _fit_with("Weibull")
+    verified.maximum = "verified"
+    quiet, same = _said(WALD[call], verified)
+    assert quiet == []
+    np.testing.assert_array_equal(out, same)
+
+
+def test_what_does_not_repeat_the_fits_warning(weibull):
+    assert _said(weibull.summary)[0] == []
+    assert _said(weibull.summary, robust=True)[0] == []
+    assert _said(repr, weibull)[0] == []
+    assert _said(weibull.to_dict)[0] == []
+    assert _said(lambda: weibull.p_values)[0] == []
+    # (no covariance in these)
+    assert _said(weibull.sf, 5.0, ROW)[0] == []
+    boot = dict(method="bootstrap", n_boot=5, random_state=1)
+    assert _said(weibull.cb, 5.0, ROW, **boot)[0] == []
+
+
+def test_a_restored_model_says_so_in_its_summary_too(weibull):
+    # (no fit has said it in this session)
+    again = type(weibull).from_dict(json_round_trip(weibull.to_dict()))
+    for call in (again.summary, again.standard_errors):
+        (said,), _ = _said(call)
+        assert "see the model's `maximum`" in said
+    assert _said(repr, again)[0] == []
+
+
+def test_a_competing_risks_model_says_so_once():
+    d = ah_data()
+    e = np.full(d["x"].size, "a", dtype=object)
+    e[np.flatnonzero(d["x"] < X_STAR)[::4]] = "b"
+    e[d["c"] == 1] = None
+    kw = dict(n=d["n"], model={"a": sp.GumbelAH, "b": sp.ExponentialPH})
+    fit = sp.ParametricCompetingRisksRegression.fit
+    model = _quiet(fit, d["x"], d["Z"], e, **kw)
+    assert model.maximum == "local maximum"
+    assert len(_said(model.covariance)[0]) == 1
+    assert len(_said(model.standard_errors)[0]) == 1
+    assert len(_said(model.cb, 5.0, ROW, on="sf")[0]) == 1
+    assert len(_said(model.cb, 5.0, ROW, "a")[0]) == 1
+    assert _said(model.summary)[0] == []

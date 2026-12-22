@@ -51,7 +51,12 @@ def _said(call):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         out = call()
-    return out, [str(w.message) for w in caught]
+    return out, [
+        str(w.message)
+        for w in caught
+        # (these fits are local maxima, which every Wald bound says too)
+        if "describe a local maximum" not in str(w.message)
+    ]
 
 
 def _row_with(model, b):
