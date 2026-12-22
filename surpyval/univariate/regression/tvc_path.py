@@ -1069,6 +1069,9 @@ _TAIL_KNOTS = 10_000
 #: The first stretch of the integral to infinity ends at ``scale *
 #: 2**_TAIL_FIRST``.
 _TAIL_FIRST = 6
+#: A survival still falling ever faster at the horizon is followed on, up to
+#: the time ``2**_TAIL_LAST``.
+_TAIL_LAST = 960
 #: Gregory's end correction, from the left end of his formula: for a
 #: smooth ``f`` that falls to 0, :math:`\sum_{j \ge 0} f(j) = \int_0^\infty f
 #: + \sum_k G_k \Delta^k f(0)`, with these ``G_k`` and the forward
@@ -1108,6 +1111,26 @@ def gregory_sum(values: npt.ArrayLike, integral: float) -> tuple[float, float]:
     return total, abs(term)
 
 
+def _rest_of_tail(adds: list[float], target: float) -> float | None:
+    r"""
+    What is left of the integral of a survival after stretches that added
+    ``adds``, each ``2**_TAIL_STEP`` times as long as the one before (the
+    first apart). Where the survival falls as :math:`t^{-b}`, a stretch
+    adds :math:`r = 2^{4 (1 - b)}` times what the one before added, and
+    what is left is a geometric series for :math:`b > 1`, and infinite for
+    :math:`b \le 1` (``r`` is 16 for one that has levelled off). ``None``
+    while ``r`` still falls, or changes by enough to move the series by
+    more than ``target``.
+    """
+    before, r = adds[-2] / adds[-3], adds[-1] / adds[-2]
+    if r >= 1 - 1e-9:
+        return np.inf if r >= (1 - 1e-6) * before else None
+    # (1e-14: the rounding error of the two ratios)
+    change = max(abs(r - before) - 1e-14, 0.0)
+    error = adds[-1] * change / (1 - r) ** 2
+    return adds[-1] * r / (1 - r) if error <= target else None
+
+
 def integrate_to_infinity(
     func: Callable[[npt.NDArray], npt.NDArray],
     origin: float,
@@ -1116,6 +1139,7 @@ def integrate_to_infinity(
     knots: Callable[[float], npt.NDArray] | None = None,
     edges_out: list | None = None,
     unmarked: bool = False,
+    settled: float | None = None,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
@@ -1137,6 +1161,34 @@ def integrate_to_infinity(
     when given, to integrate on again with no refinement
     (:func:`integrate_on`). ``unmarked`` says that ``f`` may jump at times
     ``knots`` does not list, which are looked for (:func:`hidden_error`).
+
+    ``settled`` is given for a survival function, whose integral can be
+    finite though it falls no faster than a power of ``t`` (what is left of
+    a log-logistic one of shape 1.2 past :math:`10^{50}` scales is still
+    ``rtol`` of its mean): the time past ``origin`` from which nothing
+    changes ``f`` but ``t`` itself (0 at a fixed covariate row; ``inf``
+    along a path, whose tail is looked at from the horizon on only). What
+    is left past a stretch is then added as a geometric series as soon as
+    ``f`` falls as a power of ``t`` to the accuracy asked
+    (:func:`_rest_of_tail`), and a survival that falls ever faster (a
+    log-normal one of a large ``sigma``) is followed past the horizon.
+
+    Examples
+    --------
+    The mean of a log-logistic life of scale 1 and shape ``b`` is
+    :math:`(\pi / b) / \sin(\pi / b)` for ``b > 1``, and infinite for
+    ``b <= 1``:
+
+    >>> import numpy as np
+    >>> def tail_of(b):
+    ...     return integrate_to_infinity(
+    ...         lambda t: 1 / (1 + t**b), 0.0, 1.0, 1e-10, settled=0.0
+    ...     )
+    >>> mean, tail = tail_of(1.2)
+    >>> bool(np.isclose(mean, (np.pi / 1.2) / np.sin(np.pi / 1.2), 1e-9))
+    True
+    >>> tail is None, tail_of(0.9)[1] is None
+    (True, False)
     """
 
     # The outer edges so far. They are passed with every call: an
@@ -1183,13 +1235,15 @@ def integrate_to_infinity(
     )
     seen[0] = edges
     total = 0.0
+    adds: list[float] = []
     while True:
         with np.errstate(invalid="ignore", over="ignore"):
             # inf - inf where f has overflowed; caught below.
             res = integrate_panels(terms, edges, rtol)
         if edges_out is not None:
             edges_out.append(res["edges"])
-        total += float(np.sum(res["value"]))
+        adds.append(float(np.sum(res["value"])))
+        total += adds[-1]
         end = float(edges[-1])
         seen[0] = np.union1d(seen[0], edges[:-1])
         f_end = float(at(np.array([end]))[0])
@@ -1199,7 +1253,19 @@ def integrate_to_infinity(
         with np.errstate(invalid="ignore", over="ignore"):
             if f_end * end <= rtol * abs(total):
                 return total, None
-        if end >= scale * 2.0**_TAIL_DOUBLINGS:
+        beyond = end >= scale * 2.0**_TAIL_DOUBLINGS
+        if (
+            settled is not None
+            and (beyond or end >= settled)
+            and len(adds) > 3
+            and adds[-3] > 0
+        ):
+            rest = _rest_of_tail(adds, rtol * abs(total))
+            if rest is None:
+                beyond = end >= 2.0**_TAIL_LAST
+            elif np.isfinite(rest):
+                return total + rest, None
+        if beyond:
             return total, (origin + end, f_end)
         edges = stretch(end, end * 2.0 ** np.arange(0, _TAIL_STEP + 1))
 

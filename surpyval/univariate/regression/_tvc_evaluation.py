@@ -40,6 +40,32 @@ if TYPE_CHECKING:
 _LEFT_END_STEPS = 2200
 
 
+def _infinite_mean_text(
+    life: str, at: float, sf_end: float, before: float
+) -> str:
+    """What ``mean_tvc`` says of a mean that is infinite: the survival,
+    ``sf_end`` where the integration stopped at ``at`` and ``before`` at a
+    sixteenth of the time to there, still falls (too slowly), or has
+    levelled off."""
+    if sf_end < (1 - 1e-6) * before:
+        return (
+            "The survival along this path falls too slowly for the mean "
+            "{} to be finite: it is still {:.4g} at t = {:.4g}, and falls no "
+            "faster than 1 / t there (as a log-logistic life with a shape "
+            "of 1 or less does). inf is returned; the median, "
+            "qf_tvc(0.5, ...), is finite where half of the units "
+            "fail.".format(life, sf_end, at)
+        )
+    return (
+        "The survival along this path has not fallen to 0: it is still "
+        "{:.4g} at t = {:.4g}, so a fraction of units never fails along it "
+        "(the hazard dies away, or an additive hazard turns negative) and "
+        "the mean {} is infinite; inf is returned, as a univariate model's "
+        "mean() does for a limited-failure population. sf_tvc gives the "
+        "survival along the path.".format(sf_end, at, life)
+    )
+
+
 class TVCEvaluationMixin:
     """The time-varying-covariate evaluation of a
     :class:`ParametricRegressionModel`, which inherits this mixin.
@@ -1714,7 +1740,10 @@ class TVCEvaluationMixin:
         of units then never fails and the mean is infinite: ``inf`` is
         returned, with a warning that gives the survival where the
         integration stopped, as a univariate model's ``mean()`` returns
-        ``inf`` for a limited-failure population. An additive hazard can
+        ``inf`` for a limited-failure population. The mean is infinite as
+        well where the survival does fall to 0 but no faster than
+        :math:`1 / t` (a log-logistic baseline with a shape of 1 or less),
+        and the warning then says that. An additive hazard can
         also turn negative, and survival rise above 1 (#376): the mean is
         then infinite as well, or undefined (``nan``, with a warning)
         where the failure probability before time 0 grows without
@@ -1860,7 +1889,7 @@ class TVCEvaluationMixin:
             return path.breakpoints(t_max)
 
         value, tail = integrate_to_infinity(
-            sf_at, origin, scale, self._tvc_rtol, knots
+            sf_at, origin, scale, self._tvc_rtol, knots, settled=np.inf
         )
         if g is None and real_line:
             # Less the area under F before 0 along the path (for additive
@@ -1923,16 +1952,10 @@ class TVCEvaluationMixin:
             )
         if tail is not None:
             at, sf_end = tail
+            before = sf_at(np.array([origin + (at - origin) / 16]))[0]
+            life = "residual life" if g is not None else "life"
             warnings.warn(
-                "The survival along this path has not fallen to 0: it is "
-                "still {:.4g} at t = {:.4g}, so a fraction of units never "
-                "fails along it (the hazard dies away, or an additive "
-                "hazard turns negative) and the mean {}life is infinite; "
-                "inf is returned, as a univariate model's mean() does for "
-                "a limited-failure population. sf_tvc gives the survival "
-                "along the path.".format(
-                    sf_end, at, "residual " if g is not None else ""
-                ),
+                _infinite_mean_text(life, at, sf_end, before),
                 stacklevel=caller_stacklevel(),
             )
             return np.inf

@@ -1139,7 +1139,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             ends = (_LN_TINY, _LN_MAX)
 
             def value(v: Any) -> Any:
-                return lower_edge + np.exp(v)
+                # (the end of the scale: the region holds infinite means)
+                return np.inf if v >= _LN_MAX else lower_edge + np.exp(v)
 
         else:
             ends = (-_FLOAT_MAX, _FLOAT_MAX)
@@ -1768,9 +1769,10 @@ def mean_cb_lr(
 ) -> npt.NDArray:
     """``mean_cb(method="lr")``: at each covariate row ``rows[i]`` (as
     given), the extreme of the mean life over the likelihood region
-    (``RegressionLikelihoodRatio.means``); an infinite mean at the
-    estimate (a survival that levels off above 0) has infinite bounds,
-    as the Wald bound's."""
+    (``RegressionLikelihoodRatio.means``). A mean that is infinite at the
+    estimate has an infinite upper bound, and an infinite lower one where
+    no model of the region found has a finite mean (a survival that levels
+    off above 0)."""
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
@@ -1782,17 +1784,14 @@ def mean_cb_lr(
         at = np.asarray(model._mean_at(rows_c, search.params), dtype=float)
     lower = np.full(at.size, np.nan)
     upper = np.full(at.size, np.nan)
-    finite = np.flatnonzero(np.isfinite(at))
+    defined = np.flatnonzero(~np.isnan(at))
     failed: list[int] = []
     unsettled: list[int] = []
-    if finite.size:
-        lo, hi, bad, unsure = search.means(rows_c[finite], crit, want)
-        lower[finite], upper[finite] = lo, hi
-        failed = [int(finite[i]) for i in bad]
-        unsettled = [int(finite[i]) for i in unsure]
-    infinite = np.isinf(at)
-    lower[infinite] = np.inf if want[0] else np.nan
-    upper[infinite] = np.inf if want[1] else np.nan
+    if defined.size:
+        lo, hi, bad, unsure = search.means(rows_c[defined], crit, want)
+        lower[defined], upper[defined] = lo, hi
+        failed = [int(defined[i]) for i in bad]
+        unsettled = [int(defined[i]) for i in unsure]
     if unsettled:
         warn_unsettled(
             f"on the mean at the covariate rows {unsettled}",

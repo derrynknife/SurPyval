@@ -41,6 +41,7 @@ from __future__ import annotations
 import copy
 import warnings
 from dataclasses import dataclass
+from threading import get_ident
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -49,6 +50,7 @@ import numpy.typing as npt
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -116,6 +118,74 @@ def held_on_edge(model: JointModel) -> list[str]:
 _BESIDE_THE_FIT = 1e-3
 
 
+#: How many likelihoods the search for one side of a bound on a function may
+#: take. In 60 calls on simulated fits to 12 to 60 items a side took 798 at
+#: the median, and at most 15,446 where it was confirmed. A 99% bound of a
+#: fit to 12 items had taken 76,000 in 15 minutes, most of them far outside
+#: the region (at deviances of 1e2 to 1e19), with no end in reach.
+_MOST_LIKELIHOODS = 20_000
+
+
+class _Enough(BaseException):
+    """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
+    ``Exception``: the searches take one of those for a likelihood that
+    cannot be computed, and go on.)"""
+
+
+#: The univariate models' search for a bound on a function.
+_Search: Any = EstimateAtOneHalf._psi_search_class
+
+
+class _LimitedSearch(_Search):
+    """The search for a bound on a function, each side stopped at
+    ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
+    of the region that the search has evaluated, and the side is unsettled:
+    the call warns that it is not confirmed as the region's extreme
+    (``warn_unsettled``)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.stopped: set[float] = set()
+
+    def solve_side(self, direction: float) -> float:
+        # (kept by thread: a call on the same fit in another has no limit
+        # of this one's)
+        left, thread = self.model.likelihoods_left, get_ident()
+        left[thread] = _MOST_LIKELIHOODS
+        try:
+            return super().solve_side(direction)
+        except _Enough:
+            self.stopped.add(direction)
+            self.unsettled_sides.add(direction)
+            return self._furthest_met(direction)
+        finally:
+            left.pop(thread, None)
+
+    def _furthest_met(self, direction: float) -> float:
+        """psi at the furthest point of the region that the search has
+        evaluated, the estimate if none is further. (Not
+        ``inside_extreme``'s, which gives up after 64 points that no
+        straight line within the region joins to the estimate: it then
+        gave the estimate itself, with further points at hand.)"""
+        met = [self.psi_hat]
+        for key, (u, nll) in self.nll_seen.items():
+            psi = self.psi_kept.get(key)
+            if (
+                psi is not None
+                and np.isfinite(psi)
+                and 2.0 * (nll - self.nll_hat) <= self.crit
+                and np.array_equal(self.model._lr_start(u, self.box), u)
+            ):
+                met.append(float(psi))
+        return max(met) if direction > 0 else min(met)
+
+    def _checked(self, direction: float, bound: float) -> float:
+        if direction in self.stopped:
+            # (the check would search on from where the side was stopped)
+            return bound
+        return super()._checked(direction, bound)
+
+
 def region(model: JointModel) -> Any:
     """The likelihood-ratio region of the fit (kept while its parameters
     are as they are): the joint likelihood over ``parameter_names``,
@@ -140,15 +210,20 @@ def region(model: JointModel) -> Any:
     def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
         """The internal parameters of the likelihood's model ``lik`` at
         its reported ones ``own``, each item's nodes there, and its mode
-        (searched from ``start``)."""
+        (searched from ``start``, or from the prior's mean where that
+        is better for the item)."""
         th = internal_theta(own, lik.layout, refs)
         u = lik.layout.pack(
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
         )
-        return th, *place(u, lik, arrays, start)
+        return th, *place(u, lik, arrays, start, far=True)
 
     # Where each item's mode is searched from: its mode at the fit, on the
-    # model the fit is on, and the prior's mean on one with other edges.
+    # model the fit is on, or the prior's mean where that is the better
+    # start (far out, from the mode at the fit alone, the search ran out of
+    # steps and said nothing: a log-likelihood of -336 read as -2e56, and a
+    # search for a bound among such values had no end in reach), and the
+    # prior's mean on a model with other edges.
     # Never the mode at the last point evaluated: the likelihood is then a
     # function of the parameters alone. (From the modes of a point far out
     # no step was an improvement, and the likelihood read as 0 at every
@@ -183,7 +258,14 @@ def region(model: JointModel) -> Any:
 
     best = at(estimate)
 
+    left: dict[int, int] = {}
+
     def neg_ll(theta: npt.NDArray) -> float:
+        thread = get_ident()
+        if thread in left:
+            left[thread] -= 1
+            if left[thread] < 0:
+                raise _Enough
         value = at(theta)
         return best if best - _BESIDE_THE_FIT < value < best else value
 
@@ -191,7 +273,7 @@ def region(model: JointModel) -> Any:
         cov = model.covariance()
     except ValueError:
         cov = None
-    out = LikelihoodRegion(
+    out: Any = LikelihoodRegion(
         neg_ll,
         estimate,
         list(model.parameter_names),
@@ -200,6 +282,8 @@ def region(model: JointModel) -> Any:
         cov,
         point,
     )
+    out.likelihoods_left = left
+    out._psi_search_class = _LimitedSearch
     model.__dict__["_lr_region"] = out
     return out
 
