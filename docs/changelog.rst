@@ -38,6 +38,17 @@ v0.35 (unreleased)
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
 
+**Fixed.**
+
+- **A likelihood-ratio bound that never returned, and one that raised an
+  error.** ``param_cb`` could run for ever on a parameter with no end short of
+  infinity, where the likelihood worked out again past the search's last step
+  was too low at every point (the two-sided bounds on a ``LogNormal``'s ``mu``
+  for 29 left-truncated lives). It now gives the infinite end with its warning.
+  ``cb`` and ``quantile_cb`` could raise "The function value at x=... is NaN;
+  solver cannot continue." (a ``LogNormal`` on 10 left-truncated lives), and
+  now give the bound (#2078).
+
 v0.34 (22 December 2026)
 ------------------------
 
