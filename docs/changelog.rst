@@ -5,21 +5,38 @@ v0.35 (unreleased)
 
 **Added.**
 
+- **An additive hazards model says where its likelihood has no highest
+  point.** The printed model then has one line more: "Maximum: local. The
+  likelihood has no highest point for this data, which is common for additive
+  hazards. These are the sensible estimates, and nothing is wrong with your
+  data." ``model.maximum`` is ``"local maximum"`` there, a new value, where it
+  was ``"verified"``. Nothing warns, and the estimates, standard errors and
+  bounds are unchanged. It is decided from the data, not from where the fit
+  stopped, for the Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and
+  Gompertz baselines; :doc:`regression/parametric` says why it happens. A
+  competing-risks or multi-state model on such a fit reports it too
+  (``combined_maximum`` ranks it below ``"verified"`` and above
+  ``"unverified"``), and ``prior.from_model`` and ``fit_bayes`` take such a
+  fit as they did. Code that compares ``maximum`` with ``"verified"`` should
+  allow it. A saved model that says ``"local maximum"`` is refused by SurPyval
+  0.34 and earlier.
+
 **Changed.**
 
 - **A Uniform's likelihood-ratio bounds on complete data come from a formula,
-  not a search (#2066).** The likelihood region of ``n`` exact times is a triangle in
-  ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``), ``quantile_cb`` and
-  ``mean_cb`` with ``method="lr"`` read their bounds off it. On ten data sets
-  at 80%, 95% and 99% they are within 2e-12 (relative) of the extremes over a
-  grid of the region. The bounds the search found are unchanged to 1.2e-6 or
-  better. It gave infinite ends for ``a`` and ``b``, with a warning, where the
-  range of the data is small beside the times (30 times between 10,000 and
-  10,001) or is about 1e-6: those are now the finite ends of the region. The
-  density past an end of the data no longer warns that its bound is not
-  confirmed. A bound takes under half a millisecond, where it took 13 to 94;
-  a band at 20 times took 650. Truncated data and a fit with an end fixed are
-  searched as before, as are ``cs_cb``, ``mrl_cb`` and ``rmst_cb``.
+  not a search (#2066).** The likelihood region of ``n`` exact times is a
+  triangle in ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``),
+  ``quantile_cb`` and ``mean_cb`` with ``method="lr"`` read their bounds off
+  it. On ten data sets at 80%, 95% and 99% they are within 2e-12 (relative) of
+  the extremes over a grid of the region. The bounds the search found are
+  unchanged to 1.2e-6 or better. It gave infinite ends for ``a`` and ``b``,
+  with a warning, where the range of the data is small beside the times (30
+  times between 10,000 and 10,001) or is about 1e-6: those are now the finite
+  ends of the region. The density past an end of the data no longer warns that
+  its bound is not confirmed. A bound takes under half a millisecond, where it
+  took 13 to 94; a band at 20 times took 650. Truncated data and a fit with an
+  end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
+  ``rmst_cb``.
 
 v0.34 (22 December 2026)
 ------------------------

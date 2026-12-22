@@ -89,6 +89,7 @@ import numpy as np
 from scipy.stats import chi2, norm
 
 from surpyval.utils.aliases import canonical_name
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _covariate_kind, _fmt
@@ -326,7 +327,7 @@ def _fit_split(
         )
     if (
         _is_parametric(model)
-        and fit.maximum != "verified"
+        and fit.maximum not in AT_A_MAXIMUM
         and _UNVERIFIED not in ctx.notes
     ):
         ctx.notes.append(_UNVERIFIED)
