@@ -38,6 +38,18 @@ v0.35 (unreleased)
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
 
+**Fixed.**
+
+- ``ParametricCompetingRisksRegression.qf`` gave ``inf`` at a level that no
+  cause reaches alone but the causes together do: where every cause's own
+  survival levels off above ``1 - p``, the root search took the causes'
+  infinite ``p`` quantile as the answer. It now searches for a finite
+  bracket, and gives ``inf`` only where the all-cause survival levels off
+  at ``1 - p`` or above (#2062).
+- ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
+  age and a scalar draw give a scalar gap, where they raised a
+  ``TypeError`` for any lifetime but a mixture (#1912).
+
 v0.34 (22 December 2026)
 ------------------------
 
