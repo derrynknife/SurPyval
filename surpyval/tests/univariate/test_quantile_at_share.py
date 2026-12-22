@@ -136,6 +136,11 @@ def test_the_range_is_the_shares_own_limits(request, name, alpha_ci, bound):
     tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
     low = model.param_cb(share, alpha_ci=tail, bound="lower").item()
     high = model.param_cb(share, alpha_ci=tail, bound="upper").item()
+    if name == "lfp" and bound != "upper":
+        # (past the Wald limit the likelihood-ratio one ends the range)
+        lr = model.param_cb(share, alpha_ci=tail, bound="upper", method="lr")
+        assert high < lr.item() < high + 0.02
+        high = lr.item()
     if bound == "lower":
         low = value
     if bound == "upper":
@@ -174,6 +179,102 @@ def test_a_share_at_its_bound_is_said_to_be():
     model = sp.Weibull.fit(x, lfp=True)
     _, text = _said(model.quantile_cb, 0.95)
     assert "at its bound of 1" in text and "cannot say" in text
+
+
+# -- a follow-up that ends before the curve levels off -----------------------
+
+
+@pytest.fixture(scope="module")
+def short_data():
+    # 30% can ever fail, and the follow-up ends at the scale of the life
+    rng = np.random.default_rng([2, 300, 30, 10])
+    life = 10 * rng.weibull(2.0, 300)
+    fails = (rng.random(300) < 0.3) & (life < 10)
+    return np.where(fails, life, 10.0), np.where(fails, 0, 1)
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower"])
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.01])
+@pytest.mark.parametrize("hr", [1.0, 1.5])
+def test_a_short_follow_up_warns_where_the_quantile_may_be_finite(
+    short_data, hr, alpha_ci, bound
+):
+    # At 95% lfp_p = 0.232 is 0.146 to 0.348, and by likelihood ratio 0.166
+    # to 1. Past the Wald limit the bound is infinite; the call warns where
+    # the likelihood-ratio bound's lower end is not.
+    model = sp.Weibull.fit(*short_data, lfp=True, hr=hr)
+    kw = {"alpha_ci": alpha_ci, "bound": bound}
+    warned = []
+    for p in (0.4, 0.5, 0.95):
+        assert p > 1 - (1 - model.param_cb("lfp_p", alpha_ci)[1]) ** hr
+        lr = np.ravel(quietly(model.quantile_cb, p, method="lr", **kw))
+        warned.append(bool(np.isfinite(lr[0])))
+        if warned[-1]:
+            out, text = _said(model.quantile_cb, p, **kw)
+            assert (
+                "but by likelihood ratio up to" in text
+                and "method='lr'" in text
+            )
+        else:
+            out = no_warnings(model.quantile_cb, p, **kw)
+        assert np.all(np.isinf(out))
+        no_warnings(model.quantile_cb, p, alpha_ci=alpha_ci, bound="upper")
+    # (at 80% the limit is 0.416, or 0.304 one-sided: past it, quiet)
+    assert warned[0] if alpha_ci < 0.2 else not warned[2]
+
+
+def test_a_levelled_curve_is_quiet_past_the_likelihood_ratio_limit(lfp):
+    limit = lfp.param_cb("lfp_p", method="lr")[1]
+    no_warnings(lfp.quantile_cb, [limit + 1e-3, 0.95])
+    _, text = _said(lfp.quantile_cb, [limit - 1e-4, 0.95])
+    assert f"but by likelihood ratio up to {limit:.3g}" in text
+
+
+def test_a_fit_with_no_likelihood_ratio_limit_warns_past_the_share(
+    short_data, lfp
+):
+    weighted = sp.Weibull.fit(*short_data, lfp=True, w=np.ones(300))
+    _, text = _said(weighted.quantile_cb, 0.5)
+    assert "may be within its own error" in text
+    assert "no confirmed likelihood-ratio limit" in text
+    assert "method='bootstrap'" in text
+    _, text = _said(sp.from_dict(lfp.to_dict()).quantile_cb, 0.95)
+    assert "may be within its own error" in text and "method=" not in text
+
+
+@pytest.mark.parametrize("fault", ["raises", "nan", "warns"])
+def test_a_failed_search_warns_past_the_share(lfp, monkeypatch, fault):
+    # (0.95 is quiet with the search as it is)
+    def planted(*args, **kwargs):
+        if fault == "raises":
+            raise RuntimeError("planted")
+        if fault == "warns":
+            warnings.warn("planted", RuntimeWarning, stacklevel=2)
+        return np.array([np.nan if fault == "nan" else 0.8])
+
+    no_warnings(lfp.quantile_cb, 0.95)
+    monkeypatch.setattr(lfp, "param_cb", planted)
+    _, text = _said(lfp.quantile_cb, 0.95)
+    assert "planted" not in text
+    assert "no confirmed likelihood-ratio limit" in text
+
+
+def test_the_search_runs_once_and_only_where_it_decides(lfp, monkeypatch):
+    calls = []
+    own = lfp.param_cb
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs)
+        return own(*args, **kwargs)
+
+    high = own("lfp_p")[1]
+    monkeypatch.setattr(lfp, "param_cb", counted)
+    quietly(lfp.quantile_cb, [0.1, 0.71, high - 1e-6])
+    quietly(lfp.quantile_cb, [0.1, 0.95], bound="upper")
+    assert not calls
+    # (1.5 is outside (0, 1): the others are bounded in a call of their own)
+    quietly(lfp.quantile_cb, [0.1, 0.71, 0.9, 0.95, 1.5])
+    assert len(calls) == 1
 
 
 # -- a hazard ratio ----------------------------------------------------------

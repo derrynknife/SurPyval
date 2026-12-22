@@ -4470,7 +4470,11 @@ class Parametric(
             The Wald bound does not follow the error of ``lfp_p`` or
             ``f0``: where ``p`` is inside that share's own interval, on
             the side asked for, it warns, and names a bound the fit offers
-            that does.
+            that does. For a ``p`` past the Wald upper limit of ``lfp_p``
+            the lower bound is infinite, and the call searches for that
+            share's likelihood-ratio limit, once, to tell whether to warn
+            (about 0.2 s at 300 units and 2 s at 100,000); with no such
+            limit (weights, no data) it warns at every ``p`` past the share.
             For an offset model the Wald bound holds the offset at its
             estimate, with a warning; ``"bootstrap"`` and ``"bca"`` (the
             case bootstrap's percentile and BCa intervals of the refits'
@@ -5906,10 +5910,13 @@ class Parametric(
         probability inside the Wald interval of the share that can ever
         fail, or of the share failed at 0 (#2013): the limits
         ``param_cb`` gives ``lfp_p`` and ``f0``, on the logit, read at the
-        model's hazard ratio."""
+        model's hazard ratio. Past the upper limit of ``lfp_p`` its
+        likelihood-ratio limit is asked for too."""
         tail = alpha_ci / 2 if bound == "two-sided" else alpha_ci
 
         def at_hr(v: Any) -> float:
+            if v >= 1:
+                return float(v)
             return float(-onp.expm1(self.hr * onp.log1p(-v)))
 
         shares = []
@@ -5930,7 +5937,14 @@ class Parametric(
                     limits[0] = at_hr(expit(u - half))
                 if bound != "upper":
                     limits[1] = at_hr(expit(u + half))
-                shares.append(Share(kind, at_hr(v), limits[0], limits[1]))
+            reach = None
+            top = limits[1]
+            if kind == "limit" and top is not None and top > at_hr(v):
+                # (past the Wald limit the bound is [inf, inf]: a short
+                # follow-up's likelihood-ratio limit is far above it)
+                if onp.any(onp.asarray(p) > top):
+                    reach = at_hr(self._lfp_upper_lr(tail))
+            shares.append(Share(kind, at_hr(v), limits[0], top, reach))
         warn_quantile_at_share(
             p,
             out,
@@ -5940,6 +5954,21 @@ class Parametric(
             self._share_bound_instead,
             "" if self.hr == 1 else f" (at the hazard ratio {self.hr:g})",
         )
+
+    def _lfp_upper_lr(self, tail: float) -> float:
+        """The one-sided likelihood-ratio upper limit of ``lfp_p`` at
+        ``tail``, or ``inf`` where the fit has none, or its search failed
+        in any way or did not confirm it: a check of the default bound
+        never fails the call, nor warns of itself."""
+        with collecting_warnings() as caught:
+            try:
+                limit = self.param_cb(
+                    "lfp_p", alpha_ci=tail, bound="upper", method="lr"
+                )
+                value = float(onp.ravel(limit)[0])
+            except Exception:  # weights, no data, or a failed search
+                return np.inf
+        return np.inf if caught or onp.isnan(value) else value
 
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of

@@ -428,7 +428,12 @@ v0.34 (unreleased)
   ``[0, 2.57]``. The call warns once, where ``p`` is inside the share's
   own Wald interval at the level and on the side asked for (at the
   covariate row, on a regression; at the hazard ratio, on a model with
-  ``hr``). It gives that interval and names a bound the fit offers that
+  ``hr``). Where the follow-up ends before the curve levels off, the Wald
+  upper limit of ``lfp_p`` is far too low, so past it the call also reads
+  the likelihood-ratio limit, and warns up to that one (or at every ``p``
+  past the share, on a fit without a confirmed one: weights, no data).
+  Such a call runs one search, about 0.2 s at 300 units and 2 s at
+  100,000. It gives the interval and names a bound the fit offers that
   follows the share's error: ``method='lr'`` on a distribution,
   ``method='bootstrap'`` on a weighted fit and on the regressions, none on
   a model without its data. The number returned is unchanged.

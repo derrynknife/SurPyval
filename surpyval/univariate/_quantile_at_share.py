@@ -8,6 +8,12 @@ the bound is a single point, and just on the other side the bound is finite,
 or above 0, whatever the share's own error. The number is left as it is,
 and the call warns where the probability asked for is inside the share's
 own Wald interval, at the tail and on the side the bound uses.
+
+Where the follow-up ends before the curve levels off, the data hardly bound
+the share that can fail from above, and its Wald upper limit is far too low
+(0.35 where the likelihood-ratio limit is 1). Past that limit the bound is
+``[inf, inf]``, so there the share's likelihood-ratio limit decides
+(``Share.reach``).
 """
 
 from __future__ import annotations
@@ -47,12 +53,16 @@ class Share(NamedTuple):
     """An estimated share and its Wald limits, one value per probability
     asked for (or one for all). ``kind`` is ``"limit"`` (the share that can
     ever fail) or ``"zero"`` (the share failed at 0); a limit is ``None``
-    where the side asked for does not use it."""
+    where the side asked for does not use it. ``reach`` is the share's upper
+    limit by likelihood ratio, where a probability past ``upper`` asked for
+    it: ``inf`` where the fit has none, so that every probability past the
+    share is counted."""
 
     kind: str
     value: npt.ArrayLike
     lower: npt.ArrayLike | None
     upper: npt.ArrayLike | None
+    reach: float | None = None
 
 
 def _between(kind: str, p: Any, share: Any, limit: Any) -> npt.NDArray:
@@ -77,8 +87,11 @@ def _flagged(
     that is ``nan`` is no bound, and is not counted."""
     ends = ends.reshape(p.size, -1)
     out = np.zeros(p.size, dtype=bool)
+    upper = share.upper
+    if upper is not None and share.reach is not None:
+        upper = np.maximum(upper, share.reach)
     for side, limit, column in (
-        ("lower", share.upper, 0),
+        ("lower", upper, 0),
         ("upper", share.lower, -1),
     ):
         if bound in ("two-sided", side) and limit is not None:
@@ -116,6 +129,14 @@ def _clause(
         else:
             interval = f"one-sided {level} upper limit {high:.3g}"
         text = f"at p = {ps}, estimate {value:.3g}, {interval}"
+        if share.reach is not None:
+            text += (
+                f", but by likelihood ratio up to {share.reach:.3g}"
+                if np.isfinite(share.reach)
+                else ", which can fall far short where the follow-up "
+                "ends early, and this fit has no confirmed likelihood-ratio "
+                "limit"
+            )
         if min(value, 1.0 - value) < _AT_BOUND:
             edge = True
             text += (
@@ -128,8 +149,9 @@ def _clause(
     rule, so = _MEANS[share.kind]
     if edge:
         so = "and that interval cannot say on which side of it these p are"
+    are = "may be" if share.reach == np.inf else "are"
     return (
-        f"{_NAMES[share.kind]}{note} is itself estimated, and these p are "
+        f"{_NAMES[share.kind]}{note} is itself estimated, and these p {are} "
         f"within its own error ({'; '.join(said)}): {rule}, {so}"
     )
 
