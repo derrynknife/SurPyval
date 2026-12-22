@@ -4480,6 +4480,11 @@ def render(data):
     add("-----------------------------")
     add("")
     add(
+        "How far to trust a bound offered here, what its warnings mean and "
+        "how to check one are in :doc:`Trusting a Bound`."
+    )
+    add("")
+    add(
         "Only two-sided bounds are called: a one-sided bound (``bound="
         "'lower'`` or ``'upper'``) is not, though the conformance suite "
         "checks it is the matching end of the two-sided bound at twice the "
@@ -4495,9 +4500,7 @@ def render(data):
         f"{after_limit + uncalled}: {after_limit} listed below as still "
         f"running after the limit, and {uncalled} whose later parameters "
         "were not called because an earlier one ran out of time (the "
-        "joint models', not timed again for want of machine time, and four "
-        "RoystonParmar cells whose timing overlapped another job on the "
-        "machine and was set aside). "
+        "joint models', not timed again for want of machine time). "
         "The evidence marks (r, c) are recorded by hand, in the script's "
         "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
         "as references are added: a cell with none says that none is "

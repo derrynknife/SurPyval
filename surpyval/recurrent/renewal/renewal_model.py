@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
 from surpyval.utils.linalg import (
     scale_free_hessian,
@@ -334,7 +335,8 @@ def conditional_gaps(
     Returns
     -------
     numpy.ndarray
-        The time from each virtual age to the next failure.
+        The time from each virtual age to the next failure: a scalar for a
+        scalar age and a scalar ``u``.
 
     Examples
     --------
@@ -365,6 +367,10 @@ def conditional_gaps_from_energy(
     """
     v = np.asarray(v, dtype=float)
     energy = np.asarray(energy, dtype=float)
+    if v.ndim == 0 and energy.ndim == 0:
+        # A scalar age and draw give a scalar gap; the steps below index
+        # arrays, so they work on one-element ones.
+        return conditional_gaps_from_energy(lifetime, v[None], energy[None])[0]
     if v.size == 1 and energy.size == 1 and _is_mixture(lifetime):
         # One draw of a mixture (what the simulations ask for): the same
         # steps on floats, without numpy's per-call cost on one value.
@@ -584,18 +590,14 @@ def _lifetime_functions(
     or a non-parametric lifetime: the latter's ``hf`` is the jumps of a
     step function), and ``H`` is then inverted by bracketing.
 
-    For a plain model (no offset, cure fraction, zero-inflation or hazard
-    ratio -- what the renewal fitters build) the distribution's own
-    functions are called directly, skipping the model methods' argument
-    handling. Any of those makes it the model's own functions: the
+    For a plain ``Parametric`` (no offset, cure fraction, zero-inflation
+    or hazard ratio -- what the renewal fitters build) the distribution's
+    own functions are called directly, skipping the model methods'
+    argument handling. Any other lifetime is asked for its own: the
     distribution's alone gave a model built with ``hr`` the gaps of the
-    model without it (#1904)."""
-    if (
-        getattr(lifetime, "lfp_p", None) == 1
-        and getattr(lifetime, "f0", None) == 0
-        and not getattr(lifetime, "gamma", 0)
-        and getattr(lifetime, "hr", 1) == 1
-    ):
+    model without it (#1904), and a Bayesian fit those at its posterior
+    medians, not of its predictive distribution (#1911)."""
+    if isinstance(lifetime, Parametric) and lifetime._plain():
         dist = lifetime.dist
         params = [float(p) for p in lifetime.params]
         lower = dist.support[0]
@@ -946,6 +948,9 @@ def _bracket_and_solve(
         with np.errstate(over="ignore"):
             step[growing] *= 2.0
             hi[growing] = lo[growing] + step[growing]
+    # Where the doubling went past the largest float, the root is below
+    # that float or past it: H there tells which (at infinity H is inf).
+    hi = np.minimum(hi, np.finfo(float).max)
     # Past a bounded support H can be inf or nan; bisect until hi is a
     # finite point at or above the target so the root is bracketed.
     g_hi = g(hi, everything)
@@ -953,7 +958,7 @@ def _bracket_and_solve(
         bad = np.flatnonzero(~np.isfinite(g_hi))
         if not bad.size:
             break
-        mid = 0.5 * (lo[bad] + hi[bad])
+        mid = 0.5 * lo[bad] + 0.5 * hi[bad]
         up = g(mid, bad) < 0
         lo[bad[up]] = mid[up]
         hi[bad[~up]] = mid[~up]
@@ -961,7 +966,8 @@ def _bracket_and_solve(
     # H jumps to infinity at the end of the support: fail there.
     out = np.where(np.isfinite(g_hi), hi, lo)
     # H never reaches the target (it levels off below it, as with a
-    # limited-failure population): the event never comes.
+    # limited-failure population, or reaches it past the largest float):
+    # the event never comes.
     short = np.isfinite(g_hi) & (g_hi < 0)
     out[short] = np.inf
     rest = np.flatnonzero(np.isfinite(g_hi) & (g_hi > 0))

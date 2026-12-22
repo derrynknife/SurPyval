@@ -1,0 +1,511 @@
+"""``bound_check`` of a bound on a function (``cb``, ``quantile_cb``,
+``mean_cb``): the model fitted again with the function held at the bound.
+
+The references are written out here: an Exponential's drop in closed form;
+a Weibull's and a ``WeibullPH``'s from a likelihood this module writes, with
+the scale solved from the function held and the rest minimised by scipy; an
+``ExponentialAH``'s from the same model without its redundant column. The
+bounds known to be short are those of #1926, #2049 and #2026.
+"""
+
+import re
+import subprocess
+import sys
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize, minimize_scalar
+from scipy.special import gamma
+
+import surpyval as surv
+from surpyval._likelihood_ratio import check as after_search
+from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.univariate.parametric import _bound_check, _function_check
+
+X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
+C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
+N = np.array([1, 2, 1, 3, 1, 1, 2, 1, 1, 2])
+Z = np.array([1.0, 1, 0, 1, 0, 1, 0, 0, 1, 0])
+#: A covariate row of the registry's regressions.
+ROW = [[0.5, 1.0]]
+#: Every function, and what it is asked at.
+ASKED = [
+    ("sf", 8.0),
+    ("ff", 8.0),
+    ("Hf", 8.0),
+    ("hf", 8.0),
+    ("df", 8.0),
+    ("quantile", 0.1),
+    ("mean", None),
+]
+
+
+@pytest.fixture(scope="module")
+def weibull():
+    return surv.Weibull.fit(X, c=C, n=N)
+
+
+@pytest.fixture(scope="module")
+def ph():
+    return surv.WeibullPH.fit(X, Z, c=C, n=N)
+
+
+def _plant(monkeypatch, model, on, value):
+    """``model`` whose bound on ``on`` is ``value``."""
+    name = {"quantile": "quantile_cb", "mean": "mean_cb"}.get(on, "cb")
+    monkeypatch.setattr(
+        model, name, lambda *a, **k: np.array(value), raising=False
+    )
+
+
+# -- against references written here ------------------------------------------
+
+
+def _scale_for(on, x, held, beta):
+    """The Weibull scale at which the function is ``held``, at a shape."""
+    if on == "sf":
+        return x / (-np.log(held)) ** (1 / beta)
+    if on == "ff":
+        return x / (-np.log1p(-held)) ** (1 / beta)
+    if on == "Hf":
+        return x / held ** (1 / beta)
+    if on == "hf":
+        return (beta * x ** (beta - 1) / held) ** (1 / beta)
+    if on == "quantile":
+        return held / (-np.log1p(-x)) ** (1 / beta)
+    return held / gamma(1 + 1 / beta)
+
+
+def _weibull_neg_ll(alpha, beta, risk=1.0):
+    H = risk * (X / alpha) ** beta
+    log_h = np.log(risk * beta / alpha) + (beta - 1) * np.log(X / alpha)
+    return -float(np.sum(N * ((C == 0) * log_h - H)))
+
+
+@pytest.mark.parametrize("on, x", [(on, x) for on, x in ASKED if on != "df"])
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.01])
+def test_a_weibulls_drops(weibull, on, x, alpha_ci):
+    check = weibull.bound_check(x, on=on, alpha_ci=alpha_ci)
+    assert check.status == ["agrees", "agrees"], check
+    assert check.agrees is True
+    for held, drop in zip(check.held, check.drop):
+        best = minimize_scalar(
+            lambda b: _weibull_neg_ll(_scale_for(on, x, held, b), b),
+            bounds=(0.3, 12),
+            method="bounded",
+            options={"xatol": 1e-10},
+        ).fun
+        want = 2 * (best - weibull.neg_ll())
+        assert drop == pytest.approx(want, rel=1e-7)
+
+
+@pytest.mark.parametrize("on, x", [("sf", 8.0), ("quantile", 0.5)])
+def test_a_proportional_hazards_drops(ph, on, x):
+    check = ph.bound_check(x, on=on, Z=[1.0])
+    assert check.status == ["agrees", "agrees"], check
+
+    def held_neg_ll(theta, held):
+        beta, coef = np.exp(theta[0]), theta[1]
+        H = -np.log(held if on == "sf" else 1 - x)
+        t = x if on == "sf" else held
+        alpha = t / (H / np.exp(coef)) ** (1 / beta)
+        return _weibull_neg_ll(alpha, beta, np.exp(coef * Z))
+
+    for held, drop in zip(check.held, check.drop):
+        best = minimize(
+            held_neg_ll,
+            [np.log(ph.params[1]), ph.params[2]],
+            args=(held,),
+            method="Nelder-Mead",
+            options={"xatol": 1e-9, "fatol": 1e-12, "maxiter": 4000},
+        ).fun
+        assert drop == pytest.approx(2 * (best - ph.neg_ll()), rel=1e-6)
+
+
+def test_an_exponentials_drop_is_its_closed_form():
+    model = surv.Exponential.fit(X, c=C, n=N)
+    r, total = float(N[C == 0].sum()), float((N * X).sum())
+    check = model.bound_check(5.0, on="sf", values=[0.4, 0.9])
+    rate = -np.log(check.held) / 5.0
+    want = 2 * (rate * total - r * np.log(rate) - r + r * np.log(r / total))
+    np.testing.assert_allclose(check.drop, want, rtol=1e-7)
+    assert check.status == ["agrees", "agrees", "outside", "outside"]
+
+
+# -- a bound moved is told apart ----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "which, on, x",
+    [
+        *(("plain", on, x) for on, x in ASKED),
+        *(("regression", *ASKED[k]) for k in (0, 4, 5)),
+    ],
+)
+def test_a_bound_moved_by_one_percent(weibull, ph, which, on, x, monkeypatch):
+    model = weibull if which == "plain" else ph
+    row = {} if which == "plain" else {"Z": [1.0]}
+    right = model.bound_check(x, on=on, alpha_ci=0.2, **row)
+    assert right.status == ["agrees", "agrees"], right
+    for share, says in ((0.99, "short"), (1.01, "past")):
+        moved = right.estimate + share * (right.held - right.estimate)
+        _plant(monkeypatch, model, on, moved)
+        check = model.bound_check(x, on=on, alpha_ci=0.2, **row)
+        assert check.status == [says, says], check
+        assert check.agrees is False
+
+
+# -- the bounds known to be short ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "on, x, alpha_ci, side, reaches",
+    [
+        # #1926: the references are a profile in 50 digits
+        ("sf", 9.0, 0.05, 0, 0.6816739),
+        ("quantile", 0.5, 0.01, 0, 10.027409),
+    ],
+)
+def test_an_offset_exponentials_short_bounds(on, x, alpha_ci, side, reaches):
+    # (when the search is mended these are "agrees")
+    model = fresh_conformance_fit("Exponential[offset]")
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        check = model.bound_check(x, on=on, alpha_ci=alpha_ci, values=reaches)
+    assert check.status[side] == "short", check
+    assert check.status[1 - side] == "agrees", check
+    assert check.status[2] == "on the edge", check
+
+
+@pytest.mark.parametrize(
+    "on, x, returned, reaches",
+    [("quantile", 0.5, 14.8458, 15.2447), ("hf", 11.57, 0.16273, 0.16601)],
+)
+def test_an_offset_running_off_to_infinity(
+    on, x, returned, reaches, monkeypatch
+):
+    # #1926: the fit has no finite maximum, and the likelihood with the
+    # function held has a second one, at a moderate offset
+    t = np.full(20, 13.2959)
+    t[[6, 8, 9, 13, 14, 15, 17, 18]] = [
+        13.0102, 7.8023, 9.1005, 12.2346, 12.6036, 12.505, 12.957, 11.844
+    ]  # fmt: skip
+    c = (t == 13.2959).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(t, c=c, offset=True)
+    assert model.maximum == "no finite maximum"
+    _plant(monkeypatch, model, on, returned)
+    check = model.bound_check(
+        x, on=on, alpha_ci=0.2, bound="upper", values=0.999 * reaches
+    )
+    # (the numbers are the two-sided bound's, whose drop is 1.6424)
+    assert check.drop[0] < 1.52, check
+    assert check.drop[1] < 1.6424, check
+
+
+@pytest.mark.parametrize(
+    "x, c, on, at, alpha_ci, returned",
+    [
+        # #2026: the ends 0.33 gave
+        (
+            [2.699, 6.577, 8.856, 9.75, 9.949] + [11.543] * 10,
+            [0] * 5 + [1] * 10,
+            "sf",
+            5.0,
+            0.05,
+            [0.76567, 0.99155],
+        ),
+        (
+            [1.514, 2.107, 4.897, 8.462, 9.037] + [10.0] * 7,
+            [0] * 5 + [1] * 7,
+            "quantile",
+            0.3,
+            0.2,
+            [4.08461, 12.31452],
+        ),
+    ],
+)
+def test_a_limited_failure_fits_short_bounds(
+    x, c, on, at, alpha_ci, returned, monkeypatch
+):
+    model = surv.Weibull.fit(x, c, lfp=True)
+    now = model.bound_check(at, on=on, alpha_ci=alpha_ci)
+    assert now.status == ["agrees", "agrees"], now
+    _plant(monkeypatch, model, on, [now.held[0], returned[1]])
+    check = model.bound_check(at, on=on, alpha_ci=alpha_ci)
+    assert check.status == ["agrees", "short"], check
+
+
+def test_an_additive_fit_with_a_redundant_column():
+    # #2049: the fit without the column has the right bounds
+    rng = np.random.default_rng(0)
+    group = rng.integers(0, 2, 40).astype(float)
+    x = rng.exponential(10, 40).round(2) + 0.01
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.ExponentialAH.fit(x, np.column_stack([group, 1 - group]))
+        check = model.bound_check(10.0, on="sf", Z=[1.0, 0.0])
+        fewer = surv.ExponentialAH.fit(x, group)
+    want = fewer.bound_check(10.0, on="sf", Z=[1.0])
+    assert want.status == ["agrees", "agrees"], want
+    assert check.held[0] > want.held[0] + 0.01
+    assert check.status == ["short", "agrees"], check
+
+
+def test_a_beta4s_bound_is_never_confirmed():
+    # The search misses a part of the region near the poles of the
+    # likelihood, and so does the check: the drop at this bound is as
+    # expected, and a point of the region goes past it.
+    x = np.random.default_rng(11).beta(3, 4, 60) * 5 + 1
+    model = surv.Beta4.fit(x)
+    at, inside = 3.2159152585757536, [0.97919, 0.85694, 1.633688, 4.787615]
+    other = model.with_params(inside)
+    drop = 2 * (-np.log(other.df(x)).sum() - model.neg_ll())
+    with pytest.warns(RuntimeWarning, match="can be short") as said:
+        check = model.bound_check(at, on="sf", bound="upper", alpha_ci=0.025)
+    assert drop < check.expected
+    assert other.sf(at) > check.held[0] + 0.004
+    assert check.status == ["not confirmed"], check
+    assert check.agrees is False
+    assert "allow a shape below 1" in str(check)
+    assert "did not reach" not in str(check)
+    text = " ".join(str(w.message) for w in said)
+    assert "bound_check" not in text and "status this check" not in text
+    assert "method='bootstrap'" in text
+    # (nor is one on a parameter)
+    with pytest.warns(RuntimeWarning, match="can be short"):
+        check = model.bound_check("alpha")
+    assert "agrees" not in check.status, check
+
+
+def test_a_beta4_with_its_ends_held_is_confirmed():
+    x = np.random.default_rng(11).beta(3, 4, 30)
+    model = surv.Beta4.fit(x, fixed={"a": 0.0, "b": 1.0})
+    assert model.bound_check(0.4, on="sf").agrees is True
+    advice = _bound_check.function_advice(model, "sf", 0.4, 0.05, "lower")
+    assert "bound_check(0.4, on='sf'" in advice
+
+
+# -- a side at the end of a function's range ----------------------------------
+
+
+def test_a_density_at_its_highest_is_open():
+    # lambda exp(-lambda x) is at most 1 / (e x), inside the region here
+    model = surv.Exponential.fit(X, c=C, n=N)
+    check = model.bound_check(12.0, on="df")
+    assert check.held[1] == pytest.approx(1 / (12.0 * np.e), rel=1e-6)
+    assert check.status == ["agrees", "open"], check
+    assert check.agrees is None
+
+
+def test_an_end_on_the_data_is_open():
+    model = surv.Uniform.fit([1.0, 2.0, 3.5, 4.0, 6.0])
+    assert model.bound_check(3.0, on="df").status == ["agrees", "open"]
+
+
+def test_a_quantile_never_reached_is_open():
+    model = surv.Weibull.fit(
+        [2.699, 6.577, 8.856, 9.75, 9.949] + [11.543] * 10,
+        [0] * 5 + [1] * 10,
+        lfp=True,
+    )
+    check = model.bound_check(0.5, on="quantile")
+    assert np.isinf(check.held[1])
+    assert check.status == ["agrees", "open"], check
+
+
+def test_zeros_in_the_data_keep_their_mass():
+    # with units dead on arrival the share cannot be 0: there they would
+    # count by the density at 0, another likelihood, and the drop was 0.38
+    model = surv.Exponential.fit([0, 0, 1.2, 2.5, 3.1, 4.4, 7.0], zi=True)
+    for on, x in (("sf", 3.0), ("mean", None)):
+        check = model.bound_check(x, on=on)
+        assert check.status == ["agrees", "agrees"], check
+
+
+# -- the arguments ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+@pytest.mark.parametrize("alpha_ci", [0.05, 0.5, 0.7])
+def test_one_sided(weibull, bound, alpha_ci):
+    check = weibull.bound_check(8.0, on="sf", bound=bound, alpha_ci=alpha_ci)
+    assert check.sides == [bound]
+    assert check.status == ["agrees"], check
+
+
+def test_another_method_has_a_p_value_and_no_verdict(ph):
+    check = ph.bound_check(8.0, on="sf", Z=[1.0], method="wald")
+    assert np.isnan(check.expected) and check.status == ["", ""]
+    assert ((check.p_value > 0.01) & (check.p_value < 0.2)).all()
+    check = ph.bound_check(
+        0.5,
+        on="quantile",
+        Z=[1.0],
+        method="bootstrap",
+        bound_options={"n_boot": 20, "random_state": 1},
+    )
+    assert np.isfinite(check.drop).all()
+
+
+@pytest.mark.parametrize(
+    "kwargs, words",
+    [
+        ({"on": "rmst"}, "sf, ff, Hf, hf, df, param, quantile, mean"),
+        ({"x": [1.0, 2.0]}, "one bound at a time; got 2"),
+        ({"x": None}, "give the points to check"),
+        ({"x": 2.0, "on": "quantile"}, "strictly between 0 and 1"),
+        ({"on": "mean"}, "takes no x"),
+        ({"values": 1.5}, "sf can be held only within its range, 0 to 1"),
+        ({"bound_options": {"on": "ff"}}, "own argument"),
+        ({"bound_options": {"boots": 9}}, "not a keyword of cb.*n_boot"),
+    ],
+)
+def test_an_argument_it_does_not_take_is_refused(weibull, kwargs, words):
+    with pytest.raises(ValueError, match=words):
+        weibull.bound_check(**{"x": 8.0, "on": "sf", **kwargs})
+
+
+def test_the_covariate_row(ph):
+    with pytest.raises(ValueError, match="Z: give the covariate row"):
+        ph.bound_check(8.0, on="sf")
+    with pytest.raises(ValueError, match="one covariate row"):
+        ph.bound_check(8.0, on="sf", Z=[[0.0], [1.0]])
+    with pytest.raises(ValueError, match="Z: on='param'.*Leave Z out"):
+        ph.bound_check("beta", Z=[1.0])
+
+
+def test_a_model_it_cannot_check_is_refused():
+    discrete = surv.Poisson.fit([1, 2, 2, 3, 5, 4])
+    with pytest.raises(ValueError, match="discrete.*on='ff'"):
+        discrete.bound_check(0.5, on="quantile")
+    assert discrete.bound_check(3, on="ff").agrees is True
+    weighted = surv.Weibull.fit(X, w=N)
+    with pytest.raises(ValueError, match=r"weights w.*cb\(method='wald'\)"):
+        weighted.bound_check(8.0, on="sf")
+    with pytest.raises(ValueError, match="no likelihood-ratio"):
+        surv.WeibullAH.fit(X, Z).bound_check(8.0, on="sf", Z=[1.0])
+
+
+# -- the result ---------------------------------------------------------------
+
+
+def test_print_and_plot(weibull, ph):
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    check = ph.bound_check(8.0, on="sf", Z=[1.0])
+    assert "cb(8.0, on='sf', Z=[1.0]), two-sided" in str(check)
+    np.testing.assert_array_equal(check.Z, [[1.0]])
+    assert check.plot().get_xlabel() == "sf at x = 8"
+    check = weibull.bound_check(0.1, on="quantile")
+    assert "quantile_cb(0.1), two-sided" in str(check)
+    assert check.plot().get_xlabel() == "Quantile at p = 0.1"
+    assert "mean_cb(), two-sided" in str(weibull.bound_check(on="mean"))
+    plt.close("all")
+
+
+def test_a_refit_not_settled_is_not_confirmed(weibull, monkeypatch):
+    # a drop as expected counts only at a verified maximum; a smaller one
+    # shows the bound short whatever the refit reached
+    own = _function_check.FunctionProblem.hold
+
+    def hold(self, *args):
+        out = own(self, *args)
+        return _function_check.Refit(out.z, out.neg_ll, False)
+
+    monkeypatch.setattr(_function_check.FunctionProblem, "hold", hold)
+    monkeypatch.setattr(
+        _function_check.FunctionProblem, "hold_wide", lambda *a: None
+    )
+    assert weibull.bound_check(8.0, on="sf").status == ["not confirmed"] * 2
+    model = surv.Weibull.fit(X, c=C, n=N)
+    est = float(model.sf(8.0))
+    _plant(monkeypatch, model, "sf", [est - 0.02, est + 0.02])
+    assert model.bound_check(8.0, on="sf").status == ["short", "short"]
+
+
+def test_it_uses_nothing_of_the_likelihood_ratio_searches():
+    code = (
+        "import sys, surpyval as s, numpy as np\n"
+        "from surpyval.univariate.parametric import _function_check as f\n"
+        "names = {k for k, v in vars(f).items()\n"
+        "         if '_likelihood_ratio' in getattr(v, '__module__', '')}\n"
+        "assert not names, names\n"
+        "x = [3, 4, 6, 7, 9]\n"
+        "m = s.Weibull.fit(x)\n"
+        "r = s.WeibullPH.fit(x, [0, 1, 0, 1, 1])\n"
+        "row = np.array([[1.0]])\n"
+        "calls = []\n"
+        "def trace(frame, event, arg):\n"
+        "    if '_likelihood_ratio' in frame.f_code.co_filename:\n"
+        "        calls.append(frame.f_code.co_name)\n"
+        "sys.setprofile(trace)\n"
+        "f.plain_problem(m, 'sf', 5.0).hold(0.4)\n"
+        "f.regression_problem(r, 'mean', None, row).hold(6.0)\n"
+        "sys.setprofile(None)\n"
+        "assert not calls, set(calls)\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# -- the warnings that send a user here ---------------------------------------
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+@pytest.mark.parametrize(
+    "fixture, ask, compare",
+    [
+        ("Weibull", lambda m, **k: m.cb(9.0, on="R", **k), "'bootstrap'"),
+        ("Weibull", lambda m, **k: m.quantile_cb(0.1, **k), "'bootstrap'"),
+        ("Weibull", lambda m, **k: m.mean_cb(**k), "'bootstrap'"),
+        ("ExponentialPH", lambda m, **k: m.cb(5.0, ROW, on="hf", **k), "cb"),
+        (
+            "ExponentialPH",
+            lambda m, **k: m.quantile_cb(0.1, ROW, **k),
+            "quantile_cb",
+        ),
+        ("ExponentialPH", lambda m, **k: m.mean_cb(ROW, **k), "mean_cb"),
+    ],
+)
+def test_the_warning_gives_the_call(fixture, ask, compare, bound, monkeypatch):
+    model = fresh_conformance_fit(fixture)
+    kw = {"alpha_ci": 0.1, "bound": bound, "method": "lr"}
+    with monkeypatch.context() as mp:
+        mp.setattr(after_search, "side_reason", lambda *a: "witness")
+        with pytest.warns(RuntimeWarning, match="not confirmed") as said:
+            ask(model, **kw)
+    text = str(said[0].message)
+    call = re.search(r"Check it with (bound_check\(.*?\)), which", text)
+    assert call and compare in text, text
+    monkeypatch.undo()
+    check = eval(f"model.{call.group(1)}", {"model": model})
+    assert check.agrees is True, check
+    assert check.bound == bound and check.alpha_ci == 0.1
+
+
+def test_several_points_are_checked_one_a_call(weibull, ph):
+    advice = _bound_check.function_advice
+    text = advice(weibull, "F", [1.0, 2.0], 0.05, "two-sided")
+    assert "bound_check(x, on='ff', alpha_ci=0.05) (one x a call)" in text
+    text = advice(ph, "sf", [1.0], 0.05, "lower", [[0.0], [1.0]])
+    assert "Z=row" in text and "one covariate row a call" in text
+
+
+@pytest.mark.parametrize("on", ["qf", "SF", None, ["sf"]])
+def test_an_on_that_is_no_function_gets_the_bounds_own_refusal(weibull, on):
+    # The advice for a warning is made before the search looks at ``on``.
+    with pytest.raises(ValueError, match="'on' must be one of"):
+        weibull.cb(8.0, on=on, method="lr")
+
+
+def test_a_bound_it_does_not_take_is_not_sent_here():
+    advice = _bound_check.function_advice
+    weighted = surv.Weibull.fit(X, w=N)
+    assert advice(weighted, "sf", 8.0, 0.05, "two-sided") is None
+    counts = surv.Poisson.fit([1, 2, 2, 3, 5, 4])
+    assert advice(counts, "quantile", 0.5, 0.05, "two-sided") is None
+    assert advice(counts, "ff", 3, 0.05, "two-sided")

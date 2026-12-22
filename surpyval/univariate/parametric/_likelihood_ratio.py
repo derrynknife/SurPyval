@@ -9,6 +9,8 @@ The searches are the engine's (``surpyval._likelihood_ratio.engine``):
 a plain model's are ``ParametricSearches``, which move over its
 likelihood, ``ParametricProblem``; an offset, limited-failure,
 zero-inflated or hazard-ratio model's are ``ExtendedLikelihoodRatio``.
+A family whose region has a closed form gives its own bounds, and the
+searches are not asked (``LikelihoodRatioMixin._lr_closed_form``).
 """
 
 from __future__ import annotations
@@ -22,6 +24,11 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 
+from surpyval._likelihood_ratio.check import (
+    bound_as_asked,
+    instead_text,
+    side_text,
+)
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
     LimitFit,
@@ -29,6 +36,7 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -717,6 +725,10 @@ class LikelihoodRatioMixin:
         lfp: bool
         zi: bool
         surv_data: SurpyvalData
+        dist: Any
+        method: str
+
+        def _ensure_surv_data(self) -> None: ...
 
     def __getstate__(self) -> dict:
         """What pickles: everything but the likelihood-ratio searches and
@@ -771,16 +783,136 @@ class LikelihoodRatioMixin:
         kept[1]._refuse_unbounded_fit()
         return kept[1]
 
+    def _lr_closed_form(
+        self, kind: str, at: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray | None:
+        """The likelihood-ratio bounds the family gives itself, from a
+        closed form of its region, or ``None`` where the searches are to
+        find them.
+
+        A family with a closed form defines ``_lr_closed_form(model, kind,
+        at, crit)``: the least and the greatest value of what is asked for
+        over the region of deviance at most ``crit``, one of each for each
+        of ``at``, as a pair of arrays; or ``None``, where the form does
+        not hold for the model or does not cover ``kind``. ``kind`` is
+        ``"param"`` (``at`` is ``[name]``), an ``on`` of ``cb`` (the
+        times; ``"R"`` and ``"F"`` among them), ``"qf"`` (the
+        probabilities), ``"mean"`` (``[None]``), or another of
+        ``_lr_summary``'s. The level and the side are settled
+        here, as the searches settle them, and what is not a bound (an
+        unknown name, ``on`` or ``bound``) is left to them to refuse."""
+        own = getattr(self.dist, "_lr_closed_form", None)
+        if own is None or self.method != "MLE" or bound not in BOUNDS:
+            return None
+        self._ensure_surv_data()
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        found = own(self, kind, at, critical_value(alpha_ci, bound))
+        if found is None:
+            return None
+        lower, upper = found
+        if bound == "two-sided":
+            return np.column_stack([lower, upper])
+        return lower if bound == "lower" else upper
+
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        """``LikelihoodRatioSearches._param_cb_lr``."""
-        return self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+        """The family's own bound (``_lr_closed_form``), or
+        ``LikelihoodRatioSearches._param_cb_lr``, whose warnings say to
+        check the bound with ``bound_check``."""
+        from ._bound_check import advice
+
+        own = self._lr_closed_form("param", [name], alpha_ci, bound)
+        if own is not None:
+            return np.ravel(own)
+        with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
+            out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on '{name}'", alpha_ci, bound)
+        return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
-        """``LikelihoodRatioSearches._cb_lr``."""
-        return self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+        """The family's own bounds (``_lr_closed_form``), or
+        ``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
+        the bound with ``bound_check``."""
+        from ._bound_check import function_advice
 
-    def _summary_cb_lr(self, *args: Any, **kwargs: Any) -> Any:
+        if on in CB_ON:
+            own = self._lr_closed_form(on, t, alpha_ci, bound)
+            if own is not None:
+                return own
+        instead = function_advice(self, on, t, alpha_ci, bound)
+        with bound_as_asked(instead=instead):
+            out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            self._warn_may_be_short(out, f"on {on}", alpha_ci, bound)
+        return out
+
+    def _summary_cb_lr(
+        self,
+        fns: list,
+        alpha_ci: float,
+        bound: str,
+        what: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
         """``LikelihoodRatioSearches._summary_cb_lr``."""
-        return self._lr_searches()._summary_cb_lr(*args, **kwargs)
+        out = self._lr_searches()._summary_cb_lr(
+            fns, alpha_ci, bound, what, *args, **kwargs
+        )
+        self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        return out
+
+    def _warn_may_be_short(
+        self, out: Any, where: str, alpha_ci: float, bound: str
+    ) -> None:
+        """Warn that the likelihood-ratio bound ``where``, ``out``, can be
+        short of its region with nothing else to say so, and how to check
+        it, on a family known for it (its ``_lr_can_be_short`` says when):
+        the check after a search looks near the bound and within the limits
+        the search had, so it cannot see it. A bound that is infinite, 0 or
+        ``nan`` is not one that can be short, nor is a one-sided bound at
+        one half, the estimate."""
+        from ._bootstrap import _fixed
+
+        says = getattr(self.dist, "_lr_can_be_short", None)
+        out = np.asarray(out, dtype=float)
+        if (
+            says is None
+            or (alpha_ci == 0.5 and bound != "two-sided")
+            or not np.any(np.isfinite(out) & (out != 0))
+        ):
+            return
+        why = says(_fixed(self))
+        if why is not None:
+            self._warn_doubt(
+                where, alpha_ci, bound, "short of the region's extreme", why
+            )
+
+    def _warn_may_be_finite(
+        self, out: Any, where: str, alpha_ci: float, bound: str
+    ) -> None:
+        """Warn that the likelihood-ratio bound ``where`` can be infinite,
+        as it is in ``out``, where the region's is finite, on a family
+        known for it (its ``_lr_can_run_off`` says when)."""
+        why = getattr(self.dist, "_lr_can_run_off", None)
+        if why is not None and np.any(np.isposinf(out)):
+            self._warn_doubt(
+                where,
+                alpha_ci,
+                bound,
+                "infinite where the region's extreme is not",
+                why,
+            )
+
+    def _warn_doubt(
+        self, where: str, alpha_ci: float, bound: str, how: str, why: str
+    ) -> None:
+        """The warning of a bound ``where`` that can be wrong as ``how``
+        says, because of ``why``, with what to check it by."""
+        warnings.warn(
+            f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
+            f"can be {how}: {why}. "
+            f"{instead_text(self._lr_searches()._lr_instead())}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )

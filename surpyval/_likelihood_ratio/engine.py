@@ -1686,8 +1686,14 @@ class LikelihoodRatioSearches:
 
         far = float(np.log(abs(w_end - w)))
         near = far - 2.0 * _LN_MAX
-        while near < far and above(out(near)) >= 0:
-            near = 0.5 * (near + far)
+        while above(out(near)) >= 0:
+            # Halfway between two neighbouring doubles is one of them, so
+            # the halving ends when it no longer moves: above crit all the
+            # way out from ``w``, there is no crossing to solve.
+            middle = 0.5 * (near + far)
+            if not near < middle < far:
+                return edge, False
+            near = middle
         try:
             t = brentq(lambda t: above(out(t)), near, far, xtol=1e-12)
         except (ValueError, RuntimeError):
@@ -2972,13 +2978,17 @@ class LikelihoodRatioSearches:
             f_hi = excess(u_hat + r_hi * d)
         else:
             return None
-        r = brentq(
-            lambda r: excess(u_hat + r * d),
-            r_lo,
-            r_hi,
-            xtol=1e-12 * r_hi,
-            rtol=1e-12,
-        )
+        try:
+            r = brentq(
+                lambda r: excess(u_hat + r * d),
+                r_lo,
+                r_hi,
+                xtol=1e-12 * r_hi,
+                rtol=1e-12,
+            )
+        except ValueError:
+            # (nan on the way: brentq refuses it)
+            return None
         # Just inside: a point of the region.
         return float(r) * (1.0 - 1e-10)
 

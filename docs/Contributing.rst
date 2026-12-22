@@ -31,6 +31,30 @@ annotations: every function in the package must be type annotated
 (``disallow_untyped_defs``); only the tests, ``conftest.py`` and ``scripts/``
 are exempt.
 
+**Which mypy result counts.** mypy's result depends on the Python it runs
+under and on the versions of mypy and numpy, whose type stubs change from
+release to release. The result that counts is the lint job's: Python 3.12
+with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1).
+numpy is not pinned, because the test jobs install the same file and are
+to run on the newest numpy each Python has; the package was last checked
+with 2.5.5. ``pandas-stubs`` is not part of that environment: with it
+installed mypy reports errors in the pandas calls that the lint job does
+not. The test packages (``hypothesis``, ``pymongo``) are part of it: without
+them mypy cannot resolve the tests' imports. To run mypy as the lint job
+does:
+
+.. code-block:: bash
+
+    python3.12 -m venv .venv-mypy
+    .venv-mypy/bin/pip install -r requirements_dev.txt
+    .venv-mypy/bin/mypy surpyval
+
+On Python 3.11 the newest numpy is 2.4, whose stubs give
+``numpy.linalg.qr(a, mode="r")`` the wrong return type, so mypy reports one
+error there (``"QRResult" has no attribute "T"``, in
+``univariate/joint/_likelihood.py``). It is not a fault in the code; do not
+silence it with a ``type: ignore``.
+
 To run the tests as continuous integration does:
 
 .. code-block:: bash
@@ -157,8 +181,10 @@ through each property that applies to it:
   ``coefficients``);
 - that a fit which maximises a likelihood says what it reached
   (``test_maximum.py``): its model's ``maximum`` is ``"verified"``,
-  ``"unverified"`` or ``"no finite maximum"``, it warns exactly when that
-  is not a verified maximum, and a verified maximum has a zero gradient and
+  ``"local maximum"`` (as good a maximum, of a likelihood known to be
+  unbounded elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
+  warns exactly when it is one of the last two, and a verified or local
+  maximum has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
   parameters. **A new likelihood fitter must set** ``maximum``
   (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its
@@ -410,6 +436,33 @@ compare snapshots recorded in the same environment, and with the same
 version of the script (copy it aside if the change edits it). The snapshots
 themselves are not committed.
 
+Likelihood-ratio bounds on random data, weekly
+----------------------------------------------
+
+``scripts/lr_bounds_check.py`` draws new data each week, fits distributions
+and Weibull regressions of two and three parameters, and compares their
+likelihood-ratio bounds at 80%, 95% and 99% with a scan of the whole
+likelihood region, on likelihoods written in the script. It uses nothing of
+``surpyval._likelihood_ratio``. A bound further than 0.1% from the region's
+end that came without a warning, and is not a known limit
+(:doc:`Trusting a Bound`), turns the ``lr-bounds`` job of
+``.github/workflows/calibration-weekly.yml`` red, and so does a call that
+raised or did not finish, or a data set with no result. That is a finding
+to report; it blocks nothing. The seed is the ISO year and week, and the log
+gives the data, the call, both numbers and the command that runs one data
+set again:
+
+.. code-block:: bash
+
+    python scripts/lr_bounds_check.py --seed 202652 --only 17
+
+The schedule uses the workflow file on ``main``, so the job runs by itself
+once a release has brought it there. The script can be run at any time,
+with ``--seed`` for a given week's data.
+
+When a known limit is fixed or added, change ``known_limit`` in the script
+with the page.
+
 The bounds matrix
 -----------------
 
@@ -644,8 +697,9 @@ and the publish workflow refuses a run of the reduced set.
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
        study in full on ``main`` (the released code), and on ``dev`` the
-       whole test suite on 3.11 and 3.13 and the weekly-only tests
-       (``WEEKLY_ONLY``). It reports; it gates nothing
+       whole test suite on 3.11 and 3.13, the weekly-only tests
+       (``WEEKLY_ONLY``) and the likelihood-ratio bounds check on random
+       data (above). It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation

@@ -1045,27 +1045,27 @@ def test_issue_1989_wald_and_lr_bounds_of_one_time(method, bound):
 @pytest.mark.parametrize("which", ["right-truncated", "interval", "causes"])
 @pytest.mark.parametrize("times, k", [([2.0, 4.0], 3), ([2.0, 4.0, 6.0], 2)])
 def test_issue_1989_rows_that_do_not_pair_are_refused(which, times, k):
-    """With ``IntervalCoxPH``'s message, by every function and ``cb``."""
+    """With ``IntervalCoxPH``'s messages, by every function and by ``cb``,
+    which takes no ``grid`` and so does not name it."""
     model = _issue_1989_fit(which)
     x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
     Z = [[0, 1], [1, 0], [0, 0], [1, 1], [0, 2], [1, 2]]
     other = IntervalCoxPH.fit(x, Z, c=[2, 2, 2, 2, 2, 0])
     rows = _ROWS[:k]
-    with pytest.raises(ValueError) as expected:
-        other.sf(times, rows)
     event = "a" if which == "causes" else None
-    calls = [
-        lambda f=f: getattr(model, f)(times, rows, event)
-        for f in ("sf", "ff", "Hf", "hf", "df", "cif")
-    ] + [
-        lambda on=on: model.cb(
-            times, rows, event, on=on, n_boot=6, random_state=1
-        )
-        for on in ("sf", "ff", "Hf", "cif")
-    ]
-    for call in calls:
+
+    def refusal(f, *args, **kwargs):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             with pytest.raises(ValueError) as got:
-                call()
-        assert str(got.value) == str(expected.value)
+                f(times, rows, *args, **kwargs)
+        return str(got.value)
+
+    of_a_function, of_cb = refusal(other.sf), refusal(other.cb)
+    assert "pass grid=True" in of_a_function
+    assert "grid" not in of_cb
+    for name in ("sf", "ff", "Hf", "hf", "df", "cif"):
+        assert refusal(getattr(model, name), event) == of_a_function
+    for on in ("sf", "ff", "Hf", "cif"):
+        got = refusal(model.cb, event, on=on, n_boot=6, random_state=1)
+        assert got == of_cb

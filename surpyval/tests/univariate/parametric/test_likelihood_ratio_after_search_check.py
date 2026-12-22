@@ -185,7 +185,7 @@ def test_offset_exponential_sf_lower_at_95_percent_warns():
         "alpha_ci=0.05 (one or both sides of the two-sided bound)" in found[0]
     )
     assert "method='bootstrap'" in found[0]
-    assert "coverage_check" in found[0]
+    assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
 def test_offset_exponential_median_lower_at_99_percent_warns():
@@ -1263,6 +1263,9 @@ def test_a_cure_models_two_sided_quantile_warns_at_the_level_asked(name):
     two_sided = "alpha_ci=0.05 (one or both sides of the two-sided bound)"
     assert all(two_sided in m for m in on_qf), on_qf
     assert not any("0.025" in m for m in messages), messages
+    # (and so does the call it gives to check the bound with)
+    call = "bound_check(p, on='quantile', Z=row, alpha_ci=0.05)"
+    assert all(call in m for m in on_qf), on_qf
     assert not any("(the lower bound)" in m for m in messages), messages
 
 
@@ -1475,26 +1478,55 @@ def test_a_parameter_at_covariates_names_only_the_rows_not_confirmed():
     assert check.FOUND["search"] not in warned[0]
 
 
-def test_a_discrete_quantiles_band_not_found_warns_once_on_the_quantile():
-    # Discretize(Weibull)'s quantile_cb at 1e-6: the band on ff is not
-    # found at the counts 240, 244 and 245 (nan there), which the
-    # quantile's search reads as not reaching p = 0.95. One warning, on
-    # the quantile, says so; none says nan is returned, as the quantile
-    # returned is finite.
+def test_a_discrete_quantiles_band_where_ff_is_1_at_the_estimate():
+    # Discretize(Weibull)'s quantile_cb at 1e-6: at the counts its upper
+    # end is read from, the ff of the estimate rounds to 1, the edge of its
+    # range, and the band's lower bound there was that 1 (246 came back as
+    # the end of p = 0.95). The two parameters' region by hand: the largest
+    # scale of the region at each shape.
     from surpyval.tests.conformance.test_options import Q_PROBS
 
     model = fresh_conformance_fit("Discretize(Weibull)")
+    alpha, beta = model.params
+    x, c, n = (np.asarray(model.data[k], dtype=float) for k in "xcn")
+
+    def nll(log_a, b):
+        def sf(k):
+            return np.exp(-((k / np.exp(log_a)) ** b))
+
+        p = np.where(c == 1, sf(x), sf(x - 1) - sf(x))
+        with np.errstate(divide="ignore"):
+            return -np.sum(n * np.log(p))
+
+    limit = nll(np.log(alpha), beta) + 0.5 * chi2.ppf(1 - 1e-6, 1)
+
+    def largest_scale(b):
+        best = minimize_scalar(
+            lambda v: nll(v, b),
+            bounds=(np.log(alpha) - 3, np.log(alpha) + 3),
+            method="bounded",
+        )
+        if best.fun >= limit:
+            return np.nan
+        return np.exp(brentq(lambda v: nll(v, b) - limit, best.x, best.x + 6))
+
+    shapes = np.linspace(0.2, 4.0, 1000)
+    scales = np.array([largest_scale(b) for b in shapes])
+    assert model.ff(246) == 1.0
+    lower, upper = _call(
+        lambda: model.cb(246, on="ff", alpha_ci=1e-6, method="lr")
+    )[0]
+    least = np.nanmin(-np.expm1(-((246 / scales) ** shapes)))
+    np.testing.assert_allclose(lower, least, rtol=1e-4)
+    assert upper == 1.0
+    q95 = np.nanmax(scales * (-np.log(0.05)) ** (1 / shapes))
     out, messages = _call(
         lambda: model.quantile_cb(Q_PROBS, alpha_ci=1e-6, method="lr")
     )
     assert np.all(np.isfinite(out))
+    assert out[list(Q_PROBS).index(0.95), 1] == np.ceil(q95) == 275
+    # (where the band is not found the quantile says so: the test below)
     assert not any("nan is returned" in m for m in messages), messages
-    lost = [m for m in messages if "could not be found at the counts" in m]
-    assert len(lost) == 1, messages
-    assert "on qf at p = [0.95]" in lost[0]
-    assert "(one or both sides of the two-sided bound)" in lost[0]
-    assert "at the counts [240, 244, 245]" in lost[0]
-    assert "reads those counts as not reaching p" in lost[0]
 
 
 def test_a_planted_failure_of_the_discrete_band_warns_once_on_the_quantile():
@@ -1554,6 +1586,8 @@ def test_a_cure_models_one_sided_bound_beyond_one_half_names_it(name):
     assert warned, messages
     assert all("alpha_ci=0.7 (the lower bound)" in m for m in warned), warned
     assert not any("0.3" in m or "(the upper bound)" in m for m in warned)
+    call = "bound_check(p, on='quantile', Z=row, alpha_ci=0.7, bound='lower')"
+    assert all(call in m for m in warned), warned
 
 
 @pytest.mark.parametrize(

@@ -153,6 +153,18 @@ PRIORS = {
             sp.Normal.from_params([2.0, 1.0]), truncate=True
         )
     },
+    "hazard ratio": lambda: {
+        "beta": sp.Gamma.from_params([4.0, 2.0], hr=3.0),
+        "alpha": sp.LogNormal.from_params([1.5, 0.5], hr=0.4, gamma=0.1),
+    },
+    "truncated hazard ratio": lambda: {
+        "beta": sp.prior.from_distribution(
+            sp.Normal.from_params([2.0, 1.0], hr=2.0), truncate=True
+        )
+    },
+    "hazard ratio and limited": lambda: {
+        "beta": sp.Weibull.from_params([3.0, 2.0], hr=3.0, lfp_p=0.8)
+    },
     "fixed": lambda: {"beta": sp.prior.fixed(2.0)},
     "from model": lambda: sp.prior.from_model(
         sp.Weibull.fit([2.0, 3.0, 4.5, 5.5, 7.0, 8.0])

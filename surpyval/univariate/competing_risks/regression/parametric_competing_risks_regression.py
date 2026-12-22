@@ -43,6 +43,7 @@ and the causes' incidences sum to the all-cause failure probability
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -613,10 +614,15 @@ class ParametricCompetingRisksRegression(
         self, p: float, row: npt.NDArray, lo: float, hi: float
     ) -> float:
         """The all-cause ``p`` quantile at one covariate ``row``, between
-        the brackets ``lo <= hi``."""
-        if p >= 1.0 or not np.isfinite(hi):
-            return float(hi)
-        if not (np.isfinite(lo) and hi > lo):
+        the brackets ``lo <= hi``.
+
+        ``hi`` is infinite where every cause levels off above ``1 - p``,
+        but the causes together can still reach ``p``: then a finite
+        upper bracket is searched for, and the answer is infinite only
+        when the all-cause survival levels off at ``1 - p`` or above."""
+        if p >= 1.0 or not hi > -np.inf:
+            # (-inf at p = 0 of a baseline on the whole line, or nan where
+            # a cause has no quantile: neither is a search away)
             return float(hi)
         target = -np.log1p(-p)
 
@@ -624,11 +630,37 @@ class ParametricCompetingRisksRegression(
             with np.errstate(all="ignore"):
                 return float(np.ravel(self.Hf(t, row))[0]) - target
 
+        if not np.isfinite(hi):
+            hi = self._finite_upper_bracket(resid, lo)
+            if not np.isfinite(hi):
+                return float(hi)
+            if not (np.isfinite(lo) and lo < hi):
+                lo = 0.0
+        if not (np.isfinite(lo) and hi > lo):
+            return float(hi)
+
         f_lo, f_hi = resid(lo), resid(hi)
         if not (f_lo < 0.0 < f_hi):
             # (a bracket that is the answer to rounding)
             return float(lo if abs(f_lo) <= abs(f_hi) else hi)
         return float(brentq(resid, lo, hi, xtol=1e-300, rtol=1e-13))
+
+    @staticmethod
+    def _finite_upper_bracket(
+        resid: Callable[[float], float], lo: float
+    ) -> float:
+        """A time where the all-cause cumulative hazard has passed the
+        target (``resid > 0``), doubling from ``lo`` (or 1); ``inf`` when
+        it does not pass it at infinity."""
+        with np.errstate(all="ignore"):
+            if not resid(np.inf) > 0.0:
+                return np.inf
+        t = lo if np.isfinite(lo) and lo > 0.0 else 1.0
+        while np.isfinite(t):
+            if resid(t) > 0.0:
+                return t
+            t *= 2.0
+        return np.inf
 
     def mean(self, Z: Any) -> Any:
         """
@@ -652,6 +684,8 @@ class ParametricCompetingRisksRegression(
         >>> model.mean([[0], [1]]).round(4)
         array([7.4784, 5.0858])
         """
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
         rows = self._rows(Z)
         lower = min(
             float(self.models[k].distribution.support[0]) for k in self.causes
@@ -663,22 +697,33 @@ class ParametricCompetingRisksRegression(
                 continue
             with np.errstate(all="ignore"), ignoring_warnings():
                 median = float(np.ravel(self.qf(0.5, row))[0])
-                above = quad(
-                    lambda t: float(np.ravel(self.sf(t, row))[0]),
+                if not np.isfinite(median):
+                    # Half never fail, or the survival has no value at late
+                    # times (an additive hazard that has turned negative)
+                    late = float(np.ravel(self.sf(np.inf, row))[0])
+                    out[i] = np.nan if np.isnan(late) else median
+                    continue
+                above = integrate_life(
+                    lambda t: self.sf(t, row),
                     median,
-                    np.inf,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
-                below = quad(
-                    lambda t: float(np.ravel(self.ff(t, row))[0]),
-                    lower,
-                    median,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
+                    lambda t: self.Hf(t, row),
+                )
+                if np.isfinite(lower):
+                    below = quad(
+                        lambda t: float(np.ravel(self.ff(t, row))[0]),
+                        lower,
+                        median,
+                        epsabs=0.0,
+                        epsrel=1e-10,
+                        limit=500,
+                    )[0]
+                else:
+                    # (what is below the median, seen from it)
+                    below = integrate_life(
+                        lambda u: self.ff(median - u, row),
+                        0.0,
+                        lambda u: -np.log(self.ff(median - u, row)),
+                    )
             out[i] = median + above - below
         single = np.ndim(Z) <= 1 and rows.shape[0] == 1
         return out[0] if single else out
@@ -1028,10 +1073,14 @@ class ParametricCompetingRisksRegression(
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:
-            # A net function: the cause's own model and its own bounds.
+            # A net function: the cause's own model and its own bounds. (A
+            # likelihood-ratio warning names what this model offers, not
+            # the cause model's bound_check.)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                with bound_as_asked(instead="Use method='bootstrap'"):
+                    out = self.models[event].cb(
                         x,
                         Z,
                         on=on,
@@ -1040,9 +1089,8 @@ class ParametricCompetingRisksRegression(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":

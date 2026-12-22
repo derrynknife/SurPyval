@@ -81,3 +81,25 @@ def test_a_distribution_leaving_the_range_is_refused_until_truncated():
     )
     assert model.params[1] > 0
     assert model.posterior.weights.sum() == pytest.approx(1.0)
+
+
+def test_issue_1906_a_prior_is_named_with_its_other_parts():
+    def said(**parts):
+        return sp.prior.from_distribution(
+            sp.Gamma.from_params([1, 500], **parts)
+        ).said
+
+    assert said() == "Gamma(1, 500)"
+    assert said(hr=3) == "Gamma(1, 500, hr=3)"
+    assert said(gamma=0.5, hr=3) == "Gamma(1, 500, gamma=0.5, hr=3)"
+
+
+def test_issue_1906_from_model_refuses_a_fit_with_a_hazard_ratio():
+    old = sp.Weibull.fit([10, 20, 30, 42, 55, 61], hr=3)
+    with pytest.raises(ValueError) as refused:
+        sp.prior.from_model(old)
+    said = str(refused.value)
+    # New lives with the same ratio, and new lives without it
+    assert "If they have the same ratio, fit the old data without hr=" in said
+    assert "If they do not, give this fit's parameters" in said
+    assert "prior.from_params(surpyval.Weibull, [68.95, 2.121]" in said

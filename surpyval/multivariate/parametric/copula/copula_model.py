@@ -11,6 +11,8 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_draws,
     kept_jackknife_fits,
+    one_end_warning,
+    warn_end_refits,
     warn_jackknife,
 )
 from surpyval._likelihood_ratio.profile import profile_bounds
@@ -936,9 +938,9 @@ class CopulaModel(
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         if method == "bootstrap":
             fits = self._refits(n_boot, random_state)
-            return onp.atleast_1d(
-                percentile_bounds(fits.vectors()[:, i], alpha_ci, bound)
-            )
+            draws = fits.vectors()[:, i]
+            warn_end_refits(draws, alpha_ci, bound)
+            return onp.atleast_1d(percentile_bounds(draws, alpha_ci, bound))
         if method == "bca":
             fits = self._refits(n_boot, random_state, "bca")
             return onp.atleast_1d(
@@ -1086,6 +1088,7 @@ class CopulaModel(
                     for m in fits.models
                 ]
             ).reshape(len(fits.models), x.shape[0])
+            warn_end_refits(draws, alpha_ci, bound)
             return onp.asarray(percentile_bounds(draws, alpha_ci, bound))
         if method == "bca":
             fits = self._refits(n_boot, random_state, "bca", joint=True)
@@ -1401,12 +1404,13 @@ class CopulaModel(
             if bound == "two-sided":
                 at_ends = self.param_cb(name, alpha_ci, **kw)
             else:
-                at_ends = onp.array(
-                    [
-                        self.param_cb(name, alpha_ci, side, **kw)[0]
-                        for side in ("lower", "upper")
-                    ]
-                )
+                with one_end_warning():
+                    at_ends = onp.array(
+                        [
+                            self.param_cb(name, alpha_ci, side, **kw)[0]
+                            for side in ("lower", "upper")
+                        ]
+                    )
             if not onp.all(onp.isfinite(at_ends)):
                 return onp.full(size, onp.nan)
             ends = onp.sort([float(at(float(end))) for end in at_ends])
@@ -1416,6 +1420,7 @@ class CopulaModel(
         if method == "bootstrap":
             fits = self._refits(n_boot, random_state)
             draws = onp.array([float(at(*m.params)) for m in fits.models])
+            warn_end_refits(draws, alpha_ci, bound)
             return onp.atleast_1d(percentile_bounds(draws, alpha_ci, bound))
         n_cop = self.params.size
         if method == "lr":

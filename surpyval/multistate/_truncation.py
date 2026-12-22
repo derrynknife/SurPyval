@@ -32,6 +32,7 @@ import numpy.typing as npt
 
 from surpyval.multistate import _forward
 from surpyval.multistate._data import SpellData
+from surpyval.multistate._hazards import TransitionHazards
 
 #: The accuracy of each row of the first-passage probabilities.
 TOL = 1e-10
@@ -105,6 +106,8 @@ class FirstPassage:
         r = int(data.reached)  # type: ignore[arg-type]
         frm, to = tm.from_index(), tm.to_index()
         self.keep = np.flatnonzero(frm != r)
+        names = tm.transition_names()
+        self.names = [names[h] for h in self.keep]
         self.frm, self.to = frm[self.keep], to[self.keep]
         self.k = tm.n_states
         self.r = r
@@ -149,7 +152,7 @@ class FirstPassage:
                     out[:, j] = np.ravel(self.hazard(m, t, rows, rate))
             return out
 
-        return H
+        return TransitionHazards(H, kept, self.names, fitting=True)
 
     def plan(self, models: list) -> list:
         """Plan every group's grid at ``models``; the nodes, to compare

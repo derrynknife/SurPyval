@@ -4,10 +4,13 @@ black
 flake8
 isort
 flake8-pyproject
-# mypy 2.5.0 (16 December 2026) reports errors in untouched modules and its
-# run in the lint job did not finish in 14 minutes, where 2.4.1 takes two;
-# held below it until the code and the settings are checked against 2.5.
-mypy<2.5
+# The version mypy is checked against (docs/Contributing.rst, "Which mypy
+# result counts"), pinned so that a new release does not change the lint
+# job's result. mypy 2.5.0 (16 December 2026) reports errors in untouched
+# modules and its run in the lint job did not finish in 14 minutes, where
+# 2.4.1 takes two: move the pin once the code and the settings are checked
+# against the newer version.
+mypy==2.4.1
 coverage
 pytest-cov
 pytest-xdist

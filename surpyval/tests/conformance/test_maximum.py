@@ -11,14 +11,16 @@ whose fit is a likelihood maximisation, and for its time-varying
 covariate fit where its fitter has one, the property checks that
 
 - the fitted model's ``maximum`` is what a fit can reach: ``"verified"``,
-  ``"unverified"`` or ``"no finite maximum"`` (``"unknown"`` is only for a
+  ``"unverified"`` or ``"no finite maximum"``, or ``"local maximum"``
+  (``"unknown"`` is only for a
   model restored from a dictionary saved without it, ``"not applicable"``
   for parameters that do not come from a likelihood);
 - the fit warned that it "did not reach a verified maximum" exactly when
   ``maximum`` is ``"unverified"`` (``warn_unverified``; a few fitters say
   so in their own words, :data:`OWN_WORDS`), and "No finite maximum"
   exactly when it is ``"no finite maximum"`` (``warn_no_maximum``);
-- where ``maximum`` is ``"verified"``, an independent check at the
+- where ``maximum`` is ``"verified"`` or ``"local maximum"``, an
+  independent check at the
   reported parameters passes: the gradient of the model's own negative
   log-likelihood, scaled per observation and by each parameter's size,
   is ~0 and its Hessian positive definite (``is_local_minimum``). The
@@ -74,11 +76,11 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
-from surpyval.utils.no_maximum import MAXIMUM_STATES
+from surpyval.utils.no_maximum import AT_A_MAXIMUM, MAXIMUM_STATES
 
 UNVERIFIED = "did not reach a verified maximum"
 NO_MAXIMUM = "No finite maximum"
-FITTED = ("verified", "unverified", "no finite maximum")
+FITTED = ("verified", "local maximum", "unverified", "no finite maximum")
 
 # Fitters that say a search did not reach a verified maximum in their own
 # words, each saying why (the state is "unverified" all the same).
@@ -153,12 +155,12 @@ def _check(case, model, said, data):
         f"{'warned' if no_maximum else 'did not warn'} 'No finite "
         f"maximum': {said}"
     )
-    if state != "verified" or case.name in NOT_DIFFERENTIABLE:
+    if state not in AT_A_MAXIMUM or case.name in NOT_DIFFERENTIABLE:
         return
     searches = SEARCHES[type(model).__name__](model, data)
     for search in searches or ():
         assert search.verified(), (
-            "maximum='verified', but the reported parameters are not a "
+            f"maximum={state!r}, but the reported parameters are not a "
             "verified maximum of the model's likelihood: " + search.why()
         )
 
@@ -289,9 +291,9 @@ def test_612_a_large_scale_covariate_fit_reaches_the_maximum(case):
     model, said = _said(lambda: case.fit(scaled))
     _check(case, model, said, scaled)
     reference, _ = _said(lambda: case.fit(data))
-    if reference.maximum != "verified":
+    if reference.maximum not in AT_A_MAXIMUM:
         return
-    assert model.maximum == "verified", said
+    assert model.maximum == reference.maximum, said
     if _neg_ll(model) is not None:
         assert _neg_ll(model) == pytest.approx(_neg_ll(reference), rel=1e-8)
 

@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from scipy.special import expit
 
@@ -44,6 +45,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._aliasing import constant_columns
 from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
@@ -1139,7 +1141,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             ends = (_LN_TINY, _LN_MAX)
 
             def value(v: Any) -> Any:
-                return lower_edge + np.exp(v)
+                # (the end of the scale: the region holds infinite means)
+                return np.inf if v >= _LN_MAX else lower_edge + np.exp(v)
 
         else:
             ends = (-_FLOAT_MAX, _FLOAT_MAX)
@@ -1470,6 +1473,46 @@ class _HCrossing:
         return float(step)
 
 
+def _warn_rate_in_columns(model: Any) -> None:
+    """Warn that the likelihood-ratio bounds of an additive hazards model
+    on the Exponential baseline can stop short where its covariate columns
+    hold a constant: one that is constant, or some that add up to one (an
+    indicator for every group). The baseline's hazard is a constant too,
+    so the likelihood is level along their difference; the fit does not
+    see the column as aliased (it is, on a baseline with a scale:
+    :func:`._fit_skeleton.alias_coefficients`), and the search can lose its way
+    along that line."""
+    if not model._is_additive():
+        return
+    names = list(model.parameter_names)
+    k = int(model.k_dist)
+    free = [j for j, name in enumerate(names[k:]) if name not in model.fixed]
+    if not free or any(name in model.fixed for name in names[:k]):
+        return
+    Z = onp.asarray(model.data.Z, dtype=float)[:, free]
+    ones = onp.ones(Z.shape[0])
+    share = onp.linalg.lstsq(Z, ones, rcond=None)[0]
+    if not onp.allclose(Z @ share, ones, rtol=0, atol=1e-9):
+        return
+    constant = [
+        names[k + free[j]] for j in onp.flatnonzero(constant_columns(Z))
+    ]
+    if constant:
+        what, instead = f"the column of '{constant[0]}' is constant", "it"
+    else:
+        what = "some covariate columns add up to a constant"
+        instead = "one of them"
+    warnings.warn(
+        f"The likelihood-ratio bounds of this fit can be short: {what}, and "
+        "so is the baseline's failure rate, so the data cannot tell them "
+        "apart and the search for a bound can stop early. Fit the model "
+        f"without {instead}, or check a bound on a parameter, cb, quantile_cb "
+        "or mean_cb with bound_check.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
     """The likelihood-ratio searches of ``model``: in the
     parameterisation its bounds on the functions are computed in
@@ -1485,6 +1528,7 @@ def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
             "to, which a model restored from a dict does not keep; use "
             "method='wald'."
         )
+    _warn_rate_in_columns(model)
     with ignoring_warnings():
         # The searches need no covariance (it only scales their steps):
         # without one, they go on without it.
@@ -1768,9 +1812,10 @@ def mean_cb_lr(
 ) -> npt.NDArray:
     """``mean_cb(method="lr")``: at each covariate row ``rows[i]`` (as
     given), the extreme of the mean life over the likelihood region
-    (``RegressionLikelihoodRatio.means``); an infinite mean at the
-    estimate (a survival that levels off above 0) has infinite bounds,
-    as the Wald bound's."""
+    (``RegressionLikelihoodRatio.means``). A mean that is infinite at the
+    estimate has an infinite upper bound, and an infinite lower one where
+    no model of the region found has a finite mean (a survival that levels
+    off above 0)."""
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
@@ -1782,17 +1827,14 @@ def mean_cb_lr(
         at = np.asarray(model._mean_at(rows_c, search.params), dtype=float)
     lower = np.full(at.size, np.nan)
     upper = np.full(at.size, np.nan)
-    finite = np.flatnonzero(np.isfinite(at))
+    defined = np.flatnonzero(~np.isnan(at))
     failed: list[int] = []
     unsettled: list[int] = []
-    if finite.size:
-        lo, hi, bad, unsure = search.means(rows_c[finite], crit, want)
-        lower[finite], upper[finite] = lo, hi
-        failed = [int(finite[i]) for i in bad]
-        unsettled = [int(finite[i]) for i in unsure]
-    infinite = np.isinf(at)
-    lower[infinite] = np.inf if want[0] else np.nan
-    upper[infinite] = np.inf if want[1] else np.nan
+    if defined.size:
+        lo, hi, bad, unsure = search.means(rows_c[defined], crit, want)
+        lower[defined], upper[defined] = lo, hi
+        failed = [int(defined[i]) for i in bad]
+        unsettled = [int(defined[i]) for i in unsure]
     if unsettled:
         warn_unsettled(
             f"on the mean at the covariate rows {unsettled}",

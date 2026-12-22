@@ -24,7 +24,7 @@ Two things differ from a plain model's searches:
   the offset), and at a time before the estimated offset it is at the
   edge of its range at the estimate but not over the whole region: its
   bound is searched from a point of the region where the offset is below
-  that time (``_OffsetStartSearch``).
+  that time (``_lr_edge_start.EdgeStartSearch``, every family's search).
 """
 
 from __future__ import annotations
@@ -44,7 +44,6 @@ from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
 from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
 from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
-from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
@@ -68,55 +67,6 @@ _LR_NEAR_EDGE = 1.0
 #: The first step of that walk where the parameter has no Wald standard
 #: error (an estimate on the edge has none).
 _LR_EDGE_STEP = 1e-3
-
-
-class _OffsetStartSearch(_PsiBoundSearch):
-    """``_PsiBoundSearch`` for a function that is at an edge of its range
-    at the estimate but not over the whole likelihood region: the
-    survival at a time before the estimated offset is 1 there (its logit
-    is infinite), and below 1 wherever the region holds an offset below
-    that time.
-
-    The bound on the side away from the edge is searched as usual, from
-    the point of the region found so far (the parameters' walks and the
-    traced boundary) where the function is most extreme on that side; the
-    side at the edge is the edge. Where no point of the region found has
-    the function inside its range, both bounds are the edge, as for a
-    plain model.
-    """
-
-    def run(
-        self,
-        want_lower: bool,
-        want_upper: bool,
-        seeds: list[list[npt.NDArray]],
-        trace: list[npt.NDArray] | None,
-    ) -> tuple[float, float]:
-        psi_hat = self.psi_of(self.theta_of(self.u_hat))
-        if not onp.isinf(psi_hat):
-            return super().run(want_lower, want_upper, seeds, trace)
-        side = 1.0 if psi_hat > 0 else -1.0
-        best, best_psi = None, np.nan
-        points = [u for group in seeds for u in group] + list(trace or [])
-        with np.errstate(all="ignore"):
-            for u in points:
-                u = self.model._lr_start(u, self.box)
-                psi = self.psi_of(self.theta_of(u))
-                if not onp.isfinite(psi) or not self.dev_u(u) <= self.crit:
-                    continue
-                if best is None or side * (psi - best_psi) < 0:
-                    best, best_psi = u, float(psi)
-        if best is None:
-            return psi_hat, psi_hat
-        # The searches' origin and first start: a point of the region
-        # where the function is inside its range.
-        self.u_hat = np.asarray(best, dtype=float)
-        lower, upper = super().run(
-            want_lower and side > 0, want_upper and side < 0, seeds, trace
-        )
-        if side > 0:
-            return lower, psi_hat if want_upper else np.nan
-        return psi_hat if want_lower else np.nan, upper
 
 
 class ExtendedProblem(LikelihoodProblem):
@@ -191,6 +141,35 @@ class ExtendedProblem(LikelihoodProblem):
             for lo, hi in self.searches._bounds
         ]
 
+    def profile_starts(self) -> Callable[..., list] | None:
+        """The family's own starts for a profile search and, of a
+        limited-failure model, the fit with ``lfp_p`` at the share of the
+        units that failed (``_lr_failed_share``).
+
+        With another parameter held, the likelihood can have two minima in
+        ``lfp_p`` and the rest: at 1, where the model is the plain one with
+        a later life, and inside, where the units that survived never
+        fail. The searches start from the fit and from the walk's own
+        points, so with the estimate at or near 1 they could all end at
+        the first: a Weibull's 80% upper bound on ``beta`` came back open
+        where it is 5.81. Without right truncation the best ``lfp_p`` is
+        never below the share that failed, whatever the other parameters,
+        so that share is the other end to start from."""
+        family = super().profile_starts()
+        share = self.searches._lr_failed_share()
+        if share is None:
+            return family
+
+        def starts(searches: Any, theta: npt.NDArray, idx: int) -> list:
+            out = [] if family is None else list(family(searches, theta, idx))
+            if idx != searches._p_idx:
+                at = onp.array(theta, dtype=float)
+                at[searches._p_idx] = share
+                out.append(at)
+            return out
+
+        return starts
+
     def function(self, name: str) -> Callable[..., Any]:
         """The model's own function ``name`` at ``phi``, ``f(x, *phi)``,
         of the time itself (``gamma`` is in ``phi``: the mixin's searches
@@ -227,7 +206,6 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     gamma = 0.0
     f0 = 0.0
     lfp_p = 1.0
-    _psi_search_class = _OffsetStartSearch
 
     def __init__(self, model: Any, held: set[int] | None = None) -> None:
         self.model = model
@@ -292,6 +270,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if kept is None:
             kept = self.__dict__["_lr_problem_kept"] = ExtendedProblem(self)
         return kept
+
+    def _lr_failed_share(self) -> float | None:
+        """The share of the units that failed, where ``lfp_p`` is searched
+        for and some did not; ``None`` otherwise."""
+        if self._p_idx is None or self._p_idx in self._held:
+            return None
+        c = onp.asarray(self.surv_data.c)
+        n = onp.asarray(self.surv_data.n, dtype=float)
+        share = float(n[c != 1].sum() / n.sum())
+        return share if 0.0 < share < 1.0 else None
 
     def _split(self, phi: npt.NDArray) -> tuple[npt.NDArray, Any, Any, Any]:
         """``(core, gamma, p, f0)`` of the vector ``phi``."""

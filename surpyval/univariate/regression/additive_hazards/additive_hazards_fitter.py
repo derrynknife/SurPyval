@@ -87,6 +87,7 @@ from .._fit_skeleton import (
     assemble_regression_model,
     free_baseline,
     free_coefficients,
+    free_parameters,
     judge_search,
     keep_information,
     make_objective,
@@ -100,6 +101,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from ._ridge import find_ridge
 
 
 def _typical_time(data: SurpyvalData) -> float:
@@ -153,6 +155,12 @@ class AdditiveHazardsFitter(
     ``nan``. A proportional hazards model, which keeps the hazard positive
     by construction, is the safer choice for strongly protective
     covariates.
+
+    With a baseline that can concentrate at one time (every pre-built one
+    but the Exponential, and ``AH(Gompertz)``), the likelihood can have no
+    highest point: see :doc:`/regression/parametric`. The fit is then the
+    interior estimate, a local maximum, and the model's ``maximum`` is
+    ``"local maximum"``.
     """
 
     #: The ``repr`` (#614)
@@ -851,6 +859,12 @@ class AdditiveHazardsFitter(
             maximum = "unverified"
         elif not converged:
             warn_unverified("The additive hazards fit")
+        if maximum == "verified":
+            free = free_parameters(self, fixed, pmap)
+            held = set(range(len(params))) - set(free)
+            if find_ridge(self, data, params, held) is not None:
+                # The likelihood has no highest point (``_ridge``)
+                maximum = "local maximum"
 
         # beta'Z is added to the hazard: the link has no multiplier phi.
         reg_model = CovariateLink("Additive [beta'Z]", pmap)
