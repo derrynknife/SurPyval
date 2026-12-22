@@ -124,3 +124,36 @@ def test_the_lower_end_of_the_density_moves_out_with_the_level():
     ]
     assert np.all(np.diff(lower) < 0)
     assert lower[3] == pytest.approx(0.0241036, rel=1e-5)
+
+
+def test_a_warning_is_of_the_answer_given(monkeypatch):
+    # The first search's lower side is not confirmed and the second's,
+    # further out, is; at the second time it is the other way round; at
+    # the third the second is no further and not confirmed.
+    from surpyval._likelihood_ratio import check
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    first = {1.0: (0.5, True), 2.0: (0.5, False), 3.0: (0.5, False)}
+    second = {1.0: (0.4, False), 2.0: (0.4, True), 3.0: (0.5, True)}
+
+    def search(self, psi, x, key, kind, crit, ends, value, want, falling):
+        found = first if kind == "df" else second
+        assert bool(self._further_psi) == (kind != "df")
+        assert want == (True, False)
+        v, unsure = found[float(x[0])]
+        if unsure:
+            check.note("witness" if kind == "df" else "search")
+        at = np.array([v])
+        return at, np.array([np.nan]), [], [0] if unsure else []
+
+    monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_side_by_side", search)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = _fit(True).cb(
+            [1.0, 2.0, 3.0], [0.0, 1.8], on="df", method="lr", bound="lower"
+        )
+    np.testing.assert_array_equal(got, [0.4, 0.4, 0.5])
+    (said,) = [str(w.message) for w in caught]
+    assert "at x = [2.0]" in said
+    assert check.FOUND["search"] in said
+    assert check.FOUND["witness"] not in said

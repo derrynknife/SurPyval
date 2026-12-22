@@ -650,62 +650,68 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         directions of ``h`` and of ``H`` as further starts; the second
         answer is taken only on a side where it is further out by more
         than the searches' tolerance. Each is the function at a point of
-        the region, so the further one is never past it."""
+        the region, so the further one is never past it. A side is warned
+        of for the search whose answer it is, and no other: each side of
+        each search is run apart, its findings kept with it."""
         model = self.fitted.model
-
-        def key(i: int) -> tuple:
-            return (float(x[i]), rows[i].tobytes())
-
-        rest = (crit, ends, value, want, False)
-        lower, upper, failed, unsettled = self._side_by_side(
-            psi_of, x, key, "df", *rest
-        )
-        if not self._free():
-            return lower, upper, failed, unsettled
-        lower, upper = np.array(lower), np.array(upper)
+        n = len(x)
 
         @reports
-        def again(i: int) -> tuple:
-            """The bounds at ``x[i]`` from the further starts, whether
-            their search is confirmed, and what it found where not."""
+        def side(i: int, k: int, kind: str) -> tuple[float, bool, list[str]]:
+            """The ``k``-th side (0 lower, 1 upper) at ``x[i]``, whether
+            it is not confirmed, and what was found."""
+            lower, upper, _, unsure = self._side_by_side(
+                lambda _, theta: psi_of(i, theta),
+                x[i : i + 1],
+                lambda _: (float(x[i]), rows[i].tobytes()),
+                kind,
+                crit,
+                ends,
+                value,
+                (k == 0, k == 1),
+                falling=False,
+            )
+            return float((lower, upper)[k][0]), bool(unsure), found_so_far()
 
-            def along(fn: Any) -> Callable[[npt.NDArray], float]:
-                def at(theta: npt.NDArray) -> float:
-                    v = fn(x[i : i + 1], rows[i : i + 1], *theta)
-                    return float(np.asarray(v, dtype=float).reshape(-1)[0])
+        def along(fn: Any, i: int) -> Callable[[npt.NDArray], float]:
+            def at(theta: npt.NDArray) -> float:
+                v = fn(x[i : i + 1], rows[i : i + 1], *theta)
+                return float(np.asarray(v, dtype=float).reshape(-1)[0])
 
-                return at
+            return at
 
-            self._further_psi = (along(model.hf), along(model.Hf))
-            try:
-                lo, hi, _, unsure = self._side_by_side(
-                    lambda _, theta: psi_of(i, theta),
-                    x[i : i + 1],
-                    lambda _: key(i),
-                    "df-further",
-                    *rest,
-                )
-            except ValueError:
-                # (the root finder's, at parameters with no likelihood)
-                return np.nan, np.nan, False, []
-            finally:
-                self._further_psi = ()
-            return lo[0], hi[0], bool(unsure), found_so_far()
-
-        for i in range(len(x)):
-            if i in failed:
-                continue
-            lo, hi, unsure, found = again(i)
-            taken = False
-            if lo < lower[i] - _FURTHER * max(1.0, abs(lower[i])):
-                lower[i], taken = lo, True
-            if hi > upper[i] + _FURTHER * max(1.0, abs(upper[i])):
-                upper[i], taken = hi, True
-            if taken and unsure and i not in unsettled:
-                unsettled.append(i)
-                for reason in found:
-                    note(reason)
-        return lower, upper, failed, sorted(unsettled)
+        out = np.full((2, n), np.nan)
+        failed: set[int] = set()
+        unsettled: set[int] = set()
+        for i in range(n):
+            for k in (0, 1):
+                if not want[k]:
+                    continue
+                best, unsure, found = side(i, k, "df")
+                if self._free() and not np.isnan(best):
+                    self._further_psi = (
+                        along(model.hf, i),
+                        along(model.Hf, i),
+                    )
+                    try:
+                        again = side(i, k, "df-further")
+                    except ValueError:
+                        # (the root finder's, at parameters with no
+                        # likelihood: the first answer stands)
+                        again = (np.nan, False, [])
+                    finally:
+                        self._further_psi = ()
+                    out_by = (again[0] - best) * (1.0 if k else -1.0)
+                    if out_by > _FURTHER * max(1.0, abs(best)):
+                        best, unsure, found = again
+                out[k, i] = best
+                if np.isnan(best):
+                    failed.add(i)
+                if unsure:
+                    unsettled.add(i)
+                    for reason in found:
+                        note(reason)
+        return out[0], out[1], sorted(failed), sorted(unsettled)
 
     def path_band(
         self,
