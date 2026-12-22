@@ -399,6 +399,34 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- Likelihood-ratio bounds of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
+  lower bound about 1e-15 to 1e-18) with no warning, at any level, and
+  which calls did so depended on the processor and the numpy build
+  (#1954). The transition probabilities lost their digits once a rate
+  passed about 1e9 a gap, the likelihood read better than it is, and the
+  search ended there. They are now right at any rate. Where the data do
+  not reject any rate, however large (visits a fast exchange between two
+  states explains about as well as the fit), the bound is ``inf``, and
+  that of the mean stay 0; where the profile crosses the critical value,
+  a bound of ``param_cb`` or ``sojourn_cb`` is the crossing
+  (``sojourn_cb('ill', alpha_ci=0.2, bound='lower')`` of the conformance
+  fixture is 0.1123, for 1.6e-15 on some builds). ``cb`` reads the same
+  corrected probabilities. Fits whose rates are not large, and their Wald
+  bounds, are unchanged. A bootstrap or BCa bound changes where a refit
+  ran off to a large rate (such refits have no finite maximum, before and
+  after, and are counted in the bound's warning); every other refit is
+  the same.
+- Likelihood-ratio bounds of ``PanelMultiState`` (with no covariates,
+  periods or misclassification) on a fit with an intensity estimated at 0
+  could stop short of their region with no warning (#1954): the search
+  started from a log intensity near -20, where the likelihood is flat in
+  it. It now starts from the rate at 0, the edge of the closed space, as
+  ``ParametricPanelMultiState``'s does. An intensity such a fit's data say
+  nothing about has the upper bound ``inf`` (it was 8.5e37). The answer
+  of ``param_cb``'s search is also checked against the parameter's
+  profile, followed from the estimate, and taken out to its crossing
+  where it is short.
 - A one-sided likelihood-ratio bound on a function at ``alpha_ci=0.5``
   (``cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``mrl_cb`` and
   ``cs_cb`` with ``method='lr'``) raised an error in 0.33: ``status`` (an
