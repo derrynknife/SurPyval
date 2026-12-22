@@ -315,6 +315,13 @@ class _Engine:
         one: none, but for an additive hazards model."""
         return np.zeros(len(self.rows), dtype=bool)
 
+    def warn_negative_hazard(
+        self, t: npt.NDArray, L: npt.NDArray, omega: npt.NDArray
+    ) -> None:
+        """Warn, once, where an average ``L`` asks for takes in a row
+        whose cumulative hazard is negative at one of the times ``t``:
+        nothing to say, but for an additive hazards model."""
+
     def last_time(self) -> float | None:
         """The largest observed time, where the model knows it."""
         return None
@@ -337,11 +344,12 @@ class _Parametric(_Engine):
     ) -> None:
         super().__init__(model, rows)
         model._check_inference()
-        self.params, center, self.cov = model._wald_state(
+        self.params, self.center, self.cov = model._wald_state(
             robust, cluster, "wald"
         )
         self.rows_c = [
-            np.asarray(model._centred(at, center), dtype=float) for at in rows
+            np.asarray(model._centred(at, self.center), dtype=float)
+            for at in rows
         ]
         self.lower = float(model.distribution.support[0])
 
@@ -439,6 +447,59 @@ class _Parametric(_Engine):
                 stacklevel=caller_stacklevel(),
             )
         return levels
+
+    def warn_negative_hazard(
+        self, t: npt.NDArray, L: npt.NDArray, omega: npt.NDArray
+    ) -> None:
+        """An additive hazard can be negative at a row, and its integral
+        with it: the survival there is above 1, and goes into the average
+        as it is."""
+        if not self.model._is_additive():
+            return
+        t = t[np.isfinite(t) & (t >= self.lower)]
+        used = np.flatnonzero(np.asarray(omega) != 0)
+        asked = [self.rows_c[g][used] for g in np.flatnonzero(L)]
+        count = 0
+        for at in asked:
+            # (H is known to the rounding of beta'(Z - center) times t)
+            slack = self.model._covariate_rounding(
+                at, self.params, self.center
+            )
+            negative = np.zeros(at.shape[0], dtype=bool)
+            for part in _chunks(at.shape[0], t.size):
+                tt = t[part]
+                with np.errstate(all="ignore"):
+                    H = np.asarray(
+                        self.model.model.Hf(
+                            np.tile(tt, at.shape[0]),
+                            np.repeat(at, tt.size, axis=0),
+                            *self.params,
+                        ),
+                        dtype=float,
+                    ).reshape(at.shape[0], tt.size)
+                    below = H < -slack[:, None] * np.abs(tt)
+                negative |= below.any(axis=1)
+            count += int(negative.sum())
+        if not count:
+            return
+        from surpyval.univariate.regression._prediction import ph_model_named
+
+        warnings.warn(
+            "The adjusted survival averages over covariate rows where the "
+            "model is not a distribution: at {} of the {} rows averaged the "
+            "additive hazard's integral is negative at a time asked, so the "
+            "survival predicted there is above 1. The adjusted survival is "
+            "too high for it and can itself be above 1, and what is worked "
+            "out from it (ff, the bounds, a difference) is wrong with it. "
+            "Ask for times at which no row has one, or use a proportional "
+            "hazards model{}, which has no such limit.".format(
+                count,
+                sum(at.shape[0] for at in asked),
+                ph_model_named(self.model.distribution),
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def rmst_var(
         self, tau: float, L: npt.NDArray, omega: npt.NDArray
@@ -822,6 +883,12 @@ class AdjustedCurves:
             ) from None
         return t
 
+    def _warn_negative_hazard(self, t: npt.NDArray, *levels: int) -> None:
+        """One warning for a call that asks for the curves of ``levels``
+        (their positions) at the times ``t``."""
+        L = self._contrast(*((i, 1.0) for i in set(levels)))
+        self._engine.warn_negative_hazard(t, L, self._omega)
+
     def _sf(self, t: npt.NDArray, L: npt.NDArray) -> npt.NDArray:
         rows = self._engine.row_sf(t)
         return np.einsum("g,gik,i->k", L, rows, self._omega)
@@ -842,6 +909,12 @@ class AdjustedCurves:
         """
         The adjusted survival of ``level`` at the times ``x``.
 
+        On an additive hazards model a row averaged can have a negative
+        cumulative hazard, and so a predicted survival above 1: the average
+        takes it in as it is and can be above 1 itself. One warning counts
+        such rows, here and in :meth:`ff`, :meth:`cb`, :meth:`sf_diff` and
+        :meth:`plot`.
+
         Parameters
         ----------
         x : array like or scalar
@@ -854,9 +927,10 @@ class AdjustedCurves:
         numpy array
             The adjusted survival, in the shape of ``x``.
         """
-        t = self._times(x)
-        L = self._contrast((self._level(level), 1.0))
-        return self._sf(t.ravel(), L).reshape(np.shape(x))
+        t = self._times(x).ravel()
+        g = self._level(level)
+        self._warn_negative_hazard(t, g)
+        return self._sf(t, self._contrast((g, 1.0))).reshape(np.shape(x))
 
     def ff(self, x: npt.ArrayLike, level: Any) -> npt.NDArray:
         """The adjusted failure probability of ``level`` at ``x``:
@@ -909,9 +983,6 @@ class AdjustedCurves:
             here (anything but the parametric regressions and ``CoxPH``);
             the message says what to use.
         """
-        from scipy.special import expit, ndtri
-
-        from surpyval.utils.linalg import bound_signs
         from surpyval.utils.validation import BOUNDS
 
         check_option("on", on, ("sf", "R", "ff", "F"))
@@ -919,8 +990,24 @@ class AdjustedCurves:
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         t = self._times(x).ravel()
-        L = self._contrast((self._level(level), 1.0))
-        S, var = self._sf_and_var(t, L)
+        g = self._level(level)
+        self._refuse_bounds()
+        self._warn_negative_hazard(t, g)
+        out = self._cb(t, g, on, alpha_ci, bound)
+        if bound == "two-sided":
+            return out.reshape(np.shape(x) + (2,))
+        return out[:, 0].reshape(np.shape(x))
+
+    def _cb(
+        self, t: npt.NDArray, g: int, on: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The bounds of :meth:`cb` on the level at position ``g``, a row
+        for each time of ``t`` and a column for each side asked."""
+        from scipy.special import expit, ndtri
+
+        from surpyval.utils.linalg import bound_signs
+
+        S, var = self._sf_and_var(t, self._contrast((g, 1.0)))
         value = S if on == "sf" else 1.0 - S
         alpha, signs = bound_signs(alpha_ci, bound)
         with np.errstate(all="ignore"):
@@ -932,10 +1019,7 @@ class AdjustedCurves:
             )
         edge = ~np.isfinite(psi) | (se == 0)
         out = np.where(edge[:, None], value[:, None], out)
-        out = np.where(np.isnan(value + se)[:, None], np.nan, out)
-        if bound == "two-sided":
-            return out.reshape(np.shape(x) + (2,))
-        return out[:, 0].reshape(np.shape(x))
+        return np.where(np.isnan(value + se)[:, None], np.nan, out)
 
     def sf_diff(
         self,
@@ -984,6 +1068,8 @@ class AdjustedCurves:
         check_alpha_ci(alpha_ci)
         t = self._times(x).ravel()
         a, b = self._level(level_a, "level_a"), self._level(level_b, "level_b")
+        self._refuse_bounds()
+        self._warn_negative_hazard(t, a, b)
         diff, var = self._sf_and_var(t, self._contrast((a, 1.0), (b, -1.0)))
         s_a = self._sf(t, self._contrast((a, 1.0)))
         out = self._difference(diff, var, alpha_ci)
@@ -1201,23 +1287,23 @@ class AdjustedCurves:
             t = np.sort(self._times(x).ravel())
         band = alpha_ci is not None and self._engine.refusal is None
         step = self._engine.step
-        for level in self.levels:
+        self._warn_negative_hazard(t, *range(len(self.levels)))
+        for g, level in enumerate(self.levels):
+            S = self._sf(t, self._contrast((g, 1.0)))
             color = plotting.next_color(ax)
             label = f"{self.group} = {level}"
             if step:
                 (line,) = ax.step(
                     t,
-                    self.sf(t, level),
+                    S,
                     where="post",
                     color=color,
                     label=label,
                 )
             else:
-                (line,) = ax.plot(
-                    t, self.sf(t, level), color=color, label=label
-                )
+                (line,) = ax.plot(t, S, color=color, label=label)
             if band and alpha_ci is not None:
-                cb = self.cb(t, level, alpha_ci=alpha_ci)
+                cb = self._cb(t, g, "sf", alpha_ci, "two-sided")
                 ax.fill_between(
                     t,
                     cb[:, 0],
