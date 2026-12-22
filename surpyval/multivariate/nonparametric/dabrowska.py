@@ -998,7 +998,11 @@ class BivariateNonParametric(SerialisableMixin):
             )
         draws = draws[~np.isnan(draws)]
         out = percentile_interval(
-            draws, alpha_ci, bound, self.kendall_tau(a, b)
+            draws,
+            alpha_ci,
+            bound,
+            self.kendall_tau(a, b),
+            left_out=undefined,
         )
         return out if bound == "two-sided" else float(out)
 

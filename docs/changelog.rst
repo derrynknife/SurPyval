@@ -58,6 +58,26 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **What a bootstrap bound's warnings say to use instead.** Five texts named a
+  bound that the fit refuses, or miscounted its refits (#2010). No bound
+  changes, and every warning is given where it was:
+
+  - the warning that every refit is on one side of the estimate counts the
+    refits compared, and says how many had no value and were left out;
+  - the warning of a covariate level missing from some refits no longer names
+    ``method="lr"`` on a panel multi-state fit with no finite maximum, which
+    refuses it;
+  - a parametric fit with weights, or by a method other than maximum
+    likelihood, is told of a bound it has (the robust Wald bound with
+    weights, the pivotal one by probability plotting), or of none;
+  - the refusal of a bound that more than half the refits lack, on an
+    ``AndersenGill``, ``PrenticeWilliamsPeterson`` or
+    ``CauseSpecificAndersenGill`` with an aliased column, says to fit without
+    the column, where it named the Wald bound, which is refused there;
+  - with an estimated offset, a text that names ``method="lr"`` says that it is
+    ``nan`` on some fits, and where the likelihood has no finite maximum it
+    is not named.
+
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
