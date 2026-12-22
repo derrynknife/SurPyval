@@ -1939,21 +1939,37 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if not np.any(ok):
             return out
         U = self._u(rows[ok])
-        P, dP = self._P(U, s, flat[ok], deriv=se)
         if not se:
+            P, _ = self._P(U, s, flat[ok], deriv=False)
             out[ok] = np.clip((p0 @ P)[:, b], 0.0, 1.0)
             return out
         if self._cov_theta is None:
             return out
+        _, G = self._occ_gradient(U, s, flat[ok], b, from_state)
+        var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
+        out[ok] = np.sqrt(np.maximum(var, 0.0))
+        return out
+
+    def _occ_gradient(
+        self,
+        U: npt.NDArray,
+        s: float,
+        times: npt.NDArray,
+        b: int,
+        from_state: Any,
+    ) -> tuple:
+        """The occupation probability of state ``b`` at each time (finite,
+        at or after ``s``), for the standardised covariates ``U`` (one row
+        each), and its derivatives by every parameter, ``(n, P)``."""
+        p0 = self._start_distribution(from_state)
+        P, dP = self._P(U, s, times, deriv=True)
         G = self._pad(np.einsum("k,npk->np", p0, dP[:, :, :, b]))
         hd = self._hidden
         if from_state is None and hd is not None and hd.n_pi:
             # the estimated initial probabilities' part
             _, dpi = hd.initial(self._theta[self._n_params - hd.n_pi :])
             G[:, self._n_params - hd.n_pi :] = P[:, :, b] @ dpi.T
-        var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
-        out[ok] = np.sqrt(np.maximum(var, 0.0))
-        return out
+        return (p0 @ P)[:, b], G
 
     def _cb(
         self,

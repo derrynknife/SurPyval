@@ -579,3 +579,83 @@ def test_a_regression_bound_whose_profile_crosses_is_there(name, bound, value):
     model = fresh_conformance_fit("PanelMultiStateRegression")
     out = _silent(lambda: model.param_cb(name, alpha_ci=0.2, method="lr"))
     assert out[bound] == pytest.approx(value, rel=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# A probability whose extreme has an intensity near 0 (#2016)
+# ---------------------------------------------------------------------------
+def _furthest_occupancy(model, state, t, sign, crit):
+    """The furthest probability of ``state`` at ``t`` towards ``sign``
+    that this file's own search finds in the region: SLSQP with its own
+    differences, from each intensity in turn held near 0 and at two
+    ordinary values, the other three refitted."""
+    reference = _Reference(model)
+    d = model._data
+    first = [d.labels[k] for k in d.first_rows()]
+    start = np.array([first.count(v) for v in STATES]) / len(first)
+
+    def occupancy(z):
+        q = np.exp(np.clip(z, -60.0, 60.0))
+        return (start @ _closed_form(q, t))[STATES.index(state)]
+
+    def room(z):
+        return crit - 2.0 * (reference.nll(z) - reference.least)
+
+    best = np.nan
+    for k in range(4):
+        for value in (-20.0, -4.0, -1.0):
+            held = minimize(
+                lambda z: reference.nll(np.insert(z, k, value)),
+                np.delete(reference.at, k),
+                method="BFGS",
+            )
+            z = np.insert(held.x, k, value)
+            if room(z) < 0:
+                continue
+            for _ in range(2):
+                z = minimize(
+                    lambda z: -sign * occupancy(z),
+                    z,
+                    method="SLSQP",
+                    bounds=[(-40.0, 20.0)] * 4,
+                    constraints=[{"type": "ineq", "fun": room}],
+                    options={"ftol": 1e-12, "maxiter": 200},
+                ).x
+            if room(z) > -1e-6:
+                best = sign * np.fmax(sign * best, sign * occupancy(z))
+    return best
+
+
+@pytest.mark.parametrize(
+    "state, side, alpha_ci, dev",
+    [
+        ("ill", 1, 0.2, 0.3338780),
+        ("ill", 1, 0.05, 0.3967163),
+        ("healthy", 0, 0.2, 0.1543772),
+    ],
+)
+def test_a_probability_reaches_where_an_intensity_is_near_0(
+    state, side, alpha_ci, dev
+):
+    # These stopped short of the region by 0.3% to 0.8%, with no warning:
+    # the rest of it has 'healthy -> dead' going to 0.
+    model = fresh_conformance_fit("PanelMultiState")
+    sign = 1.0 if side else -1.0
+    crit = _critical(alpha_ci, "two-sided")
+    furthest = _furthest_occupancy(model, state, 4.0, sign, crit)
+    assert sign * (furthest - dev) > 0.003 * dev
+    out = _silent(lambda: model.cb(4.0, state, method="lr", alpha_ci=alpha_ci))
+    # (at least as far as the reference's own search, and a bound the
+    # region holds)
+    assert sign * (out[side] - furthest) > -1e-5
+    assert out[side] == pytest.approx(furthest, rel=1e-3)
+    one = _silent(
+        lambda: model.cb(
+            4.0,
+            state,
+            method="lr",
+            alpha_ci=alpha_ci / 2,
+            bound=("lower", "upper")[side],
+        )
+    )
+    assert one[0] == pytest.approx(out[side], rel=1e-6)
