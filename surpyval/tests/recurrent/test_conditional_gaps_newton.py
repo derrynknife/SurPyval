@@ -362,3 +362,28 @@ def test_issue_1904_lfp_gaps_carry_the_hazard_ratio():
     h_end = hr * p * beta / alpha * life ** (2 * (beta - 1) / beta)
     h_end = h_end * s0_end[finite] / mixed
     _assert_gaps(gaps[finite], exact, ages[finite], H_end, h_end)
+
+
+def test_issue_1911_a_bayesian_fit_s_gaps_are_its_predictive_ones():
+    # The predictive of the conjugate Exponential is a Lomax of shape 5
+    # and scale 1250, S(t) = (1 + t / 1250) ** -5. [185.50, 185.50,
+    # 616.20], the gaps at the posterior median rate, before the fix.
+    model = surv.Exponential.fit_bayes(
+        [100, 250, 400],
+        priors={"failure_rate": surv.Gamma.from_params([2.0, 500.0])},
+    )
+    v, u = np.array([0.0, 100.0, 300.0]), np.array([0.5, 0.5, 0.1])
+    gaps = conditional_gaps(model, v, u)
+    np.testing.assert_allclose(
+        gaps, (1250 + v) * (u ** (-1 / 5) - 1), rtol=1e-12
+    )
+    np.testing.assert_allclose(gaps, [185.87, 200.74, 906.58], atol=0.005)
+
+
+def test_issue_1911_a_weibull_bayesian_fit_s_gaps_solve_its_own_hazard():
+    model = surv.Weibull.fit_bayes([31.0, 62, 75, 98, 120, 144, 171, 230])
+    v, u = np.array([0.0, 100.0, 300.0]), np.array([0.5, 0.5, 0.1])
+    gaps = conditional_gaps(model, v, u)
+    np.testing.assert_allclose(
+        model.Hf(v + gaps) - model.Hf(v), -np.log(u), rtol=1e-9
+    )

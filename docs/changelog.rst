@@ -53,6 +53,13 @@ v0.35 (unreleased)
   ``prior.from_model`` refuses a fit made with ``hr=``, whose parameters
   leave the ratio out, and a prior's description names its ``hr``,
   ``gamma``, ``lfp_p`` and ``f0``: "Gamma(1, 500, hr=3)".
+- ``surpyval.recurrent.conditional_gaps`` of a Bayesian fit solves with the
+  fit's own (predictive) cumulative hazard, not the distribution's at the
+  posterior medians (#1911). For ``Exponential.fit_bayes([100, 250, 400],
+  priors={"failure_rate": Gamma.from_params([2.0, 500.0])})`` at ages 0,
+  100 and 300 and ``u`` of 0.5, 0.5 and 0.1 the gaps were 185.50, 185.50
+  and 616.20; they are 185.87, 200.74 and 906.58. The renewal models'
+  simulations are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
@@ -1077,7 +1084,7 @@ for an option's value.
   tests moves.
 - ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
   (#1904). A model built with ``hr=`` got the gaps of the model without
-  it, so the cumulative hazard over each gap rose by ``hr`` times
+  it, so the cumulative hazard over each gap was ``hr`` times
   ``-log(u)``: ``Weibull.from_params([1000, 2], hr=4)`` at ages 0 and 300
   and ``u = 0.5`` gave gaps of [832.55, 584.96], where they are
   [416.28, 213.11], those of Weibull(500, 2). The gap now solves
