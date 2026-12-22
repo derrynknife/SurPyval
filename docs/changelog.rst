@@ -5,6 +5,25 @@ v0.34 (unreleased)
 
 **Changed.**
 
+- ``method='lr'`` is now offered on an additive hazards model only where its
+  bounds were checked against an independent search of the
+  likelihood-ratio region: on an Exponential or a Gompertz baseline.
+  ``LogNormalAH``, ``GumbelAH`` and ``AH`` of any other baseline, a user's
+  own included, now refuse it, as ``WeibullAH``, ``NormalAH``,
+  ``LogisticAH`` and ``GammaAH`` do, and so do the competing-risks and
+  parametric multi-state models built on them. The search stopped short
+  with no warning on every other baseline compared: on the conformance
+  fixture the 95% upper bound on ``hf(3)`` at ``Z = [0, 1.8]`` was 16 to
+  20% short on LogNormal, BirnbaumSaunders, InverseGaussian, GumbelLEV and
+  LogLogistic, and 59% short on ``AH(Rayleigh)`` fitted with
+  ``center=True``; ``GumbelAH``'s 99% lower bound on ``hf(14)`` at
+  ``Z = [1, 0.7]`` was 0.1835 where the region reaches 0.1744. The refusal
+  names the bootstrap and BCa (on a fit to time-varying covariates, the
+  Wald bound).
+- The refusal reads the baseline by its class, not its name: ``AH(Gauss)``
+  now refuses as ``NormalAH`` does, and ``AH(Galton)`` as ``LogNormalAH``.
+  Under those names they returned bounds that could be short with no
+  warning.
 - ``mean_cb(..., method='wald')`` of an additive hazards model now warns
   where the bound reaches parameters at which the mean is not defined:
   where the Wald interval of ``q = (least baseline hazard) +
@@ -104,8 +123,7 @@ v0.34 (unreleased)
   and BCa (on a fit to time-varying covariates, the Wald bound). A fit with
   weights, and a model restored with ``from_dict``, keep their own
   refusals, as does ``mean_cb`` on ``NormalAH`` and ``LogisticAH`` (whose
-  mean has no likelihood-ratio bound). ``ExponentialAH``, ``LogNormalAH``
-  and ``GumbelAH`` keep their likelihood-ratio bounds.
+  mean has no likelihood-ratio bound).
 - ``method='lr'`` on a ``WeibullAH`` fit (an additive hazards model on a
   Weibull baseline, also as ``AH(Weibull)``) is now refused, a documented
   gap: ``cb`` (on ``sf``, ``ff``, ``Hf``, ``hf`` and ``df``),
@@ -148,10 +166,10 @@ v0.34 (unreleased)
   landmark and Cox-Aalen models, a weighted fit's robust bound and
   others), or both. It names none in particular where the fit has none (a
   fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
-  refuses the likelihood ratio as a documented gap (``WeibullAH``,
-  ``NormalAH``, ``LogisticAH``, ``GammaAH`` and the competing-risks and
-  multi-state models with such a cause or transition, for the bounds that
-  read it). For the same reason the refits' warning of
+  refuses the likelihood ratio as a documented gap (an additive hazards
+  model on a baseline other than the Exponential and the Gompertz, and the
+  competing-risks and multi-state models with such a cause or transition,
+  for the bounds that read it). For the same reason the refits' warning of
   a parametric regression compares the bounds with ``method='lr'`` only
   where the bound asked offers it (not on a weighted fit, nor on
   ``mean_cb`` of an additive hazards model on a baseline on the whole
@@ -474,7 +492,8 @@ v0.34 (unreleased)
 - ``cb``, ``rmst_cb`` and the other likelihood-ratio bounds of a regression
   no longer raise scipy's "The function value at x=... is NaN; solver
   cannot continue" (#1971). It came out on additive hazards fits that end
-  on the boundary of the model's support (a centred ``LogNormalAH``): the
+  on the boundary of the model's support (a centred ``LogNormalAH``, which
+  now refuses these bounds, and an ``AH(Gompertz)``, which keeps them): the
   bound is now ``nan`` with a warning that says so and names the Wald
   bound, and the other bounds of the call are returned. ``cb`` with
   ``method='lr'`` no longer searches at a time outside the support, whose
@@ -801,7 +820,8 @@ v0.34 (unreleased)
   region the lower side's search had found beyond the profile's first
   crossing, and 1.2109 one-sided; it is 1.2109, the first crossing, both
   ways (another piece of the region reaches 3.119: the bound is the piece
-  that holds the estimate). Each side of each point is now searched from
+  that holds the estimate). (Both models now refuse these bounds, as
+  above.) Each side of each point is now searched from
   its level's region alone, so a bound is the same to the bit in any call
   order, the other side asked for or not (#1771).
 - An offset model's likelihood-ratio band no longer depends on where the

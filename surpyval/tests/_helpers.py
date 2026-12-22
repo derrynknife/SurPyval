@@ -61,10 +61,12 @@ def fresh_conformance_fit(name):
 
 
 def lift_weibull_ah_lr_gap(monkeypatch):
-    """Let a WeibullAH fit run the likelihood-ratio searches it refuses.
+    """Let a WeibullAH fit (or another additive hazards fit with the
+    gap) run the likelihood-ratio searches it refuses.
 
     ``WeibullAH`` refuses ``method='lr'`` as a documented gap (its region
-    can hold a second optimum the search can stop short of). The tests
+    can hold a second optimum the search can stop short of), as do the
+    baselines outside ``LR_CHECKED_ADDITIVE``. The tests
     that use its fixture to check the shared search engine itself (the
     support constraint, a walk off the doubles' range, the band's own
     points) still run the engine on it: this lifts the refusal for one
