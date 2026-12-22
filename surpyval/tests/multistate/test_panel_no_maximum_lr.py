@@ -193,7 +193,12 @@ def test_an_intensity_at_0_keeps_its_bounds():
             warnings.simplefilter("error")
             low, high = m.param_cb("healthy -> dead: intensity", method="lr")
             ill = m.param_cb("healthy -> ill: intensity", method="lr")
+        # (a searched bound on a function gives one warning, #2016)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
             stay = m.sojourn_cb("healthy", method="lr")
+        (message,) = [str(w.message) for w in caught]
+        assert "may stop short of its region" in message, form
         # The bound on the move at 0 runs from 0 to where the profile of
         # the likelihood reaches the critical value.
         assert low == 0, form

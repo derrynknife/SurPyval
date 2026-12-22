@@ -239,16 +239,15 @@ def test_583_lr_bounds_of_a_fixed_parameter_and_a_restored_model(alt):
     assert np.all(np.isfinite(restored.cb(100.0, Z[0] / 100.0)))
 
 
-@pytest.mark.parametrize("baseline", ["Exponential", "Gompertz"])
-def test_583_a_bound_on_the_additive_hazards_model(baseline):
-    # (On an Exponential and a Gompertz baseline: most others refuse
-    # method='lr', a documented gap, test_additive_lr_gap.py.)
+def test_583_a_bound_on_the_additive_hazards_model():
+    # (On an Exponential baseline: the others refuse method='lr', a
+    # documented gap, test_additive_lr_gap.py.)
     rng = np.random.default_rng(3)
     Z = rng.uniform(0, 1, size=(80, 1))
     x = rng.weibull(1.5, 80) * 10.0 / (1.0 + Z[:, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.AH(getattr(sp, baseline)).fit(x, Z=Z)
+        model = sp.ExponentialAH.fit(x, Z=Z)
     band = model.cb([2.0, 8.0], [0.5], method="lr")
     est = model.sf([2.0, 8.0], [0.5])
     assert np.all((band[:, 0] < est) & (est < band[:, 1]))

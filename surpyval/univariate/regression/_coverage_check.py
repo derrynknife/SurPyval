@@ -330,6 +330,48 @@ def _named(model: Any) -> list[str] | None:
     return list(names) if names else None
 
 
+def _row_forms(model: Any, k: int, named: bool) -> str:
+    """The forms a covariate row is taken in, for a refusal: by name, the
+    names the row is read by (a formula's variables, not the design
+    columns it makes of them), or its ``k`` numbers in the fitted order."""
+    numbers = f"a 1-D row of its {k} value{'' if k == 1 else 's'}"
+    if not named:
+        number = "a number, " if k == 1 else ""
+        return f"{number}{numbers} or [[...]]"
+    by_name = "a Series, dict or one-row DataFrame by the"
+    spec = getattr(model, "_model_spec", None)
+    if spec is None:
+        return (
+            f"{by_name} covariates' names {list(model.feature_names)}, or "
+            f"{numbers} in the fitted order"
+        )
+    return (
+        f"{by_name} formula's variables {sorted(spec.required_variables)}, "
+        f"or {numbers} in the order of the design's columns "
+        f"{_named(model)}"
+    )
+
+
+def _check_labels(model: Any, Z: Any) -> None:
+    """Refuse a Series for a fit on arrays whose labels are the model's
+    coefficient names out of their order: the covariates of such a fit are
+    read in order, never by name (a dict or DataFrame is refused), so its
+    values would go to other coefficients than its labels say."""
+    names = covariate_names(model)
+    labels = list(Z.index)
+    if any(
+        label in names and names.index(label) != i
+        for i, label in enumerate(labels)
+        if isinstance(label, str)
+    ):
+        raise ValueError(
+            f"Z: the Series is labelled {labels}, and this model's "
+            f"covariates are read in the order they were fitted, {names}, "
+            "not by name (it was fitted on arrays). Give the values in "
+            "that order."
+        )
+
+
 def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
     """The one covariate row the bound is checked at, as numbers: read as
     the model's own ``sf`` and bounds read it (``prepare_Z``: a Series or
@@ -348,14 +390,7 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
     named = getattr(model, "feature_names", None) is not None or (
         getattr(model, "_model_spec", None) is not None
     )
-    what = (
-        f"a Series, dict or one-row DataFrame by the covariates' names "
-        f"{getattr(model, 'feature_names', None) or _named(model)}, or a "
-        f"1-D row of its {k} values in the fitted order"
-        if named
-        else f"a number for a one-covariate model, a 1-D row of its {k} "
-        "values or [[...]]"
-    )
+    what = _row_forms(model, k, named)
     is_series = hasattr(Z, "to_frame") and getattr(Z, "ndim", 2) == 1
     if isinstance(Z, dict) or is_series:
         if named:
@@ -377,6 +412,7 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
                 f"names (it was fitted on arrays); give {what}."
             )
         else:
+            _check_labels(model, Z)
             Z = [list(Z.to_numpy())]
     elif not hasattr(Z, "columns"):
         values = np.asarray(Z, dtype=object)
@@ -401,16 +437,21 @@ def _row(model: Any, Z: Any, on: str) -> npt.NDArray:
     try:
         row = np.asarray(model._prepare_Z(Z), dtype=float)
     except ValueError as error:
-        raise ValueError(f"Z: {error} Give {what}.") from None
+        # the wrong width's own "Give one value per covariate" is said
+        # below, with the forms a row takes here
+        said = str(error).partition(" Give one value per ")[0]
+        raise ValueError(f"Z: {said} Give {what}.") from None
     if row.ndim != 2 or row.shape[0] != 1:
         rows = row.shape[0] if row.ndim == 2 else row.size
         raise ValueError(
-            f"Z: give one covariate row to check the bound at -- {what}, "
-            f"or a one-row DataFrame; got {rows} rows from {given!r}. "
-            "Check each row in its own call."
+            f"Z: give one covariate row to check the bound at -- {what}; "
+            f"got {rows} rows from {given!r}. Check each row in its own call."
         )
     if not np.isfinite(row).all():
-        raise ValueError(f"Z must be finite numbers; got {given!r}.")
+        raise ValueError(
+            f"Z must be finite numbers, with no missing value; got "
+            f"{given!r}. Give {what}."
+        )
     return row
 
 

@@ -153,7 +153,8 @@ class CoverageCheck:
         Whether the units were simulated at the data's covariate rows (a
         regression): the coverage is at those covariates.
     Z_names : list of str or None
-        The names of the columns of ``Z`` (a regression's coefficients).
+        The names of the columns of ``Z`` (a regression's coefficients;
+        ``None`` where ``Z`` is).
 
     Examples
     --------
@@ -1022,6 +1023,7 @@ def coverage_check(
     counts = coverage_counts(lower[~failed], upper[~failed], truth)
     hits = counts.hits
     coverage = np.asarray(hits / n_sim, dtype=float)
+    row = fam.covariate_row(model, on, Z)
     result = CoverageCheck(
         on=on,
         x=pts,
@@ -1048,9 +1050,9 @@ def coverage_check(
         fits=fits,
         seconds=seconds,
         note=fam.note(model, plan),
-        Z=fam.covariate_row(model, on, Z),
+        Z=row,
         observed_covariates=fam.covariates,
-        Z_names=fam.covariate_names(model),
+        Z_names=None if row is None else fam.covariate_names(model),
     )
     _warn_misses(result, said, by_type)
     return result
