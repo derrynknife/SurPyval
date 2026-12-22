@@ -14,8 +14,9 @@ on the wrong side is, unless the bound warned.
 
 A bound on a function (``on=``) is checked on the same cases, at the
 median of the times: the survival there and the 10% quantile. Every function
-and the mean, at 0.2, 0.05 and 0.01, were run by hand over every case
-(``DECISIONS.md``, 22 Dec 2026).
+and the mean, at 0.2, 0.05 and 0.01, were run by hand over every case (22
+Dec 2026) but the mean of ``RoystonParmarPO``, whose bound did not return
+within an hour.
 """
 
 import warnings

@@ -19,6 +19,9 @@ v0.35 (unreleased)
   ``mrl_cb``, ``cs_cb``, ``cb_tvc`` and a quantile of a discrete distribution
   are not taken yet. A warning that a likelihood-ratio bound on one of these
   functions may be wrong now gives the ``bound_check`` call that checks it.
+  On a ``Beta4`` with an end not held, ``bound_check`` no longer says that a
+  bound agrees, on a parameter either: it can miss what the search missed, so
+  it says "not confirmed", and the warning names the bootstrap.
   See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
   point.** The printed model then has one line more: "Maximum: local. The

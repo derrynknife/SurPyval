@@ -113,8 +113,9 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
 
        A likelihood-ratio bound can be short of its region, where the data
        are interval-censored or allow a shape below 1 (#1872). Each one says
-       so unless both ends are held, and ``bound_check`` shows whether the
-       bound on a parameter is.
+       so unless both ends are held. ``bound_check`` can show that one is
+       short; it cannot confirm that one is not, and does not say so.
+       Compare with ``method="bootstrap"``.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them

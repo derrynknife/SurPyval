@@ -203,7 +203,8 @@ class BoundCheck:
         not limit) or one of the last four; ``""`` for a method with no
         expected drop.
     messages : list of str
-        What the refit said where it failed, else ``""``.
+        What the refit said where it failed, or why a drop that is the one
+        expected does not confirm the bound, else ``""``.
     Z : numpy.ndarray or None
         The covariate row of a regression's function; ``None`` for a
         parameter and for a plain model.
@@ -250,7 +251,11 @@ class BoundCheck:
         'agrees'
         """
         return [
-            VERDICTS[status] + (f" ({said})" if said else "")
+            (
+                f"not confirmed: {said}"
+                if said and status == "not confirmed"
+                else VERDICTS[status] + (f" ({said})" if said else "")
+            )
             for status, said in zip(self.status, self.messages)
         ]
 
@@ -772,6 +777,32 @@ def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
         )
 
 
+def _doubt(model: Any, regression: bool) -> str | None:
+    """Why no drop confirms a likelihood-ratio bound of ``model``, though
+    it is the one expected: its family says that the search for one can
+    miss a part of the region (``_lr_can_be_short``), and a refit that is
+    started around the same estimate can miss the same part. ``None`` for
+    the other families."""
+    from . import _bootstrap
+
+    family = model.distribution if regression else model.dist
+    says = getattr(family, "_lr_can_be_short", None)
+    if says is None:
+        return None
+    return says(set(model.fixed) if regression else _bootstrap._fixed(model))
+
+
+def _doubted(state: str, message: str, doubt: str | None) -> tuple[str, str]:
+    """A verdict and what is said with it, where ``doubt`` (:func:`_doubt`)
+    says why a drop as expected confirms nothing."""
+    if doubt is None or state not in ("agrees", "on the edge"):
+        return state, message if state == "refit failed" else ""
+    return "not confirmed", (
+        "the drop is the one expected, but this check can miss what the "
+        f"search missed: {doubt}. Compare with method='bootstrap'"
+    )
+
+
 def function_advice(
     model: Any, on: str, x: Any, alpha_ci: float, bound: str, Z: Any = None
 ) -> str | None:
@@ -779,7 +810,8 @@ def function_advice(
     to do, as :func:`advice` does of a parameter's: the ``bound_check``
     call, for the one point ``x`` asked for or for each of several.
     ``Z`` is the bound's covariate rows, prepared. ``None`` where the
-    check does not take the fit or the function."""
+    check does not take the fit or the function, or cannot confirm it
+    (:func:`_doubt`)."""
     if not hasattr(model, "bound_check"):
         return None
     if on not in ("R", "F", *BOUND_METHOD):
@@ -789,6 +821,8 @@ def function_advice(
         regression = _is_regression(model)
         _refuse_model(model, regression, on)
     except ValueError:
+        return None
+    if _doubt(model, regression) is not None:
         return None
     points = np.ravel(np.asarray([0.0] if on == "mean" else x, dtype=float))
     more = [f"alpha_ci={alpha_ci:g}"]
@@ -903,8 +937,9 @@ def advice(model: Any, name: Any, alpha_ci: float, bound: str) -> str | None:
     """What a warning about the likelihood-ratio bound on parameter
     ``name`` says to do: check it with ``bound_check``, as the call to
     make, or compare it with another method. ``None`` where the model has
-    no such check or it does not take the fit or the parameter, and the
-    warning names the other methods alone."""
+    no such check, it does not take the fit or the parameter, or it cannot
+    confirm the bound (:func:`_doubt`), and the warning names the other
+    methods alone."""
     if not hasattr(model, "bound_check"):
         return None
     try:
@@ -912,6 +947,8 @@ def advice(model: Any, name: Any, alpha_ci: float, bound: str) -> str | None:
         _refuse_model(model, regression)
         _refuse_parameter(model, name, regression)
     except ValueError:
+        return None
+    if _doubt(model, regression) is not None:
         return None
     call = f"{name!r}, alpha_ci={alpha_ci:g}"
     if bound != "two-sided":
@@ -1129,9 +1166,36 @@ def _bound_itself(
         given.append(row)
     if on in FUNCTIONS:
         asked = {**asked, "on": on}
-    with bound_as_asked(instead=_BEING_CHECKED):
+    # (where no check confirms it, the warning names another method)
+    sure = _doubt(model, _is_regression(model)) is None
+    with bound_as_asked(instead=_BEING_CHECKED if sure else None):
         out = getattr(model, BOUND_METHOD[on])(*given, **asked)
     return np.asarray(out, dtype=float).reshape(-1)
+
+
+def _set_up(
+    model: Any,
+    x: Any,
+    row: npt.NDArray | None,
+    on: str,
+    asked: dict,
+    values: Any,
+) -> tuple[_Problem | FunctionProblem, npt.NDArray, npt.NDArray]:
+    """The held refits, the further ``values`` to hold, and the bound."""
+    problem: _Problem | FunctionProblem
+    if on == "param":
+        regression = _is_regression(model)
+        make = _regression_problem if regression else _plain_problem
+        problem = make(model, x)
+        extra = _check_values(values, repr(x), problem)
+        return problem, extra, _bound_itself(model, x, row, on, asked)
+    # (a model whose bound is refused may have no problem to make)
+    ends = _bound_itself(model, x, row, on, asked)
+    if row is None:
+        problem = plain_problem(model, on, x)
+    else:
+        problem = regression_problem(model, on, x, row)
+    return problem, _check_values(values, on, problem), ends
 
 
 def _measured_from(
@@ -1171,20 +1235,7 @@ def bound_check(
     regression = _is_regression(model)
     options = _bound_options(model, bound_options, on)
     asked = {"alpha_ci": alpha_ci, "bound": bound, "method": method, **options}
-    problem: _Problem | FunctionProblem
-    if on == "param":
-        make = _regression_problem if regression else _plain_problem
-        problem = make(model, x)
-        extra = _check_values(values, repr(x), problem)
-        ends = _bound_itself(model, x, row, on, asked)
-    else:
-        # (a model whose bound is refused may have no problem to make)
-        ends = _bound_itself(model, x, row, on, asked)
-        if row is None:
-            problem = plain_problem(model, on, x)
-        else:
-            problem = regression_problem(model, on, x, row)
-        extra = _check_values(values, on, problem)
+    problem, extra, ends = _set_up(model, x, row, on, asked, values)
     sides = ["lower", "upper"] if bound == "two-sided" else [bound]
     is_lr = method is not None and canonical_bound_method(method, ("lr",)) == (
         "lr"
@@ -1192,6 +1243,8 @@ def bound_check(
     expected, far = _expected_drop(alpha_ci, bound)
     tol = RELATIVE * expected + ABSOLUTE
     base, model_at = _measured_from(model, problem)
+    # (at a level of one half the bound is the estimate)
+    doubt = _doubt(model, regression) if expected > ABSOLUTE else None
 
     drops: list[float] = []
     maxima: list[str | None] = []
@@ -1225,10 +1278,11 @@ def bound_check(
                 state = _place(value, state)
             else:
                 state = _side(value, side, state, held)
+        state, said = _doubted(state, held.message, doubt)
         drops.append(drop)
         maxima.append(held.maximum)
         status.append(state)
-        messages.append(held.message if state == "refit failed" else "")
+        messages.append(said)
 
     def _side(value: float, side: str, state: str, held: _Held) -> str:
         """The verdict on a likelihood-ratio bound's side."""

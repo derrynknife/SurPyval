@@ -361,7 +361,9 @@ it can matter, unless its entry says otherwise:
   likelihood-ratio bound on an end of the support or on a shape can stop short:
   on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
   the region reaches 2.28. Unless both ends are held, every one says that it
-  can be short, and ``bound_check`` shows whether it is (#1872).
+  can be short. ``bound_check`` can show that it is, but cannot confirm that
+  it is not: it can miss the same part of the region, so it says *not
+  confirmed* there. Compare with ``method="bootstrap"`` (#1872).
 - *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
   likelihood is then unbounded, with an end of the support on the smallest or
   the largest observation. The likelihood-ratio interval on that end can run

@@ -253,6 +253,40 @@ def test_an_additive_fit_with_a_redundant_column():
     assert check.status == ["short", "agrees"], check
 
 
+def test_a_beta4s_bound_is_never_confirmed():
+    # The search misses a part of the region near the poles of the
+    # likelihood, and so does the check: the drop at this bound is as
+    # expected, and a point of the region goes past it.
+    x = np.random.default_rng(11).beta(3, 4, 60) * 5 + 1
+    model = surv.Beta4.fit(x)
+    at, inside = 3.2159152585757536, [0.97919, 0.85694, 1.633688, 4.787615]
+    other = model.with_params(inside)
+    drop = 2 * (-np.log(other.df(x)).sum() - model.neg_ll())
+    with pytest.warns(RuntimeWarning, match="can be short") as said:
+        check = model.bound_check(at, on="sf", bound="upper", alpha_ci=0.025)
+    assert drop < check.expected
+    assert other.sf(at) > check.held[0] + 0.004
+    assert check.status == ["not confirmed"], check
+    assert check.agrees is False
+    assert "allow a shape below 1" in str(check)
+    assert "did not reach" not in str(check)
+    text = " ".join(str(w.message) for w in said)
+    assert "bound_check" not in text and "status this check" not in text
+    assert "method='bootstrap'" in text
+    # (nor is one on a parameter)
+    with pytest.warns(RuntimeWarning, match="can be short"):
+        check = model.bound_check("alpha")
+    assert "agrees" not in check.status, check
+
+
+def test_a_beta4_with_its_ends_held_is_confirmed():
+    x = np.random.default_rng(11).beta(3, 4, 30)
+    model = surv.Beta4.fit(x, fixed={"a": 0.0, "b": 1.0})
+    assert model.bound_check(0.4, on="sf").agrees is True
+    advice = _bound_check.function_advice(model, "sf", 0.4, 0.05, "lower")
+    assert "bound_check(0.4, on='sf'" in advice
+
+
 # -- a side at the end of a function's range ----------------------------------
 
 
