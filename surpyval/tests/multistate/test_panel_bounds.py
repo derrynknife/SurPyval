@@ -394,13 +394,16 @@ def test_sojourn_lr_bound_is_where_the_deviance_is_crit(three):
         assert dev == pytest.approx(CRIT, abs=2e-3)
 
 
-def test_regression_bca_is_the_textbook_interval_of_subject_refits(three):
+def test_regression_bca_is_the_textbook_interval_of_subject_refits():
     # Efron's BCa interval (_helpers.textbook_bca), from the regression
     # refitted here to the drawn subjects' visits and to the subjects with
-    # each left out, is method="bca"'s, on a coefficient.
+    # each left out, is method="bca"'s, on a coefficient. On 30 subjects,
+    # not ``three``'s 80: the reference is the same, at a fraction of the
+    # refits (#1907).
     from surpyval.tests._helpers import textbook_bca
 
-    model, d = three
+    d = _simulate(30, 31)
+    model = _quiet(lambda: PanelMultiStateRegression.fit(**d, transitions=ID))
 
     def coef(drawn):
         m = _quiet(
@@ -410,8 +413,8 @@ def test_regression_bca_is_the_textbook_interval_of_subject_refits(three):
         )
         return m.params[3]
 
-    draws = [coef(drawn) for drawn in _draws(80, 20, 4)]
-    jack = [coef(np.setdiff1d(np.arange(80), [j])) for j in range(80)]
+    draws = [coef(drawn) for drawn in _draws(30, 20, 4)]
+    jack = [coef(np.setdiff1d(np.arange(30), [j])) for j in range(30)]
     name = model.parameter_names[3]
     band = model.param_cb(name, method="bca", n_boot=20, random_state=4)
     np.testing.assert_allclose(
