@@ -2645,16 +2645,18 @@ likelihood region, which is where its profile deviance reaches the
 (a second or so a bound, against milliseconds), and are the ones to use
 where the Wald bound is least reliable: far outside the covariates of the
 data, as at an accelerated life test's use condition (`Accelerated Life
-(AL)`_ below). Four models refuse them, a known gap: the additive hazards
-models on a Weibull, Normal, Logistic or Gamma baseline (``WeibullAH``,
-``NormalAH``, ``LogisticAH``, ``GammaAH``, or ``AH`` of those), where the
-search can stop short of the likelihood-ratio region's extreme with no
-warning (95% bounds were found 7.8% short on ``WeibullAH``, whose region
-can hold a second optimum at a large shape, 21% on ``NormalAH`` and 7.3%
-on ``LogisticAH``, and 99% bounds 11 to 19% short on ``GammaAH``). Every
-``method='lr'`` on them, or on a competing-risks or multi-state model
-built on them, raises a ``ValueError`` naming the bootstrap
-(``method='bootstrap'`` or ``'bca'``) instead.
+(AL)`_ below). An additive hazards model has them only on an Exponential or
+a Gompertz baseline (``ExponentialAH``, ``AH(Gompertz)``), a known gap:
+those are the baselines where they were checked against an independent
+search of the region. On every other one compared the search could stop
+short of the region's extreme with no warning (95% bounds were found 7.8%
+short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on
+``LogNormalAH`` and 59% on ``AH(Rayleigh)`` fitted with ``center=True``,
+and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
+Every ``method='lr'`` on another baseline, one of your own included, or on
+a competing-risks or multi-state model built on one, raises a
+``ValueError`` naming the bootstrap (``method='bootstrap'`` or ``'bca'``)
+instead.
 
 .. jupyter-execute::
 
