@@ -620,7 +620,9 @@ class ParametricCompetingRisksRegression(
         but the causes together can still reach ``p``: then a finite
         upper bracket is searched for, and the answer is infinite only
         when the all-cause survival levels off at ``1 - p`` or above."""
-        if p >= 1.0:
+        if p >= 1.0 or not hi > -np.inf:
+            # (-inf at p = 0 of a baseline on the whole line, or nan where
+            # a cause has no quantile: neither is a search away)
             return float(hi)
         target = -np.log1p(-p)
 
