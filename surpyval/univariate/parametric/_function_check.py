@@ -248,7 +248,11 @@ class _Surface:
         it as the likelihood's curvature says."""
         if self._spread is None:
             self.fresh()
-            w, v = np.linalg.eigh(self.curvature(self.value, self.start))
+            curve = self.curvature(self.value, self.start)
+            if not np.isfinite(curve).all():
+                # (a Beta4's fit whose support ends on the data has none)
+                return
+            w, v = np.linalg.eigh(curve)
             w = np.maximum(np.abs(w), 1e-3)
             spread = (v / w) @ v.T
             spread = spread / np.sqrt(np.diag(spread))
@@ -658,6 +662,8 @@ class FunctionProblem:
         self._make, self._holding = surface, holding
         self._positive = positive
         self._surface: _Surface | None = None
+        #: The same function of the models the family tends to
+        self.limits: list[FunctionProblem] = []
 
     @property
     def surface(self) -> _Surface:

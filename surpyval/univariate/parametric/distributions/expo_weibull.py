@@ -17,7 +17,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
+from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.warnings import ignoring_warnings
 
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
@@ -527,7 +529,6 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         from surpyval._likelihood_ratio.search import LimitFit
         from surpyval.univariate.parametric import Beta4
         from surpyval.utils.no_maximum import quiet_maximum_warnings
-        from surpyval.utils.warnings import ignoring_warnings
 
         if model.offset or model.lfp or model.zi or model.hr != 1:
             return []
@@ -592,6 +593,136 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
                 "with an upper limit"
             )
         return super()._runaway_advice(runaway, values, offset)
+
+    #: The ``beta`` at which the family's members stand in for its
+    #: power-law limit: their log-likelihood is within 1e-7 of it there.
+    _POWER_LAW_BETA = 1e10
+
+    def _warn_if_at_limit(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        zi: bool,
+        lfp: bool,
+    ) -> bool:
+        """Warn when the fit is a local maximum, and the likelihood is
+        higher towards the family's power-law limit (#2083).
+
+        As ``beta`` grows with ``beta mu`` held, ``F`` tends to a power law
+        that ends at ``alpha`` (``_runaway_advice``). A search that runs
+        that way is found running off. One that starts on the near side of
+        the ridge between the two stops at a maximum there, and verifies
+        it, in silence: about one in ten of the fits to random samples of
+        10 to 80 units that said "verified" was below the limit, by up to
+        2.0 in log-likelihood. The criterion compares the fit with the
+        members next to the limit (``_power_law_limit``): one that is more
+        likely than the fit, by more than the margin within which the
+        fitter treats two answers as equal, shows that the fit is not the
+        maximum. The estimates stay as they are.
+
+        Not under a hazard ratio below 1: the limit's density is infinite
+        at its end there, so it is above the fit on any data that end on a
+        failure, and says nothing of this one."""
+        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
+            return True
+        if estimates_only_active() or results.get("_runaway"):
+            # A bootstrap's refit does not use what the check changes, and
+            # a search that ran off says so itself.
+            return False
+        neg_ll = results.get("_neg_ll")
+        params = onp.asarray(results.get("params", []), dtype=float)
+        hr = results.get("hr", 1.0)
+        if (
+            neg_ll is None
+            or hr < 1
+            or not onp.isfinite(neg_ll)
+            or params.size != 3
+            or not onp.all(onp.isfinite(params))
+            or (results.get("gamma") or 0.0) != 0.0
+        ):
+            return False
+        f0 = results.get("f0", 0.0)
+        p = results.get("lfp_p", 1.0)
+
+        def fit_neg_ll(theta: Any) -> float:
+            return float(
+                self._neg_ll_func(surv_data, *theta, 0.0, f0, p, hr=hr)
+            )
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            found = self._power_law_limit(fit_neg_ll, surv_data)
+        if found is None:
+            return False
+        limit_neg_ll, power, end = found
+        if not limit_neg_ll < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
+            return False
+        warn_no_maximum(
+            "the ExpoWeibull likelihood is highest in its limit as beta "
+            "grows and mu falls to 0, the power law F(x) = (x / b)**c up to "
+            f"x = b, which no ExpoWeibull reaches (b = {end:.6g}, c = "
+            f"{power:.4g}; log-likelihood {-limit_neg_ll:.7g} against "
+            f"{-neg_ll:.7g})",
+            "The reported parameters are a lower, local maximum: their "
+            "standard errors and Wald bounds describe the likelihood around "
+            "them only, and a likelihood-ratio bound can leave out values "
+            "that the limit allows",
+            "compare a family with fewer parameters, such as "
+            "surpyval.Weibull, or one with an upper limit",
+        )
+        return True
+
+    def _power_law_limit(
+        self, neg_ll: Any, data: SurpyvalData
+    ) -> tuple[float, float, float] | None:
+        """The best of the members next to the power-law limit ``F = (x /
+        b)**c``, as ``(nll, c, b)``: those with ``beta`` at
+        ``_POWER_LAW_BETA``, ``mu = c / beta`` and ``alpha`` just past
+        ``b``, by ``neg_ll`` of the parameters; ``None`` where no unit is
+        known to have lived.
+
+        ``b`` is at least the longest time a unit is known to have lived.
+        It is that time where the longest is a failure and few are censored
+        near it, and past it otherwise (units still running at the end of a
+        test), so both are tried."""
+        from scipy.optimize import minimize, minimize_scalar
+
+        x = onp.asarray(data.x, dtype=float)
+        lived = (x if x.ndim == 1 else x[:, 0])[onp.asarray(data.c) != -1]
+        lived = lived[onp.isfinite(lived) & (lived > 0)]
+        if lived.size == 0:
+            return None
+        last = float(lived.max())
+        beta = self._POWER_LAW_BETA
+
+        def nll(log_c: float, log_past: float = -onp.inf) -> float:
+            # At 20 / beta past ``b`` the density at ``b`` is the limit's
+            # to a relative 1e-9 (at ``alpha`` itself it is 0.58 of it).
+            end = last * (1.0 + onp.exp(log_past))
+            v = neg_ll(
+                [end * (1.0 + 20.0 / beta), beta, onp.exp(log_c) / beta]
+            )
+            return float(v) if onp.isfinite(v) else onp.inf
+
+        def start(end: float) -> float:
+            return -float(onp.log(max(onp.log(end / lived).mean(), 1e-8)))
+
+        u = start(last)
+        at_last = minimize_scalar(
+            nll, bounds=(u - 3.0, u + 3.0), method="bounded"
+        )
+        past = minimize(
+            lambda v: nll(v[0], v[1]),
+            [start(last * (1.0 + onp.exp(-1.0))), -1.0],
+            method="Nelder-Mead",
+            options={"xatol": 1e-6, "fatol": 1e-9, "maxiter": 400},
+        )
+        found = [(float(at_last.fun), float(at_last.x), -onp.inf)]
+        found.append((float(past.fun), float(past.x[0]), float(past.x[1])))
+        best, log_c, log_past = min(found)
+        if not onp.isfinite(best):
+            return None
+        end = last * (1.0 + float(onp.exp(log_past)))
+        return best, float(onp.exp(log_c)), end
 
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False

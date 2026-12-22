@@ -1,0 +1,391 @@
+"""The ExpoWeibull's power-law limit, where it fits better than the fit
+(#2083).
+
+As ``beta`` grows with ``beta mu`` held, an ExpoWeibull's ``F`` tends to
+``(x / b)**c`` up to ``b``. On some samples that limit is more likely than
+any member near the fit: the search stops at a maximum on the near side of
+the ridge between the two, which passes every local test. About one in ten
+of the fits to 10 to 80 random units that said "verified" was such a one.
+
+The likelihood-ratio bounds are measured from the limit, so they were right
+where the fit is inside the region. Where it is outside (a level whose
+critical value is below the fit's own deviance from the limit) a bound on a
+function was the function at the fit, on one side or both, in silence; a
+bound on a parameter was ``nan`` with a warning, as both are now.
+
+``bound_check`` measured from the fit and refitted members only: it called
+right bounds "short", and "past".
+
+The limit's likelihood is worked out here from its own formula.
+"""
+
+import re
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+
+import surpyval as sp
+from surpyval.univariate.parametric._function_check import (
+    _Surface,
+    coordinate,
+)
+from surpyval.utils.no_maximum import estimates_only
+
+#: 23 units, 7 of them censored: the limit is 0.4167 better
+X = [6.53, 8.09, 11.62, 12.42, 4.04, 3.22, 6.46, 7.04, 15.44, 5.13, 9.69]
+X += [10.66, 5.91, 20.42, 14.32, 20.62, 1.88, 2.96, 2.08, 7.42, 15.41]
+X += [13.61, 8.67]
+C = [0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 1, 0, 0, 0, 1, 0]
+#: 12 failures the limit fits 0.9477 better: a deviance of 1.8954, past the
+#: critical value of an 80% bound (1.6424) and inside a 90% one's (2.7055)
+OUTSIDE = [0.65, 1.33, 2.23, 3.78, 5.12, 6.78, 8.08, 8.91, 13.2, 17.49]
+OUTSIDE += [24.67, 27.01]
+#: 12 failures close below their largest: the region of the 10% life ends
+#: at the limit, on its upper side
+AT_THE_LIMIT = [3.84, 5.96, 6.99, 8.48, 8.57, 9.24, 9.52, 9.97, 10.12]
+AT_THE_LIMIT += [10.2, 10.24, 11.58]
+
+INF = np.inf
+#: Every kind of data the likelihood takes, and each on which the fit is
+#: below the limit
+KINDS = {
+    "complete": dict(
+        x=[16.3, 10.4, 5.8, 1.2, 7.8, 8.3, 1.0, 1.1, 20.1, 13.1, 4.8, 8.8]
+    ),
+    "right-censored": dict(x=X, c=C),
+    "left-censored": dict(
+        x=[11.2, 10.5, 10.7, 8.6, 15.5, 9.7, 8.8, 8.6, 15.6, 8.6, 10.9, 8.6],
+        c=[0, 0, 0, -1, 0, 0, 0, -1, 0, -1, 0, -1],
+    ),
+    "interval-censored": dict(
+        xl=[2.0, 6, 12, 4, 18, 12, 14, 4, 2, 18, 2, 6],
+        xr=[4.0, 8, 14, 6, 20, 14, 16, 6, 4, 20, 4, 8],
+    ),
+    "counted": dict(
+        x=[10.0, 16, 9.7, 17.9, 19.5, 4.1, 10.8, 14.2, 14.2, 17.1, 7, 10.5],
+        n=[3, 1, 3, 3, 2, 1, 2, 2, 2, 1, 1, 2],
+    ),
+    "left-truncated": dict(
+        x=[13.7, 14.8, 8.4, 9.5, 6, 7.1, 7.5, 12.7, 12.7, 7.7, 5.1, 7.5],
+        tl=[2.7, 5.5, 1.1, 6, 2.2, 2.6, 3.4, 1.6, 2.7, 0.6, 1.1, 1.4],
+    ),
+    "right-truncated": dict(
+        x=[15.5, 11.4, 12.5, 12.3, 14.6, 17, 17.7, 16.2, 16.4, 8.7, 13.4, 5.5],
+        tr=[19.9, 27.8, 30.2, 28.9, 18.3, 33.5, 50.5, 40.9, 42.5, 24.8]
+        + [27.6, 7.4],
+    ),
+    "with failures at 0": dict(
+        x=[8.8, 18.1, 11.3, 13.3, 0, 8.5, 10.3, 11.6, 15.9, 18.6, 5.8, 14.3],
+        zi=True,
+    ),
+}
+
+
+def _fit(*args, **kwargs):
+    """The fit and the warnings it gave."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = sp.ExpoWeibull.fit(*args, **kwargs)
+    return model, caught
+
+
+def _quietly(*args, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return sp.ExpoWeibull.fit(*args, **kwargs)
+
+
+def _limit_ll(c, b, rows, f0=0.0):
+    """The log-likelihood of ``F(x) = (x / b)**c`` up to ``b``, with a share
+    ``f0`` failed at 0, from its formula."""
+    x = np.asarray(rows.get("x", rows.get("xl")), dtype=float)
+    high = np.asarray(rows.get("xr", x), dtype=float)
+    kind = np.asarray(rows.get("c", np.where(high > x, 2, 0)))
+    n = np.asarray(rows.get("n", np.ones(x.size)))
+
+    def F(t):
+        inside = np.minimum(np.maximum(t, 0.0) / b, 1.0) ** c
+        return np.where(t >= 0, f0 + (1 - f0) * inside, 0.0)
+
+    with np.errstate(all="ignore"):
+        density = np.log((1 - f0) * c / x) + c * np.log(x / b)
+        each = np.select(
+            [(kind == 0) & (x == 0), kind == 0, kind == 1, kind == -1],
+            [
+                np.log(f0),
+                np.where(x <= b, density, -INF),
+                np.log(1 - F(x)),
+                np.log(F(x)),
+            ],
+            np.log(F(high) - F(x)),
+        )
+        if "tl" in rows:
+            each = each - np.log(1 - F(np.asarray(rows["tl"], dtype=float)))
+        if "tr" in rows:
+            each = each - np.log(F(np.asarray(rows["tr"], dtype=float)))
+    out = float(np.sum(n * each))
+    return out if np.isfinite(out) else -INF
+
+
+def _best_limit_ll(rows, f0=0.0):
+    """Its best: with ``b`` at the longest time a unit is known to have
+    lived, and past it."""
+    x = np.asarray(rows.get("x", rows.get("xl")), dtype=float)
+    lived = np.asarray(rows.get("c", np.zeros(x.size))) != -1
+    last = float(x[lived].max())
+    fits = [
+        minimize(
+            lambda v: -_limit_ll(np.exp(v[0]), last, rows, f0),
+            [start],
+            method="Nelder-Mead",
+            options={"xatol": 1e-9, "fatol": 1e-11},
+        )
+        for start in (-0.5, 0.5, 1.5)
+    ]
+    fits += [
+        minimize(
+            lambda v: -_limit_ll(
+                np.exp(v[0]), last * (1 + np.exp(v[1])), rows, f0
+            ),
+            [start, past],
+            method="Nelder-Mead",
+            options={"xatol": 1e-9, "fatol": 1e-11, "maxiter": 2000},
+        )
+        for start in (0.0, 1.0)
+        for past in (-5.0, -2.0, 0.0)
+    ]
+    return -min(float(fit.fun) for fit in fits)
+
+
+def _named(message):
+    """``b``, ``c`` and the two log-likelihoods the warning gives."""
+    found = re.search(
+        r"\(b = (\S+), c = (\S+); log-likelihood (\S+) against (\S+)\)",
+        message,
+    )
+    return [float(v) for v in found.groups()]
+
+
+# -- the fit ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_fit_below_the_power_law_says_so(kind):
+    rows = KINDS[kind]
+    model, caught = _fit(**rows)
+    assert model.maximum == "no finite maximum"
+    assert len(caught) == 1 and caught[0].filename == __file__
+    message = str(caught[0].message)
+    assert message.startswith(
+        "No finite maximum: the ExpoWeibull likelihood is highest in its "
+        "limit as beta grows and mu falls to 0, the power law"
+    )
+    f0 = float(model.f0) if rows.get("zi") else 0.0
+    b, c, limit, fit = _named(message)
+    best = _best_limit_ll(rows, f0)
+    assert limit == pytest.approx(best, abs=2e-5)
+    assert _limit_ll(c, b, rows, f0) == pytest.approx(best, abs=1e-4)
+    assert fit == pytest.approx(-model.neg_ll(), abs=1e-5)
+    assert best > fit + 1e-3
+
+
+def test_the_estimates_are_those_of_the_search():
+    # A maximum of the likelihood around it, 0.4167 below the limit
+    model = _quietly(X, c=C)
+    assert model.params == pytest.approx(
+        [8.19036751, 1.27438457, 2.31133872], rel=1e-5
+    )
+    assert model.neg_ll() == pytest.approx(52.372511193, abs=1e-8)
+    assert _best_limit_ll(KINDS["right-censored"]) == pytest.approx(
+        -51.955810818, abs=1e-8
+    )
+
+
+def test_the_limits_end_is_past_the_last_time_where_units_are_running():
+    # 5 of 16 units still running at 12: the end the limit is best at is
+    # past them, and the likelihood is less there than the fit's by 0.13
+    x = [1.4, 2.6, 4.3, 5.2, 6.4, 7.7, 8.3, 9.1, 9.9, 10.8, 11.6] + 5 * [12.0]
+    c = 11 * [0] + 5 * [1]
+    model, caught = _fit(x, c=c)
+    limit = _best_limit_ll({"x": x, "c": c})
+    assert (model.maximum == "no finite maximum") == (
+        limit > -model.neg_ll() + 1e-6
+    )
+    at_the_last = max(
+        _limit_ll(power, 12.0, {"x": x, "c": c})
+        for power in np.linspace(0.5, 4, 50)
+    )
+    assert at_the_last == -INF and limit > -INF
+    if caught:
+        assert _named(str(caught[0].message))[0] > 12.0
+
+
+@pytest.mark.parametrize("seed, size", [(1, 100), (2, 60), (3, 40)])
+def test_a_true_maximum_is_silent_and_verified(seed, size):
+    x = sp.ExpoWeibull.random(size, 10, 2, 3, random_state=seed)
+    model, caught = _fit(x)
+    assert _best_limit_ll({"x": x}) < -model.neg_ll() - 0.1
+    assert model.maximum == "verified"
+    assert caught == []
+
+
+@pytest.mark.parametrize("hr", [1.5, 2.0, 3.0])
+def test_the_limit_is_compared_under_the_fits_hazard_ratio(hr):
+    # Under a known hazard ratio of 2 the fit (-33.18695) is above the
+    # limit (-33.34839), whose own is 1 - (1 - (x / b)**c)**2: it is not
+    # compared with the limit without the ratio, which is above it
+    # (-32.69871)
+    x = [1.2, 6.7, 5.6, 14.2, 3.9, 2.1, 6.8, 2.3, 13.5, 15.4, 3.0, 3.8]
+    model, caught = _fit(x, hr=hr)
+    x = np.array(x)
+
+    def nll(v):
+        c, b = np.exp(v[0]), x.max() * (1 + np.exp(v[1]))
+        F = (x / b) ** c
+        return -float(np.sum(np.log(hr * (1 - F) ** (hr - 1) * c / x * F)))
+
+    limit = -min(
+        minimize(nll, [c, past], method="Nelder-Mead").fun
+        for c in (0.0, 1.0)
+        for past in (-4.0, -2.0, 0.0)
+    )
+    without = _best_limit_ll({"x": x})
+    assert limit < -model.neg_ll() - 0.03 < without - 0.4
+    assert model.maximum == "verified" and caught == []
+
+
+def test_a_hazard_ratio_below_one_is_left_alone():
+    # The limit's density is infinite at its end there, so its likelihood
+    # has no bound on any complete data
+    model, caught = _fit(KINDS["complete"]["x"], hr=0.5)
+    assert model.maximum == "verified" and caught == []
+
+
+def test_bootstrap_refits_skip_the_comparison(monkeypatch):
+    # It changes only the warning and ``maximum``, which they do not use
+    calls = []
+    original = type(sp.ExpoWeibull)._power_law_limit
+
+    def counting(self, *args):
+        calls.append(1)
+        return original(self, *args)
+
+    monkeypatch.setattr(type(sp.ExpoWeibull), "_power_law_limit", counting)
+    with estimates_only():
+        refit = _quietly(X, c=C)
+    assert calls == [] and refit.maximum == "verified"
+    model = _quietly(X, c=C)
+    assert calls == [1] and model.maximum == "no finite maximum"
+    np.testing.assert_array_equal(refit.params, model.params)
+
+
+def test_a_fit_with_a_parameter_held_is_left_alone():
+    # The limit cannot follow it
+    model, caught = _fit(X, c=C, fixed={"mu": 2.3})
+    assert model.maximum == "verified" and caught == []
+
+
+def test_fit_best_sets_it_aside():
+    include = ["ExpoWeibull", "Weibull", "Gamma"]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model, table = sp.fit_best(X, c=C, include=include, return_table=True)
+    row = table[table["model"] == "ExpoWeibull"].iloc[0]
+    assert row["status"] == "set aside"
+    assert model.dist.name != "ExpoWeibull"
+    said = [str(w.message) for w in caught]
+    assert any(
+        "ExpoWeibull (its likelihood has no finite maximum" in m for m in said
+    )
+
+
+# -- the bounds ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "bound",
+    [
+        lambda m, a: m.cb([3.0, 7.43], on="sf", alpha_ci=a, method="lr"),
+        lambda m, a: m.cb([3.0, 7.43], on="Hf", alpha_ci=a, method="lr"),
+        lambda m, a: m.quantile_cb(0.1, alpha_ci=a, method="lr"),
+        lambda m, a: m.mean_cb(alpha_ci=a, method="lr"),
+        lambda m, a: m.quantile_cb(
+            0.1, alpha_ci=a / 2, bound="lower", method="lr"
+        ),
+    ],
+    ids=["sf", "Hf", "quantile", "mean", "one-sided"],
+)
+def test_a_level_that_leaves_the_fit_out_has_no_bound(bound):
+    # At 80% the bounds were the function at the fit: 9.99309 to 9.99309
+    # on the mean, an upper one of 1.259 on the 10% life
+    model = _quietly(OUTSIDE)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = bound(model, 0.2)
+    assert np.isnan(out).all()
+    said = [str(w.message) for w in caught]
+    assert len(said) == 1 and caught[0].filename == __file__
+    assert "could not be found: the fit is not the maximum" in said[0]
+    assert "is outside the region at this level" in said[0]
+    assert "1.895, is above the critical value 1.642" in said[0]
+
+
+def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():
+    # The 95% bounds on the 10% life: the drop from the limit's
+    # log-likelihood to the best with the life held there is 3.84146, over
+    # a grid of every ExpoWeibull (a calculation of its own)
+    model = _quietly(OUTSIDE)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = model.quantile_cb(0.1, method="lr")
+    assert found == pytest.approx([0.045849, 3.524078], rel=1e-4)
+    assert caught == []
+
+
+# -- the check of a bound -----------------------------------------------------
+
+
+def test_the_check_measures_from_the_limit():
+    # Both were "short" (a function's) or "model not at a maximum" (a
+    # parameter's): the drop from the fit is 3.008 where 3.841 is expected
+    model = _quietly(X, c=C)
+    check = model.bound_check("beta")
+    assert check.status == ["agrees", "open"]
+    check = model.bound_check(10.0, on="sf")
+    assert check.status == ["agrees", "agrees"]
+    assert check.drop == pytest.approx([3.841459, 3.841459], abs=1e-4)
+
+
+def test_the_check_refits_the_limit_too():
+    # The upper bound is where the limit has its own. A refit of members
+    # stopped on the way to it, at a drop of 1.64935 for 1.64237: "past"
+    model = _quietly(AT_THE_LIMIT)
+    check = model.bound_check(0.1, on="quantile", alpha_ci=0.2)
+    assert check.status == ["agrees", "agrees"]
+    assert check.held == pytest.approx([3.8806, 6.88313], rel=1e-4)
+
+
+def test_the_check_says_a_bound_short_of_the_limits_is():
+    # At 80% the bounds end on the piece of the region round the fit, 3.466
+    # to 5.352. The limit alone allows 2.103 to 5.563, as the fit's warning
+    # says it can
+    model = _quietly(X, c=C)
+    check = model.bound_check(
+        0.1, on="quantile", alpha_ci=0.2, values=[2.2, 5.5]
+    )
+    assert check.status[:2] == ["short", "short"]
+    assert check.status[2:] == 2 * ["inside, past the bound"]
+
+
+def test_a_curvature_that_cannot_be_taken_gives_no_more_starts():
+    # The check of a function stopped with numpy's "Eigenvalues did not
+    # converge" where the likelihood ends at the fit
+    surface = _Surface(
+        lambda theta: float(theta[0] ** 2) if theta[0] <= 1.0 else np.nan,
+        np.array([1.0, 2.0]),
+        [coordinate(0, -INF, INF), coordinate(1, 0.0, INF)],
+    )
+    surface.curvature = lambda f, z: np.full((z.size, z.size), np.nan)
+    assert list(surface.around((1.0, 4.0))) == []

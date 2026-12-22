@@ -8,14 +8,16 @@ it moves in the box of the parameters' own intervals, each a single point
 at this level, and a search with every variable held returns no answer.
 
 A fit that is not the maximum (a simpler model the family tends to fits
-better, ``_lr_reference_deviance`` above 0) is outside the region. It has
-no bound at this level: ``nan``, which the callers warn of. (The search is
-not asked there either: on a family of two parameters it returned the fit
-itself, with no warning.)
+better, ``_lr_reference_deviance`` above 0) is outside the region, here and
+at every level whose critical value is below that deviance. It has no bound
+there: ``nan``, with a warning that says why, as a parameter's bound is.
+(The search is not asked there either: it returned the fit itself on one
+side or both, with no warning.)
 """
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -23,6 +25,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._lr_edge_start import EdgeStartSearch
 
@@ -35,6 +38,58 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
     searches."""
 
     _psi_search_class = EdgeStartSearch
+
+    def _lr_leaves_fit_out(self, what: str, crit: float) -> bool:
+        """Whether the fit is outside the region at ``crit``, with the
+        warning of it for a function's bound (``_lr_side_warnings`` gives a
+        parameter's)."""
+        deviance = self._lr_reference_deviance()
+        if not deviance > crit:
+            return False
+        warnings.warn(
+            f"The likelihood-ratio bound {what} could not be found: the fit "
+            "is not the maximum of the likelihood, and is outside the region "
+            f"at this level (its deviance from the best fit, {deviance:.4g}, "
+            f"is above the critical value {crit:.4g}). A simpler model the "
+            "family tends to fits the data better (see the fit's warning); "
+            "fit it instead. nan is returned.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return True
+
+    def _cb_lr_at(
+        self,
+        t: Any,
+        on: str,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> Any:
+        """``LikelihoodRatioSearches._cb_lr_at``, but ``nan`` at a level
+        that leaves the fit out."""
+        if self._lr_leaves_fit_out(f"on {on}", crit):
+            n = np.atleast_1d(t).size
+            return np.full((n, 2) if bound == "two-sided" else n, np.nan)
+        return super()._cb_lr_at(t, on, crit, bound, unsettled)
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> npt.NDArray:
+        """``LikelihoodRatioSearches._summary_cb_lr_at``, but ``nan`` at a
+        level that leaves the fit out."""
+        if self._lr_leaves_fit_out(f"on {what}", crit):
+            n = len(fns)
+            return np.full((n, 2) if bound == "two-sided" else n, np.nan)
+        return super()._summary_cb_lr_at(
+            fns, crit, bound, what, scale, unsettled
+        )
 
     @staticmethod
     def _lr_crossing(
