@@ -10,9 +10,12 @@ import pickle
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.optimize import OptimizeResult, minimize
+from scipy.special import ndtr
 
 import surpyval as sp
 from surpyval.multivariate import (
+    AMH,
     Clayton,
     Frank,
     Gaussian,
@@ -21,6 +24,7 @@ from surpyval.multivariate import (
     StudentT,
     Vine,
 )
+from surpyval.multivariate.parametric.copula import vine as vine_module
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP
 from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
 from surpyval.multivariate.parametric.copula.vine import VineCopula
@@ -333,3 +337,69 @@ def test_models_round_trip_through_json_and_pickle():
         np.testing.assert_allclose(
             restored.standard_errors(), model.standard_errors()
         )
+
+
+def _stopping_at(theta, monkeypatch):
+    """The pair fits' search made to stop at the point of its own space
+    that maps to an AMH parameter of ``theta`` (to 3e-16)."""
+    _, to_bounded = AMH._bounds_transforms()
+    grid = np.linspace(100.0, 250.0, 50001)
+    at = np.array([float(to_bounded(np.array([g]))[0]) for g in grid])
+    phi = np.array([grid[np.argmin(np.abs(at - theta))]])
+    reached = float(to_bounded(phi)[0])
+    assert abs(reached - theta) < 3e-16 and reached < 1.0
+
+    def stopped(objective, start, **kwargs):
+        return OptimizeResult(x=phi, fun=objective(phi))
+
+    monkeypatch.setattr(vine_module, "minimize", stopped)
+    return reached
+
+
+@pytest.mark.parametrize("inside", [2.2e-16, 4.4e-16, 8.8e-16])
+def test_issue_1814_a_pair_at_a_closed_bound_is_on_it(inside, monkeypatch):
+    # Where the search stopped within a few ulps of theta = 1, a pair whose
+    # likelihood is highest there came back as 0.9999999999999996.
+    u = np.array([0.1, 0.5, 0.9])
+    w = np.ones(3)
+    dims = [vine_module._as_dim(u), vine_module._as_dim(u)]
+    reached = _stopping_at(1.0 - inside, monkeypatch)
+    at_bound = float(AMH.neg_ll(np.array([1.0]), dims, w))
+    assert at_bound < float(AMH.neg_ll(np.array([reached]), dims, w))
+    theta, neg_ll = vine_module._fit_pair(AMH, u, u, w)
+    assert theta.tolist() == [1.0]
+    assert neg_ll == at_bound
+
+
+def test_issue_1814_a_pair_less_likely_at_the_bound_stays_inside(monkeypatch):
+    u = np.array([0.1, 0.5, 0.9])
+    reached = _stopping_at(1.0 - 4.4e-16, monkeypatch)
+    theta, _ = vine_module._fit_pair(AMH, u, u[::-1], np.ones(3))
+    assert theta.tolist() == [reached]
+
+
+@pytest.mark.parametrize(
+    "family, rho", [(AMH, 0.2), (AMH, -0.15), (Clayton, 0.5), (Gaussian, 0.5)]
+)
+def test_issue_1814_a_pair_inside_its_space_is_the_searchs(
+    family, rho, monkeypatch
+):
+    found = []
+
+    def spy(*args, **kwargs):
+        found.append(minimize(*args, **kwargs))
+        return found[-1]
+
+    monkeypatch.setattr(vine_module, "minimize", spy)
+    z = np.random.default_rng(1814).multivariate_normal(
+        [0.0, 0.0], [[1.0, rho], [rho, 1.0]], size=200
+    )
+    u = ndtr(z)
+    theta, neg_ll = vine_module._fit_pair(
+        family, u[:, 0], u[:, 1], np.ones(200)
+    )
+    (res,) = found
+    _, to_bounded = family._bounds_transforms()
+    assert theta.tolist() == np.asarray(to_bounded(res.x)).tolist()
+    assert abs(theta[0]) < 0.99 or family is Clayton
+    assert neg_ll == float(res.fun)

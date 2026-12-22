@@ -973,7 +973,19 @@ def _fit_pair(family: Any, x: Any, y: Any, weights: Any) -> tuple | None:
         )
     if not onp.isfinite(res.fun):
         return None
-    return onp.asarray(to_bounded(res.x), dtype=float), float(res.fun)
+
+    def natural(params: Any) -> float:
+        return float(family.neg_ll(params, dims, weights))
+
+    # The search's map may stop a few ulps inside a closed bound (the AMH's
+    # theta = 1): the parameter is the bound where the likelihood there is
+    # no lower, as in a copula's own fit.
+    theta = onp.asarray(to_bounded(res.x), dtype=float)
+    snapped = family._onto_closed_bounds(theta, natural)
+    if onp.array_equal(snapped, theta):
+        return theta, float(res.fun)
+    with onp.errstate(all="ignore"):
+        return snapped, natural(snapped)
 
 
 class _Edge:
