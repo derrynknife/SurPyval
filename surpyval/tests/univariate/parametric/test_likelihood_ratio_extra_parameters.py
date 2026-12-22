@@ -230,6 +230,7 @@ def _exact_beta_deviance(model, failures, end, survivors, beta):
         ([2.699, 6.577, 8.856, 9.75, 9.949], 11.5961, 10, 0.2),
         ([2.699, 6.577, 8.856, 9.75, 9.949], 11.5961, 10, 0.05),
         ([1.514, 2.107, 4.897, 8.462, 9.037], 10.265, 7, 0.01),
+        ([2.3587, 4.5587, 5.5035, 5.8958, 6.1564], 6.4628, 15, 0.2),
     ],
 )
 def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
@@ -239,7 +240,10 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
     # about 0.4. The searches stayed at the estimate, 1, and took the plain
     # Weibull's profile: the first upper bounds here were 3.52, 4.44 and
     # 5.39, at deviances of 0.60, 1.51 and 2.79, with no warning; the last
-    # three were at 0.54, 1.41 and 4.34 (#2026).
+    # three before the final one were at 0.54, 1.41 and 4.34 (#2026).
+    # In the final one the likelihood has two minima with beta held, one at
+    # an lfp_p of 1 and one inside. The searches from the fit and from the
+    # walk's points found only the first, and the upper bound was inf.
     x = failures + [end] * survivors
     c = [0] * len(failures) + [1] * survivors
     model = sp.Weibull.fit(x, c=c, lfp=True)
