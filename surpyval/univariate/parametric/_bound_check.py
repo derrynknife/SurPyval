@@ -782,6 +782,8 @@ def function_advice(
     check does not take the fit or the function."""
     if not hasattr(model, "bound_check"):
         return None
+    if on not in ("R", "F", *BOUND_METHOD):
+        return None  # no function's name: the bound's own refusal says so
     on = {"R": "sf", "F": "ff"}.get(on, on)
     try:
         regression = _is_regression(model)

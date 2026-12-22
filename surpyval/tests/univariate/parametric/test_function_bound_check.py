@@ -461,6 +461,13 @@ def test_several_points_are_checked_one_a_call(weibull, ph):
     assert "Z=row" in text and "one covariate row a call" in text
 
 
+@pytest.mark.parametrize("on", ["qf", "SF", None, ["sf"]])
+def test_an_on_that_is_no_function_gets_the_bounds_own_refusal(weibull, on):
+    # The advice for a warning is made before the search looks at ``on``.
+    with pytest.raises(ValueError, match="'on' must be one of"):
+        weibull.cb(8.0, on=on, method="lr")
+
+
 def test_a_bound_it_does_not_take_is_not_sent_here():
     advice = _bound_check.function_advice
     weighted = surv.Weibull.fit(X, w=N)
