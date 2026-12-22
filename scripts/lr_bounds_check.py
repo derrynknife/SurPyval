@@ -82,6 +82,9 @@ SIDES = ("two-sided", "lower", "upper")
 TOLERANCE = 1e-3
 #: Seconds one bound may take before it is reported as not finished.
 CALL_LIMIT = 120
+#: Bounds that may not finish before the rest of a data set's are left:
+#: where one does not, most of the others do not either.
+GIVE_UP = 2
 MODELS = (
     "Weibull",
     "LogNormal",
@@ -290,6 +293,12 @@ class Likelihood:
         self.spike = bool(ex.any() and lo[ex].min() <= self.m)
         failed = hi[c != 1]
         self.reach = (float(failed.min()), float(hi.max()))
+        # Left truncation leaves a LogNormal free to run to a power law, of
+        # index k, along mu = -k sigma^2: ten times the index of the data's.
+        self.tail = 0.0
+        if self.model == "LogNormal" and tr.any():
+            past = np.log(hi[tr] / tl[tr]) @ n[tr]
+            self.tail = 10.0 * float((c != 1) @ n) / float(past)
         self.z_reach = (float(z.min()), float(z.max()))
         self.size = len(n) + int(iv.sum() + tr.sum())
 
@@ -607,7 +616,8 @@ class SearchedSlices(Slices):
             return first - 12 * wide, last + 12 * wide
         if like.model == "LogNormal":
             wide = np.exp(g[:, 0])
-            return math.log(first) - 12 * wide, math.log(last) + 12 * wide
+            low = math.log(first) - 12 * wide - like.tail * wide**2
+            return low, math.log(last) + 12 * wide
         if like.model == "Gamma":
             a = np.exp(g[:, 0])
             wide = 12.0 / np.minimum(a, np.sqrt(a))
@@ -633,6 +643,8 @@ class SearchedSlices(Slices):
     def ends(self, level: float) -> tuple[np.ndarray, np.ndarray]:
         out = []
         rows = np.flatnonzero(self.top >= level)
+        if not len(rows):
+            return np.full(len(self.g), np.nan), np.full(len(self.g), np.nan)
         g, peak = self.g[rows], self.peak[rows]
         for side in (-1, 1):
             # The first coarse point outside, going out from the peak.
@@ -934,7 +946,18 @@ class Reference:
         if not np.isfinite(q).all():
             q = start
         q = self._within(level, q)
-        value = side * float(like.scaled(target, q)[0])
+        # An end of the slice there, not the search's own last coordinate:
+        # far out along it the likelihood is only rounding.
+        slices = like.slices(q[None, :-1])
+        ends = [e[0] for e in slices.ends(level)]
+        if not np.isfinite(ends).all():  # the region's tip, or no part of it
+            if slices.top[0] < level - 1e-7:
+                return start, side * base
+            ends = [slices.peak[0]] * 2
+        pair = np.array([[*q[:-1], e] for e in ends])
+        values = side * like.scaled(target, pair)
+        best = int(np.argmax(np.where(np.isnan(values), -np.inf, values)))
+        q, value = pair[best], float(values[best])
         if not value >= side * base or not self._joined(level, start, q):
             return start, side * base
         return q, value
@@ -945,7 +968,7 @@ class Reference:
         another does not count."""
         steps = np.linspace(0.0, 1.0, 26)[1:-1, None]
         way = a[:-1] + steps * (b[:-1] - a[:-1])
-        return bool((self.like.slices(way).top >= level).all())
+        return bool((self.like.slices(way).top >= level - 1e-7).all())
 
     def _climb(
         self,
@@ -1112,6 +1135,7 @@ class Result:
     right: int = 0
     findings: list[Finding] = field(default_factory=list)
     trouble: list[str] = field(default_factory=list)
+    left: int = 0
     skipped: str = ""
     worst_right: float = 0.0
     worst_call: str = ""
@@ -1204,10 +1228,14 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
             finer["it"] = Reference(like, params, points)
         return finer["it"]
 
+    late = 0
     for target in case.targets():
         at = like.natural(target, float(like.scaled(target, reference.hat)[0]))
         for bound in SIDES:
             for alpha in ALPHAS:
+                if late >= GIVE_UP:
+                    out.left += 1
+                    continue
                 c = float(
                     chi2.ppf(1 - alpha * (1 if bound == "two-sided" else 2), 1)
                 )
@@ -1223,6 +1251,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                             got = ask(case, model, target, alpha, bound)
                     except NotFinished as error:
                         failed = f"did not finish: {error}"
+                        late += 1
                     except Exception as error:
                         failed = f"raised {error!r}"
                     messages = [str(w.message) for w in caught]
@@ -1265,6 +1294,8 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     elif warned_of(name, messages):
                         f.verdict = "warned"
                     out.findings.append(f)
+    if out.left:
+        out.trouble.append(f"its other {out.left} calls were not made")
     out.seconds = time.time() - began
     return out
 

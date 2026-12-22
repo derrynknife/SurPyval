@@ -92,6 +92,23 @@ def test_an_offset_that_runs_off_leaves_the_region_open(lr):
     assert not reference.end(("param", "beta"), C95, -1).open
 
 
+def test_a_truncated_lognormal_that_tends_to_a_power_law(lr):
+    # Along mu = -k sigma^2 the density past the entry times tends to a
+    # power law's, whose deviance on these 29 units is within 95%: no end.
+    case = lr.draw_case(202652, index_of(lr, "LogNormal", "truncated"))
+    model = lr.fit(case)
+    like = lr.Likelihood(case)
+    reference = lr.Reference(like, lr.estimates(case, model))
+    failed = case.c == 0
+    k = failed.sum() / np.log(case.lo / case.tl).sum()
+    power = (np.log(k) - np.log(case.lo[failed])).sum()
+    power -= k * np.log(case.lo / case.tl).sum()
+    assert 2 * (reference.best - power) < C95
+    for name, side in (("sigma", 1), ("mu", -1)):
+        assert reference.end(("param", name), C95, side).open
+    assert not reference.end(("param", "sigma"), C95, -1).open
+
+
 def planted(lr, target, k, share, warn=None):
     """SurPyval's bounds, with one end moved by ``share`` of itself."""
 
@@ -157,18 +174,24 @@ def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
     case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
 
     def ask(case, model, target, alpha, side):
-        while target[0] == "sf":
+        while target == late:
             try:
                 sum(range(1000))
             except Exception:
                 pass
         return lr.surpyval_bound(case, model, target, alpha, side)
 
+    late = ("param", "beta")
     result = lr.check(case, ask)
     assert len(result.trouble) == 1
     assert "did not finish" in result.trouble[0]
-    assert result.right == result.ends - 2
+    assert result.right == result.ends - 2 == 6
     assert lr.is_red([result])
+    # After as many as GIVE_UP, the others are left, and it says so.
+    monkeypatch.setattr(lr, "GIVE_UP", 1)
+    result = lr.check(case, ask)
+    assert "its other 2 calls were not made" in result.trouble[-1]
+    assert result.right == result.ends - 2 == 2
 
 
 def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
