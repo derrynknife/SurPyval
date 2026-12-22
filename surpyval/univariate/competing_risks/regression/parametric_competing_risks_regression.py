@@ -1256,13 +1256,15 @@ class ParametricCompetingRisksRegression(
         from surpyval._bootstrap import percentile_interval
 
         found = refits(self, n_boot, random_state)
+        # A cause's model with the documented likelihood-ratio gap: these
+        # bounds (on the cumulative incidence or all causes) read every
+        # cause's model, so no bound that needs no refits is named, the
+        # Wald bound no more than its refusal names it (#1929, #1949).
+        gap = self._causes_lr_gap() is not None
+        alternative = None if gap else "method='lr' or method='wald'"
         found.warn(
-            advice=(
-                "treat the bounds as rough, or use method='wald'"
-                if self._causes_lr_gap() is not None
-                else "treat the bounds as rough, or use method='lr' or "
-                "method='wald'"
-            )
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, rows, event)
@@ -1296,10 +1298,15 @@ class ParametricCompetingRisksRegression(
                 lambda fit: np.broadcast_to(value(fit), t.shape),
                 alpha_ci,
                 bound,
+                alternative=alternative,
             )
         return np.asarray(
             percentile_interval(
-                draws, alpha_ci, bound, np.asarray(est, dtype=float)
+                draws,
+                alpha_ci,
+                bound,
+                np.asarray(est, dtype=float),
+                alternative=alternative,
             )
         )
 
