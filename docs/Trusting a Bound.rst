@@ -1,0 +1,360 @@
+How Far to Trust a Confidence Bound
+===================================
+
+A confidence bound can be wrong in two different ways:
+
+- **The method may suit your data badly.** The number is worked out as it
+  should be, but intervals made that way hold the true value less often than
+  they claim: a "95%" interval that holds it 88% of the time. This is the
+  method's *coverage*.
+- **The calculation may stop short.** Most bounds are not a formula. A
+  likelihood-ratio bound is found by a search, and a search can miss.
+
+SurPyval is tested for both, and warns where it knows that a bound is in
+doubt. It cannot promise a perfect bound for every model, every data set and
+every level: no package can. This page says what is tested, what the main
+warnings mean, what they cannot see, and how to check a bound yourself.
+
+In short
+--------
+
+- **At the usual levels, 80% to 99%, a bound that came without a warning is on
+  tested ground.** Above 99% it is not: see `What is tested`_.
+- **With few failures (under about 20), use** ``method="lr"``. The default,
+  ``method="wald"``, is quick, and at its weakest there.
+- **Read a warning before you use the number.** It says which side is in doubt
+  and what to use instead on that fit.
+- **A side at 0, at infinity or at the edge of a parameter's range is an
+  answer**, not a failure: the data cannot say how small (or how large) the
+  value might be. The exception is a side that a warning says could not be
+  settled.
+- **If a decision rests on the number, check it.** Ask for the bound by a
+  second method, and see `Checking a bound yourself`_.
+
+The kinds of bound
+------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 14 40 46
+
+   * - ``method=``
+     - What it is
+     - When to use it
+   * - ``"wald"``
+     - The estimate, plus and minus a multiple of its standard error, on a
+       scale that suits it (the log, for something positive).
+     - The default: instant, and good with plenty of failures. It is weakest
+       with few failures, in a tail the data barely reach, and near the edge
+       of a parameter's range.
+   * - ``"lr"``
+     - Every value the data do not reject by a likelihood-ratio test at that
+       level.
+     - With few failures, skewed estimates, or a tail. It takes longer, and
+       needs the data the model was fitted to.
+   * - ``"bootstrap"``, ``"bca"``
+     - The model refitted to the units redrawn at random, a few hundred
+       times, and the spread of the answers.
+     - Where there is no likelihood-ratio bound, or as a second opinion. With
+       about 30 units it runs a few points under its level; ``"bca"`` is the
+       better of the two there. Above 95%, ask for more refits (``n_boot=``):
+       see `Known limits`_.
+   * - ``"exact"``
+     - From a distribution that is known exactly.
+     - Wherever it is offered. Few models have one.
+   * - a Bayesian fit's credible interval
+     - The middle of the posterior.
+     - When there is something to say before the data. It is only as good as
+       the prior.
+
+:doc:`Bounds Matrix` lists which model offers which. A kind that a model does
+not offer is refused with a ``ValueError`` that says why and what to use
+instead.
+
+What is tested
+--------------
+
+**The calculation.** Every model in the test suite that has bounds is asked
+for them at 80%, 95% and 99%, two-sided and one-sided, and each answer is
+checked for what any bound must do: hold the estimate, widen as the level
+rises, agree between its one-sided and two-sided forms, and agree between
+functions (a bound on ``ff`` is one minus the bound on ``sf``). Where several
+models share a method, some kinds of bound are checked this way on one of them
+only. Many are also compared with an independent answer: R, a published table,
+or the same bound worked out another way. The marks ``r`` in
+:doc:`Bounds Matrix` show where.
+
+**The method.** For many designs, hundreds of data sets (a thousand or more
+in about a third of the results) are drawn from a known model, and the share
+of the intervals that hold the truth is counted, mostly at 90% and 95%.
+:doc:`Coverage` has the results, the ones that fall short included.
+
+**What is not tested:**
+
+- *Levels above 99%.* Some bounds there are right to many digits, others are
+  not. So far out, there is little evidence behind either the method or the
+  arithmetic: the answer rests on the shape of the model where there are no
+  data.
+- *Every combination.* Each model is tested on its own kind of data, with a
+  few variations. A fit that combines, say, an offset, truncation, weights and
+  covariates may be the first of its kind.
+- *Your data.* The designs are examples. A data set far from all of them, with
+  three failures or a covariate that hardly varies, is not covered by any of
+  this.
+
+What a warning means
+--------------------
+
+These are the main warnings. Several of them speak of the *region*: all the
+values that the data do not reject at the level you asked for. A
+likelihood-ratio bound is the end of it.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 36 34
+
+   * - It says
+     - It means
+     - What to do
+   * - ... *is not confirmed as the region's extreme*
+     - A check made after the search found a value further out that the data do
+       not reject either, or could not be run. The bound returned is probably
+       too close to the estimate; the warning does not say by how much.
+     - Use the method the warning names, or compare with it.
+   * - ... *could not be found; nan is returned*
+     - The search failed. There is no number to use.
+     - Another ``method=``, or a time or level less far out.
+   * - ... *is the edge of its space*
+     - The data cannot say how large (or how small) the value might be, at this
+       level.
+     - Report it as open. A larger ``alpha_ci`` or more failures may close it.
+   * - ... *no upper* (or *lower*) *end that could be shown*, and *the bound is
+       open*
+     - The search could not tell where this side ends, so it is left open. That
+       is the calculation's limit, not an answer from the data.
+     - Compare with another method.
+   * - ... *bootstrap refits* had no maximum, or were left out
+     - Some of the redrawn data sets could not be fitted, or gave no value, and
+       the bound may rest on the others.
+     - A few in a few hundred matter little. With many, use
+       ``method="lr"`` where the model offers it.
+   * - *No finite maximum* (when the model was fitted)
+     - The fit ran off without settling: the data do not determine this model.
+       ``model.maximum`` says so. Some of its bounds are refused.
+     - Do not use a Wald or a bootstrap bound here. A likelihood-ratio bound,
+       where it is offered, can still say which values the data rule out. Or
+       fit a simpler model: hold a parameter (``fixed=``), drop the offset or
+       the covariate that ran off, or use the family the warning names.
+   * - *The Wald bound on the quantile is not to be trusted at every p*
+     - The model says that only a share of the units ever fails, or that a
+       share failed at 0, and the ``p`` asked for is within that share's own
+       error. The quantile may be infinite there (or 0), and the default bound
+       does not allow for it.
+     - ``method="lr"`` on a distribution, ``method="bootstrap"`` on a
+       regression, as the warning says.
+   * - *The mean is not defined* at some rows
+     - For those covariates the model is not a distribution (an additive hazard
+       that falls below 0).
+     - Do not use the model at those rows.
+   * - Anything else
+     - The message says what is in doubt.
+     - What the message says to use.
+
+A bound can also be refused: a ``ValueError``, not a number. That is
+deliberate. SurPyval refuses a bound it knows to be wrong for the fit in hand,
+and the message names what to use instead.
+
+What the warnings cannot see
+----------------------------
+
+The check after a likelihood-ratio search is a good test of the search, and no
+more than that. A Wald or a bootstrap bound has no such check, so its silence
+says less.
+
+- **It looks near the bound.** It steps outwards from the bound along the edges
+  of the region. If the region has a second piece, away from the first, the
+  check does not find it.
+- **An interval is one piece.** Sometimes two separate ranges of values both
+  fit the data, and the interval reports only the one around the estimate. It
+  is found by walking out from the estimate to the first value that is rejected
+  on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II
+  fit's ``alpha`` on a small data set has the 90% set [2.8, 6.9] and
+  [11.25, 17.92], and the interval [11.25, 17.92] (#1739). Finding every piece
+  would need a global search, which is not done. A bound on a function (``cb``,
+  ``quantile_cb``, ``mean_cb``) is one piece of that function's values in the
+  same way.
+- **It looks outwards only.** A bound that is too far from the estimate is not
+  noticed. (``bound_check``, below, does notice.)
+- **It says nothing about coverage.** A bound can be exactly what its method
+  defines, and the method can still suit your data badly.
+
+Checking a bound yourself
+-------------------------
+
+**Ask for it by a second method.** This is the quickest check. Here is the life
+that 10% of the units fail before (B10), from 22 units of which 19 failed:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118,
+         150, 54, 103, 110, 56, 150, 150]
+    c = [0] * 15 + [1] + [0] * 4 + [1, 1]
+    model = surv.Weibull.fit(x, c=c)
+
+    print("estimate ", model.qf(0.1))
+    print("wald     ", model.quantile_cb(0.1))
+    print("lr       ", model.quantile_cb(0.1, method="lr"))
+    print("bca      ", model.quantile_cb(0.1, method="bca", random_state=1))
+
+Methods that agree do not prove each other right, but methods that disagree
+show how much the answer depends on the choice. Here the lower end goes from
+19.9 (Wald) to 16.6 (BCa): the Wald bound is the optimistic one, as it often is
+for a low quantile from a small sample.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _w = model.quantile_cb(0.1)
+    _l = model.quantile_cb(0.1, method="lr")
+    _b = model.quantile_cb(0.1, method="bca", random_state=1)
+    assert [round(float(v[0]), 1) for v in (_w, _l, _b)] == [19.9, 17.2, 16.6]
+
+**Have the fit confirm it.** ``bound_check`` holds a parameter at its bound,
+fits everything else again with the ordinary ``fit``, and says whether the fit
+gets worse by as much as it should there. None of the code that searched for
+the bound takes part, so this is a second, independent calculation:
+
+.. jupyter-execute::
+
+    check = model.bound_check("beta")
+    print(check)
+
+*Agrees* means that the bound is where it should be; *short* that it is too
+close to the estimate, and *past* that it is too far. A side that is open is
+not judged. ``values=`` holds the parameter at further values of your own, which
+is how to look for a second piece of the region beyond the bound.
+:doc:`Coverage`, "Checking one bound yourself", explains each verdict.
+
+It takes the bounds on a parameter (``param_cb``) of the parametric
+distributions and regressions. It does not take a bound on a function of them,
+such as ``cb`` or ``quantile_cb``.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert check.status == ["agrees", "agrees"], check
+
+**Measure its coverage at your design.** ``coverage_check`` takes your fitted
+model as the truth, simulates data sets like yours from it, and counts how often
+the bound holds:
+
+.. code-block:: python
+
+    print(model.coverage_check(0.1, on="quantile", bound="lower",
+                               method="lr", random_state=1))
+
+:doc:`Coverage` explains the result. On this fit, the Wald lower bound on the
+B10 life that claims 95% holds the truth 90% of the time.
+
+**Refit without the part in doubt.** When a warning names a parameter (an
+offset, a shape, a coefficient), fit the model again with it held at a value you
+can defend (``fixed=``), or without it. If the bound you care about hardly
+moves, the doubt does not matter for your question. If it moves a lot, the
+answer rests on that parameter, and the data say little about it.
+
+Known limits
+------------
+
+These are the shortfalls known when 0.34 was released. A number is the open
+issue's.
+
+**No warning.** The number, or its silence, can mislead:
+
+- *Additive hazards regressions, at covariates where the failure rate might,
+  within its uncertainty, be negative, which is impossible.* The default
+  (Wald) ``cb``, ``quantile_cb`` and ``rmst_cb`` do not say that part of the
+  interval is not a distribution (#1987).
+- *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
+  can be above 1 where some of the rows averaged over have a negative hazard
+  (#2007).
+- *A covariate path given as a function,* with a jump away and back that is very
+  brief. Such a pulse can be missed whole, and its share of the cumulative
+  hazard with it: on one example the 95% bounds moved by up to 0.9%. Give the
+  times at which the path jumps
+  (``CovariatePath.from_callable(..., breakpoints=...)``).
+- *DiscreteTimeRegression,* ``cb(method="bootstrap")``. Each refit's curve is
+  read at slightly the wrong covariate values, so the bounds are not quite those
+  of the refits: on one example of 60 units the logarithm of the cumulative
+  hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
+- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
+  likelihood-ratio bound on an end of the support or on a shape can stop short:
+  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
+  the region reaches 2.28. ``bound_check`` shows it (#1872).
+- *The hazard or the density at time 0* (``cb(0, on="hf")``, ``on="df"``) of a
+  distribution where it is infinite for a shape below 1 and 0 above it, such as
+  the Weibull. Where the data allow both, the likelihood-ratio interval is
+  ``[0, inf]``; it is given as ``[inf, inf]`` or ``[0, 0]``, whichever the
+  estimate has (#2045).
+- *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
+  ask for more. A two-sided 99% bound then rests on the single most extreme
+  refit at each end, and moves a good deal from one ``random_state`` to
+  another; at a higher level it is still that refit, and stops growing. Ask
+  for at least ``n_boot=2000`` at 99%, which leaves about ten refits beyond
+  each end, and ten times as many at 99.9% (#1907).
+
+**A warning, and a number that is short or meaningless:**
+
+- *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
+  ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
+  one that took a search says that it may. Without covariates this is rare: two
+  ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
+  short. With covariates and few subjects it is not: in 30 simulated studies of
+  25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
+  region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
+- *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
+  can be a fifth too small (#1922).
+- *A distribution with an offset.* Likelihood-ratio bounds can stop short: by
+  0.06% and 0.15% on two bounds measured; and on one of 24 simulated data sets,
+  whose fit says that it has no finite maximum (the offset runs off to minus
+  infinity), by 0.6% to 2.6% at 80%, not every one with a warning (#1926).
+- *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
+  a likelihood-ratio bound on a function (``cb``) at 99% can wander without
+  end, so it is stopped after it has tried 20,000 sets of parameter values a
+  side, which takes some minutes. The bound is then the furthest point it had
+  found, and may be short: compare it with ``method="bootstrap"``.
+- *CrowAMSAA with an inverse Gaussian frailty.* Above 99%, the likelihood-ratio
+  upper bound on the cumulative incidence can be a number like 1e151. Read it
+  as "no upper bound" (#1863).
+- *The 4-parameter Beta* (``Beta4``), where the data cannot rule out a shape
+  below 1. The likelihood is then unbounded, with an end of the support on the
+  smallest or the largest observation. The likelihood-ratio interval on that end
+  can run past the observation, to infinity. A bound on a function (``cb``,
+  ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
+  region: there is none, and not every one of these says so. Hold the ends if
+  you know them (#1872).
+
+**Slow:**
+
+- *ExponentialAH.* A likelihood-ratio ``rmst_cb`` may not finish in minutes
+  where the bound is the whole of the time restricted to (#2008).
+
+**Not checked after the search,** though no wrong number is known:
+
+- *DiscreteTimeRegression.* The likelihood-ratio bounds on ``sf``, ``ff`` and
+  ``Hf`` (#1962).
+- *JelinskiMoranda.* The likelihood-ratio bounds on ``N`` and the remaining
+  faults; and those on ``phi``, the current rate and the MTBF, where the bound
+  on ``N`` runs more than 100,000 past its lowest value (#1963).
+
+**Refused,** because the bound was found wrong, or could not be checked against
+an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.
+The widest case is the likelihood-ratio bounds of additive hazards regressions,
+which are offered on the ``Exponential`` baseline only.
+
+If you meet a bound that looks wrong and is not on this list, please
+`report it <https://github.com/derrynknife/SurPyval/issues>`_ with the data and
+the call.

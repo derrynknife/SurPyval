@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### One page on how far to trust a bound (21 Dec 2026, #2005)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `docs/Trusting a Bound.rst` says in one place what is tested about a bound and what is not, what the main warnings mean and what to do, what they cannot see, how to check a bound (`bound_check`, `coverage_check`, a second method), and the shortfalls known at the release. | maintainer | Making every bound right for any model, any data and any level is out of reach; a user should be able to see the limits and have the tools to check. | done |
+| The page's "Known limits" is brought up to date at each release: a shortfall that is found and not fixed is listed there, with its issue. What two other pages said of the check after a search and of an interval being one piece moved there. | proposed | A list that is not kept is worse than none, and three accounts of the same thing drift apart. | done |
+
 ### The mean of a heavy-tailed regression, and likelihood-ratio bounds on a function at an edge of its range (22 Dec 2026, #2040)
 
 | Decision | By | Reason | Status |

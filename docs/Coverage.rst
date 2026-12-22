@@ -18,7 +18,8 @@ printed (named just below): one row per checked cell, with the design it
 was measured at. The numbers are
 reported as they are. A coverage below the nominal level at n = 30 says
 how the method behaves at n = 30 for that model; it is not a claim about
-other sample sizes or models.
+other sample sizes or models. :doc:`Trusting a Bound` sets this beside the
+other ways a bound can mislead, and says how to check one.
 
 .. include:: coverage/run.rst.inc
 

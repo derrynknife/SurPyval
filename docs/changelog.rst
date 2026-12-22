@@ -513,7 +513,11 @@ for an option's value.
   20 units failed, and 41% estimated to fail, the 95% lower bound on the
   median was 11.9 for 5.34. The bounds are now searched from points of the
   likelihood region where the function is inside its range, as an offset
-  model's have been at a time before its estimated offset.
+  model's have been at a time before its estimated offset. The hazard and
+  the density at time 0 are not among them (#2045): a ``Weibull``,
+  ``Gamma`` or ``LogLogistic`` fit still has ``[inf, inf]`` or ``[0, 0]``
+  there where the data allow shapes on both sides of 1, which makes the
+  bounds ``[0, inf]``.
 - The Wald bounds of ``mean_cb`` and ``mrl_cb`` say so where the mean is
   infinite at the estimate because of a heavy tail, and name the methods
   that can still bound it (#2040). They stay ``[inf, inf]``, as do those of
@@ -1394,6 +1398,12 @@ for an option's value.
 
 **Documentation.**
 
+- A new page, :doc:`Trusting a Bound`: what is tested about a confidence
+  bound and what is not, what the main warnings mean and what to do about
+  them, what they cannot see, how to check a bound yourself, and the
+  shortfalls known at this release. What :doc:`Choosing a Model` and
+  :doc:`Parametric SurPyval Modelling` said of this moved there, and both
+  link to it (#2005).
 - The multivariate guide and this changelog say what the copula's BCa
   jackknife leaves out: one unit at a time, a row of count ``n`` being
   ``n`` units (they said "the rows") (#1907).

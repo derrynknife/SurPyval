@@ -17,7 +17,7 @@ piece of it, with no warning.
   GumbelLEV or LogLogistic: the region has a second piece, apart from the
   estimate's, whose values of the bounded function overlap the estimate's
   piece's and pass them. A bound is the first crossing of the function's
-  profile (``Choosing a Model.rst``), so it should reach them; the 95%
+  profile (``Trusting a Bound.rst``), so it should reach them; the 95%
   upper bounds on ``hf(3)`` at ``Z = [0, 1.8]`` were 16 to 20% short
   (``test_the_bound_was_short_of_the_region``).
 - GumbelAH: the 99% lower bound on ``hf(14)`` at ``Z = [1, 0.7]`` was

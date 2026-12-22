@@ -4480,6 +4480,11 @@ def render(data):
     add("-----------------------------")
     add("")
     add(
+        "How far to trust a bound offered here, what its warnings mean and "
+        "how to check one are in :doc:`Trusting a Bound`."
+    )
+    add("")
+    add(
         "Only two-sided bounds are called: a one-sided bound (``bound="
         "'lower'`` or ``'upper'``) is not, though the conformance suite "
         "checks it is the matching end of the two-sided bound at twice the "

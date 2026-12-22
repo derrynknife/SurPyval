@@ -11,6 +11,8 @@ Every model of the conformance registry, every bound method its fit has (those t
 What this page does not cover
 -----------------------------
 
+How far to trust a bound offered here, what its warnings mean and how to check one are in :doc:`Trusting a Bound`.
+
 Only two-sided bounds are called: a one-sided bound (``bound='lower'`` or ``'upper'``) is not, though the conformance suite checks it is the matching end of the two-sided bound at twice the level. Only the first ``bound_type=`` / ``variance=`` / ``interp=`` variant a row lists is called; the others are the conformance suite's sweeps. A function is called at one time of the query, so a bound offered at some times and refused or NaN at others can show either way. "Still running at the limit" depends on the machine and its load: the calls were made on a shared machine, and the same call can finish under the limit elsewhere; a call still running at the limit was timed again alone, up to 300 s, except 36: 19 listed below as still running after the limit, and 17 whose later parameters were not called because an earlier one ran out of time (the joint models', not timed again for want of machine time, and four RoystonParmar cells whose timing overlapped another job on the machine and was set aside). The evidence marks (r, c) are recorded by hand, in the script's ``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in as references are added: a cell with none says that none is recorded, not that none exists.
 
 Legend
