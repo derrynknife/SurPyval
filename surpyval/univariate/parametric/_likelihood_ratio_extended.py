@@ -24,7 +24,7 @@ Two things differ from a plain model's searches:
   the offset), and at a time before the estimated offset it is at the
   edge of its range at the estimate but not over the whole region: its
   bound is searched from a point of the region where the offset is below
-  that time (``_OffsetStartSearch``).
+  that time (``_lr_edge_start.EdgeStartSearch``, every family's search).
 """
 
 from __future__ import annotations
@@ -44,7 +44,6 @@ from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
 from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
 from surpyval._likelihood_ratio.search import LRCoord as _LRCoord
 from surpyval._likelihood_ratio.search import LRPath as _LRPath
-from surpyval._likelihood_ratio.search import PsiBoundSearch as _PsiBoundSearch
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
@@ -68,55 +67,6 @@ _LR_NEAR_EDGE = 1.0
 #: The first step of that walk where the parameter has no Wald standard
 #: error (an estimate on the edge has none).
 _LR_EDGE_STEP = 1e-3
-
-
-class _OffsetStartSearch(_PsiBoundSearch):
-    """``_PsiBoundSearch`` for a function that is at an edge of its range
-    at the estimate but not over the whole likelihood region: the
-    survival at a time before the estimated offset is 1 there (its logit
-    is infinite), and below 1 wherever the region holds an offset below
-    that time.
-
-    The bound on the side away from the edge is searched as usual, from
-    the point of the region found so far (the parameters' walks and the
-    traced boundary) where the function is most extreme on that side; the
-    side at the edge is the edge. Where no point of the region found has
-    the function inside its range, both bounds are the edge, as for a
-    plain model.
-    """
-
-    def run(
-        self,
-        want_lower: bool,
-        want_upper: bool,
-        seeds: list[list[npt.NDArray]],
-        trace: list[npt.NDArray] | None,
-    ) -> tuple[float, float]:
-        psi_hat = self.psi_of(self.theta_of(self.u_hat))
-        if not onp.isinf(psi_hat):
-            return super().run(want_lower, want_upper, seeds, trace)
-        side = 1.0 if psi_hat > 0 else -1.0
-        best, best_psi = None, np.nan
-        points = [u for group in seeds for u in group] + list(trace or [])
-        with np.errstate(all="ignore"):
-            for u in points:
-                u = self.model._lr_start(u, self.box)
-                psi = self.psi_of(self.theta_of(u))
-                if not onp.isfinite(psi) or not self.dev_u(u) <= self.crit:
-                    continue
-                if best is None or side * (psi - best_psi) < 0:
-                    best, best_psi = u, float(psi)
-        if best is None:
-            return psi_hat, psi_hat
-        # The searches' origin and first start: a point of the region
-        # where the function is inside its range.
-        self.u_hat = np.asarray(best, dtype=float)
-        lower, upper = super().run(
-            want_lower and side > 0, want_upper and side < 0, seeds, trace
-        )
-        if side > 0:
-            return lower, psi_hat if want_upper else np.nan
-        return psi_hat if want_lower else np.nan, upper
 
 
 class ExtendedProblem(LikelihoodProblem):
@@ -256,7 +206,6 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     gamma = 0.0
     f0 = 0.0
     lfp_p = 1.0
-    _psi_search_class = _OffsetStartSearch
 
     def __init__(self, model: Any, held: set[int] | None = None) -> None:
         self.model = model

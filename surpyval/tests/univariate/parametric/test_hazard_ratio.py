@@ -191,6 +191,70 @@ def test_numerical_moments_against_closed_forms():
     np.testing.assert_allclose(normal.var(), 4 * (1 - 1 / math.pi), rtol=1e-8)
 
 
+def test_a_zero_inflated_model_with_an_offset():
+    # Those dead on arrival are at 0, not at the offset: 7.94 for 6.84
+    alive = 0.7**0.7
+    plain = sp.LogNormal.from_params([1.0, 0.5], hr=0.7)
+    model = sp.LogNormal.from_params([1.0, 0.5], gamma=5.0, f0=0.3, hr=0.7)
+    m1, m2 = plain.mean(), plain.moment(2)
+    assert model.mean() == pytest.approx(alive * (5 + m1), rel=1e-9)
+    second = alive * (25 + 10 * m1 + m2)
+    assert model.moment(2) == pytest.approx(second, rel=1e-9)
+
+
+# The parameters of a life in units of ``s``
+UNITS = {
+    "LogNormal": lambda s: [np.log(10 * s), 0.8],
+    "Gamma": lambda s: [2.3, 0.2 / s],
+    "Normal": lambda s: [-3 * s, 4 * s],
+    "Logistic": lambda s: [10 * s, 4 * s],
+    "Gumbel": lambda s: [2 * s, 4 * s],
+}
+
+
+@pytest.mark.parametrize("name", sorted(UNITS))
+def test_the_unit_of_time_does_not_matter(name):
+    # Lives of ten million cycles had a mean, a second moment and a mean
+    # residual life of about -1, and ones of 1e-5 a mean of 0
+    def summaries(s):
+        model = getattr(sp, name).from_params(UNITS[name](s), hr=0.6)
+        return np.r_[
+            model.mean() / s,
+            model.moment(2) / s**2,
+            model.mrl(np.array([0.0, 5.0, 20.0]) * s) / s,
+            model.entropy() - np.log(s),
+        ]
+
+    want = summaries(1.0)
+    for s in (1e-6, 1e-3, 1e3, 1e7):
+        np.testing.assert_allclose(summaries(s), want, rtol=1e-8)
+
+
+def test_the_bounds_on_a_mean_in_a_large_unit():
+    x = np.random.default_rng(4).lognormal(np.log(12.0), 0.7, 40)
+    small = sp.LogNormal.fit(x, hr=0.6)
+    large = sp.LogNormal.fit(1e6 * x, hr=0.6)
+    for method in ("wald", "lr"):
+        got = large.mean_cb(method=method) / 1e6
+        assert got == pytest.approx(small.mean_cb(method=method), rel=1e-5)
+        got = large.mrl_cb([5e6], method=method) / 1e6
+        want = small.mrl_cb([5.0], method=method)
+        assert got == pytest.approx(want, rel=1e-5)
+
+
+def test_the_residual_life_of_a_heavy_tail_is_infinite():
+    # (the survival falls as t ** -0.63: -46 before)
+    model = sp.LogLogistic.from_params([10.0, 0.9], hr=0.7)
+    assert model.mean() == np.inf and model.moment(2) == np.inf
+    assert (model.mrl([0.0, 5.0, 1e4]) == np.inf).all()
+    # and falling as t ** -1.8, the mean alone is finite
+    model = sp.LogLogistic.from_params([10.0, 3.0], hr=0.6)
+    mean = 10 * math.gamma(4 / 3) * math.gamma(0.6 - 1 / 3) / math.gamma(0.6)
+    assert model.mean() == pytest.approx(mean, rel=1e-9)
+    assert model.mrl([0.0])[0] == pytest.approx(mean, rel=1e-9)
+    assert model.moment(2) == np.inf
+
+
 def test_limited_failure_population_never_fails():
     model = sp.Gamma.from_params([2.0, 1.0], lfp_p=0.8, hr=2.0)
     assert model.mean() == np.inf and model.var() == np.inf

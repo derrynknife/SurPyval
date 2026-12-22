@@ -660,6 +660,86 @@ def test_the_likelihood_does_not_depend_on_the_point_asked_before():
     assert lower == pytest.approx([0.8342089050], rel=1e-8)
 
 
+#: Points far from three fits of ``truth`` below, in the order of
+#: ``parameter_names`` (a, b, sd_a, sd_b, corr_a_b, sd_noise, alpha, beta,
+#: marker_effect), with the negative log-likelihood there: as found by
+#: walking out from the fit in 40 steps, and in 400, each item's mode
+#: searched from the last step's.
+_FAR = {
+    (12, 125): (
+        [-0.7698, -2.392e-5, 91.38, 2.551e-3, -0.99, 2.726, 1.857e5, 2.873]
+        + [92.81],
+        335.7217765,
+    ),
+    (18, 9): (
+        [2.17149, 0.0276131, 2.10073, 0.220082, -0.425708, 0.642343, 1924.36]
+        + [3.53632, 66.2208],
+        636.0996017,
+    ),
+    (12, 1): (
+        [2.25799, 0.00476714, 3.06893, 0.00844934, 0.999, 1.36552, 1.20681]
+        + [30.2078, 11.0536],
+        8889.9608677,
+    ),
+}
+
+
+@pytest.mark.parametrize("n, seed", _FAR)
+def test_the_likelihood_far_from_the_fit(n, seed):
+    # The search for each item's mode started from its mode at the fit and
+    # ended after 200 steps, wherever it was: these read 2e56, 8e54 and
+    # 15080. At the second and third 200 steps are not enough from the
+    # prior's mean either.
+    truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
+    items, _ = simulate(n=n, seed=seed, every=60.0, truth=truth)
+    model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
+    assert model.maximum == "verified"
+    point, expected = _FAR[n, seed]
+    got = _bounds.region(model).neg_ll(np.array(point))
+    assert got == pytest.approx(expected, rel=1e-8)
+
+
+def test_a_search_without_end_stops_and_warns(monkeypatch):
+    # A 99% bound of a fit to 12 items wanders far outside the region and had
+    # no end in reach after 3,000 s, so each side of a search stops at
+    # ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
+    # of the region it has met, and the call says that it is not confirmed.
+    from surpyval.tests._helpers import fresh_conformance_fit
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    Z = CASE_BY_NAME["WeibullJointPH"].Z[0]
+
+    def lower(model, most):
+        monkeypatch.setattr(_bounds, "_MOST_LIKELIHOODS", most)
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            (got,) = model.cb(
+                [300.0], Z, on="sf", alpha_ci=0.2, bound="lower", method="lr"
+            )
+        # (the count is of one search: what comes next has no limit)
+        assert _bounds.region(model).likelihoods_left == {}
+        return got, [str(r.message) for r in rec]
+
+    model = fresh_conformance_fit("WeibullJointPH")
+    whole, said = lower(model, 20_000)
+    assert whole == pytest.approx(0.7729477555763922, rel=1e-8) and not said
+    # Stopped part of the way it is inside the region, short of its end
+    model = fresh_conformance_fit("WeibullJointPH")
+    part, said = lower(model, 20)
+    assert whole * (1 + 1e-6) < part < model.sf([300.0], Z)[0]
+    assert len(said) == 1 and "not confirmed" in said[0]
+    # ... also where no straight line within the region joins the points it
+    # met to the estimate: the bound came back as the estimate itself
+    with monkeypatch.context() as patch:
+        patch.setattr(_bounds._LimitedSearch, "joined", lambda *a: False)
+        unjoined, said = lower(fresh_conformance_fit("WeibullJointPH"), 20)
+    assert unjoined == pytest.approx(part, rel=1e-6)
+    assert len(said) == 1 and "not confirmed" in said[0]
+    # ... and a search with enough of them is as on a fit asked nothing
+    again, said = lower(model, 20_000)
+    assert again == pytest.approx(whole, rel=1e-8) and not said
+
+
 def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     # The fit holds the nodes while it searches, and the region places
     # them at each point: beside this fit, a verified maximum, a point's
