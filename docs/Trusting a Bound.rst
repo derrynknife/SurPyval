@@ -279,33 +279,44 @@ Known limits
 These are the shortfalls known when 0.34 was released. A number is the open
 issue's.
 
-**No warning.** The number, or its silence, can mislead:
+**The number can be short, or meaningless.** Each of these gives a warning when
+it can matter, unless its entry says otherwise:
 
 - *Additive hazards regressions, at covariates where the failure rate might,
-  within its uncertainty, be negative, which is impossible.* The default
-  (Wald) ``cb``, ``quantile_cb`` and ``rmst_cb`` do not say that part of the
-  interval is not a distribution (#1987).
+  within its uncertainty, be negative, which is impossible.* Part of the
+  default (Wald) interval then belongs to no distribution. ``cb``,
+  ``quantile_cb``, ``mean_cb`` and ``rmst_cb`` say so; ``cs_cb``, ``cb_tvc``,
+  ``rmst`` and ``rmst_diff`` do not. Compare with ``method="bootstrap"``
+  (#1987).
 - *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
-  can be above 1 where some of the rows averaged over have a negative hazard
-  (#2007).
+  can be above 1 where some of the rows averaged over have a negative cumulative
+  hazard. The curve and its bounds say how many do (#2007).
 - *A covariate path given as a function,* with a jump away and back that is very
   brief. Such a pulse can be missed whole, and its share of the cumulative
-  hazard with it: on one example the 95% bounds moved by up to 0.9%. Give the
-  times at which the path jumps
-  (``CovariatePath.from_callable(..., breakpoints=...)``).
+  hazard with it: on one example the 95% bounds moved by up to 0.9%. A
+  regression's call along the path says when it has missed one, unless the
+  pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
+  and a multi-state model along one, do not say so. Give the times at which the
+  path jumps (``CovariatePath.from_callable(..., breakpoints=...)``).
 - *DiscreteTimeRegression,* ``cb(method="bootstrap")``. Each refit's curve is
   read at slightly the wrong covariate values, so the bounds are not quite those
   of the refits: on one example of 60 units the logarithm of the cumulative
-  hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
+  hazard was off by up to 0.08. Every such call says so. Use ``method="lr"``
+  (#1894).
+- *ExponentialAH with a constant among its covariates:* an intercept, say, or an
+  indicator for every group. The baseline's rate is a constant too, and the
+  search for a likelihood-ratio bound can stop short: on one data set 0.0071
+  where the region of a parameter reaches 0.0086, and on another [0.239, 0.463]
+  for a survival whose bounds are [0.223, 0.479]. Every likelihood-ratio bound
+  of such a fit says so. Leave the column out: the model is the same without it
+  (#2049).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to
-  another; at a higher level it is still that refit, and stops growing. Ask
-  for at least ``n_boot=2000`` at 99%, which leaves about ten refits beyond
-  each end, and ten times as many at 99.9% (#1907).
-
-**A warning, and a number that is short or meaningless:**
-
+  another; at a higher level it is still that refit, and stops growing. Every
+  such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
+  leaves about ten refits beyond each end, and ten times as many at 99.9%
+  (#1907).
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two

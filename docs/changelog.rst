@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
+v0.34 (22 December 2026)
+------------------------
 
 **Upgrading from 0.33.** The names and option values 0.33 deprecated are
 removed (see **Removed**): run your code or tests on 0.33 with
@@ -151,8 +151,8 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   which has no bootstrap, the Wald bound (the default), which is
   approximate in small samples. A fit with weights keeps its own refusal
   (the weighted likelihood-ratio statistic is not chi-squared), as before,
-  and a net function of a competing-risks cause that is not a
-  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  and a net function of a competing-risks cause that has no such gap
+  keeps its bound. A restored multi-state model that
   rebuilds its likelihood from its data (a panel model, or a joint fit to
   interval-censored moves or right-truncated units) refuses too, naming
   the Wald bound, as it has no bootstrap. The additive hazards docs give
@@ -160,8 +160,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   bootstrap's warnings about refits that did not reach a maximum (of the
   model, and of the competing-risks and multi-state models built on it)
   and the panel multi-state model's warning of a transition with few
-  moves no longer suggest ``method='lr'`` on such a model. The other
-  additive hazards baselines keep their likelihood-ratio bounds. The
+  moves no longer suggest ``method='lr'`` on such a model. The
   issue tracking the search (#1884) stays open. The additive hazards
   models' warning of a point outside their support now says that a bound
   there is nan too, the model's value at that covariate row being
@@ -249,6 +248,35 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   ``"no finite maximum"``. A fit with both ends outside the data
   (``model.maximum`` is ``"verified"``) keeps every bound, unchanged
   (#1862).
+- ``DestructiveDegradationModel.from_dict`` takes its dict as
+  ``model_dict``, as every other model's does. It was ``d``, so only a call
+  that named it has to change.
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
 
 **Added.**
 
@@ -277,6 +305,28 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   the mean residual life of an ``ExpoWeibull``, where the right one can be finite
   (#2047); and, in the warning of a fit whose offset runs off, those on a
   function (#1926). No bound changes.
+
+- **Six known faults that said nothing now warn.** No number changes, and each
+  stays under "Known limits" in :doc:`Trusting a Bound` until it is fixed:
+
+  - the Wald bounds of an additive hazards regression (``cb``, ``quantile_cb``,
+    ``rmst_cb``) where the interval reaches parameters at which the hazard is
+    negative, as ``mean_cb`` does (#1987);
+  - ``direct_adjustment`` on an additive hazards regression, where some of the
+    rows averaged over have a negative cumulative hazard, so that the adjusted
+    survival can be above 1 (#2007);
+  - ``Hf_tvc``, ``sf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` along a
+    ``CovariatePath`` given as a function that changes so briefly that the call
+    missed it: list the times in ``breakpoints``;
+  - ``cb(method="bootstrap")`` of a ``DiscreteTimeRegression`` with covariates,
+    whose bounds are approximate, as each refit's curve is read at covariates
+    scaled as the original fit scaled them (``method="lr"`` and the Wald
+    default are not affected) (#1894);
+  - the likelihood-ratio bounds of an ``ExponentialAH`` with a constant among
+    its covariates, which can be short (#2049);
+  - a bootstrap or BCa bound at 99% or above that rests on the most extreme
+    refit or two, as a two-sided 99% bound from 200 refits does: the warning
+    gives the ``n_boot`` to ask for (#1907).
 
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
@@ -427,35 +477,6 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   any vine; truncation is still refused. See "Vines" in the
   multivariate guide.
 
-**Changed.**
-
-- **Vine likelihoods far in the tails are now right (intentional
-  numerical change).** A vine's density and h-functions were evaluated
-  on the probability scale and clipped at ``1e-10`` from 0 and 1,
-  values and the conditional probabilities carried through the trees
-  alike. Where one reached the clip the log-likelihood was wrong: for a
-  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
-  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
-  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
-  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
-  row with ``u`` left-censored (so an end's closed form) -23.9317 at
-  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
-  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
-  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
-  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
-  as its normal score, unclipped (each built-in family's density and
-  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
-  within ``1e-12`` of the exact values. Fits of data that come nowhere
-  near the clip do not move (the docstrings' fits, and one of 300 draws
-  censored at both ends, agree with v0.33 to 12 digits); fits with
-  values or conditional probabilities within ``1e-10`` of 0 or 1 move
-  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
-  vine with one value left-censored where its margin's probability is
-  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
-  2.361, 0.449 and 3.429. A pair-copula family
-  that is not built in (a user's own ``Copula``) is still evaluated on
-  the probability scale, clipped as before.
-
 **Removed.**
 
 What 0.33 deprecated is gone. Each old name or value now raises, naming
@@ -540,6 +561,16 @@ for an option's value.
   one of its own family, and was right.) The mean and moments of a
   zero-inflated model with an offset and a hazard ratio counted the units
   dead on arrival as failing at the offset.
+- The mean life of a ``RoystonParmar``, of a
+  ``ParametricCompetingRisksRegression`` and of a promotion-time cure
+  (``mean(susceptible=True)``), and the ``mrl`` of a Bayesian fit, depended on
+  the unit of time in the same way, with no warning (#2041). Lives in the
+  millions had a mean of -1 and lives near 1e-6 a mean of 0; the
+  competing-risks mean counted only the part up to its median. They are now
+  the same in every unit, and the three means are ``inf`` where the survival
+  falls no faster than ``1 / t`` (a ``RoystonParmar`` on the odds scale with a
+  last slope below 1 gave a number). An ``mrl`` that is infinite still comes
+  out as a number (#2058).
 - ``mean`` and ``moment`` of a custom distribution, and of a model with a
   hazard ratio, gave a number where the integral is infinite, with no
   warning, and the bounds followed it (#2040): 2778 for a log-logistic life
@@ -931,12 +962,7 @@ for an option's value.
   ``DiscreteTimeRegression``, ``JointFrailty``, the recurrent shared
   frailty models and ``BinomialRegression`` (which now also refuses a
   ``method`` it does not offer on an aliased coefficient, where it
-  returned ``nan``). Every other bound is unchanged. Not yet reached
-  (#1946): ``QuantileRegression``, the proportional intensity models,
-  ``PanelMultiStateRegression``, ``PanelCountRegression``, the
-  ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
-  ``CoxAalen``, ``LandmarkCox.beta_cb`` and
-  ``AalenAdditive.cumulative_coefficients_cb``.
+  returned ``nan``). Every other bound is unchanged.
 
 - The bounds #1936 did not reach now say when a coefficient was aliased
   (#1946): ``QuantileRegression.param_cb`` (both forms), every method of
