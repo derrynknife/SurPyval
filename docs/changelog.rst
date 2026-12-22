@@ -476,6 +476,29 @@ for an option's value.
 
 **Fixed.**
 
+- The likelihood-ratio bounds of a ``Beta4`` limit the ends of its support
+  by what the data say of them, no more and no less (#1872):
+
+  - The interval on an end stops at its extreme observation, which the end
+    cannot pass. Where the region reaches it, the interval on ``a`` ran to
+    ``inf`` and that on ``b`` to ``-inf``, each with a warning. The warning
+    now says that the likelihood is unbounded there and what to use
+    instead, as an offset's does at the first failure.
+  - On interval-censored data the bounds on the ends and the shapes could be
+    short of their region with no warning: the start of the first interval
+    was taken for a limit on ``a``, and the end of the last for one on
+    ``b``, where the end can be inside the interval. On 200 draws known to
+    0.05 the 95% upper bound on ``a`` was 0 and is 0.042, and the 95% lower
+    bound on ``alpha`` was 2.31 and is 2.00.
+  - A right-censored time below ``a``, or a left-censored one above ``b``,
+    limits nothing. It was taken to, and no bound was found in a minute.
+  - Where the data do not rule out an end at infinity, bounds that were not
+    found in a minute are found in seconds: the search read a likelihood
+    that rounding decides.
+  - ``cb``, ``quantile_cb`` and ``mean_cb`` by ``method='lr'`` warn where
+    the region reaches the extreme observation: the likelihood is unbounded
+    there, and the extreme of a function over the region is not defined.
+
 - The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
   could stop far short of their region with no warning, at any level,
   where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).

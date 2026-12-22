@@ -13,6 +13,10 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.optimize import minimize
+from scipy.special import betainc
+from scipy.stats import beta as beta_dist
+from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASE_BY_NAME
@@ -376,3 +380,152 @@ def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
     assert lower == pytest.approx(
         _profile_lower_alpha(_INTERIOR, 0.05), rel=1e-6
     )
+
+
+def _least_neg_ll(x, end, value, width=0.0, n=1):
+    """The least negative log-likelihood of ``x`` with the end ``end``
+    held at ``value``, over the shapes and the other end. With a
+    ``width``, ``x`` are the starts of intervals that wide, ``n`` their
+    counts."""
+
+    def neg_ll(v):
+        alpha, beta = np.exp(v[:2])
+        a, b = x.min() + width - np.exp(v[2]), x.max() + np.exp(v[2])
+        a, b = (value, b) if end == "a" else (a, value)
+        if width:
+            ends = np.clip((np.array([x, x + width]) - a) / (b - a), 0, 1)
+            with np.errstate(divide="ignore"):
+                ll = np.log(np.diff(betainc(alpha, beta, ends), axis=0))
+        else:
+            ll = beta_dist.logpdf(x, alpha, beta, loc=a, scale=b - a)
+        ll = np.sum(n * ll)
+        return -ll if np.isfinite(ll) else 1e10
+
+    found = [
+        minimize(
+            neg_ll,
+            [np.log(shape), np.log(shape), np.log(gap)],
+            method="Nelder-Mead",
+            options=dict(xatol=1e-10, fatol=1e-11, maxiter=20000),
+        )
+        for shape, gap in ((1.5, 0.03), (3.0, 0.2), (6.0, 0.5))
+    ]
+    return min(r.fun for r in found)
+
+
+def test_an_interval_on_an_end_stops_at_the_extreme_observation():
+    # The 95% region reaches the corner where an end meets its extreme
+    # observation: a could not be above the smallest one, and its interval
+    # was [-0.0891, inf] (b's [-inf, 2.243]).
+    x = np.random.default_rng(0).beta(1.5, 3, 50)
+    model, _ = _fit(x=x)
+    assert model.maximum == "verified"
+    crit = chi2.ppf(0.95, 1)
+    for end, extreme, inner in (("a", x.min(), 1), ("b", x.max(), 0)):
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            got = model.param_cb(end, alpha_ci=0.05, method="lr")
+        assert got[inner] == extreme
+        (said,) = [str(w.message) for w in rec]
+        assert f"on '{end}' is the edge of its space, {extreme}:" in said
+        assert (
+            "The likelihood is unbounded where an end of the support meets "
+            "its extreme observation with a shape below 1" in said
+        )
+        assert "refit from another start" not in said
+        outer = _least_neg_ll(x, end, got[1 - inner])
+        assert 2 * (outer - model.neg_ll()) == pytest.approx(crit, abs=1e-5)
+
+
+def test_an_open_interval_on_an_end_stops_at_the_extreme_observation():
+    # Both sides were open: [-inf, inf]
+    x = beta_dist(6, 6).ppf((np.arange(30) + 0.5) / 30)
+    model, _ = _fit(x=x)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert list(model.param_cb("a", method="lr")) == [-np.inf, x.min()]
+        assert list(model.param_cb("b", method="lr")) == [x.max(), np.inf]
+    # (the open side is: this point with a = -500 is in the 95% region)
+    far = [1269722.9926, 133318.19129, -500.0, 53.051437161]
+    ll = beta_dist.logpdf(x, *far[:2], loc=far[2], scale=far[3] - far[2])
+    assert 2 * (-ll.sum() - model.neg_ll()) < 1.3 < chi2.ppf(0.95, 1)
+
+
+def test_a_censored_time_beyond_an_end_does_not_limit_it():
+    # An item still running at -1 and one found failed at 2 say nothing of
+    # a support that the other data put within -0.07 and 1.05. The
+    # searches took them for limits on its ends (a at most -1, where it is
+    # 0.04), and found no bound in a minute.
+    x = np.random.default_rng(1).beta(3, 4, 200)
+    alone, _ = _fit(x=x)
+    both, _ = _fit(x=np.r_[-1.0, x, 2.0], c=np.r_[1, np.zeros(200, int), -1])
+    for bounds in (
+        lambda m: m.param_cb("a", method="lr"),
+        lambda m: m.param_cb("b", method="lr"),
+        lambda m: m.quantile_cb(0.05, method="lr"),
+    ):
+        np.testing.assert_allclose(bounds(both), bounds(alone), rtol=1e-6)
+
+
+def test_an_end_can_be_inside_the_extreme_interval():
+    # 200 draws known to 0.05. An end is limited by the far side of the
+    # extreme interval; the near side was taken for its limit, and the
+    # bounds were 0 and 0.85, with no warning.
+    draws = np.random.default_rng(100).beta(3, 4, 200)
+    start, n = np.unique(np.floor(draws / 0.05), return_counts=True)
+    start = start * 0.05
+    model, _ = _fit(
+        x=np.c_[start, start + 0.05], c=np.full(start.size, 2), n=n
+    )
+    crit = chi2.ppf(0.95, 1)
+    for end, side, near in (("a", "upper", 0.0), ("b", "lower", 0.85)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            (got,) = model.param_cb(
+                end, alpha_ci=0.025, bound=side, method="lr"
+            )
+        assert got > near if end == "a" else got < near
+        least = _least_neg_ll(start, end, got, width=0.05, n=n)
+        assert 2 * (least - model.neg_ll()) == pytest.approx(crit, abs=1e-5)
+
+
+def test_far_out_a_bound_is_not_read_from_rounding():
+    # Where the 95% region lets an end run off to infinity (the gamma that
+    # the family tends to is in it), the shapes grow until rounding decides
+    # the likelihood. Noise there passed for the best fit, and an interval
+    # on a 5% quantile was [0, 1]: such a point has no likelihood now.
+    x = np.random.default_rng(1007).beta(2.5, 2.5, 150)
+    last = np.quantile(x, 0.8)
+    model, _ = _fit(x=np.minimum(x, last), c=(x > last).astype(int))
+    neg_ll = model._lr_searches()._lr_problem().full_neg_ll
+    assert neg_ll(model.params) == pytest.approx(model.neg_ll(), rel=1e-12)
+    assert np.isnan(neg_ll(np.array([1e16, 2.7, -6e14, 0.95])))
+    # b has no upper end: its profile rises at 1e6 only because the search
+    # goes no further, and that is no crossing
+    with pytest.warns(RuntimeWarning, match="'b' has no upper end"):
+        (got,) = model.param_cb(
+            "b", alpha_ci=0.025, bound="upper", method="lr"
+        )
+    assert got == np.inf
+
+
+def test_a_function_warns_where_the_region_reaches_an_extreme_observation():
+    # There the region holds points of any likelihood, and the extreme of a
+    # function over it is not defined
+    says = "likelihood-ratio region at this level reaches"
+    reaches, _ = _fit(x=np.random.default_rng(0).beta(1.5, 3, 50))
+    short_of, _ = _fit(x=np.random.default_rng(1001).beta(2.5, 2.5, 60))
+    for bound in (
+        lambda m: m.cb(m.qf(0.3), on="sf", method="lr"),
+        lambda m: m.quantile_cb(0.05, method="lr"),
+    ):
+        with pytest.warns(RuntimeWarning, match=says) as rec:
+            bound(reaches)
+        (said,) = [str(w.message) for w in rec if says in str(w.message)]
+        assert (
+            "reaches 'a' on the smallest observation and 'b' on the largest "
+            "observation, where the Beta4 likelihood is unbounded" in said
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            bound(short_of)

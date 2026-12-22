@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### The likelihood-ratio interval on an end of a Beta4's support (22 Dec 2026, #1872)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio searches take the data's limit on an end of the support (`ParametricProblem.support_limits`) as the bound of its space where the end is estimated outside the data (a `Beta4`'s), as an offset's is the first failure. An end estimated on the data (a `Uniform`'s) keeps its own coordinate. The limit on the lower end is the smallest time by which an item is known to have failed, on the upper end the largest that one is known to have reached. | proposed | The end moved with no bound, over a likelihood that is 0 past the data: the interval on `a` ran to `inf`. The searches of the other parameters and the functions had a limit there, but read it from every time: from the start of the first interval, inside which the end can be (bounds short with no warning, in 0.33 too), and from a right-censored time before the first failure, which limits nothing. Nothing in the shared search changes. | done |
+| The searches' likelihood of a `Beta4` is `nan` where rounding would decide it (`Beta4_._lr_rounding`, `ParametricProblem.full_neg_ll`): the shapes times the rounding of an observation's place in the support, over the data, above 1e-7. A crossing whose best point lies within a factor of 10 of that is the limit's own and leaves the side open, with the warning of a likelihood's own guard. | proposed | With the ends on a log scale a search reaches ends of 1e14 and shapes of 1e16, where the density is noise: a 5% quantile's 95% interval came out as [0, 1], silently. By then the family has settled on its limit (a gamma as one end runs off, a Normal as both do), so what is refused adds nothing to a region. Not chosen: accurate forms of the density for such shapes, which leave the rounding of the ends themselves. | done |
+| A likelihood-ratio bound on a function of a `Beta4` whose region reaches the corner where an end meets its extreme observation warns, and returns what the search found. | proposed | The region holds points of any likelihood there, so the extreme of a function over it is not defined. An offset model's bound is `nan` in the same place; a number with a warning is kept here, as 0.33 gave one. | done |
+
 ### Likelihood-ratio searches with `lfp_p` estimated at or near 1 (22 Dec 2026, #2026)
 
 | Decision | By | Reason | Status |

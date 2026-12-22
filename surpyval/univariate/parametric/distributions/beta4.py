@@ -103,7 +103,12 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        shapes, which leaves the fitted curve in place. The Wald bounds on
        its functions (``cb``, ``quantile_cb``, ``mean_cb``) covered 0.90
        to 0.96: use those. Its likelihood-ratio bounds on the parameters
-       were not studied. On a fit with no finite maximum (an end run onto
+       were not studied; the interval on an end of the support stops at
+       its extreme observation, with a warning where the region reaches it
+       (the likelihood is unbounded there). Those on its functions warn
+       there too.
+
+       On a fit with no finite maximum (an end run onto
        its extreme observation) every bound is refused, whatever its
        ``method=`` (Wald, the default, likelihood-ratio, bootstrap or
        BCa), and ``likelihood_contour`` too: the fit is where the search
@@ -128,6 +133,26 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): alpha and beta have
     # no unit; the ends a and b are times.
     _time_roles = ("shape", "shape", "time", "time")
+
+    #: What the likelihood-ratio interval on a parameter says where its
+    #: profile ran up to where the likelihood is unbounded
+    #: (``ParametricSearches._lr_side_warnings``).
+    _lr_unbounded = (
+        "The likelihood is unbounded where an end of the support meets its "
+        "extreme observation with a shape below 1 (Smith 1985), and the "
+        "profile ran there; fix the ends with fixed={'a': value, "
+        "'b': value} for a bound from a maximum, or fit with how='MPS' and "
+        "use its bootstrap bounds."
+    )
+
+    @staticmethod
+    def _lr_rounding(params: Any) -> float:
+        """About what rounding moves one observation's log-likelihood
+        (``ParametricProblem.full_neg_ll``): the shapes times the rounding
+        of its place in the support, ``(x - a) / (b - a)``. As an end of the
+        support runs off, to the gamma or the Normal that the family tends
+        to, its shape grows without limit."""
+        return 4.0 * float(np.finfo(float).eps) * float(params[0] + params[1])
 
     def __init__(self, name: str) -> None:
         super().__init__(

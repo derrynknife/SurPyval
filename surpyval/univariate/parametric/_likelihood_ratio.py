@@ -14,6 +14,7 @@ zero-inflated or hazard-ratio model's are ``ExtendedLikelihoodRatio``.
 from __future__ import annotations
 
 import functools
+import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
@@ -21,11 +22,21 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 
-from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
+from surpyval._likelihood_ratio.search import (
+    LikelihoodProblem,
+    LimitFit,
+    critical_value,
+    signed_side,
+)
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
+
+#: The most that rounding may move a log-likelihood the searches read
+#: (``ParametricProblem.full_neg_ll``): a tenth of their own noise.
+_LOST_TO_ROUNDING = 1e-7
 
 
 def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
@@ -142,8 +153,18 @@ class ParametricProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         """The negative log-likelihood at ``theta`` where there is no lean
         one (``_lr_lean_data``): the distribution's own. (A regression
-        model's searches supply theirs, ``RegressionLikelihoodRatio``.)"""
+        model's searches supply theirs, ``RegressionLikelihoodRatio``.)
+
+        ``nan`` where rounding would decide it, for a family that says how
+        much it loses (``family._lr_rounding``): more than
+        ``_LOST_TO_ROUNDING`` over the data, or 100 times what is lost at
+        the estimate. A search takes noise for the best point there: a
+        4-parameter Beta with an end of its support at -6e14 read as good a
+        fit as the estimate, and its 5% quantile, 0 or 1 to rounding, made
+        the 95% interval [0, 1]."""
         m = self.model
+        if self.lost(theta) > 1.0:
+            return np.nan
         return float(
             m.dist._neg_ll_func(
                 m.surv_data,
@@ -154,6 +175,18 @@ class ParametricProblem(LikelihoodProblem):
                 hr=getattr(m, "hr", 1.0),
             )
         )
+
+    def lost(self, theta: npt.NDArray) -> float:
+        """What rounding loses of the log-likelihood at ``theta``, as a
+        share of the most the searches take (``full_neg_ll``); 0 for a
+        family that does not say (``_lr_rounding``)."""
+        m = self.model
+        rounding = getattr(m.dist, "_lr_rounding", None)
+        if rounding is None:
+            return 0.0
+        n = float(np.sum(np.abs(m.surv_data.n)))
+        most = max(_LOST_TO_ROUNDING / n**0.5, 100.0 * rounding(m.params))
+        return float(rounding(theta) / most)
 
     def lean_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray:
         """The gradient of the log-likelihood at core parameters
@@ -169,9 +202,50 @@ class ParametricProblem(LikelihoodProblem):
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         """The declared ``(lower, upper)`` of each parameter the searches
-        move (``None`` for no bound): the distribution's."""
+        move (``None`` for no bound): the distribution's, and the data's
+        (``support_limits``) for an end of the support that is estimated
+        outside them, as an offset's is the first failure. Without it the
+        interval on a 4-parameter Beta's ``a`` ran past the smallest
+        observation, to ``inf`` (#1872). An end estimated on the data (the
+        Uniform's) moves as itself, in the box of ``limits``."""
         m = self.model
-        return list(m.dist.bounds)
+        bounds = list(m.dist.bounds)
+        for i, limit in self.support_limits().items():
+            if float(m.params[i]) not in limit:
+                bounds[i] = tuple(
+                    v if np.isfinite(v) else given
+                    for v, given in zip(limit, bounds[i], strict=True)
+                )
+        return bounds
+
+    def support_limits(self) -> dict[int, tuple[float, float]]:
+        """``{index: (lower, upper)}`` of each core parameter that is an
+        end of the support (the Uniform's and the 4-parameter Beta's ``a``
+        and ``b``): what the data leave it, beyond which the likelihood is
+        0. The lower end is at most the smallest time by which an item is
+        known to have failed (a failure, a left-censored time, the end of an
+        interval), the upper end at least the largest that one is known to
+        have reached (a failure, a right-censored time, the start of an
+        interval)."""
+        m = self.model
+        support = np.asarray(
+            getattr(m.dist, "support", (0.0, 0.0)), dtype=float
+        )
+        if not np.any(np.isnan(support)):
+            return {}
+        d = m.surv_data
+        failed_by = np.concatenate([d.x_o, d.x_l, d.x_ir])
+        reached = np.concatenate([d.x_o, d.x_r, d.x_il])
+        i_lo, i_hi = m.dist.support_param_index
+        limits = {}
+        if np.isnan(support[0]):
+            limits[i_lo] = (
+                -np.inf,
+                float(np.min(failed_by, initial=np.inf)),
+            )
+        if np.isnan(support[1]):
+            limits[i_hi] = (float(np.max(reached, initial=-np.inf)), np.inf)
+        return limits
 
     def plain(self) -> bool:
         """Whether the likelihood-ratio searches may evaluate the
@@ -292,27 +366,16 @@ class ParametricProblem(LikelihoodProblem):
         """``(lower, upper)`` of each core parameter for the
         likelihood-ratio searches: its declared bounds, and for a
         parameter that is an edge of the support (the Uniform's and the
-        4-parameter Beta's ``a`` and ``b``) the data's extremes, beyond
-        which the likelihood is 0. The searches could not follow that
-        cliff: a Uniform band stalled at the estimate (#421)."""
-        m = self.model
+        4-parameter Beta's ``a`` and ``b``) the data's
+        (``support_limits``), beyond which the likelihood is 0. The
+        searches could not follow that cliff: a Uniform band stalled at
+        the estimate (#421)."""
         limits = [
             (-np.inf if lo is None else lo, np.inf if hi is None else hi)
             for lo, hi in self.declared_bounds()
         ]
-        support = np.asarray(
-            getattr(m.dist, "support", (0.0, 0.0)), dtype=float
-        )
-        if np.any(np.isnan(support)):
-            x = np.asarray(m.surv_data.x, dtype=float)
-            x = x[np.isfinite(x)]
-            i_lo, i_hi = m.dist.support_param_index
-            if np.isnan(support[0]):
-                lo, hi = limits[i_lo]
-                limits[i_lo] = (lo, min(hi, float(x.min())))
-            if np.isnan(support[1]):
-                lo, hi = limits[i_hi]
-                limits[i_hi] = (max(lo, float(x.max())), hi)
+        for i, (lo, hi) in self.support_limits().items():
+            limits[i] = (max(limits[i][0], lo), min(limits[i][1], hi))
         return limits
 
 
@@ -332,6 +395,125 @@ class ParametricSearches(EstimateAtOneHalf):
 
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """The engine's, but where the profile rose above the fit on a
+        family whose likelihood is unbounded: that family's own words
+        (``_lr_unbounded``, the 4-parameter Beta's), as an offset's has
+        them there. The engine's say to refit from another start, which
+        does not help."""
+        key = self._lr_key(idx, crit, direction)
+        rose = self.__dict__.get("_lr_above", {}).get(key)
+        why = getattr(self.dist, "_lr_unbounded", None)
+        if rose is None or why is None:
+            super()._lr_side_warnings(name, idx, crit, direction, value)
+            return
+        side = "upper" if direction > 0 else "lower"
+        warnings.warn(
+            f"The likelihood-ratio {side} bound on '{name}' is the edge of "
+            f"its space, {value}: on that side its profile rose above the "
+            f"fitted maximum (at {name} = {rose:.6g}), so no value out to "
+            f"the edge is excluded. {why}",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _lr_confirm_root(
+        self, idx: int, coord: Any, path: Any, w: float, crit: float
+    ) -> tuple[str, float, tuple | None]:
+        """The engine's, but a crossing whose minimum over the other
+        parameters lies where rounding stops the search
+        (``ParametricProblem.full_neg_ll``), or within a factor of 10 of
+        it, is the stop's, not the profile's: ``"guard"``, which leaves
+        the side open. The profile of an end that runs off to a family's
+        limit is level there, and rises only because the search may go no
+        further (a 4-parameter Beta's ``b``, 906163 for infinity)."""
+        found = super()._lr_confirm_root(idx, coord, path, w, crit)
+        if found[0] != "kept":
+            return found
+        theta = np.array(self.params, dtype=float)
+        theta[idx] = coord.from_u(w)
+        if path.w:
+            coords, _ = self._lr_coords()
+            held = self._user_fixed_idx()
+            free = [j for j in range(len(theta)) if j != idx and j not in held]
+            k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
+            theta[free] = [
+                coords[j].from_u(v) for j, v in zip(free, path.u[k])
+            ]
+        if self._problem.lost(theta) > 0.1:
+            return "guard", float("nan"), None
+        return found
+
+    def _warn_region_unbounded(
+        self, what: str, alpha_ci: float, bound: str
+    ) -> None:
+        """Warn of a bound on the function ``what`` where the likelihood
+        region at this level reaches the place where the family's
+        likelihood is unbounded: an end of the support on its extreme
+        observation, the end's own profile staying below the critical value
+        up to it and rising above the fit there (``_lr_above``). The region
+        then holds points of any likelihood, so the extreme of a function
+        over it is not defined, as for an offset on the first failure
+        (``ExtendedLikelihoodRatio._lr_corner``, whose bound is ``nan``)."""
+        if (
+            getattr(self.dist, "_lr_unbounded", None) is None
+            or self._lr_extended() is not None
+        ):
+            return
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        crit = critical_value(alpha_ci, bound)
+        if crit == 0:
+            return
+        held = self._user_fixed_idx()
+        ends = []
+        for idx, (_, hi) in self._problem.support_limits().items():
+            if idx in held:
+                continue
+            direction = 1.0 if np.isfinite(hi) else -1.0
+            self._lr_param_side(idx, crit, direction)
+            key = self._lr_key(idx, crit, direction)
+            if key in self.__dict__.get("_lr_above", {}):
+                name = self.dist.parameter_names[idx]
+                extreme = "smallest" if direction > 0 else "largest"
+                ends.append(f"'{name}' on the {extreme} observation")
+        if not ends:
+            return
+        warnings.warn(
+            "The likelihood-ratio region at this level reaches "
+            + " and ".join(ends)
+            + f", where the {self.dist.name} likelihood is unbounded (a shape "
+            "below 1 makes the density infinite at an end of the support; "
+            "Smith 1985). The data cannot rule out that degenerate fit at "
+            f"this level, so the extreme of {what} over the region is not "
+            "defined, and the bound returned is as far as the search went. "
+            "Use method='wald' instead, a larger alpha_ci, or a fit with "
+            "how='MPS' and its bootstrap bounds.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
+        """The engine's, with the warning of ``_warn_region_unbounded``."""
+        self._warn_region_unbounded(f"{on} at each time", alpha_ci, bound)
+        return super()._cb_lr(t, on, alpha_ci, bound)
+
+    def _summary_cb_lr(
+        self,
+        fns: list,
+        alpha_ci: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        limit_fns: Callable[[Any], list] | None = None,
+    ) -> npt.NDArray:
+        """The engine's, with the warning of ``_warn_region_unbounded``."""
+        self._warn_region_unbounded(what, alpha_ci, bound)
+        return super()._summary_cb_lr(
+            fns, alpha_ci, bound, what, scale, limit_fns
+        )
 
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read
