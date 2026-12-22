@@ -824,6 +824,31 @@ def test_a_functions_bound_whose_level_excludes_the_fit_is_nan(alpha_ci):
         assert np.isnan(got)
 
 
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+def test_a_two_parameter_fit_off_its_maximum_has_no_bound_at_one_half(bound):
+    # Counts less spread than a Poisson's: the NegativeBinomial stops short
+    # of its Poisson limit, 0.0014 in deviance from it, so at a one-sided
+    # level of one half the fit is outside the region. The search returned
+    # the fit itself there, with no warning (#1998's review).
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.NegativeBinomial.fit([4, 5, 5, 6, 5, 4, 5, 6])
+    ask = {"alpha_ci": 0.5, "bound": bound, "method": "lr"}
+    with pytest.warns(RuntimeWarning, match="not the maximum"):
+        model.param_cb("p", **ask)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.cb(5.0, **ask)
+    assert np.isnan(got)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.mean_cb(**ask)
+    assert np.isnan(got)
+    # (a discrete quantile is read from the band: found at no count, it
+    # does not reach p)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.quantile_cb(0.5, **ask)
+    assert not np.isfinite(got)
+
+
 # ---------------------------------------------------------------------------
 # An offset fit on the first failure, its likelihood unbounded there (#1689)
 # ---------------------------------------------------------------------------

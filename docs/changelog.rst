@@ -410,8 +410,9 @@ v0.34 (unreleased)
   and the recurrent-event models among them) it was within about 1e-4 of
   the estimate, or ``nan`` with a warning at some covariate rows far from
   the data, and is now the estimate itself. A fit that is not the maximum
-  (a simpler model fits better) still has ``nan`` there, with a warning.
-  Bounds at every other level are unchanged.
+  (a simpler model fits better) has ``nan`` there, with a warning (a
+  discrete quantile, ``inf`` with a warning). Bounds at every other level
+  are unchanged.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

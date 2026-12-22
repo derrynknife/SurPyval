@@ -9,8 +9,9 @@ at this level, and a search with every variable held returns no answer.
 
 A fit that is not the maximum (a simpler model the family tends to fits
 better, ``_lr_reference_deviance`` above 0) is outside the region. It has
-no bound at this level, and the search says so, as at every level that
-excludes the fit.
+no bound at this level: ``nan``, which the callers warn of. (The search is
+not asked there either: on a family of two parameters it returned the fit
+itself, with no warning.)
 """
 
 from __future__ import annotations
@@ -58,8 +59,11 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
     ) -> tuple[float, float]:
         """``LikelihoodRatioSearches._cb_lr_psi_bounds``, but at a
         critical value of 0 ``psi_of`` at the fit, on each side asked for
-        (``nan`` on a side that is not), where the fit is the maximum."""
-        if crit == 0 and self._lr_reference_deviance() == 0:
+        (``nan`` on a side that is not, and on both where the fit is not
+        the maximum)."""
+        if crit == 0:
+            if self._lr_reference_deviance() > 0:
+                return np.nan, np.nan
             at_fit = float(psi_of(np.array(self.params, dtype=float)))
             return (
                 at_fit if want_lower else np.nan,
