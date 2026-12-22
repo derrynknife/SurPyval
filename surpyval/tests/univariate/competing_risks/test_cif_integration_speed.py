@@ -535,6 +535,47 @@ def test_any_other_cause_is_asked_one_value_at_a_time(build):
     assert _assembly.integrand_function(weibull, f) is f
 
 
+class _InRangeOnly:
+    """A cause (normal, 30 and 1) whose ``qf`` takes a probability in
+    [0, 1] only, as a model a user brings may."""
+
+    def __init__(self):
+        self._model = sp.Normal.from_params([30.0, 1.0])
+
+    def __getattr__(self, name):
+        return getattr(self._model, name)
+
+    def qf(self, p):
+        p = np.asarray(p, dtype=float)
+        if np.any((p < 0) | (p > 1)):
+            raise ValueError("a probability outside [0, 1]")
+        return self._model.qf(p)
+
+
+STEEP_1898 = {
+    "cure": lambda: sp.Normal.from_params([30.0, 1.0], lfp_p=0.7),
+    "offset": lambda: sp.LogNormal.from_params([3.4, 0.03], gamma=2.0),
+    "mass at 0": lambda: sp.LogNormal.from_params([3.4, 0.03], f0=1e-3),
+    "raises outside [0, 1]": _InRangeOnly,
+}
+
+
+@pytest.mark.parametrize("name", STEEP_1898)
+def test_a_cause_is_asked_for_probabilities_in_0_to_1_only(name):
+    # The other cause leaves one end of the integral many decades deep and
+    # the other a few: the shallow end is not sampled past its own range,
+    # where the cause's qf warned of (or refused) probabilities outside
+    # [0, 1] that the integral did not use.
+    model = ParametricCompetingRisks.from_fitted(
+        {"a": STEEP_1898[name](), "b": sp.Exponential.from_params([1.0])}
+    )
+    times = [5.0, 12.0, 20.0, 29.0, 33.0, 60.0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        single = [model.cif(t, "a") for t in times]
+        np.testing.assert_array_equal(model.cif(times, "a"), single)
+
+
 def test_issue_1898_chunks_change_no_value(monkeypatch):
     model = ParametricCompetingRisks.from_fitted(
         {

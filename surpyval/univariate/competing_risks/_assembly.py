@@ -840,7 +840,11 @@ def _log_p_integral(
         (np.arange(most)[:, None] + (nodes[None, :] + 1.0) / 2).ravel(), jobs
     )
     probe_p, probe_dp = at(probe_job, probe_u)
-    probe_g = survivals(probe_job, probe_p)
+    # (only on the pieces each job has: past them the probe is outside the
+    # job's range, at a probability below 0 or above 1)
+    own = probe_u < pieces[probe_job]
+    probe_g = np.zeros(probe_u.shape)
+    probe_g[own] = survivals(probe_job[own], probe_p[own])
     shape = (jobs, most, 4)
     probe_p, probe_dp = probe_p.reshape(shape), probe_dp.reshape(shape)
     probe_g = probe_g.reshape(shape)
