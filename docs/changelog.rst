@@ -8,7 +8,7 @@ v0.35 (unreleased)
 **Changed.**
 
 - **A Uniform's likelihood-ratio bounds on complete data come from a formula,
-  not a search.** The likelihood region of ``n`` exact times is a triangle in
+  not a search (#2066).** The likelihood region of ``n`` exact times is a triangle in
   ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``), ``quantile_cb`` and
   ``mean_cb`` with ``method="lr"`` read their bounds off it. On ten data sets
   at 80%, 95% and 99% they are within 2e-12 (relative) of the extremes over a
