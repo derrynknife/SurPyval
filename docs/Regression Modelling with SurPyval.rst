@@ -3867,11 +3867,12 @@ model's hazard is integrated,
 :math:`H(t) = \int_0^t h\bigl(u \mid Z(u)\bigr)\, du`, by adaptive
 Gauss-Kronrod quadrature to a relative error of about :math:`10^{-10}` on
 :math:`H`. If that target is missed (a path that oscillates without limit,
-say), one ``RuntimeWarning`` says at how many of the query times. The kinks and
-jumps of a function given with no ``breakpoints`` are looked for, and closed
-in on to the same :math:`10^{-10}`; a change so brief that it falls
-between the times the quadrature samples (an hour's pulse in a year of steady
-load) is not seen, and nothing warns of it, so list every one you know. A path
+say), one ``RuntimeWarning`` says at how many of the query times. With no
+``breakpoints`` given for a function, its jumps and kinks are looked for: a
+jump is reached to about :math:`10^{-10}` and a kink to a few
+:math:`10^{-9}`. A brief change, one that comes and goes between a few of the
+times the quadrature samples (an hour's pulse in a year of steady load), can be
+missed whole, and nothing warns of it, so list every one you know. A path
 that would need more than a million quadrature panels, such as a fast cycle
 over a long horizon, raises a ``ValueError``. Cox needs no quadrature: its
 baseline hazard is a step function, so only the covariate just before each

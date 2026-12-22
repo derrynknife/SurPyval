@@ -393,12 +393,11 @@ class CovariatePath:
         finite. List the times of its kinks and jumps in ``breakpoints``:
         the quadrature's panels then line up with them, and only then is a
         path made of flat stretches integrated exactly (to rounding).
-        With none given the quadrature looks for a sharp change where the
-        values it samples show one, and closes in on it to its accuracy of
-        about ``1e-10`` of the cumulative hazard, or warns that it did not
-        reach it. A change so brief that it falls between the times
-        sampled (a short pulse on an otherwise flat path) is not seen, and
-        no warning can say so. With ``period`` the path at
+        With none given a jump or kink is looked for: a jump is reached to
+        about ``1e-10`` of the cumulative hazard and a kink to a few
+        ``1e-9``. A brief change, one that comes and goes between a few of
+        the times sampled (a short pulse on an otherwise flat path), can be
+        missed whole, and nothing warns of it. With ``period`` the path at
         ``t`` is ``func(t mod period)``, so ``func`` need only describe one
         period, and ``breakpoints`` lie in ``[0, period]``.
 
