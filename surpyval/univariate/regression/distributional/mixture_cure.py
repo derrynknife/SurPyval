@@ -720,6 +720,11 @@ class MixtureCureModel(DistributionalRegressionModel):
 
     # -- the two parts ------------------------------------------------------
 
+    _share_kind = "limit"
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        return -np.log1p(-self.model._dist_params_at(Z, params)[-1])
+
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
         """The latency's parameters and the susceptible probability at
         each row of ``Z``."""

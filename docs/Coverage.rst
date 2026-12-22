@@ -235,6 +235,112 @@ a model without its data, and ``bound_options={"cluster": ...}`` (it labels
 your rows) are refused for now, saying why and what to use instead; the
 semi-parametric (Cox) and frailty models have no check yet.
 
+Checking one bound yourself
+---------------------------
+
+``coverage_check`` (above) says how often a *method* holds the truth over
+many data sets. It does not say whether the number in front of you is right.
+``bound_check`` does, for a bound on a parameter: it holds the parameter at
+the bound, refits everything else with the ordinary ``fit`` (``fixed=``), and
+reports how much worse the fit gets,
+
+.. math::
+    \text{drop} = 2\,\bigl(\text{neg\_ll}(\text{held})
+    - \text{neg\_ll}(\text{fit})\bigr).
+
+A likelihood-ratio bound is by definition where that drop reaches the
+chi-squared critical value with one degree of freedom: 3.8415 for a two-sided
+95% bound. The refit uses none of the code that searched for the bound, so
+the two are independent.
+
+.. jupyter-execute::
+
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118,
+         150, 54, 103, 110, 56, 150, 150]
+    c = [0] * 15 + [1] + [0] * 4 + [1, 1]
+    model = surv.Weibull.fit(x, c=c)
+    check = model.bound_check("beta")
+    print(check)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert check.status == ["agrees", "agrees"], check
+    assert round(check.expected, 4) == 3.8415, check
+
+What each verdict means:
+
+- **agrees**: the bound is on the edge of the likelihood-ratio region.
+- **short**: the drop is smaller than expected. The region goes on past the
+  bound, so the bound is too close to the estimate.
+- **past**: the drop is larger than expected. The bound is past the region,
+  or the held refit stopped short of its maximum.
+- **wrong side**: the bound is on the other side of the estimate from the one
+  it bounds. **missing**: the method gave no bound (``nan``).
+- **open**: the bound is the edge of the parameter's space (0, infinity, or an
+  end the data set). There is nothing past it to hold, so it is not judged;
+  look inside it with ``values=``.
+- **better fit**: the held refit fits better than the model, so the model is
+  not at its maximum. Refit it from another start (``init=``).
+- **not confirmed**, **model not at a maximum** or **refit failed**: the held
+  refit, or the model's own fit, reached no verified maximum, or the held
+  refit raised, so the check cannot confirm the bound.
+
+A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
+bound short of its region, or past it, by 1% of its distance from the estimate
+does not agree on an ordinary fit; on a side where the likelihood is almost
+level, a drop changes so little that the check cannot place the bound that
+closely.
+
+``check.agrees`` is the answer for the whole bound, for a script to read:
+``True`` only where every side asked for was judged and agrees; ``False`` where
+any side is short, past, on the wrong side, missing or could not be confirmed
+(or one of ``values`` past the bound is inside the region); ``None`` where no
+side fails but one is open, so was not judged, and for a method with no drop to
+expect.
+
+**What it does not show.** A matching drop says nothing about how often such
+intervals hold the true value: that is the method's coverage, which
+``coverage_check`` measures (`Checking a bound's coverage yourself`_). A
+matching drop shows that the bound is on the
+region's edge, not that no other piece of the region lies further out.
+``values=`` is how to look: it holds the parameter at further values, and says
+which are inside the region. ``check.plot()`` draws every value held against
+the expected drop, with no further fits:
+
+.. jupyter-execute::
+
+    check = model.bound_check("beta", values=[1, 1.5, 2, 3, 4, 5])
+    print(check.status)
+    check.plot();
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert "inside, past the bound" not in check.status, check
+    assert check.status[2] == check.status[-1] == "outside", check
+
+A bound by another method (``method="wald"``, ``"bootstrap"``, ``"bca"`` or
+``"exact"``) has no drop to expect and gets no verdict. The p-value is what to
+read: the level the likelihood gives that bound. Both ends of a 95% Wald
+interval are meant to have 0.05:
+
+.. jupyter-execute::
+
+    print(model.bound_check("beta", method="wald").p_value)
+
+A one-sided likelihood-ratio bound at ``alpha_ci`` has the p-value
+``2 * alpha_ci``, as its tail is on one side only.
+
+The parametric regressions have the same check for a baseline parameter or a
+coefficient, on their own rows. A model without its data, a fit not by maximum
+likelihood, a fit with weights, and a parameter that was fixed or aliased are
+refused, with what to do instead. Bounds on functions (``cb``,
+``quantile_cb``, ``mean_cb``) are not checked this way yet: use
+``coverage_check``.
+
 How to read a table
 -------------------
 
