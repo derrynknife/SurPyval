@@ -74,6 +74,15 @@ v0.35 (unreleased)
   integral, the value now comes from the mean's closed form (with ``beta``
   between 1.02 and 1.3, ``mrl(0.0)`` was 60.315 and is 60.319), and
   scipy's ``IntegrationWarning`` no longer reaches the user.
+- ``ParametricCompetingRisksRegression.qf`` gave ``inf`` at a level that no
+  cause reaches alone but the causes together do: where every cause's own
+  survival levels off above ``1 - p``, the root search took the causes'
+  infinite ``p`` quantile as the answer. It now searches for a finite
+  bracket, and gives ``inf`` only where the all-cause survival levels off
+  at ``1 - p`` or above (#2062).
+- ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
+  age and a scalar draw give a scalar gap, where they raised a
+  ``TypeError`` for any lifetime but a mixture (#1912).
 
 v0.34 (22 December 2026)
 ------------------------

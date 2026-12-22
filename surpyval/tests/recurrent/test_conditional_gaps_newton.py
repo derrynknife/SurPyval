@@ -209,6 +209,19 @@ def test_newton_draws_are_deterministic_and_vectorise():
     np.testing.assert_allclose(ages + first, ages + one, rtol=1e-13)
 
 
+@pytest.mark.parametrize("name", ["weibull", "mixture"])
+def test_issue_1912_a_scalar_age_and_draw_give_a_scalar_gap(name):
+    lifetime = (
+        _mixture() if name == "mixture" else surv.Weibull.from_params([10, 2])
+    )
+    gap = conditional_gaps(lifetime, 5.0, 0.5)
+    assert np.ndim(gap) == 0
+    assert (
+        float(gap)
+        == conditional_gaps(lifetime, np.array([5.0]), np.array([0.5]))[0]
+    )
+
+
 def test_a_lifetime_without_a_rate_is_bracketed():
     # A non-parametric lifetime's hf is the jumps of a step function, not
     # a rate: no Newton steps.

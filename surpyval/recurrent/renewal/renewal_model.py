@@ -335,7 +335,8 @@ def conditional_gaps(
     Returns
     -------
     numpy.ndarray
-        The time from each virtual age to the next failure.
+        The time from each virtual age to the next failure: a scalar for a
+        scalar age and a scalar ``u``.
 
     Examples
     --------
@@ -366,6 +367,10 @@ def conditional_gaps_from_energy(
     """
     v = np.asarray(v, dtype=float)
     energy = np.asarray(energy, dtype=float)
+    if v.ndim == 0 and energy.ndim == 0:
+        # A scalar age and draw give a scalar gap; the steps below index
+        # arrays, so they work on one-element ones.
+        return conditional_gaps_from_energy(lifetime, v[None], energy[None])[0]
     if v.size == 1 and energy.size == 1 and _is_mixture(lifetime):
         # One draw of a mixture (what the simulations ask for): the same
         # steps on floats, without numpy's per-call cost on one value.
