@@ -566,10 +566,10 @@ def occupancy_lr(
         )
         return float(p[0]), G[0]
 
-    return _from_near_zero(model, est, out, value_of, alpha_ci, bound)
+    return _further(model, est, out, value_of, alpha_ci, bound)
 
 
-def _from_near_zero(
+def _further(
     model: Any,
     est: npt.NDArray,
     out: npt.NDArray,
@@ -578,17 +578,21 @@ def _from_near_zero(
     bound: str,
 ) -> npt.NDArray:
     """The bounds ``out`` on the probabilities ``est`` (``value_of(theta,
-    j)``, each with its gradient), taken further where the part of the
-    region with an intensity near 0 reaches further.
+    j)``, each with its gradient), taken further where a constrained
+    search from one of a few more starts reaches further in the region.
 
-    The shared search starts from the estimate and from the parameters'
-    own profiles, and from there it can stop at a nearer extreme: the
-    region runs on, long and flat, to where a move does not happen at all,
-    and the likelihood hardly tells how near 0 its intensity is. So each
-    intensity whose profile stays in the region as it goes to 0
-    (:class:`_Side`) gives a start there, joined to the estimate by the
-    points followed. A bound is only ever replaced by a point of the
-    region beyond it."""
+    The shared search can stop at a nearer extreme than the region's: a
+    probability of a chain that goes back and forth has several over the
+    region. The starts are:
+
+    - the estimate, whose own search can pass a nearer extreme that the
+      parameters' profiles lead to;
+    - each intensity near 0, where the profile stays in the region as it
+      goes there (:class:`_Side`): the region runs on there, long and
+      flat, and nothing leads a search to it. The start is joined to the
+      estimate by the points followed.
+
+    A bound is only ever replaced by a point of the region beyond it."""
     from surpyval._likelihood_ratio.search import (
         critical_value,
         signed_side,
@@ -597,14 +601,12 @@ def _from_near_zero(
     signed = signed_side(alpha_ci, bound)
     crit = critical_value(*signed)
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
-    zeros = _Closed(model).zeros
-    starts = []
-    for h in np.setdiff1d(np.arange(model._layout.H), zeros):
+    fitted = _Closed(model)
+    starts = [(fitted, fitted.start)]
+    for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
         side = _Side(model, np.eye(model._theta.size)[h], -1.0, crit, _NEAR)
         if side.open:
             starts.append((side.closed, side.point(*side.path[-1])))
-    if not starts:
-        return out
     found = np.array(out, dtype=float).reshape(est.size, -1)
     with np.errstate(all="ignore"), ignoring_warnings():
         for j in np.flatnonzero((est > 0) & (est < 1)):
