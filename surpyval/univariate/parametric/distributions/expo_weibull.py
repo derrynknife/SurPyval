@@ -745,7 +745,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             left = values[-1] - values[0]
             if past.success or values[0] - fitted > 20.0 * left:
                 break
-        found = min(found, (float(past.fun), *map(float, past.x)))
+        at = float(past.x[0]), float(past.x[1])
+        found = min(found, (float(past.fun), *at))
         return limit(*found)
 
     def _parameter_initialiser(
