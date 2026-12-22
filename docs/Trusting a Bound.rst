@@ -290,6 +290,15 @@ issue's.
   read at slightly the wrong covariate values, so the bounds are not quite those
   of the refits: on one example of 60 units the logarithm of the cumulative
   hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
+- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
+  likelihood-ratio bound on an end of the support or on a shape can stop short:
+  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
+  the region reaches 2.28. ``bound_check`` shows it (#1872).
+- *The hazard or the density at time 0* (``cb(0, on="hf")``, ``on="df"``) of a
+  distribution where it is infinite for a shape below 1 and 0 above it, such as
+  the Weibull. Where the data allow both, the likelihood-ratio interval is
+  ``[0, inf]``; it is given as ``[inf, inf]`` or ``[0, 0]``, whichever the
+  estimate has (#2045).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to
@@ -320,9 +329,11 @@ issue's.
   as "no upper bound" (#1863).
 - *The 4-parameter Beta* (``Beta4``), where the data cannot rule out a shape
   below 1. The likelihood is then unbounded, with an end of the support on the
-  smallest or the largest observation. A likelihood-ratio bound on a function
-  (``cb``, ``quantile_cb``, ``mean_cb``) says so, and is as far as the search
-  went, not the end of a region: there is none. Hold the ends if you know them.
+  smallest or the largest observation. The likelihood-ratio interval on that end
+  can run past the observation, to infinity. A bound on a function (``cb``,
+  ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
+  region: there is none, and not every one of these says so. Hold the ends if
+  you know them (#1872).
 
 **Slow:**
 
