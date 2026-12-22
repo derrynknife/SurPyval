@@ -169,6 +169,21 @@ def _silent(call):
         return np.ravel(call())
 
 
+#: What every searched likelihood-ratio bound on a function of a panel fit
+#: warns of (#2016).
+MAY_STOP = "may stop short of its region"
+
+
+def _warned(call):
+    """The call's value, where it gives that warning once and no other."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = np.ravel(call())
+    (message,) = [str(w.message) for w in caught]
+    assert MAY_STOP in message
+    return out
+
+
 # ---------------------------------------------------------------------------
 # The matrix
 # ---------------------------------------------------------------------------
@@ -390,7 +405,7 @@ def test_a_bound_whose_profile_crosses_is_there(
     kwargs = dict(alpha_ci=alpha_ci, bound=bound, method="lr")
     if isinstance(what, str):
         assert reference.stay(what, value) == pytest.approx(crit, abs=1e-6)
-        out = _silent(lambda: model.sojourn_cb(what, **kwargs))
+        out = _warned(lambda: model.sojourn_cb(what, **kwargs))
     else:
         assert reference.intensity(what, value) == pytest.approx(
             crit, abs=1e-6
@@ -440,7 +455,7 @@ def test_stays_beside_an_intensity_at_0_reach_their_region():
     reference = _Reference(model)
     crit = _critical(0.05, "two-sided")
     for state in ("healthy", "ill"):
-        out = _silent(lambda: model.sojourn_cb(state, method="lr"))
+        out = _warned(lambda: model.sojourn_cb(state, method="lr"))
         for value in out:
             assert reference.stay(state, value) == pytest.approx(
                 crit, abs=1e-5
@@ -644,12 +659,12 @@ def test_a_probability_reaches_where_an_intensity_is_near_0(
     crit = _critical(alpha_ci, "two-sided")
     furthest = _furthest_occupancy(model, state, 4.0, sign, crit)
     assert sign * (furthest - dev) > 0.003 * dev
-    out = _silent(lambda: model.cb(4.0, state, method="lr", alpha_ci=alpha_ci))
+    out = _warned(lambda: model.cb(4.0, state, method="lr", alpha_ci=alpha_ci))
     # (at least as far as the reference's own search, and a bound the
     # region holds)
     assert sign * (out[side] - furthest) > -1e-5
     assert out[side] == pytest.approx(furthest, rel=1e-3)
-    one = _silent(
+    one = _warned(
         lambda: model.cb(
             4.0,
             state,
@@ -731,23 +746,19 @@ def test_a_probability_past_a_nearer_extreme(state, t, side, dev, inside):
     sign = 1.0 if side else -1.0
     assert sign * (there - dev) > 1e-3 * dev
     ask = dict(state=state, method="lr")
-    # (a fit with covariates says that the search may stop short)
-    with pytest.warns(RuntimeWarning, match=MAY_STOP):
-        out = np.ravel(model.cb(t, Z=[1.0], alpha_ci=0.01, **ask))
+    out = _warned(lambda: model.cb(t, Z=[1.0], alpha_ci=0.01, **ask))
     assert sign * (out[side] - there) > 0
     assert out[side] == pytest.approx(there, rel=1e-3)
     bound = ("lower", "upper")[side]
-    with pytest.warns(RuntimeWarning, match=MAY_STOP):
-        one = model.cb(t, Z=[1.0], alpha_ci=0.005, bound=bound, **ask)
-    assert float(one) == pytest.approx(out[side], rel=1e-6)
+    one = _warned(
+        lambda: model.cb(t, Z=[1.0], alpha_ci=0.005, bound=bound, **ask)
+    )
+    assert one[0] == pytest.approx(out[side], rel=1e-6)
 
 
 # ---------------------------------------------------------------------------
-# With covariates the search is not known to find every extreme (#2016)
+# The search is not known to find every extreme (#2016)
 # ---------------------------------------------------------------------------
-MAY_STOP = "may stop short of its region"
-
-
 def _said(call):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -763,7 +774,7 @@ def _one_warning(call, what, alternative):
     ((message, category, filename),) = _said(call)
     assert category is RuntimeWarning
     assert filename == __file__
-    assert f"bound on {what} of a panel fit with covariates" in message
+    assert f"bound on {what} of a panel fit may stop" in message
     assert message.endswith(f"{alternative} with method='bootstrap'.")
 
 
@@ -877,8 +888,120 @@ def test_the_parametric_twin_warns_as_well(monkeypatch):
     )
 
 
-def test_a_plain_panel_fits_lr_bounds_do_not_warn():
-    model = fresh_conformance_fit("PanelMultiState")
+def _exchange_of_16():
+    """16 units moving fast between two states: a verified maximum."""
+    g = np.random.default_rng(79)
+    Q = np.array([[-2.1, 2.0, 0.1], [1.5, -1.7, 0.2], [0, 0, 0.0]])
+    x, s, i = [], [], []
+    for unit in range(16):
+        g.choice([0.0, 0.5, 1.0], size=1)
+        state, t = 0, 0.0
+        x.append(t), s.append(STATES[state]), i.append(unit)
+        for _ in range(4):
+            gap = float(g.choice([0.5, 1.0, 1.5]))
+            p = np.clip(expm(Q * gap)[state], 0, 1)
+            state = int(g.choice(3, p=p / p.sum()))
+            t += gap
+            x.append(t), s.append(STATES[state]), i.append(unit)
+            if state == 2:
+                break
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return PanelMultiState.fit(x, s, i, transitions=MOVES)
+
+
+def test_a_plain_fits_lr_bounds_warn_once_a_call():
+    # On this fit the 99% upper bound on 'ill' at 4 was 0.311 where the
+    # region has 0.3147, with no warning.
+    probability = "a state occupation probability"
+    model = _exchange_of_16()
+    assert model.maximum == "verified"
+    ask = dict(method="lr", alpha_ci=0.01)
+    _one_warning(
+        lambda: model.cb([2.0, 4.0], "ill", **ask), probability, "Compare it"
+    )
+    at = np.array([1.905, -0.766, 1.512, -10.802]) - np.log(model._scale)
+    reference = _Reference(model)
+    deviance = 2.0 * (reference.nll(at) - reference.least)
+    assert deviance < _critical(0.01, "two-sided")
+    assert _closed_form(np.exp(at), 4.0)[0, 1] > 0.3147
+
+    fixture = fresh_conformance_fit("PanelMultiState")
+    _one_warning(
+        lambda: fixture.sojourn_cb("ill", method="lr"),
+        "the mean time in a state",
+        "Compare it",
+    )
     for method in ("lr", "wald"):
-        assert not _said(lambda: model.cb(2.0, "ill", method=method))
-        assert not _said(lambda: model.sojourn_cb("ill", method=method))
+        quiet = dict(method=method, bound="upper", alpha_ci=0.5)
+        assert not _said(lambda: fixture.cb(2.0, "ill", **quiet))
+        assert not _said(lambda: fixture.sojourn_cb("ill", **quiet))
+    assert not _said(lambda: fixture.cb(2.0, "ill"))
+    # a stay's lower bound of 0, and a probability of 0 at the start
+    assert not _said(
+        lambda: fixture.sojourn_cb("ill", bound="lower", method="lr")
+    )
+    assert not _said(
+        lambda: fixture.cb(
+            0.0, "ill", s=0.0, from_state="healthy", method="lr"
+        )
+    )
+
+
+def test_the_mean_stay_where_no_one_leaves_warns():
+    # Every rate out of 'ill' is estimated at 0: its own search.
+    model = _fit(116, 9, 3, PROGRESSIVE)
+    stay = [("healthy", "ill"), ("ill", "dead")]
+    d = model._data
+    keep = np.array([v != "dead" for v in d.labels])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = PanelMultiState.fit(
+            d.x[keep],
+            [v for v in d.labels if v != "dead"],
+            list(d.unit[keep]),
+            transitions=stay,
+        )
+    assert model._theta[1] < pm._RUNAWAY_LOG_Q
+    out = _warned(lambda: model.sojourn_cb("ill", method="lr"))
+    assert 0 < out[0] < np.inf and out[1] == np.inf
+    # (at its limit, not searched)
+    upper = _silent(
+        lambda: model.sojourn_cb("ill", bound="upper", method="lr")
+    )
+    assert upper[0] == np.inf
+
+
+def test_the_plain_parametric_model_warns_as_well(monkeypatch):
+    # On the registry's data its 80% upper bound on 'ill' at 4 is 0.3339
+    # where the region reaches 0.3365.
+    from surpyval.multistate import _bounds
+
+    model = fresh_conformance_fit("ParametricPanelMultiState")
+    monkeypatch.setattr(_bounds, "logit_bounds", lambda a, b, est, *c: est)
+    for name, what in (
+        ("cb", "a state occupation probability"),
+        ("length_of_stay_cb", "an expected length of stay"),
+    ):
+        ask = dict(state="ill", method="lr")
+        _one_warning(
+            lambda: getattr(model, name)([2.0, 4.0], **ask), what, "Compare it"
+        )
+        restored = type(model).from_dict(model.to_dict())
+        _one_warning(
+            lambda: getattr(restored, name)(2.0, **ask),
+            what,
+            "Refit the model and compare it",
+        )
+        ask.update(alpha_ci=0.5, bound="lower")
+        assert not _said(lambda: getattr(model, name)(2.0, **ask))
+
+
+def test_a_model_of_known_moves_does_not_warn(monkeypatch):
+    # (its likelihood is a product over the transitions)
+    from surpyval.multistate import _bounds
+
+    model = fresh_conformance_fit("ParametricMultiState")
+    monkeypatch.setattr(_bounds, "logit_bounds", lambda a, b, est, *c: est)
+    state = model.states[1]
+    assert not _said(lambda: model.cb(2.0, state, method="lr"))

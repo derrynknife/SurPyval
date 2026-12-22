@@ -521,7 +521,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
     ) -> None:
         """What a model says of its likelihood-ratio search of the values
         ``est`` (each between 0 and ``span``) before it runs: nothing,
-        but on a panel fit with covariates."""
+        but on a panel fit (``parametric_panel._PanelFit``)."""
 
     def _bounds_by(
         self,

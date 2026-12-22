@@ -516,15 +516,21 @@ def sojourn_lr(
                 turned,
                 (0.0, np.inf),
             )
+        warn_may_stop_short(
+            "the mean time in a state",
+            (total > 0) & np.isfinite(total),
+            alpha_ci,
+            bound,
+        )
+        with np.errstate(divide="ignore"):
             return _side(1.0 / total[::-1], bound)
     found = _searched(
         model, psi, (off, ()), alpha_ci, bound, far=(log_m - _FAR, np.inf)
     )
-    one_half = bound != "two-sided" and alpha_ci == 0.5
-    if model._layout.n_cov and np.any(np.isfinite(found)) and not one_half:
-        # (a side at its limit was not searched, nor any at a one-sided
-        # 0.5, where the region is the fit)
-        warn_may_stop_short("the mean time in a state")
+    # (a side at its limit is not a search's answer)
+    warn_may_stop_short(
+        "the mean time in a state", np.isfinite(found), alpha_ci, bound
+    )
     return _side(np.exp(found), bound)
 
 
@@ -572,8 +578,9 @@ def occupancy_lr(
     if not inside or crit == 0:
         # (nothing is searched: at a one-sided 0.5 the region is the fit)
         return out
-    if model._layout.n_cov:
-        warn_may_stop_short()
+    warn_may_stop_short(
+        "a state occupation probability", inside, alpha_ci, bound
+    )
     b = model.transitions.index(state)
 
     def value_of(theta: npt.NDArray, j: int) -> tuple:
@@ -609,8 +616,8 @@ def _further(
       estimate by the points followed.
 
     A bound is only ever replaced by a point of the region beyond it.
-    With covariates the region reaches out in more directions than these
-    starts cover, and the caller warns there (``warn_may_stop_short``)."""
+    The region can reach out in more directions than these starts cover,
+    so the caller warns (``warn_may_stop_short``)."""
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
     fitted = _Closed(model)
     starts = [(fitted, fitted.start)]

@@ -2860,7 +2860,9 @@ class PanelMultiState(_PanelMultiStateBase):
             (without misclassification) the shares of the first states
             seen; ``'bca'`` the BCa interval of the same refits, as
             :meth:`param_cb` describes. ``bound_type`` is the Wald bound's
-            alone.
+            alone. The ``'lr'`` bound can stop short of its region (the
+            search does not find every extreme) and says so in a warning:
+            compare it with ``'bootstrap'``.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -2943,7 +2945,9 @@ class PanelMultiState(_PanelMultiStateBase):
         percentile interval over ``n_boot`` refits to the subjects drawn
         with replacement, each with every visit it has (seeded by
         ``random_state``), and ``'bca'`` the BCa interval of the same
-        refits, as :meth:`param_cb` describes.
+        refits, as :meth:`param_cb` describes. The ``'lr'`` bound can stop
+        short of its region (the search does not find every extreme) and
+        says so in a warning: compare it with ``'bootstrap'``.
 
         Examples
         --------
@@ -3341,8 +3345,6 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         ``random_state`` included: the likelihood-ratio bound is over
         every intensity and coefficient, and each bootstrap refit is read
         at the same covariates ``Z``).
-        The likelihood-ratio bound can stop short of its region here, and
-        says so in a warning: compare it with ``method='bootstrap'``.
         """
         method = check_bound_method(self, "cb", method, _METHODS)
         if method == "lr":
