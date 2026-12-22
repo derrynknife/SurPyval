@@ -59,6 +59,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     jackknife_acceleration,
     jackknife_draws,
+    one_end_warning,
     past_half,
     percentile_interval,
     refuse_past_half,
@@ -687,17 +688,18 @@ def interval(
     refused = past_half(missing.sum(axis=0), missing.shape[0])
     refused &= ~np.isnan(estimate)
     out = []
-    for j in range(estimate.size):
-        if refused[j]:
-            out.append(np.full(2 if bound == "two-sided" else (), np.nan))
-            continue
-        d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
-        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
-        out.append(
-            bca_interval(
-                draws[d, j], estimate[j], a[0], alpha_ci, bound, instead
+    with one_end_warning():
+        for j in range(estimate.size):
+            if refused[j]:
+                out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+                continue
+            d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
+            a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+            out.append(
+                bca_interval(
+                    draws[d, j], estimate[j], a[0], alpha_ci, bound, instead
+                )
             )
-        )
     return refuse_past_half(
         draws,
         np.array(out, dtype=float),

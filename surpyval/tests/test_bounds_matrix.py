@@ -384,6 +384,15 @@ def test_survey_reads_a_band_row_refused_by_design_from_its_cells(
 
 
 def test_unmarked_data_render_without_the_check(matrix, data):
+    import copy
+
+    # (as ``build`` left the data before it marked the cells)
+    data = copy.deepcopy(data)
+    for case in data["cases"]:
+        for row in case["rows"]:
+            for cell in row["cells"].values():
+                cell.pop("check", None)
+                cell.pop("check_reason", None)
     assert not matrix.has_checks(data)
     assert "What a user can check" not in matrix.render(data)
     rows = matrix.survey_view(data)["rows"]
@@ -766,8 +775,14 @@ def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
     row = next(
         r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
     )
-    # (unexplained in the committed data: "with a warning")
-    assert row["cells"]["wald"]["state"] == matrix.UNEXPLAINED
+    # (the cell as it is without its DOCUMENTED_NAN entry)
+    row["cells"]["wald"] = {
+        "state": matrix.UNEXPLAINED,
+        "sub": "returned no finite number (NaN), with a warning",
+        "detail": 0,
+        "refused_for": ["rho"],
+        "call": "model.param_cb('rho', method='wald')",
+    }
     before = matrix._totals(small)["all"]
     where = matrix.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
     small["reasons"].append(ARA_RHO)

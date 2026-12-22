@@ -141,6 +141,8 @@ class InferenceMixin:
             stacklevel: int = 4,
         ) -> npt.NDArray | None: ...
 
+        def _warn_wald_past_support(self, *args: Any) -> None: ...
+
     # -- confidence bounds -------------------------------------------------
 
     def _check_inference(self) -> None:
@@ -787,7 +789,10 @@ class InferenceMixin:
         was on the logit before v0.22). Each keeps ``sf`` in ``(0, 1)``,
         and is formed from the cumulative hazard so the ``Hf`` bound has
         no ceiling where ``sf`` underflows. ``hf``/``df`` use a log-scale
-        bound (so they stay positive).
+        bound (so they stay positive). On an additive hazards model one
+        warning counts the covariate rows at which the Wald bound can reach
+        parameters whose failure rate ``h_0(x) + beta'Z`` is negative,
+        where the model is not a distribution: it is approximate there.
 
         ``method="lr"`` gives the likelihood-ratio bound instead, as for
         the univariate models' ``cb(method="lr")``: at each ``x`` and row
@@ -941,9 +946,13 @@ class InferenceMixin:
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
             )
-            return _nan_outside(
+            out = _nan_outside(
                 log_transformed_cb(est, se, alpha_ci, bound), outside
             )
+            self._warn_wald_past_support(
+                "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+            )
+            return out
 
         # Below the support nothing has happened yet: H is 0 there, as
         # for sf (the bound is then the estimate, sf = 1). An additive
@@ -961,7 +970,7 @@ class InferenceMixin:
             S = np.asarray(self.model.sf(x_in, Zp, *p), dtype=float)
             return np.where(below, 1.0, S)
 
-        return _nan_outside(
+        out = _nan_outside(
             self._sf_bounds(
                 H_of,
                 sf_of,
@@ -974,6 +983,10 @@ class InferenceMixin:
             ),
             outside,
         )
+        self._warn_wald_past_support(
+            "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+        )
+        return out
 
     @keeps_query_shape
     def quantile_cb(
@@ -1019,7 +1032,9 @@ class InferenceMixin:
             univariate models. On a zero-inflated or cure model it does
             not follow the error of the share failed at 0, or that can
             ever fail: where ``p`` is inside that share's own interval at
-            the row, on the side asked for, it warns. ``'lr'`` is the
+            the row, on the side asked for, it warns. On an additive
+            hazards model it warns as :meth:`cb` does, of the rows where
+            it can reach a negative failure rate. ``'lr'`` is the
             likelihood-ratio bound: the extreme of ``qf(p, Z)`` over the
             parameters' likelihood region, as :meth:`cb` with
             ``method='lr'`` is for a function of time (aliases as there);
@@ -1167,6 +1182,9 @@ class InferenceMixin:
             self._warn_quantile_at_share(
                 probs, out, Zc, params, cov, alpha_ci, bound, robust
             )
+        self._warn_wald_past_support(
+            "quantile_cb", rows, out, params, center, cov, alpha_ci, bound
+        )
         return out
 
     #: Whether the distribution at a row levels off below 1 (``"limit"``)

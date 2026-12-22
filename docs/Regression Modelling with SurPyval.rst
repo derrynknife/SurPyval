@@ -3873,7 +3873,9 @@ say), one ``RuntimeWarning`` says at how many of the query times. With no
 jump is reached to about :math:`10^{-10}` and a kink to a few
 :math:`10^{-9}`. A brief change, one that comes and goes between a few of the
 times the quadrature samples (an hour's pulse in a year of steady load), can be
-missed whole, and nothing warns of it, so list every one you know. A path
+missed whole. A ``RuntimeWarning`` says so where the change is longer than
+about 1/2,500 of the time asked (of the period, for one that repeats); a
+briefer one can be missed with no warning, so list every one you know. A path
 that would need more than a million quadrature panels, such as a fast cycle
 over a long horizon, raises a ``ValueError``. Cox needs no quadrature: its
 baseline hazard is a step function, so only the covariate just before each

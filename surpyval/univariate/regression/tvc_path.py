@@ -45,6 +45,7 @@ covariates are fitted as the steps they were read at, with ``fit_tvc``.
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable
 from typing import Any
@@ -251,6 +252,12 @@ class CovariatePath:
         self._knots = np.asarray(knots, dtype=float)
         self.period = period
         self._kind = kind
+        # Whether its kinks and jumps are looked for though it has knots
+        # (``finely_cut``)
+        self._looked_for = False
+        # Whether a call along it looks for a brief change it missed
+        # (``without_check``)
+        self._checked = kind == "callable"
         # Where the path starts: the first point of a path through points
         # (it gives no value before it); a function, or a pattern that
         # repeats, has a value at every time.
@@ -397,9 +404,16 @@ class CovariatePath:
         about ``1e-10`` of the cumulative hazard and a kink to a few
         ``1e-9``. A brief change, one that comes and goes between a few of
         the times sampled (a short pulse on an otherwise flat path), can be
-        missed whole, and nothing warns of it. With ``period`` the path at
-        ``t`` is ``func(t mod period)``, so ``func`` need only describe one
-        period, and ``breakpoints`` lie in ``[0, period]``.
+        missed whole. Each call along the path looks for one, listed
+        breakpoints or not: it computes the cumulative hazard at the last
+        time asked again, at several thousand times spread evenly, and warns
+        where that differs. One briefer than about 1/2,500 of the time to
+        there (of the period, for a path that repeats, and for a mean of the
+        time by which 95% have failed) can still be missed with no warning,
+        as can one that changes the answer by less than a millionth. With
+        ``period`` the path at ``t`` is ``func(t mod period)``, so ``func``
+        need only describe one period, and ``breakpoints`` lie in
+        ``[0, period]``.
 
         Parameters
         ----------
@@ -529,7 +543,9 @@ class CovariatePath:
         """Whether the path is a function given with no breakpoints: its
         kinks and jumps, if it has any, are then for the quadrature to
         find (:func:`hidden_error`, #1918)."""
-        return self._kind == "callable" and self._knots.size == 0
+        return self._kind == "callable" and (
+            self._knots.size == 0 or self._looked_for
+        )
 
     def _n_breakpoints(self, t_max: float) -> int:
         """How many breakpoints :meth:`breakpoints` would return up to
@@ -1022,6 +1038,69 @@ def mirrored(path: CovariatePath) -> CovariatePath:
     )
 
 
+#: The equal panels :func:`finely_cut` starts from, over the time asked
+#: or over each period. The widest gap between the nodes of a panel is a
+#: tenth of it, so a change longer than 1/2,460 of the time is read.
+_CHECK_CUTS = 256
+#: The most periods the check for a brief change goes over.
+_CHECK_PERIODS = 8
+#: The relative difference in the cumulative hazard it reports: well above
+#: what the quadrature leaves at a kink or a jump that is not listed (a few
+#: 1e-9).
+_CHECK_RTOL = 1e-6
+
+
+def finely_cut(
+    path: CovariatePath, start: float, end: float, near: float = 0.0
+) -> CovariatePath:
+    """``path``, a function of time, with ``_CHECK_CUTS`` equal panels from
+    ``start`` to ``end`` (or over each period), and as many to ``near`` where
+    that is after ``start``, to begin the quadrature from:
+    a brief change that the nodes of its usual, wider panels all miss is
+    read on these."""
+    if path.period is None:
+        cuts = np.linspace(start, end, _CHECK_CUTS + 1)
+        if start < near < end:
+            more = np.linspace(start, near, _CHECK_CUTS + 1)
+            cuts = np.union1d(cuts, more)
+    else:
+        cuts = np.linspace(0.0, path.period, _CHECK_CUTS + 1)
+    knots = np.union1d(path._knots, cuts[1:-1])
+    out = CovariatePath(path._evaluate, path.p, knots, path.period, path._kind)
+    out._looked_for, out._checked = True, False
+    return out
+
+
+def without_check(path: Any) -> Any:
+    """``path`` (a step schedule as it is), for a search or a simulation
+    that evaluates it many times, with no look for a brief change at each."""
+    if not isinstance(path, CovariatePath):
+        return path
+    out = copy.copy(path)
+    out._checked = False
+    return out
+
+
+def warn_brief_change(what: str, found: float, read: float) -> None:
+    """One warning for a brief change of the path that a call missed:
+    ``what`` is ``found`` as computed, and ``read`` with the change."""
+    import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        "The covariate path seems to change briefly between the times it was "
+        "read at, and this answer missed that change: {} is {:.6g} as this "
+        "call computed it, and {:.6g} with the path read at more times. The "
+        "answer is returned as computed. "
+        "List the times at which the path jumps, in "
+        "CovariatePath.from_callable(..., breakpoints=[...]), and the change "
+        "is counted.".format(what, found, read),
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def step_path(schedule: Any) -> CovariatePath:
     """
     The :class:`CovariatePath` of a
@@ -1268,6 +1347,53 @@ def integrate_to_infinity(
         if beyond:
             return total, (origin + end, f_end)
         edges = stretch(end, end * 2.0 ** np.arange(0, _TAIL_STEP + 1))
+
+
+def integrate_life(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    origin: float,
+    hazard: Callable[[npt.NDArray], npt.NDArray],
+) -> float:
+    r"""
+    :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
+    that falls to 0 as a survival function does, or ``inf`` where it falls
+    too slowly, in any unit of time (``nan`` where ``func`` has no value at
+    some of the times).
+
+    It is :func:`integrate_to_infinity` with panels scaled by how long the
+    cumulative ``hazard`` takes to grow by 1 from ``origin`` (a power of
+    2; 1 where it never does): the nodes of a rule over the whole
+    half-line are at most a few hundred from ``origin`` in any unit, so
+    lives of ten million cycles gave -1, and lives of 1e-5, 0.
+
+    Examples
+    --------
+    A mean life of ten million cycles:
+
+    >>> import numpy as np
+    >>> mean = integrate_life(
+    ...     lambda t: np.exp(-t / 1e7), 0.0, lambda t: t / 1e7
+    ... )
+    >>> bool(np.isclose(mean, 1e7, rtol=1e-9))
+    True
+    """
+    steps = 2.0 ** np.arange(-100, 101)
+    with np.errstate(all="ignore"):
+        H = np.asarray(hazard(origin + np.append(steps, 0.0)), dtype=float)
+        grown = H[:-1] - H[-1] >= 1.0
+
+        def quiet(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                return np.asarray(func(t), dtype=float)
+
+        value, tail = integrate_to_infinity(
+            quiet,
+            origin,
+            float(steps[np.argmax(grown)]) if grown.any() else 1.0,
+            1e-11,
+            settled=0.0,
+        )
+    return value if tail is None or np.isnan(value) else np.inf
 
 
 def integrate_on(
