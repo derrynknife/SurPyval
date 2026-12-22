@@ -1071,11 +1071,11 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         crit = critical_value(alpha_ci, bound)
         if on == "hf":
             lo, hi = self._hf_bounds(
-                k, zs, tail, crit, method, n_boot, random_state
+                k, zs, tail, crit, method, bound, n_boot, random_state
             )
         else:
             lo, hi = self._logH_bounds(
-                kk, zs, tail, crit, method, n_boot, random_state
+                kk, zs, tail, crit, method, bound, n_boot, random_state
             )
             with np.errstate(over="ignore"):
                 Hlo, Hhi = np.exp(lo), np.exp(hi)
@@ -1095,6 +1095,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         tail: float,
         crit: float,
         method: str,
+        bound: str,
         n_boot: int,
         random_state: Any,
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -1130,6 +1131,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 curve,
                 tail,
                 method,
+                bound,
                 n_boot,
                 random_state,
             )
@@ -1145,6 +1147,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         tail: float,
         crit: float,
         method: str,
+        bound: str,
         n_boot: int,
         random_state: Any,
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -1174,6 +1177,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 curve,
                 tail,
                 method,
+                bound,
                 n_boot,
                 random_state,
             )
@@ -1253,6 +1257,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         curve: _Curve,
         tail: float,
         method: str,
+        bound: str,
         n_boot: int,
         random_state: Any,
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -1260,23 +1265,32 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         case bootstrap's refits: the percentile ones (``"bootstrap"``), or
         Efron's BCa ones (``"bca"``, about the fit's own ``curve``, the
         acceleration from the jackknife over the same units: each row of
-        count ``n`` left out once, standing for its ``n`` units)."""
+        count ``n`` left out once, standing for its ``n`` units).
+        ``bound`` is the one asked for, for the warning of too few."""
+        from surpyval._bootstrap import warn_end_refits
+
+        alpha_ci = 2.0 * tail if bound == "two-sided" else tail
         if method == "bootstrap":
-            return _percentiles(self._boot(value, n_boot, random_state), tail)
-        from surpyval._bootstrap import jackknife_draws
+            values = self._boot(value, n_boot, random_state)
+            warn_end_refits(values, alpha_ci, bound, default_rule=True)
+            return _percentiles(values, tail)
+        from surpyval._bootstrap import jackknife_draws, one_end_warning
         from surpyval.univariate._refit_bounds import bca_bounds
 
         values = self._boot(value, n_boot, random_state)
         jack, weights = jackknife_draws(self._resampling(), value)
-        ends = bca_bounds(
-            values,
-            value(curve),
-            jack,
-            weights,
-            2.0 * tail,
-            "two-sided",
-            alternative="method='lr'",
-        )
+        with one_end_warning():
+            # (both ends are read below, whichever was asked for)
+            warn_end_refits(values, alpha_ci, bound)
+            ends = bca_bounds(
+                values,
+                value(curve),
+                jack,
+                weights,
+                2.0 * tail,
+                "two-sided",
+                alternative="method='lr'",
+            )
         return ends[..., 0], ends[..., 1]
 
     def _boot(self, value: Any, n_boot: int, random_state: Any) -> Any:
@@ -1428,6 +1442,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 self._curve,
                 tail,
                 method,
+                bound,
                 n_boot,
                 random_state,
             )

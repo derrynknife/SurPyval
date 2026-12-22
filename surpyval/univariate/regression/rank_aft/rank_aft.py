@@ -130,6 +130,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_refits,
+    warn_end_refits,
 )
 from surpyval.serialisation import (
     ARRAY,
@@ -880,6 +881,7 @@ class RankAFTModel(ResidualAFTModel):
                 return aliased if bound == "two-sided" else aliased[0]
         if method == "bootstrap":
             boot = self._bootstrap_draws(n_boot, random_state)
+            warn_end_refits(boot, alpha_ci, bound)
             out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
         else:
             beta = np.asarray(self.beta, dtype=float)

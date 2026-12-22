@@ -59,6 +59,7 @@ from surpyval._bootstrap import (
     check_n_boot,
     check_refits,
     refuse_past_half,
+    warn_end_refits,
 )
 from surpyval.serialisation import (
     ARRAY,
@@ -208,6 +209,7 @@ def _percentile(
         return out
     # (a column no refit is asked for has no estimate: the rule leaves it)
     estimate = None if rule is None else np.where(rule, 0.0, np.nan)
+    warn_end_refits(draws, alpha_ci, bound, nan_skip=True)
     return refuse_past_half(draws, out, bound, instead, estimate, names)
 
 
