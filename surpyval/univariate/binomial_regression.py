@@ -891,7 +891,10 @@ class BinomialRegressionModel(SerialisableMixin):
                 lo, hi = hi, lo
         else:
             draws = self._bootstrap(n_boot, random_state)
+            from surpyval._bootstrap import warn_end_refits
+
             values = draws @ A[finite].T
+            warn_end_refits(values, alpha_ci, bound, default_rule=True)
             lo[finite] = np.quantile(values, tail, axis=0)
             hi[finite] = np.quantile(values, 1.0 - tail, axis=0)
         return lo, hi
