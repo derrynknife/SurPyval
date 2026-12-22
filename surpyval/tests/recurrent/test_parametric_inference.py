@@ -526,19 +526,24 @@ def test_578_crow_refuses_data_without_an_exact_bound():
 
 
 @pytest.mark.parametrize("name", ["mtbf_cb", "iif_cb"])
-def test_crow_is_the_deprecated_name_of_exact(name):
-    # D3 (10 Dec 2026): method="crow" is read as method="exact", with a
-    # FutureWarning naming it, until v0.34.
+def test_crow_the_old_name_of_exact_is_refused_naming_it(name):
+    # D3 (10 Dec 2026): deprecated in v0.33, removed in v0.34.
     T = 2000.0
     model = CrowAMSAA.fit(_GROWTH_X, c=_GROWTH_C)
-    exact = getattr(model, name)(T, alpha_ci=0.2, method="exact")
     for old in ("crow", "Crow"):
-        with pytest.warns(FutureWarning, match="method='exact'") as caught:
-            crow = getattr(model, name)(T, alpha_ci=0.2, method=old)
-        np.testing.assert_array_equal(crow, exact)
-        assert f"CrowAMSAA.{name}: method='crow'" in str(caught[0].message)
-        assert "v0.34" in str(caught[0].message)
-        assert caught[0].filename == __file__
+        with pytest.raises(ValueError) as err:
+            getattr(model, name)(T, alpha_ci=0.2, method=old)
+        assert str(err.value) == (
+            f"CrowAMSAA.{name}: method='crow' is not accepted: it was "
+            "removed in v0.34; use method='exact' (the same bound, Crow's)"
+        )
+    assert np.all(
+        np.isfinite(getattr(model, name)(T, alpha_ci=0.2, method="exact"))
+    )
+    # A growth model with no Crow bound refuses it as an unknown value
+    other = Duane.fit(_GROWTH_X, c=_GROWTH_C)
+    with pytest.raises(ValueError, match="A bound is 'wald', 'lr'"):
+        getattr(other, name)(T, method="crow")
 
 
 def test_578_regression_iif_cb_brackets_iif():

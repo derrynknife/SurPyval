@@ -3,6 +3,13 @@ Changelog
 v0.34 (unreleased)
 ------------------
 
+**Upgrading from 0.33.** The names and option values 0.33 deprecated are
+removed (see **Removed**): run your code or tests on 0.33 with
+``-W error::FutureWarning`` first, and each old name fails with the line
+to change. On 0.34 each raises an error that names its replacement.
+(``release_time_cb(method="bootstrap")`` of several systems fails there
+too, on the notice that its bounds changed in 0.33: it needs no change.)
+
 **Changed.**
 
 - ``method='lr'`` is now offered on an additive hazards model only where its
@@ -432,6 +439,40 @@ v0.34 (unreleased)
   2.361, 0.449 and 3.429. A pair-copula family
   that is not built in (a user's own ``Copula``) is still evaluated on
   the probability scale, clipped as before.
+
+**Removed.**
+
+What 0.33 deprecated is gone. Each old name or value now raises, naming
+its replacement: an ``AttributeError`` for the method, a ``ValueError``
+for an option's value.
+
+- ``bootstrap_cb`` of the non-parametric estimates (``KaplanMeier``,
+  ``NelsonAalen``, ``FlemingHarrington`` and ``Turnbull``): call
+  ``cb(x, method="bootstrap", n_boot=..., random_state=...)``, which gives
+  the same bounds.
+- ``method="crow"`` on ``mtbf_cb`` and ``iif_cb`` (``CrowAMSAA`` and
+  ``CauseSpecificNHPP``): ``method="exact"``, the same bound.
+- ``method="analytic"`` on ``DegradationModel.cb`` and
+  ``life_parameter_covariance``: ``method="wald"``, the same bound.
+- ``method="percentile"`` on ``PanelCountRegression.param_cb``:
+  ``method="bootstrap"`` (the default), the same bound. Its
+  ``method="normal"``, the interval from the bootstrap's standard error,
+  is dropped: use ``method="bootstrap"``, the percentiles of the same
+  refits.
+- ``method="bootstrap"`` where it named the parametric bootstrap: on the
+  discrete growth models (``CrowAMSAADiscrete`` and the rest),
+  ``BinomialRegression``, the maturity projections, and
+  ``release_time_cb`` of one system. Use
+  ``method="parametric_bootstrap"``: the same seeded draws and bounds.
+  ``"bootstrap"`` is the case bootstrap everywhere, and each of these
+  refuses it, saying why.
+- ``release_time_cb(method="bootstrap")`` of several systems no longer
+  warns on each call that it became the case bootstrap in v0.33. Its
+  bounds are unchanged.
+- Development: ``REMOVED_IN`` is now ``"0.35"`` and ``REMOVED_IN_NEXT``
+  ``"0.36"`` (0.34 deprecates nothing);
+  ``surpyval.utils.removed_names.removed_value`` takes ``same=``, what the
+  old value and its replacement share.
 
 **Fixed.**
 
