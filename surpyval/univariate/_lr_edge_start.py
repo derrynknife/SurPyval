@@ -6,7 +6,11 @@ from __future__ import annotations
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._likelihood_ratio.search import PsiBoundSearch, _lr_hair
+from surpyval._likelihood_ratio.search import PsiBoundSearch
+
+#: How close two answers are taken as the same, of the answer beyond 1: as
+#: the shared search does.
+_SAME = 1e-6
 
 
 class EdgeStartSearch(PsiBoundSearch):
@@ -84,7 +88,8 @@ class EdgeStartSearch(PsiBoundSearch):
         if all(
             unsettled
             for bound, unsettled in found
-            if bound == best or abs(bound - best) <= _lr_hair(best)
+            if bound == best
+            or abs(bound - best) <= _SAME * max(1.0, abs(best))
         ):
             self.unsettled_sides.add(-side)
         return out[0], out[1]
