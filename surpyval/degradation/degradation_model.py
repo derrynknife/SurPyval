@@ -47,7 +47,7 @@ from ._bounds import (
     analytic_cb,
     bootstrap_cb,
     life_parameter_covariance,
-    wald_method,
+    refuse_analytic,
 )
 from ._clock import (
     HistoryClock,
@@ -1948,8 +1948,7 @@ class DegradationModel(SerialisableMixin):
         life-model MLE ignores.
 
         See :meth:`cb` for the two-stage rationale; ``method='wald'`` is
-        the delta-method / generated-regressor correction (``'analytic'``,
-        its name before v0.33, is deprecated)
+        the delta-method / generated-regressor correction
         ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``.
 
         * A plain model: the life distribution's parameters, ordered as
@@ -2025,8 +2024,7 @@ class DegradationModel(SerialisableMixin):
             Two-sided bounds put ``[lower, upper]`` on the last axis.
         method : {'wald', 'bootstrap', 'bca'}, optional
             ``'wald'`` (default) is a fast delta-method correction, in
-            closed form with no refitting (``'analytic'``, its name before
-            v0.33, is deprecated: it warns and gives the same bound);
+            closed form with no refitting;
             ``'bootstrap'`` resamples units and reruns the whole pipeline
             (a slower, assumption-light cross-check), its percentile
             interval; ``'bca'`` is Efron's BCa interval of the same refits
@@ -2050,10 +2048,11 @@ class DegradationModel(SerialisableMixin):
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        refuse_analytic("DegradationModel.cb", method)
         method = check_bound_method(
             self,
             "cb",
-            wald_method("DegradationModel.cb", method),
+            method,
             ("wald", "bootstrap", "bca"),
             lr=(
                 "the life model is fitted to pseudo failure times, a "

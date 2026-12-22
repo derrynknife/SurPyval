@@ -2014,6 +2014,9 @@ class CoxNPMLEModel(
                     "Name the cause for on='cif': event one of "
                     f"{list(self.causes)}."
                 )
+        check_paired_rows(
+            np.size(x), self._covariate_rows(Z).shape[0], grid=False
+        )
         if method == "lr":
             return self._cb_lr(x, Z, event, on, alpha_ci, bound)
         if method == "wald":

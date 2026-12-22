@@ -1805,7 +1805,11 @@ class CauseSpecificProportionalIntensity(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         xq = np.atleast_1d(np.asarray(x, dtype=float))
-        Zq = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        first = self.models[self.event_types[0]]
+        Zq = np.asarray(
+            first._query_rows(xq, named_covariates(Z, self.feature_names)),
+            dtype=float,
+        )
 
         def curve(model: Any) -> Callable[[np.ndarray], np.ndarray]:
             k = len(model.params)

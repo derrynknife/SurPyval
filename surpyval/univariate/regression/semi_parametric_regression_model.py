@@ -1488,8 +1488,9 @@ class SemiParametricRegressionModel(
         covariance = self.covariance()
 
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
-        H = onp.atleast_1d(onp.asarray(self.Hf(t, Z, stratum), dtype=float))
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        H = onp.atleast_1d(onp.asarray(self.Hf(t, Z, stratum), dtype=float))
         log_risk = onp.atleast_1d(onp.asarray(self._log_risk(rows), float))
         size = max(t.size, log_risk.size)
         t = onp.broadcast_to(t, (size,))

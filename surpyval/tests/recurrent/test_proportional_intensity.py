@@ -163,7 +163,7 @@ def test_issue_1602_predictions_check_the_covariates_shape():
     c = np.tile([0, 0, 1], 3)
     Z = np.repeat([0.0, 1.0, 2.0], 3)[:, None]
     model = ProportionalIntensityHPP.fit(x, Z, i=i, c=c)
-    for name in ("cif", "iif"):
+    for name in ("cif", "iif", "inv_cif"):
         f = getattr(model, name)
         with pytest.raises(ValueError, match="Z gives 2 per row"):
             f([1.0, 2.0], [[0.0, 1.0], [1.0, 0.0]])
