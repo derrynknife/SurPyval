@@ -30,8 +30,11 @@ class EdgeStartSearch(PsiBoundSearch):
     boundary) where the function is inside its range; the side at the edge
     is the edge. It is searched from two of them, and the further answer
     kept: the point of least deviance, and the one where the function is
-    most extreme on that side. Where no point of the region found has the
-    function inside its range, both bounds are the edge.
+    most extreme on that side. Where the region holds the other edge too
+    (a ``Weibull``'s hazard at time 0, infinite for a shape below 1 and 0
+    for one above it), that is the other bound. Where no point of the
+    region found has the function anywhere but at the estimate's edge, both
+    bounds are that edge.
 
     (From the most extreme point alone, a limited-failure Weibull's 95%
     lower bound on the median, with 41% of the units estimated to fail,
@@ -63,8 +66,12 @@ class EdgeStartSearch(PsiBoundSearch):
             psi_hat if want_upper else np.nan
         ]
         away = 0 if side > 0 else 1
-        starts = self._starts(side, seeds, trace)
-        if not (want_lower, want_upper)[away] or not starts:
+        if not (want_lower, want_upper)[away]:
+            return out[0], out[1]
+        starts, other_edge = self._starts(side, seeds, trace)
+        if other_edge:
+            out[away] = -psi_hat
+        if other_edge or not starts:
             return out[0], out[1]
         found: list[tuple[float, bool]] = []
         for start in starts:
@@ -99,12 +106,13 @@ class EdgeStartSearch(PsiBoundSearch):
         side: float,
         seeds: list[list[npt.NDArray]],
         trace: list[npt.NDArray] | None,
-    ) -> list[npt.NDArray]:
+    ) -> tuple[list[npt.NDArray], bool]:
         """The points of the region found so far to search from: of those
         with the function inside its range, the one of least deviance, and
         the one where it is furthest from the edge on ``side`` (1 upper, -1
         lower), if that is another; the latter alone where one parameter is
-        free."""
+        free. And whether the function is at its other edge at one of them,
+        which is then the bound on that side."""
         points = [u for group in seeds for u in group] + list(trace or [])
         if len(self.free) == 1:
             # (the region is the parameter's interval, which may have been
@@ -120,15 +128,19 @@ class EdgeStartSearch(PsiBoundSearch):
             for u in points:
                 u = np.asarray(self.model._lr_start(u, self.box), dtype=float)
                 psi, deviance = self.psi_of(self.theta_of(u)), self.dev_u(u)
-                if np.isfinite(psi) and deviance <= self.crit:
+                if not deviance <= self.crit:
+                    continue
+                if psi == -side * np.inf:
+                    return [], True
+                if np.isfinite(psi):
                     inside.append((float(deviance), side * float(psi), u))
         if not inside:
-            return []
+            return [], False
         first = min(inside, key=lambda k: k[0])
         second = min(inside, key=lambda k: k[1])
         if second is first or len(self.free) == 1:
-            return [second[2]]
-        return [first[2], second[2]]
+            return [second[2]], False
+        return [first[2], second[2]], False
 
     def _or_at_the_jump(
         self,

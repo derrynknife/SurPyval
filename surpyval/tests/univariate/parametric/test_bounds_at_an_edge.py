@@ -432,3 +432,29 @@ def test_one_free_parameter(alpha_ci):
     least = _mean_with_hazard_ratio(10.0, shape, 1.0)
     assert lower == pytest.approx(least, rel=1e-5)
     assert upper == np.inf
+
+
+@pytest.mark.parametrize("on", ["hf", "df"])
+@pytest.mark.parametrize("shape", [0.9, 1.1])
+def test_the_hazard_at_zero_goes_from_one_edge_to_the_other(on, shape):
+    # A Weibull's hazard and density at 0 are infinite for a shape below 1
+    # and 0 for one above it: a region that holds both has both as bounds,
+    # and one that does not has the edge of its own side.
+    x = 10 * (-np.log1p(-(np.arange(30) + 0.5) / 30)) ** (1 / shape)
+    model = sp.Weibull.fit(x)
+    at_the_fit = np.inf if shape < 1 else 0.0
+    assert getattr(model, on)(0.0) == at_the_fit
+
+    def deviance_at_one():
+        ll = -len(x) * (np.log(x.mean()) + 1)
+        return 2 * (-ll - model.neg_ll())
+
+    # (the shape's region holds 1 where its deviance there is below the
+    # critical value)
+    alpha = chi2.sf(deviance_at_one(), 1)
+    for alpha_ci, expected in (
+        (0.9 * alpha, [0, np.inf]),
+        (min(1.2 * alpha, 0.99), [at_the_fit, at_the_fit]),
+    ):
+        bounds = quietly(model.cb, 0.0, on=on, alpha_ci=alpha_ci, method="lr")
+        np.testing.assert_array_equal(bounds, expected)
