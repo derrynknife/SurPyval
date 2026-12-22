@@ -542,12 +542,18 @@ def test_issue_1907_a_restored_model_names_the_method_and_wald(small):
     with pytest.raises(ValueError, match="method='wald'") as err:
         restored.param_cb("theta", method="bca")
     assert "Use method='wald'" in str(err.value)
-    with pytest.raises(ValueError, match="non-parametric margin"):
+    with pytest.raises(ValueError, match="non-parametric margin") as err:
+        ranks.cb(PTS)
+    assert "Use the case bootstrap" in str(err.value)
+    with pytest.raises(ValueError, match="non-parametric margin") as err:
         restored.cb(PTS)
-    with pytest.raises(ValueError, match="method='bca' refits") as err:
-        restored.cb(PTS, method="bca")
-    assert "Use method='wald'" not in str(err.value)
-    assert "unavailable here too" in str(err.value)
+    assert "Refit the model to its data" in str(err.value)
+    assert "Use the case bootstrap" not in str(err.value)
+    for method in ("bca", "bootstrap"):
+        with pytest.raises(ValueError, match=f"method='{method}' ref") as err:
+            restored.cb(PTS, method=method)
+        assert "Use method='wald'" not in str(err.value)
+        assert "unavailable here too" in str(err.value)
     # a model built from its parameters names the method too
     given = Clayton.from_params([2.0], WEIBULL_MARGINS)
     for method in ("bca", "bootstrap"):

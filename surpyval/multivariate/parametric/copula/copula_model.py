@@ -1100,11 +1100,17 @@ class CopulaModel(
         if self.k is not None and any(
             not hasattr(m, "dist") for m in self.margins
         ):
+            use = "Use the case bootstrap, `cb(x, method='bootstrap')`."
+            if self.data is None:
+                use = (
+                    "Refit the model to its data, which one restored from a "
+                    "dictionary does not keep, for the case bootstrap, "
+                    "`cb(x, method='bootstrap')`."
+                )
             raise ValueError(
                 f"The Wald bound on the joint {joint} carries every "
                 "margin's parameter covariance into a delta method, and a "
-                "non-parametric margin is a step function with none. Use "
-                "the case bootstrap, `cb(x, method='bootstrap')`."
+                f"non-parametric margin is a step function with none. {use}"
             )
         cov = self._joint_covariance()
         layout = self._parameter_layout()

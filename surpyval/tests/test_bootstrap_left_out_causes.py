@@ -8,12 +8,19 @@ Each refit's cause is given: the refit raises what the test chooses for
 each resample, in order.
 """
 
+import copy
+import pickle
 import warnings
 
 import numpy as np
 import pytest
 
-from surpyval._bootstrap import Resampling, bootstrap_draws, jackknife_fits
+from surpyval._bootstrap import (
+    Resampling,
+    bootstrap_draws,
+    jackknife_fits,
+    kept_jackknife_fits,
+)
 from surpyval.utils.no_maximum import (
     NAMED_CAUSES,
     BootstrapRefitWarning,
@@ -125,6 +132,19 @@ def test_the_jackknife_warning_names_its_causes():
         "left out of the BCa acceleration (1 had no finite maximum at all; "
         "1 raised LinAlgError: singular matrix), which is from the other 8."
     ) in said
+
+
+def test_issue_1907_a_copy_of_kept_jackknife_refits_keeps_its_warning():
+    # A model carries its kept refits into a pickle and a copy, and its
+    # next BCa bound there says how many of them failed, as here.
+    raises = [None] * 10
+    raises[3] = ValueError("a refit that fails")
+    kept = kept_jackknife_fits(_scripted(raises))
+    _, said = _message(kept.warn)
+    assert "1 of the 10 jackknife refits" in said
+    copies = (pickle.loads(pickle.dumps(kept)), copy.deepcopy(kept))
+    for again in copies:
+        assert again == kept and _message(again.warn)[1] == said
 
 
 def test_refits_with_no_finite_maximum_are_kept_where_the_caller_keeps_them():
