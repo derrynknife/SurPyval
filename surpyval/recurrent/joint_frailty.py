@@ -3254,7 +3254,6 @@ class JointFrailtyModel(
         self._cov_cache = (out, found)
         return out, found
 
-    @_summarising_not_found
     def _check_param_cb(
         self, method: str, n_boot: Any, random_state: Any
     ) -> None:
@@ -3268,6 +3267,7 @@ class JointFrailtyModel(
         elif method != "lr":
             check_refits(n_boot, random_state)
 
+    @_summarising_not_found
     def param_cb(
         self,
         name: str,
