@@ -43,6 +43,10 @@ SHORTEST = 1.0 / 200
 #: The Newton steps of one refit, and of each refit on the way to it.
 ITERATIONS = 60
 ON_THE_WAY = 4
+#: The likelihoods one value held may take, over all its refits: one whose
+#: best fit is at infinity, and is not reached, would go on after it. What
+#: is found by then is judged as it is.
+BUDGET = 30_000
 #: The change in the drop a settled refit may still have to make.
 SETTLED = 1e-6
 #: A direction is level where the likelihood's curvature along it is below
@@ -131,11 +135,14 @@ class NotMet(Exception):
 @dataclass
 class Refit:
     """A refit with the function held: the free coordinates it reached,
-    its ``neg_ll`` and whether it is a verified maximum there."""
+    its ``neg_ll``, whether it is a verified maximum there, and whether
+    the likelihood is ``level`` along some direction from it (a maximum at
+    a parameter's infinity, say)."""
 
     z: npt.NDArray
     neg_ll: float
     verified: bool
+    level: bool = False
 
 
 class _Surface:
@@ -157,6 +164,7 @@ class _Surface:
         self.low = np.array([c.low for c in coordinates])
         self.high = np.array([c.high for c in coordinates])
         self.elsewhere = elsewhere
+        self.spent, self.level = 0, False
         self._offsets: list | None = None
         self.start = self.moved(self.at)
         self.best = self.value(self.start)
@@ -190,6 +198,7 @@ class _Surface:
 
     def value(self, z: npt.NDArray) -> float:
         """The likelihood at ``z``, ``inf`` where there is none."""
+        self.spent += 1
         try:
             out = float(self.neg_ll(self.theta(z)))
         except (ValueError, ArithmeticError, np.linalg.LinAlgError):
@@ -495,6 +504,8 @@ class _Surface:
         f = self.value(z)
         settled, bends, before = False, None, np.inf
         for _ in range(iterations):
+            if self.spent > BUDGET:
+                break
             fresh = bends is None
             dc, basis, slope, curve, bends = self._system(gap, z, bends)
             if slope.size == 0:
@@ -564,6 +575,7 @@ class _Surface:
         (its maximum is at a parameter's infinity, or it does not
         determine them all) the step left is rounding: there it is refitted
         from ever further out both ways, and none may gain ``LEVEL``."""
+        self.level = False
         _, basis, slope, curve, _ = self._system(gap, z)
         if slope.size == 0:
             return True, None
@@ -574,6 +586,7 @@ class _Surface:
         along = v.T @ slope
         firm = np.maximum(np.abs(w), 1e-8 * max(1.0, np.max(np.abs(w))))
         flat = np.abs(w) < FLAT
+        self.level = bool(flat.any())
         small = float(np.sum((along**2 / firm)[~flat])) <= SETTLED
         for k in np.flatnonzero(flat):
             for length in OUT_ALONG:
@@ -609,7 +622,7 @@ class _Surface:
         for _ in range(8):
             fine, better = self.settled(gap, out.z)
             if better is None:
-                return Refit(out.z, out.neg_ll, fine)
+                return Refit(out.z, out.neg_ll, fine, self.level)
             out = self.descend(gap, better, ITERATIONS, False)
         return Refit(out.z, out.neg_ll, False)
 
@@ -670,6 +683,7 @@ class FunctionProblem:
         to the value from any."""
         with ignoring_warnings(), np.errstate(all="ignore"):
             surface, gap = self.surface, self._gap(value)
+            surface.spent = 0
             if near is not None:
                 surface.fresh()
                 at = surface.restore(gap, near)
@@ -716,6 +730,7 @@ class FunctionProblem:
                     best is None
                     or out.neg_ll < best.neg_ll - SETTLED
                     or not best.verified
+                    and out.neg_ll < best.neg_ll + LEVEL
                 ):
                     out = surface.settle(gap, out)
                     if surface.on_a_pole(out.z):

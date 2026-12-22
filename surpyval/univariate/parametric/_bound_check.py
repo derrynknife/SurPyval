@@ -70,6 +70,10 @@ ABSOLUTE = 1e-6
 #: How far outside a bound, relative to its distance from the estimate,
 #: the parameter is held to see whether the likelihood has ended there.
 OUTWARD = 1e-4
+#: A drop this share of the one expected, or less, but not agreeing with it,
+#: is not said to be past the region where the best fit is on a level (it is
+#: at a parameter's infinity, and creeps up to it).
+NEARLY = 1.01
 #: How near a bound no parameters reach must come to one they do for it to
 #: be the function's own end: the share a bound may be out by.
 WITHIN = 1e-3
@@ -434,12 +438,14 @@ def _number(value: float, spec: str) -> str:
 @dataclass
 class _Held:
     """One held refit: its ``neg_ll`` (``inf`` where none was found), what
-    it reached, what the fit said where it raised, and the model."""
+    it reached, what the fit said where it raised, the model, and whether
+    the likelihood is ``level`` along some direction from it."""
 
     neg_ll: float
     maximum: str | None = None
     message: str = ""
     model: Any = None
+    level: bool = False
 
 
 @dataclass(frozen=True)
@@ -508,7 +514,7 @@ def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
 
 def _held_function(found: Refit) -> _Held:
     reached = "verified" if found.verified else "unverified"
-    return _Held(found.neg_ll, reached, model=found.z)
+    return _Held(found.neg_ll, reached, model=found.z, level=found.level)
 
 
 def _follow(
@@ -1060,6 +1066,8 @@ def _judge(
         return "below"
     if held.maximum not in AT_A_MAXIMUM:
         return "not confirmed"
+    if held.level and expected + tol < drop < NEARLY * expected:
+        return "not confirmed"
     return "above" if drop > expected + tol else "on"
 
 
@@ -1131,7 +1139,7 @@ def _measured_from(
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
     base, reached = float(model.neg_ll()), model.maximum
-    if reached == "verified" or not isinstance(problem, FunctionProblem):
+    if reached in AT_A_MAXIMUM or not isinstance(problem, FunctionProblem):
         return base, reached
     highest = problem.highest()
     if highest is None:
@@ -1228,7 +1236,7 @@ def bound_check(
             return "wrong side"
         if isinstance(problem, FunctionProblem):
             if state in ("below", "refit failed"):
-                highest = base + (expected - tol) / 2.0
+                highest = base + expected / 2.0
                 way = -1.0 if below else 1.0
                 if _function_ends_there(problem, value, held, highest, way):
                     return "open"

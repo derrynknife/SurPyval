@@ -241,7 +241,7 @@ and upper bounds on the B10 life above:
 
 *Agrees* means that the bound is where it should be; *short* that it is too
 close to the estimate, and *past* that it is too far. A side that is open is
-not judged. ``values=`` holds the parameter at further values of your own, which
+not judged. ``values=`` holds it at further values of your own, which
 is how to look for a second piece of the region beyond the bound.
 :doc:`Coverage`, "Checking one bound yourself", explains each verdict.
 

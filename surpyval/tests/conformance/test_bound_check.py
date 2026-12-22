@@ -13,7 +13,7 @@ maximum) is no disagreement; one that is short of its region, past it or
 on the wrong side is, unless the bound warned.
 
 A bound on a function (``on=``) is checked on the same cases, at the
-model's own median: its survival there and the 10% quantile. Every function
+median of the times: the survival there and the 10% quantile. Every function
 and the mean, at 0.2, 0.05 and 0.01, were run by hand over every case
 (``DECISIONS.md``, 22 Dec 2026).
 """
@@ -134,15 +134,14 @@ def test_lr_parameter_bounds_agree_with_the_ordinary_fit(case):
 def test_lr_function_bounds_agree_with_a_refit(case):
     model = fitted(case)
     if hasattr(model, "param_map"):
-        at, discrete = {}, model.dist.discrete
-        median = float(model.qf(0.5))
+        at, discrete, x = {}, model.dist.discrete, model.data["x"]
     else:
         rows = np.asarray(model.data.Z, dtype=float)
         at = {"Z": rows.reshape(rows.shape[0], -1)[0]}
-        discrete = False
-        median = float(np.ravel(model.qf(np.array([0.5]), at["Z"][None]))[0])
-    # (a limited-failure model can have no median)
-    time = median if np.isfinite(median) else float(model.qf(0.2))
+        discrete, x = False, model.data.x
+    x = np.asarray(x, dtype=float)
+    time = float(np.median(x[np.isfinite(x)]))
+    time = np.floor(time) if discrete else time
     asked = [("sf", time)] + ([] if discrete else [("quantile", 0.1)])
     agreed = 0
     for on, x in asked:

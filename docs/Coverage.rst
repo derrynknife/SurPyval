@@ -272,7 +272,7 @@ at the bound.
     assert check.status == ["agrees", "agrees"], check
     assert round(check.expected, 4) == 3.8415, check
 
-A bound on a function is named as :doc:`coverage_check <Coverage>` names it:
+A bound on a function is named as ``coverage_check`` names it:
 ``on=`` is ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"`` with a time,
 ``"quantile"`` with a probability, or ``"mean"``:
 
