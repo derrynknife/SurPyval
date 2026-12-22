@@ -27,7 +27,6 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
-from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
@@ -35,6 +34,7 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     signed_side,
 )
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -161,7 +161,7 @@ class RegionProblem(LikelihoodProblem):
         ]
 
 
-class LikelihoodRegion(LikelihoodRatioSearches):
+class LikelihoodRegion(EstimateAtOneHalf):
     """The likelihood-ratio searches over the free parameters of a fitted
     model's likelihood: ``neg_ll(theta)``, the negative log-likelihood at
     the full parameter vector ``theta`` (in the order of ``names``),

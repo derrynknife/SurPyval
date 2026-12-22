@@ -399,6 +399,20 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A one-sided likelihood-ratio bound on a function at ``alpha_ci=0.5``
+  (``cb``, ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``mrl_cb`` and
+  ``cs_cb`` with ``method='lr'``) raised an error in 0.33: ``status`` (an
+  ``AttributeError``) on most parametric distributions, and ``xtol too
+  small`` on some fits of any model (#1998). The critical value is 0
+  there, so the bound is the estimate, as a parameter's bound at that
+  level is, and it is now returned with no warning. On the other models
+  with a likelihood-ratio bound on a function (the parametric regressions
+  and the recurrent-event models among them) it was within about 1e-4 of
+  the estimate, or ``nan`` with a warning at some covariate rows far from
+  the data, and is now the estimate itself. A fit that is not the maximum
+  (a simpler model fits better) has ``nan`` there, with a warning (a
+  discrete quantile, ``inf`` with a warning). Bounds at every other level
+  are unchanged.
 - The restricted mean of an additive hazards model is ``nan``, with one
   warning, at a covariate row whose hazard ``h_0(t) + beta'Z`` is negative
   on part of ``[0, tau]`` (#1972). The model is not a distribution there,
