@@ -1457,6 +1457,13 @@ class ParametricRegressionModel(
         with np.errstate(divide="ignore"):
             out = fn(x, Z, *self._eval_params())
         if self._is_additive() and not raw:
+            rounded = self._rounded_below_0(x, Z)
+            if rounded.any():
+                # The baseline's own value, not a hazard of -1e-17
+                centre = np.zeros((1, self._n_covariates()))
+                with np.errstate(divide="ignore"):
+                    at_0 = fn(np.zeros(1), centre, *self._eval_params())
+                out = np.where(rounded, at_0, out)
             outside = self._outside_support(x, Z, ~below, stacklevel=5)
             if outside is not None:
                 out = np.where(outside, np.nan, out)
@@ -1491,10 +1498,29 @@ class ParametricRegressionModel(
             H = np.asarray(self.model.Hf(x, Z, *params), dtype=float)
         valid = np.broadcast_to(valid, h.shape)
         outside = valid & ((h < 0) | (H < 0))
+        outside &= ~self._rounded_below_0(x, Z)
         if not outside.any():
             return None
         self._warn_negative_hazard(int(outside.sum()), h.size, stacklevel + 1)
         return outside
+
+    def _rounded_below_0(
+        self, x: npt.ArrayLike, Z: npt.NDArray
+    ) -> npt.NDArray:
+        """Where the additive hazard at ``x = 0`` and the centred rows
+        ``Z`` is below 0 by no more than the rounding error of
+        ``beta'(Z - center)`` (``_covariate_rounding``). It is no negative
+        hazard: the covariate means of a centred fit, worked out again,
+        give -1e-17 on a baseline whose hazard starts at 0."""
+        at_0 = np.asarray(x, dtype=float) == 0
+        if not at_0.any():
+            return at_0
+        params = self._eval_params()
+        with np.errstate(all="ignore"):
+            h = np.asarray(self.model.hf(x, Z, *params), dtype=float)
+        rows = covariate_rows(Z, self._n_covariates())
+        slack = self._covariate_rounding(rows, params)
+        return at_0 & (h < 0) & (h >= -slack)
 
     def _warn_negative_hazard(
         self, count: int, size: int, stacklevel: int

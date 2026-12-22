@@ -61,6 +61,14 @@ v0.35 (unreleased)
   is ``[3.20503155, 3.40307222]``. The search now finds where the hazard first
   falls to 0, along a path or on a step of a schedule, before it says that a
   probability is never reached (#1858).
+- **An additive hazards model at time 0, at the covariate means of a centred
+  fit.** ``sf(0, Z.mean(axis=0))`` was ``nan`` for about half of the fits with
+  ``center=True`` on a baseline whose hazard starts at 0 (``WeibullAH``,
+  ``LogNormalAH``, ``GammaAH``), and is 1: the means worked out again differ
+  from the kept centre in the last bit, and a hazard of -1e-17 was read as
+  negative. ``ff``, ``Hf``, ``hf`` and ``df`` at 0 (now 0), ``qf(0)`` and the
+  bounds of ``cb`` at 0 had the same ``nan``. A hazard negative by more than
+  that rounding is ``nan`` with its warning, as before (#2014).
 
 v0.34 (22 December 2026)
 ------------------------
