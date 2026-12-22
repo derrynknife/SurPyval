@@ -3545,8 +3545,8 @@ def feasibility(cls, names, function, kind):
     as (level, reason), or None: the judgement behind the gap list."""
     lik = likelihood_of(cls)
     if function in ("band", "bootstrap_cb") or lik in ("posterior", "none"):
-        # (a band is no pointwise bound; bootstrap_cb is the deprecated
-        # name of cb(method='bootstrap'))
+        # (a band is no pointwise bound; bootstrap_cb was the name of
+        # cb(method='bootstrap') until v0.34)
         return None
     if kind == "exact":
         if cls not in ("Parametric", "ParametricRecurrenceModel"):

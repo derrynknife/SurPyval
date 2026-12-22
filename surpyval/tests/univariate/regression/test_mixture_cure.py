@@ -276,6 +276,15 @@ def test_population_and_latency_functions(fitted):
         assert_allclose(
             paired[k], model.sf(t[k], rows[k], susceptible=True), rtol=1e-12
         )
+    assert_allclose(
+        model.cure_given_survival(50.0, rows),
+        [model.cure_given_survival(50.0, z) for z in rows],
+        rtol=1e-12,
+    )
+    # (it has no grid, and the refusal does not name one: #2002)
+    with pytest.raises(ValueError, match="3 covariate rows for 2") as e:
+        model.cure_given_survival(t[:2], rows)
+    assert "grid" not in str(e.value)
 
 
 def test_quantiles_means_and_draws(fitted):

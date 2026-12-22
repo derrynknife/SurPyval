@@ -570,13 +570,18 @@ def bootstrap_bounds(
                 draws, alpha_ci, bound, est, alternative=alternative
             )
         )
-    from surpyval._bootstrap import jackknife_draws, jackknife_fits
+    from surpyval._bootstrap import (
+        jackknife_draws,
+        kept_jackknife_fits,
+        warn_jackknife,
+    )
     from surpyval.univariate._refit_bounds import bca_bounds
 
     rs = resampling(model)
     kept = model.__dict__.setdefault("_boot_refits", {})
     if "jackknife" not in kept:
-        kept["jackknife"] = jackknife_fits(rs)
+        kept["jackknife"] = kept_jackknife_fits(rs)
+    warn_jackknife(kept["jackknife"])
     jack, weights = jackknife_draws(rs, value, kept["jackknife"])
     return bca_bounds(
         draws, est, jack, weights, alpha_ci, bound, alternative=alternative

@@ -339,12 +339,16 @@ class ParametricCompetingRisksRegression(
         if event not in self.models:
             raise unknown_cause_error(event, self.causes)
 
-    def _of(self, event: Any) -> list:
-        """The models a function is over: every cause's, or ``event``'s."""
-        if event is None:
-            return [self.models[k] for k in self.causes]
-        self._check_event(event)
-        return [self.models[event]]
+    def _of(self, event: Any, x: Any, Z: Any) -> list:
+        """The models a function is over, every cause's or ``event``'s,
+        once the times ``x`` and the rows of ``Z`` are seen to pair (these
+        functions have no ``grid`` for the refusal to name, as a cause's
+        own have: #2002)."""
+        if event is not None:
+            self._check_event(event)
+        check_paired_rows(np.size(x), self._rows(Z).shape[0], grid=False)
+        causes = self.causes if event is None else [event]
+        return [self.models[k] for k in causes]
 
     def _rows(self, Z: Any) -> npt.NDArray:
         """``Z`` as numeric covariate rows ``(m, p)``, read as the
@@ -372,13 +376,13 @@ class ParametricCompetingRisksRegression(
         """Cumulative hazard at times ``x`` and covariates ``Z``: the
         all-cause :math:`\\sum_k H_k(x \\mid Z)`, or with ``event=k``
         cause ``k``'s own."""
-        return sum(m.Hf(x, Z) for m in self._of(event))
+        return sum(m.Hf(x, Z) for m in self._of(event, x, Z))
 
     def hf(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
         """Hazard rate at times ``x`` and covariates ``Z``: the all-cause
         :math:`\\sum_k h_k(x \\mid Z)`, or with ``event=k`` the
         cause-specific hazard of ``k``."""
-        return sum(m.hf(x, Z) for m in self._of(event))
+        return sum(m.hf(x, Z) for m in self._of(event, x, Z))
 
     def sf(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
         """
@@ -406,7 +410,7 @@ class ParametricCompetingRisksRegression(
         array([0.8033, 0.1246])
         """
         out: Any = 1.0
-        for m in self._of(event):
+        for m in self._of(event, x, Z):
             out = out * m.sf(x, Z)
         return out
 
@@ -417,8 +421,7 @@ class ParametricCompetingRisksRegression(
         (its own model's; for the probability of failing from ``k`` with
         the other causes competing, use :meth:`cif`)."""
         if event is not None:
-            self._check_event(event)
-            return self.models[event].ff(x, Z)
+            return self._of(event, x, Z)[0].ff(x, Z)
         return 1.0 - self.sf(x, Z)
 
     def df(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
@@ -428,8 +431,7 @@ class ParametricCompetingRisksRegression(
         density of failures *from* a cause with the others competing is
         :meth:`iif`."""
         if event is not None:
-            self._check_event(event)
-            return self.models[event].df(x, Z)
+            return self._of(event, x, Z)[0].df(x, Z)
         return self.hf(x, Z) * self.sf(x, Z)
 
     def iif(self, x: npt.ArrayLike, Z: Any, event: Any) -> npt.NDArray:
@@ -438,7 +440,7 @@ class ParametricCompetingRisksRegression(
         :math:`h_k(x \\mid Z)\\,S(x \\mid Z)`, the derivative of
         :meth:`cif`."""
         self._check_event(event)
-        return self.models[event].hf(x, Z) * self.sf(x, Z)
+        return self.hf(x, Z, event) * self.sf(x, Z)
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:

@@ -43,8 +43,9 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_acceleration,
     jackknife_draws,
-    jackknife_fits,
+    kept_jackknife_fits,
     percentile_interval,
+    warn_jackknife,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.shapes import covariate_rows
@@ -383,18 +384,21 @@ def _times_at(
 def _jackknife(model: Any) -> list:
     """The jackknife refits of ``model`` (:func:`jackknife_fits`), kept on
     the model beside its bootstrap refits while its parameters and data
-    are as they are."""
+    are as they are; a count of its failed refits is warned on every
+    use."""
     from ._inference import _same_point
 
     point = model._covariance_point(model._eval_params(), model.center)
     kept = model._bootstrap_refits
     if kept is not None and "jackknife" in kept:
         if _same_point(kept["jackknife"][0], point):
+            warn_jackknife(kept["jackknife"][1])
             return kept["jackknife"][1]
-    fits = jackknife_fits(resampling(model))
+    fits = kept_jackknife_fits(resampling(model))
     if model._bootstrap_refits is None:
         model._bootstrap_refits = {}
     model._bootstrap_refits["jackknife"] = (point, fits)
+    fits.warn()
     return fits
 
 

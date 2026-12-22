@@ -246,21 +246,21 @@ def test_analytic_two_sided_cb_puts_half_alpha_in_each_tail() -> None:
     )
 
 
-def test_analytic_is_the_wald_bound_renamed():
-    # D3 (maintainer, 10 Dec 2026): 'analytic' becomes 'wald', and the old
-    # name is deprecated for one release, with a FutureWarning that names
-    # 'wald' (the package's renamed values, the parent's ruling of 11 Dec
-    # 2026); the bound is the same.
+def test_analytic_the_wald_bounds_old_name_is_refused_naming_it():
+    # D3 (maintainer, 10 Dec 2026): 'analytic' became 'wald', deprecated
+    # in v0.33 and removed in v0.34.
     m, _ = _fit(3)
     x = [5.0, 10.0]
-    wald = m.cb(x, method="wald")
-    np.testing.assert_array_equal(m.cb(x), wald)
-    with pytest.warns(FutureWarning, match="use method='wald'"):
-        old = m.cb(x, method="analytic")
-    np.testing.assert_array_equal(old, wald)
-    with pytest.warns(FutureWarning, match="use method='wald'"):
-        cov = m.life_parameter_covariance("analytic")
-    np.testing.assert_array_equal(cov, m.life_parameter_covariance())
+    np.testing.assert_array_equal(m.cb(x), m.cb(x, method="wald"))
+    for old in ("analytic", "Analytic"):
+        with pytest.raises(ValueError) as no:
+            m.cb(x, method=old)
+        assert str(no.value) == (
+            "DegradationModel.cb: method='analytic' is not accepted: it was "
+            "removed in v0.34; use method='wald' (the same bound)"
+        )
+        with pytest.raises(ValueError, match="use method='wald'"):
+            m.life_parameter_covariance(old)
     with pytest.raises(ValueError, match="two-stage estimator") as no:
         m.cb(x, method="lr")
     # a documented gap (#1729): the refusal names no issue

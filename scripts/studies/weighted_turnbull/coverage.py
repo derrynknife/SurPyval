@@ -1,5 +1,6 @@
 """Coverage of the weighted Turnbull estimate's case-bootstrap bounds
-(``Turnbull.fit(..., w=).bootstrap_cb``) under informative sampling.
+(``Turnbull.fit(..., w=).cb(method="bootstrap")``) under informative
+sampling.
 
 R has no weighted Turnbull bounds to compare with, so the bounds are
 checked by simulation. Fixed before the first run:
