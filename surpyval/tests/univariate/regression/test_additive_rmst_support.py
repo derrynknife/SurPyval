@@ -26,7 +26,7 @@ from scipy.integrate import quad
 
 import surpyval as sp
 from surpyval._bootstrap import percentile_interval
-from surpyval.tests._helpers import quietly
+from surpyval.tests._helpers import lift_weibull_ah_lr_gap, quietly
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.regression import _bootstrap, _prediction
 
@@ -106,6 +106,7 @@ PROTECTIVE = [
     ("GumbelAH", False, [0.0, -0.5]),
     ("WeibullAH", False, [0.0, -0.5]),
     ("LogNormalAH", True, [0.0, 1.0]),
+    ("ExponentialAH", False, [0.0, -2.0]),
 ]
 
 
@@ -115,8 +116,8 @@ PROTECTIVE = [
         (*case, method)
         for case in PROTECTIVE
         for method in ("wald", "lr", "bootstrap", "bca")
-        # (their likelihood-ratio bounds are a documented gap)
-        if method != "lr" or case[0] not in ("NormalAH", "WeibullAH")
+        # (the likelihood-ratio bounds of the others are a documented gap)
+        if method != "lr" or case[0] == "ExponentialAH"
     ],
 )
 def test_every_method_is_nan_at_a_row_outside_the_support(
@@ -137,9 +138,11 @@ def test_every_method_is_nan_at_a_row_outside_the_support(
 
 @pytest.mark.parametrize("method", ["wald", "lr", "bootstrap", "bca"])
 def test_a_pair_inside_keeps_its_bound_beside_one_outside(method):
-    model = _fit("GumbelAH")
+    # (a Gumbel baseline refuses the likelihood ratio)
+    name, out = ("GumbelAH", -0.5) if method != "lr" else ("ExponentialAH", -2)
+    model = _fit(name)
     k = {"n_boot": 6, "random_state": 1} if method[0] == "b" else {}
-    rows = np.array([[0.0, -0.5], [1.0, 0.7], [np.nan, 1.0]])
+    rows = np.array([[0.0, out], [1.0, 0.7], [np.nan, 1.0]])
     got, said = _said(lambda: model.rmst_cb(5.0, rows, method=method, **k))
     alone, _ = _said(lambda: model.rmst_cb(5.0, rows[1], method=method, **k))
     np.testing.assert_allclose(got[1], alone, rtol=1e-9)
@@ -500,9 +503,11 @@ def test_a_row_refused_past_half_has_a_restricted_mean():
 # -- the likelihood-ratio searches (#1971) -----------------------------------
 
 
-def test_the_solvers_error_does_not_come_out():
+def test_the_solvers_error_does_not_come_out(monkeypatch):
     # LogNormalAH's centred fit ends on the boundary of the support, and
-    # the root finder of a search met a nan likelihood.
+    # the root finder of a search met a nan likelihood. (It refuses these
+    # bounds now: the search is every baseline's.)
+    lift_weibull_ah_lr_gap(monkeypatch)
     model, row = _fit("LogNormalAH", True), [0.0, 1.0]
     # x = 2 is outside the support at the estimate: nan, not searched
     got, said = _said(lambda: model.cb(2.0, row, method="lr"))
@@ -522,7 +527,8 @@ def test_the_solvers_error_does_not_come_out():
     assert np.all(np.isfinite(quietly(model.cb, 8.0, row)))
 
 
-def test_a_search_that_stops_leaves_the_others_as_they_are():
+def test_a_search_that_stops_leaves_the_others_as_they_are(monkeypatch):
+    lift_weibull_ah_lr_gap(monkeypatch)
     model, row = _fit("LogNormalAH", True), [0.0, 1.0]
     got = quietly(model.cb, [2.0, 5.0, 8.0], row, method="lr")
     assert np.all(np.isnan(got[[0, 2]]))

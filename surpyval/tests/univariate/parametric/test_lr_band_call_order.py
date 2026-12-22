@@ -15,6 +15,7 @@ import warnings
 import numpy as np
 import pytest
 
+from surpyval.tests._helpers import lift_weibull_ah_lr_gap
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 
 #: (case, level): two-parameter families, whose bands start from the
@@ -117,7 +118,10 @@ AH_HF_UPPER = 1.2108671225
 
 
 @pytest.mark.parametrize("on", ["hf", "df"])
-def test_a_side_is_the_same_whether_the_other_was_searched(on):
+def test_a_side_is_the_same_whether_the_other_was_searched(on, monkeypatch):
+    # (LogNormalAH refuses method='lr', a documented gap; the engine's own
+    # band is what is checked here)
+    lift_weibull_ah_lr_gap(monkeypatch)
     case = CASE_BY_NAME["LogNormalAH"]
     x, Z = np.array([AH_X]), np.array(AH_Z)
     two = _band(_fit(case), x, Z, 1e-10, on=on)
