@@ -297,6 +297,11 @@ issue's.
   read at slightly the wrong covariate values, so the bounds are not quite those
   of the refits: on one example of 60 units the logarithm of the cumulative
   hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
+- *ExponentialAH with a constant column among its covariates,* such as an
+  intercept. The column only moves the baseline's rate, and the likelihood-ratio
+  bounds on the parameters can stop short: on one data set 0.0071 where the
+  region reaches 0.0086. Leave the column out; ``bound_check`` shows the fault
+  (#2049).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to

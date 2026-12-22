@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
+v0.34 (22 December 2026)
+------------------------
 
 **Upgrading from 0.33.** The names and option values 0.33 deprecated are
 removed (see **Removed**): run your code or tests on 0.33 with
@@ -160,8 +160,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   bootstrap's warnings about refits that did not reach a maximum (of the
   model, and of the competing-risks and multi-state models built on it)
   and the panel multi-state model's warning of a transition with few
-  moves no longer suggest ``method='lr'`` on such a model. The other
-  additive hazards baselines keep their likelihood-ratio bounds. The
+  moves no longer suggest ``method='lr'`` on such a model. The
   issue tracking the search (#1884) stays open. The additive hazards
   models' warning of a point outside their support now says that a bound
   there is nan too, the model's value at that covariate row being
@@ -249,6 +248,35 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   ``"no finite maximum"``. A fit with both ends outside the data
   (``model.maximum`` is ``"verified"``) keeps every bound, unchanged
   (#1862).
+- ``DestructiveDegradationModel.from_dict`` takes its dict as
+  ``model_dict``, as every other model's does. It was ``d``, so only a call
+  that named it has to change.
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
 
 **Added.**
 
@@ -426,35 +454,6 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   ``standard_errors``, ``how="MLE"`` and saving work on such fits as on
   any vine; truncation is still refused. See "Vines" in the
   multivariate guide.
-
-**Changed.**
-
-- **Vine likelihoods far in the tails are now right (intentional
-  numerical change).** A vine's density and h-functions were evaluated
-  on the probability scale and clipped at ``1e-10`` from 0 and 1,
-  values and the conditional probabilities carried through the trees
-  alike. Where one reached the clip the log-likelihood was wrong: for a
-  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
-  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
-  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
-  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
-  row with ``u`` left-censored (so an end's closed form) -23.9317 at
-  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
-  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
-  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
-  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
-  as its normal score, unclipped (each built-in family's density and
-  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
-  within ``1e-12`` of the exact values. Fits of data that come nowhere
-  near the clip do not move (the docstrings' fits, and one of 300 draws
-  censored at both ends, agree with v0.33 to 12 digits); fits with
-  values or conditional probabilities within ``1e-10`` of 0 or 1 move
-  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
-  vine with one value left-censored where its margin's probability is
-  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
-  2.361, 0.449 and 3.429. A pair-copula family
-  that is not built in (a user's own ``Copula``) is still evaluated on
-  the probability scale, clipped as before.
 
 **Removed.**
 
@@ -931,12 +930,7 @@ for an option's value.
   ``DiscreteTimeRegression``, ``JointFrailty``, the recurrent shared
   frailty models and ``BinomialRegression`` (which now also refuses a
   ``method`` it does not offer on an aliased coefficient, where it
-  returned ``nan``). Every other bound is unchanged. Not yet reached
-  (#1946): ``QuantileRegression``, the proportional intensity models,
-  ``PanelMultiStateRegression``, ``PanelCountRegression``, the
-  ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
-  ``CoxAalen``, ``LandmarkCox.beta_cb`` and
-  ``AalenAdditive.cumulative_coefficients_cb``.
+  returned ``nan``). Every other bound is unchanged.
 
 - The bounds #1936 did not reach now say when a coefficient was aliased
   (#1946): ``QuantileRegression.param_cb`` (both forms), every method of

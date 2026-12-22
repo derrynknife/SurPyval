@@ -661,6 +661,12 @@ class InferenceMixin:
         cluster : array_like, optional
             With ``robust=True``, a cluster label for each row given to
             the fit (as for :meth:`robust_covariance`).
+
+        See Also
+        --------
+        bound_check : Check one such bound: the model is fitted again with the
+            parameter held at it.
+        coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
         from surpyval._likelihood_ratio.check import bound_as_asked
@@ -876,6 +882,10 @@ class InferenceMixin:
         -------
         numpy array
             The confidence bound(s) on ``on`` at each ``x``.
+
+        See Also
+        --------
+        coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
         from ._bootstrap import bound_method, cb_bootstrap
