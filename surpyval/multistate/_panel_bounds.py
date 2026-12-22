@@ -52,7 +52,11 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.multistate._bounds import logit_bounds, refit_advice
+from surpyval.multistate._bounds import (
+    logit_bounds,
+    no_refits_alternative,
+    refit_advice,
+)
 from surpyval.univariate.competing_risks.parametric._bounds import profile
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -660,9 +664,17 @@ def bootstrap(
     absent = any(counts.values())
     if absent:
         warn_absent(counts, len(found.fits))
+    alternative = no_refits_alternative(model)
     if method == "bootstrap":
         return np.asarray(
-            percentile_interval(draws, alpha_ci, bound, est, nan_skip=absent)
+            percentile_interval(
+                draws,
+                alpha_ci,
+                bound,
+                est,
+                nan_skip=absent,
+                alternative=alternative,
+            )
         )
     from surpyval._bootstrap import jackknife_draws, jackknife_fits
     from surpyval.univariate._refit_bounds import bca_bounds
@@ -674,4 +686,6 @@ def bootstrap(
     jack, weights = jackknife_draws(
         rs, lambda fit: np.ravel(value_of(fit)), kept["jackknife"]
     )
-    return bca_bounds(draws, est, jack, weights, alpha_ci, bound)
+    return bca_bounds(
+        draws, est, jack, weights, alpha_ci, bound, alternative=alternative
+    )

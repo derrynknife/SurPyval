@@ -139,6 +139,28 @@ v0.34 (unreleased)
   models' warning of a point outside their support now says that a bound
   there is nan too, the model's value at that covariate row being
   undefined, and to query rows inside the support.
+- The bootstrap's warning that every refit lies strictly on one side of
+  an estimate (from ``method='bootstrap'`` and ``method='bca'``) no longer
+  says "Use method='lr'" on every model. It names a bound that needs no
+  refits and that the same call takes on that fit: the likelihood-ratio
+  bound (``method='pivotal'`` on a probability-plotting fit), or
+  ``method='wald'`` where there is none (Aalen's additive model, the
+  landmark and Cox-Aalen models, a weighted fit's robust bound and
+  others), or both. It names none in particular where the fit has none (a
+  fit by MPS, MSE or MOM, or a weighted ``Uniform``), or where the model
+  refuses the likelihood ratio as a documented gap (``WeibullAH``,
+  ``NormalAH``, ``LogisticAH``, ``GammaAH`` and the competing-risks and
+  multi-state models with such a cause or transition, for the bounds that
+  read it). For the same reason the refits' warning of
+  a parametric regression compares the bounds with ``method='lr'`` only
+  where the bound asked offers it (not on a weighted fit, nor on
+  ``mean_cb`` of an additive hazards model on a baseline on the whole
+  line); the competing-risks and multi-state models' refits warnings name
+  no bound (they named ``method='wald'``) where a cause or transition has
+  the gap, as that refusal names no Wald bound, nor where the causes were
+  fitted by MPP or MPS, which have neither bound; and the refusal of
+  fractional counts by the bootstrap names no method. No bound changes
+  (#1949).
 - **Fits of the families built on the incomplete beta are faster, with
   the same results bit for bit (#1899).** A fit asks the incomplete beta
   (``GeneralizedF``, ``Beta``, ``Beta4``, ``NegativeBinomial``,
@@ -788,6 +810,19 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``PanelMultiState`` and ``PanelMultiStateRegression``: on a fit with no
+  finite maximum (``maximum`` is ``"no finite maximum"``), ``method='lr'``
+  is now refused by ``param_cb``, ``cb`` and ``sojourn_cb`` with a
+  ``ValueError`` saying that the likelihood-ratio region is measured from
+  the maximum, which the fit does not have, and giving the fit's own
+  remedy for what ran off: a transition, covariate or period, or a
+  misclassification or initial probability. The searches returned finite
+  bounds with no warning on some parameters, and ``nan`` with a warning
+  naming ``method='wald'``, itself ``nan`` there, on others, which ones
+  depending on the numpy build. A model restored with ``from_dict``
+  refuses too. A model without covariates, periods or misclassification
+  whose only run-off is an intensity at 0 keeps its bounds, and a fit with
+  a finite maximum is unchanged (#1980).
 - A ``CoxPH`` fit with truncation (``tr=``) or with interval- or
   left-censored rows (a ``CoxNPMLEModel``), its causes' form included,
   now gives one value per covariate row for one time with several rows,
@@ -809,6 +844,20 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
+  ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
+  twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
+  conformance sample of the tests not marked slow and the modules a
+  difference between interpreters has broken before. It runs no
+  calibration smoke run. A pull request into ``main`` that is not a draft
+  (the release) runs everything: the twelve parts, the four-part 3.11
+  and 3.13 sample and, after the test parts, the calibration smoke run.
+  A nightly run on ``dev`` runs the four-part sample and the smoke run,
+  from the next release (a schedule runs ``main``'s copy of the
+  workflow). The recorded test times are refreshed from dev runs of 19
+  and 21 December (``.github/test_durations.json``; 147 long tests).
+  The tests that have failed on 3.11 or 3.13 and not on 3.12 are never on
+  the list of long tests, so the release runs them on all three.
 - The ``coverage_check`` tests that turn every warning into an error no
   longer depend on the machine's speed: they switch off the check's
   notice of a long run, the one warning it reads from the clock, and

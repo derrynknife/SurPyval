@@ -189,7 +189,9 @@ def refit_bounds(model: FirstPassageProcessModel) -> RefitBounds:
     if held is not None and held.point == point.tobytes():
         return held
     _check(model, "Bootstrap", "_fit_call")
-    out = RefitBounds(lambda: _resampling(model), point)
+    out = RefitBounds(
+        lambda: _resampling(model), point, alternative="method='lr'"
+    )
     model.__dict__["_refit_bounds"] = out
     return out
 
