@@ -151,6 +151,26 @@ def test_nan_and_errors(lr, one_level):
     assert len(result.trouble) == 1 and "planted" in result.trouble[0]
 
 
+def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
+    # As the searches do: an error inside them does not end them.
+    monkeypatch.setattr(lr, "CALL_LIMIT", 1)
+    case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
+
+    def ask(case, model, target, alpha, side):
+        while target[0] == "sf":
+            try:
+                sum(range(1000))
+            except Exception:
+                pass
+        return lr.surpyval_bound(case, model, target, alpha, side)
+
+    result = lr.check(case, ask)
+    assert len(result.trouble) == 1
+    assert "did not finish" in result.trouble[0]
+    assert result.right == result.ends - 2
+    assert lr.is_red([result])
+
+
 def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
     offset = lr.draw_case(1, index_of(lr, "Weibull offset", "random"))
     plain = lr.draw_case(1, index_of(lr, "Weibull", "random"))

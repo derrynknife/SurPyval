@@ -81,7 +81,7 @@ SIDES = ("two-sided", "lower", "upper")
 #: An end is right within this share of the region's end.
 TOLERANCE = 1e-3
 #: Seconds one bound may take before it is reported as not finished.
-CALL_LIMIT = 180
+CALL_LIMIT = 120
 MODELS = (
     "Weibull",
     "LogNormal",
@@ -1005,8 +1005,9 @@ class Reference:
 # ----------------------------------------------------------------- SurPyval
 
 
-class NotFinished(Exception):
-    """A call took longer than ``CALL_LIMIT``."""
+class NotFinished(BaseException):
+    """A call took longer than ``CALL_LIMIT``. Not an ``Exception``: the
+    searches catch those, and would carry on."""
 
 
 @contextmanager
@@ -1015,11 +1016,12 @@ def time_limit(seconds: int) -> Iterator[None]:
         raise NotFinished(f"stopped after {seconds} s")
 
     before = signal.signal(signal.SIGALRM, stop)
-    signal.alarm(seconds)
+    # (again every second after, should something catch the first)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 1.0)
     try:
         yield
     finally:
-        signal.alarm(0)
+        signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, before)
 
 
@@ -1177,7 +1179,8 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
     began = time.time()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        model = fit(case)
+        with time_limit(CALL_LIMIT):
+            model = fit(case)
     out.fit_said = [str(w.message) for w in caught]
     params = estimates(case, model)
     like = Likelihood(case)
@@ -1411,7 +1414,7 @@ def run_one(job: tuple[int, int]) -> Result:
     seed, index = job
     try:
         return check(draw_case(seed, index))
-    except Exception:
+    except (Exception, NotFinished):
         model, kind = COMBINATIONS[index % len(COMBINATIONS)]
         out = Result(seed, index, model, kind)
         out.trouble.append("the check raised\n" + traceback.format_exc())
@@ -1435,7 +1438,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--jobs", type=int, default=4, help="processes")
     parser.add_argument(
-        "--minutes", type=float, default=45.0, help="start no more after"
+        "--minutes", type=float, default=45.0, help="stop after this long"
     )
     parser.add_argument("--summary", help="append the Markdown table here")
     args = parser.parse_args(argv)
@@ -1451,12 +1454,15 @@ def main(argv: list[str] | None = None) -> int:
     with multiprocessing.get_context("spawn").Pool(
         min(args.jobs, len(jobs)), maxtasksperchild=8
     ) as pool:
-        for result in pool.imap_unordered(run_one, jobs):
-            results.append(result)
-            print_result(result)
-            if time.time() > stop:
+        coming = pool.imap_unordered(run_one, jobs)
+        while len(results) < len(jobs):
+            try:
+                result = coming.next(timeout=max(stop - time.time(), 0.0))
+            except multiprocessing.TimeoutError:
                 pool.terminate()
                 break
+            results.append(result)
+            print_result(result)
     results.sort(key=lambda r: r.index)
     text = summary(seed, results, len(jobs))
     print("\n" + text)
