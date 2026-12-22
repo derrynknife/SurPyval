@@ -207,7 +207,9 @@ ELSEWHERE: dict[str, tuple[str, ...]] = {
     # One test, weekly only (WEEKLY_ONLY): the file's other tests are not
     # marked and run in every run.
     "surpyval/tests/univariate/joint/test_joint_bounds.py": (
+        "surpyval/_likelihood_ratio/",
         "surpyval/degradation/",
+        "surpyval/univariate/_lr_edge_start.py",
         "surpyval/univariate/joint/",
         "surpyval/univariate/parametric/distributions/weibull.py",
         "surpyval/univariate/regression/",

@@ -20,7 +20,6 @@ import numbers
 from typing import Any
 
 import numpy as onp
-import numpy.typing as npt
 
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.validation import warn_outside_unit_interval
@@ -283,35 +282,11 @@ def discrete_raw_moment(model: Any, n: int) -> float:
 
 
 def _to_infinity(func: Any, origin: float, hazard: Any) -> float:
-    """``int_origin^inf func(t) dt`` for a vectorised ``func`` that falls
-    to 0 as a survival function does, or ``inf`` where it falls too slowly.
+    """``int_origin^inf func(t) dt`` in any unit of time
+    (:func:`~surpyval.univariate.regression.tvc_path.integrate_life`)."""
+    from surpyval.univariate.regression.tvc_path import integrate_life
 
-    The panels are scaled by how long the cumulative ``hazard`` takes to
-    grow by 1 from ``origin`` (a power of 2; 1 where it never does): the
-    nodes of a rule over the whole half-line are at most a few hundred
-    from ``origin`` in any unit, so lives of ten million cycles gave -1,
-    and lives of 1e-5, 0."""
-    from surpyval.univariate.regression.tvc_path import (
-        integrate_to_infinity,
-    )
-
-    steps = 2.0 ** onp.arange(-100, 101)
-    with onp.errstate(all="ignore"):
-        H = onp.asarray(hazard(origin + onp.append(steps, 0.0)), dtype=float)
-        grown = H[:-1] - H[-1] >= 1.0
-
-        def quiet(t: npt.NDArray) -> npt.NDArray:
-            with onp.errstate(all="ignore"):
-                return onp.asarray(func(t), dtype=float)
-
-        value, tail = integrate_to_infinity(
-            quiet,
-            origin,
-            float(steps[onp.argmax(grown)]) if grown.any() else 1.0,
-            1e-11,
-            settled=0.0,
-        )
-    return value if tail is None else onp.inf
+    return integrate_life(func, origin, hazard)
 
 
 def raw_moment(model: Any, n: int) -> float:

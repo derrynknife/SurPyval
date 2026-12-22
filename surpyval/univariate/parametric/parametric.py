@@ -2590,6 +2590,12 @@ class Parametric(
         numpy array
             ``[lower, upper]`` for a two-sided bound, else the one bound.
 
+        See Also
+        --------
+        bound_check : Check one such bound: the model is fitted again with the
+            parameter held at it.
+        coverage_check : Simulate how often such bounds hold the truth.
+
         Examples
         --------
         >>> import numpy as np
@@ -4475,6 +4481,10 @@ class Parametric(
             The value(s) of the upper, lower, or both confidence bound(s) of
             the selected function at x. A two-sided bound has one row per
             ``x`` holding the ``[lower, upper]`` pair.
+
+        See Also
+        --------
+        coverage_check : Simulate how often such bounds hold the truth.
 
         Examples
         --------
