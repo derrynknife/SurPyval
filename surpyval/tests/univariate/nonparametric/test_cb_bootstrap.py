@@ -175,28 +175,18 @@ def test_cb_bootstrap_gives_bootstrap_cbs_bounds_for_turnbull():
 
 
 @pytest.mark.parametrize(
-    "name", ["KaplanMeier", "NelsonAalen", "FlemingHarrington"]
+    "name", ["KaplanMeier", "NelsonAalen", "FlemingHarrington", "Turnbull"]
 )
-@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
-def test_bootstrap_cb_is_deprecated_for_cb(name, bound):
+def test_bootstrap_cb_is_gone_and_its_error_names_cb(name):
+    # Deprecated in v0.33, removed in v0.34 (D3, #1637).
     model = getattr(sp, name).fit(X10, c=C10)
-    new = model.cb(
-        [5, 15, 30],
-        bound=bound,
-        method="bootstrap",
-        n_boot=30,
-        random_state=2,
-    )
-    with pytest.warns(FutureWarning) as caught:
-        old = model.bootstrap_cb(
-            [5, 15, 30], bound=bound, n_boot=30, random_state=2
-        )
-    np.testing.assert_array_equal(old, new)
-    message = str(caught[0].message)
-    assert f"{name}.bootstrap_cb is deprecated" in message
-    assert "v0.34" in message
+    with pytest.raises(AttributeError) as info:
+        model.bootstrap_cb([5, 15, 30], n_boot=30, random_state=2)
+    message = str(info.value)
+    assert "has no attribute 'bootstrap_cb'" in message
+    assert "removed in v0.34" in message
     assert "cb(x, method='bootstrap'" in message
-    assert caught[0].filename == __file__
+    assert not hasattr(model, "bootstrap_cb")
 
 
 # ---------------------------------------------------------------------------
@@ -448,16 +438,6 @@ def test_a_weighted_turnbull_without_its_data_is_told_to_get_them_back():
         message = str(info.value)
         assert "with_data=True" in message
         assert "Use method='wald'" not in message
-
-
-def test_bootstrap_cb_wald_on_a_weighted_turnbull_does_not_name_cb():
-    left = [0.0, 1, 2, 3, 4, 5]
-    xi = np.c_[left, np.array(left) + 2]
-    model = fit_turnbull_quietly(x=xi, w=[1.0, 2, 1, 0.5, 1, 1])
-    with pytest.warns(FutureWarning):
-        with pytest.raises(ValueError, match="no variance formula") as info:
-            model.bootstrap_cb([2], method="wald")
-    assert "normal-approximation" not in str(info.value)
 
 
 @pytest.mark.parametrize("method", ["bca", "nope"])

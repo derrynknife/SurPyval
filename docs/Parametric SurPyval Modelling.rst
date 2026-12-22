@@ -2456,6 +2456,19 @@ failure is at 7.411 (two of them censored), has a
 the bound warns. A warning is evidence the bound is short, not a measure of
 by how much; compare it with the bootstrap's.
 
+That check is part of the search it checks. To confirm a bound on a parameter
+without relying on it, call ``bound_check``: it holds the parameter at the
+bound, refits the rest with the ordinary ``fit``, and says whether the
+likelihood falls by as much as it should there:
+
+.. jupyter-execute::
+
+    check = model.bound_check('beta')
+    print(check)
+
+A bound that warned, or one you want to look past, can be checked at values of
+your own with ``values=``. See :doc:`Coverage`, "Checking one bound yourself".
+
 Bounds on the *parameters* themselves come from ``param_cb``. By default it
 returns a Wald interval built from the parameter's standard error. For small or
 heavily censored samples the Wald interval - being symmetric on a transformed

@@ -86,21 +86,33 @@ class Refits:
         return onp.atleast_2d(onp.cov(rows, rowvar=False, ddof=1))
 
 
-def check_resampled(model: Any) -> None:
+def check_resampled(
+    model: Any, method: str = "bootstrap", wald: bool = False
+) -> None:
     """Refuse the bootstrap of a model that cannot be refitted: one with
-    no data. (The data's counts ``n`` are whole numbers of units, which
-    the data's own checks hold them to.)"""
+    no data. The refusal names ``method`` (``'bootstrap'`` or ``'bca'``)
+    and, where the model has its Wald bound (``wald``: a restored model
+    with its saved covariance), ``method='wald'``. (The data's counts
+    ``n`` are whole numbers of units, which the data's own checks hold
+    them to.)"""
     if model.k is None:
         raise ValueError(
-            "A bootstrap refits the model to resamples of its data, and "
-            "this model was built from its parameters with `from_params`: "
-            "fit it to data for bounds."
+            f"method={method!r} refits the model to resamples of its "
+            "data, and this model was built from its parameters with "
+            "`from_params`: fit it to data for bounds."
         )
     if model.data is None:
+        use = (
+            "Use method='wald' (the default), from the saved covariance, "
+            f"or refit the model to its data for method={method!r}."
+            if wald
+            else "Its Wald bound is unavailable here too (method='wald' "
+            "says why): refit the model to its data for "
+            f"method={method!r}."
+        )
         raise ValueError(
-            "A bootstrap refits the model to resamples of its data, and a "
-            "model restored from a dictionary keeps none: refit the model "
-            "to the data for bootstrap bounds."
+            f"method={method!r} refits the model to resamples of its "
+            "data, and a model restored from a dictionary keeps none. " + use
         )
 
 

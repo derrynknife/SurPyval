@@ -62,7 +62,7 @@ from surpyval.utils.validation import (
     check_option,
 )
 
-from .jelinski_moranda import _campaign, _from_data
+from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
 #: in.
@@ -75,15 +75,6 @@ _ONE_SERIES = (
     "resamples independent units, of which a single series has none: "
     "its failures are one dependent sequence (Efron and Tibshirani 1993, "
     "ch. 8; Davison and Hinkley 1997, section 8.2)"
-)
-
-#: Why one campaign has no BCa bound.
-_NO_BCA = (
-    "BCa's acceleration is the jackknife over the units the case "
-    "bootstrap resamples, and one campaign is one series of failures with "
-    "no independent units to leave out; the parametric bootstrap simulates "
-    "campaigns instead, and its interval is the percentile one (the "
-    "jackknife of a simulation is not defined)"
 )
 
 #: Why a model without its failure times has no parametric bootstrap.

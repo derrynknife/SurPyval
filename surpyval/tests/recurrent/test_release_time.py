@@ -231,11 +231,9 @@ def test_parametric_bootstrap_needs_failure_times():
     with pytest.raises(ValueError, match="exact event times"):
         model.release_time_cb(0.5, 0.1, 5.0, method="parametric_bootstrap")
     # 'bootstrap' there is refused as typed, naming the bound that is
-    # left, with no notice pointing at the refused parametric bootstrap
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        with pytest.raises(ValueError, match="got 'bootstrap'") as err:
-            model.release_time_cb(0.5, 0.1, 5.0, method="bootstrap")
+    # left, not the refused parametric bootstrap
+    with pytest.raises(ValueError, match="got 'bootstrap'") as err:
+        model.release_time_cb(0.5, 0.1, 5.0, method="bootstrap")
     assert "Use method='wald'" in str(err.value)
     given = GoelOkumoto.from_params([A, B])
     with pytest.raises(ValueError):
@@ -244,32 +242,22 @@ def test_parametric_bootstrap_needs_failure_times():
         given.release_time_cb(C3, C1, C2, method="parametric_bootstrap")
 
 
-def test_bootstrap_on_one_system_is_the_deprecated_parametric_bootstrap(
-    fitted,
+@pytest.mark.parametrize("spelling", ["bootstrap", "Bootstrap"])
+def test_bootstrap_on_one_system_is_refused_naming_the_parametric_one(
+    fitted, spelling
 ):
     # (#1730, the maintainer, 12 Dec 2026) 'bootstrap' is the case
-    # bootstrap; on one system, which has none, it named the parametric
-    # bootstrap here, so it reads as 'parametric_bootstrap' with a
-    # FutureWarning until v0.34, giving the same bounds, and then refuses
-    # naming it.
-    import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN
-
-    def release(version):
-        return tuple(int(p) for p in version.split(".")[:2])
-
+    # bootstrap, which one system has not; until v0.34 it named the
+    # parametric bootstrap here.
     kw = {"n_boot": 40, "random_state": 3}
-    new = fitted.release_time_cb(
+    with pytest.raises(ValueError, match="one system") as err:
+        fitted.release_time_cb(C3, C1, C2, method=spelling, **kw)
+    assert "Use method='parametric_bootstrap'" in str(err.value)
+    # ... which works on this model
+    cb = fitted.release_time_cb(
         C3, C1, C2, method="parametric_bootstrap", **kw
     )
-    if release(surpyval.__version__) >= release(REMOVED_IN):
-        with pytest.raises(ValueError, match="parametric_bootstrap"):
-            fitted.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
-        return
-    for spelling in ("bootstrap", "Bootstrap"):
-        with pytest.warns(FutureWarning, match="parametric_bootstrap"):
-            old = fitted.release_time_cb(C3, C1, C2, method=spelling, **kw)
-        np.testing.assert_array_equal(old, new)
+    assert np.all(np.isfinite(cb))
 
 
 def test_several_systems_have_the_case_bootstrap_and_the_parametric_one():
@@ -283,27 +271,10 @@ def test_several_systems_have_the_case_bootstrap_and_the_parametric_one():
     i = np.concatenate([np.zeros(one.x.size), np.ones(two.x.size)])
     model = GoelOkumoto.fit(x, i=i, c=c)
     kw = {"n_boot": 40, "random_state": 4}
-    import surpyval
-    from surpyval.utils.deprecation import REMOVED_IN
-
-    def release(version):
-        return tuple(int(p) for p in version.split(".")[:2])
-
-    # For one release each fleet 'bootstrap' call says its meaning changed
-    # (it was the simulation); the notice goes at REMOVED_IN, when
-    # this test fails until it is removed.
-    assert release(surpyval.__version__) < release(REMOVED_IN), (
-        "remove release_time_cb's one-release notice that 'bootstrap' now "
-        "resamples systems, and this check"
-    )
-    with pytest.warns(FutureWarning) as caught:
+    with warnings.catch_warnings():
+        # (v0.33 said on each such call that its meaning had changed)
+        warnings.simplefilter("error")
         case = model.release_time_cb(C3, C1, C2, method="bootstrap", **kw)
-    (said,) = (str(w.message) for w in caught)
-    assert (
-        "method='bootstrap' now resamples systems (the case bootstrap); the "
-        "earlier simulation from the fitted model is "
-        "method='parametric_bootstrap'"
-    ) in said
     simulated = model.release_time_cb(
         C3, C1, C2, method="parametric_bootstrap", **kw
     )
