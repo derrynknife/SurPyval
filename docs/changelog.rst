@@ -40,6 +40,40 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- A Bayesian prior built with a hazard ratio is the distribution it
+  describes (#1906). ``Gamma.from_params([1, 500], hr=3)``, which is
+  Gamma(1, 1500), was read as Gamma(1, 500): as the prior of an
+  Exponential's ``failure_rate`` on ``[100, 250, 400]`` it gave a 95%
+  interval of 0.000872 to 0.00701 and a mean life of 416.7, where they are
+  0.000484 to 0.00390 and 750. The closed forms take a Gamma or Beta whose
+  first parameter is 1 with its ``hr``; any other prior with one goes to
+  the grid (an HPP's ``lambda`` too), and a Bernoulli, which has no grid,
+  refuses it and says to pass the equivalent distribution without ``hr=``.
+  The gradient of ``log_posterior_and_grad`` left the ratio out too.
+  ``prior.from_model`` refuses a fit made with ``hr=``, whose parameters
+  are those of the lives without the ratio. If the new lives have the same
+  ratio, fit the old data without ``hr=`` and pass that fit; if they do
+  not, give the fit's parameters with ``prior.from_params(dist, params,
+  within=...)``. A prior's description names its ``hr``, ``gamma``,
+  ``lfp_p`` and ``f0``: "Gamma(1, 500, hr=3)".
+- ``surpyval.recurrent.conditional_gaps`` of a Bayesian fit solves with the
+  fit's own (predictive) cumulative hazard, not the distribution's at the
+  posterior medians (#1911). For ``Exponential.fit_bayes([100, 250, 400],
+  priors={"failure_rate": Gamma.from_params([2.0, 500.0])})`` at ages 0,
+  100 and 300 and ``u`` of 0.5, 0.5 and 0.1 the gaps were 185.50, 185.50
+  and 616.20; they are 185.87, 200.74 and 906.58. The renewal models'
+  simulations are unchanged.
+- ``mrl()`` of a Bayesian fit is infinite where the mean residual life is
+  (#2058): where the posterior gives more than 1e-12 of its probability to
+  parameters whose mean is infinite, the rule ``mean()`` already had. A
+  ``LogLogistic`` fit to 40 lives of shape 0.7 gave ``mrl(0.0)`` of -15.3,
+  and gives ``inf``. This reaches ordinary fits: with lives of shape 2,
+  whose posterior puts 1e-6 on a ``beta`` of 1 or below, it was 12.1 and is
+  ``inf``, as ``mean()`` was; a limited failure population's is ``inf``
+  too. Where the mean is finite but the tail too heavy for scipy's
+  integral, the value now comes from the mean's closed form (with ``beta``
+  between 1.02 and 1.3, ``mrl(0.0)`` was 60.315 and is 60.319), and
+  scipy's ``IntegrationWarning`` no longer reaches the user.
 - ``ParametricCompetingRisksRegression.qf`` gave ``inf`` at a level that no
   cause reaches alone but the causes together do: where every cause's own
   survival levels off above ``1 - p``, the root search took the causes'
@@ -1073,7 +1107,7 @@ for an option's value.
   tests moves.
 - ``surpyval.recurrent.conditional_gaps`` takes a model's hazard ratio
   (#1904). A model built with ``hr=`` got the gaps of the model without
-  it, so the cumulative hazard over each gap rose by ``hr`` times
+  it, so the cumulative hazard over each gap was ``hr`` times
   ``-log(u)``: ``Weibull.from_params([1000, 2], hr=4)`` at ages 0 and 300
   and ``u = 0.5`` gave gaps of [832.55, 584.96], where they are
   [416.28, 213.11], those of Weibull(500, 2). The gap now solves

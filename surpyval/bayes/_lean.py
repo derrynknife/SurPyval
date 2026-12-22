@@ -412,16 +412,26 @@ def _single_log_density(p: Any, t: Transform) -> Callable[[Any], Any] | None:
 def _distribution_prior_gradient(p: Any, t: Transform) -> Callable:
     """The derivative in ``phi`` of a ``DistributionPrior``'s log density:
     the model's ``log_df`` at ``theta - gamma`` plus the log-Jacobian
-    (the constants, ``log(p - f0)`` and a truncation's mass, have none)."""
+    (the constants, ``log(p - f0)`` and a truncation's mass, have none).
+    A model with a hazard ratio ``hr`` has the density ``hr f0 S0 **
+    (hr - 1)``, with ``f0`` and ``S0`` those of the model without it, its
+    limited-failure proportion and zero inflation included."""
     model = p.model
     params = [float(v) for v in np.atleast_1d(model.params)]
     gamma = float(getattr(model, "gamma", 0.0) or 0.0)
+    hr = float(getattr(model, "hr", 1.0))
+    lfp_p = float(getattr(model, "lfp_p", 1.0))
+    zero = float(getattr(model, "f0", 0.0))
 
     def log_density(phi: Any) -> Any:
         theta = _to_theta(t, phi)
-        return model.dist.log_df(theta - gamma, *params) + _log_jacobian(
-            t, phi
-        )
+        out = model.dist.log_df(theta - gamma, *params) + _log_jacobian(t, phi)
+        if hr == 1:
+            return out
+        log_s = model.dist.log_sf(theta - gamma, *params)
+        if lfp_p != 1 or zero != 0:
+            log_s = anp.log(1 - lfp_p + (lfp_p - zero) * anp.exp(log_s))
+        return out + (hr - 1) * log_s
 
     return log_density
 

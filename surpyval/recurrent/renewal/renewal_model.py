@@ -24,6 +24,7 @@ from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
 )
+from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.univariate.regression._summary import format_table
 from surpyval.utils.linalg import (
     scale_free_hessian,
@@ -589,18 +590,14 @@ def _lifetime_functions(
     or a non-parametric lifetime: the latter's ``hf`` is the jumps of a
     step function), and ``H`` is then inverted by bracketing.
 
-    For a plain model (no offset, cure fraction, zero-inflation or hazard
-    ratio -- what the renewal fitters build) the distribution's own
-    functions are called directly, skipping the model methods' argument
-    handling. Any of those makes it the model's own functions: the
+    For a plain ``Parametric`` (no offset, cure fraction, zero-inflation
+    or hazard ratio -- what the renewal fitters build) the distribution's
+    own functions are called directly, skipping the model methods'
+    argument handling. Any other lifetime is asked for its own: the
     distribution's alone gave a model built with ``hr`` the gaps of the
-    model without it (#1904)."""
-    if (
-        getattr(lifetime, "lfp_p", None) == 1
-        and getattr(lifetime, "f0", None) == 0
-        and not getattr(lifetime, "gamma", 0)
-        and getattr(lifetime, "hr", 1) == 1
-    ):
+    model without it (#1904), and a Bayesian fit those at its posterior
+    medians, not of its predictive distribution (#1911)."""
+    if isinstance(lifetime, Parametric) and lifetime._plain():
         dist = lifetime.dist
         params = [float(p) for p in lifetime.params]
         lower = dist.support[0]

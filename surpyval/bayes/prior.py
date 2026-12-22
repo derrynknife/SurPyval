@@ -303,8 +303,13 @@ class DistributionPrior(Prior):
             )
         self.model = model
         self.truncate = bool(truncate)
-        params = ", ".join(fmt(p) for p in np.atleast_1d(model.params))
-        self.said = f"{model.dist.name}({params})"
+        params = [fmt(p) for p in np.atleast_1d(model.params)]
+        # The parts that make it another distribution than its parameters'
+        for name, plain in (("gamma", 0), ("lfp_p", 1), ("f0", 0), ("hr", 1)):
+            value = getattr(model, name, plain)
+            if value != plain:
+                params.append(f"{name}={fmt(value)}")
+        self.said = f"{model.dist.name}({', '.join(params)})"
 
     def _mass_inside(self, t: Transform) -> float:
         lo = float(self.model.ff(t.lower)) if np.isfinite(t.lower) else 0.0
@@ -1438,6 +1443,11 @@ def from_model(
     from 5 for little. For an earlier Bayesian fit the prior is its own
     prior and its data, so nothing is approximated.
 
+    A fit made with a hazard ratio (``hr=``) is refused, as its parameters
+    are those of the lives without the ratio. If the new lives have the
+    same ratio, fit the old data without ``hr=`` and pass that fit; if they
+    do not, give the fit's parameters with :func:`from_params`.
+
     Parameters
     ----------
     model : Parametric or BayesianParametric
@@ -1516,6 +1526,19 @@ def from_model(
             f"The earlier fit has no covariance ({e}). Give its numbers "
             "with prior.from_params(dist, params, within=...) instead."
         ) from None
+    hr = float(getattr(model, "hr", 1))
+    if hr != 1:
+        raise ValueError(
+            f"The earlier fit has a hazard ratio (hr = {hr:g}), and its "
+            "parameters are those of the lives without it, so the prior "
+            "depends on the new lives. If they have the same ratio, fit "
+            "the old data without hr= and pass that fit. If they do not, "
+            "give this fit's parameters: prior.from_params("
+            f"surpyval.{model.dist.name}, "
+            f"[{', '.join(f'{v:.4g}' for v in np.atleast_1d(model.params))}]"
+            ", within=...), with within= how far off they may be (0.1 for "
+            "10%)."
+        )
     if target is not None:
         names = list(target.names)
         ts = [Transform.for_bounds(b) for b in target.bounds]
