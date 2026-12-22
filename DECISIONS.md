@@ -15,6 +15,19 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### Likelihood-ratio searches with `lfp_p` estimated at or near 1 (22 Dec 2026, #2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where 1 is within one unit of deviance of the estimate of `lfp_p`, the other parameters held (`_LR_NEAR_EDGE`), the likelihood-ratio searches of a limited-failure fit move `lfp_p` in the engine's edge coordinate, as they do a parameter estimated on the edge of its space, and not in its logit. The override is the family's own (`ExtendedLikelihoodRatio._lr_edges`); the engine is unchanged. | proposed | The fit stops a few millionths short of 1, more than the engine's rule for "on the edge" allows, and the logit's Wald standard error, the searches' scale, is then in the thousands: the search stayed at 1. An extra start inside the space and a cap on the scale, together, also gave the parameters' profiles, but left some of `cb`'s bounds off their end. The rule takes in estimates near 1 because the same bounds were short with the estimate at 0.998 to 0.99999; at 0.9 and 0.99 the two coordinates give the same bounds to 1e-9. | done |
+
+### One time with several covariate rows, and what a refusal of rows that do not pair says (22 Dec 2026, #1995, #1996, #1997, #2002)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| One value (a time, or a probability) with several covariate rows is that value for every row, in every function, bound and quantile that reads the two in pairs: one result a row, the same numbers as the value repeated. The value in an array of one is the same query. `utils.shapes.paired_shape` gives the shape. | principle 7 | "one row for every time, or one time for every row". The conformance suite calls every registered model both ways, and its list of models that fail is gone. The eight model classes that refuse such a query, naming the rows, stay listed (`ONE_TIME_REFUSED`): the Buckley-James and rank AFT models, Fine-Gray, the Cox competing risks and the multi-state regressions. | done |
+| `paired_probabilities`, which every regression's `qf` calls, takes `grid=None` where the method has no `grid`, and its refusal of rows that do not pair then names none. Each other caller of `check_paired_rows` says `grid=False` where its method has none. | proposed | The refusal told the user to pass an option that 39 methods do not have. For `qf` the default is the case of most models, so a new one is right without a word; for the functions `grid=True` stays the default, as most of them have it, and the conformance suite now checks each method's refusal against its signature. | done |
+
 ### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
 
 | Decision | By | Reason | Status |

@@ -110,6 +110,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    paired_shape,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1565,7 +1566,8 @@ class BayesianCox(BayesianResult):
         if grid:
             H, log_risk = H[:, None, :], log_risk[:, :, None]
         else:
-            check_paired_rows(x.size, len(rows))
+            # (for cri, which has no grid for the refusal to name: #2002)
+            check_paired_rows(x.size, len(rows), grid=False)
         with np.errstate(over="ignore", invalid="ignore"):
             total = np.where(H == 0, 0.0, np.exp(log_risk) * H)
             total = np.where(np.isnan(log_risk), np.nan, total)
@@ -1922,12 +1924,10 @@ class BayesianCox(BayesianResult):
                 "hazard.)"
             )
         levels = interval_levels(alpha_ci, bound)
-        shape = np.shape(x)
         flat = np.reshape(np.asarray(x, dtype=float), -1)
         draws = self._survival_draws(flat, Z, stratum, False)
-        if np.ndim(x) == 0 and draws.shape[1] > 1:
-            # one time for several covariate rows, as sf takes them
-            shape = (draws.shape[1],)
+        # (one time for several covariate rows, as sf takes them)
+        shape = paired_shape(x, draws.shape[1])
         out = []
         for level in levels:
             # (ff and Hf fall in sf: their interval is sf's, turned
@@ -1973,7 +1973,6 @@ class BayesianCox(BayesianResult):
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
-        shape = np.shape(p)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
         rows = self._rows(Z)
@@ -1986,8 +1985,7 @@ class BayesianCox(BayesianResult):
             per_draw = np.full((2, size), np.nan)
         else:
             per_draw = self._draw_quantiles(flat, rows, k, self._joint())
-        if np.ndim(p) == 0 and size > 1:
-            shape = (size,)
+        shape = paired_shape(p, size)
         out = [
             np.reshape(_draw_quantile(per_draw, level), shape)
             for level in levels

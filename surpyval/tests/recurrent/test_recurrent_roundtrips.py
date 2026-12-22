@@ -211,6 +211,21 @@ def test_proportional_intensity_inv_cif_round_trip(fitter):
     assert np.allclose(model.inv_cif(model.cif(xs, Zt), Zt), xs)
 
 
+def test_inv_cif_reads_each_row_of_covariates():
+    # As cif pairs them. The product with the coefficients was taken along
+    # the wrong axis: with as many rows as covariates it answered, in
+    # silence, for the covariates transposed.
+    rows = np.column_stack([Z[:, 0], np.asarray(Z)[:, 0] ** 2])
+    model = ProportionalIntensityHPP.fit(X, rows, i=I, c=C)
+    xs, Zt = np.array([3.0, 6.0]), np.array([[0.4, 0.0], [1.0, 2.0]])
+    alone = [model.inv_cif(n, row) for n, row in zip(xs, Zt)]
+    np.testing.assert_allclose(model.inv_cif(xs, Zt), alone, rtol=1e-12)
+    np.testing.assert_allclose(
+        model.inv_cif(3.0, Zt), [model.inv_cif(3.0, row) for row in Zt]
+    )
+    np.testing.assert_allclose(model.cif(model.inv_cif(xs, Zt), Zt), xs)
+
+
 @pytest.mark.parametrize(
     "fitter", [ProportionalIntensityHPP, ProportionalIntensityNHPP]
 )

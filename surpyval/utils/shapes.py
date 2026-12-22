@@ -253,6 +253,23 @@ def check_paired_rows(n_x: int, n_rows: int, grid: bool = True) -> None:
     )
 
 
+def paired_shape(x: Any, n: int) -> tuple[int, ...]:
+    """The shape to give ``n`` values found at the query ``x``: the
+    query's own, or ``(n,)`` where one time (or probability) was paired
+    with ``n`` covariate rows, as :func:`flatten_query` leaves them.
+
+    Examples
+    --------
+    >>> from surpyval.utils.shapes import paired_shape
+    >>> paired_shape([[1.0, 2.0]], 2)
+    (1, 2)
+    >>> paired_shape(1.0, 3)
+    (3,)
+    """
+    shape = np.shape(x)
+    return shape if np.prod(shape, dtype=int) == n else (n,)
+
+
 def on_grid(
     paired: Callable[..., Any], x: npt.ArrayLike, rows: npt.ArrayLike
 ) -> npt.NDArray:
