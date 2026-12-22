@@ -106,6 +106,15 @@ def held_on_edge(model: JointModel) -> list[str]:
 
 # -- likelihood ratio -----------------------------------------------------
 
+#: How much better than the fit's a log-likelihood can be and still be read
+#: as the fit's. The fit holds each item's nodes while it searches, and the
+#: region places them at each point it asks for, so a point beside the fit
+#: can come out a little better than the fit: by up to 9e-5 on 221 verified
+#: fits simulated from 12 to 60 items, and by more than the shared search
+#: allows for (``_lr_neg_ll``) on 7 of them. It takes such a point for a
+#: likelihood that has failed, and a bound that asked for one raised.
+_BESIDE_THE_FIT = 1e-3
+
 
 def region(model: JointModel) -> Any:
     """The likelihood-ratio region of the fit (kept while its parameters
@@ -156,7 +165,7 @@ def region(model: JointModel) -> Any:
             # (no likelihood there: every search fails, and warns)
             pass
 
-    def neg_ll(theta: npt.NDArray) -> float:
+    def at(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
         if not model._valid_spread(theta):
             # outside the valid spreads (a correlation matrix that is not
@@ -171,6 +180,12 @@ def region(model: JointModel) -> Any:
             except (ValueError, np.linalg.LinAlgError, FloatingPointError):
                 return np.inf
         return value if np.isfinite(value) else np.inf
+
+    best = at(estimate)
+
+    def neg_ll(theta: npt.NDArray) -> float:
+        value = at(theta)
+        return best if best - _BESIDE_THE_FIT < value < best else value
 
     try:
         cov = model.covariance()

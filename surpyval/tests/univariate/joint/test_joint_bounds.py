@@ -36,7 +36,11 @@ from surpyval.tests.conformance.registry_fixtures import (
     JOINT_ITEM,
     joint_data,
 )
-from surpyval.tests.univariate.joint._fleet import simulate_path
+from surpyval.tests.univariate.joint._fleet import (
+    TRUTH,
+    simulate,
+    simulate_path,
+)
 from surpyval.univariate.joint import _bounds
 from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint.joint_model import reported_params
@@ -654,6 +658,30 @@ def test_the_likelihood_does_not_depend_on_the_point_asked_before():
         )
     # (as on a fit asked nothing before; the estimate is 0.90187844)
     assert lower == pytest.approx([0.8342089050], rel=1e-8)
+
+
+def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
+    # The fit holds the nodes while it searches, and the region places
+    # them at each point: beside this fit, a verified maximum, a point's
+    # log-likelihood is 9e-5 better. The shared search takes anything more
+    # than 3e-6 better for a likelihood that has failed, and the bound
+    # raised ("The function value at x=0.0031... is NaN"). The number is
+    # 0.33's, whose search did not ask for such a point (#1964).
+    truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
+    items, _ = simulate(n=18, seed=18, every=60.0, truth=truth)
+    model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
+    assert model.maximum == "verified"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        upper = model.cb(
+            [250.0],
+            markers={0.0: 3.0, 60.0: 3.3, 120.0: 3.4},
+            given=130.0,
+            alpha_ci=0.005,
+            bound="upper",
+            method="lr",
+        )
+    assert upper == pytest.approx([0.9929343196], rel=1e-8)
 
 
 def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
