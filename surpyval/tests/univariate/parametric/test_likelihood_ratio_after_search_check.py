@@ -8,6 +8,7 @@ instead. Each short bound here is shown short by an independent
 calculation; the bounds the check confirms stay silent.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -25,6 +26,7 @@ from surpyval._likelihood_ratio.check import (
 )
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
 
@@ -192,8 +194,9 @@ def test_offset_exponential_median_lower_at_99_percent_warns():
         model, chi2.ppf(0.99, 1), lambda lam, g: -(g + np.log(2) / lam)
     )
     assert reference == pytest.approx(10.0274091005, rel=1e-9)
+    # (the search stops at 10.0420 to 10.0422, depending on the processor and
+    # the versions of numpy and scipy)
     lower = float(np.ravel(out)[0])
-    assert lower == pytest.approx(10.04219123, rel=1e-9)  # as on dev
     assert lower - reference > 1e-2
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
@@ -1211,20 +1214,6 @@ def test_lognormal_ah_bounds_short_of_the_region_warn(
             (0, 0),
             0.3049063616,
         ),
-        # 'ill -> healthy' at 99% one-sided upper: about 1e15, a crossing
-        # read where the likelihood breaks down; the profile levels off at
-        # deviance 0.9475, under the critical value 5.4119, out to 1e8, so
-        # the side is the edge (the review of #1932).
-        (
-            "PanelMultiState",
-            "param_cb",
-            None,
-            {},
-            "upper",
-            0.01,
-            (2,),
-            None,
-        ),
         # GumbelAH's qf(0.05) at Z = [0, 1.8], 99% two-sided, its lower
         # side: -7.5417 with numpy 2.4.6, where a point of the region is
         # at -7.5946 (deviance 6.6348966010210 against 6.6348966010212,
@@ -1282,11 +1271,9 @@ def test_bounds_shown_short_by_the_review_warn(
         )
     found = float(np.asarray(out)[pick])
     if value is None:
-        # (where the likelihood breaks down, the value depends on the
-        # build of numpy and scipy: 1.13e15 and -7.5417 with numpy 2.4.6
-        # and scipy 1.17.1, 8.56e14 and -4.5771 with numpy 2.5.5 and
-        # scipy 1.18.1, as on dev with each; either is past where the
-        # profile levels off, or short of the region)
+        # (the value depends on the build of numpy and scipy: -7.5417 with
+        # numpy 2.4.6 and scipy 1.17.1, -4.5771 with numpy 2.5.5 and scipy
+        # 1.18.1, as on dev with each; either is short of the region)
         assert np.isfinite(found)
     else:
         assert found == pytest.approx(value, rel=1e-6)
@@ -1294,49 +1281,41 @@ def test_bounds_shown_short_by_the_review_warn(
     assert len(messages) == 1, messages
 
 
+# PanelMultiState's fast exchange between 'healthy' and 'ill': the profile
+# deviance of either rate, and of either mean stay, levels off at 0.9475
+# (from a rate of about 1e4). These bounds were 1e14 to 1e17, or 1e-15 to
+# 1e-18, silent or warned about by build, where the likelihood broke down
+# (#1954; the reference is in ``multistate/test_panel_far_rates.py``).
+@pytest.mark.parametrize("alpha_ci, bound", [(0.01, "upper"), (0.05, "upper")])
+def test_a_panel_intensity_with_an_open_side_is_unbounded(alpha_ci, bound):
+    out, messages = _registry_call(
+        "PanelMultiState", "param_cb", None, bound, alpha_ci
+    )
+    assert np.asarray(out)[2] == np.inf  # ill -> healthy
+    assert messages == []
+
+
 @pytest.mark.parametrize(
-    "state, alpha_ci, bound",
-    [("ill", 0.05, "two-sided"), ("healthy", 0.05, "lower")],
+    "state, alpha_ci, bound, value",
+    [
+        ("ill", 0.05, "two-sided", 0.0),
+        ("healthy", 0.05, "lower", 0.0),
+        # above the critical value 0.708 at 80%: a crossing
+        ("ill", 0.2, "lower", 0.112294712),
+        ("healthy", 0.2, "lower", 0.113434793),
+    ],
 )
-def test_a_sojourn_bound_near_zero_is_right_or_warns(state, alpha_ci, bound):
-    # The region runs to 0 here: the lower bound is about 1e-16 (5.9e-16
-    # and 7.1e-16 with numpy 2.4.6, which warn; 3.5e-16 and 2.5e-17 with
-    # numpy 2.5.5, which do not, as the check confirms them). Either way
-    # a warning, where given, says what was found.
+def test_a_panel_sojourn_lower_bound_is_its_regions(
+    state, alpha_ci, bound, value
+):
     model = fresh_conformance_fit("PanelMultiState")
     out, messages = _call(
         lambda: model.sojourn_cb(
             state, alpha_ci=alpha_ci, bound=bound, method="lr"
         )
     )
-    assert 0 <= float(np.ravel(out)[0]) < 1e-12
-    for m in _unconfirmed(messages):
-        assert check.FOUND["witness"] in m, m
-
-
-def test_a_bound_past_its_region_is_not_said_to_be_short():
-    # PanelMultiState's 80% one-sided lower bound on the sojourn in 'ill',
-    # where the profile of the total exit intensity crosses near 0.098
-    # (#1954). With numpy 2.4.6 and scipy 1.17.1 it is 1.6e-15, as on dev:
-    # past its region, and the point the check finds further out is where
-    # the likelihood breaks down. The warning says what was found, that
-    # the side is not confirmed, and claims no direction (the
-    # coordinator's ruling, 21 Dec 2026). With numpy 2.5.5 and scipy
-    # 1.18.1 it is 0.1123, as on dev, and silent (#1954).
-    model = fresh_conformance_fit("PanelMultiState")
-    out, messages = _call(
-        lambda: model.sojourn_cb(
-            "ill", alpha_ci=0.2, bound="lower", method="lr"
-        )
-    )
-    found = _unconfirmed(messages)
-    if float(np.ravel(out)[0]) > 1e-6:
-        pytest.skip("this build's bound is not past its region (#1954)")
-    assert len(found) == 1, messages
-    assert "(the lower bound)" in found[0]
-    assert check.FOUND["witness"] in found[0]
-    for claim in ("short", "fall", "narrow", "too "):
-        assert claim not in found[0], found[0]
+    assert float(np.ravel(out)[0]) == pytest.approx(value, rel=1e-6, abs=0)
+    assert messages == []
 
 
 # -- round 4 of the review -------------------------------------------------
@@ -1421,13 +1400,23 @@ def test_a_discrete_quantiles_band_warns_once():
     # band on ff, and the check finds a point further out than that end
     # at the count 96 (-32.988281 against -32.988037 on the search's
     # scale). The band's warnings were dropped; now that side warns, once,
-    # on the quantile, naming the count. (The same on numpy 2.4.6 and
-    # 2.5.5.)
+    # on the quantile, naming the count. (Where the searches stop depends
+    # on the processor, and so does which of the counts asked are named:
+    # 96 with AVX-512, 88 and 96 without.)
     model = fresh_conformance_fit("BetaGeometric")
     p = [0.05, 0.2, 0.5, 0.8, 0.95]
-    out, messages = _call(
-        lambda: model.quantile_cb(p, alpha_ci=0.05, method="lr")
-    )
+    asked = set()
+    band_end = Parametric._ff_band_end
+
+    def recorded(self, k, *args, **kwargs):
+        asked.add(int(k))
+        return band_end(self, k, *args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Parametric, "_ff_band_end", recorded)
+        out, messages = _call(
+            lambda: model.quantile_cb(p, alpha_ci=0.05, method="lr")
+        )
     np.testing.assert_array_equal(
         out, [[1, 1], [1, 1], [1, 3], [4, 11], [8, 91]]
     )
@@ -1436,7 +1425,10 @@ def test_a_discrete_quantiles_band_warns_once():
     assert "on qf at p = [0.95]" in warned[0]
     assert "(one or both sides of the two-sided bound)" in warned[0]
     assert "read from the band on ff" in warned[0]
-    assert "at the counts [96]" in warned[0]
+    counts = re.search(r"at the counts \[([\d, ]+)\]", warned[0])
+    assert counts, warned[0]
+    named = {int(k) for k in counts[1].split(",")}
+    assert named <= asked
     assert check.FOUND["witness"] in warned[0]
 
 

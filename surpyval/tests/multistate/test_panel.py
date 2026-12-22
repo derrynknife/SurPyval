@@ -578,15 +578,22 @@ def test_issue_1602_exact_entry_naming_no_state_is_refused_by_name():
     assert _check_exact_entry("failed", tm) == ("failed",)
 
 
-def test_a_generator_too_large_to_exponentiate_gives_nan_at_once():
+def test_a_generator_too_large_for_expm_is_exponentiated_at_once():
     # scipy's expm (1.17, 1.18) did not return for a 1-norm from about
     # 3.4e38 to beyond 1e100, holding the GIL, so no time limit stopped a
-    # bound search that tried such a rate. The other matrices of the
-    # stack keep their values.
-    def gen(rate):
-        return np.array([[-rate, rate, 0.0], [0.0, -1.0, 1.0], [0, 0, 0]])
+    # bound search that tried such a rate. Those go another way (#1954);
+    # the other matrices of the stack keep expm's values, and a rate that
+    # is not finite gives nan.
+    from surpyval.multistate.transitions import TransitionMatrix
 
-    A = np.stack([gen(0.5), gen(1e39), gen(1e100), gen(np.inf)])
-    out = pm._expm(A)
-    assert_allclose(out[0], expm(gen(0.5)), rtol=0, atol=0)
-    assert np.isnan(out[1:]).all()
+    tm = TransitionMatrix([("a", "b"), ("b", "c")])
+    engine = pm._Engine(tm, pm._Layout(2, (), 0, 1), ())
+    q = np.array([[0.5, 1.0], [1e39, 1.0], [1e100, 1.0], [np.inf, 1.0]])
+    D = engine.layout.design(np.zeros((4, 0)), np.zeros(4))
+    P, _ = engine._panel(q, np.ones(4), D, False)
+    Q = np.array([[-0.5, 0.5, 0.0], [0.0, -1.0, 1.0], [0, 0, 0]])
+    assert_allclose(P[0], expm(Q), rtol=0, atol=0)
+    stay = np.exp(-1.0)
+    for far in P[1:3]:
+        assert_allclose(far[0], [0.0, stay, 1.0 - stay], atol=1e-15)
+    assert np.isnan(P[3]).all()

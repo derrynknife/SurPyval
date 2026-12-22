@@ -1225,6 +1225,23 @@ class CoxFrailtyModel(_SharedFrailty):
 
     # -- the bounds ---------------------------------------------------------
 
+    def _check_lr_coefficient(self) -> None:
+        """Refuse the likelihood-ratio bound of a coefficient where the
+        fit cannot give one, saying what to do."""
+        data = self.__dict__.get("_fit_data")
+        if data is None or "inv" not in data:
+            raise ValueError(
+                "Likelihood-ratio bounds need the data the model was "
+                "fitted to, which a model restored from a dict does not "
+                "keep: refit it, or use method='wald'."
+            )
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Likelihood-ratio bounds need a finite maximum of the "
+                "likelihood, and this fit has none (as it warned): act "
+                "on the fit's warning and refit."
+            )
+
     def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
         """``param_cb(method="lr")``. On a coefficient, its profile: the
         likelihood maximised with the coefficient held at each value (the
@@ -1249,19 +1266,7 @@ class CoxFrailtyModel(_SharedFrailty):
             # a coefficient: the fit with it held as an offset (#1726)
             from . import _coef_profile
 
-            data = self.__dict__.get("_fit_data")
-            if data is None or "inv" not in data:
-                raise ValueError(
-                    "Likelihood-ratio bounds need the data the model was "
-                    "fitted to, which a model restored from a dict does not "
-                    "keep: refit it, or use method='wald'."
-                )
-            if self.maximum == "no finite maximum":
-                raise ValueError(
-                    "Likelihood-ratio bounds need a finite maximum of the "
-                    "likelihood, and this fit has none (as it warned): act "
-                    "on the fit's warning and refit."
-                )
+            self._check_lr_coefficient()
             return _coef_profile.coefficient_lr(
                 self,
                 name,

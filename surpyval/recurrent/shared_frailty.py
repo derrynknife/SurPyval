@@ -1775,6 +1775,19 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         self._cov_cache = (out, found)
         return out, found
 
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        from surpyval._bootstrap import check_refits
+
+        if method == "wald":
+            self._check_inference()
+        elif method != "lr":
+            check_refits(n_boot, random_state)
+
     def param_cb(
         self,
         name: str,
@@ -1865,7 +1878,12 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             return aliased
         if method == "wald":

@@ -125,7 +125,12 @@ from scipy.stats import norm
 if TYPE_CHECKING:
     import pandas as pd
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_refits,
+)
 from surpyval.serialisation import (
     ARRAY,
     BOOL,
@@ -864,7 +869,12 @@ class RankAFTModel(ResidualAFTModel):
                 f"are {names}."
             )
         if name is not None:
-            aliased = aliased_bound(self, name, bound)
+            aliased = aliased_bound(
+                self,
+                name,
+                bound,
+                lambda: self._check_param_cb(method, n_boot, random_state),
+            )
             if aliased is not None:
                 # (a one-sided bound is a scalar here, as for the others)
                 return aliased if bound == "two-sided" else aliased[0]
@@ -886,8 +896,18 @@ class RankAFTModel(ResidualAFTModel):
             return out[names.index(name)]
         return aliased_rows(self, out, names)
 
-    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
-        """The coefficients of ``n_boot`` refits to resampled data."""
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "bootstrap":
+            self._resampling()
+            check_refits(n_boot, random_state)
+
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the data the model was fitted to."""
         if self._data is None:
             raise ValueError(
                 "The bootstrap needs the fit data, which this model does not "
@@ -920,8 +940,13 @@ class RankAFTModel(ResidualAFTModel):
                 maximum="verified" if settled else "unverified",
             )
 
-        rs = Resampling(w, refit)
-        fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
+        return Resampling(w, refit)
+
+    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
+        """The coefficients of ``n_boot`` refits to resampled data."""
+        fits = bootstrap_draws(
+            self._resampling(), lambda f: f.beta, n_boot, random_state
+        )
         fits.warn(
             likelihood=False, advice="raise n_boot, or use method='wald'"
         )

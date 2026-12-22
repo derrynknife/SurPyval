@@ -1256,7 +1256,12 @@ class CoxMixedEffectsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             return aliased
         idx = self.parameter_names.index(name)
@@ -1273,14 +1278,22 @@ class CoxMixedEffectsModel(
         q = _z(1 - alpha_ci)
         return np.array([est - q * se if bound == "lower" else est + q * se])
 
-    def _lr_param_cb(
-        self, name: str, alpha_ci: float, bound: str
-    ) -> np.ndarray:
-        """``param_cb(method="lr")``: the coefficient's profile of the
-        integrated likelihood, the model refitted with it held as an offset
-        (``_coef_profile``)."""
-        from . import _coef_profile
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "lr":
+            self._check_lr()
+        elif method == "wald":
+            self.covariance()
+        else:
+            self._cluster_bootstrap().check(n_boot, random_state)
 
+    def _check_lr(self) -> None:
+        """Refuse the likelihood-ratio bound where the fit cannot give
+        one, saying what to do."""
         if self.__dict__.get("_prep") is None:
             raise ValueError(
                 "Likelihood-ratio bounds need the data the model was fitted "
@@ -1293,6 +1306,16 @@ class CoxMixedEffectsModel(
                 "likelihood, and this fit has none (as it warned): act on "
                 "the fit's warning and refit."
             )
+
+    def _lr_param_cb(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> np.ndarray:
+        """``param_cb(method="lr")``: the coefficient's profile of the
+        integrated likelihood, the model refitted with it held as an offset
+        (``_coef_profile``)."""
+        from . import _coef_profile
+
+        self._check_lr()
         return _coef_profile.coefficient_lr(
             self, name, _coef_profile.cox_me_profile, alpha_ci, bound
         )
@@ -1300,17 +1323,9 @@ class CoxMixedEffectsModel(
     def _param_vector(self) -> np.ndarray:
         return np.asarray(self.beta, dtype=float)
 
-    def _bootstrap_param_cb(
-        self,
-        idx: int,
-        kind: str,
-        alpha_ci: float,
-        bound: str,
-        n_boot: Any,
-        random_state: Any,
-    ) -> np.ndarray:
-        """``param_cb(method=kind)``: the cluster bootstrap's interval of
-        the refitted coefficient ``idx``."""
+    def _cluster_bootstrap(self) -> Any:
+        """The cluster bootstrap's refits, or a refusal saying what to
+        do."""
         from . import _frailty_bounds
 
         data = self.__dict__.get("_prep")
@@ -1345,10 +1360,26 @@ class CoxMixedEffectsModel(
         def zero(rows: np.ndarray) -> np.ndarray:
             return np.all(data.Z[rows] == 0, axis=0)
 
-        rb = _frailty_bounds.refit_bounds(self, data.w, clusters, refit, zero)
+        return _frailty_bounds.refit_bounds(
+            self, data.w, clusters, refit, zero
+        )
+
+    def _bootstrap_param_cb(
+        self,
+        idx: int,
+        kind: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> np.ndarray:
+        """``param_cb(method=kind)``: the cluster bootstrap's interval of
+        the refitted coefficient ``idx``."""
+        from . import _frailty_bounds
+
         return _frailty_bounds.boot_param_cb(
             self,
-            rb,
+            self._cluster_bootstrap(),
             self.parameter_names[idx],
             kind,
             alpha_ci,
