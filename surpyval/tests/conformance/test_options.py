@@ -3431,9 +3431,11 @@ _TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "bootstrap_cb", "band")
 _TIME_FUNCTIONS += ("iif_cb", "mtbf", "mtbf_cb")
 
 
-def _default_is(name, value, own=None):
-    # ``own``: documented exceptions, {class name suffix: its default}.
+def _default_is(name, value, own=None, methods=None):
+    # ``own``: documented exceptions, {class name suffix: its default};
+    # ``methods``: those of one method on every class, {method: default}.
     own = own or {}
+    methods = methods or {}
 
     def check(sigs):
         return [
@@ -3442,6 +3444,7 @@ def _default_is(name, value, own=None):
             for p in ps
             if p.name == name
             and p.default != value
+            and not (m in methods and p.default == methods[m])
             and not any(
                 o.endswith(k) and p.default == v for k, v in own.items()
             )
@@ -3573,6 +3576,9 @@ CONVENTIONS = {
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
             },
+            # bound_check checks a bound on a parameter, and refuses a
+            # function ('sf' included): on= leaves room for them (#2004)
+            methods={"bound_check": "param"},
         ),
     ),
     "interp": ("interp= defaults to 'step'", _default_is("interp", "step")),
