@@ -43,6 +43,12 @@ from .elliptical import StudentT, StudentTCopula
 STRUCTURES = ("unstructured", "exchangeable")
 # A start is kept this far inside the positive-definite matrices
 _MIN_EIGENVALUE = 0.02
+#: A correlation matrix whose smallest eigenvalue is below this is at the
+#: edge of the positive-definite ones for the fit's search (``_at_edge``):
+#: a thousandth of the 1e-6 under which the fit reports no finite maximum
+#: (``_warn_if_no_maximum``), so a search stopped there reports that,
+#: unless the polish of an unverified answer finds a maximum inside.
+_EDGE_EIGENVALUE = 1e-9
 
 
 def _pair_view(data: Any, i: int, j: int) -> Any:
@@ -90,7 +96,19 @@ class EllipticalCopulaND(Copula):
     # the correlations up to 2e-5 from the maximum, inside what the
     # verification of a maximum accepts; a correlation matrix has many
     # coordinates, so the search goes on to tighter ones.
-    _search_options = {"xatol": 1e-8, "fatol": 1e-10, "maxiter": 20000}
+    #
+    # The search also stops where it can make no more progress: at a
+    # correlation matrix whose smallest eigenvalue is below
+    # ``_EDGE_EIGENVALUE`` (``_at_edge``), or on a simplex collapsed to a
+    # few units in the last place (``copula._StalledSearch``, #1919);
+    # ``maxfev`` is a backstop (scipy sets none where ``maxiter`` is
+    # given).
+    _search_options = {
+        "xatol": 1e-8,
+        "fatol": 1e-10,
+        "maxiter": 20000,
+        "maxfev": 20000,
+    }
 
     def __init__(self, name: str, axes: int, structure: str) -> None:
         self.name = name
@@ -158,6 +176,19 @@ class EllipticalCopulaND(Copula):
         params = onp.asarray(params, dtype=float)
         nu = float(params[-1]) if self.student else None
         return self.correlation(*params), nu
+
+    def _at_edge(self, theta: npt.NDArray) -> bool:
+        """Whether the correlation matrix of ``theta`` is at the edge of
+        the positive-definite ones (its smallest eigenvalue below
+        ``_EDGE_EIGENVALUE``), where the search stops (#1919): there a
+        correlation's ``1 - rho`` holds only a few significant digits, so
+        the likelihood, rising towards the singular matrix, cannot be
+        resolved; the fit then reports no finite maximum
+        (``_warn_if_no_maximum``)."""
+        R = self.correlation(*onp.asarray(theta, dtype=float))
+        if not onp.all(onp.isfinite(R)):
+            return False
+        return bool(onp.linalg.eigvalsh(R)[0] < _EDGE_EIGENVALUE)
 
     def _cholesky(self, params: Any) -> npt.NDArray | None:
         """The Cholesky factor of the correlation matrix, or ``None``

@@ -86,10 +86,9 @@ def incidence_on_probability_scale(
     elementwise in the strict sense: each value the same, bit for bit,
     whatever else is evaluated in the same call. numpy's elementwise
     functions are; a solver that iterates until every value of the batch
-    has settled, or applies a fallback to the whole batch, is not (the
-    InverseGaussian, Hypoexponential and GeneralizedGamma quantiles and
-    the large-shape incomplete gamma were not, until each value stopped
-    on its own, #1898).
+    has settled is not (the InverseGaussian's quantile, say). A caller
+    passes the functions of a cause that is not known to be so through
+    :func:`integrand_function`, which then asks for one value at a time.
 
     Parameters
     ----------
@@ -147,6 +146,96 @@ def incidence_on_probability_scale(
     out, failed = incidence_with_failures(upper, quantile, others, ends, kinks)
     warn_unsettled_incidence(failed, upper if times is None else times)
     return out
+
+
+#: The distributions whose ``qf`` and ``sf`` give each value the same, bit
+#: for bit, whatever else is asked with it, and so do an offset, a cure
+#: fraction and a mass at 0 on one: formulas over numpy's and scipy's
+#: elementwise functions, with no iteration that stops on the whole call.
+#: The Gamma is one below a shape of 100 only, where its functions leave
+#: scipy's for series of SurPyval's own (``_large_shape``).
+_ELEMENTWISE = (
+    "BirnbaumSaunders",
+    "Exponential",
+    "ExpoWeibull",
+    "Gamma",
+    "Gompertz",
+    "Gumbel",
+    "GumbelLEV",
+    "LogLogistic",
+    "LogNormal",
+    "Logistic",
+    "Normal",
+    "Rayleigh",
+    "Uniform",
+    "Weibull",
+)
+_GAMMA_SHAPE = 100.0
+
+
+def shares_evaluations(model: Any) -> bool:
+    """Whether a cause's ``qf`` and ``sf`` may be asked for the nodes of
+    many times in one call and still give each node the value it has asked
+    alone, bit for bit, as the incidence integral needs (#1898).
+
+    It is so for a distribution of :data:`_ELEMENTWISE` with no hazard
+    ratio, and for a proportional hazards, accelerated failure time or
+    proportional odds regression whose quantile is a formula, at one
+    covariate row. Any other cause is taken not to be, whether it is or
+    not: one whose quantile is solved for (an InverseGaussian, a
+    GeneralizedGamma, a Hypoexponential, an accelerated life model, a small
+    hazard ratio), a subclass or a distribution with a function of its own
+    set on it, an additive hazards regression, a mixture, and whatever else
+    a caller brings."""
+    import surpyval
+    from surpyval.univariate.parametric.parametric import Parametric
+    from surpyval.univariate.regression import kinds
+    from surpyval.univariate.regression._closed_form_qf import (
+        has_closed_form,
+    )
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if type(model) is Parametric:
+        if model.hr != 1:
+            return False
+        dist = model.dist
+    elif type(model) is ParametricRegressionModel:
+        if model.kind == kinds.ADDITIVE_HAZARD or not has_closed_form(
+            model.model
+        ):
+            return False
+        dist = model.distribution
+    else:
+        return False
+    name = next(
+        (n for n in _ELEMENTWISE if type(dist) is type(getattr(surpyval, n))),
+        None,
+    )
+    if name is None or any(callable(v) for v in vars(dist).values()):
+        return False
+    return name != "Gamma" or float(model.params[0]) < _GAMMA_SHAPE
+
+
+def integrand_function(
+    model: Any, function: Callable[[npt.NDArray], npt.ArrayLike]
+) -> Callable[[npt.NDArray], npt.ArrayLike]:
+    """``function``, the ``qf`` or ``sf`` of the cause ``model`` for the
+    incidence integral: as it is where the cause gives each value the same
+    whatever is asked with it (:func:`shares_evaluations`), else asked for
+    one value a call, as the integral of a single time does."""
+    if shares_evaluations(model):
+        return function
+
+    def one_a_call(v: npt.NDArray) -> npt.NDArray:
+        v = np.asarray(v, dtype=float).ravel()
+        out = np.empty(v.size)
+        for i in range(v.size):
+            out[i] = np.asarray(function(v[i : i + 1]), dtype=float).ravel()[0]
+        return out
+
+    return one_a_call
 
 
 def incidence_with_failures(

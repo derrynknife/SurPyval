@@ -399,49 +399,21 @@ def test_param_cb_bootstrap_is_the_percentile_interval_of_the_refits():
     np.testing.assert_allclose(lower, ordered[19], rtol=1e-12)
 
 
-def test_param_cb_percentile_is_the_old_name_of_bootstrap():
+@pytest.mark.parametrize("old", ["percentile", "Percentile", "normal"])
+def test_param_cb_old_methods_are_refused_naming_bootstrap(old):
+    # D3 (#1637): 'percentile' was the bootstrap's name here, and 'normal'
+    # the interval from its standard error, dropped; both deprecated in
+    # v0.33 and removed in v0.34.
     model = _thirty_units()
-    new = _quiet(model.param_cb, "coef_0", n_boot=199, random_state=3)
-    for old in ("percentile", "Percentile"):
-        with pytest.warns(FutureWarning) as caught:
-            got = _quiet(
-                model.param_cb,
-                "coef_0",
-                method=old,
-                n_boot=199,
-                random_state=3,
-            )
-        np.testing.assert_array_equal(got, new)
-        message = [
-            str(w.message)
-            for w in caught
-            if issubclass(w.category, FutureWarning)
-        ]
-        assert len(message) == 1
-        assert "method='percentile' is deprecated" in message[0]
-        assert "v0.34" in message[0]
-        assert "use method='bootstrap'" in message[0]
-        # It points at the caller's line, not the package's.
-        assert caught[0].filename == __file__
-
-
-def test_param_cb_normal_is_deprecated_and_still_given_one_release():
-    model = _thirty_units()
-    with pytest.warns(FutureWarning, match="method='bootstrap'") as w:
-        normal = _quiet(
-            model.param_cb,
-            "coef_0",
-            method="normal",
-            n_boot=199,
-            random_state=2,
-        )
-    assert "method='normal' is deprecated" in str(w[0].message)
-    assert "v0.34" in str(w[0].message)
-    se = _quiet(model.standard_errors, n_boot=199, random_state=2)
-    # est -/+ z_{0.975} se (z_{0.975} = 1.959963984540054)
-    np.testing.assert_allclose(
-        normal,
-        model.params[0] + np.array([-1, 1]) * 1.959963984540054 * se[0],
+    with pytest.raises(ValueError) as err:
+        model.param_cb("coef_0", method=old, n_boot=10)
+    other = (
+        "; not the interval from the standard error" if old == "normal" else ""
+    )
+    assert str(err.value) == (
+        f"PanelCountRegression.param_cb: method={old.lower()!r} is not "
+        "accepted: it was removed in v0.34; use method='bootstrap' (the "
+        f"percentile bootstrap, the default{other})"
     )
 
 
@@ -478,13 +450,6 @@ def test_param_cb_default_spellings_give_the_bootstrap(method):
             model.param_cb, "coef_0", method=method, n_boot=50, random_state=3
         )
     np.testing.assert_array_equal(got, new)
-
-
-def test_param_cb_normal_warning_points_at_the_caller():
-    model = _thirty_units()
-    with pytest.warns(FutureWarning) as caught:
-        _quiet(model.param_cb, "coef_0", method="NORMAL", n_boot=20)
-    assert caught[0].filename == __file__
 
 
 def test_column_names_from_a_data_frame():
@@ -713,3 +678,32 @@ def test_issue_1658_mean_function_wald_refusal_gives_the_reason(which):
     assert "Wellner and Zhang 2000" in message
     assert "Use method='bootstrap' (the default;" in message
     assert "Kosorok 2008" in message
+
+
+def test_issue_1946_bootstrap_bound_on_an_aliased_coefficient_says_so():
+    """The bootstrap bound on an aliased coefficient is nan with one
+    warning naming it (it was nan with none), with each side's shape the
+    estimated coefficient's; Wald and likelihood ratio are refused by
+    name on it as on the other."""
+    from surpyval.tests._helpers import aliased_answer
+
+    z = np.asarray(Z, dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = PanelCountRegression.fit(X, np.c_[z, z], N, i=I)
+    np.testing.assert_array_equal(model.aliased, [1])
+    kw = {"n_boot": 20, "random_state": 0}
+    got, other = aliased_answer(
+        lambda: model.param_cb("coef_1", **kw), ["coef_1"]
+    )
+    assert got.shape == (2,) and np.isnan(got).all() and not other
+    for side in ("lower", "upper"):
+        got, _ = aliased_answer(
+            lambda: model.param_cb("coef_1", bound=side, **kw), ["coef_1"]
+        )
+        want = _quiet(model.param_cb, "coef_0", bound=side, **kw)
+        assert type(got) is type(want) and got.shape == want.shape
+        assert np.isnan(got)
+    for method in ("wald", "lr"):
+        with pytest.raises(ValueError, match="'method' must be 'bootstrap'"):
+            model.param_cb("coef_1", method=method)

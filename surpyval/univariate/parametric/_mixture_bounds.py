@@ -55,6 +55,7 @@ from scipy.optimize import linear_sum_assignment
 from scipy.special import expit, logsumexp
 
 from surpyval._bootstrap import Resample, Resampling
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.no_maximum import estimates_only, quiet_maximum_warnings
@@ -238,7 +239,9 @@ def lr_cb(
             rows.append(np.full(2 if bound == "two-sided" else 1, np.nan))
             continue
         psi = _log_target(model, on, float(x))
-        rows.append(_lr_function(model, psi, alpha_ci, side))
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            rows.append(_lr_function(model, psi, alpha_ci, side))
     cb = np.exp(np.array(rows, dtype=float))
     if on == "sf":
         cb = np.exp(-cb[:, ::-1])
@@ -330,7 +333,10 @@ def refit_bounds(model: MixtureModel) -> RefitBounds:
     if kept is not None and kept.point == point.tobytes():
         return kept
     out = RefitBounds(
-        lambda: _resampling(model), point, lambda f: align(model, f)
+        lambda: _resampling(model),
+        point,
+        lambda f: align(model, f),
+        alternative="method='lr'",
     )
     model.__dict__["_refit_bounds"] = out
     return out

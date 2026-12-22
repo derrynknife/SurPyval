@@ -55,6 +55,8 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.multistate._hazards import refuse_undefined
+
 #: The default accuracy of an occupation probability over the span of the
 #: data (the largest absolute change at the grid's nodes when the step is
 #: halved).
@@ -79,13 +81,7 @@ Hazards = Callable[[npt.NDArray, bool], npt.NDArray]
 def _checked(cumhaz: Hazards, u: npt.NDArray, rate: bool) -> npt.NDArray:
     with np.errstate(all="ignore"):
         H = np.asarray(cumhaz(u, rate), dtype=float).reshape(u.size, -1)
-    if np.any(np.isnan(H)):
-        bad = u[np.any(np.isnan(H), axis=1)]
-        raise ValueError(
-            "A transition's cumulative hazard is not defined (NaN) at a "
-            f"time in the state of {bad[0]:g}, so the probabilities cannot "
-            "be found: use distributions defined for every time from 0."
-        )
+    refuse_undefined(H, cumhaz, u)
     return H
 
 

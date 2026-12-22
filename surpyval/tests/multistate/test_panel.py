@@ -309,6 +309,72 @@ def test_a_constant_covariate_is_aliased(illness_data):
     assert np.all(np.isfinite(model.betas[:, 1]))
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "PanelMultiStateRegression",
+        "PanelMultiStateRegression[misclassification]",
+    ],
+)
+def test_issue_1946_a_bound_on_an_aliased_coefficient_says_so(name):
+    """The fit leaves an aliased column's coefficients out of
+    ``parameter_names`` and ``params``, so a bound on one was refused as
+    an unknown name, which did not say why. The refusal now says the
+    column was aliased and what to do, by every method and each side,
+    after a restore too; a name that is no parameter keeps its own
+    refusal."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    data = case.data()
+    Z = np.asarray(data[case.covariates], dtype=float)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = case.fit({**data, case.covariates: np.c_[Z, Z[:, -1]]})
+    np.testing.assert_array_equal(model.aliased, [1])
+    assert np.isnan(model.betas[:, 1]).all()
+    restored = PanelMultiStateRegression.from_dict(
+        json.loads(json.dumps(model.to_dict()))
+    )
+    words = (
+        r"^The coefficient 'healthy -> ill: z1' was not estimated: "
+        r"covariate column 1 \('z1'\) of Z is aliased .* Remove the "
+        r"column from Z"
+    )
+    for fitted in (model, restored):
+        for method in ("wald", "lr", "bootstrap", "bca"):
+            for bound in ("two-sided", "lower"):
+                with pytest.raises(ValueError, match=words):
+                    fitted.param_cb(
+                        "healthy -> ill: z1",
+                        bound=bound,
+                        method=method,
+                        n_boot=20,
+                        random_state=0,
+                    )
+    with pytest.raises(ValueError, match="^Unknown parameter 'z2'"):
+        model.param_cb("z2")
+
+
+def test_issue_1946_a_shared_aliased_coefficient_is_refused_by_name(
+    illness_data,
+):
+    """A shared aliased column's coefficient is named by its column
+    alone, as an estimated shared one is."""
+    x, s, i, _ = illness_data
+    Z = np.column_stack([np.arange(x.size) % 2, np.ones(x.size)])
+    with pytest.warns(UserWarning, match="cannot be estimated"):
+        model = PanelMultiStateRegression.fit(
+            x, Z, s, i, transitions=ILLNESS, shared=[0, 1]
+        )
+    np.testing.assert_array_equal(model.aliased, [1])
+    assert "z0" in model.parameter_names
+    with pytest.raises(ValueError, match="^The coefficient 'z1' was not"):
+        model.param_cb("z1")
+    with pytest.raises(ValueError, match="^Unknown parameter"):
+        model.param_cb("healthy -> ill: z1")
+
+
 def test_a_move_the_data_do_not_support_has_no_finite_maximum():
     """Every death is seen after an 'ill' visit, so the direct move from
     'healthy' to 'dead' has its maximum at an intensity of 0."""
@@ -512,15 +578,22 @@ def test_issue_1602_exact_entry_naming_no_state_is_refused_by_name():
     assert _check_exact_entry("failed", tm) == ("failed",)
 
 
-def test_a_generator_too_large_to_exponentiate_gives_nan_at_once():
+def test_a_generator_too_large_for_expm_is_exponentiated_at_once():
     # scipy's expm (1.17, 1.18) did not return for a 1-norm from about
     # 3.4e38 to beyond 1e100, holding the GIL, so no time limit stopped a
-    # bound search that tried such a rate. The other matrices of the
-    # stack keep their values.
-    def gen(rate):
-        return np.array([[-rate, rate, 0.0], [0.0, -1.0, 1.0], [0, 0, 0]])
+    # bound search that tried such a rate. Those go another way (#1954);
+    # the other matrices of the stack keep expm's values, and a rate that
+    # is not finite gives nan.
+    from surpyval.multistate.transitions import TransitionMatrix
 
-    A = np.stack([gen(0.5), gen(1e39), gen(1e100), gen(np.inf)])
-    out = pm._expm(A)
-    assert_allclose(out[0], expm(gen(0.5)), rtol=0, atol=0)
-    assert np.isnan(out[1:]).all()
+    tm = TransitionMatrix([("a", "b"), ("b", "c")])
+    engine = pm._Engine(tm, pm._Layout(2, (), 0, 1), ())
+    q = np.array([[0.5, 1.0], [1e39, 1.0], [1e100, 1.0], [np.inf, 1.0]])
+    D = engine.layout.design(np.zeros((4, 0)), np.zeros(4))
+    P, _ = engine._panel(q, np.ones(4), D, False)
+    Q = np.array([[-0.5, 0.5, 0.0], [0.0, -1.0, 1.0], [0, 0, 0]])
+    assert_allclose(P[0], expm(Q), rtol=0, atol=0)
+    stay = np.exp(-1.0)
+    for far in P[1:3]:
+        assert_allclose(far[0], [0.0, stay, 1.0 - stay], atol=1e-15)
+    assert np.isnan(P[3]).all()

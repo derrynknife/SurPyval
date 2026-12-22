@@ -202,6 +202,52 @@ REFUSALS = [
 ]
 
 
+#: A refusal whose words say it is a known gap (WeibullAH's
+#: likelihood-ratio refusal, #1929, as the registry's fit gives it): not
+#: built, though it gives a reason.
+REFUSALS.append(
+    (
+        "'method' must be one of 'wald', 'bootstrap' or 'bca'; got 'lr'. "
+        "WeibullAH.cb has no likelihood-ratio bound: its likelihood-ratio "
+        "region can hold a second optimum, at a large Weibull shape, and "
+        "the search can stop at the first, short of the region's extreme "
+        "with no warning (a 95% upper bound on the hazard was found 7.8% "
+        "short of a point inside the region); it is a known gap, refused "
+        "until the search reaches the second optimum. Use "
+        "method='bootstrap' or method='bca' (the case bootstrap).",
+        "not built",
+    )
+)
+
+
+#: "gap" in another sense (a recurrent model's gap time, a break in an
+#: item's observation): by design, not a known gap. Both are the
+#: package's own messages (recurrent_cox.py).
+REFUSALS += [
+    (
+        "The Wei-Lin-Weissfeld model takes each item as observed without a "
+        "break from time 0: 2 item(s) start later or have a gap. Use "
+        "AndersenGill or PrenticeWilliamsPeterson, whose rows carry their "
+        "own risk intervals.",
+        "by design",
+    ),
+    (
+        "`time_scale` must be 'total' (the item's age) or 'gap' (the time "
+        "since its previous event); got 'calendar'.",
+        "by design",
+    ),
+    # (a refusal in the words the rule takes, not a message of the package
+    # today)
+    (
+        "'method' must be one of 'wald' or 'bootstrap'; got 'lr'. "
+        "NormalAH.cb has no likelihood-ratio bound: the search can stop "
+        "short of the region's extreme; it is a documented gap. Use "
+        "method='bootstrap'.",
+        "not built",
+    ),
+]
+
+
 @pytest.mark.parametrize("message, expected", REFUSALS)
 def test_refusal_class(matrix, message, expected):
     assert matrix.refusal_class(message) == expected
@@ -302,7 +348,51 @@ def test_the_page_and_survey_show_what_a_user_can_check(matrix, checked):
     assert rows["CopulaModel"]["user_check"]["checkable"] == 0
 
 
+def _turnbull_band_view(matrix, data, cell):
+    """The survey's band status of the NonParametric row of the data cut
+    to the Turnbull case, every cell of its band row set to ``cell``."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "Turnbull"]
+    (case,) = small["cases"]
+    (band,) = [r for r in case["rows"] if r["function"] == "band"]
+    assert len(band["cells"]) > 1
+    for kind in band["cells"]:
+        band["cells"][kind] = dict(cell)
+    (row,) = [
+        r
+        for r in matrix.survey_view(small)["rows"]
+        if r["model"] == "NonParametric"
+    ]
+    return row["cells"]["band"]
+
+
+def test_survey_reads_a_band_row_refused_by_design_from_its_cells(
+    matrix, data
+):
+    # A band row whose every kind is refused by design is a refusal by
+    # design, read from its cells as the other columns are, not a gap
+    # (#1938): the Turnbull estimate of interval-censored data.
+    by_design = {"state": matrix.REFUSED, "sub": "by design"}
+    assert _turnbull_band_view(matrix, data, by_design)["status"] == "refused"
+    # One kind refused as not built leaves a gap, as in another column.
+    not_built = {"state": matrix.REFUSED, "sub": "not built"}
+    cell = _turnbull_band_view(matrix, data, not_built)
+    assert cell["status"] == "none"
+    assert cell["missing"]
+
+
 def test_unmarked_data_render_without_the_check(matrix, data):
+    import copy
+
+    # (as ``build`` left the data before it marked the cells)
+    data = copy.deepcopy(data)
+    for case in data["cases"]:
+        for row in case["rows"]:
+            for cell in row["cells"].values():
+                cell.pop("check", None)
+                cell.pop("check_reason", None)
     assert not matrix.has_checks(data)
     assert "What a user can check" not in matrix.render(data)
     rows = matrix.survey_view(data)["rows"]
@@ -516,3 +606,465 @@ def test_a_parametric_regression_cell_is_checkable(matrix, data):
     po = [c for c in _cells(small, "WeibullPO").values() if "check" in c]
     assert po and all(c["check"] == "no" for c in po)
     assert any("Proportional Odds" in reasons[c["check_reason"]] for c in po)
+
+
+# -- A nan the package documents (DOCUMENTED_NAN) -----------------------------
+
+#: The warnings of the cases the entries were confirmed on, as the matrix
+#: records them ("Category: message", cut at 300 characters).
+ARA_RHO = (
+    "RuntimeWarning: The Wald confidence bound on the parameter 'rho' is "
+    "undefined: its variance from the inverse observed information is nan, "
+    "so the information matrix is not positive definite (the estimate is "
+    "at or near a boundary of the parameter space, or the l"
+)
+OFFSET_LR = (
+    "RuntimeWarning: The likelihood-ratio region of this offset model at "
+    "this level reaches the first failure with its offset, where the "
+    "likelihood is unbounded (the density at the offset is not finite and "
+    "positive, and a smaller shape makes it infinite): the data "
+)
+PARAM_ROW = {
+    "kind_of_bound": "param",
+    "function": "param_cb",
+    "default": "wald",
+}
+CB_ROW = {"kind_of_bound": "function", "function": "cb", "default": "wald"}
+
+
+def _nan_call(kind, warnings_seen, values=("nan", "nan")):
+    finite = sum(v != "nan" for v in values)
+    return {
+        "status": "returned",
+        "kind": kind,
+        "result": {
+            "shape": [len(values)],
+            "size": len(values),
+            "finite": finite,
+            "nan": len(values) - finite,
+            "values": [float(v) if v != "nan" else v for v in values],
+        },
+        "warnings": list(warnings_seen),
+    }
+
+
+@pytest.fixture
+def fresh_used(matrix, monkeypatch):
+    """DOCUMENTED_USED as a build starts it, empty."""
+    monkeypatch.setattr(matrix, "DOCUMENTED_USED", set())
+    return matrix
+
+
+def _classify(matrix, call, row, case, cls):
+    return matrix._classify(call, row, None, lambda *a: None, case, cls)
+
+
+def test_a_documented_nan_with_its_warning_is_its_own_state(fresh_used):
+    m = fresh_used
+    state = _classify(
+        m, _nan_call("wald", [ARA_RHO]), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    assert state[0] == m.DOCUMENTED == "undefined on this fit: documented"
+    assert state[1] == m.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    assert state[2] == ARA_RHO
+    # an entry keyed by "*" matches every function of the case
+    state = _classify(
+        m,
+        _nan_call("lr", [OFFSET_LR]),
+        CB_ROW,
+        "Weibull[offset]",
+        "Parametric",
+    )
+    assert state[0] == m.DOCUMENTED
+    assert m.DOCUMENTED_USED == {
+        ("ARA", "param_cb", "wald"),
+        ("Weibull[offset]", "*", "lr"),
+    }
+
+
+def test_a_nan_with_other_words_stays_unexplained(fresh_used):
+    m = fresh_used
+    other = (
+        "UserWarning: Only 0 bootstrap refits could be used, and a "
+        "percentile interval needs at least 2, so the bounds are nan."
+    )
+    for call, row, case in (
+        # another warning on a case with an entry
+        (_nan_call("wald", [other]), PARAM_ROW, "ARA"),
+        # the entry's words on another parameter ('q' is not 'rho')
+        (
+            _nan_call("wald", [ARA_RHO.replace("'rho'", "'q'")]),
+            PARAM_ROW,
+            "ARA",
+        ),
+        # the entry's words, of another kind than the entry's
+        (_nan_call("lr", [ARA_RHO]), PARAM_ROW, "ARA"),
+        # the entry's words, on a case with no entry
+        (_nan_call("lr", [OFFSET_LR]), CB_ROW, "Weibull"),
+    ):
+        state = _classify(m, call, row, case, "Parametric")
+        assert state[0] == m.UNEXPLAINED, (case, state)
+        assert state[1].endswith("with a warning")
+    assert not m.DOCUMENTED_USED
+
+
+def test_a_nan_with_no_warning_stays_unexplained(fresh_used):
+    m = fresh_used
+    state = _classify(
+        m, _nan_call("wald", []), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    assert state[:2] == (
+        m.UNEXPLAINED,
+        "returned no finite number (NaN), with no warning",
+    )
+    # some numbers finite: not "every number nan", whatever the warning
+    state = _classify(
+        m,
+        _nan_call("wald", [ARA_RHO], values=("nan", "0.5")),
+        PARAM_ROW,
+        "ARA",
+        "RenewalModel",
+    )
+    assert state[0] != m.DOCUMENTED
+    assert not m.DOCUMENTED_USED
+
+
+def test_an_entry_no_call_matches_is_reported(fresh_used, monkeypatch):
+    m = fresh_used
+    spare = ("Weibull", "cb", "wald")
+    monkeypatch.setitem(m.DOCUMENTED_NAN, spare, ("nowhere", r"never said"))
+    _classify(
+        m, _nan_call("wald", [ARA_RHO]), PARAM_ROW, "ARA", "RenewalModel"
+    )
+    unused = m.unused_documented_nan()
+    assert str(spare) in unused
+    assert str(("ARA", "param_cb", "wald")) not in unused
+    assert len(unused) == len(m.DOCUMENTED_NAN) - 1
+
+
+def test_the_wald_entries_match_the_packages_own_words(matrix):
+    """The words of the Wald entries are those the package's warnings
+    give (``surpyval.utils.linalg``), so a rewording fails here rather
+    than turning every documented cell unexplained at the next build."""
+    from surpyval.utils.linalg import wald_undefined, warn_wald_undefined
+
+    for key, name, var, edges in (
+        (("ARA", "param_cb", "wald"), "rho", float("nan"), (0, 1)),
+        (("GeneralizedRenewal", "param_cb", "wald"), "q", -1.0, (None, None)),
+        (("AMHCopula", "param_cb", "wald"), "theta", 0.1, (-1, 1)),
+    ):
+        p_hat = 1.0
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warn_wald_undefined(
+                f"the parameter {name!r}",
+                wald_undefined(p_hat, var, *edges),
+            )
+        text = f"RuntimeWarning: {caught[0].message}"[:300]
+        assert matrix.re.search(matrix.DOCUMENTED_NAN[key][1], text), key
+
+
+def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
+    """On the page and in the survey's view: the totals count it as
+    refused by design, the survey as refused by design, the table shows
+    its own symbol, and the page lists it with the document it cites."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "ARA"]
+    row = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
+    )
+    # (the cell as it is without its DOCUMENTED_NAN entry)
+    row["cells"]["wald"] = {
+        "state": matrix.UNEXPLAINED,
+        "sub": "returned no finite number (NaN), with a warning",
+        "detail": 0,
+        "refused_for": ["rho"],
+        "call": "model.param_cb('rho', method='wald')",
+    }
+    before = matrix._totals(small)["all"]
+    where = matrix.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    small["reasons"].append(ARA_RHO)
+    row["cells"]["wald"] = {
+        "state": matrix.DOCUMENTED,
+        "sub": where,
+        "detail": len(small["reasons"]) - 1,
+        "refused_for": ["rho"],
+        "call": "model.param_cb('rho', method='wald')",
+    }
+    totals = matrix._totals(small)["all"]
+    assert matrix.DOCUMENTED not in totals
+    by_design = "refused (by design)"
+    assert totals[by_design] == before.get(by_design, 0) + 1
+    assert totals.get("unexplained", 0) == before.get("unexplained", 0) - 1
+    assert matrix._by_design(row["cells"]["wald"], "wald")
+    assert matrix._symbol([row["cells"]["wald"]]) == "∅"
+    lists = matrix._lists(small)
+    assert [i["case"] for i in lists["documented"]] == ["ARA"]
+    assert not [i for i in lists["unexplained"] if i["kind"] == "wald"]
+    page = matrix.render(small)
+    section = page.split("Undefined on this fit: documented\n")[1]
+    section = section.split("Still running at the limit")[0]
+    assert where in section
+    assert "model.param_cb('rho', method='wald')" in section
+    assert "undefined on this fit, documented: every number nan" in page
+
+
+def test_the_case_entry_beats_the_class_and_the_function_beats_star(
+    fresh_used, monkeypatch
+):
+    m = fresh_used
+    words = r"The Wald confidence bound on the parameter 'rho'"
+    for key, where in (
+        (("RenewalModel", "param_cb", "wald"), "the class's"),
+        (("ARA", "*", "wald"), "the case's, any function"),
+        (("ARA", "param_cb", "wald"), "the case's, this function"),
+    ):
+        monkeypatch.setitem(m.DOCUMENTED_NAN, key, (where, words))
+    call = _nan_call("wald", [ARA_RHO])
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the case's, this function"
+    monkeypatch.delitem(m.DOCUMENTED_NAN, ("ARA", "param_cb", "wald"))
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the case's, any function"
+    monkeypatch.delitem(m.DOCUMENTED_NAN, ("ARA", "*", "wald"))
+    state = _classify(m, call, PARAM_ROW, "ARA", "RenewalModel")
+    assert state[1] == "the class's"
+
+
+def test_the_detail_is_the_warning_that_matched(fresh_used):
+    m = fresh_used
+    first = (
+        "RuntimeWarning: The bound was checked after the search and "
+        "could not be confirmed."
+    )
+    call = _nan_call("lr", [first, OFFSET_LR])
+    state = _classify(m, call, CB_ROW, "Weibull[offset]", "Parametric")
+    assert state[0] == m.DOCUMENTED
+    # (the second warning, its white space as the match read it)
+    assert state[2] == " ".join(OFFSET_LR.split())
+
+
+def test_a_long_warning_is_matched_whole(fresh_used):
+    """A joint function's warning quotes every point of the query: the
+    entry's words come after the first 300 characters of a long one."""
+    m = fresh_used
+    points = [[float(i), float(i + 1)] for i in range(30)]
+    warning = (
+        f"RuntimeWarning: The Wald confidence bound on sf at x = {points} "
+        "is undefined: its delta-method variance is negative or not "
+        "finite, so the parameter covariance is not positive definite."
+    )
+    assert len(warning) > 300 and len(warning) <= m.WARNING_KEEP
+    state = _classify(
+        m, _nan_call("wald", [warning]), CB_ROW, "AMHCopula", "CopulaModel"
+    )
+    assert state[0] == m.DOCUMENTED
+    assert len(state[2]) <= 300
+
+
+def test_a_documented_parameter_merges_as_a_refused_one(matrix, data):
+    """A param_cb whose one parameter is documented and the others
+    offered is offered, with the parameter listed, and the page lists it
+    with its document; every parameter documented is documented."""
+    from types import SimpleNamespace
+
+    m = matrix
+    assert m._merge(
+        [
+            (m.OFFERED, "", "", "alpha"),
+            (m.DOCUMENTED, "the page", ARA_RHO, "rho"),
+        ]
+    ) == (m.OFFERED, "", "", ["rho"])
+    assert m._merge(
+        [
+            (m.DOCUMENTED, "the page", ARA_RHO, "rho"),
+            (m.DOCUMENTED, "the page", ARA_RHO, "q"),
+        ]
+    ) == (m.DOCUMENTED, "the page", ARA_RHO, ["rho", "q"])
+
+    def returned(values, warnings_seen=()):
+        call = _nan_call("wald", warnings_seen, values=values)
+        call["kwargs"] = {"method": "wald"}
+        return call
+
+    row = {
+        "function": "param_cb",
+        "target": None,
+        "kind_of_bound": "param",
+        "parts": ["alpha", "beta", "rho"],
+        "swept": ["wald"],
+    }
+    out = {**PARAM_ROW, "target": None}
+    calls = {
+        "param_cb|None|wald|alpha": returned(("1.0", "2.0")),
+        "param_cb|None|wald|beta": returned(("0.5", "1.5")),
+        "param_cb|None|wald|rho": returned(("nan", "nan"), [ARA_RHO]),
+    }
+    # (the conformance suite's refusal checks are not needed: no refusals)
+    builder = m._Builder({}, SimpleNamespace(_refusal_problem=None))
+    builder.current = "ARA"
+    builder.recalls, builder.retimes = {}, {}
+    # (the committed data's reasons first, so its cells' indices hold)
+    for text in data["reasons"]:
+        builder.keep(text)
+    cell = builder.cell(
+        row, out, calls, "param_cb|None|", "wald", "RenewalModel"
+    )
+    assert cell["state"] == m.OFFERED
+    assert cell["refused_for"] == ["rho"]
+    where = m.DOCUMENTED_NAN[("ARA", "param_cb", "wald")][0]
+    assert builder.reasons[cell["documented"]["where"]] == where
+    assert cell["documented"]["parts"] == ["rho"]
+
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "ARA"]
+    small["reasons"] = list(builder.reasons)
+    target = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "param_cb"
+    )
+    target["cells"]["wald"] = cell
+    lists = matrix._lists(small)
+    assert [(i["case"], i["cell"]) for i in lists["documented"]] == [
+        ("ARA", m.OFFERED)
+    ]
+    page = matrix.render(small)
+    assert "model.param_cb('rho', method='wald')" in page
+    assert (
+        "undefined on this fit, documented: 0 cells (counted with the "
+        "refusals by design), and 1 offered cell with a documented "
+        "parameter (counted as offered)" in page
+    )
+    assert (
+        "``model.param_cb('rho', method='wald')`` (the cell: offered, for "
+        "its other parts)" in page
+    )
+
+
+def test_every_closing_decision_is_a_heading_of_decisions(matrix):
+    headings = {
+        line[4:].strip()
+        for line in (ROOT / "DECISIONS.md").read_text().splitlines()
+        if line.startswith("### ")
+    }
+    missing = sorted(
+        {v[0] for v in matrix.CLOSED_BY_DECISION.values()} - headings
+    )
+    assert not missing, (
+        "CLOSED_BY_DECISION cites decisions that are not headings of "
+        f"DECISIONS.md: {missing}"
+    )
+
+
+def test_documented_parts_merge_whatever_their_order(matrix):
+    """Nothing offered, a refused part and a documented part: the cell
+    shows the refusal, in either order."""
+    m = matrix
+    refused = (m.REFUSED, "by design", "", "alpha")
+    documented = (m.DOCUMENTED, "the page", ARA_RHO, "rho")
+    want = (m.REFUSED, "by design", "", [])
+    assert m._merge([refused, documented]) == want
+    assert m._merge([documented, refused]) == want
+
+
+def test_a_row_refused_but_for_a_documented_cell_has_no_gap(matrix, data):
+    """Every kind of a bound function refused or documented: the function
+    does not apply to the fit, so its refusals are no gap of a kind."""
+    import copy
+
+    small = copy.deepcopy(data)
+    small["cases"] = [c for c in small["cases"] if c["case"] == "Weibull"]
+    row = next(
+        r for r in small["cases"][0]["rows"] if r["function"] == "mean_cb"
+    )
+    small["reasons"].append("this bound is not built for this model")
+    reason = len(small["reasons"]) - 1
+    for kind in row["cells"]:
+        row["cells"][kind] = {
+            "state": matrix.REFUSED,
+            "sub": "not built",
+            "reason": reason,
+        }
+    row["cells"]["lr"] = {"state": matrix.DOCUMENTED, "sub": "the page"}
+    gaps = [
+        g for g in matrix._lists(small)["gaps"] if "mean_cb" in g["functions"]
+    ]
+    assert not gaps
+
+
+def test_a_call_keeps_each_warning_whole_to_its_limit(matrix):
+    class Caught:
+        def __init__(self, message):
+            self.category, self.message = RuntimeWarning, message
+
+    long = "x" * 5000
+    kept = matrix._kept_warnings(
+        [Caught("a"), Caught("a"), Caught(long), Caught("b"), Caught("c")]
+    )
+    assert kept[0] == "RuntimeWarning: a"
+    assert len(kept[1]) == matrix.WARNING_KEEP > 300
+    assert kept[2] == "RuntimeWarning: b"
+    assert len(kept) == 3
+
+
+def _aliased_warning(name):
+    return (
+        f"UserWarning: The coefficient {name!r} was not estimated: its "
+        "covariate column is aliased (constant, or a combination of the "
+        "other columns; see model.aliased), so the data say nothing about "
+        "it and it has no confidence bound by any method. nan is returned."
+    )
+
+
+@pytest.mark.parametrize("kind", ["wald", "lr", "bootstrap"])
+def test_issue_1946_an_aliased_coefficient_is_not_applicable(fresh_used, kind):
+    """A bound on a coefficient the fit aliased (listed in
+    ``model.aliased``) is nan, with the package's warning naming it, by
+    every kind: not applicable, as a fixed parameter's is, and not
+    unexplained. A cell with an estimated parameter shows that one."""
+    m = fresh_used
+    call = _nan_call(kind, [_aliased_warning("coef_0")])
+    state = m._classify(
+        call, PARAM_ROW, None, lambda *a: None, "CoxPH", "CoxPH", "coef_0"
+    )
+    assert state == (m.NOT_APPLICABLE, "an aliased coefficient", "")
+    assert not m.DOCUMENTED_USED
+    # the warning naming another coefficient, a number that is not nan,
+    # no warning, or a function's bound: not an aliased coefficient's
+    for other, row, part in (
+        (_nan_call(kind, [_aliased_warning("coef_1")]), PARAM_ROW, "coef_0"),
+        (
+            _nan_call(kind, [_aliased_warning("coef_0")], ("nan", "0.5")),
+            PARAM_ROW,
+            "coef_0",
+        ),
+        (_nan_call(kind, []), PARAM_ROW, "coef_0"),
+        (call, CB_ROW, "coef_0"),
+        (call, PARAM_ROW, None),
+    ):
+        state = m._classify(
+            other, row, None, lambda *a: None, "CoxPH", "CoxPH", part
+        )
+        assert state[0] != m.NOT_APPLICABLE, (other, row, part, state)
+    offered = (m.OFFERED, "", "", "coef_1")
+    aliased = (m.NOT_APPLICABLE, "an aliased coefficient", "", "coef_0")
+    assert m._merge([aliased, offered])[0] == m.OFFERED
+    assert m._merge([aliased])[0] == m.NOT_APPLICABLE
+
+
+def test_issue_1946_the_aliased_words_are_the_packages_own(matrix):
+    """The words the classifier reads are those the package's bound on
+    an aliased coefficient gives (the case of #1936's report: CoxPH on
+    right-truncated data, its one covariate a column of zeros)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["CoxPH[right-truncated]"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("coef_0")
+    seen = [f"{w.category.__name__}: {w.message}" for w in caught]
+    call = _nan_call("wald", seen)
+    assert matrix._aliased_part(call, "coef_0"), seen

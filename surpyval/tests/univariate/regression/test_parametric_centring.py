@@ -78,15 +78,22 @@ def _shift(offset):
 # The deliberate warning of an additive hazard queried where it is
 # negative (#376); QUERY's row [-1.2, 0] is one such for WeibullAH.
 NEGATIVE_HAZARD = r"The additive hazard h_0\(x\) \+ beta'Z is negative"
+# And that of a Wald bound which can reach parameters where it is negative
+# (#1987), at a row of QUERY below the covariate means.
+REACHES_NEGATIVE = r"cb\(method='wald'\): at 1 of the 1 covariate rows the"
 
 
 def _same_predictions(model, ref, s, cb=True):
-    # Every warning an error, except the deliberate negative-hazard one.
+    # Every warning an error, except the deliberate negative-hazard ones.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         warnings.filterwarnings(
             "ignore", message=NEGATIVE_HAZARD, category=RuntimeWarning
         )
+        if model.kind == ref.kind == "Additive Hazard":
+            warnings.filterwarnings(
+                "ignore", message=REACHES_NEGATIVE, category=RuntimeWarning
+            )
         for zq in QUERY:
             for fn in ("sf", "Hf", "hf", "df", "ff"):
                 got = getattr(model, fn)(TIMES, zq + s)

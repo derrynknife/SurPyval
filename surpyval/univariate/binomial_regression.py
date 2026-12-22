@@ -61,7 +61,7 @@ LINKS = ("logit", "probit", "cloglog")
 _BOUNDS = ("two-sided", "lower", "upper")
 _CB_METHODS = ("wald", "lr", "parametric_bootstrap")
 #: Why ``method="bootstrap"`` (the case bootstrap) is refused, and what to
-#: use: its parametric bootstrap was called ``"bootstrap"`` until v0.33.
+#: use: its parametric bootstrap was called ``"bootstrap"`` before v0.34.
 _NO_CASE_BOOTSTRAP = (
     "the case bootstrap (the demand rows resampled) is not built for it",
     "method='parametric_bootstrap' (failures simulated from the fit and "
@@ -270,6 +270,14 @@ def _counts(failures: Any, demands: Any) -> tuple[npt.NDArray, npt.NDArray]:
             "failures and demands are empty: give at least one row."
         )
     return y, m
+
+
+def _check_n_boot(n_boot: Any) -> None:
+    """Refuse a number of bootstrap refits that is not one."""
+    if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
+        raise ValueError(
+            f"n_boot must be a whole number of at least 2, got {n_boot!r}."
+        )
 
 
 def _covariates(Z: Any, rows: int) -> tuple[npt.NDArray, list[str] | None]:
@@ -710,9 +718,8 @@ class BinomialRegressionModel(SerialisableMixin):
             or ``"upper"``.
         method : str, optional
             ``"wald"``, ``"lr"`` or ``"parametric_bootstrap"``.
-            ``"bootstrap"``, its old name here, gives the same seeded
-            draws and bound with a ``FutureWarning`` until v0.34
-            (``"bootstrap"`` is the case bootstrap everywhere).
+            ``"bootstrap"`` is refused: it is the case bootstrap
+            everywhere, which is not built here.
         n_boot : int, optional
             Keyword only: the bootstrap's replicates, 1000 by default.
         random_state : None, int or numpy.random.Generator, optional
@@ -770,7 +777,8 @@ class BinomialRegressionModel(SerialisableMixin):
         """Confidence bounds on one parameter, named as in
         :attr:`parameter_names` (or its index): ``"wald"``, ``"lr"``
         (the profile likelihood's) or ``"parametric_bootstrap"`` bounds, as
-        :meth:`cb` takes them. ``nan`` for an aliased coefficient.
+        :meth:`cb` takes them. ``nan`` for an aliased coefficient, with a
+        warning that says so, by every method.
 
         Examples
         --------
@@ -799,6 +807,27 @@ class BinomialRegressionModel(SerialisableMixin):
                 raise ValueError(
                     f"bound must be one of {_BOUNDS}, got {bound!r}."
                 )
+            # A method the model does not offer is refused first, by name;
+            # then the aliased coefficient's nan, with one warning, the
+            # same whatever the method (the coefficient of column
+            # ``index - 1``, which ``aliased`` lists).
+            method = self._checked_method(method, "param_cb")
+            from surpyval._bootstrap import check_seed
+            from surpyval.univariate.regression._aliasing import (
+                aliased_bound,
+            )
+
+            def check() -> None:
+                # (what the method's refits refuse, with none drawn)
+                if method == "parametric_bootstrap":
+                    _check_n_boot(n_boot)
+                    check_seed(random_state)
+
+            aliased = aliased_bound(
+                self, self.parameter_names[index], bound, check
+            )
+            if aliased is not None:
+                return aliased if bound == "two-sided" else aliased[0]
             nan = np.float64(np.nan)
             return np.array([nan, nan]) if bound == "two-sided" else nan
         e = np.zeros(self.params.size)
@@ -814,6 +843,13 @@ class BinomialRegressionModel(SerialisableMixin):
             "param_cb",
         )
         return _pick((lo[0], hi[0]), bound)
+
+    def _checked_method(self, method: str, name: str) -> str:
+        """``method`` for the bound method ``name``, checked against those
+        the model offers, refused by name otherwise."""
+        return check_bound_method(
+            self, name, method, _CB_METHODS, bootstrap=_NO_CASE_BOOTSTRAP
+        )
 
     def _eta_bounds(
         self,
@@ -833,19 +869,7 @@ class BinomialRegressionModel(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
-        from surpyval.utils.deprecation import REMOVED_IN, renamed_value
-
-        method = renamed_value(
-            f"{type(self).__name__}.{name}",
-            "method",
-            method,
-            {"bootstrap": "parametric_bootstrap"},
-            removed_in=REMOVED_IN,
-            same="the same seeded draws and bound",
-        )
-        method = check_bound_method(
-            self, name, method, _CB_METHODS, bootstrap=_NO_CASE_BOOTSTRAP
-        )
+        method = self._checked_method(method, name)
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         q = float(stats.norm.ppf(1.0 - tail))
         value = A @ self._bs
@@ -867,7 +891,10 @@ class BinomialRegressionModel(SerialisableMixin):
                 lo, hi = hi, lo
         else:
             draws = self._bootstrap(n_boot, random_state)
+            from surpyval._bootstrap import warn_end_refits
+
             values = draws @ A[finite].T
+            warn_end_refits(values, alpha_ci, bound, default_rule=True)
             lo[finite] = np.quantile(values, tail, axis=0)
             hi[finite] = np.quantile(values, 1.0 - tail, axis=0)
         return lo, hi
@@ -890,10 +917,7 @@ class BinomialRegressionModel(SerialisableMixin):
         coordinates."""
         from surpyval.utils.rng import as_generator
 
-        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
-            raise ValueError(
-                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
-            )
+        _check_n_boot(n_boot)
         rng = as_generator(random_state)
         m, X = self.demands, self._X
         p = -np.expm1(_pieces(self.link, X @ self._bs)[1])

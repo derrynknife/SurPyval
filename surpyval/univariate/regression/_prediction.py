@@ -19,6 +19,7 @@ does, as the non-parametric estimates' ``qf``.
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -28,6 +29,126 @@ import numpy.typing as npt
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.warnings import caller_stacklevel
+
+
+def past_half_of(lacking: npt.NDArray) -> npt.NDArray:
+    """Whether the engine's past-half rule refuses each column of
+    ``lacking`` (one refit a row, ``True`` where it has no value)."""
+    from surpyval._bootstrap import past_half
+
+    return past_half(np.sum(lacking, axis=0), lacking.shape[0])
+
+
+# What a whole-line additive hazards mean's bootstrap and Wald bounds name
+# in their place where they cannot be had: the restricted mean needs no
+# part of the life before 0. (Its likelihood-ratio bound is refused.)
+_WHOLE_LINE_INSTEAD = (
+    "rmst_cb(tau, Z), the mean up to a horizon tau, which needs no part "
+    "of the life before 0"
+)
+
+
+def _baseline_kind(distribution: Any) -> str:
+    """The baseline's family, read from its class, not its name:
+    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``."""
+    return type(distribution).__name__.rstrip("_")
+
+
+#: The name the packages beside this one import it by
+baseline_kind = _baseline_kind
+
+
+def ph_model_named(distribution: Any) -> str:
+    """The proportional hazards model on the baseline, in a warning's
+    words, by a name that exists: `` ({family}PH)`` where SurPyval has it,
+    read by the baseline's class (``NormalPH`` for ``Gauss``), else
+    `` (PH({name}))``, the ``PH`` factory of the baseline (``PH(Gompertz)``,
+    #1992); nothing for a baseline SurPyval does not name."""
+    import surpyval
+
+    name = f"{_baseline_kind(distribution)}PH"
+    if hasattr(surpyval, name):
+        return f" ({name})"
+    own = str(getattr(distribution, "name", ""))
+    if type(getattr(surpyval, own, None)) is type(distribution):
+        return f" (PH({own}))"
+    return ""
+
+
+#: Baselines whose hazard tends to 0 at an end of the support for every
+#: value of the parameters, so that the least hazard is 0 exactly (in
+#: SurPyval's parametrisation):
+#: - Weibull: ``(beta / alpha) (x / alpha)^(beta - 1)`` is 0 at 0 for
+#:   ``beta > 1`` and tends to 0 at infinity for ``beta < 1`` (``beta = 1``
+#:   is the exponential, a measure-zero edge).
+#: - LogNormal: tends to 0 at 0 and at infinity.
+#: - Normal, Gumbel, Logistic, GumbelLEV: tend to 0 as ``x -> -inf`` (each
+#:   increases: GumbelLEV's is ``u / (sigma (e^u - 1))``, ``u = e^-z``).
+#: - Rayleigh: ``x / sigma^2``, 0 at 0.
+#: - LogLogistic: ``(beta / alpha) (x / alpha)^(beta - 1) / (1 + (x /
+#:   alpha)^beta)`` behaves as ``beta / x`` at infinity, for every
+#:   ``alpha`` and ``beta``.
+#: - InverseGaussian, BirnbaumSaunders: the density tends to 0 at 0
+#:   (``exp(-lam / (2 x))`` and ``exp(-beta / (2 alpha^2 x))`` beat any
+#:   power of ``x``) while ``sf`` tends to 1, so the hazard does.
+_ZERO_FLOOR = frozenset(
+    {
+        "Weibull",
+        "LogNormal",
+        "Normal",
+        "Gumbel",
+        "Logistic",
+        "GumbelLEV",
+        "Rayleigh",
+        "LogLogistic",
+        "InverseGaussian",
+        "BirnbaumSaunders",
+    }
+)
+
+#: Baselines on the whole line whose hazard increases, so that where it
+#: is not negative at 0 it is not negative after 0.
+_INCREASING_WHOLE_LINE = frozenset(
+    {"Normal", "Gumbel", "Logistic", "GumbelLEV"}
+)
+
+#: Baselines whose hazard is monotone, or rises to one peak and falls, for
+#: every value of the parameters: its least value on an interval is at one
+#: of the interval's ends, exactly (``_rmst_undefined``).
+#: - Constant: Exponential. Monotone: Weibull, Gamma, Gompertz, Rayleigh,
+#:   and the whole-line baselines above.
+#: - One peak: LogNormal, InverseGaussian, BirnbaumSaunders, LogLogistic
+#:   (its hazard falls throughout where the shape is 1 or less).
+_LEAST_AT_ENDS = _INCREASING_WHOLE_LINE | frozenset(
+    {
+        "Exponential",
+        "Weibull",
+        "Gamma",
+        "Gompertz",
+        "Rayleigh",
+        "LogNormal",
+        "InverseGaussian",
+        "BirnbaumSaunders",
+        "LogLogistic",
+    }
+)
+
+
+def _rows_or_ph(distribution: Any) -> str:
+    """What serves at every row where an additive hazards model is not a
+    distribution."""
+    return (
+        "rows where the model is a distribution, or a proportional hazards "
+        "model{}, which has no such limit".format(ph_model_named(distribution))
+    )
+
+
+def _refit_key(params: Any, center: Any) -> tuple:
+    """A refit's parameters and baseline point, as a key."""
+    c = None if center is None else np.asarray(center, float).tobytes()
+    return np.asarray(params, dtype=float).tobytes(), c
+
 
 # Expanding a bracket doubles its step: 2000 doublings pass the largest
 # float from any start, so a search that has not reached its target by
@@ -134,14 +255,16 @@ class ConditionalSurvivalMixin:
 
 
 def paired_probabilities(
-    p: npt.ArrayLike, rows: npt.NDArray, grid: bool = False
+    p: npt.ArrayLike, rows: npt.NDArray, grid: bool | None = None
 ) -> tuple[npt.NDArray, npt.NDArray, tuple[int, int] | None]:
     """The probabilities ``p`` (flat) and covariate ``rows`` of a
     regression model's ``qf(p, Z)``, one problem each: paired as ``sf``
     pairs times with rows (one row for every ``p``, or one ``p`` for
     every row), or, with ``grid``, every ``p`` for every row, with the
-    ``(len(rows), len(p))`` shape to give the result. A probability
-    outside [0, 1] is ``nan``, with one warning (#611)."""
+    ``(len(rows), len(p))`` shape to give the result. A ``qf`` that has no
+    ``grid`` leaves it out, and the refusal of rows that do not pair does
+    not name it (#2002). A probability outside [0, 1] is ``nan``, with one
+    warning (#611)."""
     u = np.asarray(p, dtype=float).reshape(-1)
     rows = np.asarray(rows, dtype=float)
     shape = None
@@ -150,7 +273,7 @@ def paired_probabilities(
         u = np.tile(u, shape[0])
         rows = np.repeat(rows, shape[1], axis=0)
     else:
-        check_paired_rows(u.size, rows.shape[0])
+        check_paired_rows(u.size, rows.shape[0], grid=grid is not None)
         size = u.size if rows.shape[0] == 1 else max(u.size, rows.shape[0])
         u = np.broadcast_to(u, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -477,6 +600,7 @@ class RestrictedMeanMixin:
     _check_inference: Callable[..., None]
     _refuse_weighted_method: Callable[..., None]
     _is_additive: Callable[..., bool]
+    _has_center: Callable[..., bool]
 
     def _rmst_tau(self, tau: Any, what: str) -> npt.NDArray:
         """The horizons as a flat array: the largest observed time where
@@ -518,13 +642,168 @@ class RestrictedMeanMixin:
         )
         return t, rows
 
+    def _covariate_rounding(
+        self, rows_c: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The rounding error of ``beta'(Z - center)`` at each centred row
+        ``rows_c`` of an additive hazards model: 8 eps of the size of what
+        it is worked out from, ``sum |beta_j| (|Z_j| + |center_j|)``
+        (``|Z_j|`` at most ``|Z_j - center_j| + |center_j|``). ``center`` is
+        the point the rows are relative to, the model's by default.
+
+        The covariate means of a centred fit, worked out again
+        (``Z.mean(axis=0)``), can differ from ``center`` in the last bit,
+        so ``beta'(Z - center)`` is about -1e-17 there, not 0: no
+        negative hazard."""
+        beta = np.abs(np.asarray(params, dtype=float)[self._k_dist() :])
+        center = getattr(self, "center", None) if center is None else center
+        c = np.zeros(beta.size) if center is None else np.asarray(center)
+        size = np.abs(rows_c) + 2.0 * np.abs(np.asarray(c, dtype=float))
+        return np.asarray(8.0 * np.finfo(float).eps * (size @ beta))
+
+    def _k_dist(self) -> int:
+        return int(cast(Any, self).k_dist)
+
+    def _rmst_undefined(
+        self,
+        taus: npt.NDArray,
+        rows_c: npt.NDArray,
+        params: Any,
+        center: Any = None,
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The pairs of horizon ``taus[i]`` and centred covariate row
+        ``rows_c[i]`` at which an additive hazards model at ``params`` has
+        no restricted mean, and those of them that have one at a shorter
+        horizon: ``(undefined, later)`` (#1972).
+
+        The model is a distribution only where the hazard ``h_0(t) + b``,
+        ``b = beta'(Z - center)``, and its integral are not negative
+        (#376, #828). On ``[0, tau]`` that is the hazard alone: the
+        integral starts at ``H_0(0) >= 0``, so it can only turn negative
+        after the hazard has. A pair is undefined where the least hazard
+        on ``[0, tau]`` is below 0 by more than the rounding error of ``b``
+        (:meth:`_covariate_rounding`, with ``center`` the point the rows
+        are relative to), and ``later`` where the hazard is above 0 at the
+        start all the same.
+
+        ``b`` is constant, so the least hazard is where ``h_0`` is least:
+        at 0 or ``tau``, exactly, for the baselines of
+        ``_LEAST_AT_ENDS``. For any other (an ExpoWeibull's or a
+        GeneralizedGamma's hazard can be a bathtub) it is the least of
+        ``h_0`` at the ends and at the nodes the quadrature of
+        ``_rmst_at`` takes for that pair alone, and of a minimisation
+        between the neighbours of the least of them. A row with
+        ``b >= 0`` has no negative hazard. No other family has such
+        pairs."""
+        none = np.zeros(taus.shape, dtype=bool)
+        if not self._is_additive():
+            return none, none.copy()
+        lower = float(self.distribution.support[0])
+        start = lower if np.isfinite(lower) and lower > 0 else 0.0
+        with np.errstate(all="ignore"):
+
+            def h(t: Any, rows: npt.NDArray) -> npt.NDArray:
+                # (the most the hazard can be, given the rounding of b)
+                t = np.broadcast_to(np.asarray(t, float), (rows.shape[0],))
+                return np.asarray(
+                    self.model.hf(t, rows, *params), float
+                ) + self._covariate_rounding(rows, params, center)
+
+            asked = np.all(np.isfinite(rows_c), axis=1) & (taus >= start)
+            first = h(start, rows_c)
+            undefined = asked & ((first < 0) | (h(taus, rows_c) < 0))
+            if _baseline_kind(self.distribution) not in _LEAST_AT_ENDS:
+                k = self._k_dist()
+                b = np.asarray(rows_c @ np.asarray(params, float)[k:])
+                for i in np.flatnonzero(asked & ~undefined & (b < 0)):
+                    undefined[i] = self._dips_below_0(
+                        h, start, float(taus[i]), rows_c[i : i + 1], params
+                    )
+            above = first > 2.0 * self._covariate_rounding(
+                rows_c, params, center
+            )
+        return undefined, undefined & above
+
+    def _dips_below_0(
+        self,
+        h: Callable[[Any, npt.NDArray], npt.NDArray],
+        start: float,
+        tau: float,
+        row: npt.NDArray,
+        params: Any,
+    ) -> bool:
+        """Whether the hazard ``h(t, row)`` is negative inside ``[start,
+        tau]``: at a node of the quadrature of ``_rmst_at``, or where a
+        minimisation between the neighbours of the least node ends."""
+        from scipy.optimize import minimize_scalar
+
+        nodes: list[float] = []
+        self._rmst_at(np.array([tau]), row, params, nodes)
+        t = np.unique(np.append(tau * np.array(nodes), [start, tau]))
+        t = t[t >= start]
+        at = h(t, np.repeat(row, t.size, axis=0))
+        if np.any(at < 0):
+            return True
+        if t.size < 3 or np.all(np.isnan(at)):
+            return False
+        j = int(np.nanargmin(at))
+        found = minimize_scalar(
+            lambda v: float(h(v, row)[0]),
+            bounds=(t[max(j - 1, 0)], t[min(j + 1, t.size - 1)]),
+            method="bounded",
+            options={"xatol": 1e-10 * max(tau, 1e-300)},
+        )
+        return bool(found.fun < 0)
+
+    def _warn_rmst_undefined(
+        self, what: str, undefined: npt.NDArray, later: npt.NDArray
+    ) -> None:
+        """One warning that counts the pairs ``undefined``
+        (``_rmst_undefined``), whose restricted mean is ``nan``, and says
+        what serves there: a shorter horizon only at the pairs ``later``."""
+        k = int(undefined.sum())
+        if not k:
+            return
+        bz = "beta'(Z - center)" if self._has_center() else "beta'Z"
+        j = int(later.sum())
+        shorter = (
+            f"a shorter tau (at {j} of them, where the hazard turns negative "
+            "only after 0), "
+            if j
+            else ""
+        )
+        warnings.warn(
+            "{}: at {} of the {} pairs of tau and covariate row the additive "
+            "hazard h_0(t) + {} is negative on part of [0, tau], where the "
+            "model is not a distribution (sf is nan there), so the "
+            "restricted mean is not defined at such a pair, and it and its "
+            "bounds are nan. Use {}{}.".format(
+                what,
+                k,
+                undefined.size,
+                bz,
+                shorter,
+                _rows_or_ph(self.distribution),
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
     def _rmst_at(
-        self, taus: npt.NDArray, rows_c: npt.NDArray, params: Any
+        self,
+        taus: npt.NDArray,
+        rows_c: npt.NDArray,
+        params: Any,
+        nodes: list[float] | None = None,
     ) -> npt.NDArray:
         """``int_0^tau_i S(t | row_i) dt`` at the parameters ``params``
         for centred covariate rows ``rows_c``, as ``tau_i int_0^1 S(tau_i
         s | row_i) ds`` by one vector-valued adaptive quadrature (Gauss-
-        Kronrod, to 1e-12 relative); ``S = 1`` below the support."""
+        Kronrod, to 1e-12 relative); ``S = 1`` below the support. Each
+        ``s`` it takes is added to ``nodes``, where given. The integral
+        alone: where an additive hazards model has no restricted mean
+        (``_rmst_undefined``) it is a number all the same, and its
+        callers say so."""
         from scipy.integrate import quad_vec
 
         out = np.full(taus.shape, np.nan)
@@ -536,6 +815,8 @@ class RestrictedMeanMixin:
         inside = lower + 1.0 if np.isfinite(lower) else 0.0
 
         def integrand(s: float) -> npt.NDArray:
+            if nodes is not None:
+                nodes.append(float(s))
             t = t_ok * s
             below = t < lower
             with np.errstate(all="ignore"):
@@ -558,8 +839,10 @@ class RestrictedMeanMixin:
         rows: npt.NDArray,
         robust: bool,
         cluster: Any,
+        undefined: npt.NDArray,
     ) -> tuple[npt.NDArray, npt.NDArray]:
-        """The restricted means and their delta-method standard errors."""
+        """The restricted means and their delta-method standard errors,
+        ``nan`` at the pairs ``undefined`` (``_rmst_undefined``)."""
         from surpyval.utils.linalg import delta_method_se
 
         params, center, cov = self._wald_state(robust, cluster, "wald")
@@ -572,7 +855,11 @@ class RestrictedMeanMixin:
                 cov,
                 scale_free=True,
             )
-        return value, np.asarray(se, dtype=float)
+        se = np.asarray(se, dtype=float)
+        if undefined.any():
+            value = np.where(undefined, np.nan, value)
+            se = np.where(undefined, np.nan, se)
+        return value, se
 
     @staticmethod
     def _rmst_logit_cb(
@@ -628,6 +915,12 @@ class RestrictedMeanMixin:
         logit of :math:`\mu/\tau`, so it stays in :math:`(0, \tau)`
         (:meth:`rmst_cb` with ``method="wald"``).
 
+        An additive hazards model has no restricted mean at a row whose
+        hazard :math:`h_0(t) + \beta' Z` is negative on part of
+        :math:`[0, \tau]`: it is not a distribution there, and
+        :meth:`sf` is ``nan``. The result is ``nan``, with one warning
+        that counts such rows and says what to use instead.
+
         Parameters
         ----------
         tau : scalar or None
@@ -672,7 +965,8 @@ class RestrictedMeanMixin:
         self._check_inference()
         self._refuse_weighted_method("wald")
         t, rows = self._rmst_pairs(tau, Z, "rmst")
-        value, se = self._rmst_wald(t, rows, robust, cluster)
+        undefined = self._rmst_checked("rmst", t, rows)
+        value, se = self._rmst_wald(t, rows, robust, cluster, undefined)
         cb = self._rmst_logit_cb(value, se, t, alpha_ci, "two-sided")
         out: dict[str, Any] = {
             "rmst": value,
@@ -684,6 +978,19 @@ class RestrictedMeanMixin:
         if value.size == 1:
             return {k: float(np.ravel(v)[0]) for k, v in out.items()}
         return out
+
+    def _rmst_checked(
+        self, what: str, taus: npt.NDArray, rows: npt.NDArray
+    ) -> npt.NDArray:
+        """The pairs with no restricted mean at the estimate
+        (``_rmst_undefined``), warned of once."""
+        undefined, later = self._rmst_undefined(
+            taus,
+            np.asarray(self._centred(rows), dtype=float),
+            self._eval_params(),
+        )
+        self._warn_rmst_undefined(what, undefined, later)
+        return undefined
 
     @keeps_query_shape
     def rmst_cb(
@@ -701,6 +1008,18 @@ class RestrictedMeanMixin:
         r"""
         Confidence bounds on the restricted mean survival time
         :meth:`rmst` at covariates ``Z``, at one horizon or several.
+
+        On an additive hazards model every bound is ``nan``, with one
+        warning that counts them, at the pairs of ``tau`` and row whose
+        restricted mean is not defined (:meth:`rmst`: the hazard is
+        negative on part of ``[0, tau]``). At the other pairs, a bootstrap
+        refit with no restricted mean is left out of the interval and
+        counted in a warning, and past half of the refits the bound is
+        refused; and the likelihood-ratio bound takes in the models of its
+        region with none by their integral of ``sf``, up to ``tau``, as
+        :meth:`cb` takes in those whose ``sf`` would be above 1. The Wald
+        bound warns as :meth:`cb` does, of the rows where it can reach a
+        negative failure rate.
 
         Parameters
         ----------
@@ -774,15 +1093,29 @@ class RestrictedMeanMixin:
         self._check_inference()
         check_option("bound", bound, BOUNDS)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
+        undefined = self._rmst_checked(f"rmst_cb(method={method!r})", t, rows)
         if method == "lr":
             from ._likelihood_ratio import rmst_cb_lr
 
-            out = rmst_cb_lr(self, t, np.asarray(rows, float), alpha_ci, bound)
+            out = rmst_cb_lr(
+                self, t, np.asarray(rows, float), alpha_ci, bound, undefined
+            )
             return out
         if method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
+            if undefined.all():
+                # No refit can give a bound: none is drawn.
+                from surpyval._bootstrap import check_n_boot
+
+                check_n_boot(n_boot)
+                sides = (2,) if bound == "two-sided" else ()
+                return np.full(t.shape + sides, np.nan)
             fits = refits(self, n_boot, random_state)
+            if self._is_additive():
+                return self._additive_rmst_bounds(
+                    t, rows, undefined, fits, alpha_ci, bound, method
+                )
 
             def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
                 rows_c = np.asarray(self._centred(rows, center), float)
@@ -791,8 +1124,359 @@ class RestrictedMeanMixin:
             return function_bounds(
                 self, fits, value, None, alpha_ci, bound, method
             )
-        value_, se = self._rmst_wald(t, rows, robust, cluster)
-        return self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
+        value_, se = self._rmst_wald(t, rows, robust, cluster, undefined)
+        out = self._rmst_logit_cb(value_, se, t, alpha_ci, bound)
+        if self._is_additive():
+            params, center, cov = self._wald_state(robust, cluster, method)
+            self._warn_wald_past_support(
+                "rmst_cb",
+                np.asarray(rows, dtype=float),
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+                undefined,
+            )
+        return out
+
+    def _additive_rmst_bounds(
+        self,
+        taus: npt.NDArray,
+        rows: npt.NDArray,
+        undefined: npt.NDArray,
+        fits: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+    ) -> npt.NDArray:
+        """``rmst_cb(method='bootstrap' or 'bca')`` of an additive hazards
+        model: the interval of each refit's restricted mean, ``nan`` at
+        the pairs ``undefined`` at the estimate. A refit whose hazard is
+        negative on part of ``[0, tau]`` at a pair has no restricted mean
+        there (``_rmst_undefined``, at the refit's own baseline point): it
+        is left out of that pair's interval and counted in one warning,
+        and past half of the refits the engine refuses the bound, as for
+        ``mean_cb`` (:meth:`_additive_mean_bounds`, #1939)."""
+
+        def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+            rows_c = np.asarray(self._centred(rows, center), float)
+            v = self._rmst_at(taus, rows_c, p)
+            v[self._rmst_undefined(taus, rows_c, p, center)[0]] = np.nan
+            # (a pair undefined at the estimate takes no part)
+            v[undefined] = 0.0
+            return v
+
+        n = taus.size
+        instead = "method='wald', which needs no refits"
+        out, parts = self._bounds_of_defined(
+            fits,
+            value,
+            undefined,
+            alpha_ci,
+            bound,
+            method,
+            "rmst_cb",
+            instead,
+            [
+                f"the restricted mean to tau = {taus[i]:g} at position {i}"
+                for i in range(n)
+            ],
+            "restricted mean",
+            f"{n} pairs of tau and covariate row",
+            "is negative on part of [0, tau], or their parameters ran off",
+        )
+        self._warn_refits_lacking(
+            f"rmst_cb(method={method!r})", parts, instead
+        )
+        return out
+
+    def _whole_line_mean(
+        self, rows: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The mean life of an additive hazards model at the covariate
+        ``rows`` (as given, not centred), at the parameters ``params``
+        with the baseline at ``center`` (the model's by default):
+        :meth:`mean`'s, of the model at those parameters. On a baseline on
+        the whole line that is ``int_0^inf S dt`` less the area under
+        ``F`` before 0 (as ``mean_cb``'s Wald and bootstrap bounds read
+        it); on any baseline it is ``nan`` at a row where the additive
+        hazard turns negative (the model is no distribution there). Also
+        ``nan`` for each row where the parameters make no model (a refit
+        that ran off)."""
+        from surpyval.utils.warnings import ignoring_warnings
+
+        with ignoring_warnings():
+            try:
+                model = cast(Any, self).with_params(params)
+            except ValueError:
+                return np.full(rows.shape[0], np.nan)
+            if center is not None:
+                model.center = np.asarray(center, dtype=float)
+            return np.atleast_1d(np.asarray(model.mean(rows), dtype=float))
+
+    def _below_the_baseline(
+        self, rows: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The covariate ``rows`` (as given) at which an additive hazards
+        model on a positive support, at ``params`` with the baseline at
+        ``center`` (the model's by default), can have a negative hazard
+        ``h_0(t) + b``, ``b = beta'(Z - center)``: ``b`` is below minus the
+        least baseline hazard (:meth:`_hazard_floor`; 0 where that is not
+        known) by more than its rounding error."""
+        params = np.asarray(params, dtype=float)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        with np.errstate(all="ignore"):
+            b = rows_c @ params[self._k_dist() :]
+            b = b + self._covariate_rounding(rows_c, params, center)
+        kind, i, _ = self._hazard_floor(params)
+        return b < (-params[i] if kind == "param" else 0.0)
+
+    def _additive_mean(
+        self, rows: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The mean life of an additive hazards model at the covariate
+        ``rows`` (as given), at ``params`` with the baseline at ``center``
+        (the model's by default), as ``mean_cb``'s Wald and bootstrap
+        bounds read it.
+
+        It is :meth:`_mean_at`'s, but :meth:`mean`'s own on a baseline on
+        the whole line, and where the hazard can be negative
+        (:meth:`_below_the_baseline`): ``nan`` where it is, and the mean
+        where it is so only past every life. A Weibull's hazard with a
+        shape below 1 falls to 0 far out, where ``sf`` has long been 0;
+        beyond, ``sf`` rises again, and :meth:`_mean_at` reads that as an
+        infinite mean."""
+        if not np.isfinite(float(self.distribution.support[0])):
+            return self._whole_line_mean(rows, params, center)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        out = self._mean_at(rows_c, params)
+        below = self._below_the_baseline(rows, params, center)
+        if below.any():
+            out[below] = self._whole_line_mean(rows[below], params, center)
+        return out
+
+    def _additive_mean_bounds(
+        self,
+        rows: npt.NDArray,
+        fits: Any,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+    ) -> npt.NDArray:
+        """``mean_cb(method='bootstrap' or 'bca')`` of an additive hazards
+        model: the interval of each refit's mean at its parameters and
+        baseline point (:meth:`_additive_mean`). A refit whose additive
+        hazard turns negative somewhere (``h_0(t) + beta'Z < 0``; on the
+        whole line, far before 0, where ``h_0`` dies away) is no
+        distribution there and has no mean: it is left out of that row's
+        interval, which is from the refits that have one, counted in one
+        warning, and refused past half of the refits by the engine's rule,
+        whose warning names what serves. A row whose mean at the estimate
+        is not defined has a ``nan`` bound, said in the same warning
+        (#1939; on a positive support #2006)."""
+        whole_line = not np.isfinite(float(self.distribution.support[0]))
+
+        def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+            return self._additive_mean(rows, p, center)
+
+        params = self._eval_params()
+        n = rows.shape[0]
+        own = np.isnan(value(params))
+        instead = (
+            _WHOLE_LINE_INSTEAD
+            if whole_line
+            else "method='wald', which needs no refits"
+        )
+        # A row the engine refuses has a mean at the estimate, so its
+        # hazard is negative nowhere: the bound named has a number there.
+        out, parts = self._bounds_of_defined(
+            fits,
+            value,
+            own,
+            alpha_ci,
+            bound,
+            method,
+            "mean_cb",
+            instead,
+            [f"the mean at covariate row {i}" for i in range(n)],
+            "mean",
+            f"{n} covariate rows",
+            "turns negative somewhere, "
+            + ("where h_0 dies away before 0, " if whole_line else "")
+            + "or their parameters ran off",
+        )
+        if own.any():
+            parts.append(
+                "the mean is not defined at the estimate itself at {} of the "
+                "{} covariate rows (mean() is nan there), so the bound is nan "
+                "there".format(int(own.sum()), n)
+            )
+        # (a row counted for its refits has a mean at the estimate too)
+        serves = not own.any() or self._rmst_serves(rows[own], params, None)
+        self._warn_refits_lacking(
+            f"mean_cb(method={method!r})",
+            parts,
+            instead if serves else _rows_or_ph(self.distribution),
+        )
+        return out
+
+    def _rmst_serves(
+        self, rows: npt.NDArray, params: Any, center: Any
+    ) -> bool:
+        """Whether ``rmst_cb`` has a number, whatever the horizon, at
+        every one of the covariate ``rows``, whose mean is not defined:
+        their hazard is negative before 0 alone. On the baselines of
+        ``_INCREASING_WHOLE_LINE`` the hazard is least at 0 on every
+        ``[0, tau]``, so that is ``_rmst_undefined``'s answer at the
+        horizon 0; elsewhere it is not said."""
+        if _baseline_kind(self.distribution) not in _INCREASING_WHOLE_LINE:
+            return False
+        if not np.all(np.isfinite(rows)):
+            return False
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        undefined, _ = self._rmst_undefined(
+            np.zeros(rows.shape[0]), rows_c, params, center
+        )
+        return not undefined.any()
+
+    def _bounds_of_defined(
+        self,
+        fits: Any,
+        value: Callable[..., npt.NDArray],
+        own: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        method: str,
+        name: str,
+        instead: str,
+        names: list[str],
+        noun: str,
+        places: str,
+        why: str,
+    ) -> tuple[npt.NDArray, list[str]]:
+        """The bootstrap or BCa bounds, for the bound method ``name``, of
+        ``value(params, center)``, a function (the ``noun``) an additive
+        hazards model's refit does not always define (``nan``): a refit
+        without it is left out of that value's interval, and past half of
+        the refits the engine refuses the bound, naming it by ``names`` and
+        pointing to ``instead``. A value not defined at the estimate
+        (``own``) is ``nan``. Returned with the parts of the warning that
+        counts the refits left out (over ``places``, for the reason
+        ``why``; :meth:`_warn_refits_lacking`)."""
+        from ._bootstrap import _jackknife, function_bounds
+
+        kept_values: dict = {}
+
+        def kept_value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+            out = value(p, center)
+            kept_values[_refit_key(p, center)] = out
+            # (the engine is not asked for a bound about no estimate)
+            return out[~own]
+
+        out = np.full(
+            (own.size, 2) if bound == "two-sided" else own.size, np.nan
+        )
+        if own.all():
+            fits.warn("", name)
+            for f in fits.draws.fits:
+                kept_value(f.params, f.center)
+        else:
+            out[~own] = function_bounds(
+                self,
+                fits,
+                kept_value,
+                None,
+                alpha_ci,
+                bound,
+                method,
+                skip_missing=True,
+                instead=instead,
+                name=name,
+                names=[names[i] for i in np.flatnonzero(~own)],
+            )
+        none = np.array([[np.nan] * own.size])
+
+        def lacking_of(keys: list) -> npt.NDArray:
+            return np.array(
+                [np.isnan(kept_values.get(k, none)) for k in keys], dtype=bool
+            ).reshape(len(keys), -1)
+
+        kept = fits.draws.fits
+        lacking = lacking_of([_refit_key(f.params, f.center) for f in kept])
+        # (a value refused past half is the engine's to say)
+        open_ = ~past_half_of(lacking) & ~own
+        shown = (lacking.sum(axis=0) > 0) & open_
+        thin = np.zeros_like(shown)
+        n_jack = 0
+        have = np.zeros(own.size, dtype=int)
+        if method == "bca":
+            jack = [
+                _refit_key(f.params, f.center) for f, _ in _jackknife(self)
+            ]
+            n_jack = len(jack)
+            have = (~lacking_of(jack)).sum(axis=0)
+            thin = (have < n_jack) & open_
+        bz = "beta'(Z - center)" if self._has_center() else "beta'Z"
+
+        def span(counts: list) -> str:
+            counts = sorted(set(counts))
+            if len(counts) == 1:
+                return str(counts[0])
+            return f"{counts[0]} to {counts[-1]}"
+
+        parts = []
+        if shown.any():
+            counts = lacking.sum(axis=0)[shown].tolist()
+            parts.append(
+                "{} of the {} bootstrap refits {} no {} at {} of the {} "
+                "(their additive hazard h_0(x) + {} {}, so they are not "
+                "distributions there): they are left out, and the bound is "
+                "from the refits that have one".format(
+                    span(counts),
+                    len(kept),
+                    "has" if max(counts) == 1 else "have",
+                    noun,
+                    int(shown.sum()),
+                    places,
+                    bz,
+                    why,
+                )
+            )
+        if thin.any():
+            few = thin & (2 * have < n_jack)
+            parts.append(
+                "at {} of the {} the BCa acceleration is from the {} of the "
+                "{} jackknife refits that have a {}{}".format(
+                    int(thin.sum()),
+                    places,
+                    span(have[thin].tolist()),
+                    n_jack,
+                    noun,
+                    (
+                        f" (fewer than half at {int(few.sum())} of them)"
+                        if few.any()
+                        else ""
+                    ),
+                )
+            )
+        return out, parts
+
+    def _warn_refits_lacking(
+        self, what: str, parts: list[str], instead: str
+    ) -> None:
+        """One warning of the refits left out of a bound
+        (:meth:`_bounds_of_defined`), if any, and what to use instead."""
+        from surpyval.utils.no_maximum import BootstrapRefitWarning
+
+        if parts:
+            warnings.warn(
+                BootstrapRefitWarning(
+                    "{}: {}. Use {}.".format(what, "; ".join(parts), instead)
+                ),
+                stacklevel=caller_stacklevel(),
+            )
 
     def _mean_at(self, rows_c: npt.NDArray, params: Any) -> npt.NDArray:
         """The mean life, ``int_0^inf S(t | row) dt`` (less ``int_-inf^0
@@ -801,7 +1485,9 @@ class RestrictedMeanMixin:
         m int_0^1 S(lower + m s / (1 - s)) / (1 - s)^2 ds`` by one
         vector-valued adaptive quadrature,
         ``m`` each row's median at ``params`` (so the integrand's scale
-        is the row's own); ``S = 1`` below the support's start."""
+        is the row's own); ``S = 1`` below the support's start. The rows
+        that quadrature does not suit are integrated one by one, as
+        :meth:`mean` is (:meth:`_mean_to_infinity`)."""
         from scipy.integrate import quad_vec
 
         out = np.full(rows_c.shape[0], np.nan)
@@ -816,16 +1502,30 @@ class RestrictedMeanMixin:
                 self._mean_scale(r_ok, params, start), dtype=float
             )
 
-        # A survival that levels off above 0 (a cured fraction, a hazard
-        # that dies away) has an infinite mean: where S is still above
-        # 1e-12 at a million typical lives, the row's mean is inf.
+        # The quadrature is for a survival that is gone at a million
+        # typical lives, and for a median past the start. A survival that
+        # is still there has an infinite mean if it levels off above 0 (a
+        # cured fraction, a hazard that dies away), and a finite one if it
+        # is only heavy-tailed (a log-logistic of shape 1.5); a median at
+        # the start or before it (a Normal baseline of mean -40, more than
+        # half of the units failed at 0) gives no scale (#2040). A row
+        # alone, as the likelihood-ratio search asks for hundreds of times,
+        # is integrated on its own well before that (a tail that falls no
+        # faster than 1 / t ** 5): 2 ms where the quadrature takes 30 to
+        # 150, which it does once for any number of rows.
+        gone = 1e-30 if r_ok.shape[0] == 1 else 1e-12
         with np.errstate(all="ignore"):
             far = np.asarray(
                 self.model.sf(start + 1e6 * median, r_ok, *params),
                 dtype=float,
             )
-        finite = ~(far > 1e-12) & np.isfinite(median)
-        values = np.full(r_ok.shape[0], np.inf)
+            H_start = np.asarray(
+                self.model.Hf(start, r_ok, *params), dtype=float
+            )
+        finite = ~(far > gone) & ~(H_start >= np.log(2.0))
+        values = np.empty(r_ok.shape[0])
+        for i in np.flatnonzero(~finite):
+            values[i] = self._mean_to_infinity(r_ok[i : i + 1], params, start)
         if finite.any():
             r_fin, m_fin = r_ok[finite], median[finite]
 
@@ -886,6 +1586,36 @@ class RestrictedMeanMixin:
         out[ok] = values
         return out
 
+    def _mean_to_infinity(
+        self, row_c: npt.NDArray, params: Any, start: float
+    ) -> float:
+        """:meth:`_mean_at` of one centred row ``row_c`` (a 2-D array of
+        one row), by the integral to infinity that :meth:`mean` takes
+        (:func:`.tvc_path.integrate_to_infinity`): infinite where the
+        survival levels off above 0 or falls no faster than ``1 / t``."""
+        from .tvc_path import integrate_to_infinity
+
+        model = cast(Any, self)
+        scale = model._tvc_time_scale(start, row_c, params)
+        rtol = model._tvc_rtol
+
+        def sf(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                return np.ravel(self.model.sf(t, row_c, *params))
+
+        above, tail = integrate_to_infinity(
+            sf, start, scale, rtol, settled=0.0
+        )
+        if tail is not None:
+            return np.inf
+        if np.isfinite(float(self.distribution.support[0])):
+            return start + above
+        # (an additive hazards model has no sf before 0 at a fixed row)
+        below, tail = integrate_to_infinity(
+            lambda t: 1.0 - sf(-t), 0.0, scale, rtol
+        )
+        return above - below if tail is None else np.nan
+
     def _mean_scale(
         self, rows_c: npt.NDArray, params: Any, start: float
     ) -> npt.NDArray:
@@ -944,6 +1674,18 @@ class RestrictedMeanMixin:
             :meth:`cb` with ``method='lr'``), searched on the log of the
             mean above the support's start; it is slower, and needs the
             data.
+
+            On an additive hazards model, a row whose mean is not defined
+            at the estimate (:meth:`mean` is ``nan``: the additive hazard
+            turns negative somewhere) has a ``nan`` bound, said in a
+            warning; a bootstrap refit with no mean at a row is left out
+            of that row's interval and counted in a warning, and past
+            half of the refits the bound is refused; a row whose Wald
+            bound reaches parameters where the
+            mean is not defined (the interval of ``beta'(Z - center)``,
+            plus the baseline hazard's least value where that is not 0,
+            goes below 0 on the side asked) keeps its bound, said in
+            another: its coverage there is not known.
         n_boot : int, optional
             The number of bootstrap refits (``method='bootstrap'`` or
             ``'bca'`` only).
@@ -961,9 +1703,14 @@ class RestrictedMeanMixin:
         Returns
         -------
         numpy array
-            The bound(s): one row (or value) per row of ``Z``; a mean that
-            is infinite (a survival that levels off above 0) has infinite
-            bounds.
+            The bound(s): one row (or value) per row of ``Z``. A mean that
+            is infinite because the survival levels off above 0 has
+            infinite bounds. One that is infinite for a heavy tail (a
+            survival that falls no faster than ``1 / t``: a log-logistic
+            life with a shape of at most 1) can be finite over part of the
+            parameters the data allow: ``'lr'`` and the bootstraps then
+            give the lower bound, and the Wald bounds are infinite, with a
+            warning.
 
         Examples
         --------
@@ -1009,28 +1756,62 @@ class RestrictedMeanMixin:
                     "mean needs a schedule, mean_tvc): use method='wald' "
                     "or method='bootstrap'."
                 )
+            from surpyval._likelihood_ratio.check import bound_as_asked
+            from surpyval.univariate.parametric._bound_check import (
+                function_advice,
+            )
+
             from ._likelihood_ratio import mean_cb_lr
 
-            out = mean_cb_lr(self, rows, alpha_ci, bound)
+            instead = function_advice(
+                self, "mean", None, alpha_ci, bound, rows
+            )
+            with bound_as_asked(instead=instead):
+                out = mean_cb_lr(self, rows, alpha_ci, bound)
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 
             fits = refits(self, n_boot, random_state)
+            if self._is_additive():
+                # Not every refit has a mean at every row, nor the
+                # estimate; and on a baseline on the whole line the mean
+                # takes off the area under F before 0, which _mean_at
+                # does not work out: each refit's mean is mean()'s there,
+                # as the Wald bound reads it.
+                out = self._additive_mean_bounds(
+                    rows, fits, alpha_ci, bound, method
+                )
+            else:
 
-            def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
-                rows_c = np.asarray(self._centred(rows, center), float)
-                return self._mean_at(rows_c, p)
+                def value(p: npt.NDArray, center: Any = None) -> npt.NDArray:
+                    rows_c = np.asarray(self._centred(rows, center), float)
+                    return self._mean_at(rows_c, p)
 
-            out = function_bounds(
-                self, fits, value, None, alpha_ci, bound, method
-            )
+                out = function_bounds(
+                    self,
+                    fits,
+                    value,
+                    None,
+                    alpha_ci,
+                    bound,
+                    method,
+                    name="mean_cb",
+                )
         else:
             params, center, cov = self._wald_state(robust, cluster, "wald")
             rows_c = np.asarray(self._centred(rows, center), dtype=float)
 
-            whole_line = not np.isfinite(lower) and not np.any(center)
+            additive = self._is_additive()
+            whole_line = not np.isfinite(lower) and (
+                additive or not np.any(center)
+            )
 
             def mean_at(q: Any) -> npt.NDArray:
+                if additive:
+                    # On the whole line, centred or not, mean()'s, of the
+                    # model at q with its baseline at the fit's centre,
+                    # row by row (#1957).
+                    return self._additive_mean(rows, q, center)
                 if not whole_line:
                     return self._mean_at(rows_c, q)
                 # A baseline on the whole line: the mean is mean()'s, with
@@ -1068,7 +1849,342 @@ class RestrictedMeanMixin:
                 np.inf,
                 out,
             )
+            self._warn_infinite_means(rows_c, mean, params)
+            if additive:
+                out = self._undefined_mean_bounds(
+                    rows, mean, params, center, out
+                )
+                self._warn_mean_bound_past_support(
+                    rows, out, params, center, cov, alpha_ci, bound
+                )
         return out[0] if out.shape[0] == 1 else out
+
+    def _warn_infinite_means(
+        self, rows_c: npt.NDArray, mean: npt.NDArray, params: npt.NDArray
+    ) -> None:
+        """Say that the Wald bounds on a ``mean`` that is infinite at the
+        estimate ``params`` for a heavy tail (a survival that falls no
+        faster than ``1 / t``) are infinite whatever finite means the data
+        allow, which the other methods find (#2040). Not where the
+        survival levels off above 0: no parameters nearby end that."""
+        lower = float(self.distribution.support[0])
+        start = lower if np.isfinite(lower) else 0.0
+        model = cast(Any, self)
+
+        def falls(i: int) -> bool:
+            row = rows_c[i : i + 1]
+            scale = model._tvc_time_scale(start, row, params)
+            t = start + scale * 2.0 ** np.array([60.0, 64.0])
+            with np.errstate(all="ignore"):
+                near, far = np.ravel(self.model.sf(t, row, *params))
+            return bool(far < (1 - 1e-6) * near)
+
+        infinite = [int(i) for i in np.flatnonzero(np.isinf(mean))]
+        heavy = [i for i in infinite if falls(i)]
+        if not heavy:
+            return
+        others = (
+            "'bootstrap'" if self._is_additive() else "'lr' or 'bootstrap'"
+        )
+        instead = "" if model.weighted else f": use method={others}"
+        warnings.warn(
+            f"The mean at the covariate rows {heavy} is infinite at the "
+            "estimate (the survival falls no faster than 1 / t), and both "
+            "its Wald bounds are given as infinite. The data may still "
+            "allow a finite one, which the delta method cannot "
+            f"show{instead}.",
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _undefined_mean_bounds(
+        self,
+        rows: npt.NDArray,
+        mean: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        out: npt.NDArray,
+    ) -> npt.NDArray:
+        """The Wald ``mean_cb`` of an additive hazards model, ``out``,
+        with a ``nan`` bound at each covariate row whose mean is not
+        defined at the estimate ``params`` (:meth:`mean` is ``nan``: the
+        additive hazard turns negative somewhere, so the model is no
+        distribution there), said in one warning (principle 13), as the
+        bootstrap bound does (#1939, #1957). ``mean`` is the mean at the
+        rows there (:meth:`_additive_mean`).
+
+        The warning names ``rmst_cb`` only where the hazard is negative
+        before 0 alone at every such row: on the whole line, where
+        ``h_0(0) + beta'(Z - center) >= 0`` (the Gumbel, Logistic and
+        Normal hazards increase, so it stays so after 0). Elsewhere the
+        restricted mean meets the negative hazard too (#1972), and the
+        warning says to query rows where the model is a distribution or
+        to fit the proportional hazards model."""
+        known = np.all(np.isfinite(rows), axis=1)
+        own = np.isnan(mean) & known
+        if not own.any():
+            return out
+        out = np.array(out, dtype=float)
+        out[own] = np.nan
+        centred = bool(np.any(center))
+        bz = "beta'(Z - center)" if centred else "beta'Z"
+        if self._rmst_serves(rows[own], params, center):
+            instead = "use " + _WHOLE_LINE_INSTEAD
+        else:
+            instead = (
+                "query rows where it is a distribution, or fit a "
+                "proportional hazards model{}, which has no such "
+                "limit".format(ph_model_named(self.distribution))
+            )
+        warnings.warn(
+            "mean_cb(method='wald'): the mean is not defined at the "
+            "estimate at {} of the {} covariate rows (mean() is nan there: "
+            "the additive hazard h_0(x) + {} turns negative somewhere, so "
+            "the model is not a distribution at those rows), so the bound "
+            "is nan there; {}.".format(
+                int(own.sum()), rows.shape[0], bz, instead
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return out
+
+    def _hazard_floor(self, params: npt.NDArray) -> tuple[str, int, str]:
+        """The least value of the baseline hazard ``h_0`` over its
+        support, at the estimate ``params``, read from the baseline's
+        class: ``("zero", -1, "")`` where it is 0 for every value of the
+        parameters (:data:`_ZERO_FLOOR`); ``("param", i, label)`` where
+        it is the parameter ``params[i]``: the exponential's rate, a
+        gamma's rate where its shape is 1 or less (its hazard falls to
+        the rate), and a Gompertz's rate, its hazard at 0, where its shape
+        is 0 or more (``rate exp(shape x)`` rises); ``("unknown", -1,
+        "")`` for any other baseline.
+
+        A gamma's least hazard jumps at shape 1 (from its rate to 0) and
+        a Gompertz's at shape 0 (from its rate to 0, the limit at
+        infinity of a falling hazard): the side is read at the estimate
+        and the shape's own uncertainty is not carried. That matters only
+        where the shape's interval spans that value, and little there:
+        just past it the hazard dips below the rate only far out (gamma)
+        or only slowly (Gompertz)."""
+        kind = _baseline_kind(self.distribution)
+        if kind in _ZERO_FLOOR:
+            return "zero", -1, ""
+        if kind == "Exponential":
+            return "param", 0, cast(Any, self).parameter_names[0]
+        if kind == "Gamma" and float(params[0]) <= 1.0:
+            return "param", 1, "the rate (beta)"
+        if kind == "Gamma":
+            return "zero", -1, ""
+        if kind == "Gompertz" and float(params[0]) >= 0.0:
+            return "param", 1, "rate (the hazard at 0)"
+        if kind == "Gompertz":
+            return "zero", -1, ""
+        return "unknown", -1, ""
+
+    def _least_hazard_low(
+        self,
+        rows: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        at: int,
+    ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+        """The lower end, at each covariate row, of the Wald interval of an
+        additive hazards model's least hazard ``q = inf h_0 + beta'(Z -
+        center)`` at the level asked (one-sided for a one-sided
+        ``bound``), with its standard error, its gradient in the
+        parameters (one row each) and the covariance used, 0 at a
+        parameter with none. ``inf h_0`` is the parameter ``at``
+        (:meth:`_hazard_floor`), or 0 where ``at`` is negative."""
+        from scipy.special import ndtri
+
+        k = int(cast(Any, self).k_dist)
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        cov = np.asarray(cov, dtype=float)
+        usable = np.isfinite(np.diag(cov))
+        cov_u = np.where(usable[:, None] & usable[None, :], cov, 0.0)
+        G = np.zeros((rows.shape[0], params.size))
+        G[:, k:] = np.nan_to_num(rows_c)
+        if at >= 0:
+            G[:, at] = 1.0
+        G[:, ~usable] = 0.0
+        q_hat = G @ np.nan_to_num(np.asarray(params, dtype=float))
+        with np.errstate(all="ignore"):
+            se_q = np.sqrt(np.einsum("ri,ij,rj->r", G, cov_u, G))
+        two = bound == "two-sided"
+        z = ndtri(1.0 - (alpha_ci / 2.0 if two else alpha_ci))
+        with np.errstate(invalid="ignore"):
+            return q_hat - z * se_q, se_q, G, cov_u
+
+    def _warn_wald_past_support(
+        self,
+        what: str,
+        rows: npt.NDArray,
+        out: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        named: npt.NDArray | None = None,
+    ) -> None:
+        """Warn, once, of the covariate ``rows`` of an additive hazards
+        model at which the Wald bounds ``out`` of ``what`` (``cb``,
+        ``quantile_cb`` or ``rmst_cb``) can reach parameters at which the
+        model is not a distribution: those where the lower end of the
+        least hazard's own interval is below 0 (:meth:`_least_hazard_low`,
+        the check of ``mean_cb``, whichever side is asked). Where the
+        baseline's least hazard is not known it is taken as 0, which it is
+        never below, so that is said as "may be". ``out`` has a bound a
+        row, or several at the only row. The count is of the distinct
+        rows (a query of one row at many times is one row), without those
+        whose bounds are all ``nan``, or that the call has already warned
+        of as no distribution at the estimate: the rows of the points
+        ``named``. An end below 0 by no more than the rounding of
+        ``beta'(Z - center)`` (the covariate means of a centred fit) is
+        not negative."""
+        if not self._is_additive():
+            return
+        floor, at, _ = self._hazard_floor(params)
+        n = rows.shape[0]
+        low, _, _, cov_u = self._least_hazard_low(
+            rows, params, center, cov, alpha_ci, bound, at
+        )
+        # (the rounding of beta'(Z - center), and of its standard error)
+        size = np.array(params, dtype=float)
+        size = np.abs(size) + 10.0 * np.sqrt(np.abs(np.diag(cov_u)))
+        rows_c = np.asarray(self._centred(rows, center), dtype=float)
+        slack = self._covariate_rounding(rows_c, size, center)
+        known = ~np.isnan(np.asarray(out, dtype=float).reshape(n, -1))
+        with np.errstate(invalid="ignore"):
+            reach = (low < -slack) & known.any(axis=1)
+        distinct, which = unique_rows(rows)
+        hit = np.zeros(distinct.shape[0], dtype=bool)
+        hit[which[reach]] = True
+        if named is not None:
+            hit[which[np.asarray(named).reshape(n, -1).any(axis=1)]] = False
+        if not hit.any():
+            return
+        warnings.warn(
+            "{}(method='wald'): at {} of the {} covariate rows the bound can "
+            "reach parameters at which the failure rate h_0(x) + {} {} "
+            "negative at some times, where the model is not a distribution. "
+            "Treat the bound there as approximate, and compare it with "
+            "method='bootstrap' where this fit offers it.".format(
+                what,
+                int(hit.sum()),
+                distinct.shape[0],
+                "beta'(Z - center)" if np.any(center) else "beta'Z",
+                "may be" if floor == "unknown" else "is",
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _warn_mean_bound_past_support(
+        self,
+        rows: npt.NDArray,
+        out: npt.NDArray,
+        params: npt.NDArray,
+        center: Any,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn, once, of the rows of an additive hazards model's Wald
+        ``mean_cb``, ``out``, whose bound reaches parameters where the mean
+        is not defined (#1973, the maintainer, 21 Dec 2026).
+
+        The mean exists only while ``q = inf h_0 + beta'(Z - center)``
+        is not negative (the hazard ``h_0 + beta'(Z - center)`` must not
+        turn negative; ``inf h_0`` is 0, or the parameter
+        :meth:`_hazard_floor` names; on a baseline where it is not known,
+        one warning says the check was not run). At each row whose bound
+        is finite,
+        the Wald interval of ``q``, at the level and side asked, is
+        checked against 0. A side of the mean's bound depends on the side
+        of ``q`` its delta-method point moves to: the point is ``theta +-
+        z C grad(m) / se(m)``, which moves ``q`` by the sign of
+        ``cov(q, m) = grad(q)' C grad(m)``, the derivative of the mean
+        along ``C grad(q)``, worked out by one forward difference that
+        raises ``q``. Two-sided, either side may: the lower side of the
+        interval of ``q`` is checked. One-sided, only the side of the
+        mean's bound that moves ``q`` down: ``'upper'`` where ``cov(q, m)
+        < 0``, ``'lower'`` where it is positive (where the sign cannot be
+        worked out, the row is checked)."""
+        floor, at, label = self._hazard_floor(params)
+        values = np.asarray(out, dtype=float).reshape(rows.shape[0], -1)
+        finite = np.all(np.isfinite(values), axis=1)
+        if not finite.any():
+            return
+        bz = "beta'(Z - center)" if np.any(center) else "beta'Z"
+        if floor == "unknown":
+            warnings.warn(
+                "mean_cb(method='wald'): at {} of the {} covariate rows, "
+                "whether the bound reaches parameters where the mean is not "
+                "defined (where the additive hazard h_0(x) + {} turns "
+                "negative) was not checked: the least value of the {} "
+                "baseline's hazard is not known here. Where it does, the "
+                "bound extends the mean's linear approximation past where "
+                "the mean exists and its coverage is not known: treat it as "
+                "approximate{}.".format(
+                    int(finite.sum()),
+                    rows.shape[0],
+                    bz,
+                    self.distribution.name,
+                    (
+                        ", or fit a proportional hazards model"
+                        + ph_model_named(self.distribution)
+                    ),
+                ),
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
+        q_low, se_q, G, cov_u = self._least_hazard_low(
+            rows, params, center, cov, alpha_ci, bound, at
+        )
+        two = bound == "two-sided"
+        with np.errstate(invalid="ignore"):
+            reach = finite & (q_low < 0)
+        if not two:
+            for i in np.flatnonzero(reach):
+                v = cov_u @ G[i]
+                step = 1e-4 / se_q[i]
+
+                def mean_of(theta: npt.NDArray) -> float:
+                    got = self._additive_mean(rows[i : i + 1], theta, center)
+                    return float(got[0])
+
+                with np.errstate(all="ignore"):
+                    slope = mean_of(params + step * v) - mean_of(params)
+                if np.isfinite(slope) and slope != 0:
+                    # 'upper' moves q down where cov(q, m) < 0
+                    reach[i] = (slope < 0) == (bound == "upper")
+        count = int(reach.sum())
+        if not count:
+            return
+        q = bz if floor == "zero" else f"{label} + {bz}"
+        warnings.warn(
+            "mean_cb(method='wald'): at {} of the {} covariate rows the bound "
+            "reaches parameters where the mean is not defined (the {} of {} "
+            "at this level goes below 0, where the additive hazard h_0(x) + "
+            "{} turns negative); there it extends the mean's linear "
+            "approximation past where the mean exists, and its coverage is "
+            "not known: treat it as approximate, or fit a proportional "
+            "hazards model{}.".format(
+                count,
+                rows.shape[0],
+                "interval" if two else "one-sided interval",
+                q,
+                bz,
+                ph_model_named(self.distribution),
+            ),
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def rmst_diff(
         self,
@@ -1089,6 +2205,10 @@ class RestrictedMeanMixin:
         method's on the difference itself,
         :math:`\sqrt{g^\top \Sigma g}` with :math:`g` the gradient of
         :math:`\mu(\tau \mid Z_a) - \mu(\tau \mid Z_b)`.
+
+        On an additive hazards model the difference and its inference are
+        ``nan``, with a warning, where either row has no restricted mean
+        (:meth:`rmst`).
 
         Parameters
         ----------
@@ -1145,6 +2265,9 @@ class RestrictedMeanMixin:
                 "rmst_diff compares one covariate row with another: pass "
                 "one row as Z_a and one as Z_b."
             )
+        undefined = self._rmst_checked(
+            "rmst_diff", np.repeat(t, 2), np.concatenate([rows_a, rows_b])
+        )
         params, center, cov = self._wald_state(robust, cluster, "wald")
         ra = np.asarray(self._centred(rows_a, center), dtype=float)
         rb = np.asarray(self._centred(rows_b, center), dtype=float)
@@ -1154,6 +2277,8 @@ class RestrictedMeanMixin:
 
         mu_a = float(self._rmst_at(t, ra, params)[0])
         mu_b = float(self._rmst_at(t, rb, params)[0])
+        mu_a = float("nan") if undefined[0] else mu_a
+        mu_b = float("nan") if undefined[1] else mu_b
         diff = mu_a - mu_b
         with np.errstate(all="ignore"):
             se = float(
@@ -1161,6 +2286,7 @@ class RestrictedMeanMixin:
                     delta_method_se(diff_of, params, cov, scale_free=True)
                 )[0]
             )
+        se = float("nan") if undefined.any() else se
         z_crit = norm.ppf(1 - alpha_ci / 2)
         p_value = (
             float(2.0 * norm.sf(abs(diff) / se)) if se > 0 else float("nan")
@@ -1395,9 +2521,12 @@ class ConditionalBoundsMixin:
         if on == "sf" and bound != "two-sided":
             side = "upper" if bound == "lower" else "lower"
         if method == "lr":
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             from ._likelihood_ratio import window_cb_lr
 
-            Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
+            with bound_as_asked(bound):
+                Hd = window_cb_lr(self, xs, gs, rows, alpha_ci, side)
         elif method in ("bootstrap", "bca"):
             from ._bootstrap import function_bounds, refits
 

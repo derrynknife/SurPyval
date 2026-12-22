@@ -24,6 +24,10 @@ import numpy as onp
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.validation import warn_outside_unit_interval
 
+#: The log of the smallest survival probability a float holds with all
+#: its digits: below it ``exp(log_r0)`` loses them, then is 0.
+_LOG_TINY = float(onp.log(onp.finfo(float).tiny))
+
 #: The distributions whose hazard-scaled form is the same family at
 #: other parameters, with the map ``(params, hr) -> params``: a Weibull's
 #: scale becomes ``alpha * hr ** (-1 / beta)`` and an exponential's rate
@@ -195,17 +199,85 @@ def _at_log_survival(model: Any, log_r0: Any) -> Any:
     survival ``exp(log_r0)``: by its ``isf`` where that is below 1/2, and
     by its ``qf`` of ``-expm1(log_r0)`` above, which keeps the digits of
     a small failure probability (``1 - R0`` rounds to 0 below 1.1e-16,
-    where an exponential's ``qf(1e-20)`` is not 0)."""
+    where an exponential's ``qf(1e-20)`` is not 0). Where ``exp(log_r0)``
+    is too small for a float (a small hazard ratio: ``5e-4 ** 100`` is 0,
+    whose life is infinite) it is solved from the cumulative hazard,
+    ``H0(t) = -log_r0``."""
     log_r0 = onp.atleast_1d(onp.asarray(log_r0, dtype=float))
     b = base(model)
-    upper = log_r0 < -onp.log(2.0)
-    lower = ~upper & ~onp.isnan(log_r0)
+    deep = (log_r0 < _LOG_TINY) & (log_r0 > -onp.inf)
+    upper = (log_r0 < -onp.log(2.0)) & ~deep
+    lower = ~upper & ~deep & ~onp.isnan(log_r0)
     q = onp.full(log_r0.shape, onp.nan)
     with onp.errstate(divide="ignore", invalid="ignore", over="ignore"):
         if onp.any(upper):
             q[upper] = b.isf(onp.exp(log_r0[upper]))
         if onp.any(lower):
             q[lower] = b.qf(-onp.expm1(log_r0[lower]))
+        if onp.any(deep):
+            q[deep] = _at_cumulative_hazard(b, -log_r0[deep])
+    return q
+
+
+def _at_cumulative_hazard(b: Any, target: Any) -> Any:
+    """The time at which the cumulative hazard of ``b``, a model with
+    ``hr = 1``, reaches each ``target``, all above ``-_LOG_TINY`` (a
+    discrete model's first point at or past it); ``inf`` where that is
+    past the largest float, or never (a limited failure population).
+
+    The times are bracketed on one grid, which doubles its distance from
+    the time where the survival is the smallest float, and solved there on
+    ``b.Hf`` to rounding."""
+    from surpyval.univariate.regression._tvc_inverse import bracketed_root
+
+    start = float(b.isf(onp.finfo(float).tiny))
+    if b.lfp_p < 1 or not onp.isfinite(start):
+        return onp.full(target.shape, onp.inf)
+    width = start - float(b.qf(0.5))
+    if not width > 0:
+        width = max(abs(start), 1.0)
+    end = float(b.dist._support_edges(*b.params)[1]) + float(b.gamma)
+    top = min(end, float(onp.finfo(float).max))
+    grid = onp.minimum(start + width * 2.0 ** onp.arange(1024.0), top)
+    grid = onp.unique(onp.concatenate([[start], grid, [top]]))
+    if b.dist.discrete:
+        grid = onp.unique(onp.floor(grid))
+
+    def H(t: Any) -> Any:
+        # (nan at an end where the survival is 0)
+        return onp.nan_to_num(
+            onp.asarray(b.Hf(t), dtype=float), nan=onp.inf, posinf=onp.inf
+        )
+
+    H_grid = onp.maximum.accumulate(H(grid))
+    j = onp.searchsorted(H_grid, target)
+    q = onp.where(j == 0, grid[0], onp.inf)
+    inside = (j > 0) & (j < grid.size)
+    if not onp.any(inside):
+        return q
+    j, goal = j[inside], target[inside]
+    lo, hi = grid[j - 1], grid[j]
+    if b.dist.discrete:
+        # Bisection, while there is a whole number (or a float) between
+        for _ in range(64):
+            mid = onp.floor(lo + 0.5 * (hi - lo))
+            if not onp.any((mid > lo) & (mid < hi)):
+                break
+            reached = H(mid) >= goal
+            lo, hi = onp.where(reached, lo, mid), onp.where(reached, mid, hi)
+        q[inside] = hi
+        return q
+    q[inside] = bracketed_root(
+        lambda t, rows: H(t) - goal[rows],
+        lo,
+        hi,
+        H_grid[j - 1] - goal,
+        H_grid[j] - goal,
+    )
+    if onp.isfinite(end):
+        # Past the last float before the end of the support: its end
+        last = float(H(onp.nextafter(end, -onp.inf)))
+        q[inside] = onp.where(goal > last, end, q[inside])
     return q
 
 
@@ -281,38 +353,37 @@ def discrete_raw_moment(model: Any, n: int) -> float:
     )
 
 
+def _to_infinity(func: Any, origin: float, hazard: Any) -> float:
+    """``int_origin^inf func(t) dt`` in any unit of time
+    (:func:`~surpyval.univariate.regression.tvc_path.integrate_life`)."""
+    from surpyval.univariate.regression.tvc_path import integrate_life
+
+    return integrate_life(func, origin, hazard)
+
+
 def raw_moment(model: Any, n: int) -> float:
     r"""``E[T ** n]`` of a model with a hazard ratio and no limited
-    failure population, by quadrature over its survival function:
-    :math:`\int_0^\infty n t^{n-1} R(t)\,dt - \int_{-\infty}^0 n t^{n-1}
-    F(t)\,dt`."""
+    failure population, by quadrature over its survival function about a
+    time :math:`c`: :math:`c^n + \int_c^\infty n t^{n-1} R(t)\,dt -
+    \int_{-\infty}^c n t^{n-1} F(t)\,dt`; infinite where ``R`` falls no
+    faster than ``t ** -n``. ``c`` is the start of the support, before
+    which ``F`` is 0, or the median on the whole line."""
     if model.dist.discrete:
         return discrete_raw_moment(model, n)
-    from scipy.integrate import quad
-
-    from surpyval.utils.warnings import ignoring_warnings
-
-    def upper(t: float) -> float:
-        return n * t ** (n - 1) * float(model.sf(t))
-
-    def lower(t: float) -> float:
-        return n * t ** (n - 1) * float(model.ff(t))
-
     lo = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
-    start = max(lo, 0.0) if onp.isfinite(lo) else 0.0
-    total = 0.0
-    with ignoring_warnings():
-        if start > 0:
-            # R = 1 below the support: int_0^start n t^(n-1) dt
-            total += start**n
-        value, _ = quad(upper, start, onp.inf, epsabs=0.0, epsrel=1e-11)
-        total += value
-        if lo < 0:
-            neg, _ = quad(
-                lower, max(lo, -onp.inf), 0.0, epsabs=0.0, epsrel=1e-11
-            )
-            total -= neg
-    return float(total)
+    c = lo if onp.isfinite(lo) else float(model.qf(0.5))
+    above = _to_infinity(lambda t: n * t ** (n - 1) * model.sf(t), c, model.Hf)
+    if onp.isfinite(lo) or not onp.isfinite(above):
+        # (of a zero-inflated model, some failed at 0, before its offset)
+        alive = float(model.sf(c)) if model.f0 > 0 else 1.0
+        return float(alive * c**n + above)
+    # (as an integral to infinity of what is below, seen from c)
+    below = _to_infinity(
+        lambda u: n * (c - u) ** (n - 1) * model.ff(c - u),
+        0.0,
+        lambda u: -onp.log(model.ff(c - u)),
+    )
+    return float(c**n + above - below)
 
 
 def mean(model: Any, defective: bool) -> float:
@@ -387,27 +458,46 @@ def _entropy_by_quadrature(model: Any) -> float:
     from surpyval.utils.warnings import ignoring_warnings
 
     b = base(model)
-    log_hr = float(onp.log(model.hr))
-
-    def integrand(t: float) -> float:
-        with onp.errstate(all="ignore"):
-            h0 = float(b.hf(t))
-            log_f = log_hr + onp.log(h0) - model.hr * float(b.Hf(t))
-        if not onp.isfinite(log_f):
-            # f = 0 (or the edge of the support): no contribution
-            return 0.0
-        return -float(onp.exp(log_f)) * log_f
-
-    lo, hi = (float(v) for v in model.support)
     # Split at the quartiles, so each piece has the mass to find
     q1, q2, q3 = (float(v) for v in model.qf([0.25, 0.5, 0.75]))
-    edges = [lo, q1, q2, q3, hi]
-    total = 0.0
+    # (with the density per interquartile range, below 1 in either tail
+    # in any unit of time)
+    log_unit = float(onp.log(model.hr) + onp.log(q3 - q1))
+
+    def integrand(t: Any) -> Any:
+        with onp.errstate(all="ignore"):
+            h0 = onp.asarray(b.hf(t), dtype=float)
+            H0 = onp.asarray(b.Hf(t), dtype=float)
+            log_f = onp.log(h0) - model.hr * H0
+            value = -model.hr * onp.exp(log_f) * (log_unit + log_f)
+        # f = 0 (or the edge of the support): no contribution
+        return onp.where(onp.isfinite(log_f), value, 0.0)
+
+    lo, hi = (float(v) for v in model.support)
+    pieces = [(q1, q2), (q2, q3)]
+    total = float(onp.log(q3 - q1))
+    if onp.isfinite(lo):
+        pieces.insert(0, (lo, q1))
+    else:
+        total += _to_infinity(
+            lambda u: integrand(q1 - u),
+            0.0,
+            lambda u: -onp.log(model.ff(q1 - u)),
+        )
+    if onp.isfinite(hi):
+        pieces.append((q3, hi))
+    else:
+        total += _to_infinity(integrand, q3, model.Hf)
     with ignoring_warnings():
-        for a, c in zip(edges[:-1], edges[1:]):
+        for a, c in pieces:
             if c > a:
                 value, _ = quad(
-                    integrand, a, c, epsabs=0.0, epsrel=1e-11, limit=200
+                    lambda t: float(integrand(t)),
+                    a,
+                    c,
+                    epsabs=0.0,
+                    epsrel=1e-11,
+                    limit=200,
                 )
                 total += value
     return float(total)
@@ -427,32 +517,18 @@ def mrl(model: Any, x: Any) -> Any:
             "for a discrete distribution sum the survival beyond the age, "
             "as model.sf(numpy.arange(k, n)).sum() / model.sf(k) at age k.",
         )
-    from scipy.integrate import quad
-
-    from surpyval.utils.warnings import ignoring_warnings
-
+    lo = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
     out = onp.full(t.shape, onp.nan)
     for i, ti in enumerate(t.ravel()):
-        if onp.isnan(ti):
-            continue
-        h_at = float(model.Hf(ti))
+        h_at = float(model.Hf(ti)) if not onp.isnan(ti) else onp.nan
         if not onp.isfinite(h_at):
             continue
-
-        def cs(u: float) -> float:
-            # R(ti + u) / R(ti), from the cumulative hazards
-            return float(onp.exp(h_at - float(model.Hf(ti + u))))
-
-        lo = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
-        area = 0.0
-        start = 0.0
-        if onp.isfinite(lo) and ti < lo:
-            # Nothing fails before the support starts
-            area += lo - ti
-            start = lo - ti
-        with ignoring_warnings():
-            value, _ = quad(cs, start, onp.inf, epsabs=0.0, epsrel=1e-11)
-        out.flat[i] = area + value
+        # Nothing fails before the support starts
+        start = max(float(ti), lo)
+        # int R(s) / R(ti) ds, from the cumulative hazards
+        out.flat[i] = (start - ti) + _to_infinity(
+            lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model.Hf
+        )
     return out
 
 

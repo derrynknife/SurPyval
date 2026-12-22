@@ -30,6 +30,9 @@ Replaces the abandoned autograd-gamma package. VJP approach:
   those analytic first ones.
 """
 
+import os
+import threading
+from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
@@ -487,14 +490,10 @@ def _gammaincln_raw(a: Boxable, x: Boxable) -> Boxable:
         at, xt = a_arr[tail], x_arr[tail]
         total = np.ones_like(xt)
         term = np.ones_like(xt)
-        # (each value stops on its own, so that its answer does not
-        # depend on the others asked with it, #1898)
-        done = np.zeros(xt.shape, dtype=bool)
         for k in range(1, 2000):
             term = term * xt / (at + k)
-            total = np.where(done, total, total + term)
-            done = done | (term <= 1e-17 * total)
-            if np.all(done):
+            total = total + term
+            if np.all(term <= 1e-17 * total):
                 break
         out[tail] = (
             at * np.log(xt) - xt - _sc_gammaln(at + 1.0) + np.log(total)
@@ -1061,7 +1060,109 @@ def _log1mexp_neg(v: npt.NDArray) -> npt.NDArray:
         return np.where(v > -_LN2, np.log(-np.expm1(v)), np.log1p(-np.exp(v)))
 
 
+class _ShapeMemo:
+    """The last few results of a pure function of three float arrays
+    (``a``, ``b``, ``x``) and a flag, by the arrays' exact bytes: the same
+    inputs give the stored result, a copy, bit for bit what the call would
+    return (#1899). A fit asks the incomplete beta for the same points
+    again and again: within one log-likelihood (its ``ff`` and ``sf`` at
+    the same points, the derivative's own value of the converging side),
+    and between the five-point differences of the gradient, which move
+    one argument at a time. Locked, so threads share it safely (the lock
+    is made anew in a forked child); a call whose inputs broadcast to more
+    than ``_MEMO_MOST`` values, or with an input larger than that, is not
+    stored. The key holds a byte copy of each input with its shape; the
+    stored value is the function's own output, and each call gets a copy
+    of it."""
+
+    def __init__(self, fn: Callable, size: int) -> None:
+        self.fn = fn
+        self.size = size
+        self.store: OrderedDict = OrderedDict()
+        self.lock = threading.Lock()
+        _MEMOS.append(self)
+
+    def clear(self) -> None:
+        """Forget every stored result (a test that changes the module's
+        constants, or that must see a first call's warnings, calls
+        :func:`_clear_memos`)."""
+        with self.lock:
+            self.store.clear()
+
+    def __call__(self, a: Any, b: Any, x: Any, upper: bool) -> Any:
+        arrays = [np.asarray(v, dtype=float) for v in (a, b, x)]
+        try:
+            size = int(
+                np.prod(np.broadcast_shapes(*(v.shape for v in arrays)))
+            )
+        except ValueError:  # (not broadcastable: the call says so)
+            return self.fn(a, b, x, upper)
+        # The key holds every input: an input larger than the limit is not
+        # kept either, though it broadcast to nothing (an (N, 1) against
+        # a (0,) is 0 values with N in its key).
+        if max(size, *(v.size for v in arrays)) > _MEMO_MOST:
+            return self.fn(a, b, x, upper)
+        key = (bool(upper),) + tuple((v.shape, v.tobytes()) for v in arrays)
+        with self.lock:
+            found = self.store.get(key)
+            if found is not None:
+                self.store.move_to_end(key)
+        if found is None:
+            found = self.fn(arrays[0], arrays[1], arrays[2], upper)
+            with self.lock:
+                self.store[key] = found
+                while len(self.store) > self.size:
+                    self.store.popitem(last=False)
+        return _copied(found)
+
+
+#: Every :class:`_ShapeMemo`, for :func:`_clear_memos` and the fork hook.
+_MEMOS: list = []
+
+
+def _clear_memos() -> None:
+    """Forget every memo's stored results."""
+    for memo in _MEMOS:
+        memo.clear()
+
+
+def _new_locks_after_fork() -> None:
+    """In a forked child: a lock another thread of the parent held at the
+    fork would never be released there, so each memo gets a new one."""
+    for memo in _MEMOS:
+        memo.lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_new_locks_after_fork)
+
+
+def _copied(value: Any) -> Any:
+    """``value`` (an array, a float, or a tuple of them) with its arrays
+    copied, so that a caller cannot change what is stored."""
+    if isinstance(value, tuple):
+        return tuple(_copied(v) for v in value)
+    if isinstance(value, np.ndarray):
+        return value.copy()
+    return value
+
+
+#: The most values of a call :class:`_ShapeMemo` stores, after its
+#: inputs broadcast (larger calls are computed every time: the repeats it
+#: saves are on small data sets, where each call's cost is numpy's
+#: per-operation overhead).
+_MEMO_MOST = 4096
+
+
 def _beta_logs(a: Boxable, b: Boxable, x: Boxable, upper: bool) -> Boxable:
+    """:func:`_beta_logs_uncached`, remembering the last 64 calls
+    (:class:`_ShapeMemo`)."""
+    return _BETA_LOGS_MEMO(a, b, x, upper)
+
+
+def _beta_logs_uncached(
+    a: Boxable, b: Boxable, x: Boxable, upper: bool
+) -> Boxable:
     """log I_x(a, b) (``upper`` False) or log(1 - I_x(a, b)), accurate
     wherever the value is representable, and exact at the edges.
 
@@ -1229,26 +1330,14 @@ def _beta_cf_shape_grad(
     return np.where(done, g_a, np.nan), np.where(done, g_b, np.nan)
 
 
-#: The last ``_beta_log_shape_grad`` computed, as ``(key, value)``: a
-#: gradient asks for the derivative in ``a`` and then in ``b`` at the same
-#: point, and both come from one pass.
-_LAST_SHAPE_GRAD: list = [None, None]
-
-
 def _beta_log_shape_grad(
     a: Boxable, b: Boxable, x: Boxable, upper: bool
 ) -> tuple[Any, Any]:
-    """:func:`_beta_log_shape_grad_uncached`, remembering the last
-    point."""
-    arrays = [np.asarray(v, dtype=float) for v in (a, b, x)]
-    key = (upper,) + tuple((v.shape, v.tobytes()) for v in arrays)
-    if _LAST_SHAPE_GRAD[0] != key:
-        _LAST_SHAPE_GRAD[1] = _beta_log_shape_grad_uncached(
-            arrays[0], arrays[1], arrays[2], upper
-        )
-        _LAST_SHAPE_GRAD[0] = key
-    g_a, g_b = _LAST_SHAPE_GRAD[1]
-    return np.copy(g_a), np.copy(g_b)
+    """:func:`_beta_log_shape_grad_uncached`, remembering the last 64
+    calls (:class:`_ShapeMemo`): a gradient asks for the derivative in
+    ``a`` and then in ``b`` at the same point, and both come from one
+    pass."""
+    return _SHAPE_GRAD_MEMO(a, b, x, upper)
 
 
 def _beta_log_shape_grad_uncached(
@@ -1311,6 +1400,11 @@ def _beta_log_shape_grad_uncached(
     if not shape:
         return float(g_a[0]), float(g_b[0])
     return g_a.reshape(shape), g_b.reshape(shape)
+
+
+#: The memos of the incomplete beta's logs and their shape derivatives.
+_BETA_LOGS_MEMO = _ShapeMemo(_beta_logs_uncached, 64)
+_SHAPE_GRAD_MEMO = _ShapeMemo(_beta_log_shape_grad_uncached, 64)
 
 
 def _make_analytic_dab_primitives(

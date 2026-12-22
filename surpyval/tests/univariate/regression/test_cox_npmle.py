@@ -937,3 +937,135 @@ def test_maximise_on_curve_returns_a_kkt_point_on_truncated_data(causes):
             assert -ref.fun - slack <= sol.value + 1e-6
     # (most solve: a non-converged one is nan to the bound, not a value)
     assert solved >= 10
+
+
+# -- one time with several covariate rows (#1989) -------------------------
+
+_ROWS = np.array([[0.0, -0.8], [1.0, -0.5], [0.0, 0.0]])
+
+
+def _issue_1989_fit(which):
+    rng = np.random.default_rng(0)
+    Z = np.column_stack([np.arange(40) % 2, np.linspace(-1, 1, 40)])
+    t = rng.weibull(1.5, 40) * 10 * np.exp(-0.5 * Z[:, 0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        if which == "right-truncated":
+            return CoxPH.fit(x=t, Z=Z, tr=t + 5.0)
+        x = np.column_stack([np.floor(t), np.floor(t) + 1])
+        e = None
+        if which == "causes":
+            e = np.where(np.arange(40) % 3 == 0, "a", "b")
+        return CoxPH.fit(x=x, c=np.full(40, 2), Z=Z, e=e)
+
+
+def _issue_1989_same(f, x=4.0, rows=_ROWS):
+    """``f`` at one time, given in each way, is ``f`` at the time repeated
+    once per row, bit for bit, and tells the rows apart."""
+    want = f([x] * len(rows), rows)
+    assert want.shape[0] == len(rows)
+    assert not np.array_equal(want[0], want[1])
+    for one in (x, [x], [[x]]):
+        got = f(one, rows)
+        assert got.shape == want.shape
+        np.testing.assert_array_equal(got, want)
+    # one row at one time keeps the time's shape
+    np.testing.assert_array_equal(f(x, rows[1]), want[1])
+    assert f(x, rows[1]).shape == want[1].shape
+    assert f([x], rows[1]).shape == (1,) + want[1].shape
+
+
+@pytest.mark.parametrize(
+    "which, event, fname",
+    [
+        (which, event, fname)
+        for which, event in (
+            ("right-truncated", None),
+            ("interval", None),
+            ("causes", None),
+            ("causes", "a"),
+            ("causes", "b"),
+        )
+        for fname in ("sf", "ff", "Hf", "hf", "df", "cif")
+        # (cif of a fit with causes names its cause)
+        if (which, event, fname) != ("causes", None, "cif")
+    ],
+)
+def test_issue_1989_one_time_gives_one_value_per_row(which, event, fname):
+    model = _issue_1989_fit(which)
+    f = getattr(model, fname)
+    # (the first time the curve steps, so that hf and df are not 0)
+    x = float(model.x[model.hf(model.x, _ROWS[0], event) > 0][0])
+    _issue_1989_same(lambda x, Z: f(x, Z, event), x)
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+@pytest.mark.parametrize(
+    "which, event, on",
+    [
+        (which, None, on)
+        for which in ("right-truncated", "interval")
+        for on in ("sf", "ff", "Hf", "cif")
+    ]
+    + [("causes", None, "sf")]
+    + [("causes", "a", on) for on in ("sf", "ff", "Hf", "cif")],
+)
+def test_issue_1989_one_time_gives_one_bound_per_row(which, event, on, bound):
+    model = _issue_1989_fit(which)
+
+    def cb(x, Z):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            return model.cb(
+                x, Z, event, on=on, bound=bound, n_boot=6, random_state=1
+            )
+
+    _issue_1989_same(cb)
+
+
+@pytest.mark.parametrize("method", ["wald", "lr"])
+@pytest.mark.parametrize("bound", ["two-sided", "lower"])
+def test_issue_1989_wald_and_lr_bounds_of_one_time(method, bound):
+    """Offered where no coefficient is estimated, so the rows' bounds are
+    alike; each has one."""
+    t = np.array([1.0, 2.0, 3.5, 4.0, 5.5, 7.0, 8.0, 9.0])
+    tr = t + 5.0 if method == "wald" else np.full(8, 20.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        model = CoxPH.fit(x=t, Z=np.zeros((8, 1)), tr=tr)
+    rows = np.zeros((3, 1))
+    want = model.cb([4.0] * 3, rows, method=method, bound=bound)
+    assert want.shape == ((3, 2) if bound == "two-sided" else (3,))
+    assert np.all(np.isfinite(want))
+    for one in (4.0, [4.0], [[4.0]]):
+        got = model.cb(one, rows, method=method, bound=bound)
+        np.testing.assert_array_equal(got, want, strict=True)
+
+
+@pytest.mark.parametrize("which", ["right-truncated", "interval", "causes"])
+@pytest.mark.parametrize("times, k", [([2.0, 4.0], 3), ([2.0, 4.0, 6.0], 2)])
+def test_issue_1989_rows_that_do_not_pair_are_refused(which, times, k):
+    """With ``IntervalCoxPH``'s messages, by every function and by ``cb``,
+    which takes no ``grid`` and so does not name it."""
+    model = _issue_1989_fit(which)
+    x = [[0, 2], [1, 3], [2, 5], [4, 6], [3, 8], [5, 5]]
+    Z = [[0, 1], [1, 0], [0, 0], [1, 1], [0, 2], [1, 2]]
+    other = IntervalCoxPH.fit(x, Z, c=[2, 2, 2, 2, 2, 0])
+    rows = _ROWS[:k]
+    event = "a" if which == "causes" else None
+
+    def refusal(f, *args, **kwargs):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            with pytest.raises(ValueError) as got:
+                f(times, rows, *args, **kwargs)
+        return str(got.value)
+
+    of_a_function, of_cb = refusal(other.sf), refusal(other.cb)
+    assert "pass grid=True" in of_a_function
+    assert "grid" not in of_cb
+    for name in ("sf", "ff", "Hf", "hf", "df", "cif"):
+        assert refusal(getattr(model, name), event) == of_a_function
+    for on in ("sf", "ff", "Hf", "cif"):
+        got = refusal(model.cb, event, on=on, n_boot=6, random_state=1)
+        assert got == of_cb

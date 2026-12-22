@@ -18,6 +18,7 @@ from surpyval.multistate._base import (
 )
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate.regression import _covariates
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
@@ -458,14 +459,45 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a transition's hazard runs to
         0 and its family reaches 0 only as a limit no member reaches
-        (``_bounds.no_lr_at_limit``)."""
+        (``_bounds.no_lr_at_limit``), or where a transition's regression
+        refuses it as a documented gap (``_bounds.lr_gap``: an additive
+        hazards model on a baseline other than the Exponential), with that
+        model's reason, wherever the model can build its likelihood
+        (``_holds_likelihood``). A restored model holds no fitters, so its
+        bootstrap does not run and the Wald bound is named."""
         from surpyval.multistate import _bounds
+        from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
+            LR_GAP_USE_WALD,
+        )
 
         why = _bounds.no_lr_at_limit(self)
+        if why is None and self._holds_likelihood():
+            why = _bounds.lr_gap(self)
+            if why is not None and getattr(self, "_fitters", None) is None:
+                why = (why[0], LR_GAP_USE_WALD)
         if why is None:
             return check_bound_method(self, name, method, _METHODS)
         offered = tuple(m for m in _METHODS if m != "lr")
         return check_bound_method(self, name, method, offered, lr=why)
+
+    def _holds_likelihood(self) -> bool:
+        """Whether the model can build the likelihood its likelihood-ratio
+        bounds search (``_bounds.likelihood_region``): a fitted model; a
+        restored one where the likelihood is the joint one over its own
+        data (visits, interval-censored moves or right-truncated units),
+        which ``from_dict`` rebuilds. A restored model whose likelihood is
+        the sum of its transitions' own holds no transition's data, and
+        is refused for want of it."""
+        if getattr(self, "_fitters", None) is not None:
+            return True
+        if getattr(self, "_panel", None) is not None:
+            return True
+        data = getattr(self, "_data", None)
+        return (
+            getattr(self, "_joint", None) is not None
+            and data is not None
+            and (data.has_intervals or data.tr is not None)
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood (``_bounds.likelihood_region``)."""
@@ -478,6 +510,18 @@ class _ParametricMultiStateBase(SerialisableMixin):
     ) -> Any:
         """The model fitted again, as it was, to the spells ``data``."""
         return type(self)._fit(data, Z, fitters, self.clock)
+
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """What a model says of its likelihood-ratio search of the values
+        ``est`` (each between 0 and ``span``) before it runs: nothing,
+        but on a panel fit (``parametric_panel._PanelFit``)."""
 
     def _bounds_by(
         self,
@@ -545,6 +589,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 np.ravel(f(x_arr[j], *z, state, start, from_state))[0]
             )
 
+        self._warn_lr_search(what, est, span, alpha_ci, bound)
         return _bounds.logit_bounds(
             lambda theta: _bounds.at_params(self, theta),
             region,
@@ -869,17 +914,24 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """The transitions' cumulative hazards at ``t`` (their hazards
         with ``rate``), as :func:`_forward.plan` takes them; ``z`` a row
         of covariates, or a covariate path."""
-        if _tvc.is_path(z):
-            return _tvc.path_cumhaz(models, z, self._path_origin(z))
 
-        def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
+        def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
                     out[:, h] = np.ravel(self._Hf(m, t, z, rate))
             return out
 
-        return H
+        return TransitionHazards(
+            (
+                _tvc.path_cumhaz(models, z, self._path_origin(z))
+                if _tvc.is_path(z)
+                else at_row
+            ),
+            models,
+            self.transitions.transition_names(),
+            reset=self.clock == "reset",
+        )
 
     def _start(self, s: float | None) -> float:
         if s is None:

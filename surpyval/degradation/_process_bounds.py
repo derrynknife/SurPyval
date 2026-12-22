@@ -33,6 +33,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import Resample, Resampling
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.univariate._refit_bounds import RefitBounds
 
@@ -138,7 +139,8 @@ def lr_cb(
         if not np.isfinite(at):
             log_H[k] = at
             continue
-        log_H[k] = profile_bounds(search, psi, alpha_ci, side)
+        with bound_as_asked(bound):
+            log_H[k] = profile_bounds(search, psi, alpha_ci, side)
     with np.errstate(over="ignore"):
         H = np.exp(log_H)
     if on == "Hf":
@@ -187,7 +189,9 @@ def refit_bounds(model: FirstPassageProcessModel) -> RefitBounds:
     if held is not None and held.point == point.tobytes():
         return held
     _check(model, "Bootstrap", "_fit_call")
-    out = RefitBounds(lambda: _resampling(model), point)
+    out = RefitBounds(
+        lambda: _resampling(model), point, alternative="method='lr'"
+    )
     model.__dict__["_refit_bounds"] = out
     return out
 

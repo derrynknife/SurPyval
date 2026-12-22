@@ -12,6 +12,8 @@ and replicate count were fixed before the first run.
 """
 
 import copy
+import math
+import pickle
 import warnings
 
 import numpy as np
@@ -43,10 +45,16 @@ def exact_wald_coverage(n0, n1, level=0.95):
     return float(F.cdf(np.exp(h)) - F.cdf(np.exp(-h)))
 
 
-def test_the_wald_coefficient_interval_has_its_exact_coverage(aft):
+def test_the_wald_coefficient_interval_has_its_exact_coverage(
+    aft, monkeypatch
+):
     exact = exact_wald_coverage(10, 10)
     assert round(exact, 5) == 0.94339
     n_sim = 1000
+    # Every warning is an error, but the notice of a long run is off: it
+    # is read from the clock, so with it on, the result would depend on
+    # the machine's speed (#1943).
+    monkeypatch.setattr(engine, "LONG_RUN", math.inf)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         check = aft.coverage_check(
@@ -644,3 +652,95 @@ def test_royston_parmar_given_knots_equal_to_the_rules_are_kept():
     unknown.distribution.knots_given = None
     note = _coverage_check.note(unknown, engine._design(unknown, None))
     assert "placed again" in note and "equality" in note
+
+
+# -- what the last review of #1915 left (#1925) -------------------------------
+
+
+def _refused(model, Z):
+    with pytest.raises(ValueError) as e:
+        model.coverage_check([5.0], Z=Z, n_sim=5)
+    text = str(e.value)
+    # one instruction, not the inner refusal's and then the check's own
+    assert text.count("Give ") <= 1, text
+    return text
+
+
+def test_issue_1925_a_formula_fits_refusal_names_its_variables(frame):
+    """The forms offered by name are the names the row is read by: a
+    formula's variables, not the design columns it makes of them."""
+    model = surv.WeibullAFT.fit_from_df(
+        frame, x_col="t", formula="C(grp) + load", c_col="c"
+    )
+    by_name = (
+        "Give a Series, dict or one-row DataFrame by the formula's variables "
+        "['grp', 'load'], or a 1-D row of its 3 values in the order of the "
+        "design's columns ['C(grp)[T.b]', 'C(grp)[T.c]', 'load']."
+    )
+    for bad in ({"load": 1.0}, [1.0], {"grp": None, "load": 1.0}):
+        assert _refused(model, bad).endswith(by_name)
+    # a dict keyed by the variables named is taken
+    check = model.coverage_check(
+        [5.0], Z={"grp": "b", "load": 1.0}, n_sim=5, random_state=1
+    )
+    assert check.Z.tolist() == [[1.0, 0.0, 1.0]]
+
+
+def test_issue_1925_a_refusal_offers_only_what_the_fit_takes(aft, two_named):
+    rows = _refused(aft, [[0.0], [1.0]])
+    assert "DataFrame" not in rows and "got 2 rows" in rows
+    assert "a number, a 1-D row of its 1 value or [[...]]" in rows
+    two = _two_covariates()
+    width = _refused(two, [1.0, 2.0, 3.0])
+    assert "Z gives 3 per row. Give a 1-D row of its 2 values" in width
+    missing = _refused(two, [1.0, np.nan])
+    assert "finite numbers, with no missing value" in missing
+    assert missing.endswith("Give a 1-D row of its 2 values or [[...]].")
+    named = _refused(two_named, [[45.0, 1.0], [46.0, 2.0]])
+    assert named.count("one-row DataFrame") == 1
+    assert "by the covariates' names ['temp', 'load']" in named
+
+
+def test_issue_1925_a_series_labelled_out_of_order_is_refused():
+    """A fit on arrays reads a row in order and never by name, so a Series
+    whose labels are its coefficients' names in another order is refused,
+    as a dict is: it was read by order and printed under the other
+    names."""
+    import pandas as pd
+
+    model = _two_covariates()
+    for labels in (["coef_1", "coef_0"], ["coef_1", "coef_2"]):
+        text = _refused(model, pd.Series([55.0, 1.0], index=labels))
+        assert f"the Series is labelled {labels}" in text
+        assert "['coef_0', 'coef_1']" in text
+    for index in (["coef_0", "coef_1"], ["g", "a"], None):
+        check = model.coverage_check(
+            [3.0],
+            Z=pd.Series([1.0, 55.0], index=index),
+            n_sim=5,
+            random_state=1,
+        )
+        assert check.Z.tolist() == [[1.0, 55.0]]
+
+
+def test_issue_1925_a_parameter_check_has_no_row_and_no_row_names(aft):
+    param = aft.coverage_check("coef_0", on="param", n_sim=5, random_state=1)
+    assert param.Z is None and param.Z_names is None
+    row = aft.coverage_check([5.0], Z=1.0, n_sim=5, random_state=1)
+    assert row.Z_names == ["coef_0"]
+
+
+def test_issue_1925_knots_given_is_kept_by_a_pickle_and_a_penalised_fit():
+    rng = np.random.default_rng(8)
+    Z = np.c_[rng.normal(0, 1, 40)]
+    x = surv.Weibull.random(40, 10, 1.5, random_state=9) * np.exp(
+        0.3 * Z[:, 0]
+    )
+    placed = surv.RoystonParmarPH.fit(x, Z)
+    given = surv.RoystonParmarRegression(knots=placed.distribution.knots)
+    for fitter, expected in ((surv.RoystonParmarPH, False), (given, True)):
+        model = fitter.fit(x, Z)
+        copied = pickle.loads(pickle.dumps(model))
+        assert copied.distribution.knots_given is expected
+        penalised = fitter.fit(x, Z, penalizer=0.05)
+        assert penalised.distribution.knots_given is expected

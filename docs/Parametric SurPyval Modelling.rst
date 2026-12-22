@@ -948,8 +948,9 @@ Beta4's likelihood is unbounded when a shape is below 1, though: the
 density is infinite at that end of the support, so the fit can run the end
 onto the smallest or largest observation and stop wherever its search
 gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``; its likelihood-ratio bounds are refused, as there is
-no maximum to measure the region from (#1862). Fit with ``how="MPS"``
+``model.maximum``; every bound of it is refused, Wald, likelihood-ratio
+and bootstrap alike, as the fit is where the search stopped and no
+interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
@@ -2436,6 +2437,34 @@ reported: that side is open (the edge of the parameter's space), with a warning
 that names the point and says to install mpmath or to use ``method='wald'`` or
 ``method='bootstrap'``. Bounds nearer the estimate never need it.
 
+Every likelihood-ratio bound is checked after its search, and no number
+changes for it. The search returns the most extreme point of the likelihood
+region it found; the check then steps out from that point along the region's
+edges. Where it reaches a point of the region where the function is beyond
+the bound by more than the searches' own tolerance (1e-6 of the function,
+beyond 1), or where it cannot be run at all, the bound is returned as it was,
+with a ``RuntimeWarning`` that it is not confirmed as the region's extreme.
+The warning names the level and the side you asked for, and what to use
+instead on this fit. A bound on a parameter (``param_cb``) is checked the
+same way. For example, an Exponential with an offset, fitted to 15 units
+whose first failure is at 7.411 (two of them censored), has a 95% lower bound
+on ``sf(9)`` of 0.682055, where the region reaches 0.681674: the bound warns.
+:doc:`Trusting a Bound` has the main warnings, what they mean and what the
+check cannot see.
+
+That check is part of the search it checks. To confirm a bound without relying
+on it, call ``bound_check``: it holds a parameter, or a function
+(``bound_check(10, on='sf')``), at the bound, refits the rest, and says whether
+the likelihood falls by as much as it should there:
+
+.. jupyter-execute::
+
+    check = model.bound_check('beta')
+    print(check)
+
+A bound that warned, or one you want to look past, can be checked at values of
+your own with ``values=``. See :doc:`Coverage`, "Checking one bound yourself".
+
 Bounds on the *parameters* themselves come from ``param_cb``. By default it
 returns a Wald interval built from the parameter's standard error. For small or
 heavily censored samples the Wald interval - being symmetric on a transformed
@@ -2519,9 +2548,10 @@ corrected, and the coverage studies record them
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
   n = 200, while those on its functions held (0.90 to 0.96). Use those. On a
   fit that ran an end onto its extreme observation (``model.maximum`` is
-  ``"no finite maximum"``) ``method='lr'`` is refused: there is no maximum
-  for the likelihood-ratio region to be measured from. Refit with
-  ``how='MPS'`` and use its bootstrap.
+  ``"no finite maximum"``) every bound is refused, whatever its
+  ``method=``: the fit is where the search stopped, not an estimate. Refit
+  with ``how='MPS'`` and use its bootstrap, or fix the ends where they are
+  known.
 
 Bounds for a probability-plotting fit
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

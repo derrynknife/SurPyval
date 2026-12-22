@@ -1482,6 +1482,35 @@ def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
     assert "init=" in message and "method='wald'" in message
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"method": "lr", "bound": "upper"},
+        {"method": "bootstrap", "n_boot": 3, "random_state": 1},
+    ],
+    ids=["lr", "bootstrap"],
+)
+def test_a_bound_that_meets_a_mode_not_found_says_so_once(
+    conformance_fit, monkeypatch, kwargs
+):
+    # param_cb says it once, at its end, however many evaluations of the
+    # profile or the refits met one (#1985's review)
+    import pickle
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    # (a copy: the searches keep the values they compute on the model)
+    model = pickle.loads(pickle.dumps(conformance_fit))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("recurrent: coef_0", **kwargs)
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
+
+
 def test_a_divergent_unit_is_nan_alone():
     # #1799's review: a unit with D + 1 / theta below 0 and no terminal
     # term (B of 0) has a divergent integral, nan, silently; the others in

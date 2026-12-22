@@ -94,10 +94,6 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
-    "bootstrap_cb": "the non-parametric estimates' old name of "
-    "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
-    "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
-    "checked equal in tests/univariate/nonparametric/test_cb_bootstrap.py",
     "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
     "coefficient's posterior median and of its param_cri (swept), checked "
     "against them in tests/bayes/test_cox_bayes.py",
@@ -151,6 +147,12 @@ NOT_SWEPT = {
     "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
     "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
+    "bound_check": "a check of one of the model's bounds (param_cb, cb, "
+    "quantile_cb, mean_cb, each swept) by a refit with it held there: "
+    "alpha_ci and bound are passed on to that bound, not an interval of its "
+    "own; checked in conformance/test_bound_check.py, "
+    "univariate/parametric/test_bound_check.py and "
+    "univariate/parametric/test_function_bound_check.py",
     "coverage_check": "a simulation of the coverage of one of the model's "
     "bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and "
     "bound are passed on to that bound, not an interval of its own; "
@@ -800,9 +802,46 @@ def _undeclared(case, model):
                 params = inspect.signature(getattr(model, name)).parameters
         except (TypeError, ValueError, AttributeError):
             continue
-        if any(p in params for p in _LEVEL_NAMES + ("bound",)):
-            missing.append(name)
+        if not any(p in params for p in _LEVEL_NAMES + ("bound",)):
+            continue
+        if _refuses_without_maximum(model, name):
+            # refused, whatever its method=, on a fit with no maximum (a
+            # Beta4 end run onto an observation, #1862), saying why and
+            # what to use: test_beta4_no_maximum.py checks each. (Called
+            # only for a bound method: calling every public method with
+            # its defaults would run bootstrap() too.)
+            continue
+        missing.append(name)
     return missing
+
+
+def _refuses_without_maximum(model, name):
+    """Whether the bound method ``name`` refuses as documented on a fit
+    with no maximum (#1862): a ValueError that it has no bound of any
+    kind, saying why and naming how='MPS'. Called with its own defaults
+    and a query at the middle of the data."""
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return False
+    method = getattr(model, name, None)
+    if not callable(method):
+        return False
+    params = inspect.signature(method).parameters
+    middle = float(np.median(np.asarray(model.data["x"], dtype=float)))
+    args = {
+        "param_cb": ("alpha",),
+        "quantile_cb": (0.5,),
+        "cs_cb": (0.1, middle),
+    }.get(name, (middle,) if params and "x" in params else ())
+    try:
+        method(*args)
+    except ValueError as error:
+        message = str(error)
+        return "has no bound on this fit, of any kind" in message and (
+            "how='MPS'" in message
+        )
+    except Exception:  # noqa: BLE001 (not the documented refusal)
+        return False
+    return False
 
 
 def _refuses_induced(model):
@@ -1719,6 +1758,27 @@ class _Simulated(BaseException):
     probed (a BaseException, so no refit guard counts it)."""
 
 
+def _advice_problems(call, named):
+    """What is wrong with the bounds a warning says to use instead (its
+    texts, ``named``): a user must be able to follow it, so each
+    ``method='...'`` in them must be one ``call`` takes. A call that
+    reaches its engine, or that runs past the probe's time limit, was
+    taken."""
+    problems = []
+    for how in sorted(set(re.findall(r"method='(\w+)'", " ".join(named)))):
+        try:
+            with _silenced():
+                call(how)
+        except (Routed, _StillComputing):
+            continue
+        except Exception as error:
+            problems.append(
+                f"says to use method={how!r}, which raises "
+                f"{type(error).__name__}: {str(error)[:160]}"
+            )
+    return problems
+
+
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     """``method='bootstrap'`` always resamples the data, and
@@ -1734,7 +1794,15 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     it (the audit of #1730, in its pull requests, records the bounds
     checked by hand for that); and a call that is refused, raises or
     runs past the probe's time limit before any draw passes it too. It
-    probes each bound method once, at its first declared bound."""
+    probes each bound method once, at its first declared bound.
+
+    The same call checks what the bootstrap says to use instead: the
+    warning that every refit is on one side of the estimate names only
+    bounds that the call takes on this fit (#1949; principle 22). The name
+    is read where the warning is decided, whether or not these five refits
+    set it off. A bound that is taken but says nothing (an infinite or
+    ``nan`` end) passes."""
+    from surpyval import _bootstrap
     from surpyval._bootstrap import Simulation
 
     probe = _probe(case, name)
@@ -1746,7 +1814,13 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
         drawn.append(self)
         raise _Simulated("a parametric draw under method='bootstrap'")
 
+    named = []
+
+    def read(draws, estimate, nan_skip=False, alternative=None):
+        named.append(alternative or _bootstrap.NO_REFITS)
+
     monkeypatch.setattr(Simulation, "draw", simulated)
+    monkeypatch.setattr(_bootstrap, "_warn_one_sided", read)
     try:
         with _silenced():
             probe.call("bootstrap")
@@ -1761,6 +1835,26 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
         "that is method='parametric_bootstrap'; 'bootstrap' resamples the "
         "data (docs/Conventions.rst, Bootstrap names)"
     )
+    problems = _advice_problems(probe.call, named)
+    assert not problems, (
+        f"{case.name}: {name}(method='bootstrap'): the warning of refits on "
+        "one side of the estimate " + "; ".join(problems)
+    )
+
+
+def test_cb_method_one_sided_check_fails_a_refused_bound():
+    # The check is tested itself: a bound the call refuses fails it, one
+    # that reaches its engine or answers does not.
+    def call(how):
+        if how == "lr":
+            raise ValueError("no likelihood-ratio bound here")
+        if how == "bca":
+            raise Routed("bootstrap", ())
+        return np.array([0.0, 1.0])
+
+    assert len(_advice_problems(call, ["method='lr' or method='wald'"])) == 1
+    assert not _advice_problems(call, ["method='wald'", "method='bca'"])
+    assert not _advice_problems(call, ["a bound that needs no refits"])
 
 
 def test_cb_method_bootstrap_check_sees_a_parametric_draw(monkeypatch):
@@ -3330,13 +3424,15 @@ _TIME_FUNCTIONS: tuple[str, ...] = (
     "mcf",
     "cb",
 )
-_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "bootstrap_cb", "band")
+_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "band")
 _TIME_FUNCTIONS += ("iif_cb", "mtbf", "mtbf_cb")
 
 
-def _default_is(name, value, own=None):
-    # ``own``: documented exceptions, {class name suffix: its default}.
+def _default_is(name, value, own=None, methods=None):
+    # ``own``: documented exceptions, {class name suffix: its default};
+    # ``methods``: those of one method on every class, {method: default}.
     own = own or {}
+    methods = methods or {}
 
     def check(sigs):
         return [
@@ -3345,6 +3441,7 @@ def _default_is(name, value, own=None):
             for p in ps
             if p.name == name
             and p.default != value
+            and not (m in methods and p.default == methods[m])
             and not any(
                 o.endswith(k) and p.default == v for k, v in own.items()
             )
@@ -3476,6 +3573,9 @@ CONVENTIONS = {
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
             },
+            # bound_check checks a bound on a parameter unless it is asked
+            # for a function's (#2004)
+            methods={"bound_check": "param"},
         ),
     ),
     "interp": ("interp= defaults to 'step'", _default_is("interp", "step")),

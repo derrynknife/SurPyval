@@ -106,15 +106,11 @@ def bd0(x: npt.ArrayLike, m: npt.ArrayLike) -> npt.NDArray:
         s = diff * vn
         ej = 2.0 * xn * vn
         v2 = vn * vn
-        # (each value stops on its own, so that its answer does not
-        # depend on the others asked with it, #1898)
-        done = np.zeros(s.shape, dtype=bool)
         for j in range(1, _BD0_TERMS):
             ej = ej * v2
             term = ej / (2 * j + 1)
-            s = np.where(done, s, s + term)
-            done = done | (np.abs(term) <= 1e-17 * np.abs(s))
-            if np.all(done):
+            s = s + term
+            if np.all(np.abs(term) <= 1e-17 * np.abs(s)):
                 break
         ratio = x / m
         log_ratio = np.where(
@@ -269,14 +265,10 @@ def gamma_logs_large(
             ab, xb = at[below], xt[below]
             total = np.ones_like(xb)
             term = np.ones_like(xb)
-            # (each value stops on its own, so that its answer does not
-            # depend on the others asked with it, #1898)
-            done = np.zeros(xb.shape, dtype=bool)
             for n in range(1, _SERIES_TERMS):
                 term = term * xb / (ab + n)
-                total = np.where(done, total, total + term)
-                done = done | (term <= 1e-17 * total)
-                if np.all(done):
+                total = total + term
+                if np.all(term <= 1e-17 * total):
                     break
             small[below] = log_poisson_mass(ab, xb) + np.log(total)
             upper[below] = False
@@ -288,9 +280,6 @@ def gamma_logs_large(
             c = np.full_like(xa, 1.0 / tiny)
             d = 1.0 / b
             h = d.copy()
-            # (each value stops on its own, so that its answer does not
-            # depend on the others asked with it, #1898)
-            done = np.zeros(xa.shape, dtype=bool)
             for i in range(1, _FRACTION_TERMS):
                 an = -i * (i - aa)
                 b = b + 2.0
@@ -299,9 +288,8 @@ def gamma_logs_large(
                 c = b + an / c
                 c = np.where(np.abs(c) < tiny, tiny, c)
                 step = d * c
-                h = np.where(done, h, h * step)
-                done = done | (np.abs(step - 1.0) < 1e-16)
-                if np.all(done):
+                h = h * step
+                if np.all(np.abs(step - 1.0) < 1e-16):
                     break
             # Q = x^a e^-x / Gamma(a) * h = a * mass(a, x) * h
             small[above] = np.log(aa) + log_poisson_mass(aa, xa) + np.log(h)
@@ -336,15 +324,11 @@ def log_gamma_density_large(a: Any, y: Any) -> Any:
     s = diff * vn
     ej = 2.0 * anp.where(near, k, 0.0) * vn
     v2 = vn * vn
-    # (each value stops on its own, so that its answer does not
-    # depend on the others asked with it, #1898)
-    done = np.zeros(np.shape(getval(s)), dtype=bool)
     for j in range(1, _BD0_TERMS):
         ej = ej * v2
         term = ej / (2 * j + 1)
-        s = anp.where(done, s, s + term)
-        done = done | (np.abs(getval(term)) <= 1e-17 * np.abs(getval(s)))
-        if np.all(done):
+        s = s + term
+        if np.all(np.abs(getval(term)) <= 1e-17 * np.abs(getval(s))):
             break
     y_far = anp.where(near, k, y)
     direct = k * anp.log(k / y_far) + y_far - k

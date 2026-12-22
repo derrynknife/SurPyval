@@ -265,7 +265,11 @@ it:
    * - ``ic_n``
      - The sample size used by ``bic`` and ``aic_c``.
    * - ``maximum``
-     - Whether the fit reached a maximum of the likelihood.
+     - Whether the fit reached a maximum of the likelihood: ``"verified"``,
+       ``"local maximum"`` (an additive hazards fit whose likelihood has no
+       highest point), ``"unverified"``, ``"no finite maximum"`` or
+       ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
+       that says ``"local maximum"``.
    * - ``data_summary``
      - The "Data" line of the model's printout.
    * - ``distribution`` or ``dist``
@@ -412,11 +416,11 @@ with its own ``schema``.
    * - ``PanelMultiState``
      - ``"model": "PanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``

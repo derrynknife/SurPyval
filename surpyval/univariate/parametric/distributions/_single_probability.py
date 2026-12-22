@@ -380,13 +380,32 @@ def probability_bootstrap(
     rs = Resampling([n - k, k], lambda r: r.counts[1] / r.counts.sum())
     fits = bootstrap_draws(rs, lambda p: [p], n_boot, random_state)
     draws = fits.values.reshape(-1, 1)
+    exact = "method='exact' (the default)"
     if kind == "bootstrap":
-        out = percentile_interval(draws, alpha_ci, bound, p_hat)
+        out = percentile_interval(
+            draws, alpha_ci, bound, p_hat, alternative=exact
+        )
     else:
         jack, weights = jackknife_draws(rs, lambda p: [p])
         a = jackknife_acceleration(jack, weights)
-        out = bca_interval(draws, p_hat, a, alpha_ci, bound)
+        out = bca_interval(draws, p_hat, a, alpha_ci, bound, exact)
     return onp.atleast_1d(onp.asarray(out, dtype=float)[0])
+
+
+def check_probability_method(method: str | None) -> str:
+    """The check of ``method`` on a probability model's ``param_cb``,
+    one for every parameter: an unknown value is refused by name with
+    the methods there are (principle 2), a known parameter's too
+    (``Binomial``'s ``n``, #1937). Returns it as
+    :data:`PROBABILITY_CB_METHODS` spells it."""
+    from surpyval.utils.validation import check_bound_method
+
+    return check_bound_method(
+        "param_cb of a probability model",
+        "",
+        method,
+        PROBABILITY_CB_METHODS,
+    )
 
 
 def probability_bounds(
@@ -441,14 +460,9 @@ def probability_bounds(
         wald_undefined,
         warn_wald_undefined,
     )
-    from surpyval.utils.validation import alpha_ci_error, check_bound_method
+    from surpyval.utils.validation import alpha_ci_error
 
-    method = check_bound_method(
-        "param_cb of a probability model",
-        "",
-        method,
-        PROBABILITY_CB_METHODS,
-    )
+    method = check_probability_method(method)
     alpha, signs = bound_signs(alpha_ci, bound)
     if not 0 < alpha_ci < 1:
         raise alpha_ci_error(alpha_ci)

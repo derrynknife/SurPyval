@@ -145,12 +145,6 @@ class _Plan:
         return lower, float(brentq(over, best, hi, xtol=1e-300, rtol=1e-12))
 
 
-def _label(model: Any) -> str:
-    """The name a bound's message gives the model: its process (as
-    ``ParametricRecurrenceModel._bound_label``)."""
-    return type(model.dist).__name__.strip("_")
-
-
 class ReleaseTimeMixin:
     """The best time to release, for a fitted Poisson process."""
 
@@ -429,13 +423,9 @@ class ReleaseTimeMixin:
 
             ``"bootstrap"``: the case bootstrap, the systems resampled
             (Cook and Lawless 2007, section 3.6), for a fit of several
-            systems; one system has none, and refuses it. Before v0.33
-            ``"bootstrap"`` was the simulation here, so a fleet's
-            ``"bootstrap"`` bounds change; until v0.34 each such call says
-            so with a ``FutureWarning``. On one system,
-            ``"bootstrap"``, which named the parametric bootstrap here
-            until v0.33, is read as ``"parametric_bootstrap"`` with a
-            ``FutureWarning`` until v0.34.
+            systems; one system has none, and refuses it. (Before v0.33
+            ``"bootstrap"`` named the simulation,
+            ``"parametric_bootstrap"``, here.)
 
             ``"bca"``: the BCa interval of the same refits over the
             systems (Efron and Tibshirani 1993, ch. 14), with the
@@ -501,12 +491,8 @@ class ReleaseTimeMixin:
         """The ``method`` of :meth:`release_time_cb`, checked: the Wald
         bound, the likelihood ratio, the parametric bootstrap (data
         simulated from the fit) and, with several systems, the case
-        bootstrap over them and its BCa interval. On one system
-        ``"bootstrap"``, which named the parametric bootstrap here until
-        v0.33, is read as ``"parametric_bootstrap"`` with a
-        ``FutureWarning`` until v0.34 (the maintainer, 12 Dec 2026)."""
-        from surpyval.utils.deprecation import REMOVED_IN
-
+        bootstrap over them and its BCa interval, which one system
+        refuses, naming the parametric bootstrap."""
         from ._bounds import (
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
@@ -526,26 +512,6 @@ class ReleaseTimeMixin:
                 "(it was restored with from_dict / from_json)",
                 "method='wald', or refit it to the data",
             )
-        said = isinstance(method, str) and method.lower() == "bootstrap"
-        if one and said and simulated is None:
-            import warnings
-
-            from surpyval.utils.warnings import caller_stacklevel
-
-            # (one release, the same as the renames' shims: removed in
-            # REMOVED_IN, when the case bootstrap's refusal of one
-            # system names the parametric bootstrap)
-            warnings.warn(
-                f"{_label(self)}.release_time_cb: method='bootstrap' "
-                "is deprecated here and will be removed in "
-                f"v{REMOVED_IN}; use method='parametric_bootstrap', "
-                "the simulation from the fitted model that 'bootstrap' ran "
-                "on one system ('bootstrap' is the case bootstrap, which one "
-                "system has not).",
-                FutureWarning,
-                stacklevel=caller_stacklevel(),
-            )
-            method = "parametric_bootstrap"
         if canonical_bound_method(method, ("wald", "lr")) == "lr":
             # (the likelihood, which a model restored from a dict does not
             # keep: refused, saying to refit)
@@ -567,26 +533,9 @@ class ReleaseTimeMixin:
             )
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
-        method = check_bound_method(
+        return check_bound_method(
             self, "release_time_cb", method, offered, **refusals
         )
-        if method == "bootstrap" and data is not None:
-            # (one release: the meaning changed here, from the simulation
-            # to the case bootstrap; removed in REMOVED_IN)
-            import warnings
-
-            from surpyval.utils.warnings import caller_stacklevel
-
-            warnings.warn(
-                f"{_label(self)}.release_time_cb: method='bootstrap' "
-                "now resamples systems (the case bootstrap); the earlier "
-                "simulation from the fitted model is "
-                "method='parametric_bootstrap'. This notice is removed in "
-                f"v{REMOVED_IN}.",
-                FutureWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        return method
 
     def _release_lr(self, plan: _Plan, alpha_ci: float, bound: str) -> Any:
         """The likelihood-ratio bound(s) on the release time: its extremes

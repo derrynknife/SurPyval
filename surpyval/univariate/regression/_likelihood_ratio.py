@@ -18,18 +18,24 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from scipy.special import expit
 
-from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval._likelihood_ratio.check import (
+    found_so_far,
+    note,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
     central_gradient,
     critical_value,
     signed_side,
-    warn_unsettled,
 )
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -38,6 +44,9 @@ from surpyval.utils.validation import (
     check_option,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+
+from ._aliasing import constant_columns
+from ._prediction import _baseline_kind
 
 if TYPE_CHECKING:
     from .parametric_regression_model import ParametricRegressionModel
@@ -49,9 +58,42 @@ _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
 _FLOAT_MAX = float(np.finfo(float).max)
 
+#: A side of a bound: its value, whether it is not confirmed, and what was
+#: found (``found_so_far``).
+_Side = tuple[float, bool, list[str]]
+
+#: The size below which a function searched on its own scale is searched
+#: as a multiple of its size instead: the searches' tolerance, 1e-6 below
+#: 1, is no longer small beside it (``_own_size_side``).
+_SMALL = 1 / 64
+
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
 LR_NAMES = ("lr", "likelihood", "likelihood-ratio", "profile")
+
+
+#: What a call's searches keep (``check.note``) where one stopped at
+#: parameters with no likelihood (``_stopped_on_nan``).
+_STOPPED = "stopped"
+
+
+def _stopped_on_nan(err: ValueError) -> bool:
+    """Whether ``err`` is scipy's root finder's, asked for a function that
+    is ``nan`` at a point."""
+    return "is NaN; solver cannot continue" in str(err)
+
+
+def _why_not_found() -> str:
+    """Why the current call's bound was not found, in its warning's
+    words."""
+    if _STOPPED in found_so_far():
+        return (
+            "a search stopped at parameters where the likelihood or the "
+            "function bounded is not defined, as it can on a fit at the "
+            "boundary of the model's support, or the constrained optimiser "
+            "failed from every start"
+        )
+    return "the constrained optimiser failed from every start"
 
 
 def is_lr(owner: Any, name: str, method: str | None) -> bool:
@@ -132,7 +174,7 @@ class RegionProblem(LikelihoodProblem):
         ]
 
 
-class LikelihoodRegion(LikelihoodRatioSearches):
+class LikelihoodRegion(EstimateAtOneHalf):
     """The likelihood-ratio searches over the free parameters of a fitted
     model's likelihood: ``neg_ll(theta)``, the negative log-likelihood at
     the full parameter vector ``theta`` (in the order of ``names``),
@@ -350,6 +392,44 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         return out
 
 
+def _constant_hazard_density(
+    x: float, h_hat: float, k: int, hazard_side: Callable[[int], _Side]
+) -> _Side:
+    """The ``k``-th side (0 lower, 1 upper) of ``df(x) = h exp(-h x)``, for
+    a hazard ``h`` that is the same at every time (an additive hazards
+    model with an Exponential baseline), ``h_hat`` at the estimate, from
+    the sides of ``h`` itself (``hazard_side``).
+
+    ``df`` is a function of ``h`` alone, so its extremes over the region
+    are its extremes over the interval of ``h``. It rises to its peak at
+    ``h = 1 / x`` and falls after it: the lower bound is at one of the two
+    ends of the interval, and the upper bound is the peak where the
+    interval holds it, else the end nearer to it. It is in doubt, or not
+    found, where an end it can depend on is."""
+
+    def density(h: float) -> float:
+        if x > 0 and h == np.inf:
+            return 0.0
+        return float(h * np.exp(-h * x))
+
+    if k == 0:
+        low, high = hazard_side(0), hazard_side(1)
+        value = float(np.minimum(density(low[0]), density(high[0])))
+        found = [*low[2], *(f for f in high[2] if f not in low[2])]
+        return value, low[1] or high[1], found
+    peak = 1.0 / x if x > 0 else np.inf
+    rising = h_hat < peak
+    h, unsure, found = hazard_side(1 if rising else 0)
+    if h >= peak if rising else h <= peak:
+        return density(peak), False, []
+    return density(h), unsure, found
+
+
+def _power_of_2(size: float) -> float:
+    """The power of 2 at or below ``size``, a positive number."""
+    return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
+
+
 class StableHalfLimit:
     """The limit of an inverse Gaussian frailty's likelihood as its
     variance ``theta`` grows, for the likelihood-ratio searches
@@ -565,6 +645,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
             if additive:
                 ends, value = (-_FLOAT_MAX, _FLOAT_MAX), lambda v: v
+                if on == "df" and self._free():
+                    return self._density_rows(psi_of, x, rows, crit, want)
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
         return self._side_by_side(
@@ -578,6 +660,196 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             want,
             falling=on in ("ff", "Hf"),
         )
+
+    def _density_rows(
+        self,
+        psi_of: Callable[[int, npt.NDArray], float],
+        x: npt.NDArray,
+        rows: npt.NDArray,
+        crit: float,
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``band`` on the density of an additive hazards model,
+        ``df = h exp(-H)``: it rises with the hazard ``h`` and falls with
+        the cumulative hazard ``H``, which move together over the region,
+        so it can be low both where they are low and where they are high,
+        and a search on ``df`` itself can stop at the wrong low end with
+        nothing to say (a centred ExponentialAH's 99% lower bound on
+        ``df(8)`` was 0.0311 for 0.0241). With an Exponential baseline it
+        is read from the interval of the hazard
+        (``_constant_hazard_density``); no other has likelihood-ratio
+        bounds (``LR_CHECKED_ADDITIVE``)."""
+        model = self.fitted.model
+        constant = _baseline_kind(self.dist) == "Exponential"
+
+        def key_of(i: int) -> tuple:
+            return float(x[i]), rows[i].tobytes()
+
+        def search(i: int, k: int, psi: Any, kind: str) -> _Side:
+            return self._own_size_side(
+                i, k, psi, key_of, kind, crit, (-_FLOAT_MAX, _FLOAT_MAX)
+            )
+
+        def hazard(i: int, theta: npt.NDArray) -> float:
+            v = model.hf(x[i : i + 1], rows[i : i + 1], *theta)
+            return float(np.asarray(v, dtype=float).reshape(-1)[0])
+
+        def side_of(i: int, k: int) -> _Side:
+            if not constant:
+                return search(i, k, psi_of, "df")
+            return _constant_hazard_density(
+                float(x[i]),
+                hazard(i, self.params),
+                k,
+                lambda j: search(i, j, hazard, "hf"),
+            )
+
+        order = np.argsort(x, kind="stable")
+        return self._sides(len(x), order, side_of, lambda v: v, want)
+
+    def _size_at_fit(self, psi: Callable[[npt.NDArray], float]) -> float:
+        """The size of ``psi`` at the estimate, always a positive number:
+        its magnitude there or, where that is larger, the most ``psi``
+        moves over one standard error of a free parameter (an estimate of
+        0, or next to it, has no size of its own); 1 where neither is a
+        positive number."""
+
+        def at(theta: npt.NDArray) -> float:
+            try:
+                return float(psi(theta))
+            except (ArithmeticError, ValueError):
+                return float("nan")
+
+        with np.errstate(all="ignore"):
+            here = at(self.params)
+            moves = [0.0]
+            cov = self._lr_wald_cov()
+            for j in self._free() if cov is not None else ():
+                for sign in (1.0, -1.0):
+                    theta = self.params.copy()
+                    theta[j] += sign * np.sqrt(np.diag(cov))[j]
+                    move = abs(at(theta) - (here if np.isfinite(here) else 0))
+                    moves.append(move if np.isfinite(move) else 0.0)
+            size = max(moves + [abs(here) if np.isfinite(here) else 0.0])
+        return size if size > 0.0 else 1.0
+
+    def _own_size_side(
+        self,
+        i: int,
+        k: int,
+        psi_of: Callable[[int, npt.NDArray], float],
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
+        ends: tuple[float, float],
+        value: Callable[[Any], Any] = float,
+    ) -> _Side:
+        """The ``k``-th side (0 lower, 1 upper) of ``psi_of(i, .)``, on its
+        own scale, whether it is not confirmed, and what was found, for a
+        function searched on its own scale, not its log: an additive
+        hazards model's hazard, cumulative hazard and density, which can
+        be 0 or negative.
+
+        The searches' tolerances, and the check after them, are absolute
+        below 1 (1e-6), which is not small beside a hazard per hour, a
+        cumulative hazard soon after 0 or a density far out: a bound could
+        be 5% off with no warning. So a function smaller than ``_SMALL``
+        at the estimate is searched as a multiple of its size
+        (``_size_at_fit``), and a side whose answer is smaller than
+        ``_SMALL`` of the size it was searched at is searched again at
+        the answer's own size. The later answer is taken, unless it is
+        less far out by more than the earlier one's tolerance (each is the
+        function at a point of the region, so the further one is never
+        past it), with its own findings and no other's. The size is a
+        power of 2, so that dividing by it and multiplying back is
+        exact. A side whose bound (``value`` of it) is at the end of its
+        range already, an ``sf`` of 1, is not searched again."""
+
+        @reports
+        def search(size: float) -> _Side:
+            lo, hi = (
+                float(np.clip(e / size, -_FLOAT_MAX, _FLOAT_MAX)) for e in ends
+            )
+            out = self._lr_band_rows(
+                np.array([i]),
+                np.array([0]),
+                lambda j, theta: psi_of(j, theta) / size,
+                key_of,
+                kind if size == 1.0 else f"{kind}/{size!r}",
+                self._free(),
+                crit,
+                (lo, hi),
+                lambda v: v * size,
+                (k == 0, k == 1),
+            )
+            return float(out[k][0]), bool(out[3]), found_so_far()
+
+        size = _power_of_2(self._size_at_fit(lambda theta: psi_of(i, theta)))
+        size = size if size < _SMALL else 1.0
+        best = search(size)
+        for _ in range(4):
+            if value(best[0]) == value(ends[k]):
+                break
+            if not 0.0 < abs(best[0]) < _SMALL * size:
+                break
+            slack = 1e-6 * size
+            size = _power_of_2(abs(best[0]))
+            again = search(size)
+            if (again[0] - best[0]) * (1.0 if k else -1.0) >= -slack:
+                best = again
+        return best
+
+    @staticmethod
+    def _sides(
+        n: int,
+        order: npt.NDArray,
+        side_of: Callable[[int, int], _Side],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """What ``_lr_band_rows`` returns, from each side apart:
+        ``side_of(i, k)`` is the ``k``-th side (0 lower, 1 upper) of query
+        ``i``. What a side found, or why it found nothing, is kept for the
+        call's warning."""
+        out = np.full((2, n), np.nan)
+        failed: set[int] = set()
+        unsettled: set[int] = set()
+        for i in (int(i) for i in order):
+            for k in (0, 1):
+                if not want[k]:
+                    continue
+                at, unsure, found = side_of(i, k)
+                out[k, i] = value(at)
+                if np.isnan(at):
+                    failed.add(i)
+                if unsure:
+                    unsettled.add(i)
+                if unsure or np.isnan(at):
+                    for reason in found:
+                        note(reason)
+        return out[0], out[1], sorted(failed), sorted(unsettled)
+
+    def _own_size_rows(
+        self,
+        n: int,
+        order: npt.NDArray,
+        psi_of: Callable[[int, npt.NDArray], float],
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
+        ends: tuple[float, float],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``_lr_band_rows`` with each side searched at its own size
+        (``_own_size_side``)."""
+
+        def side_of(i: int, k: int) -> _Side:
+            return self._own_size_side(
+                i, k, psi_of, key_of, kind, crit, ends, value
+            )
+
+        return self._sides(n, order, side_of, value, want)
 
     def path_band(
         self,
@@ -619,7 +891,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # This call's bounds, which no later call can ask for again
             bands = self.__dict__.get("_lr_bands", {})
             unsure = self.__dict__.get("_lr_unsettled", set())
-            for key in [k for k in bands if k[0] == kind]:
+            for key in [k for k in bands if k[0].split("/")[0] == kind]:
                 del bands[key]
                 unsure.discard(key)
 
@@ -628,8 +900,38 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
         """``_lr_band``, with the positions whose search did not converge
         on either side (a regression model has no family limits, so each
-        is warned of as it is)."""
-        lower, upper, failed, unsettled = self._lr_band(*args)
+        is warned of as it is).
+
+        A search that steps to parameters where the likelihood is not
+        defined can stop there with the root finder's own error (a fit on
+        the boundary of an additive hazards model's support, #1971). Each
+        query is then searched alone, and one whose search stops is not
+        found (``failed``), which the call's warning says
+        (``_why_not_found``); the others are what they are without it, as
+        a bound does not depend on the other queries (``_lr_band``)."""
+        try:
+            lower, upper, failed, unsettled = self._lr_band(*args)
+        except ValueError as err:
+            if not _stopped_on_nan(err):
+                raise
+            queries, order, *rest = args
+            lower = np.full(len(queries), np.nan)
+            upper = np.full(len(queries), np.nan)
+            failed, unsettled = [], []
+            for i in (int(i) for i in order):
+                try:
+                    lo, hi, bad, unsure = self._lr_band(
+                        queries[i : i + 1], np.array([0]), *rest
+                    )
+                except ValueError as err_i:
+                    if not _stopped_on_nan(err_i):
+                        raise
+                    note(_STOPPED)
+                    failed.append(i)
+                    continue
+                lower[i], upper[i] = lo[0], hi[0]
+                failed += [i] if bad else []
+                unsettled += [(i, side) for _, side in unsure]
         return lower, upper, failed, sorted({i for i, _ in unsettled})
 
     def _side_by_side(
@@ -647,7 +949,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         """``_lr_band`` over the times ``x`` (searched in their order),
         with ``(lower, upper)`` on a ``falling`` function (``ff``, ``Hf``:
         their lower bound is sf's upper) swapped, and the estimate where
-        every parameter was held."""
+        every parameter was held. An additive hazards model's functions
+        are searched at their own size (``_own_size_rows``)."""
         if falling:
             want = (want[1], want[0])
         n = len(x)
@@ -655,18 +958,32 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # Every parameter was held: the region is the estimate.
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        lower, upper, failed, unsettled = self._lr_band_rows(
-            np.arange(n),
-            np.argsort(x, kind="stable"),
-            psi_of,
-            key_of,
-            kind,
-            self._free(),
-            crit,
-            ends,
-            value,
-            want,
-        )
+        order = np.argsort(x, kind="stable")
+        if self.fitted._is_additive():
+            lower, upper, failed, unsettled = self._own_size_rows(
+                n,
+                order,
+                psi_of,
+                key_of,
+                kind,
+                crit,
+                ends,
+                value,
+                want,
+            )
+        else:
+            lower, upper, failed, unsettled = self._lr_band_rows(
+                np.arange(n),
+                order,
+                psi_of,
+                key_of,
+                kind,
+                self._free(),
+                crit,
+                ends,
+                value,
+                want,
+            )
         if falling:
             lower, upper = upper, lower
         return lower, upper, failed, unsettled
@@ -767,11 +1084,27 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
+
+        def key_of(i: int) -> tuple:
+            return float(xs[i]), float(gs[i]), rows[i].tobytes()
+
+        if additive:
+            return self._own_size_rows(
+                n,
+                np.arange(n),
+                psi_of,
+                key_of,
+                "window",
+                crit,
+                ends,
+                value,
+                want,
+            )
         return self._lr_band_rows(
             np.arange(n),
             np.arange(n),
             psi_of,
-            lambda i: (float(xs[i]), float(gs[i]), rows[i].tobytes()),
+            key_of,
             "window",
             free,
             crit,
@@ -808,7 +1141,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             ends = (_LN_TINY, _LN_MAX)
 
             def value(v: Any) -> Any:
-                return lower_edge + np.exp(v)
+                # (the end of the scale: the region holds infinite means)
+                return np.inf if v >= _LN_MAX else lower_edge + np.exp(v)
 
         else:
             ends = (-_FLOAT_MAX, _FLOAT_MAX)
@@ -1139,6 +1473,46 @@ class _HCrossing:
         return float(step)
 
 
+def _warn_rate_in_columns(model: Any) -> None:
+    """Warn that the likelihood-ratio bounds of an additive hazards model
+    on the Exponential baseline can stop short where its covariate columns
+    hold a constant: one that is constant, or some that add up to one (an
+    indicator for every group). The baseline's hazard is a constant too,
+    so the likelihood is level along their difference; the fit does not
+    see the column as aliased (it is, on a baseline with a scale:
+    :func:`._fit_skeleton.alias_coefficients`), and the search can lose its way
+    along that line."""
+    if not model._is_additive():
+        return
+    names = list(model.parameter_names)
+    k = int(model.k_dist)
+    free = [j for j, name in enumerate(names[k:]) if name not in model.fixed]
+    if not free or any(name in model.fixed for name in names[:k]):
+        return
+    Z = onp.asarray(model.data.Z, dtype=float)[:, free]
+    ones = onp.ones(Z.shape[0])
+    share = onp.linalg.lstsq(Z, ones, rcond=None)[0]
+    if not onp.allclose(Z @ share, ones, rtol=0, atol=1e-9):
+        return
+    constant = [
+        names[k + free[j]] for j in onp.flatnonzero(constant_columns(Z))
+    ]
+    if constant:
+        what, instead = f"the column of '{constant[0]}' is constant", "it"
+    else:
+        what = "some covariate columns add up to a constant"
+        instead = "one of them"
+    warnings.warn(
+        f"The likelihood-ratio bounds of this fit can be short: {what}, and "
+        "so is the baseline's failure rate, so the data cannot tell them "
+        "apart and the search for a bound can stop early. Fit the model "
+        f"without {instead}, or check a bound on a parameter, cb, quantile_cb "
+        "or mean_cb with bound_check.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
     """The likelihood-ratio searches of ``model``: in the
     parameterisation its bounds on the functions are computed in
@@ -1154,6 +1528,7 @@ def lr_search(model: Any, reported: bool) -> RegressionLikelihoodRatio:
             "to, which a model restored from a dict does not keep; use "
             "method='wald'."
         )
+    _warn_rate_in_columns(model)
     with ignoring_warnings():
         # The searches need no covariance (it only scales their steps):
         # without one, they go on without it.
@@ -1191,6 +1566,7 @@ def param_cb_lr(
     return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 
+@reports
 def cb_lr(
     model: Any,
     x: npt.ArrayLike,
@@ -1198,13 +1574,16 @@ def cb_lr(
     on: str,
     alpha_ci: float,
     bound: str,
+    outside: npt.NDArray | None = None,
 ) -> npt.NDArray:
     """``cb(method="lr")``: at each time and covariate row, the extreme
     of ``on`` over the likelihood region of all the model's free
     parameters, ``{theta : 2[nll(theta) - nll_hat] <= chi2_1}``, as the
     univariate ``cb(method="lr")`` finds it (``RegressionLikelihoodRatio
     .band``). Below the support the bound is the estimate (``sf`` is 1
-    there), as the Wald bound's."""
+    there), as the Wald bound's. At a point ``outside`` an additive
+    hazards model's support at the estimate the bound is ``nan``, and is
+    not searched for."""
     check_option("on", on, CB_ON)
     check_option("bound", bound, BOUNDS)
     on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1216,6 +1595,7 @@ def cb_lr(
     n = max(t.size, rows.shape[0])
     t = np.broadcast_to(t, (n,)).copy()
     rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1223,7 +1603,10 @@ def cb_lr(
     lower = np.full(n, np.nan)
     upper = np.full(n, np.nan)
     below = t < model.distribution.support[0]
-    inside = np.flatnonzero(~below)
+    searched = ~below
+    if outside is not None:
+        searched = searched & ~np.broadcast_to(outside, (n,))
+    inside = np.flatnonzero(searched)
     failed: list[float] = []
     unsettled: list[float] = []
     if inside.size:
@@ -1238,29 +1621,35 @@ def cb_lr(
         at = 1.0 if on == "sf" else 0.0
         lower[below] = at if want[0] else np.nan
         upper[below] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
 
 
-def _warn_band(failed: list[float], unsettled: list[float]) -> None:
+def _warn_band(
+    failed: list[float],
+    unsettled: list[float],
+    alpha_ci: float | None = None,
+    bound: str | None = None,
+) -> None:
     """The warnings of a band (``cb``, ``cb_tvc``): the times at which a
     bound's search did not converge, and those at which a bound was not
     found."""
     if unsettled:
-        warn_unsettled(f"at x = {sorted(set(unsettled))}")
+        warn_unsettled(f"at x = {sorted(set(unsettled))}", alpha_ci, bound)
     if failed:
         warnings.warn(
             "The likelihood-ratio bound could not be found at "
-            f"x = {sorted(set(failed))} (the constrained optimiser "
-            "failed from every start); nan is returned there. "
+            f"x = {sorted(set(failed))} ({_why_not_found()}); nan is "
+            "returned there. "
             "method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
 
 
+@reports
 def cb_tvc_lr(
     search: RegressionLikelihoodRatio,
     x: npt.NDArray,
@@ -1282,6 +1671,7 @@ def cb_tvc_lr(
     bound is the estimate, as the Wald bound's; a missing time is
     ``nan``."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1310,13 +1700,14 @@ def cb_tvc_lr(
             at = {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
         lower[settled] = at if want[0] else np.nan
         upper[settled] = at if want[1] else np.nan
-    _warn_band(failed, unsettled)
+    _warn_band(failed, unsettled, asked_alpha, asked)
     shape = np.shape(x)
     if bound == "two-sided":
         return np.column_stack([lower, upper]).reshape(shape + (2,))
     return (lower if bound == "lower" else upper).reshape(shape)
 
 
+@reports
 def quantile_cb_lr(
     model: Any,
     p: npt.NDArray,
@@ -1332,6 +1723,7 @@ def quantile_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1340,12 +1732,12 @@ def quantile_cb_lr(
     )
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
-        warn_unsettled(f"on qf at p = {at}")
+        warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
             f"The likelihood-ratio bound on qf could not be found at p = {at} "
-            "(the constrained optimiser failed from every start); nan is "
+            f"({_why_not_found()}); nan is "
             "returned there. method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1355,6 +1747,7 @@ def quantile_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def window_cb_lr(
     model: Any,
     xs: npt.NDArray,
@@ -1371,6 +1764,7 @@ def window_cb_lr(
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1390,12 +1784,16 @@ def window_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the window's hazard at positions {unsettled}")
+        warn_unsettled(
+            f"on the window's hazard at positions {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the conditional survival could "
-            f"not be found at positions {failed} (the constrained optimiser "
-            "failed from every start); nan is returned there. "
+            f"not be found at positions {failed} ({_why_not_found()}); nan "
+            "is returned there. "
             "method='wald' gives a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1405,6 +1803,7 @@ def window_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def mean_cb_lr(
     model: Any,
     rows: npt.NDArray,
@@ -1413,12 +1812,14 @@ def mean_cb_lr(
 ) -> npt.NDArray:
     """``mean_cb(method="lr")``: at each covariate row ``rows[i]`` (as
     given), the extreme of the mean life over the likelihood region
-    (``RegressionLikelihoodRatio.means``); an infinite mean at the
-    estimate (a survival that levels off above 0) has infinite bounds,
-    as the Wald bound's."""
+    (``RegressionLikelihoodRatio.means``). A mean that is infinite at the
+    estimate has an infinite upper bound, and an infinite lower one where
+    no model of the region found has a finite mean (a survival that levels
+    off above 0)."""
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
@@ -1426,24 +1827,25 @@ def mean_cb_lr(
         at = np.asarray(model._mean_at(rows_c, search.params), dtype=float)
     lower = np.full(at.size, np.nan)
     upper = np.full(at.size, np.nan)
-    finite = np.flatnonzero(np.isfinite(at))
+    defined = np.flatnonzero(~np.isnan(at))
     failed: list[int] = []
     unsettled: list[int] = []
-    if finite.size:
-        lo, hi, bad, unsure = search.means(rows_c[finite], crit, want)
-        lower[finite], upper[finite] = lo, hi
-        failed = [int(finite[i]) for i in bad]
-        unsettled = [int(finite[i]) for i in unsure]
-    infinite = np.isinf(at)
-    lower[infinite] = np.inf if want[0] else np.nan
-    upper[infinite] = np.inf if want[1] else np.nan
+    if defined.size:
+        lo, hi, bad, unsure = search.means(rows_c[defined], crit, want)
+        lower[defined], upper[defined] = lo, hi
+        failed = [int(defined[i]) for i in bad]
+        unsettled = [int(defined[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the mean at the covariate rows {unsettled}")
+        warn_unsettled(
+            f"on the mean at the covariate rows {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
-            f"the covariate rows {failed} (the constrained optimiser failed "
-            "from every start); nan is returned there. method='wald' gives "
+            f"the covariate rows {failed} ({_why_not_found()}); nan is "
+            "returned there. method='wald' gives "
             "a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
@@ -1453,12 +1855,14 @@ def mean_cb_lr(
     return lower if bound == "lower" else upper
 
 
+@reports
 def rmst_cb_lr(
     model: Any,
     taus: npt.NDArray,
     rows: npt.NDArray,
     alpha_ci: float,
     bound: str,
+    undefined: npt.NDArray,
 ) -> npt.NDArray:
     """``rmst_cb(method="lr")``: at each pair of horizon ``taus[i]`` and
     covariate row ``rows[i]`` (as given), the extreme of the restricted
@@ -1466,15 +1870,21 @@ def rmst_cb_lr(
     Where the restricted mean at the estimate is 0 (``tau = 0``) or
     ``tau`` (no failure is possible before ``tau``), every model in the
     region gives that value too, and the bound is it, as the Wald
-    bound's."""
+    bound's. At the pairs ``undefined`` (no restricted mean at the
+    estimate, ``_rmst_undefined``) it is ``nan``. A model of the region
+    with none at a pair inside at the estimate counts by its integral of
+    ``sf``, up to ``tau``, as ``band`` counts one whose ``Hf`` is
+    negative up to ``sf = 1``."""
     search = lr_search(model, reported=False)
     rows_c = np.asarray(model._centred(rows, search.center), dtype=float)
     rows_c = np.ascontiguousarray(rows_c)
+    asked, asked_alpha = bound, alpha_ci
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
     with ignoring_warnings():
         at = np.asarray(model._rmst_at(taus, rows_c, search.params), float)
+    at = np.where(undefined, np.nan, at)
     lower = np.where(want[0], at, np.nan)
     upper = np.where(want[1], at, np.nan)
     inside = np.flatnonzero(np.isfinite(at) & (at > 0) & (at < taus))
@@ -1488,12 +1898,16 @@ def rmst_cb_lr(
         failed = [int(inside[i]) for i in bad]
         unsettled = [int(inside[i]) for i in unsure]
     if unsettled:
-        warn_unsettled(f"on the restricted mean at positions {unsettled}")
+        warn_unsettled(
+            f"on the restricted mean at positions {unsettled}",
+            asked_alpha,
+            asked,
+        )
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the restricted mean could not be "
-            f"found at positions {failed} (the constrained optimiser failed "
-            "from every start); nan is returned there. method='wald' gives "
+            f"found at positions {failed} ({_why_not_found()}); nan is "
+            "returned there. method='wald' gives "
             "a bound in its place.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),

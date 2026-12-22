@@ -16,17 +16,25 @@ A model's functions are elementwise in the query, and keep its shape
 - with covariates, the rows are independent: evaluating several rows
   together gives what each gives alone, and one vector broadcasts over
   every time (the survival-tree routing bug);
-- a distribution's ``qf``, ``sf`` and ``ff`` give each value the same,
-  bit for bit, whether it is asked alone or with others (#1898: a solved
-  quantile that stopped when the whole batch had settled moved a
-  competing-risks incidence that shares its evaluations over times).
+- one time with several covariate rows gives what the time repeated once
+  per row gives, from every function, quantile and bound: a ``CoxPH`` fit
+  by its full likelihood gave the first row's value alone, in silence
+  (#1989), as did a Bayesian frailty fit's quantile (#1997), and other
+  bounds raised numpy's broadcast error (#1970, #1995, #1996, #1997). A
+  model that does not pair them refuses, saying how to ask;
+- rows that pair with no time are refused, and the refusal names
+  ``grid=True`` only where the method takes it (#2002).
 """
+
+import inspect
+import re
+import warnings
 
 import numpy as np
 import pytest
 
 from surpyval.tests.conformance.registry import (
-    UNIVARIATE,
+    Q_PROBS,
     WITH_COVARIATES,
     call,
     call_native,
@@ -151,155 +159,173 @@ def test_covariate_rows_are_independent(case):
         np.testing.assert_allclose(one, tiled, rtol=1e-12, atol=0)
 
 
-def _plain_distribution(case):
-    return case.interface == UNIVARIATE and (
-        case.model_class == "surpyval.Parametric"
-    )
-
-
-def _batch_queries(model):
-    """Probabilities into both tails for ``qf``, and times around and far
-    beyond the model's quartiles for ``sf`` and ``ff``."""
-    rng = np.random.default_rng(1898)
-    p = np.sort(
-        np.concatenate(
-            [
-                rng.uniform(0, 1, 120),
-                10 ** -rng.uniform(1, 300, 30),
-                1 - 10 ** -rng.uniform(1, 15, 30),
-                [0.0, 0.5, 1.0],
-            ]
-        )
-    )
-    with np.errstate(all="ignore"):
-        try:
-            q = np.asarray(model.qf(np.array([0.01, 0.5, 0.99])), float)
-        except Exception:
-            q = np.array([1.0, 2.0, 3.0])
-    q = q[np.isfinite(q)]
-    lo, hi = (q.min(), q.max()) if q.size else (0.0, 10.0)
-    span = max(hi - lo, 1.0)
-    x = np.sort(
-        np.concatenate(
-            [
-                np.linspace(lo - span, hi + 2 * span, 120),
-                lo + span * 10 ** -rng.uniform(0, 12, 30),
-                [-1.0, 0.0, 1e300, np.inf],
-            ]
-        )
-    )
-    return {"qf": p, "sf": x, "ff": x}
-
-
-@pytest.mark.parametrize(
-    "case", cases_for("query_order", where=_plain_distribution)
+#: The models that take one covariate row for every time or one row per
+#: time, and refuse one time with several rows, saying so.
+ONE_TIME_REFUSED = frozenset(
+    {
+        "surpyval.multistate.MultiStateProportionalHazards",
+        "surpyval.multistate.PanelMultiStateRegression",
+        "surpyval.multistate.ParametricMultiStateRegression",
+        "surpyval.multistate.ParametricPanelMultiStateRegression",
+        "surpyval.univariate.competing_risks"
+        ".CompetingRisksProportionalHazards",
+        "surpyval.univariate.competing_risks.regression.fine_gray"
+        ".FineGrayModel",
+        "surpyval.univariate.regression.BuckleyJamesModel",
+        "surpyval.univariate.regression.RankAFTModel",
+    }
 )
-def test_issue_1898_each_value_is_its_own(case):
-    # Each value of qf, sf and ff is the one it has asked alone, bit for
-    # bit: no iteration stops, or fallback applies, on the whole batch.
-    model = fitted(case)
-    for fname, x in _batch_queries(model).items():
-        if fname not in case.functions and fname != "qf":
-            continue
-        f = getattr(model, fname, None)
-        if f is None:
-            continue
-        with np.errstate(all="ignore"):
-            try:
-                together = np.asarray(f(x), float)
-            except (ValueError, NotImplementedError):
+
+#: The bounds whose two calls take over 10 s (likelihood-ratio searches,
+#: and a delta method by finite differences): ``slow``.
+ONE_TIME_SLOW = frozenset(
+    {
+        ("JointFrailty", "sf_cb[lr]"),
+        ("ParametricCompetingRisksRegression", "cb[cif]"),
+    }
+)
+
+
+#: What a refusal of covariate rows speaks of, and an error of numpy's
+#: about shapes does not.
+REFUSED = r"\b(rows?|covariates?)\b"
+
+
+def _one_time_bounds():
+    """(case, bound) for every bound of a function of a model with
+    covariates."""
+    params = []
+    for param in cases_for("one_time"):
+        case = param.values[0]
+        for spec in case.bounds:
+            if spec.kind != "function":
                 continue
-            alone = np.array(
-                [
-                    np.asarray(f(x[i : i + 1]), float).ravel()[0]
-                    for i in range(x.size)
-                ]
+            marks = []
+            if (case.name, spec.name) in ONE_TIME_SLOW:
+                marks.append(pytest.mark.slow)
+            if spec.nightly:
+                marks.append(pytest.mark.calibration)
+            params.append(
+                pytest.param(
+                    case, spec, id=f"{case.name}-{spec.name}", marks=marks
+                )
             )
-        np.testing.assert_array_equal(together, alone, err_msg=fname)
+    return params
 
 
-#: Parameter points that reach each family's special branches: large
-#: shapes (the incomplete gamma's saddle-point forms past a shape of 100,
-#: a GeneralizedGamma with |Q| below 0.1), the solved quantiles where
-#: they bisect, discrete tails, and heavy or bounded tails.
-HARD_POINTS_1898 = [
-    ("Gamma", [150.0, 10.0]),
-    ("Gamma", [1e4, 100.0]),
-    ("Gamma", [0.05, 1.0]),
-    ("GeneralizedGamma", [2.0, 0.3, 0.05]),
-    ("GeneralizedGamma", [2.0, 0.3, -0.08]),
-    ("GeneralizedGamma", [2.0, 0.3, 1e-4]),
-    ("GeneralizedGamma", [0.0, 1.0, 3.0]),
-    ("GeneralizedGamma", [0.0, 1.0, 30.0]),
-    ("Beta", [200.0, 300.0]),
-    ("GeneralizedF", [1.0, 0.5, 0.05, 200.0]),
-    ("BirnbaumSaunders", [0.01, 5.0]),
-    ("ExpoWeibull", [5.0, 3.0, 50.0]),
-    ("LogNormal", [2.0, 2.5]),
-    ("InverseGaussian", [1.0, 1e4]),
-    ("InverseGaussian", [3.7, 1e8]),
-    ("InverseGaussian", [0.1, 1e-6]),
-    ("Hypoexponential", [0.5, 1.5]),
-    ("Hypoexponential", [1.0, 1.0000001]),
-    ("Poisson", [50.0]),
-    ("Gamma", [99.5, 1.0]),
-    ("NegativeBinomial", [1e3, 1e-6]),
-]
-
-
-@pytest.mark.parametrize(
-    "name, params", HARD_POINTS_1898, ids=lambda v: str(v)
-)
-def test_issue_1898_each_value_is_its_own_at_hard_parameters(name, params):
-    # As above, at parameters that reach the branches a fixture does not,
-    # with probabilities and times deep in both tails, and isf.
-    import surpyval as sp
-
-    model = getattr(sp, name).from_params(params)
-    rng = np.random.default_rng(1898)
-    p = np.sort(
-        np.concatenate(
-            [
-                rng.uniform(0, 1, 40),
-                10 ** -rng.uniform(1, 300, 20),
-                1 - 10 ** -rng.uniform(1, 16, 20),
-                [5e-324],
-            ]
-        )
-    )
-    with np.errstate(all="ignore"):
-        q = np.array(
-            [
-                float(np.ravel(model.qf(np.array([v])))[0])
-                for v in (1e-6, 0.5, 1 - 1e-6)
-            ]
-        )
-    q = q[np.isfinite(q)]
-    lo, hi = (q.min(), q.max()) if q.size else (0.0, 10.0)
-    span = max(hi - lo, 1.0)
-    x = np.sort(
-        np.concatenate(
-            [
-                np.linspace(max(lo - span, 0.0), hi + 5 * span, 70),
-                hi + span * 10 ** rng.uniform(0, 3, 20),
-                [0.0, 1e300, np.inf],
-            ]
-        )
-    )
-    if name in ("Poisson", "NegativeBinomial"):
-        x = np.floor(x)
-    names = ("qf", "isf", "sf", "ff", "df", "hf", "Hf", "log_sf", "log_ff")
-    for fname in names:
-        f = getattr(model, fname, None)
-        if f is None:
+def _paired_calls(case, model):
+    """``(label, method, values, call)`` of each function of a model with
+    covariates, and of its ``qf(p, Z)`` (which the registry lists only
+    where it needs no covariates): ``call(values, Z)`` calls it."""
+    for fname, event in calls(case):
+        if fname in case.jump_functions:
+            # (a jump between the query's points: not a function of the
+            # time alone)
             continue
-        arg = p if fname in ("qf", "isf") else x
-        with np.errstate(all="ignore"):
-            together = np.asarray(f(arg), float)
-            alone = np.array(
-                [
-                    np.asarray(f(arg[i : i + 1]), float).ravel()[0]
-                    for i in range(arg.size)
-                ]
-            )
-        np.testing.assert_array_equal(together, alone, err_msg=fname)
+
+        def function(x, Z, fname=fname, event=event):
+            return call_native(case, model, fname, x, Z, event)
+
+        yield fname, getattr(model, fname), query(case, fname), function
+    if "qf" not in case.functions and hasattr(model, "qf"):
+        takes = inspect.signature(model.qf).parameters
+        kwargs = {k: v for k, v in case.call_kwargs.items() if k in takes}
+
+        def quantile(p, Z):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return model.qf(p, Z, **kwargs)
+
+        yield "qf", model.qf, Q_PROBS, quantile
+
+
+def _paired_bound(case, spec, model):
+    """The first function ``spec`` bounds, two-sided, as
+    :func:`_paired_calls` gives a function: ``(method, values, call)``."""
+    kwargs = dict(spec.kwargs)
+    if spec.on:
+        kwargs["on"] = spec.on[0]
+    if "stratum" in case.call_kwargs:
+        kwargs.setdefault("stratum", case.call_kwargs["stratum"])
+    cause = case.events[:1] if spec.per_cause else ()
+    if spec.on or spec.point != "qf":
+        x = np.asarray(spec.query, float) if spec.query else case.x
+    else:
+        x = Q_PROBS
+    method = getattr(model, spec.method)
+
+    def bound(x, Z):
+        # (the values: the warnings are test_warnings.py's)
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            return method(x, Z, *cause, **kwargs)
+
+    return method, x, bound
+
+
+def _check_one_time(case, label, f, t, Z):
+    """``f(t, Z)``, one time ``t`` with the rows ``Z``, against ``f`` at
+    ``t`` repeated once per row, with the time given as a scalar and as an
+    array of one."""
+    if case.model_class in ONE_TIME_REFUSED:
+        try:
+            f(t, Z)
+        except ValueError as e:
+            assert re.search(REFUSED, str(e)), e
+            return
+        # (a function that pairs them, as the Cox causes' sf does)
+    try:
+        ref = np.asarray(f(np.full(len(Z), t), Z), float)
+    except ValueError:
+        # A model of one covariate vector a call refuses rows either way.
+        assert case.z_style == "single", label
+        with pytest.raises(ValueError):
+            f(t, Z)
+        return
+    assert ref.shape[0] == len(Z), (label, ref.shape)
+    for x in (t, np.array([t])):
+        got = np.asarray(f(x, Z), float)
+        assert got.shape == ref.shape, (label, got.shape, ref.shape)
+        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0, err_msg=label)
+
+
+def _check_unpaired(label, method, f, x, Z):
+    """Two times with three rows are refused, and the refusal says to
+    pass ``grid=True`` where ``method`` takes it, and only there (a cure
+    or a zero-inflated regression's functions take it by keyword)."""
+    with pytest.raises(ValueError) as refusal:
+        f(x[:2], Z[:3])
+    said = str(refusal.value)
+    assert re.search(REFUSED, said), (label, said)
+    takes_grid = any(
+        p.name == "grid" or p.kind is p.VAR_KEYWORD
+        for p in inspect.signature(method).parameters.values()
+    )
+    assert ("grid=True" in said) == takes_grid, (label, said)
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_one_time_with_several_rows(case):
+    model = fitted(case)
+    for label, _, x, f in _paired_calls(case, model):
+        _check_one_time(case, label, f, x[len(x) // 2], case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_one_time_with_several_rows_bounds(case, spec):
+    """Of the first function the method bounds, two-sided."""
+    _, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_one_time(case, spec.name, bound, x[len(x) // 2], case.Z[:4])
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_rows_that_do_not_pair(case):
+    model = fitted(case)
+    for label, method, x, f in _paired_calls(case, model):
+        _check_unpaired(label, method, f, x, case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_rows_that_do_not_pair_bounds(case, spec):
+    method, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_unpaired(spec.name, method, bound, x, case.Z)

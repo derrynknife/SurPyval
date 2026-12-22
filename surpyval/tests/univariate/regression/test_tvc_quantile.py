@@ -480,3 +480,57 @@ def test_qf_tvc_before_the_baseline_starts_finds_a_rise_before_a_fall():
         [H_closed(x) for x in q], target, rtol=1e-9, atol=0
     )
     np.testing.assert_allclose(q, [1.2273e-4, 0.012775], rtol=1e-3)
+
+
+@pytest.mark.parametrize("start", [None, -30.0], ids=["from-0", "start"])
+def test_issue_1858_a_hazard_that_falls_to_0_inside_a_segment(start):
+    # Weibull H_0(x) = (x / a)^b plus c times the integral of Z from 0, x -
+    # 61 x^2 / 400: the hazard is 0 at 3.4819, between two ages of the
+    # search's grid, which stepped over the whole rise of H before it: both
+    # answers were inf, with a warning of a negative hazard.
+    from scipy.optimize import brentq
+
+    m = _fit("WeibullAH")
+    a, b, c = m.params
+    path = CovariatePath.from_points([-50, 0, 200], [1, 1, -60])
+
+    def H_closed(x):
+        return (x / a) ** b + c * (x - 61 * x**2 / 400)
+
+    peak = brentq(
+        lambda x: b / a * (x / a) ** (b - 1) + c * (1 - 61 * x / 200),
+        1.0,
+        10.0,
+        xtol=1e-14,
+    )
+    assert peak == pytest.approx(3.4819, abs=1e-4)
+    p = np.array([0.0139, 0.01398])
+    exact = [
+        brentq(lambda x: H_closed(x) - t, 0.0, peak, xtol=1e-14)
+        for t in -np.log1p(-p)
+    ]
+    np.testing.assert_allclose(exact, [3.20503155, 3.40307222], atol=1e-8)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        q = m.qf_tvc(p, path, start=start)
+    np.testing.assert_allclose(q, exact, rtol=1e-8)
+    # up to the peak itself, and never past it
+    top = H_closed(peak)
+    share = -np.expm1(-top * np.array([1 - 1e-6, 1 + 1e-6]))
+    with pytest.warns(RuntimeWarning, match="additive hazard"):
+        q = m.qf_tvc(share, path, start=start)
+    assert q[0] == pytest.approx(peak, rel=2e-3) and q[1] == np.inf
+
+
+def test_issue_1858_a_falling_baseline_on_a_step_schedule():
+    # H = sqrt(t / 100) - 0.003 t rises to 0.8333 at t = 277.8, then falls:
+    # the grid's ages on either side have H = 0.8315 and 0.7552.
+    m = _fit("WeibullAH").with_params([100.0, 0.5, 0.001])
+    peak = 100 * (0.5 / 0.3) ** 2
+    top = np.sqrt(peak / 100) - 0.003 * peak
+    share = np.array([0.5, 0.99, 0.9999])
+    # with u = sqrt(t / 100): 0.3 u^2 - u + H = 0, its smaller root
+    u = (1 - np.sqrt(1 - 1.2 * top * share)) / 0.6
+    low = StepSchedule.constant([-3.0])
+    q = m.qf_tvc(-np.expm1(-top * share), low)
+    np.testing.assert_allclose(q, 100 * u**2, rtol=1e-9)

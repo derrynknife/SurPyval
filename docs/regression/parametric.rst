@@ -123,6 +123,78 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+**A fit that prints "Maximum: local".** Many additive hazards models print
+this::
+
+    Maximum             : local. The likelihood has no highest point for this data,
+                          which is common for additive hazards. These are the
+                          sensible estimates, and nothing is wrong with your data.
+
+Usually there is nothing to do about it. The estimates are at a peak of the
+likelihood, and the standard errors and the Wald bounds describe that peak.
+The line says only that the likelihood is higher somewhere else, at
+parameters that describe nothing real. ``model.maximum`` is then
+``"local maximum"``.
+
+With few units (30 or fewer, say), look at the baseline all the same. Now and
+then the peak itself puts almost all of the baseline's failures at the last
+few times: a Weibull ``beta`` far above what the subject allows, with a wide
+interval. Then hold that parameter, as shown below, or use a simpler baseline.
+
+The line is common where the covariates are positive. In simulated samples of
+50 units with one covariate and a Weibull baseline, it came up in 198 of 200
+fits to complete data and in 172 of 200 with about 20% of the units censored.
+It never came up with a covariate centred on 0, or one that marks two groups
+(0 or 1): a failure with no covariate effect needs the baseline.
+
+*Why.* Where the largest observation is a failure, a baseline that can
+concentrate at one time can be squeezed into it: a Weibull's ``alpha`` at
+that time and ``beta`` growing, a Normal's ``sigma`` falling to 0. Such a
+baseline says that nothing fails but by the covariates until one instant,
+when everything does. If the covariate term alone can account for every
+earlier failure (some coefficients give a positive :math:`\beta'Z` at each),
+the log-likelihood then rises without limit, as the log of the baseline's
+hazard at the last failure. The same is known of a three-parameter Weibull
+whose threshold nears the first failure (Smith, 1985). It happens on the
+Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and Gompertz baselines;
+the Exponential's hazard is constant, and cannot. The other baselines
+``AH(dist)`` takes, one of your own included, are not checked for it.
+
+How remote the higher values are depends on the size of the sample: in
+simulations of complete data on a Weibull baseline of shape 2, the shape had
+to pass about 600 with 20 units, 4e5 with 60 and 1e37 with 500 (medians) for
+the likelihood to be above the fit's.
+
+To be rid of it, hold the parameter that runs off (``fixed={'beta': value}``
+on a Weibull, ``{'sigma': value}`` on a LogNormal, Normal, Gumbel or
+Logistic, ``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a
+Gompertz), or fit a proportional hazards model, whose covariates cannot
+account for a failure where the baseline's hazard is 0.
+
+Likelihood-ratio bounds are offered on an Exponential baseline alone
+(``ExponentialAH``), where they were checked against an independent search
+of the likelihood-ratio region. On every other baseline, one of your own
+included, they are a known gap: the search can stop short of the region's
+extreme with no warning. A 95% bound was found 7.8% short on
+``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
+``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
+BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
+``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
+on ``GammaAH`` and 4.5% on ``GumbelAH``. So
+``method='lr'`` on any of their bounds raises a ``ValueError`` (and on a
+competing-risks or multi-state model with such a cause or transition). Use
+``method='bootstrap'`` or ``method='bca'``.
+
+At small sample sizes every bound method of an additive hazards model can
+fall short of its nominal level on some targets. In a study of 74
+simulated ``WeibullAH`` fits of 32 units (95% two-sided bounds; standard
+error about 0.03 to 0.04), the lowest coverage seen for each method was:
+the bootstrap 0.865 (a coefficient), BCa 0.811 (the baseline's shape,
+``beta``) and Wald 0.784 (``beta``). The Wald bound, the default and the
+only bound of a ``WeibullAH`` fit to time-varying covariates, is
+approximate in small samples. On such fits the bootstrap often warns that
+some of its refits did not reach a verified maximum.
+
 Pre-built instances: ``ExponentialAH``, ``NormalAH``, ``WeibullAH``,
 ``GumbelAH``, ``LogisticAH``, ``LogNormalAH``, ``GammaAH``.
 
@@ -279,7 +351,11 @@ lines between points (``from_points``, a repeated time being a jump) or a
 vectorised function of time (``from_callable``), either optionally periodic.
 ``sf_tvc`` / ``Hf_tvc`` integrate the model's hazard along it to a relative
 error of about ``1e-10`` (``cb_tvc`` and ``mean_tvc`` build on them), and Cox
-sums its baseline jumps along it exactly.
+sums its baseline jumps along it exactly. A function of time with kinks or
+jumps needs them listed in ``breakpoints`` for an exact answer. With none
+listed they are looked for: a jump is reached to about ``1e-10`` and a kink to
+a few ``1e-9``, and a brief change, one that comes and goes between a few of
+the times sampled, can be missed whole, with no warning.
 It is a known, external path. A fitted model is evaluated along it, and
 item records whose ``time_varying_covariates`` are paths are fitted on
 them, each path cut into steps (``to_steps``) that are halved until the

@@ -23,6 +23,7 @@ from surpyval.serialisation import (
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
+    not_estimated_bound,
     warn_aliased,
 )
 from surpyval.univariate.regression._penalised import (
@@ -369,10 +370,11 @@ class ProportionalIntensityModel(
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
-        Z = named_covariates(Z, self.feature_names)
         if hasattr(self.dist, "inv_cif"):
+            Z = np.asarray(self._query_rows(x, Z), dtype=float)
             return self.dist.inv_cif(
-                x / np.exp(self._coef() @ Z), *self.params
+                np.asarray(x, dtype=float) / np.exp(Z @ self._coef()),
+                *self.params,
             )
         else:
             raise ValueError(f"Inverse cif undefined for {self.dist.name}")
@@ -861,6 +863,21 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("param_cb", method)
+        names = self.parameter_names
+        if name in names and self.aliased.size:
+            k = names.index(name)
+            if k >= len(self.params) and not self._estimated()[k]:
+                # An aliased coefficient (held at 0 in the fit) has no
+                # bound by any method: nan with one warning that says so,
+                # before a method's own nan answers in its place.
+                check_alpha_ci(alpha_ci)
+                check_option("bound", bound, BOUNDS)
+                # What the method refuses is refused first (#1985).
+                if method not in ("wald", "lr"):
+                    from surpyval._bootstrap import check_refits
+
+                    check_refits(n_boot, random_state)
+                return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
         check_alpha_ci(alpha_ci)
@@ -926,7 +943,7 @@ class ProportionalIntensityModel(
         check_alpha_ci(alpha_ci)
         self._check_inference()
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        Z = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        Z = np.asarray(self._query_rows(x, Z), dtype=float)
         n_dist_params = len(self.params)
         baseline = getattr(self.dist, function)
 

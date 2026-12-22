@@ -16,6 +16,7 @@ from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
 )
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate.parametric import (
     ParametricMultiState,
     ParametricMultiStateRegression,
@@ -349,6 +350,30 @@ class _PanelFit:
     truncation_error: float = 0.0
     _omitted: list
 
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn, once a call, that the likelihood-ratio search may stop
+        short of its region (``_bounds.warn_may_stop_short``, #2016)."""
+        from surpyval.multistate._bounds import warn_may_stop_short
+
+        warn_may_stop_short(
+            (
+                "a state occupation probability"
+                if what == "P"
+                else "an expected length of stay"
+            ),
+            (est > 0) & (est < span),
+            alpha_ci,
+            bound,
+            getattr(self, "_fitters", None) is not None,
+        )
+
     @classmethod
     def fit_bayes(cls, *args: Any, **kwargs: Any) -> Any:
         """Refuses: there is no Bayesian fit to states seen at visits yet.
@@ -409,6 +434,8 @@ class _PanelFit:
                 pdata, hazard, pattern, cls._batched(rows), max_moves
             )
 
+        names = pdata.tm.transition_names()
+
         def hazards(models: list, p: int) -> Any:
             def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
                 out = np.empty((t.size, len(models)))
@@ -417,7 +444,7 @@ class _PanelFit:
                         out[:, h] = np.ravel(hazard(m, t, rate, p))
                 return out
 
-            return H
+            return TransitionHazards(H, models, names, fitting=True)
 
         one = cls._batched(rows)
 
@@ -615,10 +642,18 @@ class _PanelFit:
         few = np.flatnonzero(counts < FEW_MOVES)
         if few.size == 0:
             return
+        from surpyval.multistate._bounds import lr_gap
         from surpyval.utils.warnings import caller_stacklevel
 
         names = tm.transition_names()
         listed = ", ".join(f"{names[k]} {counts[k]}" for k in few)
+        # (a transition whose model refuses the likelihood ratio as a
+        # documented gap: the bootstrap alone is named)
+        use = (
+            "method='bootstrap'"
+            if lr_gap(self) is not None
+            else "method='lr' or method='bootstrap'"
+        )
         warnings.warn(
             f"{few.size} of the {counts.size} transitions had fewer than "
             f"{FEW_MOVES} observed moves (a unit seen in the first state "
@@ -627,7 +662,7 @@ class _PanelFit:
             "on them (cb, length_of_stay_cb) are unreliable with so few; "
             f"in simulation 95% bounds on a transition's parameters covered "
             f"as little as 74% below {FEW_MOVES}, and at least 92% from "
-            f"{FEW_MOVES} up. Use method='lr' or method='bootstrap' for "
+            f"{FEW_MOVES} up. Use {use} for "
             "cb and length_of_stay_cb, or add units or follow-up.",
             UserWarning,
             stacklevel=caller_stacklevel(),
@@ -779,7 +814,8 @@ class ParametricPanelMultiState(_PanelFit, ParametricMultiState):
     ``method='lr'``, the profile likelihood of the visits over every
     transition's parameters, and ``method='bootstrap'``, the percentile
     interval over refits to the subjects resampled with all their
-    visits.
+    visits. The likelihood-ratio bound can stop short of its region (the
+    search does not find every extreme) and says so in a warning.
 
     Every transition is fitted at once (BFGS on the log of positive
     parameters, from each distribution fitted to the exponential of a

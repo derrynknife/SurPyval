@@ -38,7 +38,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    warn_end_refits,
+)
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -49,6 +54,7 @@ from surpyval.utils.linalg import (
     scale_free_hessian,
     sf_link_bound,
 )
+from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import covariate_rows
 
 from ._clock import StressClock, stress_row
@@ -202,23 +208,18 @@ def _plain_information_inverse(model: Any, phi: npt.NDArray) -> npt.NDArray:
     return safe_inv(H)
 
 
-def wald_method(where: str, method: Any) -> Any:
-    """``method`` with ``'analytic'``, the delta-method bound's name before
-    v0.33, read as ``'wald'``, with a FutureWarning that names it (D3, 10
-    Dec 2026; the package's renamed values warn so, by the parent's ruling
-    of 11 Dec 2026); any other value as it is."""
-    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
-
+def refuse_analytic(where: str, method: Any) -> None:
+    """Refuse ``method='analytic'`` (any case), the delta-method bound's
+    name until v0.34, naming ``'wald'``."""
     if isinstance(method, str):
-        method = method.lower() if method.lower() == "analytic" else method
-    return renamed_value(
-        where,
-        "method",
-        method,
-        {"analytic": "wald"},
-        removed_in=REMOVED_IN,
-        same="the same bound",
-    )
+        removed_value(
+            where,
+            "method",
+            method.lower(),
+            {"analytic": "wald"},
+            "0.34",
+            same="the same bound",
+        )
 
 
 def life_parameter_covariance(model: Any, method: str = "wald") -> npt.NDArray:
@@ -233,7 +234,7 @@ def life_parameter_covariance(model: Any, method: str = "wald") -> npt.NDArray:
     step-stress model the joint one of its life parameters and its clock
     (:func:`clock_parameter_covariance`).
     """
-    method = wald_method("life_parameter_covariance", method)
+    refuse_analytic("life_parameter_covariance", method)
     if method != "wald":
         raise ValueError(
             "life_parameter_covariance supports method='wald' (the "
@@ -734,6 +735,7 @@ def bootstrap_cb(
         "closer to the threshold, would settle them",
     )
     if kind == "bootstrap":
+        warn_end_refits(curves, alpha_ci, bound)
         return percentile_bounds(curves, alpha_ci, bound)
     from surpyval.univariate._refit_bounds import bca_bounds
 
@@ -750,6 +752,7 @@ def bootstrap_cb(
         weights,
         alpha_ci,
         bound,
+        alternative="method='wald'",
     )
     return out
 

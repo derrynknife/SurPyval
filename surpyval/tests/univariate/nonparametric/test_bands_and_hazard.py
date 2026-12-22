@@ -1185,6 +1185,53 @@ def test_turnbull_band_refuses_interval_and_left_censored_rows(method, bound):
             assert part in message
 
 
+@pytest.mark.parametrize(
+    "method",
+    [
+        "hall-wellner",
+        "nair",
+        "equal-precision",
+        "bootstrap",
+        "lr",
+        "wald",
+        "bca",
+        "no-such-band",
+    ],
+)
+def test_turnbull_band_on_interval_data_refuses_every_method_alike(method):
+    # The data are checked before the method's name (#1938): every method
+    # gets the refusal that names cb(x). 'lr' and 'wald' named
+    # method='hall-wellner', which refuses on the same fit.
+    model = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
+    with pytest.raises(ValueError) as error:
+        model.band(method=method)
+    message = str(error.value)
+    assert message.startswith("band() is not offered for a Turnbull")
+    for part in ("(6 units)", "n^(1/3)", "Use cb(x)"):
+        assert part in message
+    assert "method='hall-wellner'" not in message
+
+
+@pytest.mark.parametrize(
+    "method, words",
+    [
+        ("lr", "Use method='hall-wellner' (the default)"),
+        ("wald", "method='hall-wellner' (the default), or cb(x)"),
+        ("no-such-band", "'method' must be one of"),
+        ("bootstrap", "method='bootstrap' is not offered for a Turnbull"),
+    ],
+)
+def test_turnbull_band_method_refusals_kept_where_bands_are_offered(
+    method, words
+):
+    # On exact and right-censored data the bands are offered, and a
+    # method that is not one of them keeps its own message.
+    model = fit_turnbull_quietly(x=[1.0, 2, 3, 4, 5, 6], c=[0, 1, 0, 0, 1, 0])
+    with pytest.raises(ValueError) as error:
+        model.band(method=method)
+    assert words in str(error.value)
+
+
 def test_turnbull_band_refuses_right_truncated_data():
     # With right truncation the Turnbull estimate is not the Kaplan-Meier
     # (which refuses tr), so no Brownian-bridge band is established.

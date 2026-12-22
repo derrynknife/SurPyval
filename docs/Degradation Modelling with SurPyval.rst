@@ -1537,9 +1537,8 @@ along the history and the plan. ``predict_failure_time`` and
 ``predict_remaining_life`` take the same ``Z`` and ``Z_future``.
 ``induced_life(Z=...)`` pushes the whole population of paths through the
 threshold under any stress or profile. The two-stage confidence bounds are
-Wald by default (``method='wald'``; ``'analytic'``, its name before
-v0.33, is deprecated): with ``population_method='moments'`` the clock and every
-unit's path are, together, one least-squares fit, so the joint covariance of
+Wald by default (``method='wald'``): with ``population_method='moments'`` the
+clock and every unit's path are, together, one least-squares fit, so the joint covariance of
 the stress coefficients and the pseudo failure times follows in closed form
 (every pseudo failure time shares the estimated clock, so they are
 correlated), and the bound on life under a stress carries the uncertainty of

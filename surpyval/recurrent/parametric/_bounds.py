@@ -59,10 +59,12 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     jackknife_acceleration,
     jackknife_draws,
+    one_end_warning,
     past_half,
     percentile_interval,
     refuse_past_half,
 )
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval.utils.warnings import caller_stacklevel
 
 #: Why one system has no bootstrap bound, and what to use (D2).
@@ -134,7 +136,9 @@ def lr_param_cb(
     from surpyval._likelihood_ratio.profile import profile_bounds
 
     region = lr_region(model) if region is None else region
-    return profile_bounds(region, name, alpha_ci, bound)
+    with bound_as_asked(instead=lr_instead(model)):
+        warn_limit_inside(model, alpha_ci, bound)
+        return profile_bounds(region, name, alpha_ci, bound)
 
 
 def lr_function_cb(
@@ -154,9 +158,24 @@ def lr_function_cb(
     is 0 or not finite at the estimate (a power law's intensity at 0),
     its log has no value to search from, and the bound is ``nan``, with a
     warning, as the Wald bound is."""
+    region = lr_region(model) if region is None else region
+    with bound_as_asked(instead=lr_instead(model)):
+        return _lr_function_cb(model, f, x, alpha_ci, bound, zero, region)
+
+
+def _lr_function_cb(
+    model: Any,
+    f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    x: npt.NDArray,
+    alpha_ci: float,
+    bound: str,
+    zero: Callable[[float], bool],
+    region: Any,
+) -> npt.NDArray:
+    """``lr_function_cb`` with its region found."""
     from surpyval._likelihood_ratio.profile import profile_bounds
 
-    region = lr_region(model) if region is None else region
+    warn_limit_inside(model, alpha_ci, bound)
     x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
     width = 2 if bound == "two-sided" else 1
     out = np.empty((x.size, width))
@@ -185,6 +204,152 @@ def lr_function_cb(
             stacklevel=caller_stacklevel(),
         )
     return out if bound == "two-sided" else out[:, 0]
+
+
+def lr_instead(model: Any) -> str | None:
+    """What a likelihood-ratio warning on ``model``'s bound says to use
+    (its ``_lr_instead``: the bounds the fit in hand offers), or ``None``
+    where the model does not say (the warning then names no method)."""
+    instead = getattr(model, "_lr_instead", None)
+    if not callable(instead):
+        return None
+    try:
+        return instead()
+    except Exception:
+        return None
+
+
+def limit_deviance(model: Any) -> float | None:
+    """The deviance of a growth model's limiting process (a constant rate,
+    or one rising as a power of time or effort, at the edge of the
+    parameters) against the maximum-likelihood fit: twice the fit's
+    log-likelihood less the limit's greatest (the fitter's own, as its
+    fit compares them); ``None`` for a model with no such limit, and
+    ``nan`` where it cannot be found (any error here, the fitter's limit
+    likelihoods among it: the bound then warns that it is not confirmed,
+    and the call goes on as it would without the rule)."""
+    try:
+        return _limit_deviance(model)
+    except Exception:
+        return float("nan")
+
+
+def _limit_deviance(model: Any) -> float | None:
+    """``limit_deviance``, kept on the model."""
+    from .clocks import ChangePoint, EffortClock
+    from .parametric_recurrence import ParametricRecurrenceModel
+    from .software_growth import GrowthNHPPFitter
+
+    if not isinstance(model, ParametricRecurrenceModel):
+        # (a shared-frailty or regression model's likelihood is not the
+        # one the growth fitters' limits are of)
+        return None
+
+    kept = model.__dict__.get("_limit_deviance_kept", False)
+    if kept is not False:
+        return kept
+    model.__dict__["_limit_deviance_kept"] = float("nan")
+    fitter, data = getattr(model, "dist", None), getattr(
+        model, "_event_data", None
+    )
+    out: float | None = None
+    limits: list[float] = []
+    if data is not None and getattr(model, "how", None) == "MLE":
+        if isinstance(fitter, ChangePoint):
+            base = fitter.base
+            if isinstance(base, GrowthNHPPFitter) and base._limit_powers():
+                ratio = float(np.asarray(model.params, dtype=float)[-1])
+                limits = [fitter._limit_log_likelihood(data, ratio)]
+        elif isinstance(fitter, (EffortClock, GrowthNHPPFitter)):
+            limits = list(fitter._limit_log_likelihoods(data))
+    if limits:
+        fitted = -float(model._neg_ll(np.asarray(model.params, dtype=float)))
+        out = 2.0 * (fitted - max(limits))
+    model.__dict__["_limit_deviance_kept"] = out
+    return out
+
+
+def below_ordinary_levels(alpha_ci: float) -> bool:
+    """Whether ``alpha_ci`` is below the ordinary levels (0.2 to 0.01),
+    where the limit rule applies (``warn_limit_deviance``): the
+    maintainer's ruling of 19 Dec 2026 is for levels below 0.01, so at
+    0.01 and above it never fires."""
+    return alpha_ci < 0.01
+
+
+def warn_limit_inside(model: Any, alpha_ci: float, bound: str) -> None:
+    """Warn that a growth model's likelihood-ratio bound below the
+    ordinary levels is not confirmed where its limiting process is inside
+    the region there (``limit_deviance``; ``warn_limit_deviance``)."""
+    if not below_ordinary_levels(alpha_ci):
+        return
+    name = getattr(getattr(model, "dist", None), "name", "growth model")
+    warn_limit_deviance(
+        limit_deviance(model),
+        alpha_ci,
+        bound,
+        f"this {name} fit",
+        "the model's limiting process",
+        lr_instead(model),
+    )
+
+
+def warn_limit_deviance(
+    deviance: float | None,
+    alpha_ci: float,
+    bound: str,
+    fit: str,
+    limit: str,
+    instead: str | None,
+) -> None:
+    """Warn that a likelihood-ratio bound at ``alpha_ci`` below 0.01 is
+    not confirmed where a limit of the model's likelihood at the edge of
+    its parameters is inside the region there (its ``deviance`` against
+    the fit at most the critical value): the searches run over the
+    model's parameters, which only approach the limit, so a bound whose
+    extreme is at the limit (the faults left, which are infinite there,
+    or a parameter that grows without bound) is short of it, and the
+    check of the bound's point (``check.check_side``) cannot see it (the
+    maintainer, 19 Dec 2026: no bound ships silent at any level). A
+    ``deviance`` of ``nan`` is one that could not be found: whether the
+    limit is inside the region is not known, and the bound warns that it
+    is not confirmed."""
+    from surpyval._likelihood_ratio.check import asked_bound, instead_text
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    if deviance is None or not below_ordinary_levels(alpha_ci):
+        return
+    level, side = signed_side(alpha_ci, bound)
+    crit = critical_value(level, side)
+    if np.isnan(deviance):
+        warnings.warn(
+            f"The likelihood-ratio bound of {fit} at alpha_ci={alpha_ci:g} "
+            f"({asked_bound(bound)}) is not confirmed: the deviance of "
+            f"{limit} against the fit could not be found, so whether the "
+            "limit is inside the likelihood-ratio region at this level "
+            f"(critical value {crit:.4g}), where the search over the "
+            "model's parameters could not reach it, is not known. "
+            f"{instead_text(instead)}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    if not deviance <= crit:
+        return
+    warnings.warn(
+        f"The likelihood-ratio bound of {fit} at alpha_ci={alpha_ci:g} "
+        f"({asked_bound(bound)}) is not confirmed: {limit} is inside the "
+        "likelihood-ratio region at this level (its deviance, "
+        f"{deviance:.4g}, is at most the critical value, {crit:.4g}), and "
+        "the search over the model's parameters only approaches it, so the "
+        f"bound may fall short of the region's extreme. "
+        f"{instead_text(instead)}.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 # -- the bootstrap ---------------------------------------------------------
@@ -483,7 +648,9 @@ def interval(
     acceleration is read value by value from the leave-one-out refits
     that determine it. ``instead`` is the bound a refused one names,
     ``why`` what leaves a value undetermined where the caller knows it
-    (a run-off), and ``names`` the values' names for the refusal."""
+    (a run-off), and ``names`` the values' names for the refusal;
+    ``instead`` is also the bound the warning of a value every refit is
+    on one side of names."""
     if bca and isinstance(rs, Simulation):
         raise ValueError(
             "The BCa interval reads the case bootstrap's jackknife, and the "
@@ -504,6 +671,7 @@ def interval(
             nan_skip=bool(missing.any()),
             instead=instead,
             names=names,
+            alternative=instead,
         )
 
     def or_nan(fit: Any) -> Any:
@@ -520,15 +688,18 @@ def interval(
     refused = past_half(missing.sum(axis=0), missing.shape[0])
     refused &= ~np.isnan(estimate)
     out = []
-    for j in range(estimate.size):
-        if refused[j]:
-            out.append(np.full(2 if bound == "two-sided" else (), np.nan))
-            continue
-        d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
-        a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
-        out.append(
-            bca_interval(draws[d, j], estimate[j], a[0], alpha_ci, bound)
-        )
+    with one_end_warning():
+        for j in range(estimate.size):
+            if refused[j]:
+                out.append(np.full(2 if bound == "two-sided" else (), np.nan))
+                continue
+            d, jk = ~missing[:, j], ~np.isnan(jack[:, j])
+            a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
+            out.append(
+                bca_interval(
+                    draws[d, j], estimate[j], a[0], alpha_ci, bound, instead
+                )
+            )
     return refuse_past_half(
         draws,
         np.array(out, dtype=float),

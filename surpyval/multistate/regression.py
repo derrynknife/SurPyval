@@ -1293,11 +1293,13 @@ class MultiStateProportionalHazards(SerialisableMixin):
         from surpyval.utils.warnings import ignoring_warnings
 
         if method == "bootstrap":
+            from surpyval._bootstrap import warn_end_refits
             from surpyval.utils.linalg import percentile_bounds
 
             draws = self._bootstrap_occupancy(
                 x, Z, state, s, from_state, n_boot, random_state
             )
+            warn_end_refits(draws, alpha_ci, bound)
             # On the forward clock a refit's probabilities can leave
             # [0, 1] where few are at risk (occupancy warns of it for the
             # fit itself); a bound on a probability does not.

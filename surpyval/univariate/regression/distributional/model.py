@@ -8,6 +8,11 @@ from typing import TYPE_CHECKING, Any
 import autograd.numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import (
+    found_so_far,
+    reports,
+    warn_unsettled,
+)
 from surpyval.serialisation import stamp_schema
 from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.removed_names import RemovedName
@@ -677,9 +682,13 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         method: str,
         n_boot: int,
         random_state: Any,
+        unsettled: list | None = None,
     ) -> npt.NDArray:
         """The bounds on the distribution's parameter ``name`` at the rows
-        of ``Z`` (see :meth:`param_cb`)."""
+        of ``Z`` (see :meth:`param_cb`). With ``unsettled`` (a list), the
+        likelihood-ratio sides not confirmed are kept there for a caller
+        that reads its own bound from these (``_parameter_lr``), not
+        warned of."""
         from surpyval.utils.validation import (
             check_alpha_ci,
             check_bound_method,
@@ -705,7 +714,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         if method == "wald":
             eta = self._parameter_wald(name, Z, alpha_ci, bound)
         elif method == "lr":
-            eta = self._parameter_lr(name, Z, alpha_ci, bound)
+            eta = self._parameter_lr(name, Z, alpha_ci, bound, unsettled)
         else:
             eta = self._parameter_bootstrap(
                 name, Z, alpha_ci, bound, n_boot, random_state, method
@@ -713,6 +722,98 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         with np.errstate(over="ignore"):
             out = np.asarray(_links.inverse(link, eta), dtype=float)
         return out if bound == "two-sided" else out.reshape(-1)
+
+    def _cured_quantile_lr(
+        self,
+        sup: Any,
+        param: str,
+        endless_at: Any,
+        rule: str,
+        probs: npt.NDArray,
+        rows: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        *args: Any,
+        **kwargs: Any,
+    ) -> npt.NDArray:
+        """A cure model's likelihood-ratio ``quantile_cb``: ``sup``'s
+        bounds, with the upper bound ``inf`` wherever ``endless_at`` the
+        profile lower bound on ``param`` at the row and ``p`` (units that
+        may never fail, so the quantile is infinite; ``rule`` says when,
+        in words). A warning names the
+        level and the bound asked for (beyond one half the searches' are
+        the other side's, and a two-sided lower end where the upper is
+        infinite is the one-sided bound at ``alpha_ci / 2``); a side of
+        the bound on ``param`` not confirmed warns on the quantile, read
+        from it."""
+        from surpyval._likelihood_ratio.check import (
+            bound_as_asked,
+            warn_read_from,
+        )
+        from surpyval._likelihood_ratio.search import signed_side
+        from surpyval.univariate.parametric._bound_check import function_advice
+
+        asked, asked_alpha = bound, alpha_ci
+        # (beyond one half, the other side's bound: its infinite end is
+        # the upper's)
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        instead = function_advice(
+            self, "quantile", probs, asked_alpha, asked, rows
+        )
+        with bound_as_asked(asked, instead, asked_alpha):
+            if bound == "lower":
+                return sup(probs, rows, alpha_ci, bound, "lr", *args, **kwargs)
+            side = "two-sided" if bound == "two-sided" else "lower"
+            lost: list = []
+            ends = np.asarray(
+                self._parameter_at_rows_cb(
+                    param, rows, alpha_ci, side, "lr", 200, None, lost
+                ),
+                dtype=float,
+            )
+            lowest = ends[:, 0] if side == "two-sided" else ends.reshape(-1)
+            endless = endless_at(lowest, probs)
+            two = bound == "two-sided"
+            out = np.full((probs.size, 2) if two else probs.size, np.nan)
+            if (~endless).any():
+                out[~endless] = sup(
+                    probs[~endless],
+                    rows[~endless],
+                    alpha_ci,
+                    bound,
+                    "lr",
+                    *args,
+                    **kwargs,
+                )
+            if endless.any():
+                if two:
+                    # the lower end of a two-sided interval at alpha is the
+                    # one-sided bound at alpha / 2
+                    out[endless, 0] = sup(
+                        probs[endless],
+                        rows[endless],
+                        alpha_ci / 2,
+                        "lower",
+                        "lr",
+                        *args,
+                        **kwargs,
+                    )
+                    out[endless, 1] = np.inf
+                else:
+                    out[endless] = np.inf
+            if lost:
+                at, found = lost[0]
+                ps = sorted({float(probs[i]) for i in at})
+                warn_read_from(
+                    f"on qf at p = {ps}",
+                    f"the likelihood-ratio bound on {param} at the same "
+                    "covariate rows (the quantile's upper bound is "
+                    f"infinite where {rule})",
+                    found,
+                    asked_alpha,
+                    asked,
+                )
+        return out
 
     def _parameter_wald(
         self, name: str, Z: Any, alpha_ci: float, bound: str
@@ -738,9 +839,20 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         z = norm.ppf(1 - alpha_ci)
         return eta - z * se if bound == "lower" else eta + z * se
 
+    @reports
     def _parameter_lr(
-        self, name: str, Z: Any, alpha_ci: float, bound: str
+        self,
+        name: str,
+        Z: Any,
+        alpha_ci: float,
+        bound: str,
+        unsettled: list | None = None,
     ) -> npt.NDArray:
+        """The likelihood-ratio bounds on parameter ``name`` at the rows
+        of ``Z``, on its link's scale. A side the search did not settle,
+        or the check after it did not confirm, warns (as ``cb_tvc_lr``),
+        naming the rows; with ``unsettled`` (a list), it is kept there
+        instead, as ``(rows, what was found)`` (``FOUND``'s keys)."""
         from surpyval._likelihood_ratio.search import (
             critical_value,
             signed_side,
@@ -748,6 +860,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
 
         from .._likelihood_ratio import lr_search
 
+        asked, asked_alpha = bound, alpha_ci
         alpha_ci, bound = signed_side(alpha_ci, bound)
         search = lr_search(self, reported=False)
         rows = np.asarray(
@@ -767,7 +880,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             return float(np.ravel(np.asarray(value, dtype=float))[0])
 
         big = float(np.finfo(float).max)
-        lower, upper, failed, _ = search._side_by_side(
+        lower, upper, failed, unsure = search._side_by_side(
             psi_of,
             np.arange(rows.shape[0], dtype=float),
             lambda i: (name, rows[i].tobytes()),
@@ -778,6 +891,14 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             want,
             falling=False,
         )
+        if unsure and unsettled is not None:
+            unsettled.append((sorted(set(unsure)), found_so_far()))
+        elif unsure:
+            warn_unsettled(
+                f"on {name} at rows {sorted(set(unsure))}",
+                asked_alpha,
+                asked,
+            )
         if failed:
             warnings.warn(
                 "The likelihood-ratio bound on {} could not be found at {} "

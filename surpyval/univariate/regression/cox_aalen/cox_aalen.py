@@ -109,6 +109,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     percentile_interval,
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -141,7 +142,14 @@ from surpyval.utils.validation import (
     refuse_unused_bootstrap_options,
 )
 
-from .._aliasing import aliased_columns, constant_columns, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    aliased_rows,
+    constant_columns,
+    warn_aliased,
+    warn_not_estimated,
+)
 from .._concordance import ConcordanceMixin
 from .._early_stop import beyond, warn_if_stopped
 from .._fit_skeleton import draws_by_row
@@ -689,11 +697,23 @@ class CoxAalenModel(
                 f"Unknown coefficient {name!r}; this model's multiplicative "
                 f"coefficients are {names}."
             )
+        if name is not None:
+            aliased = aliased_bound(
+                self,
+                name,
+                bound,
+                lambda: self._check_param_cb(method, n_boot, random_state),
+            )
+            if aliased is not None:
+                # (a one-sided bound is a scalar here, as for the others)
+                return aliased if bound == "two-sided" else aliased[0]
         if method == "bootstrap":
             out = self._bootstrap_param_cb(
                 alpha_ci, bound, n_boot, random_state
             )
-            return out if name is None else out[names.index(name)]
+            if name is not None:
+                return out[names.index(name)]
+            return aliased_rows(self, out, names)
         refuse_unused_bootstrap_options(n_boot, random_state, method)
         b = np.asarray(self.beta, dtype=float)
         se = self.standard_errors(robust)
@@ -703,7 +723,20 @@ class CoxAalenModel(
         else:
             z = norm.isf(alpha_ci)
             out = b - z * se if bound == "lower" else b + z * se
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        return aliased_rows(self, out, names)
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "bootstrap":
+            check_refits(200 if n_boot is None else n_boot, random_state)
+        else:
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
 
     # -- the cumulative coefficients --------------------------------------
 
@@ -852,19 +885,31 @@ class CoxAalenModel(
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
         if method == "bootstrap":
-            return self._bootstrap_cumulative_cb(
+            out = self._bootstrap_cumulative_cb(
                 t, cols, alpha_ci, bound, n_boot, random_state
             )
-        refuse_unused_bootstrap_options(n_boot, random_state, method)
-        A = self._cumulative_at(t)[:, cols]
-        var = np.diagonal(self._at(self._A_cov, t), axis1=1, axis2=2)
-        with np.errstate(invalid="ignore"):
-            se = np.sqrt(np.maximum(var[:, cols], 0.0))
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            return np.stack([A - z * se, A + z * se], axis=-1)
-        z = norm.isf(alpha_ci)
-        return A - z * se if bound == "lower" else A + z * se
+        else:
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
+            A = self._cumulative_at(t)[:, cols]
+            var = np.diagonal(self._at(self._A_cov, t), axis1=1, axis2=2)
+            with np.errstate(invalid="ignore"):
+                se = np.sqrt(np.maximum(var[:, cols], 0.0))
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([A - z * se, A + z * se], axis=-1)
+            else:
+                z = norm.isf(alpha_ci)
+                out = A - z * se if bound == "lower" else A + z * se
+        # An aliased additive column's cumulative coefficient (nan in A)
+        # has no bound by any method, before the first event time too:
+        # its entries are nan, with one warning naming it.
+        column = np.r_[-1, np.asarray(self.additive, dtype=int)][cols]
+        held = np.isin(column, self.aliased)
+        if held.any():
+            out = np.array(out, dtype=float)
+            out[:, held] = np.nan
+            warn_not_estimated([self.term_names[j] for j in cols[held]])
+        return out
 
     def _cumulative_at(self, t: npt.NDArray) -> npt.NDArray:
         """``A`` at the times ``t``: ``nan`` at a ``nan`` time and past
@@ -910,6 +955,7 @@ class CoxAalenModel(
             estimate.ravel(),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=[f"{n} at {s:g}" for s in t for n in names],
         )
         out = out.reshape(estimate.shape + out.shape[1:])
@@ -1179,11 +1225,11 @@ class CoxAalenModel(
             "method='wald'",
         )
         draws = fits.values.reshape(-1, self.beta.size)
-        warn_unestimated(
-            np.sum(np.isnan(draws), axis=0),
-            draws.shape[0],
-            self.parameter_names,
-        )
+        # (an aliased coefficient, which the model itself does not
+        # estimate, is not counted: param_cb says so of it)
+        missing = np.sum(np.isnan(draws), axis=0)
+        missing[np.isnan(self.beta)] = 0
+        warn_unestimated(missing, draws.shape[0], self.parameter_names)
         return percentile_interval(
             draws,
             alpha_ci,
@@ -1191,6 +1237,7 @@ class CoxAalenModel(
             self.beta,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
 
     def _bootstrap_cb(
@@ -1241,6 +1288,7 @@ class CoxAalenModel(
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
 

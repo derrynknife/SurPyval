@@ -720,6 +720,11 @@ class MixtureCureModel(DistributionalRegressionModel):
 
     # -- the two parts ------------------------------------------------------
 
+    _share_kind = "limit"
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        return -np.log1p(-self.model._dist_params_at(Z, params)[-1])
+
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
         """The latency's parameters and the susceptible probability at
         each row of ``Z``."""
@@ -795,8 +800,9 @@ class MixtureCureModel(DistributionalRegressionModel):
         array([0.47, 0.73, 1.  ])
         """
         t = onp.asarray(x, dtype=float)
-        S = onp.asarray(self.sf(t, Z), dtype=float)
         cure = onp.asarray(self.cure_probability(Z), dtype=float)
+        check_paired_rows(t.size, cure.size, grid=False)
+        S = onp.asarray(self.sf(t, Z), dtype=float)
         with onp.errstate(all="ignore"):
             out = cure / S
         return onp.where(onp.isnan(S), onp.nan, onp.minimum(out, 1.0))
@@ -923,52 +929,20 @@ class MixtureCureModel(DistributionalRegressionModel):
         level; that side is not searched, and the other is the one-sided
         bound at the same critical value."""
         sup = super()._quantile_cb_rows
-        if method == "lr":
-            from surpyval._likelihood_ratio.search import signed_side
-
-            # (beyond one half, the other side's bound: its infinite end
-            # is the upper's)
-            alpha_ci, bound = signed_side(alpha_ci, bound)
-        if method != "lr" or bound == "lower":
+        if method != "lr":
             return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
-        side = "two-sided" if bound == "two-sided" else "lower"
-        lfp = onp.asarray(
-            self._parameter_at_rows_cb(
-                "lfp_p", rows, alpha_ci, side, "lr", 200, None
-            ),
-            dtype=float,
+        return self._cured_quantile_lr(
+            sup,
+            "lfp_p",
+            lambda low, q: low <= q,
+            "lfp_p's lower bound is at most p",
+            probs,
+            rows,
+            alpha_ci,
+            bound,
+            *args,
+            **kwargs,
         )
-        lowest = lfp[:, 0] if side == "two-sided" else lfp.reshape(-1)
-        endless = lowest <= probs
-        two = bound == "two-sided"
-        out = onp.full((probs.size, 2) if two else probs.size, onp.nan)
-        if (~endless).any():
-            out[~endless] = sup(
-                probs[~endless],
-                rows[~endless],
-                alpha_ci,
-                bound,
-                method,
-                *args,
-                **kwargs,
-            )
-        if endless.any():
-            if two:
-                # the lower end of a two-sided interval at alpha is the
-                # one-sided bound at alpha / 2
-                out[endless, 0] = sup(
-                    probs[endless],
-                    rows[endless],
-                    alpha_ci / 2,
-                    "lower",
-                    method,
-                    *args,
-                    **kwargs,
-                )
-                out[endless, 1] = onp.inf
-            else:
-                out[endless] = onp.inf
-        return out
 
     def mean(self, Z: Any, *, susceptible: bool = False) -> Any:
         """

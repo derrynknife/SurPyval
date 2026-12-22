@@ -20,10 +20,10 @@ from surpyval.serialisation import (
     Maximum,
     SerialisableMixin,
 )
-from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.recurrent_data import notes_text
+from surpyval.utils.removed_names import removed_value
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes
@@ -66,23 +66,20 @@ EXACT_REFUSAL = (
 )
 
 
-def exact_from_crow(where: str, method: Any) -> Any:
-    """``method``, with ``"crow"`` (any case), the old name of
-    ``"exact"`` on a ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb``,
-    read as ``"exact"`` and a ``FutureWarning`` (deprecated in v0.33;
-    the maintainer's decision D3, ``DECISIONS.md``, 10 Dec 2026). Where
-    there is no Crow bound, ``"crow"`` is left as it is, to be refused
-    as the value the user gave."""
-    if isinstance(method, str) and method.lower() == "crow":
-        return renamed_value(
+def refuse_crow(where: str, method: Any) -> None:
+    """Refuse ``method="crow"`` (any case), the name ``"exact"`` had on a
+    ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb`` until v0.34, naming
+    ``"exact"``. Not called where there is no Crow bound: there it is
+    refused as any unknown value is."""
+    if isinstance(method, str):
+        removed_value(
             where,
             "method",
-            "crow",
+            method.lower(),
             {"crow": "exact"},
-            removed_in=REMOVED_IN,
+            "0.34",
             same="the same bound, Crow's",
         )
-    return method
 
 
 class ParametricRecurrenceModel(
@@ -936,9 +933,8 @@ class ParametricRecurrenceModel(
             ``"parametric_bootstrap"``: as :meth:`cif_cb`'s, of the
             intensity. ``"exact"``: Crow's (1982) exact bounds, for
             a ``CrowAMSAA`` model at the end of its test only; the
-            reciprocals of the :meth:`mtbf_cb` bounds (see there).
-            ``"crow"``, its old name, is deprecated and will be removed in
-            v0.34. For an ``HPP``,
+            reciprocals of the :meth:`mtbf_cb` bounds (see there). For an
+            ``HPP``,
             whose intensity is its rate at every ``x``, ``"exact"`` is the
             rate's exact interval from its ``N`` events in the total time
             ``T`` the items were observed: Garwood's (1936),
@@ -1071,8 +1067,6 @@ class ParametricRecurrenceModel(
 
             For an ``HPP``, ``"exact"`` is the reciprocal of the exact
             bounds of its rate, at any ``x`` (see :meth:`iif_cb`).
-            ``"crow"``, the old name of ``"exact"``, is deprecated and
-            will be removed in v0.34.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 
@@ -1123,26 +1117,28 @@ class ParametricRecurrenceModel(
             )
         if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
-        return self._reciprocal_cb(
-            self.iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the MTBF)
+        with bound_as_asked(bound):
+            cb = self.iif_cb(
                 x,
                 alpha_ci,
                 OPPOSITE_BOUND[bound],
                 method,
                 n_boot=n_boot,
                 random_state=random_state,
-            ),
-            bound,
-        )
+            )
+        return self._reciprocal_cb(cb, bound)
 
     def _rate_method(self, name: str, method: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``), checked:
-        ``"wald"``, or ``"exact"`` (``"crow"``, deprecated) for a
-        ``CrowAMSAA`` model."""
+        ``"wald"``, or ``"exact"`` for a ``CrowAMSAA`` model or an
+        ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
         if self.dist.name == CROW:
             offered = _RATE_METHODS
-            method = exact_from_crow(f"{self._bound_label}.{name}", method)
+            refuse_crow(f"{self._bound_label}.{name}", method)
         elif self.dist.name == HPP_NAME:
             offered = _RATE_METHODS
         if canonical_bound_method(method, offered) != "exact":
@@ -1197,6 +1193,30 @@ class ParametricRecurrenceModel(
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
         return check_bound_method(self, name, method, offered, **refusals)
+
+    def _lr_instead(self) -> str | None:
+        """What a likelihood-ratio bound's warning says to use on this
+        fit: the resampled bounds ``_bound_kind`` offers it (the
+        parametric bootstrap where it can simulate the data again, and
+        the case bootstrap over the systems where there are several);
+        ``None`` where it offers neither."""
+        from surpyval.utils.model_data import event_data
+
+        from ._bounds import one_system
+
+        one = (
+            self.how == "MLE"
+            and event_data(self) is not None
+            and one_system(self)
+        )
+        methods = []
+        if self._parametric_bootstrap_refusal() is None:
+            methods.append("method='parametric_bootstrap'")
+        if not one:
+            methods.append("method='bootstrap'")
+        if not methods:
+            return None
+        return "Use " + " or ".join(methods)
 
     def _parametric_bootstrap_refusal(self) -> Any:
         """Why the parametric bootstrap is not offered (a fit not by

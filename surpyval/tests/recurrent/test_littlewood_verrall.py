@@ -669,3 +669,12 @@ def test_parametric_bootstrap_untimed_psi_zero_past_n_is_not_reached():
     sim = model._simulation()
     rng = np.random.default_rng(PB_SEED)
     assert all(sim.draw(rng) is not None for _ in range(200))
+
+
+def test_issue_1907_no_bca_reason_is_jelinski_morandas():
+    # One reason, kept in one place: the refusal of method="bca" reads
+    # the Jelinski-Moranda model's text, not a copy of it.
+    from surpyval.recurrent.software import jelinski_moranda as jm
+    from surpyval.recurrent.software import littlewood_verrall as lv
+
+    assert lv._NO_BCA is jm._NO_BCA

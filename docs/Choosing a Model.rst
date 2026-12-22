@@ -369,18 +369,9 @@ distributions as weak:
     print("R(50), likelihood ratio:", weibull.cb(50, method="lr"))
     print("B10, likelihood ratio  :", weibull.quantile_cb(0.1, method="lr"))
 
-A likelihood-ratio interval is the piece of the values the test does not
-reject that holds the estimate, found by walking out from the estimate to
-the profile's first crossing on each side, as R's ``profile`` and
-``confint`` report it. Where the profile has several minima, values outside
-that piece can also go unrejected: a Kijima-II fit's ``alpha`` on a small
-data set has the 90% set [2.8, 6.9] and [11.25, 17.92] and the interval
-[11.25, 17.92] (#1739). Finding every piece would need a global search of
-the profile, which is not done. A band's bound on a function (``cb``,
-``quantile_cb``, ``mean_cb``) is that function's first crossing in the same
-way: a LogNormalAH's 1e-10 upper bound on ``hf(13.81)`` is 1.2109, where
-another piece of the region, with the baseline's ``sigma`` near 0.05,
-reaches 3.119.
+A bound can come with a warning. :doc:`Trusting a Bound` says what the main
+ones mean, how far a bound without one can be trusted, and how to check a bound
+yourself.
 
 Compare models only on the same data: an AIC from one data set says nothing
 about a fit to another.

@@ -623,13 +623,11 @@ class RoystonParmarModel(
         return self.qf(u)
 
     def mean(self) -> float:
-        """Mean life, by integrating the survival function."""
-        from scipy.integrate import quad
+        """Mean life, by integrating the survival function; infinite where
+        that falls no faster than ``1 / t``."""
+        from surpyval.univariate.regression.tvc_path import integrate_life
 
-        val, _ = quad(
-            lambda t: float(np.ravel(self.sf(t))[0]), 0, np.inf, limit=200
-        )
-        return val
+        return integrate_life(self.sf, 0.0, self.Hf)
 
     # -- confidence bounds -------------------------------------------------
 
@@ -687,6 +685,7 @@ class RoystonParmarModel(
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         # An unknown bound (say 'both') used to be taken as 'upper' (#415).
         check_option("bound", bound, BOUNDS)
+        asked = bound
         # ff = 1 - sf and Hf = -log(sf) decrease in sf, so their lower
         # bound is the transformed upper bound on sf, and vice versa. The
         # one-sided bounds used to return the other side (#415).
@@ -714,7 +713,10 @@ class RoystonParmarModel(
                 z = _ndtri(1.0 - alpha_ci)
                 eta_b = eta + (z if side == "upper" else -z) * se
         elif method == "lr":
-            eta_b = _royston_bounds.lr_eta(self, B[inside], alpha_ci, side)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            with bound_as_asked(asked):
+                eta_b = _royston_bounds.lr_eta(self, B[inside], alpha_ci, side)
             eta_b = _fill(
                 eta_b if side == "two-sided" else eta_b[:, 0], inside
             )

@@ -18,6 +18,7 @@ import pytest
 from scipy.integrate import quad_vec
 
 import surpyval as sp
+from surpyval.life_models import GeneralLogLinear as GLL
 from surpyval.univariate.competing_risks import (
     ParametricCompetingRisks,
     ParametricCompetingRisksRegression,
@@ -28,6 +29,9 @@ from surpyval.univariate.competing_risks._assembly import (
 )
 from surpyval.univariate.competing_risks.parametric import (
     parametric_competing_risks as pcr,
+)
+from surpyval.univariate.competing_risks.regression import (
+    parametric_competing_risks_regression as pcrr,
 )
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 
@@ -369,42 +373,167 @@ def _one_at_a_time(f):
     return g
 
 
+# Causes whose quantile or survival is solved for by an iteration that stops
+# on the whole call, so that it is asked for one node at a time, and the
+# times to integrate to (each node is a solve, so few of them; at 25 and
+# 25.713 the InverseGaussian's vector call was not its single calls when
+# the nodes were asked for together).
 SOLVED_1898 = {
-    "inverse_gaussian": sp.InverseGaussian.from_params([10.0, 20.0]),
-    "hypoexponential": sp.Hypoexponential.from_params([0.5, 1.5]),
-    "generalized_gamma": sp.GeneralizedGamma.from_params([2.0, 0.5, 1.5]),
+    "inverse_gaussian": (
+        sp.InverseGaussian.from_params([10.0, 20.0]),
+        [25.0, 25.713],
+    ),
+    "hypoexponential": (sp.Hypoexponential.from_params([0.5, 1.5]), [3.0]),
+    "generalized_gamma": (
+        sp.GeneralizedGamma.from_params([2.0, 0.5, 1.5]),
+        [3.0, 25.0],
+    ),
+    "large_shape_gamma": (
+        sp.Gamma.from_params([150.0, 10.0]),
+        [15.0, 25.0],
+    ),
 }
 
 
-@pytest.mark.parametrize("name", sorted(SOLVED_1898))
-def test_issue_1898_a_solved_quantile_keeps_vector_equal_to_single(name):
-    # A cause whose quantile is solved numerically (no closed form): each
-    # time's value is its single call's, and the one dev computed, node by
-    # node (each value of the solver stops on its own).
-    cause = SOLVED_1898[name]
-    other = sp.Weibull.from_params([14.0, 2.2])
-    model = ParametricCompetingRisks.from_fitted({"k": cause, "o": other})
-    # (25 and 25.713 broke vector = single for the InverseGaussian when its
-    # solver stopped on the whole batch)
-    times = np.array([0.05, 0.7, 3.0, 8.5, 25.0, 25.713, 50.0, 80.0])
-    for event, (own, rival) in (("k", (cause, other)), ("o", (other, cause))):
-        got = model.cif(times, event)
-        single = np.array([model.cif(t, event) for t in times])
-        np.testing.assert_array_equal(got, single)
-        if event == "o":
-            continue  # its quantile is the Weibull's closed form
-        # node by node (slow: a solve a node) at three of the times
-        some = np.array([4, 5, 7])
-        with np.errstate(all="ignore"):
-            tops = np.asarray(own.ff(times[some]), dtype=float)
-        node_by_node = incidence_on_probability_scale(
-            tops,
-            _one_at_a_time(own.qf),
-            [_one_at_a_time(rival.sf)],
-            [1.0 - pcr._ff_limit(rival)],
-            pcr._known_points(own, [rival]),
+def _fitted(fitter, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return fitter.fit(**kwargs)
+
+
+def _regression(fitter, q=5):
+    rng = np.random.default_rng(7)
+    Z = rng.normal(size=(80, q))
+    x = 10 * rng.weibull(2.0, 80) * np.exp(-0.1 * Z.sum(axis=1)) + 0.1
+    return _fitted(fitter, x=x, Z=Z)
+
+
+#: A covariate row of :func:`_regression`: with several covariates its
+#: product with the coefficients can round differently beside other rows.
+ROW_1898 = np.array([[1.3, -0.7, 0.21, 0.9, -1.1]])
+
+
+# At least one of each distribution whose evaluations are shared, at more
+# than one shape where it matters, then what a model adds to one.
+SHARED_1898 = {
+    "BirnbaumSaunders": [(0.5, 10.0), (3.0, 1.0)],
+    "Exponential": [(0.2,)],
+    "ExpoWeibull": [(10.0, 2.0, 0.5), (10.0, 0.5, 20.0), (1.0, 0.3, 300.0)],
+    "Gamma": [(0.05, 1.0), (3.0, 1.0), (50.0, 2.0), (99.9, 2.0)],
+    "Gompertz": [(0.1, 0.2), (-0.1, 0.2)],
+    "Gumbel": [(10.0, 2.0)],
+    "GumbelLEV": [(10.0, 2.0)],
+    "LogLogistic": [(10.0, 0.7), (10.0, 3.0)],
+    "LogNormal": [(1.0, 0.5), (3.0, 2.0)],
+    "Logistic": [(10.0, 2.0)],
+    "Normal": [(10.0, 2.0)],
+    "Rayleigh": [(3.0,)],
+    "Uniform": [(2.0, 9.0)],
+    "Weibull": [(10.0, 0.5), (10.0, 3.0)],
+}
+SHARED_MODELS_1898 = {
+    **{
+        f"{name}{params}": (
+            lambda name=name, params=params: getattr(sp, name).from_params(
+                list(params)
+            )
         )
-        np.testing.assert_array_equal(got[some], node_by_node)
+        for name, points in SHARED_1898.items()
+        for params in points
+    },
+    "offset": _offset,
+    "cure": lambda: sp.Weibull.from_params([10.0, 1.5], lfp_p=0.7),
+    "zero-inflation": lambda: sp.Weibull.from_params([10.0, 1.5], f0=0.1),
+    **{
+        name: lambda name=name: _regression(getattr(sp, name))
+        for name in (
+            "ExponentialPH",
+            "GammaPH",
+            "GumbelPH",
+            "WeibullPH",
+            "GammaAFT",
+            "LogNormalAFT",
+            "LogisticPO",
+            "NormalPO",
+            "WeibullPO",
+        )
+    },
+}
+
+
+def test_every_shared_family_is_checked():
+    assert sorted(SHARED_1898) == sorted(_assembly._ELEMENTWISE)
+
+
+@pytest.mark.parametrize("name", SHARED_MODELS_1898)
+def test_a_shared_cause_gives_each_value_the_same_alone(name):
+    # What the sharing rests on: a node's value is, bit for bit, the one
+    # it has asked alone, into both tails.
+    model = SHARED_MODELS_1898[name]()
+    assert _assembly.shares_evaluations(model)
+    if isinstance(model, sp.Parametric):
+        qf, sf = model.qf, model.sf
+        alone_qf = qf
+    else:
+        # (as the regression's incidence takes them, against qf itself)
+        qf = pcrr._quantile_at(model, ROW_1898)
+        alone_qf = functools.partial(model.qf, Z=ROW_1898)
+        sf = functools.partial(model.sf, Z=ROW_1898)
+    rng = np.random.default_rng(1898)
+    p = rng.permutation(
+        np.concatenate(
+            [
+                rng.uniform(0, 1, 100),
+                10 ** -rng.uniform(1, 300, 40),
+                1 - 10 ** -rng.uniform(1, 15, 30),
+                [0.0, 0.5, 1.0],
+            ]
+        )
+    )
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        q = np.asarray(qf(p), dtype=float)
+        # (the times the integral asks for, and some past them)
+        x = np.concatenate([q, 3.0 * q[:40], [0.0, 1e300, np.inf]])
+        np.testing.assert_array_equal(q, _one_at_a_time(alone_qf)(p))
+        np.testing.assert_array_equal(sf(x), _one_at_a_time(sf)(x))
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        *(lambda m=m: m for m, _ in SOLVED_1898.values()),
+        lambda: sp.Gamma.from_params([100.0, 2.0]),
+        lambda: sp.Beta.from_params([2.0, 3.0]),
+        lambda: sp.GeneralizedF.from_params([1.0, 0.5, 1.0, 1.0]),
+        lambda: sp.Geometric.from_params([0.3]),
+        lambda: _NotParametric(),
+        lambda: _DecoratedWeibull("W").from_params([10.0, 1.5]),
+        _instance_override,
+        lambda: _regression(sp.WeibullAH),
+        # (solved for: a small hazard ratio, a baseline with no closed form,
+        # an accelerated life model)
+        lambda: sp.LogNormal.from_params([1.0, 0.5], hr=0.01),
+        lambda: _regression(sp.PH(sp.ExpoWeibull), 1),
+        lambda: _regression(sp.AcceleratedLife(sp.Weibull, GLL), 1),
+    ],
+)
+def test_any_other_cause_is_asked_one_value_at_a_time(build):
+    model = build()
+    assert not _assembly.shares_evaluations(model)
+    sizes = []
+
+    def f(v):
+        sizes.append(np.size(v))
+        return np.asarray(v) + 1.0
+
+    v = np.array([0.3, 0.1, 0.7])
+    np.testing.assert_array_equal(
+        _assembly.integrand_function(model, f)(v), v + 1.0
+    )
+    assert sizes == [1, 1, 1]
+    weibull = sp.Weibull.from_params([10.0, 1.5])
+    assert _assembly.integrand_function(weibull, f) is f
 
 
 def test_issue_1898_chunks_change_no_value(monkeypatch):
@@ -535,7 +664,7 @@ def test_issue_1898_the_incidence_is_the_one_point_rule_bit_for_bit(name):
         cause, times = PAIRS[name]
         other = OTHER.get(name, sp.Weibull.from_params([14.0, 2.2]))
     else:
-        cause, times = SOLVED_1898[name], [3.0, 25.0]
+        cause, times = SOLVED_1898[name]
         other = sp.Weibull.from_params([14.0, 2.2])
     model = ParametricCompetingRisks.from_fitted({"k": cause, "o": other})
     times = np.asarray(times, dtype=float)
@@ -556,6 +685,41 @@ def test_issue_1898_the_incidence_is_the_one_point_rule_bit_for_bit(name):
                     pcr._known_points(own, [rival]),
                 )[0]
         np.testing.assert_array_equal(got, want, err_msg=event)
+
+
+@pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
+def test_a_regressions_incidence_is_the_one_point_rule_bit_for_bit(name):
+    # As above, at one row of five covariates, whose product with the
+    # coefficients rounds differently beside other rows.
+    from surpyval.tests.univariate.competing_risks import (
+        _incidence_reference as reference,
+    )
+
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(120, 5))
+    t_a = 10 * rng.weibull(2.0, 120) * np.exp(-Z @ [0.4, -0.3, 0.2, 0.1, 0.3])
+    t_b = rng.exponential(15, 120)
+    e = np.where(t_a < t_b, "a", "b").astype(object)
+    model = _fitted(
+        ParametricCompetingRisksRegression,
+        x=np.minimum(t_a, t_b),
+        Z=Z,
+        e=e,
+        model=getattr(sp, name),
+    )
+    times = np.array([0.5, 3.0, 8.0, 12.0, 25.0, 40.0])
+    for at in (ROW_1898, Z[:1], Z[7:8]):
+        for k, other in (("a", "b"), ("b", "a")):
+            own, rival = model.models[k], model.models[other]
+            want = [
+                reference.incidence_on_probability_scale(
+                    np.ravel(own.ff(t, at)),
+                    functools.partial(own.qf, Z=at),
+                    [functools.partial(rival.sf, Z=at)],
+                )[0]
+                for t in times
+            ]
+            np.testing.assert_array_equal(model.cif(times, at, k), want)
 
 
 def _all_warned(call):

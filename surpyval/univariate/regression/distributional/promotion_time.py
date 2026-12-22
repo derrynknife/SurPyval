@@ -423,6 +423,11 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
 
     # -- the two parts ------------------------------------------------------
 
+    _share_kind = "limit"
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        return self.model._dist_params_at(Z, params)[-1]
+
     def _parts(self, Z: Any) -> tuple[list[npt.NDArray], npt.NDArray]:
         """F0's parameters and theta at each row of ``Z``."""
         rows = self._rows(Z)
@@ -467,8 +472,9 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         :meth:`sf`.
         """
         t = onp.asarray(x, dtype=float)
-        S = onp.asarray(self.sf(t, Z), dtype=float)
         cure = onp.asarray(self.cure_probability(Z), dtype=float)
+        check_paired_rows(t.size, cure.size, grid=False)
+        S = onp.asarray(self.sf(t, Z), dtype=float)
         with onp.errstate(all="ignore"):
             out = cure / S
         return onp.where(onp.isnan(S), onp.nan, onp.minimum(out, 1.0))
@@ -495,12 +501,16 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
             else:
                 inside = onp.where(flat <= lower, lower + 1.0, flat)
                 F0 = onp.asarray(self.latency.ff(inside, *lat), dtype=float)
+                S0 = onp.asarray(self.latency.sf(inside, *lat), dtype=float)
                 f0 = onp.asarray(self.latency.df(inside, *lat), dtype=float)
                 F0 = onp.where(flat <= lower, 0.0, F0)
+                S0 = onp.where(flat <= lower, 1.0, S0)
                 f0 = onp.where(flat < lower, 0.0, f0)
                 Fu = onp.expm1(-theta * F0) / onp.expm1(-theta)
-                # S_u = e^{-theta F0} (1 - e^{-theta (1 - F0)}) / q
-                Su = onp.exp(-theta * F0) * -onp.expm1(-theta * (1.0 - F0)) / q
+                # S_u = e^{-theta F0} (1 - e^{-theta S0}) / q, with the
+                # latency's own S0: 1 - F0 rounds in the far tail, which the
+                # mean of a heavy-tailed fit is made of
+                Su = onp.exp(-theta * F0) * -onp.expm1(-theta * S0) / q
                 fu = theta * f0 * onp.exp(-theta * F0) / q
                 out = {
                     "sf": Su,
@@ -607,50 +617,20 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         failing at the row, ``1 - exp(-theta)``, is at most ``p``: read
         from the profile lower bound on ``theta`` at the row."""
         sup = super()._quantile_cb_rows
-        if method == "lr":
-            from surpyval._likelihood_ratio.search import signed_side
-
-            # (beyond one half, the other side's bound: its infinite end
-            # is the upper's)
-            alpha_ci, bound = signed_side(alpha_ci, bound)
-        if method != "lr" or bound == "lower":
+        if method != "lr":
             return sup(probs, rows, alpha_ci, bound, method, *args, **kwargs)
-        side = "two-sided" if bound == "two-sided" else "lower"
-        theta = onp.asarray(
-            self._parameter_at_rows_cb(
-                THETA, rows, alpha_ci, side, "lr", 200, None
-            ),
-            dtype=float,
+        return self._cured_quantile_lr(
+            sup,
+            THETA,
+            lambda low, q: -onp.expm1(-low) <= q,
+            "1 - exp(-theta) at theta's lower bound is at most p",
+            probs,
+            rows,
+            alpha_ci,
+            bound,
+            *args,
+            **kwargs,
         )
-        lowest = theta[:, 0] if side == "two-sided" else theta.reshape(-1)
-        endless = -onp.expm1(-lowest) <= probs
-        two = bound == "two-sided"
-        out = onp.full((probs.size, 2) if two else probs.size, onp.nan)
-        if (~endless).any():
-            out[~endless] = sup(
-                probs[~endless],
-                rows[~endless],
-                alpha_ci,
-                bound,
-                method,
-                *args,
-                **kwargs,
-            )
-        if endless.any():
-            if two:
-                out[endless, 0] = sup(
-                    probs[endless],
-                    rows[endless],
-                    alpha_ci / 2,
-                    "lower",
-                    method,
-                    *args,
-                    **kwargs,
-                )
-                out[endless, 1] = onp.inf
-            else:
-                out[endless] = onp.inf
-        return out
 
     def mean(self, Z: Any, *, susceptible: bool = False) -> Any:
         """
@@ -659,7 +639,7 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
         warning); ``susceptible=True`` gives the mean life of a unit that
         does fail, by numerical integration of its survival.
         """
-        from scipy.integrate import quad
+        from ..tvc_path import integrate_life
 
         _, theta = self._parts(Z)
         out = onp.full(theta.shape, onp.nan)
@@ -670,13 +650,12 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
             rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
             rows = onp.broadcast_to(rows, (theta.size, rows.shape[1]))
             for j in onp.flatnonzero(finite):
-                row = rows[j : j + 1]
 
-                def surv(t: float, row: Any = row) -> float:
-                    return float(self._susceptible_call("sf", t, row))
+                def of(fn: str, row: Any = rows[j : j + 1]) -> Any:
+                    return lambda t: self._susceptible_call(fn, t, row)
 
                 with ignoring_warnings():
-                    out[j] = quad(surv, 0.0, onp.inf, limit=200)[0]
+                    out[j] = integrate_life(of("sf"), 0.0, of("Hf"))
         return float(out[0]) if out.size == 1 else out
 
     def distribution_at(self, Z: Any) -> Any:

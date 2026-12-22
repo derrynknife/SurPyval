@@ -69,6 +69,31 @@ def held_rest(values: Any) -> tuple[float, float]:
 RUNAWAY_LOGIT = 14.0
 #: Where the search starts each estimated misclassification probability.
 START_PROBABILITY = 0.1
+#: A logit beyond which the softmax is scaled down (_scaled_exp). Below
+#: it, ``exp`` and the square of a sum of them stay far from overflow.
+_SCALE_FROM = 300.0
+
+
+def _scaled_exp(eta: npt.NDArray) -> tuple[npt.NDArray, float]:
+    """``(w, s)``: ``exp(eta)`` and ``exp(0) = 1``, both divided by
+    ``exp(m)``, ``m`` the largest logit, so that neither overflows; a
+    softmax over the logits and 0 is ``w / (s + sum(w))``.
+
+    Where no logit is above ``_SCALE_FROM`` they are ``exp(eta)`` and 1
+    themselves, so the softmax is computed exactly as unscaled. Beyond
+    it, each ``eta - m`` is corrected by its rounding error (TwoSum),
+    so the scaled values keep the accuracy of ``exp`` itself."""
+    eta = np.asarray(eta, dtype=float)
+    m = float(np.max(eta, initial=0.0))
+    if not m > _SCALE_FROM:
+        return np.exp(eta), 1.0
+    d = eta - m
+    # d + err == eta - m exactly (Knuth's TwoSum)
+    bp = d - eta
+    err = (eta - (d - bp)) + (-m - bp)
+    w = np.exp(d)
+    return w + w * err, math.exp(-m)
+
 
 ESTIMATE = "estimate"
 
@@ -336,13 +361,17 @@ class Hidden:
             # (held probabilities that sum to 1 leave none, as the check
             # of 'misclassification' takes them: held_rest)
             rest, _ = held_rest([self.held[k] for k in fixed])
-            w = np.exp(eta[where])
-            denom = 1.0 + float(np.sum(w))
-            E[r, r] = rest / denom
+            # the softmax over the diagonal's logit 0 and the row's
+            # logits, scaled by s so that no exponential or square
+            # overflows at a far logit (there the probabilities are 0
+            # and 1, #1940); s is 1 at every other point
+            w, s = _scaled_exp(eta[where])
+            denom = s + float(np.sum(w))
+            E[r, r] = rest * s / denom
             for a, k in enumerate(free):
                 o = self.pairs[k][1]
                 E[r, o] = rest * w[a] / denom
-                dE[where[a], r, r] = -rest * w[a] / denom**2
+                dE[where[a], r, r] = -rest * w[a] * s / denom**2
                 for b in range(len(free)):
                     dE[where[b], r, o] = rest * (
                         (w[a] / denom if a == b else 0.0)
@@ -357,7 +386,9 @@ class Hidden:
         if not self.estimates_initial:
             return self.initial_given.copy(), np.zeros((0, K))
         f = self.initial_free
-        w = np.r_[1.0, np.exp(eta)]
+        # scaled as in emission (#1940)
+        w_, s = _scaled_exp(eta)
+        w = np.r_[s, w_]
         p = w / w.sum()
         pi = np.zeros(K)
         pi[f] = p

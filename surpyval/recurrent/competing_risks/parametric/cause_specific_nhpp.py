@@ -32,7 +32,7 @@ from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.parametric_recurrence import (
     OPPOSITE_BOUND,
     ParametricRecurrenceModel,
-    exact_from_crow,
+    refuse_crow,
 )
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.serialisation import (
@@ -987,8 +987,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             designs the single-process method takes, or an ``HPP`` cause's
             exact
             (Garwood or chi-square) bounds at any ``x``; it needs the
-            data, so a restored model refuses it. ``"crow"``, its old
-            name, is deprecated and will be removed in v0.34.
+            data, so a restored model refuses it.
 
         Returns
         -------
@@ -1021,12 +1020,11 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
     def _rate_method(self, name: str, method: Any, event: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``) for the
         cause ``event``, checked: ``"wald"``, or ``"exact"`` where that
-        cause's model is a ``CrowAMSAA`` (``"crow"``, deprecated) or an
-        ``HPP``."""
+        cause's model is a ``CrowAMSAA`` or an ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
         if self.models[event].dist.name == "Crow-AMSAA":
             offered = ("wald", "exact")
-            method = exact_from_crow(f"CauseSpecificNHPP.{name}", method)
+            refuse_crow(f"CauseSpecificNHPP.{name}", method)
         elif self.models[event].dist.name == "Homogeneous Poisson Process":
             offered = ("wald", "exact")
         return self._kind(
@@ -1547,15 +1545,18 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method != "wald":
-            cb = self._total_other_cb(
-                "iif",
-                x,
-                alpha_ci,
-                OPPOSITE_BOUND[bound],
-                method,
-                n_boot,
-                random_state,
-            )
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
+            with bound_as_asked(bound):
+                cb = self._total_other_cb(
+                    "iif",
+                    x,
+                    alpha_ci,
+                    OPPOSITE_BOUND[bound],
+                    method,
+                    n_boot,
+                    random_state,
+                )
             return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
         cb = self._wald_cb(
             "iif",

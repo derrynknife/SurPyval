@@ -54,6 +54,7 @@ from surpyval.univariate.competing_risks._assembly import (
     delta_variance,
     first_failures,
     incidence_on_probability_scale,
+    integrand_function,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
@@ -881,8 +882,10 @@ class ParametricCompetingRisks(
             upper = top[todo]
             # The survival of the other causes at the far end of a cause's
             # support, used where its quantile is infinite.
-            quantile = _formula(model, "qf")
-            survivals = [_formula(m, "sf") for m in others]
+            quantile = integrand_function(model, _formula(model, "qf"))
+            survivals = [
+                integrand_function(m, _formula(m, "sf")) for m in others
+            ]
             ends = [1.0 - _ff_limit(m) for m in others]
             known = _known_points(model, others)
             # Each time integrated on its own, as a call with that time
@@ -1497,9 +1500,19 @@ class ParametricCompetingRisks(
             # factorises, so its profile over the model's likelihood is
             # over its own parameters alone; for a joint fit, its Wald
             # bound is from its block of the joint covariance).
+            from surpyval._bootstrap import taking
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                # (a likelihood-ratio warning names what this model offers:
+                # its bootstrap, not the cause model's coverage_check; a
+                # bootstrap warning, only the bounds this method takes:
+                # not the pivotal one of a cause fitted by MPP)
+                with (
+                    bound_as_asked(instead="Use method='bootstrap'"),
+                    taking(_CB_METHODS),
+                ):
+                    out = self.models[event].cb(
                         t,
                         on=on,
                         alpha_ci=alpha_ci,
@@ -1507,9 +1520,8 @@ class ParametricCompetingRisks(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
@@ -1622,9 +1634,10 @@ class ParametricCompetingRisks(
         from surpyval._bootstrap import percentile_interval
 
         found = _bounds.refits(self, n_boot, random_state)
+        alternative = _bounds.no_refits_alternative(self)
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, event)
@@ -1645,8 +1658,13 @@ class ParametricCompetingRisks(
                 lambda fit: _bounds.refit_value(fit, on, t, event),
                 alpha_ci,
                 bound,
+                alternative,
             )
-        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
 
     def _cb_all_cause(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
@@ -1903,9 +1921,10 @@ class ParametricCompetingRisks(
             from surpyval._bootstrap import percentile_interval
 
             found = _bounds.refits(self, n_boot, random_state)
+            alternative = _bounds.no_refits_alternative(self)
             found.warn(
-                advice="treat the interval as rough, or use method='lr' or "
-                "method='wald'",
+                advice="treat the interval as rough"
+                + ("" if alternative is None else f", or use {alternative}"),
                 what="interval",
             )
             draws = np.empty((len(found.fits), 1))
@@ -1925,11 +1944,18 @@ class ParametricCompetingRisks(
                         ),
                         alpha_ci,
                         "two-sided",
+                        alternative,
                     )
                 )
             else:
                 lo, hi = np.ravel(
-                    percentile_interval(draws, alpha_ci, "two-sided", [mu])
+                    percentile_interval(
+                        draws,
+                        alpha_ci,
+                        "two-sided",
+                        [mu],
+                        alternative=alternative,
+                    )
                 )
         out["lower"], out["upper"] = float(lo), float(hi)
         return out

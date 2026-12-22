@@ -33,7 +33,13 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import isotonic_regression, minimize
 
-from surpyval._bootstrap import Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resampling,
+    bootstrap_draws,
+    check_seed,
+    one_end_warning,
+    warn_end_refits,
+)
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -42,6 +48,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     aliased_columns,
     constant_columns,
     covariate_columns,
@@ -52,10 +59,10 @@ from surpyval.univariate.regression._aliasing import (
 )
 from surpyval.utils.covariates import coefficient_names
 from surpyval.utils.dataframe import fit_from_columns
-from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import percentile_bounds
 from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
 from surpyval.utils.recurrent_utils import item_label
+from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
 from surpyval.utils.units import takes_unit
@@ -1128,11 +1135,13 @@ def _boot_bounds(
     out = np.full(
         draws.shape[1:] + ((2,) if bound == "two-sided" else ()), np.nan
     )
-    for k in range(draws.shape[1]):
-        col = draws[:, k]
-        col = col[np.isfinite(col)]
-        if col.size:
-            out[k] = percentile_bounds(col, alpha_ci, bound)
+    with one_end_warning():
+        for k in range(draws.shape[1]):
+            col = draws[:, k]
+            col = col[np.isfinite(col)]
+            if col.size:
+                warn_end_refits(col, alpha_ci, bound)
+                out[k] = percentile_bounds(col, alpha_ci, bound)
     return out
 
 
@@ -1905,12 +1914,7 @@ class PanelCountRegression(SerialisableMixin):
             (:meth:`standard_errors` are the bootstrap's); ``"lr"`` is
             refused too (no likelihood-ratio limit is known for these
             estimators). Each
-            refusal says what to use instead. Deprecated in v0.33 and
-            removed in v0.34, each with a ``FutureWarning``:
-            ``"percentile"``, the old name of ``"bootstrap"`` (the same
-            bound); and ``"normal"``, the estimate plus or minus the
-            normal quantile times the bootstrap standard error, which is
-            dropped (use ``"bootstrap"``).
+            refusal says what to use instead.
         n_boot, random_state : optional
             The number of resamples (1000) and their seed.
 
@@ -1933,41 +1937,44 @@ class PanelCountRegression(SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         check_option("name", name, tuple(self.parameter_names))
-        where = "PanelCountRegression.param_cb"
-        normal = isinstance(method, str) and method.lower() == "normal"
-        if normal:
-            warnings.warn(
-                f"{where}: method='normal' is deprecated and will be "
-                f"removed in v{REMOVED_IN}; use method='bootstrap' "
-                "(the percentile bootstrap, the default). The normal "
-                "interval from the bootstrap's standard error is dropped "
-                "(DECISIONS.md, D3).",
-                FutureWarning,
-                stacklevel=caller_stacklevel(),
-            )
-        else:
-            if isinstance(method, str) and method.lower() == "percentile":
-                method = "percentile"
-            method = renamed_value(
-                where,
+        if isinstance(method, str):
+            # (the percentile bootstrap's old name, and the normal interval
+            # from its standard error, dropped)
+            removed_value(
+                "PanelCountRegression.param_cb",
                 "method",
-                method,
-                {"percentile": "bootstrap"},
-                removed_in=REMOVED_IN,
-                same="the same bound, the percentile bootstrap",
-            )
-            check_bound_method(
-                self,
-                "param_cb",
-                method,
-                ("bootstrap",),
-                wald=_COEF_NO_WALD,
-                lr=(
-                    "no likelihood-ratio limit is known for these step-"
-                    "function (pseudo-)likelihood estimators (Wellner and "
-                    "Zhang 2007)"
+                method.lower(),
+                {"percentile": "bootstrap", "normal": "bootstrap"},
+                "0.34",
+                same="the percentile bootstrap, the default"
+                + (
+                    "; not the interval from the standard error"
+                    if method.lower() == "normal"
+                    else ""
                 ),
             )
+        check_bound_method(
+            self,
+            "param_cb",
+            method,
+            ("bootstrap",),
+            wald=_COEF_NO_WALD,
+            lr=(
+                "no likelihood-ratio limit is known for these step-"
+                "function (pseudo-)likelihood estimators (Wellner and "
+                "Zhang 2007)"
+            ),
+        )
+
+        def check() -> None:
+            # (what the refits refuse, with none drawn)
+            _check_boot_args(n_boot)
+            check_seed(random_state)
+
+        aliased = aliased_bound(self, name, bound, check)
+        if aliased is not None:
+            # (a one-sided bound is a 0-d array here, as for the others)
+            return aliased if bound == "two-sided" else np.asarray(aliased[0])
         k = self.parameter_names.index(name)
         betas, _ = self.bootstrap(n_boot, random_state)
         col = betas[:, k]
@@ -1978,17 +1985,8 @@ class PanelCountRegression(SerialisableMixin):
                 if bound == "two-sided"
                 else np.asarray(np.nan)
             )
-        if not normal:
-            return np.asarray(percentile_bounds(col, alpha_ci, bound))
-        from scipy.stats import norm
-
-        se = float(np.std(col, ddof=1))
-        est = float(self.params[k])
-        if bound == "two-sided":
-            z = norm.ppf(1 - alpha_ci / 2)
-            return np.array([est - z * se, est + z * se])
-        z = norm.ppf(1 - alpha_ci)
-        return np.asarray(est - z * se if bound == "lower" else est + z * se)
+        warn_end_refits(col, alpha_ci, bound)
+        return np.asarray(percentile_bounds(col, alpha_ci, bound))
 
     @keeps_query_shape
     def mcf_cb(

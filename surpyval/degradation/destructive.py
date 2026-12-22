@@ -54,6 +54,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     jackknife_draws,
+    warn_end_refits,
 )
 from surpyval.serialisation import (
     FLOAT,
@@ -669,12 +670,21 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             "them failing within the test, would settle them",
         )
         if method == "bootstrap":
+            warn_end_refits(draws, alpha_ci, bound)
             return percentile_bounds(draws, alpha_ci, bound)
         from surpyval.univariate._refit_bounds import bca_bounds
 
         jack, weights = jackknife_draws(rs, lambda m: getattr(m, on)(x))
         estimate = getattr(self, on)(x)
-        return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
+        return bca_bounds(
+            draws,
+            estimate,
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative="method='lr'",
+        )
 
     # -- serialisation ----------------------------------------------------
 

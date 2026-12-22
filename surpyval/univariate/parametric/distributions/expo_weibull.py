@@ -432,6 +432,14 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
     # beta and mu have no unit.
     _time_roles = ("time", "shape", "shape")
 
+    # When a likelihood-ratio bound on the mean (or the mean residual life)
+    # can be infinite where the right one is not, which each infinite one
+    # warns of.
+    _lr_can_run_off = (
+        "the search can run off to shapes so extreme that an ExpoWeibull's "
+        "likelihood cannot be computed there"
+    )
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,

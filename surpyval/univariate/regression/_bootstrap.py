@@ -34,6 +34,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 
 from surpyval._bootstrap import (
+    INSTEAD,
     REFIT_ERRORS,
     Resample,
     Resampling,
@@ -42,10 +43,12 @@ from surpyval._bootstrap import (
     check_n_boot,
     jackknife_acceleration,
     jackknife_draws,
-    jackknife_fits,
+    kept_jackknife_fits,
     percentile_interval,
+    warn_jackknife,
 )
 from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -105,10 +108,13 @@ class Refits:
         """The baseline point of each kept refit."""
         return [f.center for f in self.draws.fits]
 
-    def warn(self, note: str = "") -> None:
+    def warn(self, note: str = "", name: str = "cb") -> None:
         """One warning: that the model itself has no finite maximum, or
         what happened to its refits (:meth:`surpyval._bootstrap.Refits.warn`),
-        with ``note`` (a parameter's refits with no value of it)."""
+        with ``note`` (a parameter's refits with no value of it). It says
+        to compare the bounds with the likelihood-ratio bound only where
+        the bound method ``name`` offers it on this fit
+        (:func:`no_refits_alternative`)."""
         if self.model.maximum == "no finite maximum":
             # On #583's test with 11 failures, such a fit's bootstrap
             # bounds closed onto its run-off estimate (#617; seen with the
@@ -123,11 +129,35 @@ class Refits:
                 stacklevel=caller_stacklevel(),
             )
             return
+        compare = (
+            ", and compare them with method='lr', which needs no refits"
+            if no_refits_alternative(self.model, name) == "method='lr'"
+            else ""
+        )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits" + note
+            "treat the bounds as rough" + compare + note
         )
+
+
+def no_refits_alternative(model: Any, name: str = "cb") -> str | None:
+    """The bound that needs no refits which the bound method ``name`` of
+    ``model`` offers, for the bootstrap's warnings (#1949): the
+    likelihood-ratio bound, where it is offered; the Wald bound where it
+    is not, for a fit with weights (whose Wald bound takes the robust
+    covariance) or a mean on a baseline on the whole line of an additive
+    hazards model; and ``None`` for a model that refuses the
+    likelihood-ratio bound as a documented gap (``_lr_gap``), whose
+    refusal names the bootstrap, not the Wald bound."""
+    lr_gap = getattr(model, "_lr_gap", None)
+    if callable(lr_gap) and lr_gap(name) is not None:
+        return None
+    if getattr(model, "weighted", False):
+        return "method='wald'"
+    whole_line = not np.isfinite(float(model.distribution.support[0]))
+    if name == "mean_cb" and model._is_additive() and whole_line:
+        return "method='wald'"
+    return "method='lr'"
 
 
 def _refuse_unresamplable(model: Any) -> None:
@@ -354,18 +384,21 @@ def _times_at(
 def _jackknife(model: Any) -> list:
     """The jackknife refits of ``model`` (:func:`jackknife_fits`), kept on
     the model beside its bootstrap refits while its parameters and data
-    are as they are."""
+    are as they are; a count of its failed refits is warned on every
+    use."""
     from ._inference import _same_point
 
     point = model._covariance_point(model._eval_params(), model.center)
     kept = model._bootstrap_refits
     if kept is not None and "jackknife" in kept:
         if _same_point(kept["jackknife"][0], point):
+            warn_jackknife(kept["jackknife"][1])
             return kept["jackknife"][1]
-    fits = jackknife_fits(resampling(model))
+    fits = kept_jackknife_fits(resampling(model))
     if model._bootstrap_refits is None:
         model._bootstrap_refits = {}
     model._bootstrap_refits["jackknife"] = (point, fits)
+    fits.warn()
     return fits
 
 
@@ -382,6 +415,10 @@ def function_bounds(
     kind: str = "bootstrap",
     at_limits: bool = False,
     note: str = "",
+    skip_missing: bool = False,
+    instead: str = INSTEAD,
+    names: Any = None,
+    name: str = "cb",
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval,
     or ``"bca"``) of ``value(params, center)``, a function of the
@@ -395,8 +432,18 @@ def function_bounds(
     ran off as their fit recorded them (``_Fit.limits``), and a refit
     with no value
     of the one parameter bounded (``nan``, #1684) left out of it; ``note``
-    goes into the refits' warning."""
-    fits.warn(note)
+    goes into the refits' warning. With ``skip_missing``, a value a refit
+    does not define (``nan``) is left out of that value's interval, which
+    is read from the refits (and its BCa acceleration from the jackknife
+    refits) that define it, and refused past half of them, with the
+    engine's warning (``percentile_interval(nan_skip=True)``,
+    :func:`~surpyval.univariate._refit_bounds.bca_bounds`), which names
+    each value by ``names`` (one per value, flattened; by default its
+    index) and says to use ``instead`` (by default the engine's
+    ``INSTEAD``). Its warnings name the bound that needs no refits which
+    the bound method ``name`` offers (:func:`no_refits_alternative`)."""
+    fits.warn(note, name)
+    alternative = no_refits_alternative(model, name)
 
     def of(f: _Fit) -> npt.NDArray:
         return f.limits if at_limits and f.limits is not None else f.params
@@ -413,16 +460,41 @@ def function_bounds(
     flip = on == "sf" and bound != "two-sided"
     side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
     side = side if flip else bound
+    missing = skip_missing and bool(np.isnan(draws).any())
     if kind == "bca":
         jack, weights = jackknife_draws(
             resampling(model),
             lambda f: np.ravel(value(of(f), f.center)),
             _jackknife(model),
         )
-        a = jackknife_acceleration(jack, weights).reshape(shape)
-        cb = bca_interval(draws, est, a, alpha_ci, side)
+        if skip_missing:
+            from surpyval.univariate._refit_bounds import bca_bounds
+
+            cb = bca_bounds(
+                draws,
+                est,
+                jack,
+                weights,
+                alpha_ci,
+                side,
+                names=names,
+                instead=instead,
+                alternative=alternative,
+            )
+        else:
+            a = jackknife_acceleration(jack, weights).reshape(shape)
+            cb = bca_interval(draws, est, a, alpha_ci, side, alternative)
     else:
-        cb = percentile_interval(draws, alpha_ci, side, est)
+        cb = percentile_interval(
+            draws,
+            alpha_ci,
+            side,
+            est,
+            nan_skip=missing,
+            instead=instead,
+            names=names,
+            alternative=alternative,
+        )
     if on == "sf":
         if bound == "two-sided":
             cb = cb[..., ::-1]
@@ -499,13 +571,20 @@ def cb_bootstrap(
     kind: str = "bootstrap",
 ) -> npt.NDArray:
     """``cb(method=kind)``: the interval of ``on`` over the refits at each
-    ``x`` and row of ``Z`` (paired as for ``sf``). ``sf``, ``ff`` and
-    ``Hf`` are one interval, on the cumulative hazard, so they agree
-    exactly; below the support the bound is the estimate."""
+    ``x`` and row of ``Z`` (paired as for ``sf``, and as the Wald
+    ``cb``, which has refused rows that do not pair: one time is used for
+    every row, one row at every time). ``sf``, ``ff`` and ``Hf`` are one
+    interval, on the cumulative hazard, so they agree exactly; below the
+    support the bound is the estimate."""
     on = {"R": "sf", "F": "ff"}.get(on, on)
     fits = refits(model, n_boot, random_state)
     t = np.asarray(x, dtype=float)
     rows = model._prepare_Z(Z)
+    # One time for several rows is one bound per row, as the Wald cb
+    # gives (#1970: the bounds took the times' shape, and the refits
+    # raised numpy's broadcast error).
+    n_rows = covariate_rows(rows, model._n_covariates()).shape[0]
+    t = np.broadcast_to(t, np.broadcast_shapes(t.shape, (n_rows,)))
     lower = float(model.distribution.support[0])
     below = t < lower
     x_in = np.where(below, lower + 1.0 if np.isfinite(lower) else 0.0, t)
