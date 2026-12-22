@@ -820,6 +820,16 @@ v0.34 (unreleased)
   so its bound is still its value; it was returned whatever ``method``
   said. This is the row the bounds matrix lists as "method= is not
   checked" (#1937).
+- ``param_cb`` on a coefficient the fit aliased now refuses what the
+  asked method refuses on an estimated one, in the same words, before it
+  answers ``nan``, on every regression that aliases a coefficient: an
+  ``n_boot`` that is not a whole number of at least 2 or a seed that is
+  not one (``method="bootstrap"``, ``"bca"`` or
+  ``"parametric_bootstrap"``), ``n_boot`` given to ``CoxAalen``'s Wald
+  bound, ``cluster`` labels that do not match the rows, and a bound that
+  needs data or a covariance the model does not have. Each was answered
+  with ``nan`` and the aliased-coefficient warning. A valid call is
+  answered as before (#1985).
 - ``PanelMultiState`` and ``PanelMultiStateRegression``: on a fit with no
   finite maximum (``maximum`` is ``"no finite maximum"``), ``method='lr'``
   is now refused by ``param_cb``, ``cb`` and ``sojourn_cb`` with a

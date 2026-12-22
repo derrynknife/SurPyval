@@ -1022,6 +1022,19 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         est = np.concatenate((np.log(self.rates), self.coef[kept]))
         return est, cov, kept
 
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "lr":
+            _excess_bounds._data(self, "Likelihood-ratio")
+        else:
+            _excess_bounds.refit_bounds(self).check(n_boot, random_state)
+
     def param_cb(
         self,
         name: str,
@@ -1063,7 +1076,12 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
                 f"Unknown parameter {name!r}; the model's parameters are "
                 f"{self._names}."
             )
-        aliased = aliased_bound(self, name, bound)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
         if aliased is not None:
             # (a one-sided bound is a scalar here, as for the others)
             return aliased if bound == "two-sided" else aliased[0]

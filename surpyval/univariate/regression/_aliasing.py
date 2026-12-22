@@ -264,7 +264,12 @@ def warn_aliased(columns: "npt.ArrayLike", how: str) -> None:
     )
 
 
-def aliased_bound(model: Any, name: str, bound: str) -> Any:
+def aliased_bound(
+    model: Any,
+    name: str,
+    bound: str,
+    check: "Callable[[], Any] | None" = None,
+) -> Any:
     """``param_cb``'s answer on a coefficient the fit aliased, or ``None``
     for any other parameter. An aliased coefficient was not estimated --
     the fit reports it as ``nan`` and lists its column in
@@ -278,6 +283,12 @@ def aliased_bound(model: Any, name: str, bound: str) -> Any:
     bootstrap refits with no value) answers in its place. The caller
     gives a one-sided answer the shape its methods give (this returns a
     length-1 array).
+
+    ``check`` is called first on an aliased coefficient, and only there:
+    it refuses what the asked method refuses on an estimated one (an
+    ``n_boot`` or a seed that is not one, data the model does not keep),
+    in the method's own words, with nothing refitted (#1985). A
+    ``param_cb`` with such a method passes it.
 
     Which parameters are aliased coefficients: a model that can report
     another parameter as ``nan`` names them exactly, by the columns in
@@ -296,6 +307,8 @@ def aliased_bound(model: Any, name: str, bound: str) -> Any:
     aliasing."""
     if not _is_aliased(model, name):
         return None
+    if check is not None:
+        check()
     return not_estimated_bound(name, bound)
 
 

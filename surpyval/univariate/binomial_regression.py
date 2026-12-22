@@ -272,6 +272,14 @@ def _counts(failures: Any, demands: Any) -> tuple[npt.NDArray, npt.NDArray]:
     return y, m
 
 
+def _check_n_boot(n_boot: Any) -> None:
+    """Refuse a number of bootstrap refits that is not one."""
+    if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
+        raise ValueError(
+            f"n_boot must be a whole number of at least 2, got {n_boot!r}."
+        )
+
+
 def _covariates(Z: Any, rows: int) -> tuple[npt.NDArray, list[str] | None]:
     """``Z`` as a ``(rows, k)`` array, with its column names if it is a
     DataFrame."""
@@ -804,12 +812,21 @@ class BinomialRegressionModel(SerialisableMixin):
             # then the aliased coefficient's nan, with one warning, the
             # same whatever the method (the coefficient of column
             # ``index - 1``, which ``aliased`` lists).
-            self._checked_method(method, "param_cb")
+            method = self._checked_method(method, "param_cb")
+            from surpyval._bootstrap import check_seed
             from surpyval.univariate.regression._aliasing import (
                 aliased_bound,
             )
 
-            aliased = aliased_bound(self, self.parameter_names[index], bound)
+            def check() -> None:
+                # (what the method's refits refuse, with none drawn)
+                if method == "parametric_bootstrap":
+                    _check_n_boot(n_boot)
+                    check_seed(random_state)
+
+            aliased = aliased_bound(
+                self, self.parameter_names[index], bound, check
+            )
             if aliased is not None:
                 return aliased if bound == "two-sided" else aliased[0]
             nan = np.float64(np.nan)
@@ -909,10 +926,7 @@ class BinomialRegressionModel(SerialisableMixin):
         coordinates."""
         from surpyval.utils.rng import as_generator
 
-        if not (isinstance(n_boot, (int, np.integer)) and n_boot >= 2):
-            raise ValueError(
-                f"n_boot must be a whole number of at least 2, got {n_boot!r}."
-            )
+        _check_n_boot(n_boot)
         rng = as_generator(random_state)
         m, X = self.demands, self._X
         p = -np.expm1(_pieces(self.link, X @ self._bs)[1])
