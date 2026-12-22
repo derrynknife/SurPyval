@@ -545,8 +545,15 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         scale. Integrating from 0 to infinity in one piece missed the mass
         of a distribution far from unit scale: a Weibull-like cumulative
         hazard with a scale of 1e5 gave a negative mean.
+
+        A moment is infinite where ``R`` falls no faster than ``x ** -m``
+        (a log-logistic life's mean with a shape of at most 1).
         """
         from scipy.integrate import quad
+
+        from surpyval.univariate.regression.tvc_path import (
+            integrate_to_infinity,
+        )
 
         if m == 0:
             return 1.0
@@ -578,13 +585,29 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
             edges = [a, *sorted(inner), b]
             return list(zip(edges[:-1], edges[1:]))
 
+        def upper(t: npt.NDArray) -> npt.NDArray:
+            H = self._broadcast_Hf(theta, t)
+            R = onp.array([sf(u) for u in t]) if H is None else onp.exp(-H)
+            return m * t ** (m - 1) * R
+
         total = 0.0
         with onp.errstate(all="ignore"):
             if hi > 0:
                 start = max(lo, 0.0)
                 # R = 1 on (0, lo) for a support starting above zero
                 total += start**m
-                for a, b in pieces(start, hi):
+                parts = pieces(start, hi)
+                if onp.isinf(hi):
+                    # What is past the last break, or that it is infinite
+                    last = parts.pop()[0]
+                    if sf(last) > 0:
+                        rest, tail = integrate_to_infinity(
+                            upper, last, last - start, 1e-10, settled=0.0
+                        )
+                        if tail is not None:
+                            return onp.inf
+                        total += rest
+                for a, b in parts:
                     total += quad(
                         lambda t: m * t ** (m - 1) * sf(t),
                         a,
