@@ -107,6 +107,13 @@ class PathModel(ABC):
         positive finite time.
         """
 
+    def _crossings(self, y: npt.ArrayLike, *params: Any) -> npt.NDArray | None:
+        """Every time after 0 at which the path reaches level ``y``, along
+        a last axis (``nan`` for the ones there are not). ``None`` for a
+        path that reaches a level once, at :meth:`inv_path` (every path but
+        the quadratic and the spline, and any path of a user's own)."""
+        return None
+
     def jacobian(self, x: npt.ArrayLike, *params: float) -> npt.NDArray:
         """
         Partial derivatives of ``path`` with respect to the
@@ -262,6 +269,84 @@ class PathModel(ABC):
 
     def __repr__(self) -> str:
         return f"{self.name} Degradation Path Model"
+
+
+#: A crossing this close to a unit's first reading (relative) is at it.
+_AT_START = 1e-9
+
+
+def entry_time(
+    path_model: PathModel,
+    y: float,
+    times: npt.NDArray,
+    start: float,
+    side: float,
+    *params: Any,
+) -> npt.NDArray:
+    """The age at which a unit first read at ``start`` failed, of the
+    crossings ``times`` of its path (``PathModel._crossings``): the first
+    passage into the failed ``side`` of the threshold ``y`` (Meeker and
+    Escobar 1998, ch. 13). A crossing back out is no failure.
+
+    A path on the good side at ``start`` had not failed by then, so its
+    first passage from there on counts. One on the failed side failed
+    before, at its first passage after age 0; ``nan`` where that is not
+    before ``start`` (it was on that side since age 0)."""
+    times = np.sort(np.where(times > 0, times, np.nan), axis=-1)
+    columns: list[Any] = [
+        np.asarray(v, dtype=float)[..., None] for v in params
+    ]
+    with np.errstate(all="ignore"):
+        # the path between its crossings, and past the last of them
+        earlier = np.concatenate(
+            [np.zeros_like(times[..., :1]), times[..., :-1]], axis=-1
+        )
+        later = np.concatenate(
+            [times[..., 1:], np.full_like(times[..., :1], np.nan)], axis=-1
+        )
+        later = np.where(np.isnan(later), 3.0 * times, later)
+        before = path_model.path((earlier + times) / 2.0, *columns) - y
+        after = path_model.path((times + later) / 2.0, *columns) - y
+        enters = (side * before < 0) & (side * after > 0)
+        past = side * (path_model.path(start, *params) - y) >= 0
+        slack = _AT_START * abs(start)
+        counts = np.where(
+            np.asarray(past)[..., None],
+            times <= start + slack,
+            times >= start - slack,
+        )
+        first = np.where(enters & counts, times, np.inf).min(axis=-1)
+    return np.asarray(np.where(np.isfinite(first), first, np.nan))
+
+
+def first_passage(
+    path_model: PathModel, y: float, start: float, side: Any, *params: Any
+) -> npt.NDArray:
+    """The time at which a unit first read at ``start``, with the path
+    parameters ``params``, fails at the threshold ``y``: ``inv_path`` for
+    a path that crosses it once, and :func:`entry_time` for one that can
+    more than once, which alone needs ``start`` and ``side()``, the side
+    of the threshold a failed unit is on. A non-finite or non-positive
+    time is no crossing after 0, as from ``inv_path``."""
+    times = path_model._crossings(y, *params)
+    if times is None:
+        return np.asarray(path_model.inv_path(y, *params), dtype=float)
+    start = max(float(start), 0.0)
+    return entry_time(path_model, y, times, start, side(), *params)
+
+
+def crossing_near(
+    path_model: PathModel, y: float, t: float, *params: Any
+) -> float:
+    """The crossing of ``y`` nearest to ``t``, that of a path whose
+    parameters are a small step from the ones that cross at ``t``."""
+    times = path_model._crossings(y, *params)
+    if times is None:
+        return float(path_model.inv_path(y, *params))
+    times = times[np.isfinite(times)]
+    if not times.size:
+        return np.nan
+    return float(times[np.argmin(np.abs(times - t))])
 
 
 class LinearPath_(PathModel):
@@ -512,6 +597,24 @@ class QuadraticPath_(PathModel):
 
     def inv_path(self, y: npt.ArrayLike, *params: float) -> npt.NDArray:
         """First positive time at which the parabola reaches ``y``."""
+        linear_root, root_minus, root_plus = self._roots(y, *params)
+        first = np.minimum(root_minus, root_plus)
+        first = np.where(np.isfinite(first), first, np.nan)
+        return np.where(np.asarray(params[2]) == 0, linear_root, first)
+
+    def _crossings(self, y: npt.ArrayLike, *params: Any) -> npt.NDArray:
+        linear_root, *roots = self._roots(y, *params)
+        straight = np.asarray(params[2]) == 0
+        # a straight line has the one crossing
+        roots[0] = np.where(straight, linear_root, roots[0])
+        roots[1] = np.where(straight, np.nan, roots[1])
+        times = np.stack(np.broadcast_arrays(*roots), axis=-1)
+        return np.where((times > 0) & np.isfinite(times), times, np.nan)
+
+    @staticmethod
+    def _roots(y: npt.ArrayLike, *params: Any) -> tuple:
+        """The crossing of the straight line that a curvature of 0
+        leaves, and the parabola's two (``inf`` where not positive)."""
         a, b, c = params
         y = np.asarray(y, dtype=float)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
@@ -536,9 +639,7 @@ class QuadraticPath_(PathModel):
             root_plus = np.where(
                 np.isfinite(root_plus) & (root_plus > 0), root_plus, np.inf
             )
-            first = np.minimum(root_minus, root_plus)
-            first = np.where(np.isfinite(first), first, np.nan)
-            return np.where(c == 0, linear_root, first)
+        return linear_root, root_minus, root_plus
 
     def jacobian(self, x: npt.ArrayLike, *params: float) -> npt.NDArray:
         x = np.asarray(x, dtype=float)
@@ -1309,6 +1410,23 @@ class SplinePath(PathModel):
         if not bends:
             with np.errstate(divide="ignore", invalid="ignore"):
                 return (y - level) / rate
+        times = self._crossing_times(y, *params)
+        with np.errstate(invalid="ignore"):
+            first = np.where(np.isnan(times), np.inf, times).min(axis=-1)
+        return np.where(np.isfinite(first), first, np.nan)
+
+    def _crossings(self, y: npt.ArrayLike, *params: Any) -> npt.NDArray | None:
+        if not self.parameter_names[2:]:
+            return None  # a straight line
+        times = self._crossing_times(y, *params)
+        return np.where(times > 0, times, np.nan)
+
+    def _crossing_times(self, y: npt.ArrayLike, *params: Any) -> npt.NDArray:
+        """Every time after 0 at which the path reaches ``y``, along the
+        last axis (``nan`` past the last of them), as :meth:`inv_path`
+        finds the first."""
+        level, rate, *bends = params
+        y = np.asarray(y, dtype=float)
         lo, span, inner = self._require_placed()
         hi = lo + span
         edges = np.concatenate([[lo], lo + span * inner, [hi]])
@@ -1326,16 +1444,16 @@ class SplinePath(PathModel):
         with np.errstate(all="ignore"):
             gap = self.path(grid[None, :], *spread) - target[:, None]
             side = np.sign(gap)
-            # the first step of the grid over which the path reaches y
+            # the steps of the grid over which the path reaches y
             reached = (side[:, 1:] != side[:, :-1]) & (side[:, :-1] != 0)
             reached |= side[:, 1:] == 0
-            found = reached.any(axis=1)
-            first = np.argmax(reached, axis=1)
-            left, right = grid[first], grid[first + 1]
-            start = np.take_along_axis(side, first[:, None], axis=1)[:, 0]
+            row, cell = np.nonzero(reached)
+            left, right = grid[cell], grid[cell + 1]
+            start = side[row, cell]
+            own, level_at = [v[row] for v in flat], target[row]
             for _ in range(60):
                 middle = (left + right) / 2.0
-                same = np.sign(self.path(middle, *flat) - target) == start
+                same = np.sign(self.path(middle, *own) - level_at) == start
                 left = np.where(same, middle, left)
                 right = np.where(same, right, middle)
             inside = (left + right) / 2.0
@@ -1346,11 +1464,14 @@ class SplinePath(PathModel):
             beyond = np.where(
                 np.isfinite(beyond) & (beyond > hi), beyond, np.nan
             )
-        out = np.where(found, inside, beyond)
-        out = np.where(np.isfinite(target), out, np.nan)
+        times = np.full((target.size, reached.shape[1] + 1), np.nan)
+        times[row, cell] = inside
+        times[:, -1] = beyond
+        known = np.isfinite(target)
         for v in flat:
-            out = np.where(np.isfinite(v), out, np.nan)
-        return out.reshape(shape)
+            known = known & np.isfinite(v)
+        times[~known] = np.nan
+        return times.reshape(*shape, -1)
 
     @takes_unit
     def fit(self, x: npt.ArrayLike, y: npt.ArrayLike) -> npt.NDArray:
