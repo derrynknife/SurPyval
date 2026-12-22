@@ -1938,7 +1938,12 @@ class PanelCountRegression(SerialisableMixin):
                 method.lower(),
                 {"percentile": "bootstrap", "normal": "bootstrap"},
                 "0.34",
-                same="the percentile bootstrap, the default",
+                same="the percentile bootstrap, the default"
+                + (
+                    "; not the interval from the standard error"
+                    if method.lower() == "normal"
+                    else ""
+                ),
             )
         check_bound_method(
             self,

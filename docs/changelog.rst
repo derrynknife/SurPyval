@@ -7,6 +7,8 @@ v0.34 (unreleased)
 removed (see **Removed**): run your code or tests on 0.33 with
 ``-W error::FutureWarning`` first, and each old name fails with the line
 to change. On 0.34 each raises an error that names its replacement.
+(``release_time_cb(method="bootstrap")`` of several systems fails there
+too, on the notice that its bounds changed in 0.33: it needs no change.)
 
 **Changed.**
 
@@ -437,7 +439,8 @@ for an option's value.
 - ``method="percentile"`` on ``PanelCountRegression.param_cb``:
   ``method="bootstrap"`` (the default), the same bound. Its
   ``method="normal"``, the interval from the bootstrap's standard error,
-  is dropped: use ``method="bootstrap"``.
+  is dropped: use ``method="bootstrap"``, the percentiles of the same
+  refits.
 - ``method="bootstrap"`` where it named the parametric bootstrap: on the
   discrete growth models (``CrowAMSAADiscrete`` and the rest),
   ``BinomialRegression``, the maturity projections, and

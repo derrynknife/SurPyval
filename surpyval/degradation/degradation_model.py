@@ -1948,8 +1948,7 @@ class DegradationModel(SerialisableMixin):
         life-model MLE ignores.
 
         See :meth:`cb` for the two-stage rationale; ``method='wald'`` is
-        the delta-method / generated-regressor correction (``'analytic'``,
-        its name before v0.33, is deprecated)
+        the delta-method / generated-regressor correction
         ``H^{-1} + sum_i v_i (dphi/dt_i)(dphi/dt_i)'``.
 
         * A plain model: the life distribution's parameters, ordered as

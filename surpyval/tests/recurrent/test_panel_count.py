@@ -407,10 +407,13 @@ def test_param_cb_old_methods_are_refused_naming_bootstrap(old):
     model = _thirty_units()
     with pytest.raises(ValueError) as err:
         model.param_cb("coef_0", method=old, n_boot=10)
+    other = (
+        "; not the interval from the standard error" if old == "normal" else ""
+    )
     assert str(err.value) == (
         f"PanelCountRegression.param_cb: method={old.lower()!r} is not "
         "accepted: it was removed in v0.34; use method='bootstrap' (the "
-        "percentile bootstrap, the default)"
+        f"percentile bootstrap, the default{other})"
     )
 
 
