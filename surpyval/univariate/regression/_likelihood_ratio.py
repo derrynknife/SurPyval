@@ -56,10 +56,17 @@ _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
 _FLOAT_MAX = float(np.finfo(float).max)
 
-#: How much further out (of a bound beyond 1, else in itself) a second
-#: search's answer must be to be taken: the searches' tolerance
-#: (``_density_band``).
-_FURTHER = 1e-6
+#: A side of a bound: its value, whether it is not confirmed, and what was
+#: found (``found_so_far``).
+_Side = tuple[float, bool, list[str]]
+
+#: The most tangents a side of a density is approached by (``_low_density``).
+_TANGENTS = 8
+
+#: The size below which a function searched on its own scale is searched
+#: as a multiple of its size instead: the searches' tolerance, 1e-6 below
+#: 1, is no longer small beside it (``_own_size_side``).
+_SMALL = 1 / 64
 
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
@@ -202,10 +209,6 @@ class LikelihoodRegion(EstimateAtOneHalf):
     offset = False
     lfp = False
     zi = False
-    #: Functions of the parameters whose Wald directions give a search
-    #: further starts, beside the bounded function's own
-    #: (``RegressionLikelihoodRatio._density_band``)
-    _further_psi: tuple[Callable[[npt.NDArray], float], ...] = ()
     # No distribution family: the searches look for its edge limits and
     # search scales (``dist._lr_limit_nlls``, ``_lr_search_sd``,
     # ``_lr_profile_starts``) and find none.
@@ -335,8 +338,6 @@ class LikelihoodRegion(EstimateAtOneHalf):
         along the Wald direction of ``psi_of`` added to the traced points:
         where the region is an ellipsoid, the extreme is there."""
         extra = self._psi_rays(psi_of, free, crit)
-        for further in self._further_psi:
-            extra += self._psi_rays(further, free, crit, bisect=True)
         trace = (
             None if trace is None and not extra else [*(trace or []), *extra]
         )
@@ -358,15 +359,12 @@ class LikelihoodRegion(EstimateAtOneHalf):
         psi_of: Callable[[npt.NDArray], float],
         free: list[int],
         crit: float,
-        bisect: bool = False,
     ) -> list[npt.NDArray]:
         """The boundary of the region along the Wald direction of
         ``psi_of`` both ways: ``± Sigma g``, ``g`` its gradient in the
         search coordinates at the estimate and ``Sigma`` the Wald
         covariance there (the points of the Wald ellipsoid where its
-        linear approximation is most extreme). With ``bisect``, a ray on
-        which the likelihood is not defined past the region (an additive
-        hazards model's support) is taken to the edge all the same."""
+        linear approximation is most extreme)."""
         if self._lr_wald_cov() is None:
             return []
         L = self._lr_wald_factor(free)
@@ -390,32 +388,115 @@ class LikelihoodRegion(EstimateAtOneHalf):
             for sign in (1.0, -1.0):
                 ray = sign * d / size
                 r = self._lr_crossing(excess, u_hat, ray, crit)
-                if r is None and bisect:
-                    r = _last_inside(lambda s: excess(u_hat + s * ray))
                 if r is not None:
                     out.append(u_hat + r * ray)
         return out
 
 
-def _last_inside(excess: Callable[[float], float]) -> float | None:
-    """The largest step found along a ray, in the metric of the Wald
-    ellipsoid, at which ``excess`` (the deviance past the critical value)
-    is not positive, by bisection between a step inside and one that is
-    outside or where it is not defined; ``None`` where none is found."""
-    lo, hi = 0.0, 1.0
-    for _ in range(40):
-        if not excess(hi) <= 0.0:
-            break
-        lo, hi = hi, 2.0 * hi
-    else:
-        return None
-    for _ in range(60):
-        mid = 0.5 * (lo + hi)
-        if excess(mid) <= 0.0:
-            lo = mid
-        else:
-            hi = mid
-    return lo if lo > 0.0 else None
+def _constant_hazard_density(
+    x: float, h_hat: float, k: int, hazard_side: Callable[[int], _Side]
+) -> _Side:
+    """The ``k``-th side (0 lower, 1 upper) of ``df(x) = h exp(-h x)``, for
+    a hazard ``h`` that is the same at every time (an additive hazards
+    model with an Exponential baseline), ``h_hat`` at the estimate, from
+    the sides of ``h`` itself (``hazard_side``).
+
+    ``df`` is a function of ``h`` alone, so its extremes over the region
+    are its extremes over the interval of ``h``. It rises to its peak at
+    ``h = 1 / x`` and falls after it: the lower bound is at one of the two
+    ends of the interval, and the upper bound is the peak where the
+    interval holds it, else the end nearer to it. It is in doubt, or not
+    found, where an end it can depend on is."""
+
+    def density(h: float) -> float:
+        if x > 0 and h == np.inf:
+            return 0.0
+        return float(h * np.exp(-h * x))
+
+    if k == 0:
+        low, high = hazard_side(0), hazard_side(1)
+        value = float(np.minimum(density(low[0]), density(high[0])))
+        found = [*low[2], *(f for f in high[2] if f not in low[2])]
+        return value, low[1] or high[1], found
+    peak = 1.0 / x if x > 0 else np.inf
+    rising = h_hat < peak
+    h, unsure, found = hazard_side(1 if rising else 0)
+    if h >= peak if rising else h <= peak:
+        return density(peak), False, []
+    return density(h), unsure, found
+
+
+def _low_density(
+    side: _Side,
+    h_side: float | None,
+    hazard_side: Callable[[int], _Side],
+    tangent_side: Callable[[float], tuple[_Side, float | None]],
+) -> _Side:
+    """The lower side of a density ``h exp(-H)`` whose hazard varies with
+    time, given ``side``, the search's on the density itself, which can
+    be at the wrong one of its two low ends, and ``h_side``, the hazard
+    there (``None`` where it is not known).
+
+    ``-log df = H - log h`` is convex in ``(h, H)``, so it is nowhere below
+    its tangent at a hazard ``s``, ``1 - log s + H - h / s``: the point of
+    the region where ``H - h / s`` is most (``tangent_side``, with the
+    hazard at it) has a density no higher than the tangent says, and for
+    the best ``s`` it is the lowest. ``H - h / s`` has one high end where
+    ``df`` has two low ones, so the low end ``side`` is not at is
+    approached from the end of the interval of ``h`` next to it
+    (``hazard_side``), ``s`` moved to the hazard at the point found until
+    it stays, comes over to the other, or has too little left to gain to
+    be the lower of the two. At most ``_TANGENTS`` are taken; an answer
+    from the last of them is in doubt. Each answer is the density at a
+    point of the region the searches move in. That can hold a ridge where
+    the likelihood is unbounded (a hazard that is a spike at the last
+    failure), which no search here tells apart, so the caller warns.
+
+    Where the interval of ``h`` reaches 0, the lowest density is 0 or
+    less, and there is one low end; a search that stopped above 0 is
+    short of it, and is in doubt."""
+    best = side
+    ends = [hazard_side(k)[0] for k in (0, 1)]
+    if np.isnan(best[0]) or np.any(np.isnan(ends)):
+        return best
+    if ends[0] <= 0.0:
+        if best[0] > 0.0:
+            return best[0], True, [*best[2], "witness"]
+        return best
+    if h_side is not None and h_side > 0.0:
+        # The end further from it, in the ratio of the hazards
+        ends = [ends[0] if h_side**2 > ends[0] * ends[1] else ends[1]]
+    for end in ends:
+        s = end
+        for last in (*[False] * (_TANGENTS - 1), True):
+            if not np.isfinite(s) or s <= 0.0:
+                break
+            (top, unsure, found), h = tangent_side(s)
+            if np.isnan(top):
+                break
+            if h is None or h <= 0.0:
+                h = s
+            value = float(h * np.exp(-top - h / s))
+            if value < best[0] * (1.0 - 1e-6):
+                best = value, unsure, found
+            # How far the tangent is below at the point found, on the log
+            gap = h / s - 1.0 - np.log(h / s)
+            if gap < 1e-7 or value * np.exp(-4.0 * gap) > best[0] * 1.001:
+                break
+            if h_side is not None and (h - h_side) * (end - h_side) <= (
+                0.1 * (end - h_side) ** 2
+            ):
+                # It has come over to the low end ``side`` is at
+                break
+            if last:
+                best = best[0], True, [*best[2], "search"]
+            s = h
+    return best
+
+
+def _power_of_2(size: float) -> float:
+    """The power of 2 at or below ``size``, a positive number."""
+    return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
 
 
 class StableHalfLimit:
@@ -633,10 +714,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
             if additive:
                 ends, value = (-_FLOAT_MAX, _FLOAT_MAX), lambda v: v
-                if on == "df" and _baseline_kind(self.dist) == "Exponential":
-                    return self._density_band(
-                        psi_of, x, rows, crit, ends, value, want
-                    )
+                if on == "df" and self._free():
+                    return self._density_rows(psi_of, x, rows, crit, want)
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
         return self._side_by_side(
@@ -651,89 +730,233 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             falling=on in ("ff", "Hf"),
         )
 
-    def _density_band(
+    def _density_rows(
         self,
         psi_of: Callable[[int, npt.NDArray], float],
         x: npt.NDArray,
         rows: npt.NDArray,
         crit: float,
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``band`` on the density of an additive hazards model,
+        ``df = h exp(-H)``: it rises with the hazard ``h`` and falls with
+        the cumulative hazard ``H``, which move together over the region,
+        so it can be low both where they are low and where they are high,
+        and a search on ``df`` itself can stop at the wrong low end with
+        nothing to say (a centred ExponentialAH's 99% lower bound on
+        ``df(8)`` was 0.0311 for 0.0241)."""
+        model = self.fitted.model
+        family = _baseline_kind(self.dist)
+
+        def key_of(i: int) -> tuple:
+            return float(x[i]), rows[i].tobytes()
+
+        def search(i: int, k: int, psi: Any, kind: str) -> _Side:
+            return self._own_size_side(
+                i, k, psi, key_of, kind, crit, (-_FLOAT_MAX, _FLOAT_MAX)
+            )
+
+        def at(fn: Any, i: int, theta: npt.NDArray) -> float:
+            v = fn(x[i : i + 1], rows[i : i + 1], *theta)
+            return float(np.asarray(v, dtype=float).reshape(-1)[0])
+
+        def hazard(i: int, theta: npt.NDArray) -> float:
+            return at(model.hf, i, theta)
+
+        def side_of(i: int, k: int) -> _Side:
+            def hazard_side(j: int) -> _Side:
+                return search(i, j, hazard, "hf")
+
+            if family == "Exponential":
+                return _constant_hazard_density(
+                    float(x[i]), hazard(i, self.params), k, hazard_side
+                )
+            if k == 1 or family != "Gompertz":
+                return search(i, k, psi_of, "df")
+
+            def with_hazard(
+                k: int, psi: Any, kind: str
+            ) -> tuple[_Side, float | None]:
+                """A side, and the hazard at the point it was found at."""
+                hazard_at: dict[float, float] = {}
+
+                def noted(i: int, theta: npt.NDArray) -> float:
+                    v = psi(i, theta)
+                    hazard_at[v] = hazard(i, theta)
+                    return v
+
+                side = search(i, k, noted, kind)
+                return side, hazard_at.get(side[0])
+
+            def tangent_side(s: float) -> tuple[_Side, float | None]:
+                return with_hazard(
+                    1,
+                    lambda i, theta: at(model.Hf, i, theta)
+                    - hazard(i, theta) / s,
+                    f"tangent-{s!r}",
+                )
+
+            kept = self.__dict__.setdefault("_low_densities", {})
+            key = (*key_of(i), crit)
+            if key not in kept:
+                kept[key] = _low_density(
+                    *with_hazard(0, psi_of, "df"), hazard_side, tangent_side
+                )
+            return kept[key]
+
+        order = np.argsort(x, kind="stable")
+        out = self._sides(len(x), order, side_of, lambda v: v, want)
+        if family == "Gompertz" and np.any(np.isfinite(out[0])):
+            warnings.warn(
+                "The likelihood-ratio lower bound on df of an additive "
+                "hazards model with a Gompertz baseline may not be the end "
+                "of its region: the density can be low in more than one "
+                "part of it, and the search can stop short of the lowest, "
+                "or go on to a hazard that is a spike at the last failure, "
+                "where the likelihood has no maximum. method='bootstrap' "
+                "gives a bound that does not search the region.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return out
+
+    def _size_at_fit(self, psi: Callable[[npt.NDArray], float]) -> float:
+        """The size of ``psi`` at the estimate, always a positive number:
+        its magnitude there or, where that is larger, the most ``psi``
+        moves over one standard error of a free parameter (an estimate of
+        0, or next to it, has no size of its own); 1 where neither is a
+        positive number."""
+
+        def at(theta: npt.NDArray) -> float:
+            try:
+                return float(psi(theta))
+            except (ArithmeticError, ValueError):
+                return float("nan")
+
+        with np.errstate(all="ignore"):
+            here = at(self.params)
+            moves = [0.0]
+            cov = self._lr_wald_cov()
+            for j in self._free() if cov is not None else ():
+                for sign in (1.0, -1.0):
+                    theta = self.params.copy()
+                    theta[j] += sign * np.sqrt(np.diag(cov))[j]
+                    move = abs(at(theta) - (here if np.isfinite(here) else 0))
+                    moves.append(move if np.isfinite(move) else 0.0)
+            size = max(moves + [abs(here) if np.isfinite(here) else 0.0])
+        return size if size > 0.0 else 1.0
+
+    def _own_size_side(
+        self,
+        i: int,
+        k: int,
+        psi_of: Callable[[int, npt.NDArray], float],
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
+        ends: tuple[float, float],
+    ) -> _Side:
+        """The ``k``-th side (0 lower, 1 upper) of ``psi_of(i, .)``, on its
+        own scale, whether it is not confirmed, and what was found, for a
+        function searched on its own scale, not its log: an additive
+        hazards model's hazard, cumulative hazard and density, which can
+        be 0 or negative.
+
+        The searches' tolerances, and the check after them, are absolute
+        below 1 (1e-6), which is not small beside a hazard per hour, a
+        cumulative hazard soon after 0 or a density far out: a bound could
+        be 5% off with no warning. So a function smaller than ``_SMALL``
+        at the estimate is searched as a multiple of its size
+        (``_size_at_fit``), and a side whose answer is smaller than
+        ``_SMALL`` of the size it was searched at is searched again at
+        the answer's own size. The later answer is taken, unless it is
+        less far out by more than the earlier one's tolerance (each is the
+        function at a point of the region, so the further one is never
+        past it), with its own findings and no other's. The size is a
+        power of 2, so that dividing by it and multiplying back is
+        exact."""
+
+        @reports
+        def search(size: float) -> _Side:
+            lo, hi = (
+                float(np.clip(e / size, -_FLOAT_MAX, _FLOAT_MAX)) for e in ends
+            )
+            out = self._lr_band_rows(
+                np.array([i]),
+                np.array([0]),
+                lambda j, theta: psi_of(j, theta) / size,
+                key_of,
+                kind if size == 1.0 else f"{kind}/{size!r}",
+                self._free(),
+                crit,
+                (lo, hi),
+                lambda v: v * size,
+                (k == 0, k == 1),
+            )
+            return float(out[k][0]), bool(out[3]), found_so_far()
+
+        size = _power_of_2(self._size_at_fit(lambda theta: psi_of(i, theta)))
+        size = size if size < _SMALL else 1.0
+        best = search(size)
+        for _ in range(4):
+            if not 0.0 < abs(best[0]) < _SMALL * size:
+                break
+            slack = 1e-6 * size
+            size = _power_of_2(abs(best[0]))
+            again = search(size)
+            if (again[0] - best[0]) * (1.0 if k else -1.0) >= -slack:
+                best = again
+        return best
+
+    @staticmethod
+    def _sides(
+        n: int,
+        order: npt.NDArray,
+        side_of: Callable[[int, int], _Side],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """What ``_lr_band_rows`` returns, from each side apart:
+        ``side_of(i, k)`` is the ``k``-th side (0 lower, 1 upper) of query
+        ``i``. What a side found, or why it found nothing, is kept for the
+        call's warning."""
+        out = np.full((2, n), np.nan)
+        failed: set[int] = set()
+        unsettled: set[int] = set()
+        for i in (int(i) for i in order):
+            for k in (0, 1):
+                if not want[k]:
+                    continue
+                at, unsure, found = side_of(i, k)
+                out[k, i] = value(at)
+                if np.isnan(at):
+                    failed.add(i)
+                if unsure:
+                    unsettled.add(i)
+                if unsure or np.isnan(at):
+                    for reason in found:
+                        note(reason)
+        return out[0], out[1], sorted(failed), sorted(unsettled)
+
+    def _own_size_rows(
+        self,
+        n: int,
+        order: npt.NDArray,
+        psi_of: Callable[[int, npt.NDArray], float],
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
         ends: tuple[float, float],
         value: Callable[[Any], Any],
         want: tuple[bool, bool],
     ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
-        """``band`` on the density of an additive hazards model with an
-        Exponential baseline (elsewhere it is ``band``'s own search).
+        """``_lr_band_rows`` with each side searched at its own size
+        (``_own_size_side``)."""
 
-        ``df = h exp(-H)`` rises with the hazard and falls with the
-        cumulative hazard, which move together, so it can have two low
-        ends on the region, one where both are low and one where both are
-        high (a centred ExponentialAH's lower bound on ``df(8)`` at 99%
-        was 0.0311, where the other end is 0.0241). Its own Wald direction
-        is nearly flat between them. So each bound is searched as
-        ``band`` searches it, and again with the boundary along the
-        directions of ``h`` and of ``H`` as further starts; the second
-        answer is taken only on a side where it is further out by more
-        than the searches' tolerance. Each is the function at a point of
-        the region, so the further one is never past it. A side is warned
-        of for the search whose answer it is, and no other: each side of
-        each search is run apart, its findings kept with it."""
-        model = self.fitted.model
-        n = len(x)
+        def side_of(i: int, k: int) -> _Side:
+            return self._own_size_side(i, k, psi_of, key_of, kind, crit, ends)
 
-        @reports
-        def side(i: int, k: int, kind: str) -> tuple[float, bool, list[str]]:
-            """The ``k``-th side (0 lower, 1 upper) at ``x[i]``, whether
-            it is not confirmed, and what was found."""
-            lower, upper, _, unsure = self._side_by_side(
-                lambda _, theta: psi_of(i, theta),
-                x[i : i + 1],
-                lambda _: (float(x[i]), rows[i].tobytes()),
-                kind,
-                crit,
-                ends,
-                value,
-                (k == 0, k == 1),
-                falling=False,
-            )
-            return float((lower, upper)[k][0]), bool(unsure), found_so_far()
-
-        def along(fn: Any, i: int) -> Callable[[npt.NDArray], float]:
-            def at(theta: npt.NDArray) -> float:
-                v = fn(x[i : i + 1], rows[i : i + 1], *theta)
-                return float(np.asarray(v, dtype=float).reshape(-1)[0])
-
-            return at
-
-        out = np.full((2, n), np.nan)
-        failed: set[int] = set()
-        unsettled: set[int] = set()
-        for i in range(n):
-            for k in (0, 1):
-                if not want[k]:
-                    continue
-                best, unsure, found = side(i, k, "df")
-                if self._free() and not np.isnan(best):
-                    self._further_psi = (
-                        along(model.hf, i),
-                        along(model.Hf, i),
-                    )
-                    try:
-                        again = side(i, k, "df-further")
-                    finally:
-                        self._further_psi = ()
-                    out_by = (again[0] - best) * (1.0 if k else -1.0)
-                    if out_by > _FURTHER * max(1.0, abs(best)):
-                        best, unsure, found = again
-                out[k, i] = best
-                if np.isnan(best):
-                    failed.add(i)
-                if unsure:
-                    unsettled.add(i)
-                if unsure or np.isnan(best):
-                    # (what was found, or why nothing was, for the warning)
-                    for reason in found:
-                        note(reason)
-        return out[0], out[1], sorted(failed), sorted(unsettled)
+        return self._sides(n, order, side_of, value, want)
 
     def path_band(
         self,
@@ -775,7 +998,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # This call's bounds, which no later call can ask for again
             bands = self.__dict__.get("_lr_bands", {})
             unsure = self.__dict__.get("_lr_unsettled", set())
-            for key in [k for k in bands if k[0] == kind]:
+            for key in [k for k in bands if k[0].split("/")[0] == kind]:
                 del bands[key]
                 unsure.discard(key)
 
@@ -833,7 +1056,8 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         """``_lr_band`` over the times ``x`` (searched in their order),
         with ``(lower, upper)`` on a ``falling`` function (``ff``, ``Hf``:
         their lower bound is sf's upper) swapped, and the estimate where
-        every parameter was held."""
+        every parameter was held. An additive hazards model's functions
+        are searched at their own size (``_own_size_rows``)."""
         if falling:
             want = (want[1], want[0])
         n = len(x)
@@ -841,18 +1065,32 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # Every parameter was held: the region is the estimate.
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
-        lower, upper, failed, unsettled = self._lr_band_rows(
-            np.arange(n),
-            np.argsort(x, kind="stable"),
-            psi_of,
-            key_of,
-            kind,
-            self._free(),
-            crit,
-            ends,
-            value,
-            want,
-        )
+        order = np.argsort(x, kind="stable")
+        if self.fitted._is_additive():
+            lower, upper, failed, unsettled = self._own_size_rows(
+                n,
+                order,
+                psi_of,
+                key_of,
+                kind,
+                crit,
+                ends,
+                value,
+                want,
+            )
+        else:
+            lower, upper, failed, unsettled = self._lr_band_rows(
+                np.arange(n),
+                order,
+                psi_of,
+                key_of,
+                kind,
+                self._free(),
+                crit,
+                ends,
+                value,
+                want,
+            )
         if falling:
             lower, upper = upper, lower
         return lower, upper, failed, unsettled
@@ -953,11 +1191,27 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if not free:
             at = np.array([value(psi_of(i, self.params)) for i in range(n)])
             return at, at, [], []
+
+        def key_of(i: int) -> tuple:
+            return float(xs[i]), float(gs[i]), rows[i].tobytes()
+
+        if additive:
+            return self._own_size_rows(
+                n,
+                np.arange(n),
+                psi_of,
+                key_of,
+                "window",
+                crit,
+                ends,
+                value,
+                want,
+            )
         return self._lr_band_rows(
             np.arange(n),
             np.arange(n),
             psi_of,
-            lambda i: (float(xs[i]), float(gs[i]), rows[i].tobytes()),
+            key_of,
             "window",
             free,
             crit,

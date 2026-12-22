@@ -417,13 +417,23 @@ v0.34 (unreleased)
 
 **Fixed.**
 
-- The likelihood-ratio lower bound on ``df`` of an ``ExponentialAH`` could
-  stop at the wrong one of the density's two low ends, with no warning: a
-  fit with ``center=True`` gave a 99% lower bound on ``df(8)`` at
+- The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
+  at the wrong one of the density's two low ends, with no warning: a fit
+  with ``center=True`` gave a 99% lower bound on ``df(8)`` at
   ``Z = [0, 1.8]`` of 0.0311, above its own 98% bound, where it is
-  0.0241. Each ``df`` bound of these fits is now searched a second time
-  from the edges of the region along the hazard and the cumulative hazard,
-  and the further answer is given.
+  0.0241. They are now read from the interval of the hazard, on which
+  alone the density depends. The lower bound on ``df`` of an
+  ``AH(Gompertz)`` had the same fault (0.0525 for 0.0360 at 95% on one
+  fit), and is now searched from both low ends. It can still be off where
+  the likelihood is unbounded at a hazard that is a spike at the last
+  failure, so it always warns and names the bootstrap.
+- The likelihood-ratio bounds of an additive hazards model no longer depend
+  on the unit of time. The searches' tolerance is not small beside a very
+  small hazard, density or cumulative hazard, whose bounds stopped short
+  with no warning: with times 1,000 times larger, bounds on ``hf`` and
+  ``df`` of an ``ExponentialAH`` were up to 1.6% off, and the 95% lower
+  bound on ``Hf(0.001)`` was 0.5% off in any unit. Each such function is
+  now searched as a multiple of its own size.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and

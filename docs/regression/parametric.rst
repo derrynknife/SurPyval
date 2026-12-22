@@ -125,9 +125,10 @@ the support are ``nan``, with a warning.
 
 Likelihood-ratio bounds are offered on an Exponential and a Gompertz
 baseline alone (``ExponentialAH``, ``AH(Gompertz)``), where they were
-checked against an independent search of the likelihood-ratio region. On
-every other baseline, one of your own included, they are a known gap: the
-search can stop short of the region's extreme with no warning. A 95% bound
+checked against an independent search of the likelihood-ratio region. The
+lower bound on ``df`` of an ``AH(Gompertz)`` can still be wrong there, and
+always warns. On every other baseline, one of your own included, they are
+a known gap: the search can stop short of the region's extreme with no warning. A 95% bound
 was found 7.8% short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on
 ``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
 BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on

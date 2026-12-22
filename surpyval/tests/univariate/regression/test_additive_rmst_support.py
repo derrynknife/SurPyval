@@ -543,7 +543,7 @@ def test_a_search_that_stops_leaves_the_others_as_they_are(monkeypatch):
 
 
 def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
-    # Four times asked together stop on the root finder's error; asked
+    # Four quantiles asked together stop on the root finder's error; asked
     # alone the first is found, the second stops, the third is not found
     # and the fourth is not confirmed.
     from surpyval.univariate.regression import _likelihood_ratio as lr
@@ -563,7 +563,9 @@ def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
     monkeypatch.setattr(lr.RegressionLikelihoodRatio, "_lr_band", band)
     model = _fit("ExponentialAH")
     got, said = _said(
-        lambda: model.cb([1.0, 2.0, 3.0, 4.0], [0.0, 1.8], method="lr")
+        lambda: model.quantile_cb(
+            [0.2, 0.4, 0.6, 0.8], [0.0, 1.8], method="lr"
+        )
     )
     assert np.isnan(got).tolist() == [
         [False, False],
@@ -575,8 +577,8 @@ def test_the_fallback_reports_each_query_at_its_own_place(monkeypatch):
     assert len(said) == 2, said
     (unsure,) = [s for s in said if "not confirmed" in s]
     (lost,) = [s for s in said if "could not be found" in s]
-    assert "at x = [4.0]" in unsure
-    assert "at x = [2.0, 3.0] (a search stopped at parameters" in lost
+    assert "at p = [0.8]" in unsure
+    assert "at p = [0.4, 0.6] (a search stopped at parameters" in lost
 
 
 def test_another_error_of_a_search_is_not_swallowed(monkeypatch):
