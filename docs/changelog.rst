@@ -1,5 +1,14 @@
 Changelog
 ==
+v0.35 (unreleased)
+------------------
+
+**Fixed.**
+
+- ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
+  age and a scalar draw give a scalar gap, where they raised a
+  ``TypeError`` for any lifetime but a mixture (#1912).
+
 v0.34 (22 December 2026)
 ------------------------
 
