@@ -833,11 +833,14 @@ def test_a_regressions_lr_stay_warns_once_a_call(monkeypatch):
     assert not _said(lambda: model.sojourn_cb("ill", [1.0], **ask))
 
 
-def test_the_parametric_twin_warns_as_well():
+def test_the_parametric_twin_warns_as_well(monkeypatch):
     # The same model on the same data, with the same region, and its bounds
     # stopped short of it on the same fits (#2016's survey).
     from surpyval import ExponentialPH
-    from surpyval.multistate import ParametricPanelMultiStateRegression
+    from surpyval.multistate import (
+        ParametricPanelMultiStateRegression,
+        _bounds,
+    )
 
     model = _regression_of_25()
     d = model._data
@@ -853,6 +856,8 @@ def test_the_parametric_twin_warns_as_well():
             model=ExponentialPH,
         )
     assert twin.neg_ll() == pytest.approx(model.neg_ll(), abs=1e-5)
+    # (only what is said is checked: the search takes a minute here)
+    monkeypatch.setattr(_bounds, "logit_bounds", lambda a, b, est, *c: est)
     ask = dict(state="dead", alpha_ci=0.01, method="lr")
     _one_warning(
         lambda: twin.cb([1.0, 2.0], Z=[1.0], **ask),
