@@ -686,6 +686,18 @@ v0.34 (unreleased)
   already for an offset, a limited-failure proportion and zero
   inflation. The renewal models' simulations are unchanged: their
   lifetimes have no hazard ratio.
+- An accelerated failure time model fitted to time-varying covariates
+  (``fit_tvc`` and its variants): the likelihood-ratio ``param_cb`` is the
+  bound of the fit's own likelihood. The fit is searched on centred
+  covariates and its baseline then moved to ``Z = 0``; the bounds on the
+  parameters it reports still read the likelihood at the centred
+  covariates, 157.54 for 154.80 at the fit itself. On 60 units whose
+  covariate changes once, ``WeibullAFT``'s 95% bound on ``alpha`` was
+  [6.88, 10.99] with no warning, and is [8.00, 13.72]; those on ``beta``
+  and the coefficient were infinite, with warnings, and are [1.53, 2.36]
+  and [-0.07, 0.75]. The bounds on the functions (``cb``,
+  ``quantile_cb``), the Wald bounds, and a fit made with ``center=True``
+  were right and do not change (#2017).
 - ``JointFrailty``: the likelihood no longer reads far above the fit's
   at the parameters a likelihood-ratio search reaches with a steep
   terminal baseline and a large ``alpha``. The frailty integral took

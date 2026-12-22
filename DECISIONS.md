@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-22
+
+### The likelihood of an accelerated failure time fit to time-varying covariates reads the covariates it is given (22 Dec 2026, #2017)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `_aft_tvc_neg_ll`, the `neg_ll` of the fitter a `fit_tvc` accelerated failure time model carries, reads the covariates of the `data` it is passed (the model's episodes as given, or a copy centred for a search), and the fit's own centred ones only with `None`, as the fit's search calls it. It ignored `data` before. | proposed | The parameters reported go with the covariates as given and those of `_inference_state` with the centred ones, so a likelihood that holds one set of covariates is right for one of the two: `param_cb(method='lr')` searches at the reported parameters and read the other. Reading `data` is what every other fitter's `neg_ll` does, so no caller needs a special case, and a model pickled before the change is right too (its data hold the covariates as given). The test refits with the parameter held at each bound, which uses nothing of the search. | done |
+
 ## 2026-12-21
 
 ### Panel multi-state likelihood-ratio bounds at rates far from the fit, and from an intensity at 0 (21 Dec 2026, #1954)
