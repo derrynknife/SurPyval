@@ -195,6 +195,29 @@ def test_the_limit_is_the_packages_on_every_kind_of_row(name):
     assert -float(nll) == pytest.approx(ridge.log_likelihood(eps), abs=close)
 
 
+@pytest.mark.parametrize("name", list(FITTERS))
+def test_the_limit_is_a_model_where_the_last_failures_effect_is_negative(name):
+    # 40 units with a positive covariate effect but for the last failure's.
+    # The search for the coefficients took that unit's own cumulative
+    # hazard below 0 (to -6.5 on a Weibull), where the likelihood is nan
+    rng = np.random.default_rng(0)
+    z = rng.uniform(0.2, 2.0, 40)
+    x = (8.0 * rng.weibull(2.0, 40) + 0.4).round(2)
+    last = int(np.argmax(x))
+    z[last] = -rng.uniform(0.5, 6.0)
+    data = SurpyvalData(x)
+    data.add_covariates(z[:, None])
+    fitter = FITTERS[name]
+    ridge = find_ridge(fitter, data, [1.0, 1.0, 0.1], set())
+    assert ridge.path.H + x[last] * z[last] * ridge.coef[0] >= 0
+    eps, close = (x[last] / 650, 0.02) if name == "Gompertz" else FAR[name]
+    nll = fitter.neg_ll(data, *ridge.path.params(x[last], eps), *ridge.coef)
+    assert -float(nll) == pytest.approx(ridge.log_likelihood(eps), abs=close)
+    # Held where it does so, there is a ridge still, of a height not known
+    held = find_ridge(fitter, data, [1.0, 1.0, 2.0], {2})
+    assert np.isnan(held.level) and held.coef[0] == 2.0
+
+
 # ---------------------------------------------------------------------------
 # Whether there is one
 # ---------------------------------------------------------------------------
@@ -324,8 +347,7 @@ def test_a_local_maximum_is_a_fit_a_prior_can_be_made_from():
 
 
 def test_a_bound_on_a_local_maximum_is_checked_as_on_a_verified_one():
-    # The Gompertz keeps its likelihood-ratio bounds, and a check of one
-    # would say "model not at a maximum"
+    # (a check would say "model not at a maximum")
     model = _fit_with("Gompertz")
     assert model.maximum == "local maximum"
     check = _quiet(model.bound_check, "coef_0", method="lr")

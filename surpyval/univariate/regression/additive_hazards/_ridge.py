@@ -117,7 +117,10 @@ class Ridge:
     ``x_star``, the family's ``path``, the parameters ``coef`` (every
     coefficient) that maximise the likelihood in the limit, and the
     log-likelihood there, which is ``level - failures * log(eps)`` at the
-    spread ``eps`` (``failures`` the weight of the failures at ``x*``)."""
+    spread ``eps`` (``failures`` the weight of the failures at ``x*``).
+    ``level`` is ``nan`` where a coefficient held fixed takes the
+    cumulative hazard at ``x*`` below 0 on this path: the likelihood is
+    unbounded all the same (with a larger ``H``), and its size not known."""
 
     x_star: float
     path: RidgePath
@@ -349,15 +352,36 @@ def _maximise(
 ) -> tuple[npt.NDArray, float]:
     """The coefficients that maximise the limit's log-likelihood from
     ``coef``, by Newton's method with a line search kept where the limit
-    is a model, and the log-likelihood there."""
+    is a model, and the log-likelihood there (``nan`` where the start
+    cannot be put there)."""
     Z = rows.Z[:, free]
+
+    def cumulative(c: npt.NDArray) -> npt.NDArray:
+        # Each row's own cumulative hazard. At x* it has the baseline's
+        # share, and ``signed`` does not ask it to be 0 or more.
+        return rows.A + rows.a * (rows.Z @ c)
+
+    at_x_star = rows.A > 0
+    low = cumulative(coef)[at_x_star]
+    if np.any(low <= 0):
+        # ``beta'Z`` scaled down keeps its signs before x*
+        if len(free) < coef.size and np.any(np.delete(coef, free) != 0):
+            return coef, np.nan
+        share = rows.A[at_x_star]
+        coef = (
+            coef * 0.5 * float(np.min(share / np.maximum(share - low, share)))
+        )
     # (0, or the start's own rounding below it)
     edge = np.minimum(signed @ coef, 0.0)
 
     def terms(c: npt.NDArray) -> tuple[float, Any, Any]:
         f, g, h = rows.terms(rows.Z @ c)
         total = float(np.sum(f))
-        if not np.isfinite(total) or np.any(signed @ c < edge):
+        if (
+            not np.isfinite(total)
+            or np.any(signed @ c < edge)
+            or np.any(cumulative(c)[at_x_star] < 0)
+        ):
             return -np.inf, g, h
         return total, g, h
 
