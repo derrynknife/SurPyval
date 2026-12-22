@@ -288,9 +288,10 @@ What each verdict means:
   refit raised, so the check cannot confirm the bound.
 
 A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
-bound 1% short of its region or 1% past it does not agree on an ordinary fit;
-on a side where the likelihood is almost level, a drop changes so little that
-the check cannot place the bound that closely.
+bound short of its region, or past it, by 1% of its distance from the estimate
+does not agree on an ordinary fit; on a side where the likelihood is almost
+level, a drop changes so little that the check cannot place the bound that
+closely.
 
 **What it does not show.** A matching drop shows that the bound is on the
 region's edge, not that no other piece of the region lies further out.

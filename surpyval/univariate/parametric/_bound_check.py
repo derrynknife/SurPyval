@@ -50,9 +50,9 @@ if TYPE_CHECKING:
 #: to agree: this share of the drop expected, and ``ABSOLUTE`` beyond it
 #: (all there is where the drop expected is 0).
 #: Over the conformance registry's fits at 0.2, 0.05 and 0.01 a bound's
-#: drop is within 6e-5 of the one expected, and moving the bound by 1%
-#: changes it by 7e-4 or more, but for an ExpoWeibull's flat sides
-#: (1e-5).
+#: drop is within 6e-5 of the one expected, and moving the bound by 1% of
+#: its distance from the estimate changes it by 1.4e-4 or more, but for an
+#: ExpoWeibull's flat sides (3e-5).
 RELATIVE = 1e-4
 ABSOLUTE = 1e-6
 #: How far outside a bound, relative to its distance from the estimate,

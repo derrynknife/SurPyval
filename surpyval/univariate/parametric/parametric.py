@@ -2186,10 +2186,11 @@ class Parametric(
         steps.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
-        it). A bound 1% short of its region, or 1% past it, does not
-        agree on an ordinary fit. On a side so flat that 1% of the bound
-        changes the drop by less than that (an ExpoWeibull whose bound is
-        1e13 times its estimate) the check cannot tell the two apart.
+        it). A bound short of its region, or past it, by 1% of its
+        distance from the estimate does not agree on an ordinary fit. On
+        a side so flat that this changes the drop by less (an ExpoWeibull
+        whose bound is 1e13 times its estimate) the check cannot tell the
+        two apart.
 
         The verdicts of a likelihood-ratio bound (``status``):
         ``"agrees"``, ``"short"`` and ``"past"`` as above; ``"open"``, the
