@@ -345,8 +345,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "GumbelAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     # (no copula parameter: IFM's estimate is the joint maximum, so the
     # profile-likelihood bounds are offered, #1636; the other copula
@@ -356,6 +364,17 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr",),
         "spearman_rho_cb": ("lr", "bootstrap", "bca"),
+    },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second piece the search stops short of with no warning
+    # (test_additive_lr_gap.py); the bootstrap stays.
+    "LogNormalAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "LogNormalAFT": {
         "cs_cb": ("bootstrap", "bca"),

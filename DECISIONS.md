@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-22
+
+### The likelihood of an accelerated failure time fit to time-varying covariates reads the covariates it is given (22 Dec 2026, #2017)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `_aft_tvc_neg_ll`, the `neg_ll` of the fitter a `fit_tvc` accelerated failure time model carries, reads the covariates of the `data` it is passed (the model's episodes as given, or a copy centred for a search), and the fit's own centred ones only with `None`, as the fit's search calls it. It ignored `data` before. | proposed | The parameters reported go with the covariates as given and those of `_inference_state` with the centred ones, so a likelihood that holds one set of covariates is right for one of the two: `param_cb(method='lr')` searches at the reported parameters and read the other. Reading `data` is what every other fitter's `neg_ll` does, so no caller needs a special case, and a model pickled before the change is right too (its data hold the covariates as given). The test refits with the parameter held at each bound, which uses nothing of the search. | done |
+
 ## 2026-12-21
 
 ### Panel multi-state likelihood-ratio bounds at rates far from the fit, and from an intensity at 0 (21 Dec 2026, #1954)
@@ -51,6 +59,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Each likelihood-ratio bound on `df` of an additive hazards model with an Exponential baseline is searched as before and again from the region's boundary along the Wald directions of `hf` and `Hf`; the second answer is taken only on a side where it is further out by more than the searches' tolerance. It is in the regression's own searches (`_density_band`); the shared engine is unchanged. | proposed | `df = h exp(-H)` is low at both ends of the interval of the hazard, and a centred fit's search stopped at the wrong end (99% lower bound on `df(8)` at `Z = [0, 1.8]`, 0.0311 against 0.0241). Both answers are the function at points of the region, so the further one is never past it. | done |
 | Not done: searching a centred fit in the uncentred parameters (`rate - beta'c`). | proposed | The two regions differ where the rate at `Z = 0` can be negative, which the centred model allows and the uncentred does not: on the conformance fixture the 95% upper bound on `sf(8)` at `Z = [0, 0.2]` would fall from 0.922 to 0.905, short of the centred model's region, and with covariates far from 0 the fit has no such parameters. | done |
 
+### Which additive hazards baselines keep the likelihood-ratio bounds (21 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An additive hazards model gives likelihood-ratio bounds only on the baselines of `LR_CHECKED_ADDITIVE`, Exponential and Gompertz, read by class. Every other baseline refuses: those found short, those nobody has compared (ExpoWeibull and GeneralizedGamma, whose comparison was not finished, GeneralizedF, Beta, Beta4), and any distribution a user passes to `AH`. The composites follow. | coordinator (21 Dec 2026; the maintainer may overrule) | Nearly every baseline compared was short with no warning somewhere, so one that has not been compared must not be silent by default. The maintainer's rules of 19 Dec 2026: no bound is silent where it is wrong, and no change to the shared search. | done |
+| "Short" is short of the function's first crossing, at `alpha_ci` 0.2, 0.05 or 0.01, by more than the searches' tolerance. The first crossing is the docs' (`Choosing a Model.rst`): the end of the run of values of the function, holding the estimate, that the test does not reject, the profile at a value being the least deviance over all parameters that give it. A piece of the region apart from the estimate's in the parameters counts where its values join the estimate's without a gap. The ridge where the likelihood is unbounded (sigma to 0 at the last failure, #1790, #1856) is left out. | coordinator (21 Dec 2026; the maintainer may overrule) | The docs' definition. | done |
+| Found short with no warning on the conformance fixture: LogNormal, BirnbaumSaunders, InverseGaussian, GumbelLEV and LogLogistic (uncentred, 13 to 16 of 48 sides at 95%), Rayleigh (centred, 5 of 48 at 95%) and Gumbel (uncentred, 2 of 42 at 99%: `hf(14)` lower at `Z = [1, 0.7]` and `[0, 1.8]`, 4.8% and 1.1%). `LogNormalAH` and `GumbelAH` had been kept (19 Dec 2026, #1930): the first because its far piece does not join the estimate's in the parameters, which is stricter than the docs' definition; the second because its shortfalls warned, which holds centred but not at those two sides. | coordinator (21 Dec 2026; the maintainer may overrule) | This row corrects the #1930 row, which is left as it was. | done |
+| What was checked on the two that keep their bounds: `sf`, `hf` and `df` at x = 3, 8 and 14 on three covariate rows (one protective), centred and uncentred, at 0.2, 0.05 and 0.01, two-sided, on two processor settings. Centred `AH(Gompertz)` has short sides, each warned. One side of a centred `ExponentialAH` is short with no warning: `df(8)` lower at `Z = [0, 1.8]`, 99%, 0.0311 where the region reaches 0.0241. It is left to its own change. Not checked: `quantile_cb`, `mean_cb`, `rmst_cb`, `cs_cb` and `param_cb`, and other data. | proposed | What the comparison covers. | gap |
 ### A function's likelihood-ratio bound at a one-sided level of one half, and three tests that read the processor (21 Dec 2026, #1998)
 
 | Decision | By | Reason | Status |
