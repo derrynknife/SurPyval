@@ -38,6 +38,22 @@ v0.35 (unreleased)
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
 
+**Fixed.**
+
+- A Bayesian prior built with a hazard ratio is the distribution it
+  describes (#1906). ``Gamma.from_params([1, 500], hr=3)``, which is
+  Gamma(1, 1500), was read as Gamma(1, 500): as the prior of an
+  Exponential's ``failure_rate`` on ``[100, 250, 400]`` it gave a 95%
+  interval of 0.000872 to 0.00701 and a mean life of 416.7, where they are
+  0.000484 to 0.00390 and 750. The closed forms take a Gamma or Beta whose
+  first parameter is 1 with its ``hr``; any other prior with one goes to
+  the grid (an HPP's ``lambda`` too), and a Bernoulli, which has no grid,
+  refuses it and says to pass the equivalent distribution without ``hr=``.
+  The gradient of ``log_posterior_and_grad`` left the ratio out too.
+  ``prior.from_model`` refuses a fit made with ``hr=``, whose parameters
+  leave the ratio out, and a prior's description names its ``hr``,
+  ``gamma``, ``lfp_p`` and ``f0``: "Gamma(1, 500, hr=3)".
+
 v0.34 (22 December 2026)
 ------------------------
 

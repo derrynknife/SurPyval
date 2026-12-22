@@ -303,8 +303,13 @@ class DistributionPrior(Prior):
             )
         self.model = model
         self.truncate = bool(truncate)
-        params = ", ".join(fmt(p) for p in np.atleast_1d(model.params))
-        self.said = f"{model.dist.name}({params})"
+        params = [fmt(p) for p in np.atleast_1d(model.params)]
+        # The parts that make it another distribution than its parameters'
+        for name, plain in (("gamma", 0), ("lfp_p", 1), ("f0", 0), ("hr", 1)):
+            value = getattr(model, name, plain)
+            if value != plain:
+                params.append(f"{name}={fmt(value)}")
+        self.said = f"{model.dist.name}({', '.join(params)})"
 
     def _mass_inside(self, t: Transform) -> float:
         lo = float(self.model.ff(t.lower)) if np.isfinite(t.lower) else 0.0
@@ -1516,6 +1521,14 @@ def from_model(
             f"The earlier fit has no covariance ({e}). Give its numbers "
             "with prior.from_params(dist, params, within=...) instead."
         ) from None
+    hr = float(getattr(model, "hr", 1))
+    if hr != 1:
+        raise ValueError(
+            f"The earlier fit has a hazard ratio (hr = {hr:g}), which its "
+            "parameters and covariance leave out, so a prior from them "
+            "would describe the model without it. Fit the old data without "
+            "hr=, and pass that fit."
+        )
     if target is not None:
         names = list(target.names)
         ts = [Transform.for_bounds(b) for b in target.bounds]

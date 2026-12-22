@@ -81,3 +81,20 @@ def test_a_distribution_leaving_the_range_is_refused_until_truncated():
     )
     assert model.params[1] > 0
     assert model.posterior.weights.sum() == pytest.approx(1.0)
+
+
+def test_issue_1906_a_prior_is_named_with_its_other_parts():
+    def said(**parts):
+        return sp.prior.from_distribution(
+            sp.Gamma.from_params([1, 500], **parts)
+        ).said
+
+    assert said() == "Gamma(1, 500)"
+    assert said(hr=3) == "Gamma(1, 500, hr=3)"
+    assert said(gamma=0.5, hr=3) == "Gamma(1, 500, gamma=0.5, hr=3)"
+
+
+def test_issue_1906_from_model_refuses_a_fit_with_a_hazard_ratio():
+    old = sp.Weibull.fit([10, 20, 30, 42, 55, 61], hr=3)
+    with pytest.raises(ValueError, match="without hr="):
+        sp.prior.from_model(old)
