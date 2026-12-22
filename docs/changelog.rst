@@ -151,8 +151,8 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   which has no bootstrap, the Wald bound (the default), which is
   approximate in small samples. A fit with weights keeps its own refusal
   (the weighted likelihood-ratio statistic is not chi-squared), as before,
-  and a net function of a competing-risks cause that is not a
-  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  and a net function of a competing-risks cause that has no such gap
+  keeps its bound. A restored multi-state model that
   rebuilds its likelihood from its data (a panel model, or a joint fit to
   interval-censored moves or right-truncated units) refuses too, naming
   the Wald bound, as it has no bootstrap. The additive hazards docs give
