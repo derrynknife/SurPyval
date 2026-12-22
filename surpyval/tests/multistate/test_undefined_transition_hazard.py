@@ -27,11 +27,11 @@ from surpyval.tests.multistate.test_parametric_panel_cycles import (
 
 NEGATIVE = (
     r"^The additive hazard h_0\(t\) \+ beta'Z of the transition a -> b, or "
-    r"its integral, is negative at {} for these covariates: the transition is not "
-    r"a distribution there, so the transition probabilities cannot be found\. "
-    r"Query covariates for which it is not negative, {}or fit that transition "
-    r"with a proportional hazards model \(WeibullPH\), which has no such "
-    r"limit\.$"
+    r"its integral, is negative at {} for these covariates: the transition "
+    r"is not a distribution there, so the transition probabilities cannot be "
+    r"found\. Query covariates for which it is not negative, {}or fit that "
+    r"transition with a proportional hazards model \(WeibullPH\), which has "
+    r"no such limit\.$"
 )
 LATER = r"predict from a start 's' past the times where it is, "
 
