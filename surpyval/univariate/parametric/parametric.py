@@ -672,6 +672,10 @@ def _parameter_jacobian(
 #: is easy to miss, or filtered, and the printout otherwise reads as an
 #: ordinary fit.
 _MAXIMUM_NOTES = {
+    "local maximum": (
+        "local -- a simpler model that the family tends to fits these data "
+        "better (see the warning raised by fit)"
+    ),
     "unverified": (
         "unverified -- not shown to be a maximum of the likelihood; "
         "check the fit (see the warning raised by fit)"
@@ -750,15 +754,15 @@ class Parametric(
           verifiably a maximum (a zero gradient and a positive-definite
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
-          known to be unbounded elsewhere, which only an additive hazards
-          regression reports;
+          known to be higher elsewhere: a limit of the family fits better
+          than an ExpoWeibull, and the fit warned so (an additive hazards
+          regression reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
         - ``"no finite maximum"``: a maximum-likelihood fit to data on
           which the likelihood has no finite maximum (a parameter runs
-          off to a limit of its range, or such a limit fits better than
-          the maximum the search found); the fit warned "No finite
+          off to a limit of its range); the fit warned "No finite
           maximum", and the parameters are where the search stopped;
         - ``"not applicable"``: the parameters do not come from
           maximising the likelihood -- a fit by ``how="MPS"``, ``"MSE"``,
@@ -5557,12 +5561,15 @@ class Parametric(
             if bound == "upper":
                 return inf
             found = held._summary_cb_lr(fns, alpha_ci, bound, kind, scale)
+            self._warn_may_be_short(found, f"on {kind}", alpha_ci, bound)
             if bound == "lower":
                 return found
             return np.column_stack([found[:, 0], inf])
-        return extended._summary_cb_lr(
+        out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
+        return out
 
     def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
         """``_lr_summary``'s functions of the core parameters of a model

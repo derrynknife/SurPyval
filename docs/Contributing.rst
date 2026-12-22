@@ -182,9 +182,9 @@ through each property that applies to it:
 - that a fit which maximises a likelihood says what it reached
   (``test_maximum.py``): its model's ``maximum`` is ``"verified"``,
   ``"local maximum"`` (as good a maximum, of a likelihood known to be
-  unbounded elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
-  warns exactly when it is one of the last two, and a verified or local
-  maximum has a zero gradient and
+  higher elsewhere), ``"unverified"`` or ``"no finite maximum"``, it
+  gives the warning of one of the last two exactly when it is that one, and
+  a verified or local maximum has a zero gradient and
   a positive-definite Hessian of the likelihood at the reported
   parameters. **A new likelihood fitter must set** ``maximum``
   (``surpyval.utils.no_maximum.MAXIMUM_STATES``), from a check of its

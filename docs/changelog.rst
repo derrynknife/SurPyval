@@ -63,21 +63,27 @@ v0.35 (unreleased)
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
   estimates, where the search stopped at a lower peak of the likelihood, and
   the fit said ``"verified"``: about one in ten of the fits to random samples
-  of 10 to 80 lives, by up to 2.0 in log-likelihood. Such a fit now warns "No
-  finite maximum", with ``b``, ``c`` and both log-likelihoods, and
-  ``model.maximum`` is ``"no finite maximum"``, as a ``GeneralizedF``'s is at a
-  limit of its own. The estimates, standard errors and Wald bounds are
-  unchanged. ``fit_best`` sets such a fit aside, so its choice can change.
-  See :doc:`univariate/expo_weibull`.
+  of 10 to 80 lives, by up to 2.0 in log-likelihood. Such a fit now warns "A
+  local maximum", with ``b``, ``c`` and both log-likelihoods, and
+  ``model.maximum`` is ``"local maximum"`` (so SurPyval 0.34 and earlier refuse
+  the saved model, as above). The estimates, standard errors and Wald bounds
+  are unchanged, and nothing that worked on such a fit is refused. Its
+  likelihood-ratio bounds could be short with no warning: on 8 lives, the 95%
+  upper bound on the time by which 80% fail was 28.76, where the region reaches
+  29.88. Each now says that it can be, and gives the ``bound_check`` call that
+  shows whether it is. ``fit_best`` sets such a fit aside, so its choice can
+  change. See :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
   measured from that limit, and at a low level the estimates can be outside
   it. ``cb``, ``quantile_cb`` and ``mean_cb`` could then give the value at the
   estimates as one end or both, with no warning: 9.99309 and 9.99309 for the
-  80% bounds on the mean of an ``ExpoWeibull`` for 12 lives. They now give the
-  range over the models that the level allows, 8.43986 to 13.1953 there, or
-  ``nan`` where it is not found, and warn that the level rejects the fit.
+  80% bounds on the mean of an ``ExpoWeibull`` for 12 lives. An
+  ``ExpoWeibull``'s are now the range over the models that the level allows,
+  8.43986 to 13.1953 there. A ``GeneralizedF``'s are as far as its search went:
+  they can be short, and are ``nan`` where it found nothing. All of them warn
+  that the level rejects the fit, and say which of the two they are.
   ``bound_check`` measures from that limit too: of a right bound on such a fit
   it said "model not at a maximum".
 - **A likelihood-ratio bound that never returned, and one that raised an

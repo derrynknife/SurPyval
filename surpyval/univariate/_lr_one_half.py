@@ -11,9 +11,11 @@ A fit that is not the maximum (a simpler model the family tends to fits
 better, ``_lr_reference_deviance`` above 0) is outside the region, here and
 at every level whose critical value is below that deviance. The search took
 the value at the fit in all the same, so that an end, or both, could be that
-value with no warning. It is left out there (``_past_the_fit``): an end is
-what the searches found elsewhere in the region, or the simpler model's own
-(``_lr_widen``), or ``nan``, and a warning says so.
+value with no warning. The bound is searched for from a member inside the
+region there, where the family knows one (``_lr_inside``). Where it does
+not, the value at the fit is left out (``_past_the_fit``): an end is what
+the searches found elsewhere in the region, or the simpler model's own
+(``_lr_widen``), or ``nan``. A warning says so.
 """
 
 from __future__ import annotations
@@ -77,6 +79,23 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         level allows."""
         return self._lr_reference_deviance() > crit
 
+    def _lr_inside(self, crit: float) -> EstimateAtOneHalf | None:
+        """These searches as they are from a member inside the region at
+        ``crit``, for a fit outside it, or ``None`` where the family knows
+        no such member (``ParametricSearches``)."""
+        return None
+
+    def _lr_asked(self, alpha_ci: float, bound: str) -> EstimateAtOneHalf:
+        """The searches that a bound on a function is asked of: these, or
+        at a level that leaves the fit out those from a member inside the
+        region (``_lr_inside``)."""
+        if self._lr_extended() is not None:
+            return self
+        crit = critical_value(*signed_side(alpha_ci, bound))
+        if not self._lr_leaves_fit_out(crit):
+            return self
+        return self._lr_inside(crit) or self
+
     def _lr_limit_deviance(self, fit: LimitFit, crit: float) -> float | None:
         """``LikelihoodRatioSearches._lr_limit_deviance``, but at a level
         that leaves the fit out for every limit whose deviance is below
@@ -129,10 +148,15 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         return _past_the_fit(found, at_fit, bound, unsettled)
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
-        """``LikelihoodRatioSearches._cb_lr``, with a warning at a level
-        that leaves the fit out (``_told``)."""
-        out = super()._cb_lr(t, on, alpha_ci, bound)
-        return self._told(out, f"on {on}", alpha_ci, bound)
+        """``LikelihoodRatioSearches._cb_lr``, at a level that leaves the
+        fit out from inside the region (``_lr_asked``) and with a warning
+        (``_told``)."""
+        asked = self._lr_asked(alpha_ci, bound)
+        if asked is self:
+            out = super()._cb_lr(t, on, alpha_ci, bound)
+        else:
+            out = asked._cb_lr(t, on, alpha_ci, bound)
+        return self._told(out, f"on {on}", alpha_ci, bound, asked)
 
     def _summary_cb_lr(
         self,
@@ -143,35 +167,55 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         scale: tuple | None = None,
         limit_fns: Callable[[Any], list] | None = None,
     ) -> npt.NDArray:
-        """``LikelihoodRatioSearches._summary_cb_lr``, with a warning at a
-        level that leaves the fit out (``_told``)."""
-        out = super()._summary_cb_lr(
-            fns, alpha_ci, bound, what, scale, limit_fns
-        )
-        return self._told(out, f"on {what}", alpha_ci, bound)
+        """``LikelihoodRatioSearches._summary_cb_lr``, at a level that
+        leaves the fit out from inside the region (``_lr_asked``) and with
+        a warning (``_told``)."""
+        ask = (fns, alpha_ci, bound, what, scale, limit_fns)
+        asked = self._lr_asked(alpha_ci, bound)
+        if asked is self:
+            out = super()._summary_cb_lr(*ask)
+        else:
+            out = asked._summary_cb_lr(*ask)
+        return self._told(out, f"on {what}", alpha_ci, bound, asked)
 
-    def _told(self, out: Any, what: str, alpha_ci: float, bound: str) -> Any:
+    def _told(
+        self,
+        out: Any,
+        what: str,
+        alpha_ci: float,
+        bound: str,
+        asked: EstimateAtOneHalf,
+    ) -> Any:
         """The bounds ``out`` on a function, with a warning where the level
-        leaves the fit out, and ``nan`` for an end that neither the searches
-        nor a limit of the family gave there (``_past_the_fit``)."""
+        leaves the fit out. Those that these searches gave themselves
+        (``asked``) have ``nan`` for an end that neither they nor a limit
+        of the family gave (``_past_the_fit``)."""
         if self._lr_extended() is not None:
             return out  # those searches have told
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         if not self._lr_leaves_fit_out(crit):
             return out
-        out = np.array(out, dtype=float)
-        ends = out.reshape(len(out), -1)
-        for k, side in enumerate(_SIDES[bound]):
-            ends[ends[:, k] == -side * np.inf, k] = np.nan
+        if asked is self:
+            out = np.array(out, dtype=float)
+            ends = out.reshape(len(out), -1)
+            for k, side in enumerate(_SIDES[bound]):
+                ends[ends[:, k] == -side * np.inf, k] = np.nan
+        over = (
+            "over the parameters the level allows, near that model, and "
+            "need not hold the value at the fit"
+        )
+        if asked is self:
+            over += (
+                ". The search for it starts at the fit, outside them, so it "
+                "can be short, and it is nan where nothing was found"
+            )
         warnings.warn(
             f"The likelihood-ratio bound {what} is at a level that rejects "
             "the fit itself: a simpler model the family tends to fits the "
             "data better (see the fit's warning), and the fit's deviance "
             f"from it, {self._lr_reference_deviance():.4g}, is above the "
-            f"critical value {crit:.4g}. The bound is over the parameters "
-            "the level allows, near that model, and need not hold the value "
-            "at the fit; it is nan where it could not be found. Fit the "
+            f"critical value {crit:.4g}. The bound is {over}. Fit the "
             "simpler model instead.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),

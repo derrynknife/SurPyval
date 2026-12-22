@@ -7,12 +7,13 @@ any member near the fit: the search stops at a maximum on the near side of
 the ridge between the two, which passes every local test. About one in ten
 of the fits to 10 to 80 random units that said "verified" was such a one.
 
-The likelihood-ratio bounds are measured from the limit, so they were right
-where the fit is inside the region. Where it is outside (a level whose
-critical value is below the fit's own deviance from the limit) a bound on a
-function took the value at the fit for an end, or for both, in silence. It
-is the limit's own there now, with a warning (a parameter's is ``nan``, with
-one, as before).
+The likelihood-ratio bounds are measured from the limit. Where the fit is
+outside the region (a level whose critical value is below the fit's own
+deviance from the limit) a bound on a function took the value at the fit for
+an end, or for both, in silence. It is searched for from inside the region
+there now, with a warning (a parameter's is ``nan``, with one, as before).
+Where the fit is inside, the search from it can miss a part of the region:
+every bound says so.
 
 ``bound_check`` measured from the fit and refitted members only: it called
 right bounds "short", and "past".
@@ -29,6 +30,7 @@ from scipy.optimize import brentq, minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval import prior
 from surpyval.univariate.parametric._function_check import (
     _Surface,
     coordinate,
@@ -49,6 +51,14 @@ OUTSIDE += [24.67, 27.01]
 FAR_X = [30.46, 0.65, 18.54, 1.88, 11.47, 12.44, 3.11, 10.44, 1.33, 0.28]
 FAR_X += [25.46, 3.31]
 FAR_C = [0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0]
+#: 8 failures, a deviance of 1.1671: a search from the fit stops short
+EIGHT = [20.86, 17.32, 11.2, 3.46, 4.8, 18.86, 10.16, 28.33]
+#: 35 failures, a deviance of 1.8367: past the last one ``sf`` is 0 at the
+#: limit, and not at the members next to it
+PAST_THE_LAST = [15.91, 8.2, 14.97, 12.31, 17.07, 9.26, 6.74, 13.6, 18.96]
+PAST_THE_LAST += [15.99, 10.73, 1.23, 8.44, 5.37, 3.93, 9.24, 2.92, 10.68]
+PAST_THE_LAST += [7.58, 1.9, 16.27, 9.87, 10.74, 14.84, 8.8, 13.72, 3.8]
+PAST_THE_LAST += [19.16, 1.39, 3.02, 15.48, 16.56, 15.44, 14.31, 6.28]
 #: 12 failures close below their largest: the region of the 10% life ends
 #: at the limit, on its upper side
 AT_THE_LIMIT = [3.84, 5.96, 6.99, 8.48, 8.57, 9.24, 9.52, 9.97, 10.12]
@@ -79,9 +89,9 @@ KINDS = {
         tl=[2.7, 5.5, 1.1, 6, 2.2, 2.6, 3.4, 1.6, 2.7, 0.6, 1.1, 1.4],
     ),
     "right-truncated": dict(
-        x=[15.5, 11.4, 12.5, 12.3, 14.6, 17, 17.7, 16.2, 16.4, 8.7, 13.4, 5.5],
-        tr=[19.9, 27.8, 30.2, 28.9, 18.3, 33.5, 50.5, 40.9, 42.5, 24.8]
-        + [27.6, 7.4],
+        x=[3.5, 8.0, 12.0, 19.8, 13.7, 8.3, 14.5, 1.7, 17.5, 8.8, 8.9, 14.4],
+        tr=[5.0, 12.3, 25.1, 50.8, 29.8, 11.6, 40.0, 2.5, 34.8, 19.9]
+        + [15.8, 28.1],
     ),
     "with failures at 0": dict(
         x=[8.8, 18.1, 11.3, 13.3, 0, 8.5, 10.3, 11.6, 15.9, 18.6, 5.8, 14.3],
@@ -182,11 +192,11 @@ def _named(message):
 def test_a_fit_below_the_power_law_says_so(kind):
     rows = KINDS[kind]
     model, caught = _fit(**rows)
-    assert model.maximum == "no finite maximum"
+    assert model.maximum == "local maximum"
     assert len(caught) == 1 and caught[0].filename == __file__
     message = str(caught[0].message)
     assert message.startswith(
-        "No finite maximum: the ExpoWeibull likelihood is highest in its "
+        "A local maximum: the ExpoWeibull likelihood is higher in its "
         "limit as beta grows and mu falls to 0, the power law"
     )
     f0 = float(model.f0) if rows.get("zi") else 0.0
@@ -217,7 +227,7 @@ def test_the_limits_end_is_past_the_last_time_where_units_are_running():
     c = 11 * [0] + 5 * [1]
     model, caught = _fit(x, c=c)
     limit = _best_limit_ll({"x": x, "c": c})
-    assert (model.maximum == "no finite maximum") == (
+    assert (model.maximum == "local maximum") == (
         limit > -model.neg_ll() + 1e-6
     )
     at_the_last = max(
@@ -284,7 +294,7 @@ def test_bootstrap_refits_skip_the_comparison(monkeypatch):
         refit = _quietly(X, c=C)
     assert calls == [] and refit.maximum == "verified"
     model = _quietly(X, c=C)
-    assert calls == [1] and model.maximum == "no finite maximum"
+    assert calls == [1] and model.maximum == "local maximum"
     np.testing.assert_array_equal(refit.params, model.params)
 
 
@@ -311,6 +321,25 @@ def test_the_comparison_costs_a_few_evaluations(monkeypatch, censored, most):
     assert 0 < len(calls) <= most
 
 
+def test_nothing_that_a_verified_fit_allows_is_refused():
+    # "No finite maximum", the state it had at first, refuses a diagnosis
+    # and a prior, and a bootstrap bound says the estimate is meaningless
+    model = _quietly(EIGHT)
+    assert "local -- a simpler model that the family tends to" in repr(model)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.diagnose(n_boot=5, random_state=1)
+        prior.from_model(model)
+        model.quantile_cb(0.5)
+        model.param_cb("beta")
+    assert [str(w.message) for w in caught if "fit" in str(w.message)] == []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.quantile_cb(0.5, method="bootstrap", n_boot=5, random_state=1)
+    assert not any("meaningless" in str(w.message) for w in caught)
+    assert sp.from_dict(model.to_dict()).maximum == "local maximum"
+
+
 def test_a_fit_with_a_parameter_held_is_left_alone():
     # The limit cannot follow it
     model, caught = _fit(X, c=C, fixed={"mu": 2.3})
@@ -327,7 +356,9 @@ def test_fit_best_sets_it_aside():
     assert model.dist.name != "ExpoWeibull"
     said = [str(w.message) for w in caught]
     assert any(
-        "ExpoWeibull (its likelihood has no finite maximum" in m for m in said
+        "ExpoWeibull (its fit is a local maximum: a limit of it fits better"
+        in m
+        for m in said
     )
 
 
@@ -394,6 +425,37 @@ def test_a_level_that_leaves_the_fit_out_is_bounded_by_the_limit(
         assert "1.895, is above the critical value 1.642" in message
 
 
+def _said(call):
+    """The bound and the messages of its warnings."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = call()
+    return found, [str(w.message) for w in caught]
+
+
+def test_a_level_that_leaves_the_fit_out_is_searched_from_inside():
+    # The limit's own reliability just past the last failure is 0, and was
+    # the upper bound: that of the members next to it (beta = 349 at the
+    # most extreme) is 0.000291382, the extreme over a grid of the region
+    model = _quietly(PAST_THE_LAST)
+    ask = dict(alpha_ci=0.2, method="lr")
+    sf, said = _said(lambda: model.cb(19.352, on="sf", bound="upper", **ask))
+    assert float(sf) == pytest.approx(0.000291382, rel=1e-4)
+    assert len(said) == 1 and "rejects the fit itself" in said[0]
+    assert "can be short" not in said[0]
+    Hf, _ = _said(lambda: model.cb(19.352, on="Hf", bound="lower", **ask))
+    assert float(Hf) == pytest.approx(-np.log(0.000291382), rel=1e-4)
+
+
+def test_an_infinite_end_there_is_kept():
+    # Not taken for one that was not found
+    model = _quietly(PAST_THE_LAST)
+    ask = dict(alpha_ci=0.2, method="lr")
+    ends, _ = _said(lambda: model.cb([19.352, 1000.0], on="Hf", **ask))
+    assert ends[0, 0] < 9 and ends[0, 1] == INF
+    assert ends[1].tolist() == [INF, INF]
+
+
 def test_a_bound_need_not_hold_the_estimate_there():
     # The estimate of the mean is 38.87, and every model the level allows
     # has a mean below 15.2: ``bound_check`` said "wrong side"
@@ -413,7 +475,80 @@ def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():
         warnings.simplefilter("always")
         found = model.quantile_cb(0.1, method="lr")
     assert found == pytest.approx([0.045849, 3.524078], rel=1e-4)
-    assert caught == []
+    assert len(caught) == 1 and caught[0].filename == __file__
+    assert "can be short of the region's extreme" in str(caught[0].message)
+
+
+@pytest.mark.parametrize(
+    "bound, check",
+    [
+        (
+            lambda m: m.quantile_cb(0.8, method="lr"),
+            "bound_check(0.8, on='quantile', alpha_ci=0.05)",
+        ),
+        (
+            lambda m: m.mean_cb(method="lr"),
+            "bound_check(on='mean', alpha_ci=0.05)",
+        ),
+        (
+            lambda m: m.cb(25.0, on="sf", method="lr"),
+            "bound_check(25.0, on='sf', alpha_ci=0.05)",
+        ),
+        (
+            lambda m: m.param_cb("beta", method="lr"),
+            "bound_check('beta', alpha_ci=0.05)",
+        ),
+    ],
+    ids=["quantile", "mean", "sf", "parameter"],
+)
+def test_a_bound_of_such_a_fit_says_how_to_check_it(bound, check):
+    found, said = _said(lambda: bound(_quietly(EIGHT)))
+    assert len(said) == 1 and np.isfinite(np.ravel(found)[0])
+    assert "can be short of the region's extreme: a limit of the" in said[0]
+    assert f"Check it with {check}" in said[0]
+
+
+def test_the_check_finds_one_that_is_short():
+    # The 95% upper bound on the time by which 80% fail was 28.759 with no
+    # warning. The region reaches 29.8758 (a grid of every ExpoWeibull)
+    model = _quietly(EIGHT)
+    with pytest.warns(RuntimeWarning, match="can be short"):
+        check = model.bound_check(0.8, on="quantile", values=[29.8, 29.9])
+    assert check.status[:2] == ["agrees", "short"]
+    assert check.status[2:] == ["inside, past the bound", "outside"]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [KINDS["with failures at 0"], dict(x=X, c=C, hr=1.2)],
+    ids=["failures at 0", "hazard ratio"],
+)
+def test_a_bound_measured_from_the_fit_says_so(rows):
+    # These models' regions are measured from the fit, below the limit
+    model = _quietly(**rows)
+    assert model.maximum == "local maximum"
+    for bound in (
+        lambda: model.param_cb("alpha", method="lr"),
+        lambda: model.cb(10.0, on="sf", method="lr"),
+        lambda: model.quantile_cb(0.5, method="lr"),
+    ):
+        _, said = _said(bound)
+        assert len(said) == 1
+        assert "can be too wide, or short of the region's" in said[0]
+
+
+def test_another_familys_bound_there_says_it_can_be_short():
+    # A GeneralizedF has no start inside the region: its lower bound is
+    # 0.299756, and the region reaches 0.295907
+    rng = np.random.default_rng(5)
+    x = np.round(np.exp(rng.laplace(1, 0.5, 25)), 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.GeneralizedF.fit(x)
+    ask = dict(on="sf", alpha_ci=0.2, bound="lower", method="lr")
+    _, said = _said(lambda: model.cb(3.3912, **ask))
+    assert len(said) == 1 and "rejects the fit itself" in said[0]
+    assert "starts at the fit, outside them, so it can be short" in said[0]
 
 
 # -- the check of a bound -----------------------------------------------------

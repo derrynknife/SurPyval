@@ -17,7 +17,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
     ParametricFitter,
 )
-from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    estimates_only_active,
+    warn_local_maximum,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -564,6 +567,55 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             out.append(LimitFit(frechet, (2, 1.0), ((0, -1.0), (1, -1.0))))
         return out
 
+    def _lr_inside(
+        self, neg_ll: Any, limits: list, most: float
+    ) -> npt.NDArray | None:
+        """The parameters of a member next to the power-law limit (among
+        ``limits``, ``_lr_limit_fits``) whose negative log-likelihood is
+        ``most`` or less, or ``None``.
+
+        At a level that the limit is in and the fit is not, the members
+        that the level allows are on the limit's side of the ridge between
+        the two, where a search from the fit does not go. The one returned
+        is the best at its ``beta``, the lowest of those tried: next to the
+        limit the likelihood is flat in ``beta``, and the ends of some
+        functions (a late quantile, ``sf`` past the last failure) are at a
+        ``beta`` of 50 to 500."""
+        from scipy.optimize import minimize
+
+        law = [f.model.params for f in limits if f.path == (1, 1.0)]
+        if not law:
+            return None
+        power, end = float(law[0][0]), float(law[0][-1])
+        inside = None
+        # log c, and how far log alpha is past log b, in units of 1 / beta
+        at = onp.array([onp.log(power), 1.0])
+        for beta in onp.geomspace(1e6, 10.0, 11):
+
+            def member(v: Any) -> npt.NDArray:
+                alpha = end * onp.exp(v[1] / beta)
+                return onp.array([alpha, beta, onp.exp(v[0]) / beta])
+
+            def nll(v: Any) -> float:
+                value = float(neg_ll(member(v)))
+                return value if onp.isfinite(value) else onp.inf
+
+            simplex = at + onp.array([[0.0, 0.0], [0.1, 0.0], [0.0, 1.0]])
+            best = minimize(
+                nll,
+                at,
+                method="Nelder-Mead",
+                options={
+                    "xatol": 1e-4,
+                    "fatol": 1e-6,
+                    "initial_simplex": simplex,
+                },
+            )
+            if not best.fun <= most:
+                break
+            at, inside = best.x, member(best.x)
+        return inside
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:
@@ -598,12 +650,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
     #: power-law limit: their log-likelihood is within 1e-7 of it there.
     _POWER_LAW_BETA = 1e10
 
-    def _warn_if_at_limit(
-        self,
-        surv_data: SurpyvalData,
-        results: dict,
-        zi: bool,
-        lfp: bool,
+    def _warn_if_below_a_limit(
+        self, surv_data: SurpyvalData, results: dict
     ) -> bool:
         """Warn when the fit is a local maximum, and the likelihood is
         higher towards the family's power-law limit (#2083).
@@ -623,11 +671,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         Not under a hazard ratio below 1: the limit's density is infinite
         at its end there, so it is above the fit on any data that end on a
         failure, and says nothing of this one."""
-        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
-            return True
-        if estimates_only_active() or results.get("_runaway"):
-            # A bootstrap's refit does not use what the check changes, and
-            # a search that ran off says so itself.
+        if estimates_only_active():
+            # A bootstrap's refit does not use what the check changes
             return False
         neg_ll = results.get("_neg_ll")
         params = onp.asarray(results.get("params", []), dtype=float)
@@ -656,16 +701,16 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         limit_neg_ll, power, end = found
         if not limit_neg_ll < neg_ll - 1e-9 * max(1.0, abs(neg_ll)):
             return False
-        warn_no_maximum(
-            "the ExpoWeibull likelihood is highest in its limit as beta "
+        warn_local_maximum(
+            "the ExpoWeibull likelihood is higher in its limit as beta "
             "grows and mu falls to 0, the power law F(x) = (x / b)**c up to "
             f"x = b, which no ExpoWeibull reaches (b = {end:.6g}, c = "
             f"{power:.4g}; log-likelihood {-limit_neg_ll:.7g} against "
             f"{-neg_ll:.7g})",
-            "The reported parameters are a lower, local maximum: their "
-            "standard errors and Wald bounds describe the likelihood around "
-            "them only, and a likelihood-ratio bound can leave out values "
-            "that the limit allows",
+            "The standard errors and the Wald bounds describe the "
+            "likelihood around the reported parameters only, and a "
+            "likelihood-ratio bound can leave out values that the limit "
+            "allows",
             "compare a family with fewer parameters, such as "
             "surpyval.Weibull, or one with an upper limit",
         )

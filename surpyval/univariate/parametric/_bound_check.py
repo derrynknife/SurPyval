@@ -1257,6 +1257,8 @@ def _measured_from(
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
     base, reached = float(model.neg_ll()), model.maximum
+    if reached == "local maximum" and not _is_regression(model):
+        reached = "no finite maximum"  # (a limit of the family is higher)
     if reached == "no finite maximum":
         limit = _limit_level(model)
         if limit is not None and limit < base:
