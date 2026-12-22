@@ -243,6 +243,22 @@ v0.34 (unreleased)
 
 **Added.**
 
+- **A check of one bound on a parameter, by the ordinary fit.**
+  ``model.bound_check(x, alpha_ci=..., bound=..., method="lr", values=...)``,
+  on the parametric models and the parametric regressions, holds the parameter
+  ``x`` at its bound, refits everything else with ``fit(fixed=...)`` on the
+  model's own data and options, and returns a ``BoundCheck``: for each side the
+  drop ``2 * (neg_ll(held) - neg_ll(fit))``, its chi-squared p-value, and for a
+  likelihood-ratio bound the drop expected (3.8415 at a two-sided 95%) and a
+  verdict: the bound agrees, is short of its region, is past it, is open, or
+  cannot be confirmed (the refit or the model reached no verified maximum, or
+  the refit fits better than the model). The refit uses none of the code that
+  searches for the bound. ``values=`` holds the parameter at further values, to
+  look past a bound; ``print`` gives a table and ``plot`` draws it. A Wald,
+  bootstrap, BCa or exact bound gets its p-value and no verdict. Bounds on
+  functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
+  bound yourself".
+
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
