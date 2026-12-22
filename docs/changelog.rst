@@ -1012,7 +1012,9 @@ for an option's value.
   the fit or from the average path, whichever is the likelier at the
   parameters asked for. A bound this did not reach moves only in its last
   digits. This is also why a bound could differ in the last bits after the
-  model was pickled (#1964, #1816).
+  model was pickled (#1964, #1816). A search that is still going after
+  20,000 likelihoods now stops: the bound is the furthest point it has
+  found, and the call warns that it is not confirmed.
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a

@@ -49,6 +49,7 @@ import numpy.typing as npt
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -114,6 +115,52 @@ def held_on_edge(model: JointModel) -> list[str]:
 #: allows for (``_lr_neg_ll``) on 7 of them. It takes such a point for a
 #: likelihood that has failed, and a bound that asked for one raised.
 _BESIDE_THE_FIT = 1e-3
+
+
+#: How many likelihoods the search for one side of a bound on a function may
+#: take. In 60 calls on simulated fits to 12 to 60 items a side took 798 at
+#: the median, and at most 15,446 where it was confirmed. A 99% bound of a
+#: fit to 12 items had taken 76,000 in 15 minutes, most of them far outside
+#: the region (at deviances of 1e2 to 1e19), with no end in reach.
+_MOST_LIKELIHOODS = 20_000
+
+
+class _Enough(BaseException):
+    """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
+    ``Exception``: the searches take one of those for a likelihood that
+    cannot be computed, and go on.)"""
+
+
+class _LimitedSearch(EstimateAtOneHalf._psi_search_class):
+    """The search for a bound on a function, each side stopped at
+    ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
+    of the region that the search has evaluated, and the side is unsettled:
+    the call warns that it is not confirmed as the region's extreme
+    (``warn_unsettled``)."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.stopped: set[float] = set()
+
+    def solve_side(self, direction: float) -> float:
+        left = self.model.likelihoods_left
+        left[0] = _MOST_LIKELIHOODS
+        try:
+            return super().solve_side(direction)
+        except _Enough:
+            left[0] = np.inf
+            self.stopped.add(direction)
+            self.unsettled_sides.add(direction)
+            found = self.inside_extreme(direction, self.psi_hat)
+            return self.psi_hat if found is None else float(found[0])
+        finally:
+            left[0] = np.inf
+
+    def _checked(self, direction: float, bound: float) -> float:
+        if direction in self.stopped:
+            # (the check would search on from where the side was stopped)
+            return bound
+        return super()._checked(direction, bound)
 
 
 def region(model: JointModel) -> Any:
@@ -188,7 +235,12 @@ def region(model: JointModel) -> Any:
 
     best = at(estimate)
 
+    left = [np.inf]
+
     def neg_ll(theta: npt.NDArray) -> float:
+        left[0] -= 1
+        if left[0] < 0:
+            raise _Enough
         value = at(theta)
         return best if best - _BESIDE_THE_FIT < value < best else value
 
@@ -196,7 +248,7 @@ def region(model: JointModel) -> Any:
         cov = model.covariance()
     except ValueError:
         cov = None
-    out = LikelihoodRegion(
+    out: Any = LikelihoodRegion(
         neg_ll,
         estimate,
         list(model.parameter_names),
@@ -205,6 +257,8 @@ def region(model: JointModel) -> Any:
         cov,
         point,
     )
+    out.likelihoods_left = left
+    out._psi_search_class = _LimitedSearch
     model.__dict__["_lr_region"] = out
     return out
 

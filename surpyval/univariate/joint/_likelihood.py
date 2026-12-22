@@ -2239,12 +2239,96 @@ def _newton_steps(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
         return out
 
 
-#: The steps of a search for a mode far from the fit (:func:`modes`).
-#: Where a hazard that grows exponentially with the marker dominates the
-#: objective, a step lowers its logarithm by about 1, and the logarithm of
-#: a double is at most 709. (After 200 steps from the mode at the fit, an
-#: objective of 1e143 was 2e56, and was taken for the mode's, -3449.)
+#: The most steps of a search for a mode far from the fit
+#: (:func:`_far_modes`).
 _FAR_STEPS = 1000
+
+
+def _far_modes(
+    theta: dict,
+    layout: Layout,
+    path: PathFunction,
+    arrays: JointArrays,
+    mean: npt.NDArray,
+    start: npt.NDArray,
+    d: npt.NDArray,
+    t: npt.NDArray,
+    centre: float,
+    readings: bool,
+    upper: npt.NDArray | None,
+) -> npt.NDArray:
+    """The modes of :func:`modes` at parameters that may be far from those
+    ``start`` was found at: each item's search is from ``start`` or the
+    prior's ``mean``, whichever is better for it.
+
+    The steps are taken in the prior's own coordinates ``z``, ``b = mean +
+    L z``, where its part of the objective is ``|z|^2 / 2`` however near
+    singular its covariance is. (In ``b`` that part's rounding error is
+    then larger than what the last steps gain: each was halved until it
+    vanished, 400 evaluations of the objective a search.) A whole step
+    that lowers the objective by more than 1 is doubled for as long as the
+    objective falls: where a hazard that grows exponentially with the
+    marker dominates it, a step lowers its logarithm by about 1 only, and
+    the logarithm of a double is up to 709."""
+    L = np.asarray(theta["L"], dtype=float)
+    eye = np.eye(L.shape[0])
+
+    def at(z: npt.NDArray) -> tuple:
+        f, g, H = _mode_objective(
+            theta,
+            layout,
+            path,
+            arrays,
+            mean + z @ L.T,
+            d,
+            t,
+            centre,
+            readings,
+            upper,
+            False,
+        )
+        with np.errstate(all="ignore"):
+            f = f + 0.5 * np.sum(z**2, axis=1)
+            return z, f, g @ L + z, L.T @ H @ L + eye
+
+    def taken(where: npt.NDArray, new: tuple, old: tuple) -> tuple:
+        """``new`` for the items in ``where``, ``old`` for the others."""
+        return tuple(
+            np.where(where.reshape(-1, *[1] * (n.ndim - 1)), n, o)
+            for n, o in zip(new, old)
+        )
+
+    now = at(np.zeros_like(mean))
+    with np.errstate(all="ignore"):
+        try:
+            z = np.linalg.solve(L, (start - mean).T).T
+        except np.linalg.LinAlgError:
+            z = np.full_like(mean, np.nan)
+    other = at(np.where(np.isfinite(z), z, 0.0))
+    finite = np.isfinite(other[1]) & ~np.isfinite(now[1])
+    now = taken((other[1] < now[1]) | finite, other, now)
+    for _ in range(_FAR_STEPS):
+        z, f, g, H = now
+        step = _newton_steps(H, g)
+        step = np.where(np.isfinite(step), step, 0.0)
+        size = np.ones(len(z))
+        for _ in range(40):
+            new = at(z + size[:, None] * step)
+            worse = ~(new[1] <= f + 1e-12 * np.abs(f))
+            if not worse.any():
+                break
+            size = np.where(worse, size / 2, size)
+        now = taken(~worse, new, now)
+        with np.errstate(invalid="ignore"):
+            growing = ~worse & (size == 1.0) & (f - now[1] > 1.0)
+        while growing.any():
+            new = at(z + 2.0 * size[:, None] * step)
+            growing = growing & (new[1] < now[1])
+            size = np.where(growing, 2.0 * size, size)
+            now = taken(growing, new, now)
+        if np.all(np.abs(now[0] - z) <= 1e-10 * (1.0 + np.abs(now[0]))):
+            break
+    return mean + now[0] @ L.T
 
 
 def modes(
@@ -2266,8 +2350,7 @@ def modes(
     :func:`_mode_objective`), from the prior's mean or from ``start``.
 
     ``far``: the parameters may be far from those ``start`` was found at.
-    Each item's search is then from ``start`` or the prior's mean,
-    whichever is better for it, and takes up to ``_FAR_STEPS``."""
+    The search is then :func:`_far_modes`'."""
     theta = numeric_theta(theta)
     V = list(layout.varying)
     N = len(arrays.w)
@@ -2276,28 +2359,24 @@ def modes(
         arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
     )
     b = prior_mean if start is None else np.array(start, dtype=float)
-    f, g, H = _mode_objective(
-        theta, layout, path, arrays, b, d, t, centre, readings, upper
-    )
-    if far and start is not None:
-        f_mean, g_mean, H_mean = _mode_objective(
+    if far:
+        b = _far_modes(
             theta,
             layout,
             path,
             arrays,
             prior_mean,
+            b,
             d,
             t,
             centre,
             readings,
             upper,
         )
-        better = (f_mean < f) | ~np.isfinite(f)
-        b = np.where(better[:, None], prior_mean, b)
-        f = np.where(better, f_mean, f)
-        g = np.where(better[:, None], g_mean, g)
-        H = np.where(better[:, None, None], H_mean, H)
-    for _ in range(_FAR_STEPS if far else 200):
+    f, g, H = _mode_objective(
+        theta, layout, path, arrays, b, d, t, centre, readings, upper
+    )
+    for _ in range(0 if far else 200):
         step = _newton_steps(H, g)
         step = np.where(np.isfinite(step), step, 0.0)
         size = np.ones(N)
