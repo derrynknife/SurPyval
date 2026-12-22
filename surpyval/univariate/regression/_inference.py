@@ -663,6 +663,9 @@ class InferenceMixin:
             the fit (as for :meth:`robust_covariance`).
         """
         check_alpha_ci(alpha_ci)
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import advice
+
         from ._bootstrap import bound_method, param_cb_bootstrap
         from ._likelihood_ratio import param_cb_lr
 
@@ -700,7 +703,11 @@ class InferenceMixin:
         if aliased is not None:
             return aliased
         if lr:
-            return param_cb_lr(self, name, alpha_ci, bound)
+            # (a warning about it says to check it with bound_check, where
+            # the model has it)
+            instead = advice(self, name, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
             return param_cb_bootstrap(
