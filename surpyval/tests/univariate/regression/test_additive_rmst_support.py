@@ -493,8 +493,8 @@ def test_a_row_refused_past_half_has_a_restricted_mean():
         )
     )
     refused = [s for s in said if "refused (nan)" in s]
-    assert len(refused) == 1 and "covariate row 0 (7 of 12)" in refused[0]
-    assert "covariate row 1" not in refused[0]
+    assert len(refused) == 1 and "covariate row 1" not in refused[0]
+    assert "covariate row 0 is refused (nan): 7 of the 12" in refused[0]
     assert "Use rmst_cb(tau, Z)" in refused[0]
     got, said = _said(lambda: model.rmst_cb([1.0, 5.0, 15.0], row))
     assert np.all(np.isfinite(got)) and said == []
