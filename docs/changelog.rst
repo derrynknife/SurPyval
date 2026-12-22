@@ -65,7 +65,9 @@ v0.35 (unreleased)
   for 29 left-truncated lives). It now gives the infinite end with its warning.
   ``cb`` and ``quantile_cb`` could raise "The function value at x=... is NaN;
   solver cannot continue." (a ``LogNormal`` on 10 left-truncated lives), and
-  now give the bound (#2078).
+  now give the bound (#2078). On an additive hazards fit at the edge of its
+  support they gave ``nan`` there, with a warning; they now give the farthest
+  point found, with a warning where it is not confirmed as the bound.
 - **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
   ``random`` of a model with a small ``hr`` gave an infinite life where the
   life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
