@@ -13,6 +13,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-22
+
+### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `bound_check(x, on="param", alpha_ci=0.05, bound="two-sided", method="lr", values=None, bound_options=None)` on `Parametric` and `ParametricRegressionModel`, returning a `BoundCheck`. The parameter is held at the bound by the ordinary `fit(fixed=)`; `2 (neg_ll(held) - neg_ll(fit))` is compared with the chi-squared critical value. The module uses nothing under `surpyval/_likelihood_ratio/`. Only `on="param"` for now; `on` leaves room for functions. | the maintainer | `coverage_check` measures a method, not the number in hand, and the check after a likelihood-ratio search is part of the search. | decided |
+| A drop agrees within 1e-4 of the one expected, relative, and 1e-6 beyond it. | proposed | RESULTS_HERE | proposed |
+| A drop below the one expected is "short" whatever the held refit reached; one that matches or is larger needs a verified maximum. A larger one is refitted once more in steps from the estimate before it is called "past". | proposed | A refit that stops short of its maximum gives too large a drop, never too small. | proposed |
+| A side at the edge of the parameter's space is "open" and not judged; so is one where the likelihood ends on the data (a `Uniform`'s end on the extreme observation), found by a refit held a hair past it. A fit with weights is refused, whatever the method. | proposed | There is nothing past an edge to hold. A weighted pseudo-likelihood's drop is not chi-squared, so it has no p-value. | proposed |
+
 ## 2026-12-21
 
 ### The bound a bootstrap warning names where every refit is on one side of the estimate (21 Dec 2026, #1949)

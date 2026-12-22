@@ -91,6 +91,7 @@ from .probability_plotting import (
 if TYPE_CHECKING:
     from matplotlib.axes import Axes
 
+    from ._bound_check import BoundCheck
     from ._coverage_check import CoverageCheck
 
 # Shared inputs for the confidence-bound computations: the fitted parameter
@@ -2097,6 +2098,138 @@ class Parametric(
             n_boot,
             bound_options,
             random_state,
+        )
+
+    def bound_check(
+        self,
+        x: str,
+        on: str = "param",
+        alpha_ci: float = 0.05,
+        bound: str = "two-sided",
+        method: str | None = "lr",
+        values: Any = None,
+        bound_options: dict | None = None,
+    ) -> BoundCheck:
+        r"""
+        Check one bound on a parameter with the ordinary fit: hold the
+        parameter at the bound, refit everything else, and see how much
+        worse the fit gets.
+
+        The refit is the distribution's ``fit`` on the model's own data with
+        the parameter added to ``fixed=``, so it uses none of the code that
+        computed the bound. Twice the fall in the log-likelihood,
+        ``2 * (neg_ll(held) - neg_ll(fit))``, is the bound's *drop*. The
+        likelihood-ratio region is the values whose drop is within the
+        chi-squared critical value (one degree of freedom), so at a
+        likelihood-ratio bound the drop is that critical value: 3.8415 at
+        a two-sided 95% bound. A smaller drop means the region goes on
+        past the bound; a larger one that the bound is past the region,
+        or that the held refit stopped short of its maximum.
+
+        **What it does not show.** A matching drop shows that the bound is
+        on the region's edge, not that no other piece of the region lies
+        further out. ``values=`` is how to look: hold the parameter at
+        values past the bound, and one that is inside the region is said
+        so. Nor does it say how often such a bound holds the truth, which
+        :meth:`coverage_check` measures.
+
+        Parameters
+        ----------
+        x : str
+            The parameter, by name, as :meth:`param_cb` takes it: one that
+            was estimated (``"gamma"``, ``"lfp_p"`` and
+            ``"f0"`` too, where the model has them).
+        on : str, optional
+            What is bounded. Only ``"param"`` (the default) is checked
+            now; bounds on functions are refused.
+        alpha_ci : float, optional
+            The bound's significance level. Defaults to 0.05.
+        bound : ('two-sided', 'lower', 'upper'), optional
+            The bound's side. Defaults to two-sided, each side checked. A
+            one-sided bound expects the critical value of its own tail
+            (2.7055 at 0.05, and 0 at 0.5, where it is the estimate).
+        method : str, optional
+            The bound's method, any :meth:`param_cb` takes. ``"lr"`` (the
+            default) has an expected drop and a verdict. Another
+            (``"wald"``, ``"bootstrap"``, ``"bca"``, ``"exact"``) has neither:
+            its p-value says what level the likelihood gives that bound.
+            ``None`` is ``param_cb``'s own default.
+        values : float or array like, optional
+            Further values to hold the parameter at: past a bound, or
+            inside one that is open or that warned.
+        bound_options : dict, optional
+            Further keywords for ``param_cb``, such as ``{"n_boot": 999,
+            "random_state": 1}``.
+
+        Returns
+        -------
+        BoundCheck
+            For each side of the bound and each of ``values``: the value
+            held, the drop, its p-value and the verdict (``status``, and
+            in words ``verdicts``), with ``agrees`` for the whole.
+            ``print`` shows them as a table and ``plot`` draws them.
+
+        Raises
+        ------
+        ValueError
+            For a model without its data, a fit not by maximum
+            likelihood, a fit with weights, a parameter that was fixed or
+            that ``fixed=`` cannot hold, an ``on`` other than
+            ``"param"``, a value outside the parameter's range, and
+            whatever ``param_cb`` itself refuses, with its message.
+
+        Notes
+        -----
+        The refit is started from the model's estimate as well as from
+        the fit's own start, and the better kept; where neither reaches a
+        verified maximum it is followed from the estimate to the bound in
+        steps.
+
+        A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
+        it). A bound 1% short of its region, or 1% past it, does not
+        agree on an ordinary fit. On a side so flat that 1% of the bound
+        changes the drop by less than that (an ExpoWeibull whose bound is
+        1e13 times its estimate) the check cannot tell the two apart.
+
+        The verdicts of a likelihood-ratio bound (``status``):
+        ``"agrees"``, ``"short"`` and ``"past"`` as above; ``"open"``, the
+        edge of the parameter's space (0, ``inf``, or an end the data
+        set), which is not judged; ``"better fit"``, the held refit fits
+        better than the model, so the model is not at its maximum;
+        ``"not confirmed"``, the held refit reached no verified maximum.
+        A refit that stops short gives too large a drop, never too small,
+        so ``"short"`` holds whatever the refit reached.
+
+        The p-value is the chi-squared one, so a one-sided likelihood-ratio
+        bound at ``alpha_ci`` has the p-value ``2 * alpha_ci``.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2]
+        >>> model = surv.Weibull.fit(x)
+        >>> check = model.bound_check("beta")
+        >>> check.held.round(3), check.drop.round(4)
+        (array([1.34 , 3.602]), array([3.8415, 3.8415]))
+        >>> check.agrees
+        True
+
+        A Wald bound has no expected drop; the likelihood gives its two
+        ends different p-values, where the method means 0.05 for both:
+
+        >>> check = model.bound_check("beta", method="wald")
+        >>> check.p_value.round(3)
+        array([0.071, 0.033])
+
+        Values held past a bound:
+
+        >>> model.bound_check("beta", values=[4, 6]).status
+        ['agrees', 'agrees', 'outside', 'outside']
+        """
+        from . import _bound_check
+
+        return _bound_check.bound_check(
+            self, x, on, alpha_ci, bound, method, values, bound_options
         )
 
     def __repr__(self) -> str:
