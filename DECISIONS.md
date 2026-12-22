@@ -15,7 +15,7 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
-### A weekly check of the likelihood-ratio bounds on random data (22 Dec 2026)
+### A weekly check of the likelihood-ratio bounds on random data (22 Dec 2026, #2065)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
