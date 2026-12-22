@@ -417,9 +417,17 @@ class ParametricSearches(EstimateAtOneHalf):
         key = self._lr_key(idx, crit, direction)
         rose = self.__dict__.get("_lr_above", {}).get(key)
         why = getattr(self.dist, "_lr_unbounded", None)
-        if rose is None or why is None:
+        # (a fit that says it is not a verified maximum: the profile rises
+        # above it for that, and the engine's words are the true ones)
+        short = getattr(self.model, "maximum", None) == "unverified"
+        if rose is None or why is None or short:
             super()._lr_side_warnings(name, idx, crit, direction, value)
-            if why is not None and np.isfinite(value) and value != 0:
+            if (
+                rose is None
+                and why is not None
+                and np.isfinite(value)
+                and value != 0
+            ):
                 self._warn_side_unbounded(name, idx, crit, direction, value)
             return
         side = "upper" if direction > 0 else "lower"
@@ -487,6 +495,34 @@ class ParametricSearches(EstimateAtOneHalf):
         if deviance <= crit * (1.0 + _LIMIT_MOVES_IT):
             return found
         return "guard", float("nan"), None
+
+    def _lr_beyond_steps(  # type: ignore[override]
+        self,
+        coord: Any,
+        deviance: Callable[[float], float],
+        w: float,
+        w_end: float,
+        direction: Any,
+        crit: float,
+        infinite_above: bool,
+        d_edge: float | None = None,
+    ) -> tuple[float, bool]:
+        """The engine's, but not towards infinity for a family whose
+        likelihood rounding decides far out (``_lr_rounding``): the walk
+        ends at the last place where there is one, and past it the other
+        parameters are held short of where they go, so what is read there
+        is the limit's: the side is open. Where the walk read the profile
+        as level the engine looks past it all the same, unless the last
+        step itself, solved again, is above ``crit``: its bracket has no
+        lower end then, and its search for a crossing did not end (the 99%
+        upper bound on ``b`` of 60 draws of a Beta(6, 6))."""
+        edge = float(coord.edge(direction))
+        if getattr(self.dist, "_lr_rounding", None) and np.isinf(edge):
+            if infinite_above or not deviance(w) < crit:
+                return edge, not infinite_above
+        return super()._lr_beyond_steps(
+            coord, deviance, w, w_end, direction, crit, infinite_above, d_edge
+        )
 
     def _lr_unbounded_ends(self, crit: float) -> tuple[list[int], list[int]]:
         """``(reached, able)``: the ends of the support on which the region

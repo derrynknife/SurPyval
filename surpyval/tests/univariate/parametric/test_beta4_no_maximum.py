@@ -638,3 +638,26 @@ def test_a_side_the_corner_leaves_alone_does_not_warn():
         assert len(said) == 1 and "values of 'beta' past the" in said[0]
         # (at 0.01 the profile of b rises above the fit too, through a)
         assert "reaches 'a' on the smallest observation, where" in said[0]
+
+
+def test_a_side_open_to_infinity_is_answered():
+    # b has no upper end at 99% (the gamma it runs off to is in the region).
+    # The search for a crossing between the walk's last step and the edge did
+    # not end: near and far of its bracket met, a double apart.
+    x = np.sort(np.random.default_rng(701).beta(6, 6, 60))
+    model, _ = _fit(x=x)
+    got, said = _side(model, "b", "upper", 0.01)
+    assert got == np.inf and len(said) == 1
+    assert "'b' has no upper end" in said[0]
+
+
+def test_a_fit_short_of_the_maximum_is_not_called_unbounded():
+    # Times far from 0: the fit stops 0.2 of deviance short of its maximum,
+    # and the profile of b rises above it there, not at an observation.
+    x = 1e4 + np.sort(np.random.default_rng(709).beta(6, 5, 80))
+    model, _ = _fit(x=x)
+    assert model.maximum == "unverified"
+    got, said = _side(model, "b", "upper", 0.2)
+    assert got == np.inf and len(said) == 1
+    assert "The fit is not the maximum of the likelihood" in said[0]
+    assert "unbounded" not in said[0]
