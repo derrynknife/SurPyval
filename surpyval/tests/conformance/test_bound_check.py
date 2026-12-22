@@ -1,5 +1,5 @@
-"""The likelihood-ratio bounds on the parameters, checked by code that is
-not the search's (#2004).
+"""The likelihood-ratio bounds on the parameters, and on functions of
+them, checked by code that is not the search's (#2004).
 
 ``bound_check`` holds a parameter at its bound with the ordinary
 ``fit(fixed=...)``; twice the fall of the log-likelihood there is the
@@ -11,10 +11,17 @@ parametric model and parametric regression whose ``param_cb`` offers
 A side the check cannot judge (open, or a held refit at no verified
 maximum) is no disagreement; one that is short of its region, past it or
 on the wrong side is, unless the bound warned.
+
+A bound on a function (``on=``) is checked on the same cases, at the
+median of the times: the survival there and the 10% quantile. Every function
+and the mean, at 0.2, 0.05 and 0.01, were run by hand over every case (22
+Dec 2026) but the mean of ``RoystonParmarPO``, whose bound did not return
+within an hour.
 """
 
 import warnings
 
+import numpy as np
 import pytest
 
 from surpyval.tests.conformance.registry import CASES, cases_for, fitted
@@ -122,6 +129,30 @@ def test_lr_parameter_bounds_agree_with_the_ordinary_fit(case):
         assert not found or said, (name, check)
         agreed += check.status.count("agrees")
     assert agreed, f"{case.name}: no bound could be confirmed"
+
+
+@pytest.mark.parametrize("case", cases_for("bound_check", where=checked))
+def test_lr_function_bounds_agree_with_a_refit(case):
+    model = fitted(case)
+    if hasattr(model, "param_map"):
+        at, discrete, x = {}, model.dist.discrete, model.data["x"]
+    else:
+        rows = np.asarray(model.data.Z, dtype=float)
+        at = {"Z": rows.reshape(rows.shape[0], -1)[0]}
+        discrete, x = False, model.data.x
+    x = np.asarray(x, dtype=float)
+    time = float(np.median(x[np.isfinite(x)]))
+    time = np.floor(time) if discrete else time
+    asked = [("sf", time)] + ([] if discrete else [("quantile", 0.1)])
+    agreed = 0
+    for on, x in asked:
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            check = model.bound_check(x, on=on, **at)
+        found = WRONG & set(check.status)
+        assert not found or said, (on, check)
+        agreed += check.status.count("agrees")
+    assert agreed or said, f"{case.name}: no bound could be confirmed"
 
 
 @pytest.mark.parametrize(

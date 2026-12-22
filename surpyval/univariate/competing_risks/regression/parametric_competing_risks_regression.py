@@ -1073,10 +1073,14 @@ class ParametricCompetingRisksRegression(
         if event is not None:
             self._check_event(event)
         if on != "cif" and event is not None:
-            # A net function: the cause's own model and its own bounds.
+            # A net function: the cause's own model and its own bounds. (A
+            # likelihood-ratio warning names what this model offers, not
+            # the cause model's bound_check.)
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                with bound_as_asked(instead="Use method='bootstrap'"):
+                    out = self.models[event].cb(
                         x,
                         Z,
                         on=on,
@@ -1085,9 +1089,8 @@ class ParametricCompetingRisksRegression(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":

@@ -751,12 +751,16 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             warn_read_from,
         )
         from surpyval._likelihood_ratio.search import signed_side
+        from surpyval.univariate.parametric._bound_check import function_advice
 
         asked, asked_alpha = bound, alpha_ci
         # (beyond one half, the other side's bound: its infinite end is
         # the upper's)
         alpha_ci, bound = signed_side(alpha_ci, bound)
-        with bound_as_asked(asked, alpha_ci=asked_alpha):
+        instead = function_advice(
+            self, "quantile", probs, asked_alpha, asked, rows
+        )
+        with bound_as_asked(asked, instead, asked_alpha):
             if bound == "lower":
                 return sup(probs, rows, alpha_ci, bound, "lr", *args, **kwargs)
             side = "two-sided" if bound == "two-sided" else "lower"

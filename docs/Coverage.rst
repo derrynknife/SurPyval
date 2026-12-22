@@ -241,9 +241,9 @@ Checking one bound yourself
 
 ``coverage_check`` (above) says how often a *method* holds the truth over
 many data sets. It does not say whether the number in front of you is right.
-``bound_check`` does, for a bound on a parameter: it holds the parameter at
-the bound, refits everything else with the ordinary ``fit`` (``fixed=``), and
-reports how much worse the fit gets,
+``bound_check`` does, for a bound on a parameter or on a function of the
+parameters: it holds it at the bound, refits everything else, and reports how
+much worse the fit gets,
 
 .. math::
     \text{drop} = 2\,\bigl(\text{neg\_ll}(\text{held})
@@ -252,7 +252,9 @@ reports how much worse the fit gets,
 A likelihood-ratio bound is by definition where that drop reaches the
 chi-squared critical value with one degree of freedom: 3.8415 for a two-sided
 95% bound. The refit uses none of the code that searched for the bound, so
-the two are independent.
+the two are independent. A parameter is held by the ordinary ``fit``
+(``fixed=``); a function by a fit over every parameter that keeps the function
+at the bound.
 
 .. jupyter-execute::
 
@@ -270,6 +272,24 @@ the two are independent.
     assert check.status == ["agrees", "agrees"], check
     assert round(check.expected, 4) == 3.8415, check
 
+A bound on a function is named as ``coverage_check`` names it:
+``on=`` is ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"`` with a time,
+``"quantile"`` with a probability, or ``"mean"``:
+
+.. jupyter-execute::
+
+    print(model.bound_check(0.1, on="quantile").status)
+    print(model.bound_check(100, on="sf", bound="lower").status)
+    print(model.bound_check(on="mean", alpha_ci=0.2).status)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert model.bound_check(0.1, on="quantile").agrees
+    assert model.bound_check(100, on="sf", bound="lower").agrees
+    assert model.bound_check(on="mean", alpha_ci=0.2).agrees
+
 What each verdict means:
 
 - **agrees**: the bound is on the edge of the likelihood-ratio region.
@@ -279,14 +299,17 @@ What each verdict means:
   or the held refit stopped short of its maximum.
 - **wrong side**: the bound is on the other side of the estimate from the one
   it bounds. **missing**: the method gave no bound (``nan``).
-- **open**: the bound is the edge of the parameter's space (0, infinity, or an
-  end the data set). There is nothing past it to hold, so it is not judged;
-  look inside it with ``values=``.
+- **open**: the bound is the edge of its space (0, infinity, or an end the data
+  set), or the most or the least the function can be near it (an Exponential's
+  density at a time has a highest value over its rate). There is nothing past it
+  to hold, so it is not judged; look inside it with ``values=``.
 - **better fit**: the held refit fits better than the model, so the model is
   not at its maximum. Refit it from another start (``init=``).
 - **not confirmed**, **model not at a maximum** or **refit failed**: the held
   refit, or the model's own fit, reached no verified maximum, or the held
-  refit raised, so the check cannot confirm the bound.
+  refit raised, so the check cannot confirm the bound. On a ``Beta4`` with an end not
+  held, a drop that is as expected is *not confirmed* too: the search can miss a
+  part of the region there, and so can the check.
 
 A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
 bound short of its region, or past it, by 1% of its distance from the estimate
@@ -335,12 +358,14 @@ interval are meant to have 0.05:
 A one-sided likelihood-ratio bound at ``alpha_ci`` has the p-value
 ``2 * alpha_ci``, as its tail is on one side only.
 
-The parametric regressions have the same check for a baseline parameter or a
-coefficient, on their own rows. A model without its data, a fit not by maximum
-likelihood, a fit with weights, and a parameter that was fixed or aliased are
-refused, with what to do instead. Bounds on functions (``cb``,
-``quantile_cb``, ``mean_cb``) are not checked this way yet: use
-``coverage_check``.
+The parametric regressions have the same check, on their own rows: of a
+baseline parameter or a coefficient, and of a function at one covariate row
+(``model.bound_check(10, on="sf", Z=[1.0])``). A model without its data, a fit
+not by maximum likelihood, a fit with weights, a parameter that was fixed or
+aliased, and a quantile of a discrete distribution are refused, with what to do
+instead. Bounds on a restricted mean, a mean residual life or a conditional
+survival, and along a covariate path (``rmst_cb``, ``mrl_cb``, ``cs_cb``,
+``cb_tvc``), are not checked this way yet.
 
 How to read a table
 -------------------

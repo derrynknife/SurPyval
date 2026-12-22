@@ -120,9 +120,8 @@ likelihood-ratio bound is the end of it.
      - A check made after the search found a value further out that the data do
        not reject either, or could not be run. The bound returned is probably
        too close to the estimate; the warning does not say by how much.
-     - Do the check the warning names: ``bound_check`` for a parameter's bound.
-       For a function's (``cb``, ``quantile_cb``), compare it with the method
-       named.
+     - Do the check the warning names: a ``bound_check`` call, wherever it
+       takes the bound. Elsewhere, compare the bound with the method named.
    * - ... *can be short of the region's extreme*, or *can be infinite where the
        region's extreme is not*
      - The search is known to go wrong at times on this model, and nothing showed
@@ -229,25 +228,44 @@ for a low quantile from a small sample.
     _b = model.quantile_cb(0.1, method="bca", random_state=1)
     assert [round(float(v[0]), 1) for v in (_w, _l, _b)] == [19.9, 17.2, 16.6]
 
-**Have the fit confirm it.** ``bound_check`` holds a parameter at its bound,
-fits everything else again with the ordinary ``fit``, and says whether the fit
-gets worse by as much as it should there. None of the code that searched for
-the bound takes part, so this is a second, independent calculation:
+**Have the fit confirm it.** ``bound_check`` holds what is bounded at its
+bound, fits everything else again, and says whether the fit gets worse by as
+much as it should there. None of the code that searched for the bound takes
+part, so this is a second, independent calculation. Here it is for the lower
+and upper bounds on the B10 life above:
 
 .. jupyter-execute::
 
-    check = model.bound_check("beta")
+    check = model.bound_check(0.1, on="quantile")
     print(check)
 
 *Agrees* means that the bound is where it should be; *short* that it is too
 close to the estimate, and *past* that it is too far. A side that is open is
-not judged. ``values=`` holds the parameter at further values of your own, which
+not judged. ``values=`` holds it at further values of your own, which
 is how to look for a second piece of the region beyond the bound.
 :doc:`Coverage`, "Checking one bound yourself", explains each verdict.
 
-It takes the bounds on a parameter (``param_cb``) of the parametric
-distributions and regressions. It does not take a bound on a function of them,
-such as ``cb`` or ``quantile_cb``.
+Ask for the bound as you did the first time: ``bound_check("beta")`` for a
+parameter (``param_cb``), ``bound_check(100, on="sf")`` for a function at a
+time (``cb``: ``sf``, ``ff``, ``Hf``, ``hf`` or ``df``), ``on="quantile"`` and
+``on="mean"``, with the same ``alpha_ci``, ``bound`` and ``method``, and on a
+regression the covariate row (``Z=``). It checks one time, probability or row a
+call. A call takes from a fraction of a second to some seconds; the
+distributions of three parameters or more can take longer.
+
+It takes the parametric distributions, with an offset, a limited-failure
+proportion or zero inflation too, and the parametric regressions. It does not
+take ``rmst_cb``, ``mrl_cb``, ``cs_cb`` or ``cb_tvc``, a quantile of a discrete
+distribution (check ``ff`` at the count), a fit with weights, or any other kind
+of model.
+
+*Agrees* is said only of a best fit that was confirmed. Where the best fit is
+infinitely far away, as for some sides of a ``LogNormal`` with an offset, that
+may not be possible, and the answer is *not confirmed*: neither right nor
+wrong. And the refit starts from several points but cannot try every one, so on
+a model of three parameters or more a *past*, or in rare cases an *agrees*, can
+come from a fit that is not the best there is. *Short* is always shown by a fit
+that is inside the region.
 
 .. jupyter-execute::
     :hide-code:
@@ -343,7 +361,9 @@ it can matter, unless its entry says otherwise:
   likelihood-ratio bound on an end of the support or on a shape can stop short:
   on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
   the region reaches 2.28. Unless both ends are held, every one says that it
-  can be short, and ``bound_check`` shows whether it is (#1872).
+  can be short. ``bound_check`` can show that it is, but cannot confirm that
+  it is not: it can miss the same part of the region, so it says *not
+  confirmed* there. Compare with ``method="bootstrap"`` (#1872).
 - *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
   likelihood is then unbounded, with an end of the support on the smallest or
   the largest observation. The likelihood-ratio interval on that end can run

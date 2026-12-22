@@ -1506,7 +1506,8 @@ def _warn_rate_in_columns(model: Any) -> None:
         f"The likelihood-ratio bounds of this fit can be short: {what}, and "
         "so is the baseline's failure rate, so the data cannot tell them "
         "apart and the search for a bound can stop early. Fit the model "
-        f"without {instead}, or check a parameter's bound with bound_check.",
+        f"without {instead}, or check a bound on a parameter, cb, quantile_cb "
+        "or mean_cb with bound_check.",
         RuntimeWarning,
         stacklevel=caller_stacklevel(),
     )
