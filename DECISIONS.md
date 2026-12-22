@@ -4981,3 +4981,9 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The suite runs in eight parts per interpreter (120-minute limit, 40-minute per-test limit), balanced by `.github/test_durations.json` refreshed from the 0.33 release run; a test with no recorded time counts as the mean recorded time (was the median); a part runs its units recorded at a minute or more first, longest first (`_slowest_first`, xdist's reorder by unit size off); the doctests are a job of their own; `faulthandler_timeout` (41 minutes) names a test stuck in C code holding the GIL. A Markov panel model's matrix exponential gives nan for a 1-norm above 2**126. | proposed | On the 0.33 release run part 5 was cancelled at 120 minutes on every interpreter: two option-sweep tests hung in scipy's `expm` (no return for a norm from about 3.4e38, holding the GIL, so no time limit fired), and a third of the suite's time was in tests the times file did not have, each counted as a few milliseconds. | done |
+
+### The mypy environment (22 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| mypy is checked in one environment: Python 3.12 with a fresh `requirements_dev.txt`, which pins `mypy==2.4.1`; `pandas-stubs` is not part of it. numpy is not pinned there. On 3.11 the one error left (`numpy.linalg.qr(..., mode="r")` typed as a `QRResult` by numpy 2.4's stubs) is left as it is (#1804). | proposed | The result depends on the Python, numpy and mypy versions. The test jobs install the same file, so a numpy pin would hold them back (and 2.5 does not install on 3.11); the lint result does not need one today. | done |
