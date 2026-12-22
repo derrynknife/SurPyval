@@ -24,6 +24,11 @@ Design decisions made while working on the open issues, with the reason for each
 | A drop below the one expected is "short" whatever the held refit reached; one that matches or is larger needs a verified maximum. A larger one is refitted once more in steps from the estimate before it is called "past". | proposed | A refit that stops short of its maximum gives too large a drop, never too small. | proposed |
 | The conformance property (`conformance/test_bound_check.py`) runs at 0.05 on 74 of the 105 cases: those of about ten seconds or less, and three slower ones so that every regression family is kept; the others are listed there (`BY_HAND`). | proposed | Every case adds about 30 minutes to a run, these about four. | proposed |
 | A side at the edge of the parameter's space is "open" and not judged; so is one where the likelihood ends on the data (a `Uniform`'s end on the extreme observation), found by a refit held a hair past it. A fit with weights is refused, whatever the method. | proposed | There is nothing past an edge to hold. A weighted pseudo-likelihood's drop is not chi-squared, so it has no p-value. | proposed |
+### The likelihood of an accelerated failure time fit to time-varying covariates reads the covariates it is given (22 Dec 2026, #2017)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `_aft_tvc_neg_ll`, the `neg_ll` of the fitter a `fit_tvc` accelerated failure time model carries, reads the covariates of the `data` it is passed (the model's episodes as given, or a copy centred for a search), and the fit's own centred ones only with `None`, as the fit's search calls it. It ignored `data` before. | proposed | The parameters reported go with the covariates as given and those of `_inference_state` with the centred ones, so a likelihood that holds one set of covariates is right for one of the two: `param_cb(method='lr')` searches at the reported parameters and read the other. Reading `data` is what every other fitter's `neg_ll` does, so no caller needs a special case, and a model pickled before the change is right too (its data hold the covariates as given). The test refits with the parameter held at each bound, which uses nothing of the search. | done |
 
 ## 2026-12-21
 
