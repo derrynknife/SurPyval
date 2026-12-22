@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.34 (unreleased)
-------------------
+v0.34 (22 December 2026)
+------------------------
 
 **Upgrading from 0.33.** The names and option values 0.33 deprecated are
 removed (see **Removed**): run your code or tests on 0.33 with
@@ -151,8 +151,8 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   which has no bootstrap, the Wald bound (the default), which is
   approximate in small samples. A fit with weights keeps its own refusal
   (the weighted likelihood-ratio statistic is not chi-squared), as before,
-  and a net function of a competing-risks cause that is not a
-  ``WeibullAH`` keeps its bound. A restored multi-state model that
+  and a net function of a competing-risks cause that has no such gap
+  keeps its bound. A restored multi-state model that
   rebuilds its likelihood from its data (a panel model, or a joint fit to
   interval-censored moves or right-truncated units) refuses too, naming
   the Wald bound, as it has no bootstrap. The additive hazards docs give
@@ -160,8 +160,7 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   bootstrap's warnings about refits that did not reach a maximum (of the
   model, and of the competing-risks and multi-state models built on it)
   and the panel multi-state model's warning of a transition with few
-  moves no longer suggest ``method='lr'`` on such a model. The other
-  additive hazards baselines keep their likelihood-ratio bounds. The
+  moves no longer suggest ``method='lr'`` on such a model. The
   issue tracking the search (#1884) stays open. The additive hazards
   models' warning of a point outside their support now says that a bound
   there is nan too, the model's value at that covariate row being
@@ -249,6 +248,35 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   ``"no finite maximum"``. A fit with both ends outside the data
   (``model.maximum`` is ``"verified"``) keeps every bound, unchanged
   (#1862).
+- ``DestructiveDegradationModel.from_dict`` takes its dict as
+  ``model_dict``, as every other model's does. It was ``d``, so only a call
+  that named it has to change.
+- **Vine likelihoods far in the tails are now right (intentional
+  numerical change).** A vine's density and h-functions were evaluated
+  on the probability scale and clipped at ``1e-10`` from 0 and 1,
+  values and the conditional probabilities carried through the trees
+  alike. Where one reached the clip the log-likelihood was wrong: for a
+  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
+  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
+  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
+  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
+  row with ``u`` left-censored (so an end's closed form) -23.9317 at
+  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
+  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
+  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
+  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
+  as its normal score, unclipped (each built-in family's density and
+  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
+  within ``1e-12`` of the exact values. Fits of data that come nowhere
+  near the clip do not move (the docstrings' fits, and one of 300 draws
+  censored at both ends, agree with v0.33 to 12 digits); fits with
+  values or conditional probabilities within ``1e-10`` of 0 or 1 move
+  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
+  vine with one value left-censored where its margin's probability is
+  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
+  2.361, 0.449 and 3.429. A pair-copula family
+  that is not built in (a user's own ``Copula``) is still evaluated on
+  the probability scale, clipped as before.
 
 **Added.**
 
@@ -284,6 +312,38 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   a fit as they did. Code that compares ``maximum`` with ``"verified"``
   should allow it. A saved model that says ``"local maximum"`` is refused by
   SurPyval 0.33 and earlier.
+- **Warnings about a likelihood-ratio bound say how to check it.** Where the
+  bound is on a parameter and ``bound_check`` takes the fit, the warning that it
+  could not be confirmed gives the call to make, such as
+  ``bound_check('beta', alpha_ci=0.05)``. Three bounds that can be wrong and
+  said nothing now warn: every finite one of a ``Beta4`` whose ends are not both
+  held, which can be short of its region (#1872); an infinite one on the mean or
+  the mean residual life of an ``ExpoWeibull``, where the right one can be finite
+  (#2047); and, in the warning of a fit whose offset runs off, those on a
+  function (#1926). No bound changes.
+
+- **Six known faults that said nothing now warn.** No number changes, and each
+  stays under "Known limits" in :doc:`Trusting a Bound` until it is fixed:
+
+  - the Wald bounds of an additive hazards regression (``cb``, ``quantile_cb``,
+    ``rmst_cb``) where the interval reaches parameters at which the hazard is
+    negative, as ``mean_cb`` does (#1987);
+  - ``direct_adjustment`` on an additive hazards regression, where some of the
+    rows averaged over have a negative cumulative hazard, so that the adjusted
+    survival can be above 1 (#2007);
+  - ``Hf_tvc``, ``sf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` along a
+    ``CovariatePath`` given as a function that changes so briefly that the call
+    missed it: list the times in ``breakpoints``;
+  - ``cb(method="bootstrap")`` of a ``DiscreteTimeRegression`` with covariates,
+    whose bounds are approximate, as each refit's curve is read at covariates
+    scaled as the original fit scaled them (``method="lr"`` and the Wald
+    default are not affected) (#1894);
+  - the likelihood-ratio bounds of an ``ExponentialAH`` with a constant among
+    its covariates, which can be short (#2049);
+  - a bootstrap or BCa bound at 99% or above that rests on the most extreme
+    refit or two, as a two-sided 99% bound from 200 refits does: the warning
+    gives the ``n_boot`` to ask for (#1907).
+
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
@@ -433,35 +493,6 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   any vine; truncation is still refused. See "Vines" in the
   multivariate guide.
 
-**Changed.**
-
-- **Vine likelihoods far in the tails are now right (intentional
-  numerical change).** A vine's density and h-functions were evaluated
-  on the probability scale and clipped at ``1e-10`` from 0 and 1,
-  values and the conditional probabilities carried through the trees
-  alike. Where one reached the clip the log-likelihood was wrong: for a
-  Gaussian D-vine with correlations 0.8, 0.85 and 0.6 (so a partial
-  correlation of -0.253), the complete row (0.5, 0.5, ``u``) had
-  -18.2054, -29.6143 and -47.0307 at ``u`` = ``1e-4``, ``1e-6`` and
-  ``1e-9``, against the exact -18.5262, -31.0161 and -50.0824, and the
-  row with ``u`` left-censored (so an end's closed form) -23.9317 at
-  ``u`` = ``1e-4`` and ``3e-9`` alike, against -29.0403 and -67.9867;
-  for correlations 0.5, 0.6 and 0.3, the row (0.4, 0.3, ``u``) with
-  ``u`` left-censored was -22.8500 at every ``u`` from ``1e-8`` (exact
-  -24.5785) to ``1e-12`` (exact -38.1633). Every value is now carried
-  as its normal score, unclipped (each built-in family's density and
-  h-functions in the logs of ``u`` and ``1 - u``), and these rows are
-  within ``1e-12`` of the exact values. Fits of data that come nowhere
-  near the clip do not move (the docstrings' fits, and one of 300 draws
-  censored at both ends, agree with v0.33 to 12 digits); fits with
-  values or conditional probabilities within ``1e-10`` of 0 or 1 move
-  to the right likelihood: 200 draws of a Clayton, Gaussian and Frank
-  vine with one value left-censored where its margin's probability is
-  ``6e-11`` were fitted at 2.424, 0.500 and 3.317, and are now at
-  2.361, 0.449 and 3.429. A pair-copula family
-  that is not built in (a user's own ``Copula``) is still evaluated on
-  the probability scale, clipped as before.
-
 **Removed.**
 
 What 0.33 deprecated is gone. Each old name or value now raises, naming
@@ -498,6 +529,96 @@ for an option's value.
 
 **Fixed.**
 
+- ``mean_cb`` of a regression whose life has a heavy tail (a log-logistic
+  with a shape below 2, a log-normal with a sigma above about 2, a Weibull
+  with a shape below about 0.27) gave ``[inf, inf]`` by every method, with
+  no warning, where the mean is finite (#2040): a survival still above
+  1e-12 at a million typical lives was taken for one that levels off. On a
+  log-logistic fit to 60 lives with a shape of 1.57 the mean is 17.7 and
+  its 95% bounds are ``[11.5, 27.3]`` (Wald) and ``[12.3, 31.1]``
+  (likelihood ratio). The likelihood-ratio and bootstrap bounds were also
+  wrong or infinite for a baseline on the whole line (``NormalPH``,
+  ``LogisticPO``) with a typical life near 0 or below it, and for a
+  zero-inflated model with more than half of the units failed at 0.
+  ``mean()`` and ``mean_tvc`` themselves gave ``inf``, and warned that a
+  fraction of the units never fails, for a log-logistic shape between 1
+  and about 1.5; where the mean is infinite because of such a tail, the
+  warning now says that instead. The bounds at one covariate row are 10 to
+  50 times faster for these lives.
+- The likelihood-ratio bounds on a function that is at an edge of its range
+  at the estimate were both that edge, with no warning, where the data
+  allow other values (#2040). ``mean_cb`` and ``mrl_cb`` of a log-logistic
+  fit with a shape of at most 1 gave ``[inf, inf]``, plain or in a
+  regression: with a shape of 0.96 on 60 lives the 95% lower bound on the
+  mean is 46.8. ``cb`` of a ``Uniform`` or a ``Beta4`` past its estimated
+  end gave ``[0, 0]`` for the survival, and ``[1, 1]`` for ``ff`` (before
+  its estimated start, the other way round): just past the largest of 40
+  lives up to 4.7% may still survive. A discrete quantile's upper bound at
+  an extreme level was read from such a band (246 for 275, at an
+  ``alpha_ci`` of 1e-6). ``quantile_cb`` of a limited-failure model, at a
+  probability above the share estimated to fail, stopped short: with 8 of
+  20 units failed, and 41% estimated to fail, the 95% lower bound on the
+  median was 11.9 for 5.34. The bounds are now searched from points of the
+  likelihood region where the function is inside its range, as an offset
+  model's have been at a time before its estimated offset. The hazard and
+  the density at time 0 of a ``Weibull``, ``Gamma`` or ``LogLogistic`` fit,
+  infinite for a shape below 1 and 0 for one above it, had ``[inf, inf]``
+  or ``[0, 0]``; where the data allow shapes on both sides of 1 the bounds
+  are ``[0, inf]`` (#2045).
+- The Wald bounds of ``mean_cb`` and ``mrl_cb`` say so where the mean is
+  infinite at the estimate because of a heavy tail, and name the methods
+  that can still bound it (#2040). They stay ``[inf, inf]``, as do those of
+  a population of which a fraction never fails, with no warning.
+- ``mean``, ``moment``, ``var``, ``mrl`` and ``entropy`` of a model with a
+  hazard ratio depended on the unit of time, with no warning, and the bounds
+  followed them (#2040). Log-normal lives of about 200,000 hours, or of ten
+  million cycles, had a mean and a mean residual life of -1, with 95% bounds
+  of ``[-1, -1]``. (A Weibull or exponential model with a hazard ratio is
+  one of its own family, and was right.) The mean and moments of a
+  zero-inflated model with an offset and a hazard ratio counted the units
+  dead on arrival as failing at the offset.
+- The mean life of a ``RoystonParmar``, of a
+  ``ParametricCompetingRisksRegression`` and of a promotion-time cure
+  (``mean(susceptible=True)``), and the ``mrl`` of a Bayesian fit, depended on
+  the unit of time in the same way, with no warning (#2041). Lives in the
+  millions had a mean of -1 and lives near 1e-6 a mean of 0; the
+  competing-risks mean counted only the part up to its median. They are now
+  the same in every unit, and the three means are ``inf`` where the survival
+  falls no faster than ``1 / t`` (a ``RoystonParmar`` on the odds scale with a
+  last slope below 1 gave a number). An ``mrl`` that is infinite still comes
+  out as a number (#2058).
+- ``mean`` and ``moment`` of a custom distribution, and of a model with a
+  hazard ratio, gave a number where the integral is infinite, with no
+  warning, and the bounds followed it (#2040): 2778 for a log-logistic life
+  with a shape of 0.83, and -17 for one fitted with a hazard ratio of 0.7.
+  They give ``inf``, as a built-in distribution does.
+- ``mean_cb(method='bootstrap')`` and ``'bca'`` of an additive hazards
+  model on a positive support (``WeibullAH``, ``GammaAH``,
+  ``ExponentialAH`` and the rest) gave a number at a covariate row where
+  ``mean()`` is ``nan``, as the hazard ``h_0(x) + beta'(Z - center)`` turns
+  negative there, and read the refits whose hazard turns negative as if
+  they had a mean (#2006). A row with no mean at the estimate now has a
+  ``nan`` bound, and a refit with none at a row is left out of that row's
+  interval, both said in one warning; past half of the refits the bound is
+  refused, as on the whole line since #1939. An upper bound such a refit
+  made ``inf`` is now a number. ``mean_cb(method='bca')`` at a row with no
+  mean no longer says as well that only 0 refits could be used, on any
+  baseline.
+- ``mean_cb`` of an additive hazards model whose baseline hazard falls to 0
+  (a Weibull with a shape below 1) gave ``[inf, inf]`` with no warning, by
+  the default Wald method, at a covariate row where the hazard turns
+  negative only far past every life, and an upper end of ``inf`` by the
+  bootstrap: ``mean()`` has a mean there. Both now take the means from
+  ``mean()`` (#2006).
+- A multi-state model with an additive hazards transition, asked at a
+  covariate row where that hazard is negative, says so (#1981): which
+  transition, that the hazard or its integral is negative at that time, and
+  what to do (other covariates, a start ``s`` past those times, or a
+  proportional hazards model for that transition). It said that the
+  cumulative hazard "is not defined (NaN)" and to predict from a start
+  ``s``, which does not help where the hazard is negative throughout, and a
+  fit, which takes no ``s``, said the same. For any other transition the
+  error now names it. No prediction changes.
 - The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
   at the wrong one of the density's two low ends, with no warning: a fit
   with ``center=True`` gave a 99% lower bound on ``df(8)`` at
@@ -857,12 +978,7 @@ for an option's value.
   ``DiscreteTimeRegression``, ``JointFrailty``, the recurrent shared
   frailty models and ``BinomialRegression`` (which now also refuses a
   ``method`` it does not offer on an aliased coefficient, where it
-  returned ``nan``). Every other bound is unchanged. Not yet reached
-  (#1946): ``QuantileRegression``, the proportional intensity models,
-  ``PanelMultiStateRegression``, ``PanelCountRegression``, the
-  ``name=None`` table of ``BuckleyJames``, ``RankAFT`` and
-  ``CoxAalen``, ``LandmarkCox.beta_cb`` and
-  ``AalenAdditive.cumulative_coefficients_cb``.
+  returned ``nan``). Every other bound is unchanged.
 
 - The bounds #1936 did not reach now say when a coefficient was aliased
   (#1946): ``QuantileRegression.param_cb`` (both forms), every method of
@@ -1024,10 +1140,13 @@ for an option's value.
   fit, and 0.3467 on its own. The first bound asked of a fit could be
   wrong too, since one search visits many points: on a fit to 18
   simulated items the 99% lower bound on ``sf(250)`` was 0.9504, the
-  estimate, and is 0.8432. The search now always starts from each item's
-  path at the fit. A bound this did not reach moves only in its last
+  estimate, and is 0.8432. The search now starts from each item's path at
+  the fit or from the average path, whichever is the likelier at the
+  parameters asked for. A bound this did not reach moves only in its last
   digits. This is also why a bound could differ in the last bits after the
-  model was pickled (#1964, #1816).
+  model was pickled (#1964, #1816). A search that is still going after
+  20,000 likelihoods now stops: the bound is the furthest point it has
+  found, and the call warns that it is not confirmed.
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a
@@ -1331,6 +1450,12 @@ for an option's value.
 
 **Documentation.**
 
+- A new page, :doc:`Trusting a Bound`: what is tested about a confidence
+  bound and what is not, what the main warnings mean and what to do about
+  them, what they cannot see, how to check a bound yourself, and the
+  shortfalls known at this release. What :doc:`Choosing a Model` and
+  :doc:`Parametric SurPyval Modelling` said of this moved there, and both
+  link to it (#2005).
 - The multivariate guide and this changelog say what the copula's BCa
   jackknife leaves out: one unit at a time, a row of count ``n`` being
   ``n`` units (they said "the rows") (#1907).

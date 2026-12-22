@@ -1241,7 +1241,9 @@ turnbull_estimator, hr
                 "The reported parameters are where the search stopped, not "
                 "a maximum, and their standard errors and Wald bounds are "
                 "meaningless (likelihood-ratio bounds are measured from the "
-                f"{limit.name} fit, the best the {self.name} approaches)"
+                f"{limit.name} fit, the best the {self.name} approaches, and "
+                "those on a function, such as cb and quantile_cb, can be "
+                "short)"
             )
         else:
             consequence = (

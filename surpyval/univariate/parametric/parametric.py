@@ -2593,6 +2593,12 @@ class Parametric(
         numpy array
             ``[lower, upper]`` for a two-sided bound, else the one bound.
 
+        See Also
+        --------
+        bound_check : Check one such bound: the model is fitted again with the
+            parameter held at it.
+        coverage_check : Simulate how often such bounds hold the truth.
+
         Examples
         --------
         >>> import numpy as np
@@ -4479,6 +4485,10 @@ class Parametric(
             the selected function at x. A two-sided bound has one row per
             ``x`` holding the ``[lower, upper]`` pair.
 
+        See Also
+        --------
+        coverage_check : Simulate how often such bounds hold the truth.
+
         Examples
         --------
         >>> import numpy as np
@@ -4807,7 +4817,11 @@ class Parametric(
         cb : numpy array or scalar
             The ``[lower, upper]`` interval, or the one bound asked for.
             With a limited failure population (``p < 1``) the mean is
-            infinite, and so are its bounds.
+            infinite, and so are its bounds. The mean of a heavy-tailed
+            life can be infinite too (``LogLogistic`` with a shape of at
+            most 1), where the data may still allow a finite one:
+            ``"lr"`` and the bootstraps then give the lower bound, and the
+            Wald bounds are infinite, with a warning.
 
         Examples
         --------
@@ -4858,9 +4872,13 @@ class Parametric(
             return (p - f0) * (self.dist.mean(*core) + self.gamma)
 
         with np.errstate(all="ignore"):
+            value = np.atleast_1d(mean_of(ctx.phi_hat))
+        if np.isinf(value[0]):
+            self._warn_infinite_mean("mean")
+            return np.array([np.inf] * 2) if bound == "two-sided" else np.inf
+        with np.errstate(all="ignore"):
             grad = central_gradient(mean_of, ctx.phi_hat)
             var = np.atleast_1d(grad @ ctx.cov @ grad)
-            value = np.atleast_1d(mean_of(ctx.phi_hat))
         # The mass f0 at 0 of a zero-inflated model is below any offset
         scale = self._summary_scale(zero_floor=bool(self.zi))
         out = self._summary_wald(value, var, scale, alpha_ci, bound, "mean")
@@ -4981,7 +4999,8 @@ class Parametric(
             The bound(s), shaped as ``x``; a two-sided bound adds a last
             ``[lower, upper]`` axis. Where the mean residual life is
             infinite (a limited failure population) or ``nan``, so are its
-            bounds.
+            bounds; where it is infinite for a heavy tail, they are as
+            :meth:`mean_cb`'s.
 
         Examples
         --------
@@ -5009,6 +5028,13 @@ class Parametric(
         value = np.asarray(self.mrl(t), dtype=float)
         out = np.repeat(value[:, None], 2 if bound == "two-sided" else 1, 1)
         ok = np.isfinite(value)
+        if self.lfp_p == 1 and np.isinf(value).any():
+            # Infinite at the estimate for a heavy tail: not in every
+            # refit, nor over the whole likelihood region.
+            if self._bound_kind("mrl_cb", method, True) == "wald":
+                self._warn_infinite_mean("mean residual life")
+            else:
+                ok = ~np.isnan(value)
         if ok.any():
             log_scale = (
                 np.log,
@@ -5060,6 +5086,19 @@ class Parametric(
                 )
             out[ok] = np.reshape(found, (int(ok.sum()), -1))
         return out if bound == "two-sided" else out[:, 0]
+
+    def _warn_infinite_mean(self, what: str) -> None:
+        """Say that the Wald bounds on a mean that is infinite at the
+        estimate, for a heavy tail, are infinite whatever finite means the
+        data allow, which the other methods find (#2040)."""
+        instead = "" if self.weighted else ": use method='lr' or 'bootstrap'"
+        warnings.warn(
+            "The {} is infinite at the estimate (the survival falls no "
+            "faster than 1 / t), and both its Wald bounds are given as "
+            "infinite. The data may still allow a finite one, which the "
+            "delta method cannot show{}.".format(what, instead),
+            stacklevel=caller_stacklevel(),
+        )
 
     def _rmst_taus(self, tau: Any, what: str = "rmst") -> npt.NDArray:
         """The horizons ``tau`` as a flat array, refused where one is
@@ -5422,9 +5461,14 @@ class Parametric(
         fns: list[Callable[..., Any]]
         if extended is None:
             fns = self._lr_plain_fns(kind, args)
-            return self._summary_cb_lr(
+            out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
             )
+            if kind in ("mean", "mrl"):
+                # The end of the log scale: the region holds infinite ones
+                out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
+                self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
+            return out
 
         def value_of(phi: npt.NDArray, a: Any) -> float:
             model = extended._at(phi)

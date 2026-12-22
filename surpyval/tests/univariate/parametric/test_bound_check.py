@@ -8,8 +8,10 @@ of a likelihood this module writes, minimised by scipy. The planted
 bounds were chosen before the first run.
 """
 
+import re
 import subprocess
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -17,8 +19,13 @@ from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.stats import chi2
 
 import surpyval as surv
+from surpyval._likelihood_ratio import check as after_search
+from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.parametric import BoundCheck, _bound_check
+from surpyval.univariate.parametric._likelihood_ratio import (
+    ParametricSearches,
+)
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -600,3 +607,165 @@ def test_it_does_not_load_the_likelihood_ratio_engine():
         "assert not calls, calls\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# -- the warnings that send a user here ---------------------------------------
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+@pytest.mark.parametrize(
+    "fixture, name, compare",
+    [
+        ("Weibull", "beta", "method='bootstrap'"),
+        ("WeibullPH", "coef_0", "another of the methods param_cb offers"),
+    ],
+)
+def test_a_bound_not_confirmed_says_to_check_it_here(
+    fixture, name, compare, bound, monkeypatch
+):
+    # The check after the search made to fail: the warning gives the call
+    # to make, which runs on the fit in hand and finds this bound right.
+    model = fresh_conformance_fit(fixture)
+    with monkeypatch.context() as mp:
+        mp.setattr(after_search, "_beyond", lambda *a: np.zeros(2))
+        with pytest.warns(RuntimeWarning, match="not confirmed") as said:
+            model.param_cb(name, alpha_ci=0.1, bound=bound, method="lr")
+    text = str(said[0].message)
+    call = re.search(r"Check it with (bound_check\(.*?\)), which", text)
+    assert call and compare in text, text
+    check = eval(f"model.{call.group(1)}", {"model": model})
+    assert set(check.status) == {"agrees"}
+    assert len(check.status) == (2 if bound == "two-sided" else 1)
+    assert check.expected == pytest.approx(
+        chi2.isf(0.1 if bound == "two-sided" else 0.2, 1)
+    )
+
+
+def test_a_bound_being_checked_is_not_said_to_need_it(weibull, monkeypatch):
+    monkeypatch.setattr(after_search, "_beyond", lambda *a: np.zeros(2))
+    model = surv.Weibull.fit(X, c=C, n=N)
+    with pytest.warns(RuntimeWarning, match="not confirmed") as said:
+        model.bound_check("beta")
+    text = " ".join(str(w.message) for w in said)
+    assert "The status this check gives the bound says whether it is" in text
+    assert "Check it with" not in text
+
+
+def test_a_fit_it_does_not_take_is_not_sent_here(monkeypatch):
+    # A weighted fit: bound_check refuses it, so the warning names the
+    # methods alone. A model that has no bound_check is told neither.
+    model = surv.Weibull.fit(X, c=C, w=np.linspace(0.5, 1.5, X.size))
+    assert _bound_check.advice(model, "beta", 0.05, "two-sided") is None
+    held = surv.Weibull.fit(X, c=C, fixed={"beta": 2.0})
+    assert _bound_check.advice(held, "beta", 0.05, "two-sided") is None
+    assert _bound_check.advice(held, "alpha", 0.05, "two-sided")
+    model = fresh_conformance_fit("WienerProcess")
+    assert _bound_check.advice(model, "mu", 0.05, "two-sided") is None
+
+
+@pytest.fixture(scope="module")
+def beta4():
+    # 40 values known to 0.1
+    x = np.sort(np.random.default_rng(1).beta(4, 4, 40))
+    low = np.floor(x / 0.1) * 0.1
+    return surv.Beta4.fit(
+        x=np.column_stack([low, low + 0.1]), c=np.full(40, 2)
+    )
+
+
+def test_a_beta4s_short_bound_is_shown_here(beta4):
+    # Its search stops short on a shape or an end where the data are
+    # interval-censored, and the check after it does not see that (#1872).
+    # When that is mended, this is "agrees" and the warning can go.
+    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
+        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.status == ["short"]
+
+
+def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
+    # (the searches are planted: what is tested is what is said of them)
+    out = np.array([[1.2, 3.4]])
+    for name in ("_param_cb_lr", "_cb_lr", "_summary_cb_lr"):
+        monkeypatch.setattr(ParametricSearches, name, lambda *a, **k: out)
+    says = "can be short of the region's extreme"
+    with pytest.warns(RuntimeWarning, match=says) as said:
+        beta4.param_cb("alpha", method="lr")
+    assert "bound_check('alpha', alpha_ci=0.05)" in str(said[0].message)
+    for call in (
+        lambda: beta4.cb([0.5], method="lr"),
+        lambda: beta4.quantile_cb(0.5, method="lr"),
+        lambda: beta4.mean_cb(method="lr"),
+    ):
+        with pytest.warns(RuntimeWarning, match=says) as said:
+            call()
+        assert len(said) == 1
+        assert "bound_check" not in str(said[0].message)
+        assert "method='bootstrap'" in str(said[0].message)
+
+
+def test_an_open_beta4_bound_is_not_said_to_be_short(beta4, monkeypatch):
+    out = np.array([0.0, np.inf])
+    monkeypatch.setattr(ParametricSearches, "_param_cb_lr", lambda *a: out)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        beta4.param_cb("alpha", method="lr")
+
+
+def test_a_beta4_with_its_ends_held_is_a_beta_and_says_nothing():
+    x = np.array([0.12, 0.2, 0.31, 0.38, 0.44, 0.5, 0.57, 0.63, 0.72, 0.85])
+    both = surv.Beta4.fit(x, fixed={"a": 0.0, "b": 1.0})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = both.param_cb("alpha", method="lr")
+        both.quantile_cb(0.1, method="lr")
+    want = surv.Beta.fit(x).param_cb("alpha", method="lr")
+    np.testing.assert_allclose(found, want, rtol=1e-6)
+
+
+def test_a_beta4_one_sided_bound_at_one_half_says_nothing(beta4):
+    # (it is the estimate)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = beta4.param_cb("alpha", 0.5, bound="lower", method="lr")
+    np.testing.assert_allclose(found, beta4.params[0], rtol=1e-6)
+
+
+@pytest.mark.parametrize("columns", [[0, 0], [0, 1, 2]])
+def test_an_aliased_column_does_not_take_the_place_of_the_one_held(columns):
+    # A column given twice, and one that is the sum of two others: the
+    # bound is that of the fit without it, and so is the check of it.
+    other = np.array([0.3, -1.2, 0.8, 1.5, -0.4, 0.1, -0.9, 0.6, 1.1, -0.7])
+    every = np.column_stack([Z, other, Z + other])
+    model = surv.WeibullPH.fit(X, every[:, columns], c=C, n=N)
+    without = surv.WeibullPH.fit(X, every[:, columns[:-1]], c=C, n=N)
+    assert model.aliased.tolist() == [len(columns) - 1]
+    for name in without.parameter_names:
+        check = model.bound_check(name)
+        assert check.status == ["agrees", "agrees"], (name, check)
+        want = without.bound_check(name)
+        np.testing.assert_allclose(check.held, want.held, rtol=1e-6)
+        np.testing.assert_allclose(check.drop, want.drop, rtol=1e-5)
+
+
+def test_an_infinite_mean_of_an_expoweibull_says_it_can_be_finite(
+    monkeypatch,
+):
+    # At 99% the search for the largest mean of the registry's fit ran off
+    # to shapes whose likelihood could not be computed: infinite, where the
+    # region's largest mean is 42.0. (The search is planted: it takes 12 s.)
+    model = fresh_conformance_fit("ExpoWeibull")
+    out = np.array([[6.43, np.finfo(float).max]])
+    monkeypatch.setattr(
+        ParametricSearches, "_summary_cb_lr", lambda *a, **k: out
+    )
+    for call in (
+        lambda: model.mean_cb(alpha_ci=0.01, method="lr"),
+        lambda: model.mrl_cb(5.0, alpha_ci=0.01, method="lr"),
+    ):
+        with pytest.warns(RuntimeWarning, match="can be infinite") as said:
+            assert np.isposinf(np.ravel(call())[-1])
+        assert "method='bootstrap'" in str(said[0].message)
+    out[0, 1] = 14.2
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.mean_cb(alpha_ci=0.05, method="lr")

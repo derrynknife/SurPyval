@@ -31,6 +31,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.multistate._data import SpellData, check_spells
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate._interval import tanh_sinh
 from surpyval.multistate.transitions import TransitionMatrix
 
@@ -380,7 +381,14 @@ class ForwardPanelLikelihood:
         from surpyval.multistate import _forward
 
         return _forward._checked(
-            lambda tt, rr: self.batched(models, tt, pat, rr), t, rate
+            TransitionHazards(
+                lambda tt, rr: self.batched(models, tt, pat, rr),
+                models,
+                self.pdata.tm.transition_names(),
+                fitting=True,
+            ),
+            t,
+            rate,
         )
 
     def _gap_matrices(

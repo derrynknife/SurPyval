@@ -13,8 +13,9 @@ likelihood gives it.
 
 Independent of the searches: nothing here calls, or shares a numerical
 helper with, ``surpyval._likelihood_ratio`` or the likelihood-ratio
-bounds built on it. The held refit is the user's own ``fit`` call, and
-the critical value is computed here.
+bounds built on it (one name of it is used, to word the warnings of the
+bound being checked: ``bound_as_asked``). The held refit is the user's own
+``fit`` call, and the critical value is computed here.
 
 The drop computed is never below the true one (a held refit that stopped
 short of its maximum has too large a ``neg_ll``), so what a *small* drop
@@ -115,6 +116,8 @@ VERDICTS = {
     ),
     "": "",
 }
+#: What a warning about a bound says to do while the bound is checked.
+_BEING_CHECKED = "The status this check gives the bound says whether it is"
 #: The keywords of ``param_cb`` the check sets itself.
 _OWN = ("name", "alpha_ci", "bound", "method")
 
@@ -536,6 +539,9 @@ def _regression_problem(model: Any, x: str) -> _Problem:
     index = names.index(x)
     low, high = model.parameter_bounds[index]
     held = {k: v for k, v in model.fixed.items() if k != model.life_parameter}
+    # An aliased coefficient is 0 in the model. Left free, the refit would
+    # estimate it in place of the one held, and find no drop at all.
+    held.update({k: 0.0 for k in model._held() if k not in model.fixed})
     estimate = float(np.asarray(model.params, dtype=float)[index])
     data = model.data
     centred = model._has_center()
@@ -704,6 +710,35 @@ def _refuse_parameter(model: Any, x: Any, regression: bool) -> None:
         )
 
 
+def advice(model: Any, name: Any, alpha_ci: float, bound: str) -> str | None:
+    """What a warning about the likelihood-ratio bound on parameter
+    ``name`` says to do: check it with ``bound_check``, as the call to
+    make, or compare it with another method. ``None`` where the model has
+    no such check or it does not take the fit or the parameter, and the
+    warning names the other methods alone."""
+    if not hasattr(model, "bound_check"):
+        return None
+    try:
+        regression = _is_regression(model)
+        _refuse_model(model, regression)
+        _refuse_parameter(model, name, regression)
+    except ValueError:
+        return None
+    call = f"{name!r}, alpha_ci={alpha_ci:g}"
+    if bound != "two-sided":
+        call += f", bound={bound!r}"
+    # (every ``Parametric`` fit's ``param_cb`` offers the bootstrap)
+    other = (
+        "another of the methods param_cb offers"
+        if regression
+        else "method='bootstrap'"
+    )
+    return (
+        f"Check it with bound_check({call}), which fits the model again "
+        f"with {name!r} held at the bound, or compare it with {other}"
+    )
+
+
 def _bound_options(model: Any, options: Any) -> dict:
     """The bound's further keywords, checked against ``param_cb``'s."""
     if options is None:
@@ -845,10 +880,14 @@ def bound_check(
     problem = (_regression_problem if regression else _plain_problem)(model, x)
     extra = _check_values(values, x, problem)
 
-    # The bound itself: what it refuses and warns of is the user's
-    out = model.param_cb(
-        x, alpha_ci=alpha_ci, bound=bound, method=method, **options
-    )
+    # The bound itself: what it refuses and warns of is the user's, but
+    # for the advice to check it, which is being done
+    from surpyval._likelihood_ratio.check import bound_as_asked
+
+    with bound_as_asked(instead=_BEING_CHECKED):
+        out = model.param_cb(
+            x, alpha_ci=alpha_ci, bound=bound, method=method, **options
+        )
     ends = np.asarray(out, dtype=float).reshape(-1)
     sides = ["lower", "upper"] if bound == "two-sided" else [bound]
     is_lr = method is not None and canonical_bound_method(method, ("lr",)) == (

@@ -20,7 +20,7 @@ import numpy.typing as npt
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -35,9 +35,39 @@ if TYPE_CHECKING:
         ParametricFitter,
     )
 
+# The cumulative hazard past which a survival (1e-13) no longer moves a
+# mean: mean_tvc looks for a brief change of a path up to there.
+_FELT_HAZARD = 30.0
+
 # The most halvings qf_tvc takes to find a bracket's left end inside an
 # additive model's support: enough to close any bracket to adjacent floats.
 _LEFT_END_STEPS = 2200
+
+
+def _infinite_mean_text(
+    life: str, at: float, sf_end: float, before: float
+) -> str:
+    """What ``mean_tvc`` says of a mean that is infinite: the survival,
+    ``sf_end`` where the integration stopped at ``at`` and ``before`` at a
+    sixteenth of the time to there, still falls (too slowly), or has
+    levelled off."""
+    if sf_end < (1 - 1e-6) * before:
+        return (
+            "The survival along this path falls too slowly for the mean "
+            "{} to be finite: it is still {:.4g} at t = {:.4g}, and falls no "
+            "faster than 1 / t there (as a log-logistic life with a shape "
+            "of 1 or less does). inf is returned; the median, "
+            "qf_tvc(0.5, ...), is finite where half of the units "
+            "fail.".format(life, sf_end, at)
+        )
+    return (
+        "The survival along this path has not fallen to 0: it is still "
+        "{:.4g} at t = {:.4g}, so a fraction of units never fails along it "
+        "(the hazard dies away, or an additive hazard turns negative) and "
+        "the mean {} is infinite; inf is returned, as a univariate model's "
+        "mean() does for a limited-failure population. sf_tvc gives the "
+        "survival along the path.".format(sf_end, at, life)
+    )
 
 
 class TVCEvaluationMixin:
@@ -481,9 +511,11 @@ class TVCEvaluationMixin:
         if start is None:
             H, falls, accuracy = self._hf_tvc(x, Z, xl)
             self._warn_tvc(H, falls, accuracy, stacklevel=5)
+            self._warn_missed_change(x, H, Z, None, accuracy)
             return H
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, start)
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_missed_change(x, H, Z, start, accuracy)
         if outside and not falls:
             self._warn_negative_hazard(1, 1, stacklevel=5)
         return H
@@ -552,6 +584,122 @@ class TVCEvaluationMixin:
             warn_missed_target(
                 missed, total, worst, limit, self._tvc_rtol, stacklevel
             )
+
+    def _warn_missed_change(
+        self,
+        x: npt.ArrayLike,
+        H: npt.NDArray,
+        path: Any,
+        given: float | None,
+        accuracy: Any = None,
+        theta: tuple | None = None,
+    ) -> None:
+        """Warn where a brief change of ``path``, given as a function of
+        time, was missed whole: where the cumulative hazard ``H`` a call has
+        computed (from ``given``), at the largest finite time of ``x``,
+        differs from the one on a mesh cut beforehand into many equal panels
+        (:func:`~.tvc_path.finely_cut`). Once a public call, and not where
+        the quadrature has already said that it missed its target
+        (``accuracy``). It never changes an answer, and never raises."""
+        from .tvc_path import CovariatePath, warn_brief_change
+
+        if not isinstance(path, CovariatePath) or not path._checked:
+            return
+        if accuracy is not None:
+            return
+        xq = np.asarray(x, dtype=float).ravel()
+        Hq = np.asarray(H, dtype=float).ravel()
+        low = 0.0 if given is None else max(float(given), 0.0)
+        ok = np.isfinite(xq) & np.isfinite(Hq) & (xq > low)
+        if not ok.any():
+            return
+        at = int(np.argmax(np.where(ok, xq, -np.inf)))
+        missed = self._tvc_missed(
+            float(xq[at]), float(Hq[at]), path, given, theta
+        )
+        if missed is not None:
+            end, found, read, _ = missed
+            what = f"the cumulative hazard to t = {end:.4g}"
+            warn_brief_change(what, found, read)
+
+    def _warn_mean_missed_change(
+        self,
+        mean: float,
+        times: npt.NDArray,
+        H: npt.NDArray,
+        path: Any,
+        given: float | None,
+        said: bool,
+    ) -> None:
+        """As :meth:`_warn_missed_change`, for a ``mean`` along ``path``:
+        where one reading of the path misses a change, the mean is computed
+        again along the finely cut path, as its own many readings may have
+        found it. The first of them, the cumulative hazards ``H`` at
+        ``times``, says how far to look: closely up to where 95% have
+        failed, and to where the survival no longer moves the mean.
+        ``said``: another warning has said that the mean is off, or infinite.
+        """
+        from .tvc_path import _CHECK_RTOL, warn_brief_change
+
+        if said or not path._checked or not np.isfinite(mean):
+            return
+        near, end = (
+            float(np.max(times[H <= level], initial=0.0))
+            for level in (3.0, _FELT_HAZARD)
+        )
+        if not end > max(0.0 if given is None else given, 0.0):
+            return
+        missed = self._tvc_missed(end, None, path, given, None, near)
+        if missed is None:
+            return
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                read = float(self.mean_tvc(missed[3], given=given))
+        except Exception:
+            return
+        if not abs(read - mean) <= _CHECK_RTOL * abs(mean):
+            what = "the mean" if given is None else "the mean residual life"
+            warn_brief_change(what, mean, read)
+
+    def _tvc_missed(
+        self,
+        end: float,
+        found: float | None,
+        path: Any,
+        given: float | None,
+        theta: tuple | None,
+        near: float = 0.0,
+    ) -> tuple[float, float, float, Any] | None:
+        """Where the cumulative hazard ``found`` along ``path`` to ``end``
+        (one reading of the path, if it is ``None``) differs from the one
+        along the path finely cut: the time compared at, the two, and the
+        cut path (cut as finely to ``near`` as to ``end``). ``None`` where
+        they agree, or cannot be compared."""
+        from .tvc_path import _CHECK_PERIODS, _CHECK_RTOL, finely_cut
+
+        # (the accelerated age at given depends on the path before it)
+        low = 0.0 if given is None or self._tvc_scales_time() else given
+        period = path.period
+        if period is not None and end > _CHECK_PERIODS * period:
+            # The first periods stand for all of them
+            end, given, found = _CHECK_PERIODS * period, None, None
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                if found is None:
+                    H = self._hf_tvc([end], path, None, given, theta)[0]
+                    found = float(H[0])
+                cut = finely_cut(path, max(low, 0.0), end, near)
+                H = self._hf_tvc([end], cut, None, given, theta)[0]
+                read = float(H[0])
+        except Exception:
+            # (a path that cannot be read at the further times, say: the
+            # call's own answer stands)
+            return None
+        if not np.isfinite(found) or abs(read - found) <= _CHECK_RTOL * max(
+            abs(read), abs(found)
+        ):
+            return None
+        return end, found, read, cut
 
     def _hf_tvc(
         self,
@@ -1676,6 +1824,7 @@ class TVCEvaluationMixin:
         self._tvc_check_age(given, "given")
         H, falls, accuracy, outside = self._hf_tvc_from(x, Z, xl, given)
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_missed_change(x, H, Z, given, accuracy)
         if outside and not falls:
             self._warn_negative_hazard(1, 1, stacklevel=4)
         return np.exp(-H)
@@ -1714,7 +1863,10 @@ class TVCEvaluationMixin:
         of units then never fails and the mean is infinite: ``inf`` is
         returned, with a warning that gives the survival where the
         integration stopped, as a univariate model's ``mean()`` returns
-        ``inf`` for a limited-failure population. An additive hazard can
+        ``inf`` for a limited-failure population. The mean is infinite as
+        well where the survival does fall to 0 but no faster than
+        :math:`1 / t` (a log-logistic baseline with a shape of 1 or less),
+        and the warning then says that. An additive hazard can
         also turn negative, and survival rise above 1 (#376): the mean is
         then infinite as well, or undefined (``nan``, with a warning)
         where the failure probability before time 0 grows without
@@ -1822,6 +1974,9 @@ class TVCEvaluationMixin:
         # warning each.
         seen = {"falls": 0, "points": 0, "missed": 0, "total": 0}
         worst: list = []
+        # The times and cumulative hazards of the first pass, which says how
+        # far to look for a brief change (``_warn_mean_missed_change``)
+        first: list[tuple[npt.NDArray, npt.NDArray]] = []
 
         def H_along(t: npt.NDArray, given: float | None) -> tuple:
             t = np.asarray(t, dtype=float)
@@ -1837,6 +1992,8 @@ class TVCEvaluationMixin:
             H, falls, accuracy = H_along(t, g)
             seen["falls"] += falls
             seen["points"] += H.size
+            first.append((np.asarray(t, dtype=float), H))
+            del first[1:]
             if accuracy is not None:
                 seen["missed"] += accuracy[0]
                 seen["total"] += accuracy[1]
@@ -1860,7 +2017,7 @@ class TVCEvaluationMixin:
             return path.breakpoints(t_max)
 
         value, tail = integrate_to_infinity(
-            sf_at, origin, scale, self._tvc_rtol, knots
+            sf_at, origin, scale, self._tvc_rtol, knots, settled=np.inf
         )
         if g is None and real_line:
             # Less the area under F before 0 along the path (for additive
@@ -1921,18 +2078,14 @@ class TVCEvaluationMixin:
                 self._tvc_rtol,
                 stacklevel=3,
             )
+        said = bool(seen["missed"] or tail)
+        self._warn_mean_missed_change(float(value), *first[0], path, g, said)
         if tail is not None:
             at, sf_end = tail
+            before = sf_at(np.array([origin + (at - origin) / 16]))[0]
+            life = "residual life" if g is not None else "life"
             warnings.warn(
-                "The survival along this path has not fallen to 0: it is "
-                "still {:.4g} at t = {:.4g}, so a fraction of units never "
-                "fails along it (the hazard dies away, or an additive "
-                "hazard turns negative) and the mean {}life is infinite; "
-                "inf is returned, as a univariate model's mean() does for "
-                "a limited-failure population. sf_tvc gives the survival "
-                "along the path.".format(
-                    sf_end, at, "residual " if g is not None else ""
-                ),
+                _infinite_mean_text(life, at, sf_end, before),
                 stacklevel=caller_stacklevel(),
             )
             return np.inf
@@ -2091,6 +2244,7 @@ class TVCEvaluationMixin:
             out[solve] = self._qf_tvc_panels(target, path, max(origin, 0.0))
         else:
             out[solve] = self._qf_tvc_calls(target, Z, xl, g, path)
+        self._warn_missed_change(out[solve], target, path, g)
         return out
 
     def _qf_tvc_horizon(
@@ -2552,6 +2706,9 @@ class TVCEvaluationMixin:
             xq, Z, xl, g if on_path else None, (params, center), frozen
         )
         self._warn_tvc(H, falls, accuracy, stacklevel=5)
+        self._warn_missed_change(
+            xq, H, Z, g if on_path else None, accuracy, (params, center)
+        )
         if lr:
             return cb_tvc_lr(
                 search, xq, H_of, H_of(params), on, alpha_ci, bound
