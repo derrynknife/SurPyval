@@ -127,8 +127,34 @@ def region(model: JointModel) -> Any:
         return kept
     arrays = model._fit_data.arrays
     refs = model._refs
-    # each model's last modes, to start the next placement from
-    starts: dict = {}
+
+    def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
+        """The internal parameters of the likelihood's model ``lik`` at
+        its reported ones ``own``, each item's nodes there, and its mode
+        (searched from ``start``)."""
+        th = internal_theta(own, lik.layout, refs)
+        u = lik.layout.pack(
+            {k: np.asarray(v, dtype=float) for k, v in th.items()}
+        )
+        return th, *place(u, lik, arrays, start)
+
+    # Where each item's mode is searched from: its mode at the fit, on the
+    # model the fit is on, and the prior's mean on one with other edges.
+    # Never the mode at the last point evaluated: the likelihood is then a
+    # function of the parameters alone. (From the modes of a point far out
+    # no step was an improvement, and the likelihood read as 0 at every
+    # point asked for next: the only point of the region known was the
+    # estimate, which was returned as the bound, with no warning: #1964.)
+    estimate = np.where(np.isnan(params), 0.0, params)
+    fitted, mask = model._model_at(estimate)
+    at_prior = (None, None)
+    at_fit = at_prior
+    with np.errstate(all="ignore"):
+        try:
+            at_fit = placement(fitted, estimate[mask], at_prior)[-1]
+        except (ValueError, np.linalg.LinAlgError, FloatingPointError):
+            # (no likelihood there: every search fails, and warns)
+            pass
 
     def neg_ll(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
@@ -137,16 +163,10 @@ def region(model: JointModel) -> Any:
             # positive semi-definite)
             return np.inf
         lik, mask = model._model_at(theta)
-        key = id(lik)
+        start = at_fit if lik is fitted else at_prior
         with np.errstate(all="ignore"):
             try:
-                th = internal_theta(theta[mask], lik.layout, refs)
-                u = lik.layout.pack(
-                    {k: np.asarray(v, dtype=float) for k, v in th.items()}
-                )
-                placed, starts[key] = place(
-                    u, lik, arrays, starts.get(key, (None, None))
-                )
+                th, placed, _ = placement(lik, theta[mask], start)
                 value = float(neg_ll_at(th, lik, arrays, placed))
             except (ValueError, np.linalg.LinAlgError, FloatingPointError):
                 return np.inf
@@ -158,16 +178,13 @@ def region(model: JointModel) -> Any:
         cov = None
     out = LikelihoodRegion(
         neg_ll,
-        np.where(np.isnan(params), 0.0, params),
+        estimate,
         list(model.parameter_names),
         list(model.parameter_bounds),
         {k for k in range(params.size) if np.isnan(params[k])},
         cov,
         point,
     )
-    # (the placements' warm starts, so that the check after a search can
-    # leave them as it found them: the likelihood here depends on them)
-    out.__dict__["_lr_warm"] = starts
     model.__dict__["_lr_region"] = out
     return out
 
