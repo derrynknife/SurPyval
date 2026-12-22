@@ -64,7 +64,11 @@ from surpyval.utils.recurrent_data import (
     notes_text,
     takes_terminal_column,
 )
-from surpyval.utils.shapes import covariate_rows, keeps_query_shape
+from surpyval.utils.shapes import (
+    check_paired_rows,
+    covariate_rows,
+    keeps_query_shape,
+)
 from surpyval.utils.units import label_axes, takes_unit
 from surpyval.utils.validation import (
     check_alpha_ci,
@@ -748,7 +752,10 @@ class RecurrentCoxModel(SerialisableMixin):
         >>> model.cif([6, 12], [0]).round(4)
         array([0.8333, 1.5556])
         """
-        return self.cox.Hf(x, Z, self._stratum(stratum))
+        cox = self.cox
+        rows = covariate_rows(cox._prepare_Z(Z), cox._covariate_width())
+        check_paired_rows(np.size(x), rows.shape[0], grid=False)
+        return cox.Hf(x, Z, self._stratum(stratum))
 
     def sf(
         self, x: npt.ArrayLike, Z: npt.ArrayLike, stratum: Any = None

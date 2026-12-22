@@ -361,10 +361,10 @@ def test_555_the_covariance_is_the_exact_information(name, center):
 def test_2017_a_parameter_s_bound_is_of_the_fit_s_own_likelihood(name, center):
     # The fit is searched on centred covariates and moved to Z = 0, and
     # the bounds on the parameters it reports read the likelihood at the
-    # centred ones still: with 60 subjects WeibullAFT's 95% bounds on
-    # alpha had drops of 9.8 and 0.2 for 3.84, with no warning, and the
-    # other parameters had none. A fit with the parameter held at the
-    # bound says how far the likelihood drops there.
+    # centred ones still: on this data WeibullAFT's 95% bounds on alpha
+    # had drops of 4.23 and 1.25 for 3.84, and the other parameters' of
+    # 4.24, with no warning. A fit with the parameter held at the bound
+    # says how far the likelihood drops there.
     fitter = getattr(sp, name)
     data = _two_interval_data(1, 60)
     model = no_warnings(fitter.fit_tvc, *data, center=center)

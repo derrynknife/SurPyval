@@ -234,6 +234,10 @@ def test_susceptible_distribution(model):
     # The population's quantile is infinite past the chance of failing
     assert np.isinf(model.qf(q + 0.01, z))
     assert model.cure_given_survival(0.0, z) == pytest.approx(np.exp(-theta))
+    # (it has no grid, and the refusal does not name one: #2002)
+    with pytest.raises(ValueError, match="3 covariate rows for 2") as e:
+        model.cure_given_survival([1.0, 2.0], [z] * 3)
+    assert "grid" not in str(e.value)
 
 
 def test_random_draws_never_failing_units_as_inf(model):
