@@ -27,6 +27,7 @@ Design decisions made while working on the open issues, with the reason for each
 | An offset is also held at ten distances from the first failure, and the refit goes on from each that is better than its neighbours. A point where the likelihood is unbounded (an offset a hair from the first failure) is not counted. | proposed | On the data set of #1926 the likelihood with the median held has two maxima over the offset; the refit from the estimate found only the far one, and called the short bound right. | proposed |
 | Where the family says that its likelihood-ratio bounds can be short (`_lr_can_be_short`: a `Beta4` with an end not held), `bound_check` gives "not confirmed" in place of "agrees", for a parameter and a function, with the family's reason; and the warning on such a bound names the bootstrap, not `bound_check`. | proposed (in review) | The refit can miss the part of the region that the search missed: a bound 4% short was called right, and the warning had sent the user there. "Short" still holds: a point inside the region shows it. | proposed |
 | A quantile of a discrete distribution is refused, with `ff` at the count to check instead; `rmst_cb`, `mrl_cb`, `cs_cb` and `cb_tvc` are left for later. | proposed | It moves in steps, so it cannot be held at a value. | proposed |
+
 ### A weekly check of the likelihood-ratio bounds on random data (22 Dec 2026, #2065)
 
 | Decision | By | Reason | Status |
