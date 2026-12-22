@@ -348,6 +348,11 @@ it can matter, unless its entry says otherwise:
   can stop short: by 0.06% and 0.15% on two bounds measured, and by 0.1% to
   0.8% on 7 of the 840 ends of 20 simulated data sets. Each of those 7 warned
   (#1926).
+- *A distribution with an offset, at a level whose likelihood-ratio region
+  reaches the first failure.* The likelihood is unbounded there, and a bound on
+  a parameter can stop short of the region. Every one that is a number, and not
+  the edge of the parameter's range, says so. The bounds on a function are
+  ``nan`` there, with a warning (#2075).
 - *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
   a likelihood-ratio bound on a function (``cb``) at 99% can wander without
   end, so it is stopped after it has tried 20,000 sets of parameter values a

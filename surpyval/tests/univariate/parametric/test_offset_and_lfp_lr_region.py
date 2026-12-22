@@ -297,3 +297,170 @@ def test_a_far_fits_shape_ends_with_its_region():
     assert upper == np.inf
     assert lower < 100
     assert drop(lower) == pytest.approx(chi2.ppf(0.95, 1), abs=1e-3)
+
+
+# Two LogNormal fits with an offset and a limited share (scipy alone puts the
+# region's ends where the tests have them: the parameter held, the rest from
+# many starts). On the first, mu's walk follows a fit whose share is 1.
+TO_A_SHARE_OF_ONE = [
+    13.282, 13.437, 16.834, 15.784, 16.916, 18.295, 16.718, 13.174, 25.413,
+    22.053, 11.13, 22.743, 12.608, 15.879, 13.435, 10.747, 13.997, 18.974,
+    15.587, 13.281, 11.548,
+]  # fmt: skip
+SHARE_INSIDE = [
+    33.032, 27.98, 21.02, 49.234, 26.638, 27.655, 20.468, 43.304, 31.973,
+    22.028, 20.975, 35.472, 19.121, 52.075, 28.486, 41.903, 31.769, 22.2,
+    30.76, 42.5, 65.003, 35.181, 20.333,
+]  # fmt: skip
+
+
+def offset_and_share(failed, end, units):
+    still = units - len(failed)
+    x = failed + [end] * still
+    c = [0] * len(failed) + [1] * still
+    return sp.LogNormal.fit(x, c=c, offset=True, lfp=True)
+
+
+def test_a_second_fit_away_from_a_share_of_one():
+    # The share is searched in its logit, flat at 1: the scan for a second
+    # fit stayed there, and the bound was 3.16183.
+    model = offset_and_share(TO_A_SHARE_OF_ONE, 25.86, 33)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("mu", alpha_ci=0.01, method="lr")
+    assert got[1] == pytest.approx(4.24427, rel=1e-5)
+
+
+@pytest.mark.parametrize(
+    "name, bound, expected",
+    [
+        ("sigma", "two-sided", 3.03177185),
+        ("sigma", "upper", 2.67870602),
+        ("gamma", "two-sided", 19.11941),
+    ],
+)
+def test_a_profile_whose_share_is_one_is_settled(name, bound, expected):
+    # Its minimum slid along the flat logit and was read as unsettled: nan
+    model = offset_and_share(SHARE_INSIDE, 68.28, 42)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(name, alpha_ci=0.2, bound=bound, method="lr")
+    assert got[-1] == pytest.approx(expected, rel=1e-6)
+
+
+def test_a_bound_warns_where_the_region_reaches_the_first_failure():
+    # At 99% one-sided (5.412) the region is past the offset's highest
+    # deviance, 3.457, and goes on beyond this number (held there, the
+    # deviance is at most 2.70).
+    model = offset_and_share(SHARE_INSIDE, 68.28, 42)
+    with pytest.warns(RuntimeWarning) as caught:
+        got = model.param_cb("mu", alpha_ci=0.01, bound="lower", method="lr")
+    assert np.isfinite(got).all()
+    (warning,) = caught
+    text = str(warning.message)
+    assert "can be short of the region's extreme at its lower end" in text
+    assert "reaches the first failure" in text
+    assert "bound_check('mu', alpha_ci=0.01, bound='lower')" in text
+    # Not at a level whose region ends before the first failure, and not on
+    # a side that is the edge of its range
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model.param_cb("mu", alpha_ci=0.2, method="lr")
+        plain = MODELS["censored"]()
+        got = plain.param_cb("alpha", alpha_ci=0.01, method="lr")
+    np.testing.assert_array_equal(got, [0.0, np.inf])
+
+
+def test_a_second_fit_far_from_the_walks():
+    # mu's walk ends a hair from the first failure; the other fit has the
+    # offset 40 below it, and mu has no upper end: with mu held at 12 the
+    # deviance is 6.2671, below 6.6349 (a grid and a zoom on a likelihood
+    # apart from the package's). The bound was 3.97278, with no warning.
+    failed = [
+        21.748, 26.69, 26.957, 24.024, 19.56, 22.434, 22.675, 24.398,
+        31.643, 19.503, 33.757, 21.543, 23.596, 22.067, 22.837,
+        29.959, 23.691, 28.188, 23.008, 28.71, 22.65, 34.497, 22.577,
+        19.71, 28.181, 25.942, 26.541,
+    ]  # fmt: skip
+    model = offset_and_share(failed, 36.829, 53)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("mu", alpha_ci=0.01, method="lr")
+    assert got[1] == np.inf
+
+
+OPEN_MU = [
+    27.681, 26.252, 23.18, 24.787, 26.545, 26.046, 26.389, 24.448, 27.955,
+    28.026, 28.359, 26.251, 26.742, 26.971, 28.232, 28.234, 24.601,
+    28.263, 25.183, 27.421, 24.849, 24.815, 26.395, 27.78, 26.138, 27.427,
+    26.506, 27.925, 27.881, 25.477, 26.841,
+]  # fmt: skip
+OPEN_BETA = [
+    22.964, 19.71, 24.005, 24.424, 20.884, 26.021, 25.06, 20.547, 22.874,
+    21.935, 28.616, 27.339, 27.988, 27.853, 24.218, 25.031, 27.476,
+    23.712, 26.708, 25.0, 25.56, 20.956, 25.202, 24.091, 25.625, 20.082,
+    23.298,
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "dist, failed, end, units, name, alpha_ci",
+    [
+        (sp.LogNormal, OPEN_MU, 28.458, 52, "mu", 0.2),
+        (sp.Weibull, OPEN_BETA, 29.335, 30, "beta", 0.05),
+    ],
+    ids=["LogNormal", "Weibull"],
+)
+def test_a_side_that_runs_off_with_the_offset_is_open(
+    dist, failed, end, units, name, alpha_ci
+):
+    # The profile levels off at 0.275 (LogNormal) and 3.19 (Weibull), below
+    # the critical values 1.642 and 3.841, as the offset runs off. The walks
+    # went on to where the times less the offset have no digits left, and
+    # read a crossing in the rounding: nan, and 85,378.
+    still = units - len(failed)
+    x = failed + [end] * still
+    c = [0] * len(failed) + [1] * still
+    model = dist.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
+    assert got[1] == np.inf
+
+
+TWO_NEAR_FITS = [
+    22.86, 13.535, 16.234, 20.352, 24.431, 14.324, 17.867, 24.814, 21.884,
+    12.428, 15.11, 12.863, 21.328, 22.322, 14.614, 20.004, 21.133, 14.296,
+    17.972, 16.98, 26.446, 16.385, 23.937, 16.405, 18.857, 26.249, 28.286,
+    17.784, 30.143, 22.075, 22.297, 18.469, 18.463, 16.64, 27.509, 23.353,
+]  # fmt: skip
+CROSSES_LATE = [
+    23.161, 20.158, 25.005, 22.837, 25.025, 19.289, 26.543, 20.879, 24.71,
+    22.281, 20.928, 20.2, 21.021, 19.15, 19.987, 22.593, 24.532, 22.347,
+    23.225, 26.054, 24.609, 22.436, 21.189, 19.818, 19.517, 24.532,
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "dist, failed, end, units, name, side, expected",
+    [
+        (sp.LogLogistic, TWO_NEAR_FITS, 30.243, 52, "alpha", 1, 18.53434),
+        (sp.LogNormal, CROSSES_LATE, 27.251, 29, "gamma", 0, -906.0624),
+    ],
+    ids=["two near fits", "crosses late"],
+)
+def test_a_side_the_walk_did_not_settle(
+    dist, failed, end, units, name, side, expected
+):
+    # The LogLogistic's two fits are close in deviance, and the walk's
+    # profile went from one to the other (15.17, or left open). The
+    # LogNormal's offset levels off at 3.863, just above 3.841, and was read
+    # as level: minus infinity. The ends are a grid and a zoom's.
+    still = units - len(failed)
+    x = failed + [end] * still
+    c = [0] * len(failed) + [1] * still
+    model = dist.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(name, alpha_ci=0.05, method="lr")
+    assert got[side] == pytest.approx(expected, rel=1e-6)

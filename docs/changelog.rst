@@ -65,8 +65,10 @@ v0.35 (unreleased)
   its end while the other was still inside the region. A Weibull's 99% upper
   bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
   Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
-  for a second fit at the end it finds, and goes on where there is one.
-  ``bound_check`` looks for it too, and says "short" of the old values.
+  for a second fit at the end it finds, from a limited share of 1 and from the
+  share that failed, and goes on where there is one. ``bound_check`` looks for
+  it too, and says "short" of the old values. A bound that was ``nan`` because
+  the best fit there has a share of 1 is now a number.
 - **Likelihood-ratio bounds of an offset model could come from where its
   likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
   without limit as the offset approaches the first failure. The search could
@@ -85,10 +87,17 @@ v0.35 (unreleased)
   33.31, and 0.5 for one on its ``sf`` in place of 0.548. The search of a
   function now stops short of that, and starts near the data as well as from
   the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
-  for about 10, is searched along the way its parameters move together. A
-  bound on a function of such a fit can take up to about twice as long. This
-  also mends the bounds of the fit in #1926 whose offset runs off, which were
-  0.6% to 2.6% short.
+  for about 10, is searched along the way its parameters move together. The
+  bounds of the fit in #1926 whose offset runs off, which were 0.6% to 2.6%
+  short, are right too. A bound on a function of such a fit can take up to
+  about twice as long.
+- A bound on a parameter of a model with an offset and a limited-failure
+  proportion that has no upper (or lower) end is now open. It could be a
+  number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
+- **A bound on a parameter of an offset model now warns where the region does
+  reach the first failure** (#2075). It can stop short there, and said nothing:
+  a 99% lower bound on a LogNormal's ``mu`` was 1.71 with the region going on.
+  The number is unchanged; the warning gives the ``bound_check`` call.
 - The same bounds where the first failure is known only to an interval: the
   likelihood is bounded there, and the bounds are no longer the ends of the
   parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
