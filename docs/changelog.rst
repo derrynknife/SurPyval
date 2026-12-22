@@ -80,6 +80,19 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **The bootstrap bounds on a curve of a** ``DiscreteTimeRegression``.
+  ``cb(method="bootstrap")`` read each refit's curve at covariates centred and
+  scaled as the original fit's, where the refit's coefficients are on the scale
+  of its own resample. The bounds are now the percentiles of the curves that
+  ``fit`` gives on the same resamples, a covariate that is constant on a
+  resample included, and the warning that they are approximate is gone. For
+  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
+  ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
+  ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
+  ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
+  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
+  reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
@@ -87,7 +100,9 @@ v0.35 (unreleased)
   for 29 left-truncated lives). It now gives the infinite end with its warning.
   ``cb`` and ``quantile_cb`` could raise "The function value at x=... is NaN;
   solver cannot continue." (a ``LogNormal`` on 10 left-truncated lives), and
-  now give the bound (#2078).
+  now give the bound (#2078). On an additive hazards fit at the edge of its
+  support they gave ``nan`` there, with a warning; they now give the farthest
+  point found, with a warning where it is not confirmed as the bound.
 - **The quantiles of a model with a small hazard ratio.** ``qf``, ``isf`` and
   ``random`` of a model with a small ``hr`` gave an infinite life where the
   life is finite (with ``hr=0.01``, below a survival of about 6e-4): the
@@ -164,6 +179,32 @@ v0.35 (unreleased)
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
+- **The failure time of a degradation path that crosses its threshold more
+  than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
+  the first passage into the failed side of the threshold after age 0, or after
+  the unit's first reading where its path is on the good side there. It took
+  the first crossing after age 0 whichever way it went, and read the failed
+  side from those crossings. So eight units falling through 400 and read at
+  ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
+  their first readings) and a rising failure side, with no warning, and have
+  11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
+  side is the failed one by its first crossing within its readings, or by the
+  way they move where it has none there; so units first read past the threshold
+  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
+  ``predict_failure_time`` follow. A unit on the failed side at its first
+  reading whose path was there since age 0 had failed by that reading (left
+  censored). Paths that cross once do not change, nor does ``inv_path`` itself
+  (#1794).
+- **A failed prediction no longer breaks a model fitted with a formula.** After
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
+  refused covariates it had taken before. Every family with a formula did so,
+  and now none does. A row of dtype ``object``
+  (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
+  ``FactorEncodingError: Term `load` has generated columns that are
+  inconsistent with specification``, and now gives the value that the same row
+  gives with numeric columns; a ``None`` there is a missing value (``nan``). A
+  column that needs numbers and holds text is refused by name: "Column 'load'
+  of Z does not hold numbers" (#1920).
 - A gap from ``conditional_gaps``, or a time from ``next_failure_qf``, that is
   past the largest float (1.8e308) is ``inf``, where a very small draw (any
   such draw, for a mixture) gave a number near 1e308. One between 9e307 and
@@ -3544,12 +3585,9 @@ limitations are listed at the end of this entry.
   failure side, pseudo failure times before the first reading, and a life
   distribution fitted to them, with no warning: the example in #1794,
   the same units read at ages 10100 to 11000 rather than 100 to 1000.
-  Check ``model._failure_side`` (``+1`` rising, ``-1`` falling) against
-  the direction of the readings, and that no pseudo failure time
-  (``model.pseudo_failure_times``) is before its unit's first reading. A
-  linear path is not affected. The fix
-  (the first passage into the failed side after age 0, a unit on that
-  side at age 0 having failed at 0) follows this release (#1794).
+  Check that no pseudo failure time (``model.pseudo_failure_times``) is
+  before its unit's first reading. A linear path is not affected. Fixed in
+  0.35 (#1794).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own

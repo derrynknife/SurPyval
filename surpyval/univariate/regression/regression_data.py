@@ -11,7 +11,9 @@ time so that a DataFrame can be passed to ``sf``, ``ff``, ``df``, ``hf``,
 
 from __future__ import annotations
 
+import decimal
 import inspect
+import numbers
 import re
 import warnings
 from collections.abc import Callable
@@ -585,8 +587,9 @@ def prepare_Z(
         # A row with a missing value comes back as an all-nan row -- so its
         # prediction is nan, in place -- rather than being dropped, which
         # shifted every later prediction onto the wrong ``x``.
+        Z = object_columns_as_numbers(Z, model_spec)
         Z = categorical_columns_as_objects(Z, model_spec)
-        model_matrix, _ = formula_model_matrix(model_spec, Z)
+        model_matrix = _formula_rows(model_spec, Z)
         return np.asarray(drop_intercept(model_matrix), dtype=float)
 
     if feature_names is not None:
@@ -694,6 +697,100 @@ def categorical_columns_as_objects(Z: pd.DataFrame, model_spec: Any) -> Any:
         if pd.api.types.is_numeric_dtype(column):
             recast[expr] = column.astype(object)
     return Z.assign(**recast) if recast else Z
+
+
+def object_columns_as_numbers(Z: pd.DataFrame, model_spec: Any) -> Any:
+    """Recast the columns of ``Z`` that hold numbers, and that the formula
+    computes a number from, but that do not have a numeric dtype, so they
+    are not read as categorical.
+
+    A row taken from a frame of mixed columns
+    (``df.iloc[0].to_frame().T``) has every column of dtype ``object``,
+    numbers included, and a ``None`` in a dict makes its column one.
+    Numbers (and booleans) are converted, with a missing value as
+    ``nan``. A column the formula reads as a number itself (``load``) is
+    refused by name where it holds anything else, text of digits
+    included; one it computes from (``I(group == "a")``) may hold text.
+    """
+    recast = {}
+    bare, variables = _numeric_variables(model_spec)
+    for column in dict.fromkeys(v for v in variables if v in Z.columns):
+        values = Z[column]
+        if pd.api.types.is_numeric_dtype(values) or _is_time(values):
+            continue
+        values = values.astype(object)
+        missing = pd.isna(values)
+        known = values[~missing]
+        bad = [v for v in known if not isinstance(v, _NUMBERS)]
+        if bad and column in bare:
+            raise _not_numbers(column, bad[0])
+        if bad:
+            continue
+        logical = all(isinstance(v, (bool, np.bool_)) for v in values)
+        recast[column] = (
+            values.astype(bool)
+            if logical and len(values)
+            else values.where(~missing, np.nan).astype(float)
+        )
+    return Z.assign(**recast) if recast else Z
+
+
+#: What a column of numbers may hold (a numpy boolean is no ``Number``)
+_NUMBERS = (numbers.Real, decimal.Decimal, np.bool_)
+
+
+def _is_time(values: pd.Series) -> bool:
+    """Whether a column holds dates or durations, which a formula can
+    compute a number from."""
+    return pd.api.types.is_datetime64_any_dtype(
+        values
+    ) or pd.api.types.is_timedelta64_dtype(values)
+
+
+def _not_numbers(column: str, value: Any) -> ValueError:
+    return ValueError(
+        f"Column {column!r} of Z does not hold numbers, which the model's "
+        f"formula needs there: it has {_native(value)!r}. Give it as a "
+        "numeric column (for text that spells numbers, "
+        f"Z[{column!r}] = pandas.to_numeric(Z[{column!r}]))."
+    )
+
+
+def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> Any:
+    """:func:`~surpyval.utils.formula_model_matrix` of a fitted formula at
+    the rows ``Z``, naming the column where it fails on one that holds
+    text and is used in a computation (``np.log(load)``)."""
+    try:
+        return formula_model_matrix(model_spec, Z)[0]
+    except Exception as error:
+        for column in _numeric_variables(model_spec)[1]:
+            if column not in Z.columns or _is_time(Z[column]):
+                continue
+            for value in Z[column].dropna():
+                if not isinstance(value, _NUMBERS) and not isinstance(
+                    error, ValueError
+                ):
+                    raise _not_numbers(column, value) from error
+        raise
+
+
+def _numeric_variables(model_spec: Any) -> tuple[set[str], list[str]]:
+    """The data columns that a fitted formula reads as numbers as they are
+    (``load``), and all those that its numerical factors are computed from
+    (``load`` of ``np.log(load)`` too)."""
+    numerical = {
+        str(expr)
+        for expr, (kind, _state) in model_spec.encoder_state.items()
+        if kind is Factor.Kind.NUMERICAL
+    }
+    variables = [
+        str(v)
+        for factor, needed in model_spec.factor_variables.items()
+        if str(factor) in numerical
+        for v in needed
+        if v.source == "data"
+    ]
+    return numerical.intersection(variables), variables
 
 
 def unseen_levels_error(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import warnings
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
@@ -116,7 +117,14 @@ def formula_model_matrix(source: Any, df: Any, **kwargs: Any) -> Any:
     def materialise() -> Any:
         if isinstance(source, str):
             return Formula(source).get_model_matrix(positional, **kwargs)
-        return source.get_model_matrix(positional, **kwargs)
+        # On a copy of the fitted state: ``formulaic`` writes to it as it
+        # reads the data, before it finds that they do not fit, and a
+        # failed prediction left the model unable to make another.
+        own = source.update(
+            transform_state=copy.deepcopy(source.transform_state),
+            encoder_state=copy.deepcopy(source.encoder_state),
+        )
+        return own.get_model_matrix(positional, **kwargs)
 
     # The levels are checked here, before ``formulaic`` sees the data,
     # wherever they can be: for a fitted spec, each term that codes a

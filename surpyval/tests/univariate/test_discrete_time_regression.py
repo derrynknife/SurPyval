@@ -278,7 +278,7 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure). (cb's other warning is tested below.)"""
+    failure)."""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -297,55 +297,151 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         m.cb(3, Z[0], method="bootstrap", n_boot=1)
 
 
-def _said(call):
-    """What ``call()`` gives, and its warnings that a curve's bootstrap
-    bounds are approximate."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        got = call()
-    return got, [w for w in caught if "are approximate" in str(w.message)]
+def _uncentred(extra):
+    """60 lives whose covariates are far from 0 and on unlike scales (a
+    binary one, and a load of about 100), and an ``extra`` column:
+
+    - ``"aliased"``: a multiple of the binary one, which the fit itself
+      leaves out;
+    - ``"constant"``: 0.1 but for three units, so constant on a resample
+      without them;
+    - ``"collinear"``: the binary one but for three units, so the same
+      column on a resample without them."""
+    rng = np.random.default_rng(3)
+    binary = np.tile([0.0, 1.0], 30)
+    load = rng.normal(100.0, 7.0, 60)
+    p = 1.0 - np.exp(-np.exp(-1.5 + 0.6 * binary - 0.04 * (load - 100.0)))
+    life = rng.geometric(p)
+    cens = rng.integers(3, 9, size=60)
+    x = np.minimum(life, cens).astype(float)
+    c = (life > cens).astype(int)
+    # (the three units fail on counts others survive, so a resample with
+    # any of them determines the column's coefficient)
+    three = [10, 20, 30]
+    x[three], c[three] = [3.0, 4.0, 5.0], 0
+    columns = [binary, load]
+    if extra == "aliased":
+        columns.insert(1, 2.0 * binary + 1.0)
+    elif extra == "constant":
+        columns.append(np.full(60, 0.1))
+        columns[-1][three] = 0.3
+    elif extra == "collinear":
+        columns.append(binary.copy())
+        columns[-1][three] = 1.0
+    return x, np.column_stack(columns), c, np.where(x > 2, 1.0, 0.0)
 
 
-def test_bootstrap_bounds_on_a_curve_warn_that_they_are_approximate():
-    """Each refit's curve is read at covariates scaled as the original fit
-    scaled them: every bootstrap ``cb`` says so once, however many counts
-    it is asked for, and names the methods that do not do it."""
-    m = DiscreteTimeRegression.fit(X, Z, C)
-    kw = {"n_boot": 20, "random_state": 4}
-    for on in ("sf", "ff", "Hf", "hf"):
-        for bound in ("two-sided", "lower"):
-            _, said = _said(
-                lambda: m.cb(
-                    [2, 3, 5],
-                    Z[0],
-                    on=on,
-                    bound=bound,
-                    method="bootstrap",
-                    **kw,
-                )
-            )
-            assert len(said) == 1, (on, bound)
-            assert said[0].category is UserWarning
-            assert said[0].filename == __file__
-            assert "method='lr' or method='wald'" in str(said[0].message)
-    # (the numbers are the refits' percentiles, as they were)
-    got, _ = _said(lambda: m.cb(3, Z[0], on="Hf", method="bootstrap", **kw))
-    assert_allclose(got, [0.6649208, 850.5781], rtol=1e-6)
+def _log_H(m, k, z):
+    return np.log(m.Hf(k, z))
 
 
-def test_other_bounds_do_not_warn_that_they_are_approximate():
-    m = DiscreteTimeRegression.fit(X, Z, C)
-    kw = {"n_boot": 20, "random_state": 4}
-    for call in (
-        lambda: m.cb(3, Z[0]),
-        lambda: m.cb(3, Z[0], method="lr"),
-        lambda: m.param_cb("coef_0", method="bootstrap", **kw),
-        # with no covariate there is nothing to scale
-        lambda: DiscreteTimeRegression.fit(X, c=C).cb(
-            3, method="bootstrap", **kw
-        ),
-    ):
-        assert _said(call)[1] == []
+def _predictor(m, k, z):
+    """The linear predictor, from the public hazard (log-log link)."""
+    with np.errstate(divide="ignore"):
+        return np.log(-np.log1p(-m.hf(k, z)))
+
+
+def _ends(values):
+    """The 2.5% and 97.5% percentiles of each column (numpy's default
+    rule); one at, or between a value and, a limit (a refit with no
+    failure at the count has hazard 0) is that limit."""
+    v = np.quantile(np.clip(values, -1e300, 1e300), [0.025, 0.975], axis=0).T
+    return np.where(np.abs(v) > 1e200, np.copysign(np.inf, v), v)
+
+
+@pytest.mark.filterwarnings("ignore:Covariate column")
+@pytest.mark.parametrize("entry", [False, True], ids=["", "entry"])
+@pytest.mark.parametrize("baseline", BASELINES)
+@pytest.mark.parametrize("extra", [None, "aliased", "constant", "collinear"])
+def test_issue_1894_bootstrap_cb_is_the_percentiles_of_the_public_refits(
+    extra, baseline, entry
+):
+    """``cb(method="bootstrap")`` is the percentiles of the curves the
+    public fitter gives on the same resamples (drawn here), whatever the
+    covariates' centre and scale, with a column the fit leaves out, and
+    with one only some resamples leave out. Each refit's curve used to be
+    read at covariates scaled by the original fit's design."""
+    x, z, c, tl = _uncentred(extra)
+    tl = tl if entry else None
+    m = DiscreteTimeRegression.fit(x, z, c, tl=tl, baseline=baseline)
+    refits = _refits(x, z, c, 100, 5, baseline, tl)
+    dropped = sum(r.aliased.size > m.aliased.size for r in refits)
+    assert (dropped > 0) == (extra in ("constant", "collinear"))
+    k, rows = np.array([2.0, 3.0, 5.0]), z[[0, 1, 20]] + 0.05
+    kw = dict(method="bootstrap", n_boot=100, random_state=5)
+    H = np.exp(_ends([_log_H(r, k, rows) for r in refits]))
+    assert_allclose(m.cb(k, rows, on="Hf", **kw), H, rtol=1e-9)
+    assert_allclose(m.cb(k, rows, **kw), np.exp(-H[:, ::-1]), rtol=1e-9)
+    assert_allclose(m.cb(k, rows, on="ff", **kw), -np.expm1(-H), rtol=1e-9)
+    h = -np.expm1(-np.exp(_ends([_predictor(r, k, rows) for r in refits])))
+    assert_allclose(m.cb(k, rows, on="hf", **kw), h, rtol=1e-9)
+
+
+@pytest.mark.filterwarnings("ignore:Covariate column")
+@pytest.mark.parametrize("extra", ["aliased", "constant"])
+def test_bca_cb_is_the_textbook_interval_of_the_public_refits(extra):
+    """``cb(method="bca")`` is Efron's interval (_helpers.textbook_bca)
+    of ``log H`` and of the linear predictor, from public fits to the
+    resamples and to the data with each life left out."""
+    from surpyval.tests._helpers import textbook_bca
+
+    x, z, c, _ = _uncentred(extra)
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="log")
+    refits = _refits(x, z, c, 200, 5, "log")
+    jack = [
+        DiscreteTimeRegression.fit(
+            np.delete(x, i),
+            np.delete(z, i, axis=0),
+            np.delete(c, i),
+            baseline="log",
+        )
+        for i in range(60)
+    ]
+    kw = dict(method="bca", n_boot=200, random_state=5)
+    k, row = 3.0, z[20] + 0.05
+
+    def ends(of, **how):
+        return textbook_bca(
+            [of(r, k, row) for r in refits],
+            of(m, k, row),
+            [of(r, k, row) for r in jack],
+            **how,
+        )
+
+    H = np.exp(ends(_log_H))
+    assert_allclose(m.cb(k, row, on="Hf", **kw), H, rtol=1e-8)
+    assert_allclose(m.cb(k, row, **kw), np.exp(-H[::-1]), rtol=1e-8)
+    assert_allclose(m.cb(k, row, on="ff", **kw), -np.expm1(-H), rtol=1e-8)
+    h = -np.expm1(-np.exp(ends(_predictor)))
+    assert_allclose(m.cb(k, row, on="hf", **kw), h, rtol=1e-8)
+    for bound in ("lower", "upper"):
+        one = np.exp(ends(_log_H, bound=bound))
+        got = m.cb(k, row, on="Hf", bound=bound, **kw)
+        assert_allclose(got, one, rtol=1e-8)
+
+
+def test_bca_cb_at_a_limit():
+    """The only failure at count 2: without it the hazard there is 0, so
+    the acceleration is taken as 0 and the interval is the bias-corrected
+    one, its lower end the refits' limit of 0. Values the data fix are
+    their own bounds."""
+    x = np.array([1, 1, 1, 2, 3, 3, 3, 4, 4, 5, 5, 6])
+    m = DiscreteTimeRegression.fit(x)
+    kw = dict(method="bca", n_boot=200, random_state=5)
+    lo, hi = m.cb(2, on="hf", **kw)
+    assert lo == 0.0 and m.hf(2) < hi < 1.0
+    assert_allclose(m.cb(0, **kw), [1.0, 1.0], rtol=0)
+    assert_allclose(m.cb(6, **kw), [0.0, 0.0], rtol=0)
+
+
+def test_bootstrap_cb_no_longer_warns_that_it_is_approximate():
+    x, z, c, _ = _uncentred(None)
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for method in ("bootstrap", "bca"):
+            for on in ("sf", "hf"):
+                m.cb(3, z[0], on=on, method=method, random_state=5, n_boot=50)
 
 
 def test_param_cb_wald_is_the_summary(model):
@@ -494,7 +590,7 @@ def _larger():
     return np.minimum(life, cens).astype(float), z, (life > cens).astype(int)
 
 
-def _refits(x, z, c, n_boot, seed):
+def _refits(x, z, c, n_boot, seed, baseline="constant", tl=None):
     """The public fits to the case bootstrap's resamples, drawn here as
     the model draws them: one multinomial of the units over the rows, from
     a generator seeded ``seed``."""
@@ -505,7 +601,12 @@ def _refits(x, z, c, n_boot, seed):
         keep = n > 0
         out.append(
             DiscreteTimeRegression.fit(
-                x[keep], z[keep], c[keep], n=n[keep], baseline="constant"
+                x[keep],
+                z[keep],
+                c[keep],
+                n=n[keep],
+                tl=None if tl is None else tl[keep],
+                baseline=baseline,
             )
         )
     return out
@@ -567,8 +668,10 @@ def test_bca_contract():
     assert two[0] < m.beta[1] < two[1]
     with pytest.raises(ValueError, match="n_boot"):
         m.param_cb("coef_1", method="bca", n_boot=1)
-    # cb refuses it, saying why and what to use
-    with pytest.raises(ValueError, match="no BCa bound: not built for cb"):
-        m.cb(3, z[0], method="bca")
+    # and on a curve
+    two = m.cb([2, 3], z[0], alpha_ci=0.2, **kw)
+    lower = m.cb([2, 3], z[0], alpha_ci=0.1, bound="lower", **kw)
+    upper = m.cb([2, 3], z[0], alpha_ci=0.1, bound="upper", **kw)
+    assert_allclose(two, np.column_stack([lower, upper]), rtol=0)
     with pytest.raises(ValueError, match="no exact bound"):
         m.param_cb("coef_1", method="exact")
