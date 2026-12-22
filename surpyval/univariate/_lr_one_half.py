@@ -29,6 +29,23 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
     function at the fit where the critical value is 0. The base of every
     family's searches."""
 
+    @staticmethod
+    def _lr_crossing(
+        excess: Callable[[npt.NDArray], float],
+        u_hat: npt.NDArray,
+        d: npt.NDArray,
+        crit: float,
+    ) -> float | None:
+        """``LikelihoodRatioSearches._lr_crossing``, but ``None`` at a
+        critical value of 0: the region is a point, so a ray from the fit
+        has no boundary to meet. (The boundary is traced before
+        ``_cb_lr_psi_bounds`` is asked, and looking for it raised "xtol
+        too small (0 <= 0)" where rounding put the deviance at the fit,
+        taken to the search's coordinates and back, a hair above 0.)"""
+        if crit == 0:
+            return None
+        return LikelihoodRatioSearches._lr_crossing(excess, u_hat, d, crit)
+
     def _cb_lr_psi_bounds(
         self,
         psi_of: Callable[[npt.NDArray], float],

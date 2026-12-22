@@ -22,6 +22,7 @@ from surpyval.tests._helpers import (
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
 )
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
 )
@@ -985,3 +986,36 @@ def test_a_functions_one_sided_bound_at_one_half_is_the_estimate(name):
                 rtol=1e-12,
                 err_msg=f"{what}, {bound}",
             )
+
+
+def test_a_band_at_one_half_where_the_fit_reads_off_its_own_region():
+    # Taken to the search's coordinates and back, the estimate can read a
+    # deviance a hair above 0, and the region's boundary, traced before the
+    # bound is asked for, had no interval to be found in: these raised
+    # "ValueError: xtol too small (0 <= 0)" (about one Weibull sample in
+    # three, and both of the equivalent-time-scale fits).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    rng = np.random.default_rng(0)
+    samples = [np.round(rng.weibull(2.0, 40) * 10, 3) for _ in range(12)]
+    calls = [(sp.Weibull.fit(x), (np.array([2.0, 9.0]),)) for x in samples]
+    for name in ("GammaEquivalence", "ExponentialEquivalence"):
+        case = CASE_BY_NAME[name]
+        calls.append((fresh_conformance_fit(name), (case.x[1:3],)))
+    for model, args in calls:
+        for bound in ("lower", "upper"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = model.cb(*args, alpha_ci=0.5, bound=bound, method="lr")
+            np.testing.assert_allclose(got, model.sf(*args), rtol=1e-12)
+    # (whichever way the rounding falls on the machine at hand)
+    for deviance in (-1e-13, 0.0, 1e-13):
+        assert (
+            EstimateAtOneHalf._lr_crossing(
+                lambda u, value=deviance: value,
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                0.0,
+            )
+            is None
+        )
