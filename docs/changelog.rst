@@ -423,8 +423,8 @@ v0.34 (unreleased)
 
   - ``sf``, ``ff``, ``Hf``, ``hf`` and ``df`` of ``AdditiveHazards``,
     the Lin-Ying model, which raised numpy's broadcast error (#1995);
-  - the likelihood-ratio ``cif_cb``, ``iif_cb`` and ``mtbf_cb`` of the
-    proportional intensity models, and the bounds on the totals of
+  - the likelihood-ratio ``cif_cb`` and ``iif_cb`` of the proportional
+    intensity models, and ``mtbf_cb`` and the bounds on the totals of
     ``CauseSpecificProportionalIntensity``, which raised it too (#1996);
   - ``cri``, ``qf`` and ``quantile_cri`` of a Bayesian regression (a cure
     and a zero-inflated one among them), ``quantile_cri`` of a Bayesian
@@ -434,8 +434,21 @@ v0.34 (unreleased)
   - ``qf`` of a Bayesian frailty fit, which gave the first row's
     quantile alone, with no warning (#1997);
   - ``inv_cif`` of a proportional intensity model, which raised numpy's
-    matmul error, and with as many rows as covariates read the
-    covariates transposed, with no warning (#1996).
+    matmul error (#1996).
+
+- ``inv_cif`` of a proportional intensity model reads several rows of
+  covariates one row per item, as ``cif`` does. It read them by column:
+  ``inv_cif([1, 2], rows.T)`` was the call that worked, and it is now
+  ``inv_cif([1, 2], rows)``. Covariates by column are refused, except
+  where there are as many rows as covariates: such a square array was
+  read by column and is now read by row, so the same call gives other
+  numbers, with no warning (#1996).
+
+- ``qf`` and ``quantile_cri`` of a Bayesian regression fitted from a
+  formula with a categorical column take a ``DataFrame`` of covariates,
+  as ``sf`` and ``cri`` do; they raised "could not convert string to
+  float". ``quantile_cri(p, 0.3)`` on a fit with two covariates is
+  refused, as by ``qf``; it used 0.3 for both, with no warning (#1997).
 
 - The refusal of times and covariate rows that do not pair told the user
   to "pass grid=True" on methods that have no ``grid`` (#2002): ``cb`` of
@@ -447,10 +460,11 @@ v0.34 (unreleased)
   ``CauseSpecificAndersenGill``; ``cure_given_survival`` of the cure
   regressions; and a Bayesian regression's ``cri`` and ``quantile_cri``.
   It now says to evaluate one row at a time there, and names
-  ``grid=True`` only where the method takes it. The Wald ``cif_cb``,
-  ``iif_cb`` and ``mtbf_cb`` of the proportional intensity models (those
-  of a total among them) raised numpy's broadcast error on such rows, and
-  now give the same refusal.
+  ``grid=True`` only where the method takes it. The Wald ``cif_cb``
+  and ``iif_cb`` of the proportional intensity models, and ``mtbf_cb``
+  and the bounds on the totals of ``CauseSpecificProportionalIntensity``,
+  raised numpy's broadcast error on such rows, and now give the same
+  refusal.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and
