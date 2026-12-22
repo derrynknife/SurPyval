@@ -924,7 +924,13 @@ class TVCEvaluationMixin:
         scale = max(self._tvc_time_scale(t_top, zc, params), t_top)
         reached: list = []
         value, tail = integrate_rate_to_infinity(
-            integrand, t_top, scale, self._tvc_rtol, knots, reached
+            integrand,
+            t_top,
+            scale,
+            self._tvc_rtol,
+            knots,
+            reached,
+            unmarked=path._unmarked and not periodic,
         )
         if tail is not None:
             raise ValueError(
@@ -1080,7 +1086,13 @@ class TVCEvaluationMixin:
             else:
                 reached: list = []
                 T, tail = integrate_to_infinity(
-                    hazard, 0.0, scale, self._tvc_rtol, knots, reached
+                    hazard,
+                    0.0,
+                    scale,
+                    self._tvc_rtol,
+                    knots,
+                    reached,
+                    unmarked=path._unmarked,
                 )
                 if frozen is not None and tail is None and np.isfinite(T):
                     frozen["tail"] = np.unique(np.concatenate(reached))
@@ -1142,6 +1154,8 @@ class TVCEvaluationMixin:
             _PANEL_CAP,
             _TAIL_KNOTS,
             gregory_sum,
+            hidden_error,
+            inside_ends,
             integrate_panels,
             path_mesh,
             sum_between,
@@ -1163,11 +1177,21 @@ class TVCEvaluationMixin:
             m = a.shape[0]
             mid, half = 0.5 * (a + b), 0.5 * (b - a)
             u = -(mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
-            with np.errstate(all="ignore"):
-                H = M.Hf(u, self._centred(path._values(u), center), *params)
-            H = np.broadcast_to(np.asarray(H, float).ravel(), u.shape)
-            H = H.reshape(m, -1)
-            return np.zeros(m), H, np.abs(H), np.zeros(m, dtype=bool)
+
+            def held(u: npt.NDArray) -> npt.NDArray:
+                with np.errstate(all="ignore"):
+                    H = M.Hf(
+                        u, self._centred(path._values(u), center), *params
+                    )
+                H = np.broadcast_to(np.asarray(H, float).ravel(), u.shape)
+                return H.reshape(m, -1)
+
+            H = held(u)
+            out = np.zeros(m), H, np.abs(H), np.zeros(m, dtype=bool)
+            if not path._unmarked:
+                return out
+            ends = held(-inside_ends(a, b).ravel())
+            return *out, hidden_error(a, b, H, ends)
 
         # One period's breakpoints, its ends included.
         pattern = np.unique(np.concatenate([[0.0, period], mirror._knots]))
@@ -1240,9 +1264,11 @@ class TVCEvaluationMixin:
         (for AFT and accelerated life, the ageing rate ``phi(Z(u)) -
         phi(zbar)``) -- its size, for the rounding floor, and (for AH)
         whether the hazard is negative at a node. The correction is 0
-        where the path is flat.
+        where the path is flat. Along a function given with no breakpoints
+        the panels' :func:`~.tvc_path.hidden_error` follows, from the
+        correction just inside each panel's ends (#1918).
         """
-        from .tvc_path import _NODES
+        from .tvc_path import _NODES, hidden_error, inside_ends
 
         M = self.model
         params, center = self._tvc_theta(theta)
@@ -1284,7 +1310,20 @@ class TVCEvaluationMixin:
                 flag = (along < 0).reshape(m, -1).any(axis=1)
             else:
                 flag = np.zeros(m, dtype=bool)
-            return exact, g, scale, flag
+            if not path._unmarked:
+                return exact, g, scale, flag
+            v = inside_ends(a, b).ravel()
+            zv = self._centred(path._values(v), center)
+            zrep = np.repeat(zbar, 2, axis=0)
+            with np.errstate(all="ignore"):
+                if aft:
+                    ends = self._tvc_rate(zv, params)
+                    ends = ends - self._tvc_rate(zrep, params)
+                else:
+                    ends = flat(M.hf(v, zv, *params), v.shape[0])
+                    ends = ends - flat(M.hf(v, zrep, *params), v.shape[0])
+            hidden = hidden_error(a, b, g, ends.reshape(m, 2))
+            return exact, g, scale, flag, hidden
 
         return terms
 

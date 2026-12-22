@@ -123,12 +123,12 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
-Likelihood-ratio bounds are offered on an Exponential and a Gompertz
-baseline alone (``ExponentialAH``, ``AH(Gompertz)``), where they were
-checked against an independent search of the likelihood-ratio region. On
-every other baseline, one of your own included, they are a known gap: the
-search can stop short of the region's extreme with no warning. A 95% bound
-was found 7.8% short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on
+Likelihood-ratio bounds are offered on an Exponential baseline alone
+(``ExponentialAH``), where they were checked against an independent search
+of the likelihood-ratio region. On every other baseline, one of your own
+included, they are a known gap: the search can stop short of the region's
+extreme with no warning. A 95% bound was found 7.8% short on
+``WeibullAH``, 21% on ``NormalAH`` and ``AH(Gompertz)``, 7.3% on
 ``LogisticAH``, 16 to 20% on ``LogNormalAH`` and ``AH`` of a
 BirnbaumSaunders, InverseGaussian, GumbelLEV or LogLogistic, and 59% on
 ``AH(Rayleigh)`` fitted with ``center=True``; a 99% bound 11 to 19% short
@@ -303,7 +303,11 @@ lines between points (``from_points``, a repeated time being a jump) or a
 vectorised function of time (``from_callable``), either optionally periodic.
 ``sf_tvc`` / ``Hf_tvc`` integrate the model's hazard along it to a relative
 error of about ``1e-10`` (``cb_tvc`` and ``mean_tvc`` build on them), and Cox
-sums its baseline jumps along it exactly.
+sums its baseline jumps along it exactly. A function of time with kinks or
+jumps needs them listed in ``breakpoints`` for an exact answer. With none
+listed they are looked for: a jump is reached to about ``1e-10`` and a kink to
+a few ``1e-9``, and a brief change, one that comes and goes between a few of
+the times sampled, can be missed whole, with no warning.
 It is a known, external path. A fitted model is evaluated along it, and
 item records whose ``time_varying_covariates`` are paths are fitted on
 them, each path cut into steps (``to_steps``) that are halved until the
