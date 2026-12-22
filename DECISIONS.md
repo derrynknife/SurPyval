@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### A model gives its own likelihood-ratio bounds where its region has a closed form (22 Dec 2026)
+
+A closed form belongs to the model, and the shared search serves the rest. A distribution that has one defines `_lr_closed_form(model, kind, at, crit)`, which returns the least and the greatest value of what is asked for over the region of deviance at most `crit`, or `None` to hand over to the search. `LikelihoodRatioMixin._lr_closed_form` asks it first, for `param_cb`, `cb`, `quantile_cb` and `mean_cb` alike, and settles the level and the side, so a model says nothing of either; a refusal of a wrong name or option stays the search's. The model states in one method when its formula holds (the `Uniform`'s is `_lr_triangle`), and anything not covered there is searched. `surpyval/_likelihood_ratio/` does not know of it. The tests compare the formula with a grid of the region that uses none of the package, fail if the search is asked where the formula holds, and check that it is asked where it does not. The searches keep a test of their own on the same region (a `Uniform` with a truncation window far outside the data).
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A closed form of a likelihood-ratio region is in the model itself, as above; the `Uniform` on exact data is the first. | maintainer | A formula is right at every level and takes no search, and the shared search need not know of any one family. | done |
+| The `Uniform`'s formula is not used on truncated data, with an end fixed, or at a level so near 1 that its critical value is infinite in double precision. Its `cs_cb`, `mrl_cb` and `rmst_cb` are still searched. | proposed | With an end fixed the region is an interval, and a truncation window can cut the triangle. The last three were not part of the first step; they have closed forms on the same triangle. | open |
+
 ### One page on how far to trust a bound (21 Dec 2026, #2005)
 
 | Decision | By | Reason | Status |
