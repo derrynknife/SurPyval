@@ -418,7 +418,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             scale = None
             with ignoring_warnings(), onp.errstate(all="ignore"):
                 nll_hat = float(self._lr_neg_ll(theta))
-                rise = 2.0 * (float(self._lr_neg_ll(at_one)) - nll_hat)
+                # (``_lr_raw_neg_ll``: 1 can be a little better than a fit
+                # that stopped short of it, where ``_lr_neg_ll`` is nan)
+                rise = 2.0 * (float(self._lr_raw_neg_ll(at_one)) - nll_hat)
                 if rise <= _LR_NEAR_EDGE:
                     scale = self._lr_edge_scale(idx, 1.0, -1.0, 1.0, nll_hat)
             kept = self.__dict__["_lr_p_edge_kept"] = (key, scale)

@@ -252,6 +252,41 @@ def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
         assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
 
 
+def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
+    # The fit stops 1.5e-6 short of an lfp_p of 1, where the deviance is
+    # 6.8e-6 lower: more than the searches' likelihood allows below the
+    # fit (it is nan there), so the rise to 1 was not known. The bounds
+    # were at deviances of 1.19, 2.28 and 5.25, with a warning (#2026).
+    failures = np.array(
+        [2.44, 3.46, 3.48, 4.84, 4.87, 5.02, 5.49, 5.98]
+        + [6.09, 6.45, 6.51, 6.78, 6.94, 7.0, 7.19, 7.64]
+    )
+    end, survivors, n = 7.89, 24, len(failures)
+    x = np.r_[failures, [end] * survivors]
+    c = np.r_[np.zeros(n, int), np.ones(survivors, int)]
+    model = sp.Exponential.fit(x, c=c, lfp=True)
+
+    def neg_ll(rate, p):
+        return -(
+            n * np.log(p * rate)
+            - rate * failures.sum()
+            + survivors * np.log1p(p * np.expm1(-rate * end))
+        )
+
+    better = model.neg_ll() - neg_ll(model.params[0], 1.0)
+    assert 2e-6 < better < 1e-5
+    for alpha_ci in (0.2, 0.05, 0.01):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            upper = model.param_cb(
+                "failure_rate", alpha_ci=alpha_ci, method="lr"
+            )[1]
+        # (lfp_p in closed form, as in _exact_beta_deviance)
+        p = min(1.0, n / ((n + survivors) * -np.expm1(-upper * end)))
+        dev = 2.0 * (neg_ll(upper, p) - model.neg_ll())
+        assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
+
+
 def test_a_one_sided_bound_from_the_edge_is_the_two_sided_end():
     model = _lfp_on_edge()
     one = model.param_cb("lfp_p", alpha_ci=0.05, bound="lower", method="lr")
