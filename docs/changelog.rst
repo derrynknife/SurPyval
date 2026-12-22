@@ -433,6 +433,26 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- The Wald ``quantile_cb`` (the default) now warns where the probability
+  asked for is near the share that can ever fail (``lfp=True`` and the
+  cure regressions) or the share failed at 0 (``zi=True`` and the
+  zero-inflated regressions) (#2013). There the bound was wrong with no
+  warning: a single point, ``[inf, inf]`` or ``[0, 0]``, on one side of
+  the estimated share, and finite, or above 0, just on the other, however
+  uncertain the share. With ``f0`` 0.10 (95% interval 0.042 to 0.219) the
+  bound at ``p = 0.09`` is ``[0, 0]`` and the likelihood-ratio bound
+  ``[0, 2.57]``. The call warns once, where ``p`` is inside the share's
+  own Wald interval at the level and on the side asked for (at the
+  covariate row, on a regression; at the hazard ratio, on a model with
+  ``hr``). Where the follow-up ends before the curve levels off, the Wald
+  upper limit of ``lfp_p`` is far too low, so past it the call also reads
+  the likelihood-ratio limit, and warns up to that one (or at every ``p``
+  past the share, on a fit without a confirmed one: weights, no data).
+  Such a call runs one search, about 0.2 s at 300 units and 2 s at
+  100,000. It gives the interval and names a bound the fit offers that
+  follows the share's error: ``method='lr'`` on a distribution,
+  ``method='bootstrap'`` on a weighted fit and on the regressions, none on
+  a model without its data. The number returned is unchanged.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and

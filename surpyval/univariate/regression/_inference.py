@@ -16,6 +16,10 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval.univariate._quantile_at_share import (
+    Share,
+    warn_quantile_at_share,
+)
 from surpyval.utils.linalg import (
     bound_signs,
     cb_link,
@@ -995,10 +999,14 @@ class InferenceMixin:
             baseline on the whole line), from its gradient in the
             parameters, :math:`\partial t_p / \partial\theta =
             -(\partial H / \partial\theta) / h` at :math:`t_p`, as for the
-            univariate models. ``'lr'`` is the likelihood-ratio bound: the
-            extreme of ``qf(p, Z)`` over the parameters' likelihood region,
-            as :meth:`cb` with ``method='lr'`` is for a function of time
-            (aliases as there); it is slower, and needs the data.
+            univariate models. On a zero-inflated or cure model it does
+            not follow the error of the share failed at 0, or that can
+            ever fail: where ``p`` is inside that share's own interval at
+            the row, on the side asked for, it warns. ``'lr'`` is the
+            likelihood-ratio bound: the extreme of ``qf(p, Z)`` over the
+            parameters' likelihood region, as :meth:`cb` with
+            ``method='lr'`` is for a function of time (aliases as there);
+            it is slower, and needs the data.
             ``'bootstrap'`` is the percentile interval of the quantile
             over the case bootstrap refits of :meth:`cb`, and ``'bca'``
             the BCa interval of the same refits' quantiles, as there;
@@ -1130,12 +1138,95 @@ class InferenceMixin:
             se_t = se_H / h
         lower = float(self.distribution.support[0])
         if np.isfinite(lower):
-            return lower + log_transformed_cb(
+            out = lower + log_transformed_cb(
                 t_hat - lower, se_t, alpha_ci, bound
             )
-        alpha, signs = bound_signs(alpha_ci, bound)
-        out = t_hat[..., None] + signs * ndtri(1.0 - alpha) * se_t[..., None]
-        return out if bound == "two-sided" else out[..., 0]
+        else:
+            alpha, signs = bound_signs(alpha_ci, bound)
+            step = signs * ndtri(1.0 - alpha) * se_t[..., None]
+            out = t_hat[..., None] + step
+            out = out if bound == "two-sided" else out[..., 0]
+        if self._share_kind is not None:
+            self._warn_quantile_at_share(
+                probs, out, Zc, params, cov, alpha_ci, bound, robust
+            )
+        return out
+
+    #: Whether the distribution at a row levels off below 1 (``"limit"``)
+    #: or starts with a mass at 0 (``"zero"``), at an estimated share:
+    #: ``None``, or with it ``_share_hazard``.
+    _share_kind: str | None = None
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        """The cumulative hazard ``-log(1 - share)`` at the estimated share
+        of each (centred) row of ``Z``, for a model with a
+        ``_share_kind``."""
+        raise NotImplementedError
+
+    def _warn_quantile_at_share(
+        self,
+        probs: npt.NDArray,
+        out: npt.NDArray,
+        Zc: Any,
+        params: npt.NDArray,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        robust: bool,
+    ) -> None:
+        """Warn where the Wald bound ``out`` on the quantile is asked for
+        at a probability inside the row's own Wald interval of the share
+        failed at 0, or that can ever fail (#2013): the interval :meth:`cb`
+        gives ``ff`` at 0, or where it levels off."""
+
+        def H_of(q: Any) -> Any:
+            return self._share_hazard(Zc, q)
+
+        # (the quantile's upper bound goes with the share's lower limit,
+        # and its lower bound with the upper)
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        with np.errstate(all="ignore"):
+            share = -np.expm1(-np.asarray(H_of(params), dtype=float))
+            limits = self._sf_bounds(
+                H_of,
+                lambda q: np.exp(-H_of(q)),
+                params,
+                cov,
+                probs.shape,
+                "ff",
+                alpha_ci,
+                side,
+            )
+        low = high = None
+        if bound == "two-sided":
+            low, high = limits[..., 0], limits[..., 1]
+        elif bound == "upper":
+            low = limits
+        else:
+            high = limits
+
+        def instead() -> str | None:
+            from surpyval._bootstrap import offered_alternative
+
+            from ._bootstrap import bound_method
+
+            use = offered_alternative(
+                lambda kind: bound_method(self, "quantile_cb", kind, bca=True),
+                ("bootstrap",),
+            )
+            if use and robust:
+                use += " (without robust= and cluster=)"
+            return use and f"Use {use}, which includes the share's error."
+
+        warn_quantile_at_share(
+            probs,
+            out,
+            [Share(str(self._share_kind), share, low, high)],
+            alpha_ci,
+            bound,
+            instead,
+            " at the covariate row",
+        )
 
     @property
     def _cb_link(self) -> str:
