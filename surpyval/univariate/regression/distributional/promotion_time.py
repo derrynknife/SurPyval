@@ -501,12 +501,16 @@ class PromotionTimeCureModel(DistributionalRegressionModel):
             else:
                 inside = onp.where(flat <= lower, lower + 1.0, flat)
                 F0 = onp.asarray(self.latency.ff(inside, *lat), dtype=float)
+                S0 = onp.asarray(self.latency.sf(inside, *lat), dtype=float)
                 f0 = onp.asarray(self.latency.df(inside, *lat), dtype=float)
                 F0 = onp.where(flat <= lower, 0.0, F0)
+                S0 = onp.where(flat <= lower, 1.0, S0)
                 f0 = onp.where(flat < lower, 0.0, f0)
                 Fu = onp.expm1(-theta * F0) / onp.expm1(-theta)
-                # S_u = e^{-theta F0} (1 - e^{-theta (1 - F0)}) / q
-                Su = onp.exp(-theta * F0) * -onp.expm1(-theta * (1.0 - F0)) / q
+                # S_u = e^{-theta F0} (1 - e^{-theta S0}) / q, with the
+                # latency's own S0: 1 - F0 rounds in the far tail, which the
+                # mean of a heavy-tailed fit is made of
+                Su = onp.exp(-theta * F0) * -onp.expm1(-theta * S0) / q
                 fu = theta * f0 * onp.exp(-theta * F0) / q
                 out = {
                     "sf": Su,

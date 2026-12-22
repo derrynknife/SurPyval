@@ -1278,7 +1278,8 @@ def integrate_life(
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
     that falls to 0 as a survival function does, or ``inf`` where it falls
-    too slowly, in any unit of time.
+    too slowly, in any unit of time (``nan`` where ``func`` has no value at
+    some of the times).
 
     It is :func:`integrate_to_infinity` with panels scaled by how long the
     cumulative ``hazard`` takes to grow by 1 from ``origin`` (a power of
@@ -1313,7 +1314,7 @@ def integrate_life(
             1e-11,
             settled=0.0,
         )
-    return value if tail is None else np.inf
+    return value if tail is None or np.isnan(value) else np.inf
 
 
 def integrate_on(

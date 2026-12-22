@@ -79,6 +79,48 @@ def test_causes_on_the_whole_line():
     assert_allclose(model.mean([0.2]), by_hand, rtol=1e-7)
 
 
+def test_a_cure_model_with_a_heavy_tail():
+    # Close to 1% of this mean lies past the time at which 1 - F of the
+    # latency (shape 1.14) rounds to 0.
+    rng = np.random.default_rng(5)
+    u = rng.uniform(size=150)
+    x = 10 * (u / (1 - u)) ** (1 / 1.2)
+    z = rng.normal(size=(150, 1))
+    c = np.zeros(150, int)
+    c[:30], x[:30] = 1, 1.01 * x.max()
+    model = sp.PromotionTimeCure(sp.LogLogistic).fit(x, Z=z, c=c)
+    alpha, beta = model.params[:2]
+    theta = -np.log(model.cure_probability([0.2]))
+    log_t = np.linspace(-60, 400, 100001)
+    ratio = np.exp(beta * (log_t - np.log(alpha)))
+    alive = (
+        np.exp(-theta * ratio / (1 + ratio))
+        * np.expm1(-theta / (1 + ratio))
+        / np.expm1(-theta)
+    )
+    by_hand = np.trapezoid(alive * np.exp(log_t), log_t)
+    assert_allclose(model.mean([0.2], susceptible=True), by_hand, rtol=1e-9)
+
+
+@pytest.mark.parametrize(
+    "baseline, at, median",
+    [(sp.NormalAH, 0.2, True), (sp.GammaAH, 1.5, False)],
+)
+def test_a_survival_undefined_at_some_times_has_no_mean(baseline, at, median):
+    # An additive hazard that is negative early on, or late, before half
+    # have failed.
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(150, 1))
+    u = rng.uniform(size=150)
+    x = 10 * (u / (1 - u)) ** (1 / 1.2)
+    e = np.where(rng.uniform(size=150) < 0.5, "a", "b")
+    model = sp.ParametricCompetingRisksRegression.fit(
+        x, z, e=e, model=baseline
+    )
+    assert np.isfinite(model.qf(0.5, [[at]])).all() == median
+    assert np.isnan(model.mean([at]))
+
+
 @pytest.mark.parametrize("scale", [1e-9, 1.0, 1e9])
 def test_integrate_life(scale):
     exponential = integrate_life(

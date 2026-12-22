@@ -666,7 +666,10 @@ class ParametricCompetingRisksRegression(
             with np.errstate(all="ignore"), ignoring_warnings():
                 median = float(np.ravel(self.qf(0.5, row))[0])
                 if not np.isfinite(median):
-                    out[i] = median
+                    # Half never fail, or the survival has no value at late
+                    # times (an additive hazard that has turned negative)
+                    late = float(np.ravel(self.sf(np.inf, row))[0])
+                    out[i] = np.nan if np.isnan(late) else median
                     continue
                 above = integrate_life(
                     lambda t: self.sf(t, row),
