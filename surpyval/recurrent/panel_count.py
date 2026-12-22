@@ -33,7 +33,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import isotonic_regression, minimize
 
-from surpyval._bootstrap import Resampling, bootstrap_draws
+from surpyval._bootstrap import Resampling, bootstrap_draws, check_seed
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -1969,7 +1969,13 @@ class PanelCountRegression(SerialisableMixin):
                     "Zhang 2007)"
                 ),
             )
-        aliased = aliased_bound(self, name, bound)
+
+        def check() -> None:
+            # (what the refits refuse, with none drawn)
+            _check_boot_args(n_boot)
+            check_seed(random_state)
+
+        aliased = aliased_bound(self, name, bound, check)
         if aliased is not None:
             # (a one-sided bound is a 0-d array here, as for the others)
             return aliased if bound == "two-sided" else np.asarray(aliased[0])

@@ -42,6 +42,7 @@ from ._prediction import (
     ConditionalBoundsMixin,
     ConditionalSurvivalMixin,
     RestrictedMeanMixin,
+    ph_model_named,
     times_at_probability,
 )
 from ._tvc_evaluation import TVCEvaluationMixin
@@ -1436,8 +1437,10 @@ class ParametricRegressionModel(
             "the values there are nan. A bound there is nan too: the "
             "model's value at that covariate row is undefined, so query "
             "rows inside the support. The fit keeps every observed point "
-            "inside the support; a proportional hazards model (e.g. {}PH) "
-            "has no such limit.".format(count, size, self.distribution.name),
+            "inside the support; a proportional hazards model{} "
+            "has no such limit.".format(
+                count, size, ph_model_named(self.distribution)
+            ),
             RuntimeWarning,
             stacklevel=stacklevel,
         )
@@ -1878,9 +1881,30 @@ class ParametricRegressionModel(
         else:
             from .tvc_schedule import StepSchedule
 
+            rows = self._rows_without_rounding(rows)
             for j in np.flatnonzero(known):
                 out[j] = self.mean_tvc(StepSchedule.constant(rows[j]))
         return out[0] if out.size == 1 else out
+
+    def _rows_without_rounding(self, rows: npt.NDArray) -> npt.NDArray:
+        """The covariate ``rows`` for :meth:`mean`, with each one of an
+        additive hazards model where ``beta'(Z - center)`` is below 0 by
+        no more than its rounding error (``_covariate_rounding``) taken as
+        the centre itself, where it is 0: a hazard read as negative by
+        rounding alone made the mean ``nan`` at the covariate means of a
+        centred fit. Not on a baseline whose least hazard is above 0,
+        which the rounding cannot make negative."""
+        params = self._eval_params()
+        if not self._is_additive() or self._hazard_floor(params)[0] == "param":
+            return rows
+        rows_c = np.asarray(self._centred(rows), dtype=float)
+        with np.errstate(invalid="ignore"):
+            b = rows_c @ params[self.k_dist :]
+            snap = (b < 0) & (b >= -self._covariate_rounding(rows_c, params))
+        if not snap.any():
+            return rows
+        at = np.zeros(rows.shape[1]) if self.center is None else self.center
+        return np.where(snap[:, None], at, rows)
 
     def likelihood_ratio_test(self) -> dict:
         """

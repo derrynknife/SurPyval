@@ -21,8 +21,8 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 
-from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -316,7 +316,7 @@ class ParametricProblem(LikelihoodProblem):
         return limits
 
 
-class ParametricSearches(LikelihoodRatioSearches):
+class ParametricSearches(EstimateAtOneHalf):
     """The likelihood-ratio searches of a plain :class:`Parametric`
     model ``model``, over its likelihood (``ParametricProblem``). The fit
     they start from is the model's, read as it is when asked; their

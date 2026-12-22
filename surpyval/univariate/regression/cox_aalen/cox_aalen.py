@@ -109,6 +109,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     percentile_interval,
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
@@ -697,7 +698,12 @@ class CoxAalenModel(
                 f"coefficients are {names}."
             )
         if name is not None:
-            aliased = aliased_bound(self, name, bound)
+            aliased = aliased_bound(
+                self,
+                name,
+                bound,
+                lambda: self._check_param_cb(method, n_boot, random_state),
+            )
             if aliased is not None:
                 # (a one-sided bound is a scalar here, as for the others)
                 return aliased if bound == "two-sided" else aliased[0]
@@ -720,6 +726,17 @@ class CoxAalenModel(
         if name is not None:
             return out[names.index(name)]
         return aliased_rows(self, out, names)
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "bootstrap":
+            check_refits(200 if n_boot is None else n_boot, random_state)
+        else:
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
 
     # -- the cumulative coefficients --------------------------------------
 
