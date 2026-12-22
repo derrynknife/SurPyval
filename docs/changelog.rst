@@ -46,6 +46,9 @@ v0.35 (unreleased)
   infinite ``p`` quantile as the answer. It now searches for a finite
   bracket, and gives ``inf`` only where the all-cause survival levels off
   at ``1 - p`` or above (#2062).
+- ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
+  age and a scalar draw give a scalar gap, where they raised a
+  ``TypeError`` for any lifetime but a mixture (#1912).
 
 v0.34 (22 December 2026)
 ------------------------
