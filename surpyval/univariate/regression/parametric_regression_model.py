@@ -2309,9 +2309,9 @@ class ParametricRegressionModel(
         >>> check.agrees
         True
         """
-        from surpyval.univariate.parametric import _bound_check
+        from surpyval.univariate.parametric._bound_check import bound_check
 
-        return _bound_check.bound_check(
+        return bound_check(
             self, x, on, alpha_ci, bound, method, values, bound_options
         )
 

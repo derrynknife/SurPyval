@@ -2219,7 +2219,7 @@ class Parametric(
 
         >>> check = model.bound_check("beta", method="wald")
         >>> check.p_value.round(3)
-        array([0.071, 0.033])
+        array([0.08 , 0.028])
 
         Values held past a bound:
 

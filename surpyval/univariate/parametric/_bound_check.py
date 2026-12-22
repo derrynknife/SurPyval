@@ -117,8 +117,15 @@ VERDICTS = {
 #: The statuses that say a bound is not where it should be.
 _WRONG = ("short", "past", "wrong side", "inside, past the bound")
 #: Those that say nothing about the bound.
-_SILENT = ("open", "", "inside", "outside", "on the edge")
-_SILENT += ("not bounded", "not judged")
+_SILENT = (
+    "open",
+    "",
+    "inside",
+    "outside",
+    "on the edge",
+    "not bounded",
+    "not judged",
+)
 
 #: The keywords of ``param_cb`` the check sets itself.
 _OWN = ("name", "alpha_ci", "bound", "method")
