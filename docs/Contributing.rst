@@ -446,8 +446,9 @@ likelihood region, on likelihoods written in the script. It uses nothing of
 ``surpyval._likelihood_ratio``. A bound further than 0.1% from the region's
 end that came without a warning, and is not a known limit
 (:doc:`Trusting a Bound`), turns the ``lr-bounds`` job of
-``.github/workflows/calibration-weekly.yml`` red. That is a finding to
-report; it blocks nothing. The seed is the ISO year and week, and the log
+``.github/workflows/calibration-weekly.yml`` red, and so does a call that
+raised or did not finish, or a data set with no result. That is a finding
+to report; it blocks nothing. The seed is the ISO year and week, and the log
 gives the data, the call, both numbers and the command that runs one data
 set again:
 
@@ -456,8 +457,8 @@ set again:
     python scripts/lr_bounds_check.py --seed 202652 --only 17
 
 The schedule uses the workflow file on ``main``, so the job runs by itself
-only from the release after the one that adds it. The script can be run
-at any time, with ``--seed`` for a given week's data.
+once a release has brought it there. The script can be run at any time,
+with ``--seed`` for a given week's data.
 
 When a known limit is fixed or added, change ``known_limit`` in the script
 with the page.
@@ -698,7 +699,7 @@ and the publish workflow refuses a run of the reduced set.
        study in full on ``main`` (the released code), and on ``dev`` the
        whole test suite on 3.11 and 3.13, the weekly-only tests
        (``WEEKLY_ONLY``) and the likelihood-ratio bounds check on random
-       data (below). It reports; it gates nothing
+       data (above). It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation

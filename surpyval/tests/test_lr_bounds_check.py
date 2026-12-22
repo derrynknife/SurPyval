@@ -5,9 +5,11 @@ forms, and that a wrong bound is found and counted where it belongs."""
 import datetime
 import importlib.util
 import math
+import multiprocessing
 import sys
 import warnings
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -188,6 +190,53 @@ def test_nan_and_errors(lr, one_level):
     verdicts = [f.verdict for f in result.findings]
     assert verdicts == ["silent"] * 4 + ["no number"] * 2
     assert len(result.trouble) == 1 and "planted" in result.trouble[0]
+
+
+def test_a_bound_with_an_end_missing_names_its_call(lr, one_level):
+    case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
+
+    def ask(case, model, target, alpha, side):
+        got = lr.surpyval_bound(case, model, target, alpha, side)
+        return got[:1] if target == ("param", "beta") else got
+
+    result = lr.check(case, ask)
+    (trouble,) = result.trouble
+    assert "param_cb('beta'" in trouble and "1 ends for 2" in trouble
+    assert lr.is_red([result])
+
+
+def test_a_data_set_that_gave_no_result_is_red(lr, monkeypatch, capsys):
+    # Its process died, or it is in a call that nothing can stop: the pool
+    # waits for it until the time limit.
+    class Pool:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def terminate(self):
+            pass
+
+        def imap_unordered(self, run, jobs):
+            self.came = [job for job in jobs if job[1] != 1]
+            return self
+
+        def next(self, timeout):
+            if not self.came:
+                raise multiprocessing.TimeoutError
+            return lr.Result(*self.came.pop(), "Gamma", "complete")
+
+    monkeypatch.setattr(
+        lr.multiprocessing, "get_context", lambda _: SimpleNamespace(Pool=Pool)
+    )
+    assert lr.main(["--seed", "7", "--sets", "1"]) == 0
+    assert "No result" not in capsys.readouterr().out
+    assert lr.main(["--seed", "7", "--sets", "3"]) == 1
+    assert "No result for data sets 1**" in capsys.readouterr().out
 
 
 def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):

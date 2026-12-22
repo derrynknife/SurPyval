@@ -34,7 +34,8 @@ negative and so near 0). A wrong end counts by itself where the call
 warned of that side, where it is a known limit
 (``docs/Trusting a Bound.rst``; ``known_limit``), and where no number was
 given (``nan`` with a warning). A wrong and silent one makes the exit
-code 1, and so does an error, or a bound that did not finish. A fit that
+code 1, and so does an error, a bound that did not finish, or a data set
+that gave no result (its process died, or the time ran out). A fit that
 is not at a maximum of the likelihood (an offset that ran onto the first
 failure) has no region about it: its bounds are not asked for, and it is
 counted.
@@ -56,7 +57,7 @@ import time
 import traceback
 import warnings
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -1335,6 +1336,10 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     try:
                         with time_limit(CALL_LIMIT):
                             got = ask(case, model, target, alpha, bound)
+                        if len(got) != len(sides):
+                            raise ValueError(
+                                f"{len(got)} ends for {len(sides)}: {got}"
+                            )
                     except NotFinished as error:
                         failed = f"did not finish: {error}"
                         late += 1
@@ -1466,7 +1471,17 @@ def print_result(result: Result) -> None:
 VERDICTS = ("silent", "warned", "known limit", "no number")
 
 
-def summary(seed: int, results: list[Result], planned: int) -> str:
+def not_checked(
+    results: list[Result], jobs: list[tuple[int, int]]
+) -> list[int]:
+    """The data sets that gave no result: a call that nothing could stop, a
+    process that died, or no time left."""
+    return sorted({i for _, i in jobs} - {r.index for r in results})
+
+
+def summary(
+    seed: int, results: list[Result], planned: int, missing: Sequence[int] = ()
+) -> str:
     """The table of the job's summary, in Markdown."""
     lines = [
         f"## Likelihood-ratio bounds on random data, seed {seed}",
@@ -1518,6 +1533,13 @@ def summary(seed: int, results: list[Result], planned: int) -> str:
         ]
     if len(results) < planned:
         lines += ["", f"**Stopped at its time limit, {planned} planned.**"]
+    if missing:
+        lines += [
+            "",
+            "**No result for data sets " + ", ".join(map(str, missing)) + "**:"
+            " a call that could not be stopped, a process that died, or no "
+            "time left.",
+        ]
     lines += [
         "",
         "Reproduce one: `python scripts/lr_bounds_check.py "
@@ -1588,7 +1610,8 @@ def main(argv: list[str] | None = None) -> int:
             results.append(result)
             print_result(result)
     results.sort(key=lambda r: r.index)
-    text = summary(seed, results, len(jobs))
+    missing = not_checked(results, jobs)
+    text = summary(seed, results, len(jobs), missing)
     print("\n" + text)
     spent = sum(r.seconds for r in results)
     print("the ends counted as right that are furthest off:")
@@ -1598,7 +1621,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.summary:
         with open(args.summary, "a", encoding="utf-8") as file:
             file.write(text)
-    return int(is_red(results))
+    return int(is_red(results) or bool(missing))
 
 
 if __name__ == "__main__":
