@@ -56,6 +56,7 @@ from surpyval.multistate._bounds import (
     logit_bounds,
     no_refits_alternative,
     refit_advice,
+    warn_may_stop_short,
 )
 from surpyval.univariate.competing_risks.parametric._bounds import profile
 from surpyval.utils.warnings import ignoring_warnings
@@ -125,10 +126,14 @@ class _Closed:
     def both(self, phi: npt.NDArray) -> tuple:
         """The negative log-likelihood at ``phi`` and its gradient."""
         f, g = self.lik(self.theta(phi))
+        return f, self.by_phi(phi, g)
+
+    def by_phi(self, phi: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
+        """A gradient ``g`` by the search vector, as one by ``phi``."""
         if self.zeros.size:
             g = np.array(g, dtype=float)
             g[self.zeros] /= np.maximum(phi[self.zeros], _ZERO)
-        return f, g
+        return g
 
     def jac(self, phi: npt.NDArray) -> npt.NDArray:
         return self.both(phi)[1]
@@ -180,6 +185,8 @@ def _side(values: npt.NDArray, bound: str) -> Any:
 #: limit to ``exp(-_FAR)``.
 _FAR = 60.0
 _FARTHEST = 200.0
+#: How far a log rate is followed down for a start with the rate near 0.
+_NEAR = 20.0
 #: How little the deviance changes over the last step where the profile has
 #: reached its limit.
 _LEVEL = 1e-7
@@ -240,8 +247,18 @@ class _Side:
     are of ``c @ theta`` over the length of ``c``."""
 
     def __init__(
-        self, model: Any, c: npt.NDArray, direction: float, crit: float
+        self,
+        model: Any,
+        c: npt.NDArray,
+        direction: float,
+        crit: float,
+        least: float = _FAR,
+        retry: bool = True,
     ) -> None:
+        #: Whether a rejected point is searched again from ``moves``.
+        self.retry = retry
+        #: How far the side is followed at least.
+        self.least = least
         c = np.asarray(c, dtype=float)
         self.crit = crit
         self.closed = closed = _Closed(model)
@@ -290,6 +307,11 @@ class _Side:
             return None
         return H0 if np.max(H0, initial=0.0) < 1e4 else None
 
+    def point(self, t: float, v: npt.NDArray) -> npt.NDArray:
+        """The point ``(t, v)`` in the coordinates of ``closed``."""
+        base = self.hat - self.N @ self.path[0][1] + t * self.ahead
+        return base + self.N @ v
+
     def deviance(self, t: float, starts: list, wide: bool = False) -> tuple:
         """The profile deviance at ``t`` and where it is, searched from
         ``starts``, and where that is rejected (or ``wide``) from
@@ -300,7 +322,8 @@ class _Side:
         for start in starts:
             found = _held_minimum(self.closed, base, self.N, start, self.H0)
             best = min((best, found), key=lambda f: f[0])
-        if wide or not 2.0 * (best[0] - self.nll_hat) <= self.crit:
+        rejected = not 2.0 * (best[0] - self.nll_hat) <= self.crit
+        if wide or (rejected and self.retry):
             for move in self.moves:
                 out = max(t, 5.0) * move
                 start = self.N.T @ (self.hat + out)
@@ -321,7 +344,7 @@ class _Side:
                 self.rejected = t + step
                 return False
             self.path.append((t + step, at))
-            if t + step > _FAR and abs(dev - before) <= _LEVEL:
+            if t + step > self.least and abs(dev - before) <= _LEVEL:
                 return True
             slope, before = (at - v) / step, dev
             step = min(1.4 * step, 10.0)
@@ -497,9 +520,20 @@ def sojourn_lr(
                 turned,
                 (0.0, np.inf),
             )
+        warn_may_stop_short(
+            "the mean time in a state",
+            (total > 0) & np.isfinite(total),
+            alpha_ci,
+            bound,
+        )
+        with np.errstate(divide="ignore"):
             return _side(1.0 / total[::-1], bound)
     found = _searched(
         model, psi, (off, ()), alpha_ci, bound, far=(log_m - _FAR, np.inf)
+    )
+    # (a side at its limit is not a search's answer)
+    warn_may_stop_short(
+        "the mean time in a state", np.isfinite(found), alpha_ci, bound
     )
     return _side(np.exp(found), bound)
 
@@ -529,7 +563,7 @@ def occupancy_lr(
     closed = _Closed(model)
     inside = np.any((est > 0) & (est < 1))
     reg = region(model, closed) if inside else None
-    return logit_bounds(
+    out = logit_bounds(
         lambda phi: at_theta(model, closed.theta(phi)),
         reg,
         est,
@@ -538,6 +572,146 @@ def occupancy_lr(
         alpha_ci,
         bound,
     )
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    signed = signed_side(alpha_ci, bound)
+    crit = critical_value(*signed)
+    if not inside or crit == 0:
+        # (nothing is searched: at a one-sided 0.5 the region is the fit)
+        return out
+    warn_may_stop_short(
+        "a state occupation probability", inside, alpha_ci, bound
+    )
+    b = model.transitions.index(state)
+
+    def value_of(theta: npt.NDArray, j: int) -> tuple:
+        p, G = at_theta(model, theta)._occ_gradient(
+            model._u(rows[j : j + 1]), s, flat[j : j + 1], b, from_state
+        )
+        return float(p[0]), G[0]
+
+    return _further(model, est, out, value_of, crit, signed[1])
+
+
+def _further(
+    model: Any,
+    est: npt.NDArray,
+    out: npt.NDArray,
+    value_of: Any,
+    crit: float,
+    side: str,
+) -> npt.NDArray:
+    """The bounds ``out`` on the probabilities ``est`` (``value_of(theta,
+    j)``, each with its gradient), taken further where a constrained
+    search from one of a few more starts reaches further in the region.
+
+    The shared search can stop at a nearer extreme than the region's: a
+    probability of a chain that goes back and forth has several over the
+    region. The starts are:
+
+    - the estimate, whose own search can pass a nearer extreme that the
+      parameters' profiles lead to;
+    - each intensity near 0, where the profile stays in the region as it
+      goes there (:class:`_Side`): the region runs on there, long and
+      flat, and nothing leads a search to it. The start is joined to the
+      estimate by the points followed.
+
+    A bound is only ever replaced by a point of the region beyond it.
+    The region can reach out in more directions than these starts cover,
+    so the caller warns (``warn_may_stop_short``)."""
+    signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
+    fitted = _Closed(model)
+    starts = [(fitted, fitted.start)]
+    # (without covariates or periods the retries of a rejected point found
+    # no more starts, at most of the cost of a fit with several states)
+    retry = model._layout.P > model._layout.H
+    for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
+        c = np.eye(model._theta.size)[h]
+        down = _Side(model, c, -1.0, crit, _NEAR, retry)
+        if down.open:
+            starts.append((down.closed, down.point(*down.path[-1])))
+    found = np.array(out, dtype=float).reshape(est.size, -1)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        for j in np.flatnonzero((est > 0) & (est < 1)):
+            for k, sign in enumerate(signs[side]):
+                for closed, start in starts:
+                    value = _extreme_from(
+                        closed,
+                        start,
+                        lambda theta, j=j: value_of(theta, j),
+                        sign,
+                        crit + 2.0 * closed.fun(closed.start),
+                    )
+                    # (nan, a side the search did not find, stays so)
+                    if sign * (value - found[j, k]) > 0:
+                        found[j, k] = value
+    return found.reshape(np.shape(out))
+
+
+def _extreme_from(
+    closed: _Closed, start: Any, value_of: Any, sign: float, level: float
+) -> float:
+    """The probability ``value_of(theta)`` at the furthest point towards
+    ``sign`` that a constrained search (SLSQP, exact gradients, on its
+    logit) from ``start`` reaches with twice the negative log-likelihood
+    at most ``level``; ``nan`` where it reaches none."""
+    from scipy.optimize import minimize
+
+    kept: dict = {}
+
+    def logit(phi: npt.NDArray) -> tuple:
+        # (the search asks for the value and then for the gradient)
+        key = phi.tobytes()
+        if key not in kept:
+            p, g = value_of(closed.theta(phi))
+            q = p * (1.0 - p)
+            kept.clear()
+            kept[key] = (
+                np.log(p) - np.log1p(-p),
+                closed.by_phi(phi, g) / q,
+            )
+        return kept[key]
+
+    def room(phi: npt.NDArray) -> float:
+        # (with its gradient, which the likelihood keeps)
+        return max(level - 1e-8 - 2.0 * closed.both(phi)[0], -1e6)
+
+    x = np.asarray(start, dtype=float)
+    for _ in range(3):
+        res = minimize(
+            lambda phi: -sign * logit(phi)[0],
+            x,
+            jac=lambda phi: -sign * logit(phi)[1],
+            method="SLSQP",
+            bounds=closed.bounds(),
+            constraints=[
+                {
+                    "type": "ineq",
+                    "fun": room,
+                    "jac": lambda phi: -2.0 * closed.jac(phi),
+                }
+            ],
+            options={"ftol": 1e-10, "maxiter": 100},
+        )
+        if not np.all(np.isfinite(res.x)):
+            return np.nan
+        x = np.asarray(res.x, dtype=float)
+        if res.status == 0:
+            break
+    # A point just outside is brought back along the line from the start
+    inner, outer = 0.0, 1.0
+    if 2.0 * closed.fun(x) > level:
+        for _ in range(40):
+            mid = 0.5 * (inner + outer)
+            if 2.0 * closed.fun(start + mid * (x - start)) <= level:
+                inner = mid
+            else:
+                outer = mid
+        x = start + inner * (x - start)
+    return float(value_of(closed.theta(x))[0])
 
 
 # -- the bootstrap ----------------------------------------------------------
