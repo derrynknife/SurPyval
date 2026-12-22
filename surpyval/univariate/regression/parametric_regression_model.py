@@ -1462,8 +1462,8 @@ class ParametricRegressionModel(
                 # The baseline's own value, not a hazard of -1e-17
                 centre = np.zeros((1, self._n_covariates()))
                 with np.errstate(divide="ignore"):
-                    at_0 = fn(np.zeros(1), centre, *self._eval_params())
-                out = np.where(rounded, at_0, out)
+                    own = fn(x, centre, *self._eval_params())
+                out = np.where(rounded, own, out)
             outside = self._outside_support(x, Z, ~below, stacklevel=5)
             if outside is not None:
                 out = np.where(outside, np.nan, out)
@@ -1507,20 +1507,51 @@ class ParametricRegressionModel(
     def _rounded_below_0(
         self, x: npt.ArrayLike, Z: npt.NDArray
     ) -> npt.NDArray:
-        """Where the additive hazard at ``x = 0`` and the centred rows
-        ``Z`` is below 0 by no more than the rounding error of
-        ``beta'(Z - center)`` (``_covariate_rounding``). It is no negative
-        hazard: the covariate means of a centred fit, worked out again,
-        give -1e-17 on a baseline whose hazard starts at 0."""
-        at_0 = np.asarray(x, dtype=float) == 0
-        if not at_0.any():
-            return at_0
+        """Where the additive hazard at ``x`` and the centred rows ``Z``,
+        or its integral, is below 0 by rounding alone: ``beta'(Z -
+        center)`` is within its rounding error (``_covariate_rounding``)
+        of 0. It is no negative hazard: the covariate means of a centred
+        fit, worked out again, give -1e-17, and a baseline's hazard can
+        be smaller than that at 0 and just after. A row with an effect of
+        its own is never one, even where its hazard crosses 0."""
         params = self._eval_params()
+        rows = np.asarray(covariate_rows(Z, self._n_covariates()), float)
         with np.errstate(all="ignore"):
+            b = rows @ params[self.k_dist :]
+            tiny = (b != 0) & (
+                np.abs(b) <= self._covariate_rounding(rows, params)
+            )
+            if not tiny.any():
+                return np.zeros(1, dtype=bool)
             h = np.asarray(self.model.hf(x, Z, *params), dtype=float)
-        rows = covariate_rows(Z, self._n_covariates())
-        slack = self._covariate_rounding(rows, params)
-        return at_0 & (h < 0) & (h >= -slack)
+            H = np.asarray(self.model.Hf(x, Z, *params), dtype=float)
+        return tiny & ((h < 0) | (H < 0))
+
+    def _at_centre_where_rounded(
+        self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
+    ) -> Any:
+        """What a Wald bound at ``x`` and the covariate ``rows`` (as
+        given), in the parameterisation about ``center``, reads the
+        model's functions through: ``read(fn)`` is ``fn(x, Zc, *params)``,
+        with the model's own centre for the row where
+        :meth:`_rounded_below_0` holds, and ``fn`` itself where that is
+        nowhere."""
+        rounded = np.zeros(1, dtype=bool)
+        if self._is_additive():
+            rounded = self._rounded_below_0(x, self._centred(rows))
+        if not rounded.any():
+            return lambda fn: fn
+        own = np.zeros((1, self._n_covariates()))
+        if self.center is not None:
+            own = own + self.center
+        own = np.asarray(self._centred(own, center), dtype=float)
+
+        def read(fn: Any) -> Any:
+            return lambda t, Zc, *p: np.where(
+                rounded, fn(t, own, *p), fn(t, Zc, *p)
+            )
+
+        return read
 
     def _warn_negative_hazard(
         self, count: int, size: int, stacklevel: int
@@ -1910,6 +1941,15 @@ class ParametricRegressionModel(
         out = times_at_probability(self, params, rows, u)
         if self._is_additive():
             finite = np.isfinite(out)
+            rounded = finite & self._rounded_below_0(
+                np.where(finite, out, 0.0), rows
+            )
+            if rounded.any():
+                # The baseline's own quantile, as for sf there
+                centre = np.zeros((int(rounded.sum()), rows.shape[1]))
+                out[rounded] = times_at_probability(
+                    self, params, centre, u[rounded]
+                )
             beyond = self._outside_support(
                 np.where(finite, out, 0.0), rows, finite, stacklevel=5
             )
