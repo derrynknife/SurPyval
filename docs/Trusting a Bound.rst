@@ -311,9 +311,10 @@ issue's.
 - *A distribution with an offset.* Likelihood-ratio bounds can stop slightly
   short: by 0.06% and 0.15% on the two bounds measured (#1926).
 - *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
-  a likelihood-ratio bound at 99% can wander without end, so each side stops
-  after 20,000 likelihoods, which takes some minutes. The bound is then the
-  furthest point it has found.
+  a likelihood-ratio bound on a function (``cb``) at 99% can wander without
+  end, so it is stopped after it has tried 20,000 sets of parameter values a
+  side, which takes some minutes. The bound is then the furthest point it had
+  found, and may be short: compare it with ``method="bootstrap"``.
 - *CrowAMSAA with an inverse Gaussian frailty.* Above 99%, the likelihood-ratio
   upper bound on the cumulative incidence can be a number like 1e151. Read it
   as "no upper bound" (#1863).
