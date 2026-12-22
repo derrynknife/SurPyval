@@ -809,6 +809,30 @@ def test_a_regressions_lr_cb_warns_once_a_call(case, monkeypatch):
         assert not _said(lambda: model.cb(2.0, Z=[1.0], **ask))
 
 
+def test_a_regressions_lr_stay_warns_once_a_call(monkeypatch):
+    # On a simulated regression the 95% upper bound was 0.991 where the
+    # region reaches 1.046 (#2016).
+    from surpyval.multistate import _panel_bounds
+
+    model = fresh_conformance_fit("PanelMultiStateRegression")
+    ask = dict(method="lr", bound="upper")
+    _one_warning(
+        lambda: model.sojourn_cb("ill", [1.0], **ask),
+        "the mean time in a state",
+        "Compare it",
+    )
+    assert not _said(
+        lambda: model.sojourn_cb("ill", [1.0], alpha_ci=0.5, **ask)
+    )
+    assert not _said(lambda: model.sojourn_cb("ill", [1.0], method="wald"))
+    # a side at its limit is not searched
+    monkeypatch.setattr(
+        _panel_bounds, "_searched", lambda *a, **k: np.array([-np.inf])
+    )
+    ask["bound"] = "lower"
+    assert not _said(lambda: model.sojourn_cb("ill", [1.0], **ask))
+
+
 def test_the_parametric_twin_warns_as_well():
     # The same model on the same data, with the same region, and its bounds
     # stopped short of it on the same fits (#2016's survey).
@@ -848,7 +872,8 @@ def test_the_parametric_twin_warns_as_well():
     )
 
 
-def test_a_plain_panel_fits_lr_cb_does_not_warn():
+def test_a_plain_panel_fits_lr_bounds_do_not_warn():
     model = fresh_conformance_fit("PanelMultiState")
     for method in ("lr", "wald"):
         assert not _said(lambda: model.cb(2.0, "ill", method=method))
+        assert not _said(lambda: model.sojourn_cb("ill", method=method))

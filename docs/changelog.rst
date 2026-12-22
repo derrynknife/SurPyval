@@ -424,9 +424,9 @@ v0.34 (unreleased)
   ``'ill'`` at 4 was 0.33388, where the region reaches 0.33654 (0.8%
   short). The bound is now also searched from the estimate, and from each
   intensity near 0 that the region holds, and is only ever taken further.
-  With covariates it can still stop short, so every such call now warns,
-  and says to compare the bound with ``method='bootstrap'``. The same
-  warning is given by ``cb`` and ``length_of_stay_cb`` of
+  With covariates it can still stop short, and so can ``sojourn_cb``'s,
+  so every such call now warns, and says to compare the bound with
+  ``method='bootstrap'``. The same warning is given by ``cb`` and ``length_of_stay_cb`` of
   ``ParametricPanelMultiStateRegression`` with ``method='lr'``, whose
   bounds are unchanged. A ``cb`` call takes longer, the more so with more
   times and states: 2.3 s for 1 s at two times on the fixture, and 7 s

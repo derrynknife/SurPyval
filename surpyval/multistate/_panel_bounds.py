@@ -520,6 +520,11 @@ def sojourn_lr(
     found = _searched(
         model, psi, (off, ()), alpha_ci, bound, far=(log_m - _FAR, np.inf)
     )
+    one_half = bound != "two-sided" and alpha_ci == 0.5
+    if model._layout.n_cov and np.any(np.isfinite(found)) and not one_half:
+        # (a side at its limit was not searched, nor any at a one-sided
+        # 0.5, where the region is the fit)
+        warn_may_stop_short("the mean time in a state")
     return _side(np.exp(found), bound)
 
 
