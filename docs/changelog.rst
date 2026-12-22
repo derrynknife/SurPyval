@@ -451,7 +451,9 @@ v0.34 (unreleased)
   "method='bca' refits the model to resamples of its data, and this
   model was built from its parameters with `from_params`: fit it to
   data for bounds." (``'bootstrap'`` in each where that was the method
-  given).
+  given). The refusal of the Wald ``cb`` with a non-parametric margin
+  says to refit a restored model to its data, where it named the
+  bootstrap, which such a model has not.
 - Likelihood-ratio bounds of ``PanelMultiState`` and
   ``PanelMultiStateRegression`` could be about 1e14 to 1e17 (a mean stay's
   lower bound about 1e-15 to 1e-18) with no warning, at any level, and
