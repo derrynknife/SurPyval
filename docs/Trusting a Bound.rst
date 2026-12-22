@@ -277,10 +277,10 @@ Known limits
 ------------
 
 These are the shortfalls known when 0.34 was released. A number is the open
-issue's. Each gives a warning when it can matter, unless its entry says
-otherwise.
+issue's.
 
-**The number can be short, or meaningless:**
+**The number can be short, or meaningless.** Each of these gives a warning when
+it can matter, unless its entry says otherwise:
 
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the

@@ -567,9 +567,10 @@ for an option's value.
   the unit of time in the same way, with no warning (#2041). Lives in the
   millions had a mean of -1 and lives near 1e-6 a mean of 0; the
   competing-risks mean counted only the part up to its median. They are now
-  the same in every unit, and ``inf`` where the survival falls no faster than
-  ``1 / t`` (a ``RoystonParmar`` on the odds scale with a last slope below 1
-  gave a number).
+  the same in every unit, and the three means are ``inf`` where the survival
+  falls no faster than ``1 / t`` (a ``RoystonParmar`` on the odds scale with a
+  last slope below 1 gave a number). An ``mrl`` that is infinite still comes
+  out as a number (#2058).
 - ``mean`` and ``moment`` of a custom distribution, and of a model with a
   hazard ratio, gave a number where the integral is infinite, with no
   warning, and the bounds followed it (#2040): 2778 for a log-logistic life
