@@ -114,19 +114,6 @@ VERDICTS = {
     ),
     "": "",
 }
-#: The statuses that say a bound is not where it should be.
-_WRONG = ("short", "past", "wrong side", "inside, past the bound")
-#: Those that say nothing about the bound.
-_SILENT = (
-    "open",
-    "",
-    "inside",
-    "outside",
-    "on the edge",
-    "not bounded",
-    "not judged",
-)
-
 #: The keywords of ``param_cb`` the check sets itself.
 _OWN = ("name", "alpha_ci", "bound", "method")
 
@@ -236,12 +223,14 @@ class BoundCheck:
 
     @property
     def agrees(self) -> bool | None:
-        """Whether the bound is confirmed: ``True`` where every side that
-        can be judged agrees, ``False`` where one is short, past its
-        region or on the wrong side (or one of ``values`` past the bound
-        is inside the region), ``None`` where there is nothing to judge
-        (every side open, or a method with no expected drop) or a side
-        could not be confirmed.
+        """Whether the whole bound is confirmed. ``True`` only where every
+        side asked for was judged and agrees. ``False`` where any side
+        does not: it is short of its region, past it, on the wrong side or
+        missing, or the check could not confirm it (a refit, or the model,
+        not at a verified maximum); or where one of ``values`` past the
+        bound is inside the region. ``None`` where no side fails but one
+        was not judged, as it is open, and for a method with no expected
+        drop.
 
         Examples
         --------
@@ -252,13 +241,14 @@ class BoundCheck:
         >>> model.bound_check("failure_rate", method="wald").agrees is None
         True
         """
-        if any(s in _WRONG for s in self.status):
-            return False
+        if not np.isfinite(self.expected):
+            return None
         sides = [s for s, k in zip(self.status, self.sides) if k != "value"]
-        judged = [s for s in sides if s not in _SILENT]
-        if judged and all(s == "agrees" for s in judged):
-            return True
-        return None
+        if "inside, past the bound" in self.status or any(
+            s not in ("agrees", "open") for s in sides
+        ):
+            return False
+        return None if "open" in sides else True
 
     def __repr__(self) -> str:
         header = "Bound Check"
@@ -295,9 +285,15 @@ class BoundCheck:
         if said:
             lines += ["", *(v[0].upper() + v[1:] + "." for v in said)]
         if "agrees" in self.status:
+            if "inside, past the bound" not in self.status:
+                lines.append(
+                    "This does not rule out another piece of the region "
+                    "further out; hold values there with values=."
+                )
             lines.append(
-                "This does not rule out another piece of the region further "
-                "out; hold values there with values=."
+                "It says the bound is the end of its likelihood region, not "
+                "that such intervals hold the true value at their stated "
+                "rate: coverage_check measures that."
             )
         return "\n".join(lines)
 

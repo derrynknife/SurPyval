@@ -293,7 +293,17 @@ does not agree on an ordinary fit; on a side where the likelihood is almost
 level, a drop changes so little that the check cannot place the bound that
 closely.
 
-**What it does not show.** A matching drop shows that the bound is on the
+``check.agrees`` is the answer for the whole bound, for a script to read:
+``True`` only where every side asked for was judged and agrees; ``False`` where
+any side is short, past, on the wrong side, missing or could not be confirmed
+(or one of ``values`` past the bound is inside the region); ``None`` where no
+side fails but one is open, so was not judged, and for a method with no drop to
+expect.
+
+**What it does not show.** A matching drop says nothing about how often such
+intervals hold the true value: that is the method's coverage, which
+``coverage_check`` measures (`Checking a bound's coverage yourself`_). A
+matching drop shows that the bound is on the
 region's edge, not that no other piece of the region lies further out.
 ``values=`` is how to look: it holds the parameter at further values, and says
 which are inside the region. ``check.plot()`` draws every value held against

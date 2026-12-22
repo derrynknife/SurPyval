@@ -177,12 +177,49 @@ def test_a_bound_one_percent_of_its_value_off_never_agrees(
 def test_an_open_side_is_said_and_not_judged(weibull, monkeypatch):
     _plant(monkeypatch, weibull, lambda b: np.array([0.0, b[1]]))
     check = weibull.bound_check("beta")
-    assert check.status == ["open", "agrees"] and check.agrees is True
+    assert check.status == ["open", "agrees"] and check.agrees is None
     assert np.isnan(check.drop[0]) and check.maximum[0] is None
     assert "Open:" in repr(check)
     _plant(monkeypatch, weibull, lambda b: np.array([0.0, np.inf]))
     check = weibull.bound_check("beta")
     assert check.status == ["open", "open"] and check.agrees is None
+
+
+def test_a_wrong_open_end_is_never_confirmed(monkeypatch):
+    # the bound is [1.34, 3.60]: a lower end planted at 0 is wrong, and the
+    # check, which does not judge an open side, must not confirm the whole
+    model = surv.Weibull.fit(X)
+    _plant(monkeypatch, model, lambda b: np.array([0.0, b[-1]]))
+    check = model.bound_check("beta")
+    assert check.status == ["open", "agrees"] and check.agrees is None
+    # nor with the other side wrong too, which is a failure
+    _plant(monkeypatch, model, lambda b: np.array([0.0, 0.9 * b[-1]]))
+    assert model.bound_check("beta").agrees is False
+
+
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+@pytest.mark.parametrize(
+    "off, status",
+    [(-3e-4, "short"), (-3e-5, "agrees"), (3e-5, "agrees"), (3e-4, "past")],
+)
+def test_the_tolerance_is_the_one_promised(bound, off, status, monkeypatch):
+    # an Exponential held where its closed-form drop is ``off`` from the
+    # one expected, as a share of it: 1e-4 is what the docstring promises
+    model = surv.Exponential.fit(X)
+    r, total = X.size, X.sum()
+    rate = r / total
+    target = chi2.isf(0.1, 1) * (1 + off)
+
+    def gap(v):
+        return 2 * ((v - rate) * total - r * np.log(v / rate)) - target
+
+    ends = (rate / 50, rate) if bound == "lower" else (rate, 50 * rate)
+    at = brentq(gap, *ends, xtol=1e-15, rtol=1e-14)
+    _plant(monkeypatch, model, lambda b: np.array([at]))
+    check = model.bound_check("failure_rate", bound=bound)
+    assert check.drop[0] == pytest.approx(target, rel=1e-8)
+    assert check.status == [status]
+    assert check.agrees is (status == "agrees")
 
 
 def test_a_missing_bound_and_one_on_the_wrong_side(weibull, monkeypatch):
@@ -209,6 +246,7 @@ def test_a_region_past_the_bound_is_said(weibull, monkeypatch):
     _plant(monkeypatch, weibull, lambda b: np.array([b[0], est * 1.001]))
     check = weibull.bound_check("beta", values=est * 1.01)
     assert check.status[2] == "inside, past the bound"
+    assert "does not rule out another piece" not in repr(check)
     assert check.agrees is False
 
 
@@ -238,7 +276,7 @@ def _reached(monkeypatch, state):
 def test_an_unverified_refit_does_not_confirm(weibull, monkeypatch):
     _reached(monkeypatch, "unverified")
     check = weibull.bound_check("beta")
-    assert check.status == ["not confirmed"] * 2 and check.agrees is None
+    assert check.status == ["not confirmed"] * 2 and check.agrees is False
     # but a drop too small is shown all the same: the true one is smaller
     est = weibull.params[1]
     _plant(monkeypatch, weibull, lambda b: est + 0.9 * (b - est))
@@ -249,7 +287,7 @@ def test_a_model_not_at_a_maximum_confirms_nothing(weibull, monkeypatch):
     monkeypatch.setattr(weibull, "maximum", "unverified")
     check = weibull.bound_check("beta")
     assert check.status == ["model not at a maximum"] * 2
-    assert check.agrees is None
+    assert check.agrees is False
 
 
 def test_a_refit_that_raises_is_said(weibull, monkeypatch):
@@ -258,7 +296,7 @@ def test_a_refit_that_raises_is_said(weibull, monkeypatch):
 
     monkeypatch.setattr(type(weibull.dist), "fit", fail)
     check = weibull.bound_check("beta")
-    assert check.status == ["refit failed"] * 2 and check.agrees is None
+    assert check.status == ["refit failed"] * 2 and check.agrees is False
     assert check.messages[0] == "no fit today"
     assert "no fit today" in repr(check)
 
@@ -525,7 +563,8 @@ def test_print_and_plot(weibull, monkeypatch):
     text = str(check)
     assert "Expected drop    : 3.84146" in text
     assert "Agrees: the drop is the one expected" in text
-    assert "another piece of the region" in text
+    assert "does not rule out another piece of the region" in text
+    assert "not that such intervals hold the true value" in text
     # no fit is run to draw it
     monkeypatch.setattr(_bound_check, "_hold", None)
     ax = check.plot()
