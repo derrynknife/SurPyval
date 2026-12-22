@@ -38,7 +38,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    warn_end_refits,
+)
 from surpyval.utils.linalg import (
     cb_link,
 )
@@ -730,6 +735,7 @@ def bootstrap_cb(
         "closer to the threshold, would settle them",
     )
     if kind == "bootstrap":
+        warn_end_refits(curves, alpha_ci, bound)
         return percentile_bounds(curves, alpha_ci, bound)
     from surpyval.univariate._refit_bounds import bca_bounds
 

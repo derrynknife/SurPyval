@@ -52,6 +52,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_refits,
+    warn_end_refits,
 )
 from surpyval.serialisation import ARRAY, BOOL, INT, Field, rows_codec
 from surpyval.univariate.regression._aliasing import dataframe_covariates
@@ -503,6 +504,7 @@ class BuckleyJamesModel(ResidualAFTModel):
             out = self._wald_bounds(alpha_ci, bound)
         else:
             boot = self._bootstrap_draws(n_boot, random_state)
+            warn_end_refits(boot, alpha_ci, bound)
             out = np.asarray(percentile_bounds(boot, alpha_ci, bound))
         if name is not None:
             return out[names.index(name)]

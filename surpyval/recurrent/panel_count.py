@@ -33,7 +33,13 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import isotonic_regression, minimize
 
-from surpyval._bootstrap import Resampling, bootstrap_draws, check_seed
+from surpyval._bootstrap import (
+    Resampling,
+    bootstrap_draws,
+    check_seed,
+    one_end_warning,
+    warn_end_refits,
+)
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -1129,11 +1135,13 @@ def _boot_bounds(
     out = np.full(
         draws.shape[1:] + ((2,) if bound == "two-sided" else ()), np.nan
     )
-    for k in range(draws.shape[1]):
-        col = draws[:, k]
-        col = col[np.isfinite(col)]
-        if col.size:
-            out[k] = percentile_bounds(col, alpha_ci, bound)
+    with one_end_warning():
+        for k in range(draws.shape[1]):
+            col = draws[:, k]
+            col = col[np.isfinite(col)]
+            if col.size:
+                warn_end_refits(col, alpha_ci, bound)
+                out[k] = percentile_bounds(col, alpha_ci, bound)
     return out
 
 
@@ -1977,6 +1985,7 @@ class PanelCountRegression(SerialisableMixin):
                 if bound == "two-sided"
                 else np.asarray(np.nan)
             )
+        warn_end_refits(col, alpha_ci, bound)
         return np.asarray(percentile_bounds(col, alpha_ci, bound))
 
     @keeps_query_shape

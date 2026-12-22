@@ -234,8 +234,13 @@ def path_cumhaz(models: list, path: Any, origin: float) -> Any:
     """``H(t, rate)`` along ``path`` for :func:`_forward.plan`: each
     transition's cumulative hazard from ``origin`` (its hazard with
     ``rate``), the covariates at each time those of the path."""
-    from surpyval.univariate.regression.tvc_path import CovariatePath
+    from surpyval.univariate.regression.tvc_path import (
+        CovariatePath,
+        without_check,
+    )
 
+    # (asked for at every step of the forward equations)
+    unchecked = without_check(path)
     if isinstance(path, CovariatePath):
 
         def values(t: npt.NDArray) -> npt.NDArray:
@@ -259,7 +264,7 @@ def path_cumhaz(models: list, path: Any, origin: float) -> Any:
                 if rate:
                     out[:, h] = np.ravel(m.hf(t, values(t)))
                 else:
-                    out[:, h] = np.ravel(m.Hf_tvc(t, path, start=origin))
+                    out[:, h] = np.ravel(m.Hf_tvc(t, unchecked, start=origin))
         return out
 
     return H
