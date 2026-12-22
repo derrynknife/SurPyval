@@ -141,8 +141,8 @@ then the peak itself puts almost all of the baseline's failures at the last
 few times: a Weibull ``beta`` far above what the subject allows, with a wide
 interval. Then hold that parameter, as shown below, or use a simpler baseline.
 
-It is common where the covariates are positive. In simulated samples of 50
-units with one covariate and a Weibull baseline, it came up in 198 of 200
+The line is common where the covariates are positive. In simulated samples of
+50 units with one covariate and a Weibull baseline, it came up in 198 of 200
 fits to complete data and in 172 of 200 with about 20% of the units censored.
 It never came up with a covariate centred on 0, or one that marks two groups
 (0 or 1): a failure with no covariate effect needs the baseline.
