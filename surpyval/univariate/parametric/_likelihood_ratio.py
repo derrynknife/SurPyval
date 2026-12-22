@@ -38,8 +38,8 @@ if TYPE_CHECKING:
 #: (``ParametricProblem.full_neg_ll``): a tenth of their own noise.
 _LOST_TO_ROUNDING = 1e-7
 
-#: How far a crossing's deviance may fall when the searches may lose 10
-#: times as much to rounding, as a share of the critical value, and the
+#: How far a crossing's deviance may rise when the searches may lose only a
+#: tenth as much to rounding, as a share of the critical value, and the
 #: crossing still be the profile's (``ParametricSearches
 #: ._lr_confirm_root``).
 _LIMIT_MOVES_IT = 1e-3
@@ -444,36 +444,47 @@ class ParametricSearches(EstimateAtOneHalf):
 
         Where the minimum over the other parameters lies within a factor
         of 10 of the limit, it is solved again with the limit 10 times
-        further out. A crossing of the limit's own falls to the level
-        profile below it. One of the profile's stays: another parameter has
-        run off there, to where the likelihood no longer depends on it (the
-        gamma that the family tends to as ``b`` grows, on the way to an
-        ordinary end of the interval on ``a``)."""
+        nearer. A crossing of the limit's own is then past it, or higher.
+        One of the profile's stays: another parameter has run off there, to
+        where the likelihood no longer depends on it (the gamma that the
+        family tends to as ``b`` grows, on the way to an ordinary end of
+        the interval on ``a``). A search that fails here leaves the side
+        open, with its warning. (With the limit further out instead, one
+        that did not move from the crossing kept it: an upper bound of
+        9192726 on ``alpha``, with no warning, where the profile levels off
+        at three quarters of the critical value.)"""
         found = super()._lr_confirm_root(idx, coord, path, w, crit)
         if found[0] != "kept" or not path.w:
             return found
         value = coord.from_u(w)
         theta = np.array(self.params, dtype=float)
-        theta[idx] = value
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(theta)) if j != idx and j not in held]
-        start = path.u[int(np.argmin(np.abs(np.asarray(path.w) - w)))]
-        theta[free] = [coords[j].from_u(v) for j, v in zip(free, start)]
-        if self._problem.lost(theta) <= 0.1:
+        points = [path.u[k] for k in np.argsort(np.abs(np.array(path.w) - w))]
+        points.append(np.array([coords[j].to_u(theta[j]) for j in free]))
+        theta[idx] = value
+        lost = []
+        for u in points:
+            theta[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+            lost.append(self._problem.lost(theta))
+        if lost[0] <= 0.1:
             return found
+        starts = [np.asarray(u) for u, much in zip(points, lost) if much < 0.1]
+        if not starts:
+            return "guard", float("nan"), None
         # (the likelihoods kept are those of the limit as it was)
         kept = self.__dict__.pop("_lr_nll_memo", None)
-        self._problem.most_lost = 10.0
+        self._problem.most_lost = 0.1
         try:
-            nll = self._profile_neg_ll(idx, value, only=[np.asarray(start)])
+            nll = self._profile_neg_ll(idx, value, only=starts[:3])
         finally:
             del self._problem.most_lost
             self.__dict__.pop("_lr_nll_memo", None)
             if kept is not None:
                 self.__dict__["_lr_nll_memo"] = kept
         deviance = 2.0 * (nll - self._lr_reference_nll())
-        if deviance >= crit * (1.0 - _LIMIT_MOVES_IT):
+        if deviance <= crit * (1.0 + _LIMIT_MOVES_IT):
             return found
         return "guard", float("nan"), None
 

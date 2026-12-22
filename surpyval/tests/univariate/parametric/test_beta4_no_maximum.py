@@ -561,6 +561,37 @@ def test_a_crossing_is_kept_where_another_parameter_has_run_off():
     assert 2 * (least - model.neg_ll()) == pytest.approx(crit, rel=1e-3)
 
 
+def test_a_profile_that_levels_off_has_no_end():
+    # alpha runs off with a, to a gamma measured back from b, and its profile
+    # levels off at 2.9, below the critical value of 3.84. It rises only at
+    # the limit that keeps rounding out of the search: 9192726, silently,
+    # when a search from there with the limit further out did not move.
+    x = np.random.default_rng(1007).beta(2.5, 2.5, 150)
+    last = np.quantile(x, 0.8)
+    model, _ = _fit(x=np.minimum(x, last), c=(x > last).astype(int))
+
+    # A point with alpha = 1e5 is inside the region, and past it nothing falls
+    def neg_ll(v, alpha=1e5):
+        beta, a, b = np.exp(v[0]), x.min() - np.exp(v[1]), last + np.exp(v[2])
+        args = (alpha, beta, a, b - a)
+        return -(
+            beta_dist.logpdf(x[x <= last], *args).sum()
+            + np.sum(x > last) * beta_dist.logsf(last, *args)
+        )
+
+    least = minimize(
+        neg_ll,
+        [np.log(50.0), np.log(5e3), np.log(2.0)],
+        method="Nelder-Mead",
+        options=dict(xatol=1e-9, fatol=1e-9, maxiter=5000),
+    ).fun
+    crit = chi2.ppf(0.95, 1)
+    assert 2 * (least - model.neg_ll()) < 0.8 * crit
+    got, said = _side(model, "alpha", "upper", 0.025)
+    assert got == np.inf and len(said) == 1
+    assert "'alpha' has no upper end" in said[0]
+
+
 def _side(model, name, bound, alpha_ci):
     with warnings.catch_warnings(record=True) as rec:
         warnings.simplefilter("always")
