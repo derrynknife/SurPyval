@@ -105,8 +105,8 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        to 0.96: use those. Its likelihood-ratio bounds on the parameters
        were not studied; the interval on an end of the support stops at
        its extreme observation, with a warning where the region reaches it
-       (the likelihood is unbounded there). Those on its functions warn
-       there too.
+       (the likelihood is unbounded there). Those on the other
+       parameters and on its functions warn there too.
 
        On a fit with no finite maximum (an end run onto
        its extreme observation) every bound is refused, whatever its

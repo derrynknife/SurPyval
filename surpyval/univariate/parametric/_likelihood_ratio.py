@@ -38,6 +38,12 @@ if TYPE_CHECKING:
 #: (``ParametricProblem.full_neg_ll``): a tenth of their own noise.
 _LOST_TO_ROUNDING = 1e-7
 
+#: How far a crossing's deviance may fall when the searches may lose 10
+#: times as much to rounding, as a share of the critical value, and the
+#: crossing still be the profile's (``ParametricSearches
+#: ._lr_confirm_root``).
+_LIMIT_MOVES_IT = 1e-3
+
 
 def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
     """The distribution's function ``name`` without the wrappers of
@@ -163,7 +169,7 @@ class ParametricProblem(LikelihoodProblem):
         fit as the estimate, and its 5% quantile, 0 or 1 to rounding, made
         the 95% interval [0, 1]."""
         m = self.model
-        if self.lost(theta) > 1.0:
+        if self.lost(theta) > self.most_lost:
             return np.nan
         return float(
             m.dist._neg_ll_func(
@@ -175,6 +181,10 @@ class ParametricProblem(LikelihoodProblem):
                 hr=getattr(m, "hr", 1.0),
             )
         )
+
+    #: The most of ``lost`` that ``full_neg_ll`` takes. Only the check of
+    #: a crossing raises it (``ParametricSearches._lr_confirm_root``).
+    most_lost = 1.0
 
     def lost(self, theta: npt.NDArray) -> float:
         """What rounding loses of the log-likelihood at ``theta``, as a
@@ -409,6 +419,8 @@ class ParametricSearches(EstimateAtOneHalf):
         why = getattr(self.dist, "_lr_unbounded", None)
         if rose is None or why is None:
             super()._lr_side_warnings(name, idx, crit, direction, value)
+            if why is not None and np.isfinite(value) and value != 0:
+                self._warn_side_unbounded(name, idx, crit, direction, value)
             return
         side = "upper" if direction > 0 else "lower"
         warnings.warn(
@@ -423,29 +435,132 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_confirm_root(
         self, idx: int, coord: Any, path: Any, w: float, crit: float
     ) -> tuple[str, float, tuple | None]:
-        """The engine's, but a crossing whose minimum over the other
-        parameters lies where rounding stops the search
-        (``ParametricProblem.full_neg_ll``), or within a factor of 10 of
-        it, is the stop's, not the profile's: ``"guard"``, which leaves
-        the side open. The profile of an end that runs off to a family's
-        limit is level there, and rises only because the search may go no
-        further (a 4-parameter Beta's ``b``, 906163 for infinity)."""
+        """The engine's, but a crossing that is there only because the
+        search may go no further (``ParametricProblem.full_neg_ll``) is
+        that limit's, not the profile's: ``"guard"``, which leaves the side
+        open. The profile of an end that runs off to a family's limit is
+        level there, and rises only at the limit (a 4-parameter Beta's
+        ``b``, 906163 for infinity).
+
+        Where the minimum over the other parameters lies within a factor
+        of 10 of the limit, it is solved again with the limit 10 times
+        further out. A crossing of the limit's own falls to the level
+        profile below it. One of the profile's stays: another parameter has
+        run off there, to where the likelihood no longer depends on it (the
+        gamma that the family tends to as ``b`` grows, on the way to an
+        ordinary end of the interval on ``a``)."""
         found = super()._lr_confirm_root(idx, coord, path, w, crit)
-        if found[0] != "kept":
+        if found[0] != "kept" or not path.w:
             return found
+        value = coord.from_u(w)
         theta = np.array(self.params, dtype=float)
-        theta[idx] = coord.from_u(w)
-        if path.w:
-            coords, _ = self._lr_coords()
-            held = self._user_fixed_idx()
-            free = [j for j in range(len(theta)) if j != idx and j not in held]
-            k = int(np.argmin(np.abs(np.asarray(path.w) - w)))
-            theta[free] = [
-                coords[j].from_u(v) for j, v in zip(free, path.u[k])
-            ]
-        if self._problem.lost(theta) > 0.1:
-            return "guard", float("nan"), None
-        return found
+        theta[idx] = value
+        coords, _ = self._lr_coords()
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(theta)) if j != idx and j not in held]
+        start = path.u[int(np.argmin(np.abs(np.asarray(path.w) - w)))]
+        theta[free] = [coords[j].from_u(v) for j, v in zip(free, start)]
+        if self._problem.lost(theta) <= 0.1:
+            return found
+        # (the likelihoods kept are those of the limit as it was)
+        kept = self.__dict__.pop("_lr_nll_memo", None)
+        self._problem.most_lost = 10.0
+        try:
+            nll = self._profile_neg_ll(idx, value, only=[np.asarray(start)])
+        finally:
+            del self._problem.most_lost
+            self.__dict__.pop("_lr_nll_memo", None)
+            if kept is not None:
+                self.__dict__["_lr_nll_memo"] = kept
+        deviance = 2.0 * (nll - self._lr_reference_nll())
+        if deviance >= crit * (1.0 - _LIMIT_MOVES_IT):
+            return found
+        return "guard", float("nan"), None
+
+    def _lr_unbounded_ends(self, crit: float) -> tuple[list[int], list[int]]:
+        """``(reached, able)``: the ends of the support on which the region
+        at ``crit`` reaches a likelihood without limit, and all that can.
+
+        An end can where it is free, its extreme time is an observation
+        (not a censored time or an interval's side, where the likelihood
+        is bounded), and its shape is not held at 1 or more. The region
+        reaches one where an end's own profile stays below ``crit`` up to
+        its extreme time and rises above the fit there (``_lr_above``).
+        That may be the other end's doing: with ``a`` on its observation
+        the profile of ``b`` is above the fit everywhere."""
+        if crit == 0:
+            # (the region is the estimate)
+            return [], []
+        held = self._user_fixed_idx()
+        observed = self.surv_data.x_o
+        i_lo, _ = self.dist.support_param_index
+        rose, able = [], []
+        for idx, (lo, hi) in self._problem.support_limits().items():
+            if idx in held:
+                continue
+            direction = 1.0 if np.isfinite(hi) else -1.0
+            self._lr_param_side(idx, crit, direction)
+            key = self._lr_key(idx, crit, direction)
+            if key in self.__dict__.get("_lr_above", {}):
+                rose.append(idx)
+            shape = 0 if idx == i_lo else 1
+            if (hi if direction > 0 else lo) in observed and not (
+                shape in held and self.params[shape] >= 1
+            ):
+                able.append(idx)
+        if not rose:
+            return [], able
+        able = able or rose
+        return [idx for idx in rose if idx in able] or able, able
+
+    def _lr_on_observation(self, ends: list[int]) -> str:
+        """``"'a' on the smallest observation"`` for each of ``ends``."""
+        limits = self._problem.support_limits()
+        return " and ".join(
+            f"'{self.dist.parameter_names[idx]}' on the "
+            f"{'smallest' if np.isfinite(limits[idx][1]) else 'largest'} "
+            "observation"
+            for idx in ends
+        )
+
+    def _warn_side_unbounded(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """Warn of the end ``value`` of the interval on parameter ``idx``
+        where the region reaches the place where the family's likelihood is
+        unbounded (``_lr_unbounded_ends``). The points there have any value
+        of the other parameters, so the region goes on past ``value``,
+        which is where the profile followed from the estimate crosses.
+
+        Not on a side that such points cannot pass. Where ``a`` alone can
+        meet an observation, they have ``a`` there and ``alpha`` below 1:
+        the far end of ``a``, and an upper end of ``alpha`` at 1 or more,
+        are the region's. Where both ends can, the region that reaches one
+        reaches the other from there, and no side is left."""
+        ends, able = self._lr_unbounded_ends(crit)
+        if not ends:
+            return
+        if len(able) == 1:
+            shape = 0 if able[0] == self.dist.support_param_index[0] else 1
+            if idx == able[0] or (
+                idx == shape and direction > 0 and value >= 1
+            ):
+                return
+        warnings.warn(
+            "The likelihood-ratio region at this level reaches "
+            + self._lr_on_observation(ends)
+            + f", where the {self.dist.name} likelihood is unbounded (a shape "
+            "below 1 makes the density infinite at an end of the support; "
+            "Smith 1985). The data cannot rule out that degenerate fit at "
+            f"this level, and it goes with values of '{name}' past the "
+            f"{'upper' if direction > 0 else 'lower'} bound returned, "
+            f"{value:.6g}, which is where the profile followed from the "
+            "estimate crosses the critical value. Use method='wald' instead, "
+            "a larger alpha_ci, or a fit with how='MPS' and its bootstrap "
+            "bounds.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _warn_region_unbounded(
         self, what: str, alpha_ci: float, bound: str
@@ -464,26 +579,12 @@ class ParametricSearches(EstimateAtOneHalf):
         ):
             return
         alpha_ci, bound = signed_side(alpha_ci, bound)
-        crit = critical_value(alpha_ci, bound)
-        if crit == 0:
-            return
-        held = self._user_fixed_idx()
-        ends = []
-        for idx, (_, hi) in self._problem.support_limits().items():
-            if idx in held:
-                continue
-            direction = 1.0 if np.isfinite(hi) else -1.0
-            self._lr_param_side(idx, crit, direction)
-            key = self._lr_key(idx, crit, direction)
-            if key in self.__dict__.get("_lr_above", {}):
-                name = self.dist.parameter_names[idx]
-                extreme = "smallest" if direction > 0 else "largest"
-                ends.append(f"'{name}' on the {extreme} observation")
+        ends, _ = self._lr_unbounded_ends(critical_value(alpha_ci, bound))
         if not ends:
             return
         warnings.warn(
             "The likelihood-ratio region at this level reaches "
-            + " and ".join(ends)
+            + self._lr_on_observation(ends)
             + f", where the {self.dist.name} likelihood is unbounded (a shape "
             "below 1 makes the density infinite at an end of the support; "
             "Smith 1985). The data cannot rule out that degenerate fit at "

@@ -504,6 +504,8 @@ for an option's value.
   - ``cb``, ``quantile_cb`` and ``mean_cb`` by ``method='lr'`` warn where
     the region reaches the extreme observation: the likelihood is unbounded
     there, and the extreme of a function over the region is not defined.
+    So do the bounds on the parameters that such a fit leaves free
+    (``param_cb``): they said nothing, and other values fit as well.
 
 - The likelihood-ratio bounds on ``df`` of an ``ExponentialAH`` could stop
   at the wrong one of the density's two low ends, with no warning: a fit

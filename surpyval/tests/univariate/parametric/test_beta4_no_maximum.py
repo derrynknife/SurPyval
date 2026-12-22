@@ -16,7 +16,7 @@ import pytest
 from scipy.optimize import minimize
 from scipy.special import betainc
 from scipy.stats import beta as beta_dist
-from scipy.stats import chi2
+from scipy.stats import chi2, gamma
 
 import surpyval as sp
 from surpyval.tests.conformance.registry import CASE_BY_NAME
@@ -426,8 +426,8 @@ def test_an_interval_on_an_end_stops_at_the_extreme_observation():
             warnings.simplefilter("always")
             got = model.param_cb(end, alpha_ci=0.05, method="lr")
         assert got[inner] == extreme
-        (said,) = [str(w.message) for w in rec]
-        assert f"on '{end}' is the edge of its space, {extreme}:" in said
+        edge = f"on '{end}' is the edge of its space, {extreme}:"
+        (said,) = [str(w.message) for w in rec if edge in str(w.message)]
         assert (
             "The likelihood is unbounded where an end of the support meets "
             "its extreme observation with a shape below 1" in said
@@ -529,3 +529,81 @@ def test_a_function_warns_where_the_region_reaches_an_extreme_observation():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             bound(short_of)
+
+
+def test_a_crossing_is_kept_where_another_parameter_has_run_off():
+    # Late failures are censored, and b runs off to infinity (the gamma that
+    # the family tends to) on the way to an ordinary lower end on a. The
+    # limit that keeps rounding out of the search was met by b's shape there,
+    # and took a's end for its own: -inf, where it is 4.1094.
+    x = 5 + 4 * np.random.default_rng(32).beta(3, 4, 600)
+    last = np.quantile(x, 0.8)
+    model, _ = _fit(x=np.minimum(x, last), c=(x > last).astype(int))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        (got,) = model.param_cb("a", alpha_ci=0.05, bound="lower", method="lr")
+
+    # The deviance there, from the gamma's own likelihood
+    def neg_ll(v):
+        shape, scale = np.exp(v)
+        return -(
+            gamma.logpdf(x[x <= last], shape, got, scale).sum()
+            + np.sum(x > last) * gamma.logsf(last, shape, got, scale)
+        )
+
+    least = minimize(
+        neg_ll,
+        [np.log(8.0), np.log(0.25)],
+        method="Nelder-Mead",
+        options=dict(xatol=1e-10, fatol=1e-10, maxiter=5000),
+    ).fun
+    crit = chi2.ppf(0.90, 1)
+    assert 2 * (least - model.neg_ll()) == pytest.approx(crit, rel=1e-3)
+
+
+def _side(model, name, bound, alpha_ci):
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        (got,) = model.param_cb(
+            name, alpha_ci=alpha_ci, bound=bound, method="lr"
+        )
+    return got, [str(w.message) for w in rec]
+
+
+def test_the_other_parameters_warn_where_the_region_reaches_an_observation():
+    # The 80% region of this fit holds a on the smallest observation, where
+    # the likelihood is unbounded whatever beta is: its upper bound was
+    # 2.767, with no warning.
+    x = np.sort(np.random.default_rng(0).beta(1.5, 3, 50))
+    x = x - x[0]
+    model, _ = _fit(x=x)
+    got, said = _side(model, "beta", "upper", 0.2)
+    assert got == pytest.approx(2.7667, abs=1e-3)
+    assert len(said) == 1
+    assert "reaches 'a' on the smallest observation, where" in said[0]
+    assert "values of 'beta' past the upper bound returned" in said[0]
+    # (it does: beta = 50 fits better than the estimate)
+    far = beta_dist.logpdf(x, 0.4235, 50, loc=-1e-30, scale=x[-1] + 33.5565)
+    assert -far.sum() < model.neg_ll()
+    for name, bound in (("b", "lower"), ("b", "upper"), ("alpha", "upper")):
+        _, said = _side(model, name, bound, 0.2)
+        assert len(said) == 1 and f"values of '{name}' past the" in said[0]
+
+
+def test_a_side_the_corner_leaves_alone_does_not_warn():
+    # The largest time is censored: b has no observation to run onto, and a
+    # on the smallest needs alpha below 1. So the ends of a's far side and of
+    # alpha's upper one are the region's, and beta's is not.
+    x = np.random.default_rng(33).beta(2, 3, 150)
+    last = np.quantile(x, 0.9)
+    model, _ = _fit(x=np.minimum(x, last), c=(x > last).astype(int))
+    for alpha_ci in (0.05, 0.01):
+        got, said = _side(model, "a", "upper", alpha_ci)
+        assert got == x.min() and len(said) == 1
+        assert _side(model, "a", "lower", alpha_ci)[1] == []
+        got, said = _side(model, "alpha", "upper", alpha_ci)
+        assert got > 1 and said == []
+        _, said = _side(model, "beta", "upper", alpha_ci)
+        assert len(said) == 1 and "values of 'beta' past the" in said[0]
+        # (at 0.01 the profile of b rises above the fit too, through a)
+        assert "reaches 'a' on the smallest observation, where" in said[0]
