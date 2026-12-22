@@ -142,9 +142,11 @@ one's at the same load, with a 95% likelihood-ratio interval of 1.7 to
     assert np.allclose(lr, [1.6541, 5.2644], atol=1e-4), lr
 
 At a load of 0.5, an uncoated piece comes through four blocks with
-probability 0.75 and a coated one 0.43:
+probability 0.75 and a coated one 0.43. (The bootstrap's bounds on a curve
+are approximate, and say so; compare them with the likelihood-ratio ones.)
 
 .. jupyter-execute::
+    :stderr:
 
     loaded = pd.DataFrame({"coated": [0, 1], "load": [0.5, 0.5]})
     print(model.sf(4, loaded))

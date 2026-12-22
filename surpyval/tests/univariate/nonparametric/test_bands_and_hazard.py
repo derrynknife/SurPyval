@@ -1097,7 +1097,11 @@ def test_bootstrap_band_refusals_say_what_to_do():
 def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
     # bootstrap_cb's resampling moved into _case_resampling, shared with
     # the bootstrap band, as a pure refactor: these are bootstrap_cb's
-    # values from the code before it (origin/dev at 8c44d20), bit for bit.
+    # values from the code before it (origin/dev at 8c44d20, on arm64),
+    # bit for bit there. Held to rtol=1e-12 (a thousand ulps): the
+    # Nelson-Aalen bounds pass through exp, whose last bit differs
+    # between C libraries; a change in the resampling moves a bound by
+    # more than 1e-3 relative.
     x = [4.0, 7, 9, 13, 16, 21, 28, 33, 41, 50]
     c = [0, 0, 1, 0, 0, 1, 0, 1, 0, 0]
     before = {
@@ -1119,7 +1123,7 @@ def test_bootstrap_cb_is_unchanged_by_the_shared_resampling():
         got = model.cb(
             [5, 15, 30, 45], method="bootstrap", n_boot=50, random_state=3
         )
-        np.testing.assert_array_equal(got, want)
+        np.testing.assert_allclose(got, want, rtol=1e-12, atol=0)
     turnbull = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # the refits' convergence warnings
@@ -1179,6 +1183,53 @@ def test_turnbull_band_refuses_interval_and_left_censored_rows(method, bound):
         message = str(error.value)
         for part in (bad, "n^(1/3)", "Groeneboom and Wellner", "Use cb(x)"):
             assert part in message
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "hall-wellner",
+        "nair",
+        "equal-precision",
+        "bootstrap",
+        "lr",
+        "wald",
+        "bca",
+        "no-such-band",
+    ],
+)
+def test_turnbull_band_on_interval_data_refuses_every_method_alike(method):
+    # The data are checked before the method's name (#1938): every method
+    # gets the refusal that names cb(x). 'lr' and 'wald' named
+    # method='hall-wellner', which refuses on the same fit.
+    model = fit_turnbull_quietly(**TURNBULL_MIXED_CENSORING)
+    with pytest.raises(ValueError) as error:
+        model.band(method=method)
+    message = str(error.value)
+    assert message.startswith("band() is not offered for a Turnbull")
+    for part in ("(6 units)", "n^(1/3)", "Use cb(x)"):
+        assert part in message
+    assert "method='hall-wellner'" not in message
+
+
+@pytest.mark.parametrize(
+    "method, words",
+    [
+        ("lr", "Use method='hall-wellner' (the default)"),
+        ("wald", "method='hall-wellner' (the default), or cb(x)"),
+        ("no-such-band", "'method' must be one of"),
+        ("bootstrap", "method='bootstrap' is not offered for a Turnbull"),
+    ],
+)
+def test_turnbull_band_method_refusals_kept_where_bands_are_offered(
+    method, words
+):
+    # On exact and right-censored data the bands are offered, and a
+    # method that is not one of them keeps its own message.
+    model = fit_turnbull_quietly(x=[1.0, 2, 3, 4, 5, 6], c=[0, 1, 0, 0, 1, 0])
+    with pytest.raises(ValueError) as error:
+        model.band(method=method)
+    assert words in str(error.value)
 
 
 def test_turnbull_band_refuses_right_truncated_data():

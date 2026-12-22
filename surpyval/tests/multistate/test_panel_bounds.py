@@ -171,6 +171,53 @@ def test_two_states_bootstrap_is_the_closed_form_refits(two):
     )
 
 
+def test_two_states_bca_is_the_textbook_interval_of_the_closed_forms(two):
+    # Each refit's rate is the closed form -log(1 - d* / N*) / G, and the
+    # jackknife's (each subject left out) -log(1 - d_(j) / N_(j)) / G:
+    # Efron's BCa interval of them, by the textbook formula
+    # (_helpers.textbook_bca), is method="bca"'s, on the intensity, the
+    # mean stay and the occupation probability.
+    from surpyval.tests._helpers import textbook_bca
+
+    model, deaths, gaps, _ = two
+    rate = np.array(
+        [
+            -np.log(1 - deaths[k].sum() / gaps[k].sum()) / G
+            for k in _draws(deaths.size, 200, 8)
+        ]
+    )
+    d, n = deaths.sum(), gaps.sum()
+    jack = -np.log(1 - (d - deaths) / (n - gaps)) / G
+    est = -np.log(1 - d / n) / G
+    kw = dict(method="bca", n_boot=200, random_state=8)
+    name = "alive -> dead: intensity"
+    np.testing.assert_allclose(
+        model.param_cb(name, **kw), textbook_bca(rate, est, jack), 1e-6
+    )
+    np.testing.assert_allclose(
+        model.sojourn_cb("alive", **kw),
+        textbook_bca(1 / rate, 1 / est, 1 / jack),
+        1e-6,
+    )
+    np.testing.assert_allclose(
+        model.cb([3.0], "alive", s=0.0, from_state="alive", **kw)[0],
+        textbook_bca(np.exp(-3 * rate), np.exp(-3 * est), np.exp(-3 * jack)),
+        1e-6,
+    )
+    for side in ("lower", "upper"):
+        np.testing.assert_allclose(
+            model.param_cb(name, bound=side, alpha_ci=0.1, **kw),
+            textbook_bca(rate, est, jack, 0.1, side),
+            1e-6,
+        )
+    # (here the refits are near symmetric about the estimate, 0.505 of
+    # them below it, and the acceleration -0.020: BCa is close to the
+    # percentile interval, within a tenth of its width)
+    pct = model.param_cb(name, method="bootstrap", n_boot=200, random_state=8)
+    bca = model.param_cb(name, **kw)
+    assert np.all(np.abs(bca - pct) < 0.1 * (pct[1] - pct[0]))
+
+
 def test_where_the_probability_is_certain_the_bound_is_it(two):
     model = two[0]
     for method in ("lr", "bootstrap"):
@@ -347,6 +394,34 @@ def test_sojourn_lr_bound_is_where_the_deviance_is_crit(three):
         assert dev == pytest.approx(CRIT, abs=2e-3)
 
 
+def test_regression_bca_is_the_textbook_interval_of_subject_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from the regression
+    # refitted here to the drawn subjects' visits and to the subjects with
+    # each left out, is method="bca"'s, on a coefficient. On 30 subjects,
+    # not ``three``'s 80: the reference is the same, at a fraction of the
+    # refits (#1907).
+    from surpyval.tests._helpers import textbook_bca
+
+    d = _simulate(30, 31)
+    model = _quiet(lambda: PanelMultiStateRegression.fit(**d, transitions=ID))
+
+    def coef(drawn):
+        m = _quiet(
+            lambda: PanelMultiStateRegression.fit(
+                **_rows_of(d, drawn), transitions=ID
+            )
+        )
+        return m.params[3]
+
+    draws = [coef(drawn) for drawn in _draws(30, 20, 4)]
+    jack = [coef(np.setdiff1d(np.arange(30), [j])) for j in range(30)]
+    name = model.parameter_names[3]
+    band = model.param_cb(name, method="bca", n_boot=20, random_state=4)
+    np.testing.assert_allclose(
+        band, textbook_bca(draws, model.params[3], jack), rtol=1e-6
+    )
+
+
 def test_regression_bootstrap_is_the_percentile_of_subject_refits(three):
     model, d = three
     draws, coef = [], []
@@ -378,8 +453,10 @@ def test_refusals(two):
         model.sojourn_cb("dead", method="lr")
     with pytest.raises(ValueError, match="absorbing"):
         model.sojourn_cb("dead", method="bootstrap")
-    with pytest.raises(ValueError, match="method.*'bca'"):
-        model.cb(1.0, "alive", method="bca")
+    with pytest.raises(ValueError, match="absorbing"):
+        model.sojourn_cb("dead", method="bca")
+    with pytest.raises(ValueError, match="method.*'parametric_bootstrap'"):
+        model.cb(1.0, "alive", method="parametric_bootstrap")
     with pytest.raises(ValueError, match="no exact bound"):
         model.param_cb("alive -> dead: intensity", method="exact")
     with pytest.raises(ValueError, match="'n_boot'"):

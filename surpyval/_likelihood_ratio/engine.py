@@ -27,6 +27,13 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import (
+    bound_as_asked,
+    note,
+    parameter_side_reason,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
@@ -56,13 +63,18 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     lr_gradient_in,
     signed_side,
-    warn_unsettled,
 )
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
+
+
+#: The words that open the warning of a function's likelihood-ratio bound
+#: not found at some times (a discrete quantile's band gathers its counts'
+#: warnings into one).
+NOT_FOUND = "The likelihood-ratio bound could not be found at "
 
 
 class LikelihoodRatioSearches:
@@ -281,7 +293,8 @@ class LikelihoodRatioSearches:
         found: Any,
         crit: float,
         bound: str,
-        theirs: Callable[[Any, float], Any],
+        theirs: Callable[[Any, float, list], Any],
+        unsettled: list[tuple[int, float]] | None = None,
     ) -> Any:
         """Bounds ``found`` at ``crit`` (shaped as ``bound`` asks: rows of
         ``[lower, upper]``, or one side), each taken out to the same bound
@@ -296,14 +309,25 @@ class LikelihoodRatioSearches:
         LogNormal's 99% ``Hf(6)`` upper bound was 0.2039 or 0.1016 with a
         change of one ulp in the critical value, where the Normal it tends
         to gives 0.20389. A side not found (``nan``) stays so, and a
-        limit's side not found is not taken."""
+        limit's side not found is not taken. ``theirs`` adds the
+        ``(position, side)`` pairs its searches left unsettled to the list
+        it is given; those of a side taken from the limit are added to
+        ``unsettled``."""
+        # (position, side) of each value taken from a limit whose own
+        # search left it unsettled, the limit's searches checked as the
+        # members' are (``check.side_confirmed``)
+        theirs_unsettled: dict[tuple[int, float], bool] = {}
         for fit in self._lr_limit_fits():
             d = self._lr_limit_deviance(fit, crit)
             if d is None:
                 continue
+            limit_unsettled: list[tuple[int, float]] = []
             with ignoring_warnings(), np.errstate(all="ignore"):
                 other = onp.asarray(
-                    theirs(fit.model._lr_searches(), crit - d), dtype=float
+                    theirs(
+                        fit.model._lr_searches(), crit - d, limit_unsettled
+                    ),
+                    dtype=float,
                 )
             found = onp.array(found, dtype=float)
             # One column per side, -1 the lower and 1 the upper
@@ -314,11 +338,19 @@ class LikelihoodRatioSearches:
             other = other.reshape(ours.shape)
             for k, sign in enumerate(signs):
                 a, b = ours[:, k], other[:, k]
+                taken = ~(onp.isnan(a) | onp.isnan(b)) & (sign * b > sign * a)
+                for i in onp.flatnonzero(taken):
+                    theirs_unsettled[(int(i), sign)] = (
+                        int(i),
+                        sign,
+                    ) in limit_unsettled
                 ours[:, k] = onp.where(
                     onp.isnan(a) | onp.isnan(b),
                     a,
                     sign * onp.maximum(sign * a, sign * b),
                 )
+        if unsettled is not None:
+            unsettled.extend(at for at, u in theirs_unsettled.items() if u)
         return found
 
     def _lr_wald_cov(self) -> npt.NDArray | None:
@@ -1018,6 +1050,7 @@ class LikelihoodRatioSearches:
         searches = self if extended is None else extended
 
         check_option("bound", bound, BOUNDS)
+        asked, asked_alpha = bound, alpha_ci
         alpha_ci, bound = signed_side(alpha_ci, bound)
         if self._is_fixed_param(name):
             # A parameter fixed at fit time is known, not estimated: the
@@ -1031,7 +1064,8 @@ class LikelihoodRatioSearches:
 
         def solve_side(direction: Any) -> Any:
             value = searches._lr_param_side(idx, crit, direction)
-            searches._lr_side_warnings(name, idx, crit, direction, value)
+            with bound_as_asked(asked, alpha_ci=asked_alpha):
+                searches._lr_side_warnings(name, idx, crit, direction, value)
             return value
 
         if bound == "two-sided":
@@ -1234,6 +1268,22 @@ class LikelihoodRatioSearches:
             )
             return
         if not np.isnan(value):
+            # A crossing, or the edge where no value out to it is
+            # excluded: checked after its walk as a function's bound is
+            # (``check.parameter_side_confirmed``), and warned where it is
+            # not confirmed (once per side and fit, as the side is kept)
+            checked = self.__dict__.setdefault("_lr_param_checked", {})
+            if key not in checked:
+                checked[key] = parameter_side_reason(
+                    self, idx, crit, float(np.sign(direction)), value
+                )
+            if checked[key] is not None:
+                warn_unsettled(
+                    f"on '{name}'",
+                    bound=side,
+                    instead=self._lr_instead(),
+                    found=[checked[key]],
+                )
             return
         beyond = self.__dict__.get("_lr_unresolved", {}).get(key)
         if key in self.__dict__.get("_lr_outside", set()):
@@ -1415,7 +1465,10 @@ class LikelihoodRatioSearches:
             and bool(np.isfinite(rejected[1]) and rejected[1] < crit)
             and self.__dict__.get("_lr_rejected_why", {}).get(key) != "branch"
         )
-        if status == "limit" and any(
+        on_limit = status == "limit" or (
+            status == "steps" and self._lr_limit_side(idx, crit, direction)
+        )
+        if on_limit and any(
             side == fit.path or side in fit.sides
             for fit in self._lr_limit_fits()
         ):
@@ -1424,6 +1477,12 @@ class LikelihoodRatioSearches:
             # valley to it (``_lr_find_region``). A limit known by its
             # likelihood alone (a NegativeBinomial's shifted Poisson, which
             # is no model of the package's) is approached by the members.
+            # So is a side whose walk stopped short of the limit on the
+            # way to it (``"steps"``: the profile read as level, or its
+            # noise) where the limit is in the region: on macOS arm64 an
+            # offset LogNormal's ``mu`` upper walk stops so at log mu 7.4
+            # where Linux reaches the Normal, and walked on, its band read
+            # sf(18) as 0.5 against the Normal's 0.7745.
             self.__dict__.setdefault("_lr_on_limit", {})[key] = (
                 self._lr_side_limit(idx, direction, nll_hat)
             )
@@ -2064,6 +2123,7 @@ class LikelihoodRatioSearches:
                 points.append(theta)
         self.__dict__.setdefault("_lr_points", {})[key] = points
 
+    @reports
     def _summary_cb_lr(
         self,
         fns: list,
@@ -2087,6 +2147,7 @@ class LikelihoodRatioSearches:
             return extended._summary_cb_lr(
                 fns, alpha_ci, bound, what, scale, limit_fns
             )
+        asked, asked_alpha = bound, alpha_ci
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         unsettled: list[tuple[int, float]] = []
@@ -2094,18 +2155,26 @@ class LikelihoodRatioSearches:
             fns, crit, bound, what, scale, unsettled
         )
         out = found
+        limit_unsettled: list[tuple[int, float]] = []
         if limit_fns is not None:
             out = self._lr_widen(
                 found,
                 crit,
                 bound,
-                lambda searches, c: searches._summary_cb_lr_at(
-                    limit_fns(searches.model), c, bound, what, scale, []
+                lambda searches, c, u: searches._summary_cb_lr_at(
+                    limit_fns(searches.model), c, bound, what, scale, u
                 ),
+                limit_unsettled,
             )
         at = self._lr_still_unsettled(found, out, bound, unsettled)
+        at = sorted(set(at) | {i for i, _ in limit_unsettled})
         if at:
-            warn_unsettled(f"on {what} for {len(at)} of {len(fns)} value(s)")
+            warn_unsettled(
+                f"on {what} for {len(at)} of {len(fns)} value(s)",
+                asked_alpha,
+                asked,
+                self._lr_instead(),
+            )
         return out
 
     def _summary_cb_lr_at(
@@ -2143,6 +2212,7 @@ class LikelihoodRatioSearches:
                 free[0],
                 crit,
                 bound,
+                unsettled,
             )
             if band is not None:
                 return band
@@ -2193,6 +2263,19 @@ class LikelihoodRatioSearches:
             )
         return shape(lower, upper)
 
+    def _lr_instead(self) -> str | None:
+        """What a warning of these searches says to use: the model's own
+        (``_lr_instead``), where the searches are a model's
+        (``ParametricSearches``, ``ExtendedLikelihoodRatio``) and it says;
+        else ``None``, and the warning says what a caller gave or names
+        no method (``check.instead_text``)."""
+        model = self.__dict__.get("model")
+        instead = getattr(model, "_lr_instead", None)
+        try:
+            return instead() if callable(instead) else None
+        except Exception:
+            return None
+
     @staticmethod
     def _lr_still_unsettled(
         found: Any,
@@ -2236,6 +2319,7 @@ class LikelihoodRatioSearches:
 
         return g
 
+    @reports
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         """Profile-likelihood (likelihood-ratio) band on a model function.
 
@@ -2277,13 +2361,11 @@ class LikelihoodRatioSearches:
         SLSQP stopped just outside it), which makes a Weibull band at 20
         times on 1000 units 2.4 s rather than 9.4 s (#519). The region is
         found once per level, for every band and summary bound at that
-        level; a band's times are searched in order, each side's search
-        starting from where the neighbouring time's bound was found when
-        that is as far out as the trace; and the searches run in the
-        coordinates scaled by the Wald standard errors (``_wald_sd``),
-        the check beyond each answer starting beside it. That takes a
-        two-parameter band from about 250 likelihood evaluations a time
-        to about 100 (#587).
+        level; each time's searches start from that region alone, never
+        from another time's bound, so a bound does not depend on what was
+        asked before it; and the searches run in the coordinates scaled
+        by the Wald standard errors (``_wald_sd``), the check beyond each
+        answer starting beside it.
 
         A search for the extreme from a warm start alone would stop
         wherever it first meets the region's boundary: ExpoWeibull and
@@ -2297,22 +2379,31 @@ class LikelihoodRatioSearches:
         if extended is not None:
             return extended._cb_lr(t, on, alpha_ci, bound)
         check_option("bound", bound, BOUNDS)
+        asked, asked_alpha = bound, alpha_ci
         alpha_ci, bound = signed_side(alpha_ci, bound)
         check_option("on", on, CB_ON)
 
         crit = critical_value(alpha_ci, bound)
         unsettled: list[tuple[int, float]] = []
         found = self._cb_lr_at(t, on, crit, bound, unsettled)
+        limit_unsettled: list[tuple[int, float]] = []
         band = self._lr_widen(
             found,
             crit,
             bound,
-            lambda searches, c: searches._cb_lr_at(t, on, c, bound, []),
+            lambda searches, c, u: searches._cb_lr_at(t, on, c, bound, u),
+            limit_unsettled,
         )
         at = self._lr_still_unsettled(found, band, bound, unsettled)
+        at = sorted(set(at) | {i for i, _ in limit_unsettled})
         if at:
             t = np.atleast_1d(t).astype(float)
-            warn_unsettled(f"at t = {sorted({float(t[i]) for i in at})}")
+            warn_unsettled(
+                f"at t = {sorted({float(t[i]) for i in at})}",
+                asked_alpha,
+                asked,
+                self._lr_instead(),
+            )
         return band
 
     def _cb_lr_at(
@@ -2342,7 +2433,7 @@ class LikelihoodRatioSearches:
             return at
         if len(free) == 1:
             band = self._cb_lr_one_param(
-                t, self._cb_lr_on_func(on), free[0], crit, bound
+                t, self._cb_lr_on_func(on), free[0], crit, bound, unsettled
             )
             if band is not None:
                 return band
@@ -2413,8 +2504,7 @@ class LikelihoodRatioSearches:
         if failed:
             at = sorted({float(t[i]) for i in failed})
             warnings.warn(
-                "The likelihood-ratio bound could not be found at "
-                f"t = {at} (the constrained optimiser "
+                f"{NOT_FOUND}t = {at} (the constrained optimiser "
                 "failed from every start); nan is returned there. "
                 "method='wald' gives a bound in its place.",
                 RuntimeWarning,
@@ -2519,9 +2609,10 @@ class LikelihoodRatioSearches:
         A bound is solved once per function (``kind``), query (by
         ``key_of``), level and side, and kept: the sf, ff and Hf bands
         are one band, and a one-sided bound at alpha is an end of the
-        two-sided one at 2 alpha. Each side's search starts from where
-        the query before it found its bound (``hints``; see
-        ``_cb_lr``)."""
+        two-sided one at 2 alpha. Each side's search starts from the
+        level's region alone (``_lr_region``), never from another query's
+        bound, so a bound is the same whatever was asked before it, in
+        this call or an earlier one."""
         want_lower, want_upper = want
         cache = self.__dict__.setdefault("_lr_bands", {})
         # The keys of the bounds whose search did not converge
@@ -2531,7 +2622,6 @@ class LikelihoodRatioSearches:
         upper = np.full(n, np.nan)
         failed: list[int] = []
         unsettled_at: list[tuple[int, float]] = []
-        hints: dict[float, npt.NDArray] = {}
         with np.errstate(all="ignore"):
             for i in order:
                 q = queries[i]
@@ -2547,7 +2637,6 @@ class LikelihoodRatioSearches:
                         ends,
                         (key_lo, key_hi),
                         (need_lo, need_hi),
-                        hints,
                     )
                 lo = cache[key_lo] if want_lower else np.nan
                 hi = cache[key_hi] if want_upper else np.nan
@@ -2570,7 +2659,6 @@ class LikelihoodRatioSearches:
         ends: tuple[float, float],
         keys: tuple[tuple, tuple],
         needs: tuple[bool, bool],
-        hints: dict[float, npt.NDArray],
     ) -> None:
         """The sides ``needs`` (lower, upper) of one time of ``_cb_lr``'s
         band, kept under ``keys`` in the model's band cache, and in
@@ -2589,7 +2677,6 @@ class LikelihoodRatioSearches:
             box,
             seeds,
             trace,
-            hints=hints,
             unsettled=sides,
         )
         for key, need, value, side in zip(keys, needs, found, (-1.0, 1.0)):
@@ -2906,7 +2993,6 @@ class LikelihoodRatioSearches:
         box: list[tuple[Any, Any]],
         seeds: list[list[npt.NDArray]],
         trace: list[npt.NDArray] | None = None,
-        hints: dict[float, npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
         """The likelihood-ratio bounds on a function ``psi_of(theta)`` of
@@ -2917,17 +3003,19 @@ class LikelihoodRatioSearches:
         upper) whose search did not converge are added to
         ``unsettled``."""
         search = self._psi_search_class(self, psi_of, free, crit, ends, box)
-        if hints is not None:
-            search.hints = dict(hints)
         out = search.run(want_lower, want_upper, seeds, trace)
-        if hints is not None:
-            hints.update(search.answers)
         if unsettled is not None:
             unsettled.update(search.unsettled_sides)
         return out
 
     def _cb_lr_one_param(
-        self, t: Any, g: Any, j: int, crit: float, bound: str
+        self,
+        t: Any,
+        g: Any,
+        j: int,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
     ) -> Any:
         """The likelihood-ratio band of a model with one free parameter.
 
@@ -2938,7 +3026,11 @@ class LikelihoodRatioSearches:
         search from a warm start found one end or the other, not always
         the more extreme: a Geometric df(5) lower bound of 0.0740 in a
         sweep but 0.0652 queried alone (#421). ``None`` (the general
-        search is used instead) where the interval cannot be found.
+        search is used instead) where the interval cannot be found. The
+        ends of the interval are checked as a parameter's bound is
+        (``check.parameter_side_confirmed``); a side of the band taken at
+        an end that is not confirmed is added to ``unsettled`` as
+        ``(position, side)``.
         """
         # (a one-sided bound at alpha is an end of the two-sided region at
         # 2 alpha, at the same critical value; at a level of 0 or 1 there
@@ -2966,6 +3058,7 @@ class LikelihoodRatioSearches:
 
         lower = np.empty(t.shape)
         upper = np.empty(t.shape)
+        taken: list[tuple[int, float, int]] = []
         with np.errstate(all="ignore"):
             for i, time in enumerate(t):
                 values = [at(time, lo), at(time, hi), at(time, theta[j])]
@@ -2982,6 +3075,35 @@ class LikelihoodRatioSearches:
                     return None
                 values = values[np.isfinite(values)]
                 lower[i], upper[i] = values.min(), values.max()
+                # (the end of the interval each side was taken at, if any)
+                for side, value in ((-1.0, lower[i]), (1.0, upper[i])):
+                    for end in (0, 1):
+                        if value == values[end]:
+                            taken.append((i, side, end))
+        if unsettled is not None and taken:
+            asked = {"lower": (-1.0,), "upper": (1.0,)}.get(bound, (-1.0, 1.0))
+            checked = self.__dict__.setdefault("_lr_param_checked", {})
+            confirmed = []
+            for end, (value, d) in enumerate(
+                ((ends[0], -1.0), (ends[1], 1.0))
+            ):
+                key = self._lr_key(j, crit, d)
+                if key not in checked:
+                    checked[key] = parameter_side_reason(
+                        self, j, crit, d, float(value)
+                    )
+                confirmed.append(checked[key] is None)
+                if checked[key] is not None and any(
+                    side in asked and at == end for _, side, at in taken
+                ):
+                    note(checked[key])
+            unsettled += sorted(
+                {
+                    (i, side)
+                    for i, side, end in taken
+                    if side in asked and not confirmed[end]
+                }
+            )
         if bound == "two-sided":
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper

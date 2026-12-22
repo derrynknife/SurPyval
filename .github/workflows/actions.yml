@@ -2,22 +2,43 @@ name: actions
 
 run-name: SurPyval CI
 
-# One automated run: the full check, on the pull request from `dev` into
-# `main` (the release). Nothing runs on pull requests into `dev` or on
-# pushes to any branch. The run tests the pull request's merge result, so
-# a failure is found, and fixed on `dev`, before `main` changes; merge the
-# release only when it is green. See docs/Contributing.rst for the
-# branching / release flow.
+# Three kinds of run (the maintainer's decision of 19 December 2026;
+# DECISIONS.md), chosen by the ``plan`` job below:
 #
-# Every job below runs in that one run: lint, the conformance suite, the
-# test suite on three interpreters (each split into eight parts that run
-# at once), the docstring examples on three interpreters, every
-# calibration study as a smoke run and the scenario cards (in jobs that
-# run at once), the PyMC helpers with PyMC installed, the torch helpers
-# with PyTorch installed, the wheel check and the documentation build.
-# Publishing a release (publish.yml) checks that this run passed, the
-# smoke run included. The full calibration studies run weekly on dev
-# (calibration-weekly.yml).
+# - ``push``: each push to ``dev`` while a *draft* pull request from
+#   ``dev`` into ``main`` is open (the CI check of dev, which is never
+#   merged). Lint, the test suite in full on 3.12 in twelve parts (with
+#   coverage), two parts each on 3.11 and 3.13 (the conformance sample
+#   of the tests not marked slow, and the modules a difference between
+#   interpreters has broken before; see ``QUICK`` below), the docstring
+#   examples on three interpreters, the PyMC and torch helpers, the wheel
+#   check and the documentation build. No calibration smoke run.
+# - ``release``: a pull request from ``dev`` into ``main`` that is not a
+#   draft (the release), and any event that is not a draft pull request
+#   or the schedule. Everything: the ``push`` jobs, with 3.11 and 3.13 in
+#   the four-part sample (without the long tests, with the conformance
+#   sample) in place of the two parts, and every calibration study as a
+#   smoke run, started once the test parts have finished. When in doubt
+#   the plan chooses ``release``: only a pull request whose payload says
+#   ``draft: true`` gets the reduced set, and a draft cannot be merged
+#   (a draft marked ready for review starts a ``release`` run).
+# - ``nightly``: the schedule, on ``dev`` (checked out by name): the
+#   four-part 3.11 and 3.13 sample and the calibration smoke run.
+#   GitHub runs a scheduled workflow from the default branch's copy of
+#   this file, so the nightly run starts only once a release brings this
+#   file to ``main``; until then the release run is the only place the
+#   smoke run and the four-part sample run.
+#
+# The run tests the pull request's merge result, so a failure is found,
+# and fixed on ``dev``, before ``main`` changes; merge the release only
+# when it is green. Nothing runs on pull requests into ``dev``. See
+# docs/Contributing.rst for the branching / release flow.
+#
+# Publishing a release (publish.yml) checks that every job of the release
+# pull request's latest run passed, the smoke run included, so a
+# ``release`` run skips no job. The full calibration studies run weekly on
+# main, and the whole suite on 3.11 and 3.13 and the weekly-only tests
+# weekly on dev (calibration-weekly.yml).
 #
 # Every job has a time limit (``timeout-minutes``) of about twice its time
 # on the 0.26 release run (31 October 2026), so a job that hangs fails
@@ -28,9 +49,16 @@ run-name: SurPyval CI
 on:
   pull_request:
     branches: [main]
+    # The default three, and a draft marked ready for review (which turns
+    # a ``push`` run into a ``release`` run).
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    # Nightly at 11:47 UTC (22:47 in eastern Australia in summer).
+    - cron: '47 11 * * *'
 
 # A newer push to the pull request (each update to `dev`) cancels its
-# older, out-of-date run, so only the latest `dev` is tested.
+# older, out-of-date run, so only the latest `dev` is tested. A scheduled
+# run is not cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -43,7 +71,102 @@ env:
   LINT: surpyval conftest.py scripts
 
 jobs:
+  # Which run this is (``push``, ``release`` or ``nightly``; see the top
+  # of this file), the commit the scheduled run tests, and the test
+  # suite's parts for ``surpyval_ci``.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      ref: ${{ steps.plan.outputs.ref }}
+      tests: ${{ steps.plan.outputs.tests }}
+    steps:
+      # The scheduled run starts from ``main``'s copy of this file; it
+      # tests ``dev``, at the commit read here, in every job.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'schedule'
+        with:
+          ref: dev
+
+      - name: Plan the run
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: |
+          set -euo pipefail
+          # Only a pull request that says it is a draft gets the reduced
+          # set; anything else that is not the schedule gets everything.
+          if [ "$EVENT" = schedule ]; then
+            mode=nightly
+            ref=$(git rev-parse HEAD)
+          elif [ "$EVENT" = pull_request ] && [ "$DRAFT" = true ]; then
+            mode=push
+            ref=
+          else
+            mode=release
+            ref=
+          fi
+          echo "mode: $mode (event $EVENT, draft '$DRAFT')${ref:+, dev at $ref}"
+          {
+            echo "mode=$mode"
+            echo "ref=$ref"
+            MODE=$mode python3 -
+          } >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          import os
+
+          mode = os.environ["MODE"]
+          # 3.11 and 3.13 without the long tests and with the conformance
+          # sample: four parts each (``release`` and ``nightly``).
+          SAMPLE = "--skip-listed=.github/long_tests.txt --conformance-sample"
+          # Two parts each on a push: the conformance sample of the tests
+          # not marked slow, and the modules in which a 3.11 or 3.13 part
+          # failed and no 3.12 part did (run ids and causes in
+          # DECISIONS.md, 19 Dec 2026), without the long tests. All of it
+          # is in the four-part sample too (``_sampled_out``, conftest.py).
+          QUICK = " ".join([
+              SAMPLE,
+              "-m 'not slow'",
+              "surpyval/tests/conformance",
+              "surpyval/tests/test_no_finite_maximum.py",
+              "surpyval/tests/bayes/test_royston_parmar_bayes.py",
+              "surpyval/tests/recurrent/test_restoration_inference.py",
+              "surpyval/tests/univariate/test_equivalence.py",
+              "surpyval/tests/univariate/test_pooled_rate.py",
+              "surpyval/tests/univariate/joint/test_joint_extensions.py",
+              "surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py",
+              "surpyval/tests/univariate/parametric/test_likelihood_ratio_precision.py",
+              "surpyval/tests/univariate/parametric/test_mixture_model.py",
+              "surpyval/tests/univariate/regression/test_exact_information.py",
+              "surpyval/tests/univariate/regression/test_mixture_cure.py",
+              "surpyval/tests/univariate/regression/test_no_maximum.py",
+              "surpyval/tests/univariate/regression/test_penalised.py",
+          ])
+
+          def parts(version, n, subset=""):
+              return [
+                  {"python-version": version, "shard": k, "parts": n,
+                   "subset": subset}
+                  for k in range(1, n + 1)
+              ]
+
+          full = parts("3.12", 12)
+          sample = parts("3.11", 4, SAMPLE) + parts("3.13", 4, SAMPLE)
+          quick = parts("3.11", 2, QUICK) + parts("3.13", 2, QUICK)
+          include = {
+              "push": full + quick,
+              "release": full + sample,
+              "nightly": sample,
+          }[mode]
+          print("tests=" + json.dumps({"include": include}))
+          PY
+
   lint:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # Under 3 minutes on the 0.26 release run.
     timeout-minutes: 15
@@ -72,73 +195,21 @@ jobs:
       - name: black
         run: black --check $LINT
 
-  # The conformance suite runs with the rest of the tests, on the pull
-  # request into `main`.
+  # The conformance suite (surpyval/tests/conformance) runs in the test
+  # suite below: in full on 3.12, as a sample on 3.11 and 3.13. It had a
+  # job of its own (``-m "not slow"`` on 3.12, about 55 minutes), which
+  # ran again what 3.12's parts run; it went with the split of 17
+  # December 2026.
+
+  # The test suite: which parts run is the plan's (``tests``): on a push,
+  # 3.12 in twelve parts and 3.11 and 3.13 in two parts each; on the
+  # release, 3.12 in twelve parts and 3.11 and 3.13 in four each; nightly,
+  # 3.11 and 3.13 in four each (see the top of this file).
   #
-  # It runs every public model, listed once in a registry
-  # (surpyval/tests/conformance/registry.py), through one battery of
-  # general properties: the identities between sf, ff, Hf, hf, df and qf;
-  # scalar, 2-D and empty queries; query order and covariate rows; units,
-  # data-row order and counts; valid values; the missing-value rule; seeds;
-  # and the serialisation round trip. Every documentation sweep found bugs
-  # that were an old kind of failure in a model nobody had checked for it
-  # -- unsorted input, units, row routing, missing values -- and each fix
-  # tested only its own case (#379). This is the check that makes the next
-  # change meet the same properties.
-  #
-  # It takes about forty seconds on one core: the fixtures are tiny, and
-  # the refits of the less common variants (the other regression baselines
-  # and life models, the offset / LFP / zero-inflated forms beyond
-  # Weibull) are marked ``slow`` and left out here. The full suite, in the
-  # same run, runs them too. A known failure is a
-  # strict xfail, so this stays green, and turns red the day the failure
-  # is fixed, as a reminder to remove its entry.
-  conformance:
-    runs-on: ubuntu-latest
-    # 8 minutes on the 0.26 release run, installation included; in one
-    # process it passed 20 minutes at 94% on the 0.29 release run, and in
-    # a process per core it took 29 minutes there. On the 0.30 release
-    # runs (17,605 cases, about twice 0.29's) it was 38% done at its
-    # 60-minute limit, and 75% at 180: the likelihood-ratio bounds on a
-    # regression's mean, new in 0.30, take minutes a case.
-    timeout-minutes: 330
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set-up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements_dev.txt
-
-      # A per-test limit, which stops only a test that hangs, naming it:
-      # the slowest cases (a regression mean's likelihood-ratio bound)
-      # take up to 15 minutes on a runner. One BLAS thread per process,
-      # as the test suite and the calibration studies run: with a BLAS
-      # thread per core in each of the four workers the job took 4 h 38
-      # on the 0.30 release run, and a Bayesian multi-state label check
-      # that takes 30 s on an M-series Mac ran past 40 minutes.
-      - name: pytest (conformance)
-        env:
-          OPENBLAS_NUM_THREADS: '1'
-          OMP_NUM_THREADS: '1'
-          MKL_NUM_THREADS: '1'
-        run: >-
-          python -m pytest surpyval/tests/conformance -m "not slow"
-          -n auto --dist loadgroup --hang-limit=2400
-          --timeout=2460 --timeout-method=thread
-
-  # The test suite runs on the pull request into `main` -- the release --
-  # and on nothing else (see the top of this file).
-  #
-  # Each interpreter's run is split into eight parts that run at once
-  # (``--shard K/8``, in the root conftest.py), so the suite takes about
-  # an eighth of the time it takes in one job. The parts together run every
-  # test. With the recorded test times in .github/test_durations.json the
+  # Each interpreter's run is split into parts that run at once
+  # (``--shard K/N``, in the root conftest.py; see the plan job). The parts
+  # of one interpreter together run every test of its set. With the
+  # recorded test times in .github/test_durations.json the
   # parts are balanced by time; without that file a test belongs to the
   # part its id hashes to, which left the parts uneven (on the 0.26
   # release run part 3 took 25 minutes on 3.11 and 3.12, the other parts
@@ -149,10 +220,11 @@ jobs:
   # or more run first, so a long test does not start near the part's end.
   #
   # 3.12 also measures coverage, which the ``coverage`` job combines
-  # across its eight parts. The doctests run in the ``doctests`` job.
+  # across its parts. The doctests run in the ``doctests`` job.
   # The calibration studies and scenario cards run in the ``calibration``
   # job below.
   surpyval_ci:
+    name: surpyval_ci (${{ matrix.python-version }}, ${{ matrix.shard }}/${{ matrix.parts }})
     runs-on: ubuntu-latest
     # The slowest part took 27 minutes on the 0.26 release run, with the
     # doctests (part 1) and installation; runners vary by about two. On
@@ -173,21 +245,47 @@ jobs:
     # doctests) and part 5 ran into the 120-minute limit on every
     # interpreter: two of its tests hung in scipy's matrix exponential,
     # which holds the GIL, so the per-test limit could not fire (fixed in
-    # the package). The suite is now in eight parts (about 55 to 65
+    # the package). The suite was then put in eight parts (about 55 to 65
     # minutes each, by the refreshed times), the doctests in a job of
     # their own, and a new test counts as the mean recorded time.
     #
     # The limit is the part's time, plus the per-test limit (40 minutes,
     # below), plus a margin: a test that hangs after the rest of its part
     # has run fails by its own name before the job is cancelled.
+    #
+    # Python 3.12 runs the whole suite. Python 3.11 and 3.13 run all of it
+    # but the long tests (.github/long_tests.txt, over a minute each,
+    # written by scripts/long_tests.py) and, of the conformance suite, one
+    # parametrisation of each test per registered case
+    # (``--conformance-sample``; and one not marked slow, where that one
+    # is); the weekly run (calibration-weekly.yml)
+    # runs the whole suite on 3.11 and 3.13 (the maintainer's decision of
+    # 17 December 2026). On the last release run before it (17 December,
+    # a7baa5b6) each interpreter's suite was about 28 test-hours, 15 of
+    # them conformance; the 3.11 and 3.13 subsets are about 12 by those
+    # times. The first run so split (cb57eed4, 17 December) took 1 h 56
+    # min, not the hour estimated: its tests took about 30% longer than the
+    # run before on every interpreter (28 to 37 test-hours on 3.12; 23 to
+    # 26% on 3.11 and 3.13), and parts waited up to 29 minutes for a
+    # runner. The recorded times are not refreshed from that slow run.
+    #
+    # On 19 December 2026 (the maintainer's decision; DECISIONS.md) 3.12
+    # went to twelve parts (from eight; about 33 test-hours by the times
+    # of run 50515459090, about 2.75 a part) and, on a push, 3.11 and 3.13
+    # to two parts each of the tests a difference between interpreters is
+    # likeliest to break (``QUICK`` in the plan); the four-part sample runs
+    # nightly and on the release.
     timeout-minutes: 120
+    needs: plan
     strategy:
       fail-fast: false
-      matrix:
-        python-version: ['3.11', '3.12', '3.13']
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+      matrix: ${{ fromJSON(needs.plan.outputs.tests) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # ``dev`` at the plan's commit on the schedule; otherwise the
+          # pull request's merge result (the default).
+          ref: ${{ needs.plan.outputs.ref }}
 
       - name: Set-up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -252,7 +350,8 @@ jobs:
             && '--cov=surpyval --cov-report=' || '' }}
         run: >-
           python -m pytest -n auto --dist loadgroup --run-ml
-          --shard=${{ matrix.shard }}/8 $ONLY_312
+          --shard=${{ matrix.shard }}/${{ matrix.parts }} $ONLY_312
+          ${{ matrix.subset }}
           --shard-durations=.github/test_durations.json
           --store-durations=test-durations-${{ matrix.python-version }}-${{ matrix.shard }}.json
           --hang-limit=2400 --timeout=2460 --timeout-method=thread
@@ -284,6 +383,7 @@ jobs:
   # the suite, adding 10 to 13 minutes to that part (14 December 2026);
   # in a job of their own they run beside the parts.
   doctests:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # 10 to 13 minutes on the 0.33 release run, installation excluded.
     timeout-minutes: 35
@@ -334,13 +434,26 @@ jobs:
   # grossly wrong result (an implementation bug, not a statistical
   # shortfall; the rule is in calibration.yml's header and
   # surpyval/tests/calibration/README.md). The full studies run weekly on
-  # dev (calibration-weekly.yml) and report.
+  # main (calibration-weekly.yml) and report.
+  #
+  # Not on a push (the maintainer's decision of 19 December 2026): on the
+  # release and nightly. It starts once every test part has finished,
+  # passed or failed (``needs`` with ``!cancelled()``), so its nineteen
+  # jobs never compete with the test parts for the twenty jobs the
+  # account runs at once; on the release it adds its longest job, about
+  # 40 minutes (39 in run 50515459090, 42 in run 50860711974), to the
+  # run, which runs once a release.
   calibration:
+    needs: [plan, surpyval_ci]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success'
+      && needs.plan.outputs.mode != 'push' }}
     permissions:
       contents: read
     uses: ./.github/workflows/calibration.yml
     with:
       mode: smoke
+      ref: ${{ needs.plan.outputs.ref }}
 
   # The PyMC helpers (surpyval.pymc) with PyMC installed. PyMC is not a
   # dependency of SurPyval, nor an extra, nor in requirements_dev.txt, so
@@ -355,6 +468,7 @@ jobs:
   # takes over 30 minutes on a runner: its graph takes about a minute to
   # compile, once for each of its 30-odd row and truncation cases.
   pymc:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -392,6 +506,7 @@ jobs:
   # cores of a cloud machine on 20 November 2026, with torch 2.15; 15 of
   # the tests skip by design, for families without a support edge at 0.
   torch:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -422,7 +537,9 @@ jobs:
 
   # The 3.12 parts' coverage, combined into one report.
   coverage:
-    needs: surpyval_ci
+    needs: [plan, surpyval_ci]
+    # (no 3.12 parts in the nightly run)
+    if: needs.plan.outputs.mode != 'nightly'
     runs-on: ubuntu-latest
     # About a minute on the 0.26 release run.
     timeout-minutes: 15
@@ -486,6 +603,7 @@ jobs:
   # installed suite could not be collected (#661). Collection is what
   # breaks that way, and takes about a minute.
   wheel:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # About a minute and a half on the 0.26 release run.
     timeout-minutes: 15
@@ -528,6 +646,7 @@ jobs:
   # .readthedocs.yaml rather than the test jobs above: Python 3.12, and
   # the package installed with its own ``docs`` extra.
   docs:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # 7 minutes on the 0.26 release run, installation included; 16
     # minutes on two runs of the 0.33 release pull request (the coverage

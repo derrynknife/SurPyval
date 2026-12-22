@@ -62,6 +62,7 @@ from surpyval.multivariate.nonparametric.lin_ying import (
     check_common_censoring,
 )
 from surpyval.serialisation import SerialisableMixin
+from surpyval.utils.dataframe import fit_from_columns, float_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
     NO_LIKELIHOOD,
@@ -812,7 +813,9 @@ class BivariateNonParametric(SerialisableMixin):
                 return S if on == "sf" else 1 - S1 - S2 + S
 
             draws = self._bootstrap(grid, stat, n_boot, random_state)
-            out = percentile_interval(draws, alpha_ci, bound, value)
+            out = percentile_interval(
+                draws, alpha_ci, bound, value, alternative="method='wald'"
+            )
             out = out.reshape(len(flat), len(sides))
         if bound != "two-sided":
             out = out[:, 0]
@@ -1249,27 +1252,7 @@ class Dabrowska:
         ... )
         array([0.5])
         """
-        from surpyval.utils.dataframe import (
-            call_fit,
-            frame_column,
-            frame_columns,
-            require_frame,
-        )
-
-        df = require_frame(df)
-        arrays: dict[str, Any] = {
-            "x": frame_columns(df, x_cols, "x_cols", time=True).astype(float)
-        }
-        if c_cols is not None:
-            arrays["c"] = frame_columns(df, c_cols, "c_cols", time=False)
-        if n_col is not None:
-            arrays["n"] = frame_column(df, n_col, "n_col")
-        names = {"x": "x_cols", "c": "c_cols", "n": "n_col"}
-        options = {
-            "estimator": estimator,
-            "common_censoring": common_censoring,
-        }
-        return call_fit(cls, arrays, names, options)
+        return fit_from_columns(cls, locals(), read={"x_cols": float_columns})
 
     @classmethod
     def fit(

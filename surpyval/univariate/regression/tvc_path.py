@@ -45,6 +45,7 @@ covariates are fitted as the steps they were read at, with ``fit_tvc``.
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable
 from typing import Any
@@ -97,6 +98,22 @@ _W_GAUSS = np.zeros(15)
 _W_GAUSS[[1, 3, 5]] = _WG[:3]
 _W_GAUSS[[13, 11, 9]] = _WG[:3]
 _W_GAUSS[7] = _WG[3]
+
+
+def _end_weights() -> npt.NDArray:
+    """The weights ``(2, 15)`` on the values at the 15 nodes of the
+    polynomial through them, at the panel's two ends, -1 and 1."""
+    apart = _NODES[:, None] - _NODES[None, :]
+    np.fill_diagonal(apart, 1.0)
+    out = np.empty((2, _NODES.size))
+    for row, end in enumerate((-1.0, 1.0)):
+        to_end = np.tile(end - _NODES, (_NODES.size, 1))
+        np.fill_diagonal(to_end, 1.0)
+        out[row] = np.prod(to_end / apart, axis=1)
+    return out
+
+
+_W_ENDS = _end_weights()
 
 #: A path whose knots and query times need more panels than this raises a
 #: ``ValueError`` (it repeats too often for the horizon asked); refinement
@@ -235,6 +252,12 @@ class CovariatePath:
         self._knots = np.asarray(knots, dtype=float)
         self.period = period
         self._kind = kind
+        # Whether its kinks and jumps are looked for though it has knots
+        # (``finely_cut``)
+        self._looked_for = False
+        # Whether a call along it looks for a brief change it missed
+        # (``without_check``)
+        self._checked = kind == "callable"
         # Where the path starts: the first point of a path through points
         # (it gives no value before it); a function, or a pattern that
         # repeats, has a value at every time.
@@ -374,11 +397,23 @@ class CovariatePath:
         ``func`` takes a one-dimensional array of ``n`` times and returns
         the covariate at each, shape ``(n,)`` (for one covariate) or
         ``(n, p)``; a scalar is taken as constant. Its values must be
-        finite. The quadrature finds kinks and jumps by refining around
-        them, but list any you know in ``breakpoints`` so the panels line
-        up with them: it is faster and certain. With ``period`` the path at
-        ``t`` is ``func(t mod period)``, so ``func`` need only describe one
-        period, and ``breakpoints`` lie in ``[0, period]``.
+        finite. List the times of its kinks and jumps in ``breakpoints``:
+        the quadrature's panels then line up with them, and only then is a
+        path made of flat stretches integrated exactly (to rounding).
+        With none given a jump or kink is looked for: a jump is reached to
+        about ``1e-10`` of the cumulative hazard and a kink to a few
+        ``1e-9``. A brief change, one that comes and goes between a few of
+        the times sampled (a short pulse on an otherwise flat path), can be
+        missed whole. Each call along the path looks for one, listed
+        breakpoints or not: it computes the cumulative hazard at the last
+        time asked again, at several thousand times spread evenly, and warns
+        where that differs. One briefer than about 1/2,500 of the time to
+        there (of the period, for a path that repeats, and for a mean of the
+        time by which 95% have failed) can still be missed with no warning,
+        as can one that changes the answer by less than a millionth. With
+        ``period`` the path at ``t`` is ``func(t mod period)``, so ``func``
+        need only describe one period, and ``breakpoints`` lie in
+        ``[0, period]``.
 
         Parameters
         ----------
@@ -387,7 +422,8 @@ class CovariatePath:
         p : int, optional
             Number of covariates. Default 1.
         breakpoints : array_like, optional
-            Times at which ``func`` has a kink or a jump.
+            Times at which ``func`` has a kink or a jump: all of them, as
+            with any given the others are not looked for as closely.
         period : float, optional
             The repetition period, if the path repeats.
 
@@ -501,6 +537,15 @@ class CovariatePath:
         if known.any():
             out[known] = self._values(u[known])
         return out
+
+    @property
+    def _unmarked(self) -> bool:
+        """Whether the path is a function given with no breakpoints: its
+        kinks and jumps, if it has any, are then for the quadrature to
+        find (:func:`hidden_error`, #1918)."""
+        return self._kind == "callable" and (
+            self._knots.size == 0 or self._looked_for
+        )
 
     def _n_breakpoints(self, t_max: float) -> int:
         """How many breakpoints :meth:`breakpoints` would return up to
@@ -680,18 +725,58 @@ class CovariatePath:
 # Families supply ``panel_terms(a, b)``: for panels [a_i, b_i] it returns the
 # exact frozen-covariate increment on each, the correction integrand at the
 # 15 Kronrod nodes of each, the |integrand| there (for the rounding floor)
-# and an optional per-panel flag. The engine knows nothing about families.
+# and an optional per-panel flag; along a path whose kinks and jumps are not
+# known, also a fifth array, each panel's :func:`hidden_error`. The engine
+# knows nothing about families.
+
+
+def inside_ends(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
+    """A time just inside each end of the panels ``[a, b]``, ``(m, 2)``: a
+    few ulps in, so that a jump at the end itself (the end of a period)
+    is not read from its other side."""
+    ulps = 16 * np.finfo(float).eps * np.maximum(np.abs(a), np.abs(b))
+    nudge = np.minimum(ulps, 0.25 * (1.0 + _NODES[0]) * (b - a))
+    return np.column_stack([a + nudge, b - nudge])
+
+
+def hidden_error(
+    a: npt.NDArray, b: npt.NDArray, g: npt.NDArray, ends: npt.NDArray
+) -> npt.NDArray:
+    """
+    The error on each panel ``[a, b]`` that its 15 nodes cannot show
+    (#1918): a jump or a kink between the outermost node and the panel's
+    end changes no value at a node, so the Kronrod and Gauss sums agree
+    however large it is. (One jump between any other two nodes always
+    sets them apart.) ``g`` holds the integrand at the nodes and ``ends``
+    its values just inside the two ends (:func:`inside_ends`); the
+    polynomial through the nodes, carried on to the end, is what the
+    quadrature took the integrand to be there, and its distance from the
+    value at the end, over the length between the node and the end, is the
+    error. For an integrand smooth on the panel it is rounding.
+    """
+    outer = g[:, [0, -1]]
+    with np.errstate(invalid="ignore", over="ignore"):
+        carried = np.column_stack(
+            [outer[:, k] + (g - outer[:, [k]]) @ _W_ENDS[k] for k in range(2)]
+        )
+        gap = 0.5 * (b - a) * (1.0 + _NODES[0])
+        out = gap * np.abs(ends - carried).sum(axis=1)
+    # An integrand infinite at an end (a hazard singular at 0) or that
+    # overflows says nothing about the path.
+    return np.where(np.isfinite(out), out, 0.0)
 
 
 def _evaluate_panels(
     panel_terms: Callable, a: npt.NDArray, b: npt.NDArray
 ) -> tuple[npt.NDArray, ...]:
-    exact, g, scale, flag = panel_terms(a, b)
+    exact, g, scale, flag, *hidden = panel_terms(a, b)
     half = 0.5 * (b - a)
     with np.errstate(invalid="ignore", over="ignore"):
         kronrod = half * (g @ _W_KRONROD)
         gauss = half * (g @ _W_GAUSS)
         err = np.abs(kronrod - gauss)
+        if hidden:
+            err = np.maximum(err, hidden[0])
         noise = _ROUNDING * half * (scale @ _W_KRONROD)
         value = exact + kronrod
     # A hazard that overflows on a panel (one growing exponentially along
@@ -953,6 +1038,69 @@ def mirrored(path: CovariatePath) -> CovariatePath:
     )
 
 
+#: The equal panels :func:`finely_cut` starts from, over the time asked
+#: or over each period. The widest gap between the nodes of a panel is a
+#: tenth of it, so a change longer than 1/2,460 of the time is read.
+_CHECK_CUTS = 256
+#: The most periods the check for a brief change goes over.
+_CHECK_PERIODS = 8
+#: The relative difference in the cumulative hazard it reports: well above
+#: what the quadrature leaves at a kink or a jump that is not listed (a few
+#: 1e-9).
+_CHECK_RTOL = 1e-6
+
+
+def finely_cut(
+    path: CovariatePath, start: float, end: float, near: float = 0.0
+) -> CovariatePath:
+    """``path``, a function of time, with ``_CHECK_CUTS`` equal panels from
+    ``start`` to ``end`` (or over each period), and as many to ``near`` where
+    that is after ``start``, to begin the quadrature from:
+    a brief change that the nodes of its usual, wider panels all miss is
+    read on these."""
+    if path.period is None:
+        cuts = np.linspace(start, end, _CHECK_CUTS + 1)
+        if start < near < end:
+            more = np.linspace(start, near, _CHECK_CUTS + 1)
+            cuts = np.union1d(cuts, more)
+    else:
+        cuts = np.linspace(0.0, path.period, _CHECK_CUTS + 1)
+    knots = np.union1d(path._knots, cuts[1:-1])
+    out = CovariatePath(path._evaluate, path.p, knots, path.period, path._kind)
+    out._looked_for, out._checked = True, False
+    return out
+
+
+def without_check(path: Any) -> Any:
+    """``path`` (a step schedule as it is), for a search or a simulation
+    that evaluates it many times, with no look for a brief change at each."""
+    if not isinstance(path, CovariatePath):
+        return path
+    out = copy.copy(path)
+    out._checked = False
+    return out
+
+
+def warn_brief_change(what: str, found: float, read: float) -> None:
+    """One warning for a brief change of the path that a call missed:
+    ``what`` is ``found`` as computed, and ``read`` with the change."""
+    import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        "The covariate path seems to change briefly between the times it was "
+        "read at, and this answer missed that change: {} is {:.6g} as this "
+        "call computed it, and {:.6g} with the path read at more times. The "
+        "answer is returned as computed. "
+        "List the times at which the path jumps, in "
+        "CovariatePath.from_callable(..., breakpoints=[...]), and the change "
+        "is counted.".format(what, found, read),
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def step_path(schedule: Any) -> CovariatePath:
     """
     The :class:`CovariatePath` of a
@@ -997,6 +1145,69 @@ _TAIL_STEP = 4
 #: Breakpoints of the path within a stretch of the outer integral are
 #: panel edges there, up to this many (a fast cycle is left to refinement).
 _TAIL_KNOTS = 10_000
+#: The first stretch of the integral to infinity ends at ``scale *
+#: 2**_TAIL_FIRST``.
+_TAIL_FIRST = 6
+#: A survival still falling ever faster at the horizon is followed on, up to
+#: the time ``2**_TAIL_LAST``.
+_TAIL_LAST = 960
+#: Gregory's end correction, from the left end of his formula: for a
+#: smooth ``f`` that falls to 0, :math:`\sum_{j \ge 0} f(j) = \int_0^\infty f
+#: + \sum_k G_k \Delta^k f(0)`, with these ``G_k`` and the forward
+#: differences :math:`\Delta^k f(0)`.
+_GREGORY = (0.5, -1 / 12, 1 / 24, -19 / 720, 3 / 160, -863 / 60480)
+
+
+def gregory_sum(values: npt.ArrayLike, integral: float) -> tuple[float, float]:
+    r"""
+    :math:`\sum_{j \ge 0} f(j)` for a smooth ``f`` that falls to 0, from
+    :math:`\int_0^\infty f` (``integral``) and its first values ``f(0)``,
+    ..., ``f(5)`` (``values``), by Gregory's formula: the integral and the
+    end corrections of :data:`_GREGORY`. Returns the sum and the size of
+    the last correction, as an estimate of the error: each difference is
+    smaller than the one before by about the ratio of the spacing to the
+    scale on which ``f`` changes.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> a = 0.01
+    >>> total, err = gregory_sum(np.exp(-a * np.arange(6)), 1 / a)
+    >>> bool(abs(total - 1 / -np.expm1(-a)) < 1e-13 * total)
+    True
+    >>> bool(err < 1e-13 * total)
+    True
+    """
+    d = np.asarray(values, dtype=float)
+    if d.shape != (len(_GREGORY),):
+        raise ValueError(f"gregory_sum needs {len(_GREGORY)} values")
+    total = float(integral)
+    term = 0.0
+    for coefficient in _GREGORY:
+        term = coefficient * float(d[0])
+        total += term
+        d = np.diff(d)
+    return total, abs(term)
+
+
+def _rest_of_tail(adds: list[float], target: float) -> float | None:
+    r"""
+    What is left of the integral of a survival after stretches that added
+    ``adds``, each ``2**_TAIL_STEP`` times as long as the one before (the
+    first apart). Where the survival falls as :math:`t^{-b}`, a stretch
+    adds :math:`r = 2^{4 (1 - b)}` times what the one before added, and
+    what is left is a geometric series for :math:`b > 1`, and infinite for
+    :math:`b \le 1` (``r`` is 16 for one that has levelled off). ``None``
+    while ``r`` still falls, or changes by enough to move the series by
+    more than ``target``.
+    """
+    before, r = adds[-2] / adds[-3], adds[-1] / adds[-2]
+    if r >= 1 - 1e-9:
+        return np.inf if r >= (1 - 1e-6) * before else None
+    # (1e-14: the rounding error of the two ratios)
+    change = max(abs(r - before) - 1e-14, 0.0)
+    error = adds[-1] * change / (1 - r) ** 2
+    return adds[-1] * r / (1 - r) if error <= target else None
 
 
 def integrate_to_infinity(
@@ -1006,6 +1217,8 @@ def integrate_to_infinity(
     rtol: float,
     knots: Callable[[float], npt.NDArray] | None = None,
     edges_out: list | None = None,
+    unmarked: bool = False,
+    settled: float | None = None,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
@@ -1025,7 +1238,36 @@ def integrate_to_infinity(
     a fraction never fails), the integral so far and ``(T, f(T))``. The
     final panel edges (from ``origin``) are appended to ``edges_out``,
     when given, to integrate on again with no refinement
-    (:func:`integrate_on`).
+    (:func:`integrate_on`). ``unmarked`` says that ``f`` may jump at times
+    ``knots`` does not list, which are looked for (:func:`hidden_error`).
+
+    ``settled`` is given for a survival function, whose integral can be
+    finite though it falls no faster than a power of ``t`` (what is left of
+    a log-logistic one of shape 1.2 past :math:`10^{50}` scales is still
+    ``rtol`` of its mean): the time past ``origin`` from which nothing
+    changes ``f`` but ``t`` itself (0 at a fixed covariate row; ``inf``
+    along a path, whose tail is looked at from the horizon on only). What
+    is left past a stretch is then added as a geometric series as soon as
+    ``f`` falls as a power of ``t`` to the accuracy asked
+    (:func:`_rest_of_tail`), and a survival that falls ever faster (a
+    log-normal one of a large ``sigma``) is followed past the horizon.
+
+    Examples
+    --------
+    The mean of a log-logistic life of scale 1 and shape ``b`` is
+    :math:`(\pi / b) / \sin(\pi / b)` for ``b > 1``, and infinite for
+    ``b <= 1``:
+
+    >>> import numpy as np
+    >>> def tail_of(b):
+    ...     return integrate_to_infinity(
+    ...         lambda t: 1 / (1 + t**b), 0.0, 1.0, 1e-10, settled=0.0
+    ...     )
+    >>> mean, tail = tail_of(1.2)
+    >>> bool(np.isclose(mean, (np.pi / 1.2) / np.sin(np.pi / 1.2), 1e-9))
+    True
+    >>> tail is None, tail_of(0.9)[1] is None
+    (True, False)
     """
 
     # The outer edges so far. They are passed with every call: an
@@ -1044,8 +1286,15 @@ def integrate_to_infinity(
         m = a.shape[0]
         mid, half = 0.5 * (a + b), 0.5 * (b - a)
         u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
-        values = at(u).reshape(m, -1)
-        return np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+        if unmarked:
+            u = np.concatenate([u, inside_ends(a, b).ravel()])
+        found = at(u)
+        values = found[: m * _NODES.size].reshape(m, -1)
+        out = np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+        if not unmarked:
+            return out
+        ends = found[m * _NODES.size :].reshape(m, 2)
+        return *out, hidden_error(a, b, values, ends)
 
     def stretch(lo: float, edges: npt.NDArray) -> npt.NDArray:
         # The panel edges of [lo, edges[-1]], with the knots inside it.
@@ -1058,17 +1307,22 @@ def integrate_to_infinity(
         return np.unique(edges)
 
     edges = stretch(
-        0.0, np.concatenate([[0.0], scale * 2.0 ** np.arange(-30, 7)])
+        0.0,
+        np.concatenate(
+            [[0.0], scale * 2.0 ** np.arange(-30, _TAIL_FIRST + 1)]
+        ),
     )
     seen[0] = edges
     total = 0.0
+    adds: list[float] = []
     while True:
         with np.errstate(invalid="ignore", over="ignore"):
             # inf - inf where f has overflowed; caught below.
             res = integrate_panels(terms, edges, rtol)
         if edges_out is not None:
             edges_out.append(res["edges"])
-        total += float(np.sum(res["value"]))
+        adds.append(float(np.sum(res["value"])))
+        total += adds[-1]
         end = float(edges[-1])
         seen[0] = np.union1d(seen[0], edges[:-1])
         f_end = float(at(np.array([end]))[0])
@@ -1078,9 +1332,68 @@ def integrate_to_infinity(
         with np.errstate(invalid="ignore", over="ignore"):
             if f_end * end <= rtol * abs(total):
                 return total, None
-        if end >= scale * 2.0**_TAIL_DOUBLINGS:
+        beyond = end >= scale * 2.0**_TAIL_DOUBLINGS
+        if (
+            settled is not None
+            and (beyond or end >= settled)
+            and len(adds) > 3
+            and adds[-3] > 0
+        ):
+            rest = _rest_of_tail(adds, rtol * abs(total))
+            if rest is None:
+                beyond = end >= 2.0**_TAIL_LAST
+            elif np.isfinite(rest):
+                return total + rest, None
+        if beyond:
             return total, (origin + end, f_end)
         edges = stretch(end, end * 2.0 ** np.arange(0, _TAIL_STEP + 1))
+
+
+def integrate_life(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    origin: float,
+    hazard: Callable[[npt.NDArray], npt.NDArray],
+) -> float:
+    r"""
+    :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
+    that falls to 0 as a survival function does, or ``inf`` where it falls
+    too slowly, in any unit of time (``nan`` where ``func`` has no value at
+    some of the times).
+
+    It is :func:`integrate_to_infinity` with panels scaled by how long the
+    cumulative ``hazard`` takes to grow by 1 from ``origin`` (a power of
+    2; 1 where it never does): the nodes of a rule over the whole
+    half-line are at most a few hundred from ``origin`` in any unit, so
+    lives of ten million cycles gave -1, and lives of 1e-5, 0.
+
+    Examples
+    --------
+    A mean life of ten million cycles:
+
+    >>> import numpy as np
+    >>> mean = integrate_life(
+    ...     lambda t: np.exp(-t / 1e7), 0.0, lambda t: t / 1e7
+    ... )
+    >>> bool(np.isclose(mean, 1e7, rtol=1e-9))
+    True
+    """
+    steps = 2.0 ** np.arange(-100, 101)
+    with np.errstate(all="ignore"):
+        H = np.asarray(hazard(origin + np.append(steps, 0.0)), dtype=float)
+        grown = H[:-1] - H[-1] >= 1.0
+
+        def quiet(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                return np.asarray(func(t), dtype=float)
+
+        value, tail = integrate_to_infinity(
+            quiet,
+            origin,
+            float(steps[np.argmax(grown)]) if grown.any() else 1.0,
+            1e-11,
+            settled=0.0,
+        )
+    return value if tail is None or np.isnan(value) else np.inf
 
 
 def integrate_on(
@@ -1104,3 +1417,104 @@ def integrate_on(
     with np.errstate(invalid="ignore", over="ignore"):
         res = integrate_panels(terms, edges, 0.0, max_rounds=0)
     return float(np.sum(res["value"]))
+
+
+#: Each stretch between a periodic path's breakpoints is cut into this many
+#: Kronrod panels by :func:`period_average`.
+_PERIOD_SPLIT = 4
+
+
+def period_average(
+    func: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    path: CovariatePath,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    r"""
+    :math:`\frac{1}{P} \int_0^P f(t + s, s)\, ds` at each time ``t``, for
+    the periodic ``path`` of period :math:`P`: ``func(u, v)`` is the
+    integrand at the times ``u`` with the covariate read at ``v``. With the
+    covariate read at its phase in the period, the average is as smooth in
+    ``t`` as the model's baseline, and at a whole number of periods it is
+    the average of the integrand along the path over the next period.
+
+    Each stretch between the path's breakpoints in the period is cut into
+    ``_PERIOD_SPLIT`` panels of 15 Kronrod nodes, so a path smooth between
+    its breakpoints is integrated to rounding.
+    """
+    assert path.period is not None
+    period = float(path.period)
+    t = np.asarray(t, dtype=float).ravel()
+    pattern = np.unique(
+        np.concatenate([[0.0, period], np.mod(path._knots, period)])
+    )
+    frac = np.arange(_PERIOD_SPLIT + 1) / _PERIOD_SPLIT
+    lo, hi = pattern[:-1], pattern[1:]
+    a = (lo[:, None] + (hi - lo)[:, None] * frac[:-1]).ravel()
+    b = (lo[:, None] + (hi - lo)[:, None] * frac[1:]).ravel()
+    half = 0.5 * (b - a)
+    s = ((0.5 * (a + b))[:, None] + half[:, None] * _NODES).ravel()
+    weights = (half[:, None] * _W_KRONROD).ravel()
+    u = (t[:, None] + s[None, :]).ravel()
+    v = np.broadcast_to(s, (t.shape[0], s.shape[0])).ravel()
+    values = np.asarray(func(u, v), dtype=float).reshape(t.shape[0], -1)
+    return (values @ weights) / period
+
+
+def integrate_rate_to_infinity(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    origin: float,
+    scale: float,
+    rtol: float,
+    knots: Callable[[float], npt.NDArray] | None = None,
+    edges_out: list | None = None,
+    unmarked: bool = False,
+) -> tuple[float, tuple[float, float] | None]:
+    r"""
+    :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a hazard, or a rate
+    of ageing, along a path: the cumulative hazard (or accelerated age)
+    gained after ``origin``, for a query at ``t = inf`` (#1652).
+
+    It is :func:`integrate_to_infinity`, whose result is returned where
+    the integral converges. Unlike a survival function, a hazard need not
+    fall away, and where ``f`` has not by the horizon ``T`` the last two
+    stretches, ``[T / 256, T / 16]`` and ``[T / 16, T]``, are compared:
+    if the integral over the later one is at least that over the earlier
+    (of the same sign), ``f`` falls no faster than ``1 / t`` there and
+    the integral diverges, ``inf`` (``-inf`` for a negative one). An
+    integral that is not finite already is returned as it is. Otherwise
+    ``f`` is still falling, too slowly to tell whether its integral
+    converges: the integral so far is returned with ``(T, f(T))``.
+    ``edges_out`` and ``unmarked`` are as for
+    :func:`integrate_to_infinity`.
+    """
+    value, tail = integrate_to_infinity(
+        func, origin, scale, rtol, knots, edges_out, unmarked
+    )
+    if tail is None:
+        return value, None
+    if not np.isfinite(value):
+        return value, None
+    end = tail[0] - origin
+    edges = end * 2.0 ** np.arange(-2 * _TAIL_STEP, 1, dtype=float)
+    split = end * 2.0**-_TAIL_STEP
+    if knots is not None:
+        inside = np.asarray(knots(origin + end), dtype=float) - origin
+        inside = inside[(inside > edges[0]) & (inside < end)]
+        if inside.size <= _TAIL_KNOTS:
+            edges = np.unique(np.concatenate([edges, inside]))
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        m = a.shape[0]
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        values = np.asarray(func(origin + u), dtype=float).reshape(m, -1)
+        return np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
+
+    with np.errstate(invalid="ignore", over="ignore"):
+        res = integrate_panels(terms, edges, rtol)
+    later = res["edges"][:-1] >= split
+    before = float(np.sum(res["value"][~later]))
+    after = float(np.sum(res["value"][later]))
+    if before * after > 0 and abs(after) >= abs(before):
+        return math.copysign(np.inf, after), None
+    return value, tail

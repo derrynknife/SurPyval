@@ -47,8 +47,7 @@ method-of-moments estimate of the shrinkage, in place of the maximum
 likelihood one.
 
 Each record's ``*_cb`` methods give parametric bootstrap bounds
-(``method="parametric_bootstrap"``, the default; ``"bootstrap"``, its old
-name, is deprecated until v0.34), conditional on the model: the whole
+(``method="parametric_bootstrap"``), conditional on the model: the whole
 test is simulated again from the fitted mode population (which modes
 surface, how often and, for the AMPM, when), each surfaced mode is given a
 fix-effectiveness factor drawn from the assessed ones, and the projection
@@ -410,9 +409,8 @@ class AMPMProjection:
             ``"upper"``.
         method : str, optional
             ``"parametric_bootstrap"``, the only bound built (data
-            simulated from the fitted model, so it is conditional on it;
-            ``"bootstrap"``, its old name, is deprecated and will be
-            removed in v0.34): the projection combines
+            simulated from the fitted model, so it is conditional on it):
+            the projection combines
             a fitted population with assessed factors, and its estimates
             sit on the edge of their range for tests a little smaller than
             the one seen, where Wald and likelihood-ratio approximations
@@ -443,14 +441,7 @@ class AMPMProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(27.6)
         """
-        tail, method = _boot_tail(
-            alpha_ci,
-            bound,
-            method,
-            target,
-            n_boot,
-            f"{type(self).__name__}.intensity_cb",
-        )
+        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         times = np.asarray(self.T if t is None else t, dtype=float)
         if np.any(np.isnan(times)) or np.any(times < 0):
             raise ValueError("t must be times from 0 (inf for the limit).")
@@ -480,7 +471,6 @@ class AMPMProjection:
         :meth:`intensity_cb`'s (the same replicates for the same seed), so
         a lower bound here is an upper bound on the intensity. See
         :meth:`intensity_cb` for the arguments."""
-        method = _renamed_method(f"{type(self).__name__}.mtbf_cb", method)
         return _reciprocal_bounds(
             lambda b: self.intensity_cb(
                 t,
@@ -505,9 +495,6 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_intensity`, ``intensity_cb(T)``."""
-        method = _renamed_method(
-            f"{type(self).__name__}.projected_intensity_cb", method
-        )
         return self.intensity_cb(
             None,
             alpha_ci,
@@ -529,9 +516,6 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_mtbf`, ``mtbf_cb(T)``."""
-        method = _renamed_method(
-            f"{type(self).__name__}.projected_mtbf_cb", method
-        )
         return self.mtbf_cb(
             None,
             alpha_ci,
@@ -1070,14 +1054,7 @@ class SteinProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(24.4)
         """
-        tail, method = _boot_tail(
-            alpha_ci,
-            bound,
-            method,
-            target,
-            n_boot,
-            f"{type(self).__name__}.projected_intensity_cb",
-        )
+        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         est, real = _stein_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
@@ -1101,9 +1078,6 @@ class SteinProjection:
         """Bounds on :attr:`projected_mtbf`: the reciprocals of
         :meth:`projected_intensity_cb`'s (the same replicates for the same
         seed)."""
-        method = _renamed_method(
-            f"{type(self).__name__}.projected_mtbf_cb", method
-        )
         return _reciprocal_bounds(
             lambda b: self.projected_intensity_cb(
                 alpha_ci,
@@ -1441,14 +1415,7 @@ class DiscreteSteinProjection:
         ... ).round(3)
         np.float64(0.736)
         """
-        tail, method = _boot_tail(
-            alpha_ci,
-            bound,
-            method,
-            target,
-            n_boot,
-            f"{type(self).__name__}.projected_reliability_cb",
-        )
+        tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         est, real = _adpm_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
         )
@@ -1889,30 +1856,16 @@ def adpm_stein_projection(
 
 
 _NO_OTHER_BOUND = (
-    "A maturity projection has only bootstrap bounds: it combines a fitted "
-    "mode population with assessed fix-effectiveness factors, and its "
-    "estimates sit on the edge of their range (no shrinkage, or no growth) "
-    "for tests a little smaller than this one, where Wald and "
-    "likelihood-ratio approximations fail. Use "
+    "A maturity projection has only parametric bootstrap bounds (the test "
+    "simulated again from the fitted model): it combines a fitted mode "
+    "population with assessed fix-effectiveness factors, and its estimates "
+    "sit on the edge of their range (no shrinkage, or no growth) for tests "
+    "a little smaller than this one, where Wald and likelihood-ratio "
+    "approximations fail; and one test is one series of failures, with no "
+    "independent units for the case bootstrap to resample. Use "
     "method='parametric_bootstrap'."
 )
 _TARGETS = ("realised", "expected")
-
-
-def _renamed_method(where: str, method: Any) -> Any:
-    """``method``, with ``"bootstrap"``, the old name of these bounds'
-    parametric bootstrap, read as ``"parametric_bootstrap"`` with a
-    ``FutureWarning`` naming ``where`` (until v0.34)."""
-    from surpyval.utils.deprecation import REMOVED_IN, renamed_value
-
-    return renamed_value(
-        where,
-        "method",
-        method,
-        {"bootstrap": "parametric_bootstrap"},
-        removed_in=REMOVED_IN,
-        same="the same seeded draws and bound",
-    )
 
 
 def _boot_tail(
@@ -1921,17 +1874,10 @@ def _boot_tail(
     method: str,
     target: str,
     n_boot: Any,
-    owner: str = "",
-) -> tuple[float, str]:
-    """Check a ``*_cb`` call's arguments; the tail of each percentile and
-    the method. ``"bootstrap"``, the old name of these bounds' parametric
-    bootstrap, is read as ``"parametric_bootstrap"`` with a
-    ``FutureWarning`` until v0.34 (``"bootstrap"`` is the case bootstrap
-    everywhere; the maintainer, 12 Dec 2026). ``owner`` names the bound
-    in the warning (``Class.method``)."""
+) -> float:
+    """Check a ``*_cb`` call's arguments; the tail of each percentile."""
     check_alpha_ci(alpha_ci)
     check_option("bound", bound, BOUNDS)
-    method = _renamed_method(owner or "maturity projection", method)
     check_option("method", method, ("parametric_bootstrap",), _NO_OTHER_BOUND)
     check_option(
         "target",
@@ -1948,7 +1894,7 @@ def _boot_tail(
         raise ValueError(
             f"n_boot must be a whole number, 2 or more; got {n_boot!r}."
         )
-    return (alpha_ci / 2 if bound == "two-sided" else alpha_ci), method
+    return alpha_ci / 2 if bound == "two-sided" else alpha_ci
 
 
 def _defined_rows(values: np.ndarray) -> np.ndarray:
@@ -1985,8 +1931,12 @@ def _boot_bounds(
     replicates' errors ``z(est) - z(real)`` give ``z(point) - error``
     quantiles, mapped back.
     """
+    from surpyval._bootstrap import warn_end_refits
+
+    alpha_ci = 2 * tail if bound == "two-sided" else tail
     if real is None:
         draws = _defined_rows(est)
+        warn_end_refits(draws, alpha_ci, bound, default_rule=True)
         lo = np.quantile(draws, tail, axis=0)
         hi = np.quantile(draws, 1 - tail, axis=0)
     else:
@@ -2000,6 +1950,7 @@ def _boot_bounds(
         # 1 (a reliability): an error of -inf on z, kept, since it is a
         # real outcome of such a test.
         error = _defined_rows(z(est) - z(real))
+        warn_end_refits(error, alpha_ci, bound, default_rule=True)
         z_low = z(point) - np.quantile(error, 1 - tail, axis=0)
         z_high = z(point) - np.quantile(error, tail, axis=0)
         if scale == "log":

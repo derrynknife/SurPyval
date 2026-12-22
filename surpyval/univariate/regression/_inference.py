@@ -16,6 +16,10 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval.univariate._quantile_at_share import (
+    Share,
+    warn_quantile_at_share,
+)
 from surpyval.utils.linalg import (
     bound_signs,
     cb_link,
@@ -40,6 +44,7 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import warn_no_covariance
 
+from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound
 
 if TYPE_CHECKING:
@@ -135,6 +140,8 @@ class InferenceMixin:
             valid: Any = True,
             stacklevel: int = 4,
         ) -> npt.NDArray | None: ...
+
+        def _warn_wald_past_support(self, *args: Any) -> None: ...
 
     # -- confidence bounds -------------------------------------------------
 
@@ -656,8 +663,17 @@ class InferenceMixin:
         cluster : array_like, optional
             With ``robust=True``, a cluster label for each row given to
             the fit (as for :meth:`robust_covariance`).
+
+        See Also
+        --------
+        bound_check : Check one such bound: the model is fitted again with the
+            parameter held at it.
+        coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
+        from surpyval._likelihood_ratio.check import bound_as_asked
+        from surpyval.univariate.parametric._bound_check import advice
+
         from ._bootstrap import bound_method, param_cb_bootstrap
         from ._likelihood_ratio import param_cb_lr
 
@@ -683,11 +699,25 @@ class InferenceMixin:
                     ", ".join(names[self.k_dist :]),
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(
+                method, n_boot, random_state, robust, cluster
+            ),
+        )
+        if aliased is not None:
+            return aliased
         if lr:
-            return param_cb_lr(self, name, alpha_ci, bound)
+            # (a warning about it says to check it with bound_check, where
+            # the model has it)
+            instead = advice(self, name, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
-            check_option("bound", bound, BOUNDS)
             return param_cb_bootstrap(
                 self, idx, alpha_ci, bound, n_boot, random_state, method
             )
@@ -705,6 +735,32 @@ class InferenceMixin:
         return wald_bound_on_support(
             p_hat, var, lower, upper, alpha_ci, bound, name=name
         )
+
+    def _check_param_cb(
+        self,
+        method: str,
+        n_boot: Any,
+        random_state: Any,
+        robust: bool,
+        cluster: Any,
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing computed: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method in ("bootstrap", "bca"):
+            from surpyval._bootstrap import check_n_boot, check_refits
+
+            from ._bootstrap import resampling
+
+            check_n_boot(n_boot)
+            resampling(self)
+            check_refits(n_boot, random_state)
+        elif robust:
+            from ._robust import _cluster_labels, refuse_robust
+
+            refuse_robust(self)  # type: ignore[arg-type]
+            if cluster is not None:
+                _cluster_labels(self, cluster)  # type: ignore[arg-type]
 
     @keeps_query_shape
     def cb(
@@ -733,7 +789,10 @@ class InferenceMixin:
         was on the logit before v0.22). Each keeps ``sf`` in ``(0, 1)``,
         and is formed from the cumulative hazard so the ``Hf`` bound has
         no ceiling where ``sf`` underflows. ``hf``/``df`` use a log-scale
-        bound (so they stay positive).
+        bound (so they stay positive). On an additive hazards model one
+        warning counts the covariate rows at which the Wald bound can reach
+        parameters whose failure rate ``h_0(x) + beta'Z`` is negative,
+        where the model is not a distribution: it is approximate there.
 
         ``method="lr"`` gives the likelihood-ratio bound instead, as for
         the univariate models' ``cb(method="lr")``: at each ``x`` and row
@@ -790,7 +849,9 @@ class InferenceMixin:
             Times at which to evaluate the bound(s).
         Z : array like
             A single covariate vector, used at every ``x`` (one row per
-            ``x`` is paired element-wise, as for :meth:`sf`).
+            ``x`` is paired element-wise, as for :meth:`sf`, and a single
+            ``x`` is used for every row, a bound per row), by every
+            ``method``. Other row counts are refused.
         on : {'sf', 'ff', 'Hf', 'hf', 'df'}, optional
             The function to bound. Default ``'sf'``.
         alpha_ci : float, optional
@@ -826,6 +887,10 @@ class InferenceMixin:
         -------
         numpy array
             The confidence bound(s) on ``on`` at each ``x``.
+
+        See Also
+        --------
+        coverage_check : Simulate how often such bounds hold the truth.
         """
         check_alpha_ci(alpha_ci)
         from ._bootstrap import bound_method, cb_bootstrap
@@ -858,7 +923,7 @@ class InferenceMixin:
             )
         if method != "wald":
             if lr:
-                out = cb_lr(self, x, Z, on, alpha_ci, bound)
+                out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
             else:
                 out = cb_bootstrap(
                     self,
@@ -881,9 +946,13 @@ class InferenceMixin:
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
             )
-            return _nan_outside(
+            out = _nan_outside(
                 log_transformed_cb(est, se, alpha_ci, bound), outside
             )
+            self._warn_wald_past_support(
+                "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+            )
+            return out
 
         # Below the support nothing has happened yet: H is 0 there, as
         # for sf (the bound is then the estimate, sf = 1). An additive
@@ -901,7 +970,7 @@ class InferenceMixin:
             S = np.asarray(self.model.sf(x_in, Zp, *p), dtype=float)
             return np.where(below, 1.0, S)
 
-        return _nan_outside(
+        out = _nan_outside(
             self._sf_bounds(
                 H_of,
                 sf_of,
@@ -914,6 +983,10 @@ class InferenceMixin:
             ),
             outside,
         )
+        self._warn_wald_past_support(
+            "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+        )
+        return out
 
     @keeps_query_shape
     def quantile_cb(
@@ -956,10 +1029,16 @@ class InferenceMixin:
             baseline on the whole line), from its gradient in the
             parameters, :math:`\partial t_p / \partial\theta =
             -(\partial H / \partial\theta) / h` at :math:`t_p`, as for the
-            univariate models. ``'lr'`` is the likelihood-ratio bound: the
-            extreme of ``qf(p, Z)`` over the parameters' likelihood region,
-            as :meth:`cb` with ``method='lr'`` is for a function of time
-            (aliases as there); it is slower, and needs the data.
+            univariate models. On a zero-inflated or cure model it does
+            not follow the error of the share failed at 0, or that can
+            ever fail: where ``p`` is inside that share's own interval at
+            the row, on the side asked for, it warns. On an additive
+            hazards model it warns as :meth:`cb` does, of the rows where
+            it can reach a negative failure rate. ``'lr'`` is the
+            likelihood-ratio bound: the extreme of ``qf(p, Z)`` over the
+            parameters' likelihood region, as :meth:`cb` with
+            ``method='lr'`` is for a function of time (aliases as there);
+            it is slower, and needs the data.
             ``'bootstrap'`` is the percentile interval of the quantile
             over the case bootstrap refits of :meth:`cb`, and ``'bca'``
             the BCa interval of the same refits' quantiles, as there;
@@ -1091,12 +1170,98 @@ class InferenceMixin:
             se_t = se_H / h
         lower = float(self.distribution.support[0])
         if np.isfinite(lower):
-            return lower + log_transformed_cb(
+            out = lower + log_transformed_cb(
                 t_hat - lower, se_t, alpha_ci, bound
             )
-        alpha, signs = bound_signs(alpha_ci, bound)
-        out = t_hat[..., None] + signs * ndtri(1.0 - alpha) * se_t[..., None]
-        return out if bound == "two-sided" else out[..., 0]
+        else:
+            alpha, signs = bound_signs(alpha_ci, bound)
+            step = signs * ndtri(1.0 - alpha) * se_t[..., None]
+            out = t_hat[..., None] + step
+            out = out if bound == "two-sided" else out[..., 0]
+        if self._share_kind is not None:
+            self._warn_quantile_at_share(
+                probs, out, Zc, params, cov, alpha_ci, bound, robust
+            )
+        self._warn_wald_past_support(
+            "quantile_cb", rows, out, params, center, cov, alpha_ci, bound
+        )
+        return out
+
+    #: Whether the distribution at a row levels off below 1 (``"limit"``)
+    #: or starts with a mass at 0 (``"zero"``), at an estimated share:
+    #: ``None``, or with it ``_share_hazard``.
+    _share_kind: str | None = None
+
+    def _share_hazard(self, Z: Any, params: Any) -> Any:
+        """The cumulative hazard ``-log(1 - share)`` at the estimated share
+        of each (centred) row of ``Z``, for a model with a
+        ``_share_kind``."""
+        raise NotImplementedError
+
+    def _warn_quantile_at_share(
+        self,
+        probs: npt.NDArray,
+        out: npt.NDArray,
+        Zc: Any,
+        params: npt.NDArray,
+        cov: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        robust: bool,
+    ) -> None:
+        """Warn where the Wald bound ``out`` on the quantile is asked for
+        at a probability inside the row's own Wald interval of the share
+        failed at 0, or that can ever fail (#2013): the interval :meth:`cb`
+        gives ``ff`` at 0, or where it levels off."""
+
+        def H_of(q: Any) -> Any:
+            return self._share_hazard(Zc, q)
+
+        # (the quantile's upper bound goes with the share's lower limit,
+        # and its lower bound with the upper)
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        with np.errstate(all="ignore"):
+            share = -np.expm1(-np.asarray(H_of(params), dtype=float))
+            limits = self._sf_bounds(
+                H_of,
+                lambda q: np.exp(-H_of(q)),
+                params,
+                cov,
+                probs.shape,
+                "ff",
+                alpha_ci,
+                side,
+            )
+        low = high = None
+        if bound == "two-sided":
+            low, high = limits[..., 0], limits[..., 1]
+        elif bound == "upper":
+            low = limits
+        else:
+            high = limits
+
+        def instead() -> str | None:
+            from surpyval._bootstrap import offered_alternative
+
+            from ._bootstrap import bound_method
+
+            use = offered_alternative(
+                lambda kind: bound_method(self, "quantile_cb", kind, bca=True),
+                ("bootstrap",),
+            )
+            if use and robust:
+                use += " (without robust= and cluster=)"
+            return use and f"Use {use}, which includes the share's error."
+
+        warn_quantile_at_share(
+            probs,
+            out,
+            [Share(str(self._share_kind), share, low, high)],
+            alpha_ci,
+            bound,
+            instead,
+            " at the covariate row",
+        )
 
     @property
     def _cb_link(self) -> str:
@@ -1225,6 +1390,72 @@ def _data_bounds(offered: tuple[str, ...]) -> str:
 
 
 def offered_without_data(
+    owner: Any, name: str, offered: tuple[str, ...]
+) -> tuple[tuple[str, ...], dict]:
+    """The bound methods a regression model can run, and the reasons for
+    :func:`~surpyval.utils.validation.check_bound_method` of those it
+    cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
+    bound the model refuses as a documented gap (its ``_lr_gap``, a
+    ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    offered, reasons = _offered_by_data(owner, name, offered)
+    lr_gap = getattr(owner, "_lr_gap", None)
+    gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None
+    if gap is None:
+        return offered, reasons
+    reasons = {**reasons, "lr": gap}
+    gone = {"lr"}
+    if getattr(owner, "is_tvc", False):
+        # (a fit to time-varying covariates has no bootstrap either, and
+        # with the likelihood-ratio bound refused only the Wald bound runs)
+        why = (
+            "a resample would need each subject's covariate path, which a "
+            "fit to time-varying covariates does not keep"
+        )
+        for kind in ("bootstrap", "bca"):
+            if kind in offered:
+                reasons[kind] = (why, gap[1])
+                gone.add(kind)
+    return tuple(kind for kind in offered if kind not in gone), reasons
+
+
+def lr_gaps(parts: Any) -> tuple[str, str] | None:
+    """The documented likelihood-ratio gap of a model built on others (a
+    competing-risks regression's causes, a multi-state model's
+    transitions), as ``(why, use)`` for
+    :func:`~surpyval.utils.validation.check_bound_method`, or ``None``
+    where none of ``parts`` (``(label, model)`` pairs) has one: each
+    part's own ``_lr_gap``, so a composite refuses ``method='lr'`` with
+    its parts' reason. The composite calls it only where it holds its
+    data, so a restored one gives its refusal for want of the data, which
+    names what runs."""
+    from surpyval.utils.validation import bound_owner
+
+    found = []
+    for label, part in parts:
+        lr_gap = getattr(part, "_lr_gap", None)
+        gap = lr_gap() if callable(lr_gap) else None
+        if gap is not None:
+            found.append((label, bound_owner(part), gap))
+    if not found:
+        return None
+    grouped: dict = {}
+    for label, owner, gap in found:
+        grouped.setdefault((owner, gap), []).append(label)
+    clauses = []
+    for (owner, gap), labels in grouped.items():
+        why = gap[0]
+        if len(labels) == 1:
+            clauses.append(f"the model of {labels[0]} is a {owner}")
+        else:
+            named = ", ".join(labels[:-1]) + f" and {labels[-1]}"
+            clauses.append(f"the models of {named} are each a {owner}")
+            if why.startswith("its "):
+                why = "each one's " + why[len("its ") :]
+        clauses[-1] += f", and {why}"
+    return "; ".join(clauses), found[0][2][1]
+
+
+def _offered_by_data(
     owner: Any, name: str, offered: tuple[str, ...]
 ) -> tuple[tuple[str, ...], dict]:
     """The bound methods a regression model can run, and the reasons for

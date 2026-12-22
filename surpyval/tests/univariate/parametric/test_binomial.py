@@ -336,6 +336,40 @@ def test_580_binomial_n_is_known():
     np.testing.assert_array_equal(model.param_cb("n", bound="lower"), [1200.0])
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"method": "no-such-method"},
+        {"bound": "sideways"},
+        {"alpha_ci": 1.5},
+        {"alpha_ci": 0.0},
+    ],
+)
+def test_1937_binomial_n_checks_its_arguments_as_p_does(kwargs):
+    # n is known, but an unknown method, bound or alpha_ci is refused
+    # for it with the same message as for p (principle 2).
+    model = Binomial.fit([3], n_trials=1200)
+    with pytest.raises(ValueError) as on_p:
+        model.param_cb("p", **kwargs)
+    with pytest.raises(ValueError) as on_n:
+        model.param_cb("n", **kwargs)
+    assert str(on_n.value) == str(on_p.value)
+
+
+@pytest.mark.parametrize(
+    "method", [None, "exact", "wald", "lr", "jeffreys", "bootstrap", "BCa"]
+)
+def test_1937_binomial_n_is_its_value_by_every_method(method):
+    model = Binomial.fit([3], n_trials=1200)
+    np.testing.assert_array_equal(
+        model.param_cb("n", method=method), [1200.0, 1200.0]
+    )
+    np.testing.assert_array_equal(
+        model.param_cb("n", method=method, bound="upper", alpha_ci=0.1),
+        [1200.0],
+    )
+
+
 def test_580_bounds_survive_a_round_trip_and_need_counts():
     for model in _three_in_1200():
         restored = surv.from_dict(model.to_dict())

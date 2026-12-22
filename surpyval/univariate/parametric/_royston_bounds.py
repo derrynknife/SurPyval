@@ -137,7 +137,9 @@ def boot_eta(
     point = np.asarray(model.params, dtype=float)
     rb = model.__dict__.get("_refit_bounds")
     if rb is None or rb.point != point.tobytes():
-        rb = RefitBounds(lambda: _resampling(model), point)
+        rb = RefitBounds(
+            lambda: _resampling(model), point, alternative="method='lr'"
+        )
         model.__dict__["_refit_bounds"] = rb
     fits = rb.refits(n_boot, random_state)
     fits.warn(

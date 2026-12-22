@@ -204,14 +204,17 @@ def test_more_refusals(data):
 
 
 def test_large_sample_is_fast():
-    import time
+    # Counted, not timed (a clock measures the machine): the leave-one-out
+    # estimates are taken together, 444 lines of the package's code at
+    # 5,000 units. A refit per unit is a loop of at least a line a unit,
+    # 5,000 here: 4,000 fails it at once.
+    from surpyval.tests._work import counted_work
 
     rng = np.random.default_rng(7)
     x = rng.weibull(1.2, 5000)
     c = (rng.uniform(size=5000) < 0.3).astype(float)
-    start = time.perf_counter()
-    pseudo_survival(x, [0.5, 1.0], c)
-    assert time.perf_counter() - start < 10
+    with counted_work(max_lines=4_000):
+        pseudo_survival(x, [0.5, 1.0], c)
 
 
 def test_rmst_difference_coverage():

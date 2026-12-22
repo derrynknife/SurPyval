@@ -519,17 +519,25 @@ class EffortClock(_ClockFitter):
             # As the model's own fit: a search that ran to the edge of
             # the parameters stops at the likelihood of the model's
             # limit, here a power of the effort.
-            s = data.split_for_nhpp_likelihood()
-            with onp.errstate(divide="ignore"):
-                speeds = onp.sum(onp.log(self.effort.rate(s["x_o"])))
-            limits = [
-                _power_law_limit(self._on_effort(s), p) + speeds
-                for p in self.base._limit_powers()
-            ]
+            limits = self._limit_log_likelihoods(data)
             fitted = _log_likelihood(model)
             if limits and not fitted > max(limits) + LIMIT_MARGIN:
                 raise ValueError(self._no_growth(None, None))
         return model
+
+    def _limit_log_likelihoods(self, data: Any) -> list[float]:
+        """The greatest log-likelihood of each limit of a growth model
+        on this clock: the base model's limit, ``c u**p``, on the effort
+        ``u`` (none for a base model with no limit)."""
+        if not isinstance(self.base, GrowthNHPPFitter):
+            return []
+        s = data.split_for_nhpp_likelihood()
+        with onp.errstate(divide="ignore"):
+            speeds = onp.sum(onp.log(self.effort.rate(s["x_o"])))
+        return [
+            float(_power_law_limit(self._on_effort(s), p) + speeds)
+            for p in self.base._limit_powers()
+        ]
 
 
 # ---------------------------------------------------------------------------

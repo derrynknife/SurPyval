@@ -317,7 +317,11 @@ def test_a_parameter_s_profile_ranges_over_the_edge(spread_at_zero):
         assert 2 * (value - top) == pytest.approx(CRIT, abs=1e-4)
 
 
+# Weekly only (the calibration mark; .github/calibration_plan.py's
+# WEEKLY_ONLY, the maintainer's decision of 16 Dec 2026): from 431 s to
+# 2,285 s on the runners of three CI runs, over 2,400 s on one (#1837).
 @pytest.mark.slow
+@pytest.mark.calibration
 def test_a_correlation_held_at_minus_one(correlation_at_edge):
     """The slope's spread is ~1e-5 sd: the data hardly inform the
     correlation, and its interval is its range."""

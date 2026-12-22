@@ -15,13 +15,26 @@ A model's functions are elementwise in the query, and keep its shape
   integrated Brier score);
 - with covariates, the rows are independent: evaluating several rows
   together gives what each gives alone, and one vector broadcasts over
-  every time (the survival-tree routing bug).
+  every time (the survival-tree routing bug);
+- one time with several covariate rows gives what the time repeated once
+  per row gives, from every function, quantile and bound: a ``CoxPH`` fit
+  by its full likelihood gave the first row's value alone, in silence
+  (#1989), as did a Bayesian frailty fit's quantile (#1997), and other
+  bounds raised numpy's broadcast error (#1970, #1995, #1996, #1997). A
+  model that does not pair them refuses, saying how to ask;
+- rows that pair with no time are refused, and the refusal names
+  ``grid=True`` only where the method takes it (#2002).
 """
+
+import inspect
+import re
+import warnings
 
 import numpy as np
 import pytest
 
 from surpyval.tests.conformance.registry import (
+    Q_PROBS,
     WITH_COVARIATES,
     call,
     call_native,
@@ -144,3 +157,175 @@ def test_covariate_rows_are_independent(case):
             float,
         )
         np.testing.assert_allclose(one, tiled, rtol=1e-12, atol=0)
+
+
+#: The models that take one covariate row for every time or one row per
+#: time, and refuse one time with several rows, saying so.
+ONE_TIME_REFUSED = frozenset(
+    {
+        "surpyval.multistate.MultiStateProportionalHazards",
+        "surpyval.multistate.PanelMultiStateRegression",
+        "surpyval.multistate.ParametricMultiStateRegression",
+        "surpyval.multistate.ParametricPanelMultiStateRegression",
+        "surpyval.univariate.competing_risks"
+        ".CompetingRisksProportionalHazards",
+        "surpyval.univariate.competing_risks.regression.fine_gray"
+        ".FineGrayModel",
+        "surpyval.univariate.regression.BuckleyJamesModel",
+        "surpyval.univariate.regression.RankAFTModel",
+    }
+)
+
+#: The bounds whose two calls take over 10 s (likelihood-ratio searches,
+#: and a delta method by finite differences): ``slow``.
+ONE_TIME_SLOW = frozenset(
+    {
+        ("JointFrailty", "sf_cb[lr]"),
+        ("ParametricCompetingRisksRegression", "cb[cif]"),
+    }
+)
+
+
+#: What a refusal of covariate rows speaks of, and an error of numpy's
+#: about shapes does not.
+REFUSED = r"\b(rows?|covariates?)\b"
+
+
+def _one_time_bounds():
+    """(case, bound) for every bound of a function of a model with
+    covariates."""
+    params = []
+    for param in cases_for("one_time"):
+        case = param.values[0]
+        for spec in case.bounds:
+            if spec.kind != "function":
+                continue
+            marks = []
+            if (case.name, spec.name) in ONE_TIME_SLOW:
+                marks.append(pytest.mark.slow)
+            if spec.nightly:
+                marks.append(pytest.mark.calibration)
+            params.append(
+                pytest.param(
+                    case, spec, id=f"{case.name}-{spec.name}", marks=marks
+                )
+            )
+    return params
+
+
+def _paired_calls(case, model):
+    """``(label, method, values, call)`` of each function of a model with
+    covariates, and of its ``qf(p, Z)`` (which the registry lists only
+    where it needs no covariates): ``call(values, Z)`` calls it."""
+    for fname, event in calls(case):
+        if fname in case.jump_functions:
+            # (a jump between the query's points: not a function of the
+            # time alone)
+            continue
+
+        def function(x, Z, fname=fname, event=event):
+            return call_native(case, model, fname, x, Z, event)
+
+        yield fname, getattr(model, fname), query(case, fname), function
+    if "qf" not in case.functions and hasattr(model, "qf"):
+        takes = inspect.signature(model.qf).parameters
+        kwargs = {k: v for k, v in case.call_kwargs.items() if k in takes}
+
+        def quantile(p, Z):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                return model.qf(p, Z, **kwargs)
+
+        yield "qf", model.qf, Q_PROBS, quantile
+
+
+def _paired_bound(case, spec, model):
+    """The first function ``spec`` bounds, two-sided, as
+    :func:`_paired_calls` gives a function: ``(method, values, call)``."""
+    kwargs = dict(spec.kwargs)
+    if spec.on:
+        kwargs["on"] = spec.on[0]
+    if "stratum" in case.call_kwargs:
+        kwargs.setdefault("stratum", case.call_kwargs["stratum"])
+    cause = case.events[:1] if spec.per_cause else ()
+    if spec.on or spec.point != "qf":
+        x = np.asarray(spec.query, float) if spec.query else case.x
+    else:
+        x = Q_PROBS
+    method = getattr(model, spec.method)
+
+    def bound(x, Z):
+        # (the values: the warnings are test_warnings.py's)
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            return method(x, Z, *cause, **kwargs)
+
+    return method, x, bound
+
+
+def _check_one_time(case, label, f, t, Z):
+    """``f(t, Z)``, one time ``t`` with the rows ``Z``, against ``f`` at
+    ``t`` repeated once per row, with the time given as a scalar and as an
+    array of one."""
+    if case.model_class in ONE_TIME_REFUSED:
+        try:
+            f(t, Z)
+        except ValueError as e:
+            assert re.search(REFUSED, str(e)), e
+            return
+        # (a function that pairs them, as the Cox causes' sf does)
+    try:
+        ref = np.asarray(f(np.full(len(Z), t), Z), float)
+    except ValueError:
+        # A model of one covariate vector a call refuses rows either way.
+        assert case.z_style == "single", label
+        with pytest.raises(ValueError):
+            f(t, Z)
+        return
+    assert ref.shape[0] == len(Z), (label, ref.shape)
+    for x in (t, np.array([t])):
+        got = np.asarray(f(x, Z), float)
+        assert got.shape == ref.shape, (label, got.shape, ref.shape)
+        np.testing.assert_allclose(got, ref, rtol=1e-12, atol=0, err_msg=label)
+
+
+def _check_unpaired(label, method, f, x, Z):
+    """Two times with three rows are refused, and the refusal says to
+    pass ``grid=True`` where ``method`` takes it, and only there (a cure
+    or a zero-inflated regression's functions take it by keyword)."""
+    with pytest.raises(ValueError) as refusal:
+        f(x[:2], Z[:3])
+    said = str(refusal.value)
+    assert re.search(REFUSED, said), (label, said)
+    takes_grid = any(
+        p.name == "grid" or p.kind is p.VAR_KEYWORD
+        for p in inspect.signature(method).parameters.values()
+    )
+    assert ("grid=True" in said) == takes_grid, (label, said)
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_one_time_with_several_rows(case):
+    model = fitted(case)
+    for label, _, x, f in _paired_calls(case, model):
+        _check_one_time(case, label, f, x[len(x) // 2], case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_one_time_with_several_rows_bounds(case, spec):
+    """Of the first function the method bounds, two-sided."""
+    _, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_one_time(case, spec.name, bound, x[len(x) // 2], case.Z[:4])
+
+
+@pytest.mark.parametrize("case", cases_for("one_time"))
+def test_rows_that_do_not_pair(case):
+    model = fitted(case)
+    for label, method, x, f in _paired_calls(case, model):
+        _check_unpaired(label, method, f, x, case.Z)
+
+
+@pytest.mark.parametrize("case, spec", _one_time_bounds())
+def test_rows_that_do_not_pair_bounds(case, spec):
+    method, x, bound = _paired_bound(case, spec, fitted(case))
+    _check_unpaired(spec.name, method, bound, x, case.Z)

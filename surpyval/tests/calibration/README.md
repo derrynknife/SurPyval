@@ -4,20 +4,32 @@ Each study here simulates data sets from a model whose truth is known,
 applies a method to each and compares a Monte Carlo summary (a coverage,
 a test's size or power, a standardised bias) with what the method
 promises. The rules are in `_montecarlo.py`; the jobs that run them are
-in `.github/calibration_plan.py`.
+in `.github/calibration_plan.py`. The coverage count itself (a `nan`
+bound is a miss) is the package's, `surpyval/utils/_coverage.py`, which
+the coverage check a user runs on a fitted model
+(`Parametric.coverage_check`) uses too: one engine. Since the
+maintainer's decision of 18 December 2026 the studies are a
+representative set, which check the package's methods (and so the tool
+a user checks their own bound with) and catch regressions; a user's
+own model, bound and design is theirs to check.
 
 **Calibration reports; it does not gate releases** (the maintainer's
 decision of 15 December 2026; `DECISIONS.md`).
 
-## The full studies: weekly, on `dev`
+## The full studies: weekly, on `main`
 
 `.github/workflows/calibration-weekly.yml` runs every study at its full
 size every Saturday at 14:00 UTC (and by hand from the Actions tab),
-about 20 runner-hours, in the plan's `all` groups. Each job's summary
+about 20 runner-hours, in the plan's `studies` groups (`all` but the
+weekly-only groups, whose correctness tests run on `dev` so that they
+run before a release). Each job's summary
 lists every check's line and the pooled coverage; the logs are kept for
 90 days. A red weekly job is a finding: report it with its numbers and
 investigate it on `dev`. It blocks no release. Coverage is documented
-per method from the latest full results.
+per method from the latest full results. The studies run on `main`, the
+released code (the maintainer's decision of 18 December 2026), so a
+change on `dev` is measured weekly only once it is released: run the
+studies it touches in full locally.
 
 A few calibration-marked tests that are not studies run in the weekly
 run only (the plan's `WEEKLY_ONLY`, each with its reason): they take
@@ -50,7 +62,10 @@ never a statistical shortfall. In a smoke run
 - the reported standard errors fail only if their ratio to the
   estimates' spread is outside the spread's own chi-square band at 1e-4,
   and at least **0.5 to 2**, plus the study's `se_slack`: a standard
-  error that is a variance, or off by sqrt(n), fails;
+  error that is a variance, or off by sqrt(n), fails. As in the full
+  run, the ratio's rms and sd are taken over the same replicates, those
+  with a finite standard error (`se_over_sd`), and the others are
+  counted;
 - a mean curve (or any mean of the replicates against its truth) fails
   only beyond **max(5, t) standard errors plus slack** (t as above: 4.9
   at 20 replicates, 14 at four; `smoke_mean_tolerance`);

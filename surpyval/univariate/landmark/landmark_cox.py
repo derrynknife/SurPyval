@@ -20,9 +20,12 @@ from surpyval._bootstrap import (
     percentile_interval,
 )
 from surpyval.serialisation import (
+    RAW,
+    TOLIST,
+    Codec,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    declared_to_dict,
     to_native,
 )
 from surpyval.utils.shapes import numeric_array
@@ -105,6 +108,62 @@ def _warn_landmarks_without_events(s: npt.NDArray, st: dict) -> None:
         "a landmark's baseline survival is undefined: it reads 1, with "
         "bounds [1, 1], only because none of its units failed in its "
         "window. Use baseline='pooled', or drop the landmark from 'at'.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _saveable(life: Any) -> dict:
+    return life.to_dict()
+
+
+def _life_from_dict(model_dict: dict) -> Any:
+    from surpyval.utils.surpyval_data import SurpyvalData
+
+    return SurpyvalData.from_dict(model_dict)
+
+
+def _natives(values: Any) -> list:
+    return [to_native(v) for v in values]
+
+
+def _warn_effects_not_estimated(names: list[str]) -> None:
+    """One warning that the effects of the covariates ``names``, which
+    the landmark fit aliased, have no confidence bound by any method and
+    are answered with ``nan``, in the fit warning's words: a covariate
+    the landmark data cannot determine repeats others, is constant, or
+    does not vary at the landmarks (with the default stratified
+    baseline, a covariate equal for every unit at each landmark). The
+    one remedy that works in every case is to leave the covariate out
+    (a pooled baseline does not: the covariate's effect is then
+    confounded with the baseline's trend over the landmarks). Nothing
+    for no names."""
+    from surpyval.utils.warnings import caller_stacklevel
+
+    if not names:
+        return
+    if len(names) == 1:
+        text = (
+            "The effect of the covariate {} was not estimated: the "
+            "partial likelihood of the landmark data does not depend on "
+            "it (a covariate that repeats others, is constant, or does "
+            "not vary at the landmarks; see model.aliased), so it has no "
+            "confidence bound by any method. nan is returned. Remove the "
+            "covariate and refit to bound the other effects without this "
+            "warning."
+        )
+    else:
+        text = (
+            "The effects of the covariates {} were not estimated: the "
+            "partial likelihood of the landmark data does not depend on "
+            "them (covariates that repeat others, are constant, or do not "
+            "vary at the landmarks; see model.aliased), so they have no "
+            "confidence bound by any method. nan is returned for each. "
+            "Remove the covariates and refit to bound the other effects "
+            "without this warning."
+        )
+    warnings.warn(
+        text.format(", ".join(repr(name) for name in names)),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
@@ -770,16 +829,25 @@ class LandmarkCox(SerialisableMixin):
             out = self._bootstrap_beta_cb(
                 b, L, flat, alpha_ci, bound, n_boot, random_state
             )
-            return out.reshape(shape + out.shape[2:])
-        V = np.where(np.isnan(self._robust), 0.0, self._robust)
-        se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
-        se[:, self.aliased] = np.nan
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            out = np.stack([b - z * se, b + z * se], axis=-1)
-            return out.reshape(shape + (2,))
-        z = norm.isf(alpha_ci)
-        return (b - z * se if bound == "lower" else b + z * se).reshape(shape)
+            out = out.reshape(shape + out.shape[2:])
+        else:
+            V = np.where(np.isnan(self._robust), 0.0, self._robust)
+            se = np.sqrt(np.einsum("mpk,kl,mpl->mp", L, V, L))
+            se[:, self.aliased] = np.nan
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([b - z * se, b + z * se], axis=-1)
+                out = out.reshape(shape + (2,))
+            else:
+                z = norm.isf(alpha_ci)
+                out = b - z * se if bound == "lower" else b + z * se
+                out = out.reshape(shape)
+        # An aliased covariate's effect (nan in beta) has no bound by any
+        # method: its entries are nan, with one warning naming it.
+        _warn_effects_not_estimated(
+            [self.feature_names[j] for j in self.aliased]
+        )
+        return out
 
     def _bootstrap_beta_cb(
         self,
@@ -831,6 +899,7 @@ class LandmarkCox(SerialisableMixin):
             b.ravel(),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=names,
         )
         out = out.reshape(b.shape + out.shape[1:])
@@ -1369,6 +1438,7 @@ class LandmarkCox(SerialisableMixin):
             on_scale(curve(self), on),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
 
     def table(
@@ -1423,13 +1493,48 @@ class LandmarkCox(SerialisableMixin):
 
     # -- saving ---------------------------------------------------------------
 
+    _model_tag = "LandmarkCox"
+    _model_kind = "a landmark Cox model"
+    _dict_notes = """
+        The data and the settings of the fit, which is made again from
+        them when the dictionary is read.
+    """
+    _fields = (
+        Field("life", Codec(_saveable, _life_from_dict), attr="_life"),
+        Field("at", TOLIST.reading(RAW.load), attr="landmarks"),
+        Field("horizon", attr="window"),
+        Field("baseline"),
+        Field("degree", RAW.reading(int)),
+        Field("varying", Codec(_natives, RAW.load)),
+        Field("tie_method"),
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> LandmarkCox:
+        life = values.pop("_life")
+        with ignoring_warnings():
+            return cls._fit(
+                Lives(life),
+                life,
+                values.pop("landmarks"),
+                values.pop("window"),
+                values.pop("baseline"),
+                values.pop("degree"),
+                None,
+                values.pop("varying"),
+                values.pop("tie_method"),
+            )
+
     def to_dict(self) -> dict:
         """
-        Serialise the model to a plain, JSON-serialisable dict. The data
-        (``life``, by its own ``to_dict``) and the options are stored and
-        the model is refitted on loading, so it predicts and bounds
-        exactly as the original. A model with a basis of its own
-        (``basis=``) cannot be saved.
+        Serialise the model to a plain, JSON-serialisable dictionary: the
+        data and the settings of the fit, which :meth:`from_dict` makes
+        again from them. A model with a basis of its own (``basis=``)
+        cannot be saved, and says so.
+
+        See Also
+        --------
+        from_dict, to_json, from_json
         """
         if self._basis is not None:
             raise ValueError(
@@ -1437,38 +1542,7 @@ class LandmarkCox(SerialisableMixin):
                 "be saved, as a function cannot be written to JSON: refit "
                 "it, or use the polynomial basis (degree=)."
             )
-        return stamp_schema(
-            {
-                "model": "LandmarkCox",
-                "life": self._life.to_dict(),
-                "at": self.landmarks.tolist(),
-                "horizon": self.window,
-                "baseline": self.baseline,
-                "degree": self.degree,
-                "varying": [to_native(v) for v in self.varying],
-                "tie_method": self.tie_method,
-            }
-        )
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> LandmarkCox:
-        """Rebuild the model from :meth:`to_dict` (by refitting)."""
-        from surpyval.utils.surpyval_data import SurpyvalData
-
-        require_model_tag(model_dict, "LandmarkCox", "a landmark Cox model")
-        life = SurpyvalData.from_dict(model_dict["life"])
-        with ignoring_warnings():
-            return cls._fit(
-                Lives(life),
-                life,
-                model_dict["at"],
-                model_dict["horizon"],
-                model_dict["baseline"],
-                int(model_dict["degree"]),
-                None,
-                model_dict["varying"],
-                model_dict["tie_method"],
-            )
+        return declared_to_dict(self)
 
     def __repr__(self) -> str:
         lines = [

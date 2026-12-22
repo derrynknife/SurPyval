@@ -22,7 +22,7 @@ name: Publish to PyPI
 # head whose tree differs from it only in .github/ -- or nothing is
 # published. Those jobs include the calibration studies' smoke run (every
 # study at a few replicates, failing only on a grossly wrong result); the
-# full studies run weekly on dev and report, gating nothing (the
+# full studies run weekly on main and report, gating nothing (the
 # maintainer's decision of 15 December 2026; DECISIONS.md).
 #
 # Authentication uses PyPI Trusted Publishing (OIDC) -- no API token is stored

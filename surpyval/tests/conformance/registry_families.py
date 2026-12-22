@@ -88,6 +88,11 @@ PROPERTIES: dict[str, str] = {
         "covariate rows evaluated together == one at a time; one row "
         "broadcasts over the times"
     ),
+    "one_time": (
+        "one time with several covariate rows == the call with the time "
+        "repeated once per row, for every function and every bound of a "
+        "function, or a refusal that says how to pass them (#1989)"
+    ),
     "units": "rescaling the time unit rescales the model, nothing else",
     "row_order": "permuting the data rows does not change the fit",
     "counts": "count weights n == the same rows repeated",
@@ -132,6 +137,12 @@ PROPERTIES: dict[str, str] = {
         "a data-bounded estimate starts at its initial value before the "
         "first time and holds (or is NaN) after the last, for every "
         "function alike"
+    ),
+    # test_bound_check.py, for the models with ``bound_check``.
+    "bound_check": (
+        "the likelihood-ratio param_cb bounds at 0.05 are where the "
+        "ordinary fit, the parameter held there, falls by the chi-squared "
+        "critical value (#2004)"
     ),
     # test_surviving_level.py, for the cases of SURVIVING_LEVEL.
     "surviving_level": (
@@ -519,12 +530,14 @@ _APPLICABLE: dict[str, frozenset[str]] = {
     "cif_sum": frozenset({CAUSES, CAUSES_REGRESSION}),
     "occupancy_sum": frozenset({STATES, STATES_REGRESSION}),
     "row_independence": frozenset(WITH_COVARIATES),
+    "one_time": frozenset(WITH_COVARIATES),
     "missing_covariate": frozenset(WITH_COVARIATES),
     "outside_data": _EVERY - {BIVARIATE},
     "aliasing": frozenset(WITH_COVARIATES),
     "aliasing_constant": frozenset(WITH_COVARIATES),
     "covariate_scale": frozenset(WITH_COVARIATES),
     "random_sf": frozenset({REGRESSION}),
+    "bound_check": frozenset({UNIVARIATE, REGRESSION}),
 }
 for _prop in PROPERTIES:
     _APPLICABLE.setdefault(_prop, _EVERY)
@@ -599,7 +612,7 @@ class Case:
     # Filled from KNOWN_FAILURES.
     xfail: dict[str, str] = field(default_factory=dict)
     # Properties marked ``slow`` for this case (``"*"`` for all of them),
-    # which the pull-request conformance job skips.
+    # which the quick local check (-m 'not slow') skips.
     slow: frozenset[str] = frozenset()
     # The option sweeps (test_options.py), filled in by ``_OPTIONS`` below:
     # the uncertainty methods, the values ``interp=`` takes, and the
@@ -1047,10 +1060,10 @@ def _fixed_method(case, method):
 
 # Parametric regression: every kind with every baseline is registered, and
 # every case gets the properties that need no refit. The refitting ones run
-# on a pull request for the Weibull baseline of each kind (a scale family)
-# and LogNormal AFT (a log-location-scale one); the other baselines are
-# marked slow, which keeps the pull-request job fast and still runs them
-# in the full suite.
+# in the quick local check (-m 'not slow') for the Weibull baseline of each
+# kind (a scale family) and LogNormal AFT (a log-location-scale one); the
+# other baselines are marked slow, which keeps that check fast; the release
+# run runs them all.
 BASELINES: tuple[str, ...] = ("Weibull", "LogNormal", "Exponential")
 BASELINES += ("Gamma", "Normal", "Gumbel", "Logistic")
 FAST_REGRESSIONS: tuple[str, ...] = ("WeibullPH", "WeibullAFT", "WeibullPO")

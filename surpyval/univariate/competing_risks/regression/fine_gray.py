@@ -84,6 +84,7 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    warn_end_refits,
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -102,7 +103,6 @@ from surpyval.univariate.parametric.fitters import is_local_minimum
 from surpyval.univariate.regression._aliasing import (
     aliased_columns,
     constant_columns,
-    covariate_columns,
     dataframe_covariates,
     expand,
     warn_aliased,
@@ -148,13 +148,9 @@ from surpyval.utils import validate_fine_gray_inputs
 from surpyval.utils._value_method import value_method
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.dataframe import (
-    call_fit,
     cause_column,
     column_arguments,
-    frame_column,
-    frame_columns,
-    read_columns,
-    require_frame,
+    fit_from_columns,
 )
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.ipcw import (
@@ -2926,6 +2922,7 @@ class FineGrayModel(
         if on == "sf":
             draws = 1.0 - draws
             point = 1.0 - point
+        warn_end_refits(draws, alpha_ci, bound)
         out = np.asarray(percentile_bounds(draws, alpha_ci, bound))
         nan = np.isnan(point.ravel())
         out = np.where(nan[:, None] if out.ndim == 2 else nan, np.nan, out)
@@ -3340,28 +3337,9 @@ class FineGray_(FitterRepr):
         >>> model.beta.round(3)
         array([0.663])
         """
-        df = require_frame(df)
-        arrays = {
-            "x": frame_column(df, x_col, "x_col", time=True),
-            "Z": frame_columns(df, Z_cols, "Z_cols").astype(float),
-            "e": cause_column(df, e_col),
-        }
-        arrays |= read_columns(
-            df, {"c": c_col, "n": n_col, "w": w_col, "tl": tl_col}
-        )
-        for key, col, arg in (
-            ("strata", strata_col, "strata_col"),
-            ("cluster", cluster_col, "cluster_col"),
-        ):
-            if col is not None:
-                arrays[key] = frame_column(df, col, arg)
-        names = {"x": "x_col", "Z": "Z_cols", "e": "e_col"}
-        names |= {"c": "c_col", "n": "n_col", "w": "w_col", "tl": "tl_col"}
-        names |= {"strata": "strata_col", "cluster": "cluster_col"}
+        model = fit_from_columns(self, locals(), read={"e_col": cause_column})
         # The columns name the coefficients (#614)
         columns = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        with covariate_columns(columns):
-            model = call_fit(self, arrays, names, fit_options)
         model.feature_names = [str(column) for column in columns]
         return model
 

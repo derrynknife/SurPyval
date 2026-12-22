@@ -52,16 +52,19 @@ from scipy.stats import norm
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
+    ARRAY,
+    FLOAT,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression._penalised import PENALTY
 from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
-from surpyval.utils.dataframe import check_columns
+from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import safe_inv
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -91,13 +94,10 @@ from ..life_at import (
     rebuilt,
 )
 from ..regression_data import (
-    FrameDesign,
     LinearPredictorMixin,
     NoLikelihoodMixin,
     prepare_Z,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 
 if TYPE_CHECKING:
@@ -378,43 +378,40 @@ class AdditiveHazardsModel(
 
     # -- serialisation -----------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted Lin-Ying additive-hazards model to a plain,
-        JSON-serialisable dict.
-
-        The baseline is nonparametric, so what is stored is the coefficients
-        ``beta`` and the fitted baseline step arrays (event times ``x`` and the
-        baseline hazard ``h0`` / cumulative hazard ``H0``), along with the
-        parameter covariance so the restored model can still report standard
-        errors. Everything needed for ``hf``/``Hf``/``sf``/``ff``/``df`` (and
-        ``se``/``cov``) round-trips exactly. The internal estimating-equation
-        matrices (``_A``, ``_b``) are not stored.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict[str, Any] = {
-            "model": "AdditiveHazardsModel",
-            "beta": np.asarray(self.beta, dtype=float).tolist(),
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            "h0": np.asarray(self.h0, dtype=float).tolist(),
-            "H0": np.asarray(self.H0, dtype=float).tolist(),
-            # The key every model's dict stores it under (#605).
-            "covariance": self._stored_covariance().tolist(),
-            "se": np.asarray(self._se, dtype=float).tolist(),
-        }
-        if getattr(self, "p_values", None) is not None:
-            out["p_values"] = np.asarray(self.p_values, dtype=float).tolist()
-        if self.drift is not None:
-            out["drift"] = np.asarray(self.drift, dtype=float).tolist()
-        out.update(self._penalty_entry())
-        if self.time_scale is not None:
-            out["time_scale"] = float(self.time_scale)
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    _model_tag = "AdditiveHazardsModel"
+    _model_kind = "an additive-hazards model"
+    _dict_notes = """
+        The baseline is nonparametric, so what is stored is the
+        coefficients ``beta`` and the fitted baseline step arrays (event
+        times ``x`` and the baseline hazard ``h0`` / cumulative hazard
+        ``H0``), along with the parameter covariance so the restored model
+        can still report standard errors. Everything needed for
+        ``hf``/``Hf``/``sf``/``ff``/``df`` (and ``se``/``cov``)
+        round-trips exactly. The internal estimating-equation matrices
+        (``_A``, ``_b``) are not stored.
+    """
+    _fields = (
+        Field("beta", ARRAY),
+        Field("params", ARRAY),
+        Field("x", ARRAY),
+        Field("h0", ARRAY),
+        Field("H0", ARRAY),
+        # The key every model's dict stores it under (#605); "cov" is the
+        # key of a dict written before v0.23.
+        Field(
+            "covariance",
+            ARRAY,
+            attr="_covariance",
+            get=lambda model: model._stored_covariance(),
+            old_keys=("cov",),
+        ),
+        Field("se", ARRAY, attr="_se"),
+        Field("p_values", ARRAY, optional=True),
+        Field("drift", ARRAY, optional=True),
+        PENALTY,
+        Field("time_scale", FLOAT, optional=True),
+        COVARIATE_META,
+    )
 
     def _stored_covariance(self) -> npt.NDArray:
         """The covariance :meth:`to_dict` stores: ``nan`` for a model
@@ -423,40 +420,6 @@ class AdditiveHazardsModel(
             p = np.asarray(self.beta).shape[0]
             return np.full((p, p), np.nan)
         return np.asarray(self._covariance, dtype=float)
-
-    @classmethod
-    def from_dict(cls, model_dict: dict) -> AdditiveHazardsModel:
-        """
-        Rebuild a Lin-Ying additive-hazards model from a :meth:`to_dict`
-        dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "AdditiveHazardsModel", "an additive-hazards model"
-        )
-        out = cls()
-        out.beta = np.array(model_dict["beta"], dtype=float)
-        out.params = np.array(model_dict["params"], dtype=float)
-        out.x = np.array(model_dict["x"], dtype=float)
-        out.h0 = np.array(model_dict["h0"], dtype=float)
-        out.H0 = np.array(model_dict["H0"], dtype=float)
-        # "cov" is the key of a dict written before v0.23.
-        out._covariance = np.array(
-            model_dict.get("covariance", model_dict.get("cov")), dtype=float
-        )
-        out._se = np.array(model_dict["se"], dtype=float)
-        if "p_values" in model_dict:
-            out.p_values = np.array(model_dict["p_values"], dtype=float)
-        if "drift" in model_dict:
-            out.drift = np.array(model_dict["drift"], dtype=float)
-        out._restore_penalty(model_dict)
-        if "time_scale" in model_dict:
-            out.time_scale = float(model_dict["time_scale"])
-        restore_covariate_meta(out, model_dict)
-        return out
 
     def _h0_at(self, x: npt.NDArray) -> npt.NDArray:
         # Right-continuous step lookup of the baseline (cumulative) hazard at
@@ -515,8 +478,9 @@ class AdditiveHazardsModel(
         rows = self._prepare_Z(Z)
         # Rows and times paired, as for the other models (#488, #657)
         check_paired_rows(x.size, rows.shape[0], grid=False)
-        bz = np.broadcast_to(
-            np.asarray(rows @ self._coef(), dtype=float), x.shape
+        # (one time is every row's, as one row is every time's: #1995)
+        x, bz = np.broadcast_arrays(
+            x, np.asarray(rows @ self._coef(), dtype=float)
         )
         # Past the last observed time there is no risk set: hold (#400).
         x_held = np.where(x > self.x[-1], self.x[-1], x)
@@ -1224,18 +1188,7 @@ class AdditiveHazards_(FitterRepr):
         Fit the additive hazards model from a pandas DataFrame, retaining the
         covariate names for prediction (see :meth:`fit` for the model).
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 AdditiveHazards = AdditiveHazards_()

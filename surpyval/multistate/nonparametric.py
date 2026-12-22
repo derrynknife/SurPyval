@@ -31,6 +31,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -255,23 +256,7 @@ class MultiState(SerialisableMixin):
         >>> model.transitions.transitions
         (('healthy', 'dead'), ('healthy', 'ill'), ('ill', 'dead'))
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        def col(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit(
-            col(x_col, "x_col"),
-            col(e_col, "e_col"),
-            col(state_col, "state_col"),
-            tl=col(tl_col, "tl_col"),
-            i=col(i_col, "i_col"),
-            n=col(n_col, "n_col"),
-            transitions=transitions,
-        )
+        return fit_from_columns(cls, locals())
 
     # -- the estimate -------------------------------------------------------
 
@@ -768,6 +753,7 @@ class MultiState(SerialisableMixin):
             np.ravel(p),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
         return out.reshape(x.shape + out.shape[1:])
 

@@ -65,6 +65,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.univariate.regression._aliasing import (
+    aliased_bound,
     covariate_columns,
     dataframe_covariates,
     fit_columns,
@@ -361,17 +362,27 @@ def _log_density(w: Any, theta: Any, family: str) -> Any:
     return -(w**2) / (2.0 * theta) - 0.5 * anp.log(2.0 * np.pi * theta)
 
 
+def _terminal_term(log_B: npt.NDArray, alpha: float, w: Any) -> Any:
+    """``B e^{alpha w}`` as ``e^{log B + alpha w}``, capped at
+    ``e^700``: exact where a tiny ``B`` (a steep terminal baseline
+    short of its scale) meets a large ``alpha w``, which ``B`` times a
+    capped ``e^{alpha w}`` lost."""
+    return np.exp(np.minimum(log_B + alpha * w, _EXP_CAP))
+
+
 def _mode(
     D: npt.NDArray,
     A: npt.NDArray,
-    B: npt.NDArray,
+    log_B: npt.NDArray,
     alpha: float,
     theta: float,
     family: str,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """The mode ``w*`` of ``D w - A e^w - B e^{alpha w} + log g(w)``, its
     curvature ``-h''(w*)`` (the function is concave), and where it was not
-    found, by safeguarded Newton steps.
+    found, by safeguarded Newton steps. ``B`` is given by its log, so
+    that the terminal term ``e^{log B + alpha w}`` is exact where ``B``
+    itself would underflow.
 
     The slope ``h'`` falls strictly (``h'' < 0`` for any ``alpha``), so
     its root is bracketed by stepping out from the start, and each Newton
@@ -401,13 +412,13 @@ def _mode(
 
     def slope(w: npt.NDArray) -> tuple[npt.NDArray, npt.NDArray]:
         ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
-        eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
+        beaw = _terminal_term(log_B, alpha, w)
         if family == "gamma":
-            g1 = D - A * ew - alpha * B * eaw + k * (1.0 - ew)
-            g2 = -(A + k) * ew - alpha**2 * B * eaw
+            g1 = D - A * ew - alpha * beaw + k * (1.0 - ew)
+            g2 = -(A + k) * ew - alpha**2 * beaw
         else:
-            g1 = D - A * ew - alpha * B * eaw - w / theta
-            g2 = -A * ew - alpha**2 * B * eaw - 1.0 / theta
+            g1 = D - A * ew - alpha * beaw - w / theta
+            g2 = -A * ew - alpha**2 * beaw - 1.0 / theta
         return g1, g2
 
     w = np.array(np.broadcast_to(start, np.shape(D)), dtype=float)
@@ -416,8 +427,8 @@ def _mode(
         # 0; for the log-normal, whose slope has ``-w / theta`` in place
         # of ``k (1 - e^w)``, only where it is not negative)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-            side = np.log((D + k) / (alpha * B)) / alpha
-        bound = np.isfinite(side) & (B > 0) & (D + k > 0)
+            side = (np.log(D + k) - np.log(alpha) - log_B) / alpha
+        bound = np.isfinite(side) & (log_B > -np.inf) & (D + k > 0)
         if family != "gamma":
             bound &= side >= 0
         w = np.where(bound, np.minimum(w, side), w)
@@ -436,9 +447,9 @@ def _mode(
     # space, 1.8e308) that the terminal term is a step no double resolves
     none = np.zeros(np.shape(w), dtype=bool)
     if family == "gamma":
-        none |= (D + k <= 0) & ~((alpha < 0) & (B > 0))
+        none |= (D + k <= 0) & ~((alpha < 0) & (log_B > -np.inf))
     if not np.isfinite(alpha * alpha):
-        none |= B > 0
+        none |= log_B > -np.inf
     overflow |= none
     lo = np.where(g1 > 0, w, np.nan)
     hi = np.where(g1 > 0, np.nan, w)
@@ -493,14 +504,14 @@ def _mode(
     with np.errstate(invalid="ignore"):
         overflow |= np.isfinite(w) & ~(np.isfinite(g1) & np.isfinite(g2))
     unfound = ~done & ~overflow & np.isfinite(D) & np.isfinite(A)
-    unfound &= np.isfinite(B)
+    unfound &= ~np.isnan(log_B) & (log_B < np.inf)
     w = np.where(done & ~none, w, np.nan)
     ew = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
-    eaw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
+    beaw = _terminal_term(log_B, alpha, w)
     if family == "gamma":
-        curv = (A + k) * ew + alpha**2 * B * eaw
+        curv = (A + k) * ew + alpha**2 * beaw
     else:
-        curv = A * ew + alpha**2 * B * eaw + 1.0 / theta
+        curv = A * ew + alpha**2 * beaw + 1.0 / theta
     return w, curv, unfound
 
 
@@ -512,6 +523,8 @@ def log_frailty_integral(
     theta: Any,
     family: str = "gamma",
     n_nodes: int = N_NODES,
+    *,
+    log_B: Any = None,
 ) -> Any:
     """
     The frailty integral of the joint frailty model, elementwise,
@@ -554,6 +567,12 @@ def log_frailty_integral(
         The least number of nodes of the trapezoid rule. Default 64; more
         are taken where a unit's integrand is wide, for steps of at most
         0.3 in ``w`` (and ``0.3 / |alpha|``).
+    log_B : array_like, optional
+        The log of ``B``, given in its place (``B`` is then ``None``):
+        the terminal term is ``e^(log B + alpha w)``, so a ``B`` too
+        small for a double (a steep terminal baseline well short of its
+        scale), which matters where ``alpha`` is large, keeps its
+        value. The model's likelihood passes it.
 
     Returns
     -------
@@ -574,18 +593,36 @@ def log_frailty_integral(
     >>> bool(abs(value - exact) < 1e-12)
     True
     """
-    Dv, Av, Bv = np.broadcast_arrays(
+    # The terminal term is carried as ``e^(log B + alpha w)``: ``B`` times
+    # ``e^(alpha w)`` capped at e^700 lost it where ``B`` is tiny and
+    # ``alpha w`` past 700 (a gamma log-integral of 3114 for 700 at
+    # alpha = 961, B = 5.7e-310), and a ``B`` that underflows loses it
+    # altogether. (The likelihood-ratio profiles of the joint frailty fit
+    # reach such parameters, and read the wrong values as a likelihood
+    # above the fit's.)
+    by_log = log_B is not None
+    if by_log:
+        B_in = log_B
+        LBv = np.asarray(getval(log_B), dtype=float)
+    else:
+        B_in = B
+        Bv = np.asarray(getval(B), dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            LBv = np.where(Bv > 0, np.log(np.where(Bv > 0, Bv, 1.0)), -np.inf)
+            LBv = np.where(np.isnan(Bv) | (Bv < 0), np.nan, LBv)
+            LBv = np.where(Bv == np.inf, np.inf, LBv)
+    Dv, Av, LBv = np.broadcast_arrays(
         np.asarray(getval(D), dtype=float),
         np.asarray(getval(A), dtype=float),
-        np.asarray(getval(B), dtype=float),
+        LBv,
     )
-    missing = ~(np.isfinite(Dv) & np.isfinite(Av) & np.isfinite(Bv))
+    missing = ~(np.isfinite(Dv) & np.isfinite(Av) & (LBv < np.inf))
     if (
         np.any(missing)
         and not np.all(missing)
         and Dv.shape == np.shape(D)
         and Dv.shape == np.shape(A)
-        and Dv.shape == np.shape(B)
+        and Dv.shape == np.shape(B_in)
     ):
         # A missing value (a nan covariate in a query) gives nan there
         # only: the others are computed on their own, so one row's nan
@@ -595,29 +632,34 @@ def log_frailty_integral(
         out[keep] = log_frailty_integral(
             Dv[keep],
             Av[keep],
-            Bv[keep],
+            None,
             getval(alpha),
             getval(theta),
             family,
             n_nodes,
+            log_B=LBv[keep],
         )
         return out
     tv = np.float64(getval(theta))
     av = np.float64(getval(alpha))
     if not (np.isfinite(tv) and np.isfinite(av)):
-        return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
     if tv <= 0.0:
-        return -1.0 * A - 1.0 * B + 0.0 * D
+        return -1.0 * A - (anp.exp(log_B) if by_log else 1.0 * B) + 0.0 * D
     shape = Dv.shape
-    Dr, Ar, Br = Dv.ravel(), Av.ravel(), Bv.ravel()
+    Dr, Ar, LBr = Dv.ravel(), Av.ravel(), LBv.ravel()
     with np.errstate(all="ignore"):
-        m, curv, unfound = _mode(Dr, Ar, Br, av, tv, family)
+        m, curv, unfound = _mode(Dr, Ar, LBr, av, tv, family)
     if np.any(unfound):
         _GUARD_HITS[0] += 1
         rows = np.flatnonzero(unfound)
         _not_found(
             int(rows.size),
-            (float(Dr[rows[0]]), float(Ar[rows[0]]), float(Br[rows[0]])),
+            (
+                float(Dr[rows[0]]),
+                float(Ar[rows[0]]),
+                float(np.exp(LBr[rows[0]])),
+            ),
             float(av),
             float(tv),
         )
@@ -628,20 +670,20 @@ def log_frailty_integral(
     # nan there, which a search steps back from, and only there
     blank = unfound | ~(np.isfinite(m) & np.isfinite(s) & (s > 0))
     if np.all(blank):
-        return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
     if np.any(blank):
         # (the others' integrals are placed and computed as ever, about a
         # stand-in mode for these)
         m = np.where(blank, 0.0, m)
         s = np.where(blank, 1.0, s)
     with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-        top = _h_values(m, Dr, Ar, Br, av, tv, family)
+        top = _h_values(m, Dr, Ar, LBr, av, tv, family)
         ends = []
         for side in (-1.0, 1.0):
             t = np.ones_like(m)
             for _ in range(14):
                 drop = top - _h_values(
-                    m + side * t * s, Dr, Ar, Br, av, tv, family
+                    m + side * t * s, Dr, Ar, LBr, av, tv, family
                 )
                 # (a stand-in for a unit with no value is not searched)
                 short = ~(drop > _DROP) & ~blank
@@ -664,7 +706,7 @@ def log_frailty_integral(
     h_max = np.minimum(0.3 / max(1.0, abs(av)), 0.25 * s)
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
-        return 0.0 * D + 0.0 * A + 0.0 * B + np.nan
+        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
     adaptive = bool(np.max(want, initial=1.0) > _MAX_NODES)
     if adaptive:
         # More nodes than the uniform rule takes: the adaptive rule, its
@@ -680,7 +722,7 @@ def log_frailty_integral(
                     w,
                     Dr[unit][:, None],
                     Ar[unit][:, None],
-                    Br[unit][:, None],
+                    LBr[unit][:, None],
                     av,
                     tv,
                     family,
@@ -690,12 +732,12 @@ def log_frailty_integral(
             # to e^4)
             k_w = 1.0 / tv if family == "gamma" else 0.0
             with np.errstate(divide="ignore"):
-                log_b, log_a = np.log(Br), np.log(Ar + k_w)
+                log_a = np.log(Ar + k_w)
             none = np.full_like(m, np.nan)
             cliff = []
             for level in (-40.0, 4.0):
-                c = (level - log_b) / av if av != 0.0 else none
-                cliff.append(np.where((Br > 0) & np.isfinite(c), c, np.nan))
+                c = (level - LBr) / av if av != 0.0 else none
+                cliff.append(np.where(np.isfinite(c), c, np.nan))
                 c = level - log_a
                 cliff.append(np.where(np.isfinite(c), c, np.nan))
             flat, log_w, unresolved = _adaptive_panels(
@@ -714,7 +756,11 @@ def log_frailty_integral(
             rows = np.flatnonzero(unresolved)
             _not_found(
                 int(rows.size),
-                (float(Dr[rows[0]]), float(Ar[rows[0]]), float(Br[rows[0]])),
+                (
+                    float(Dr[rows[0]]),
+                    float(Ar[rows[0]]),
+                    float(np.exp(LBr[rows[0]])),
+                ),
                 float(av),
                 float(tv),
                 resolved=False,
@@ -734,11 +780,23 @@ def log_frailty_integral(
         log_step = np.log(step).reshape(shape)
     Dx = anp.expand_dims(D + 0.0 * Dv, -1)
     Ax = anp.expand_dims(A + 0.0 * Av, -1)
-    Bx = anp.expand_dims(B + 0.0 * Bv, -1)
-    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+    with np.errstate(
+        over="ignore", under="ignore", invalid="ignore", divide="ignore"
+    ):
+        if by_log:
+            log_Bx = anp.expand_dims(log_B + 0.0 * Dv, -1)
+        else:
+            # (the log where B > 0; where it is 0, B e^(alpha w) itself,
+            # whose derivative in B is kept)
+            positive = LBv > -np.inf
+            Bx = anp.expand_dims(B + 0.0 * Dv, -1)
+            log_Bx = anp.log(anp.where(positive[..., None], Bx, 1.0))
+        terminal = anp.exp(anp.minimum(log_Bx + alpha * nodes, _EXP_CAP))
+        if not by_log:
+            e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
+            terminal = anp.where(positive[..., None], terminal, Bx * e_aw)
         e_w = np.exp(np.clip(nodes, -_EXP_CAP, _EXP_CAP))
-        e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
-        h = Dx * nodes - Ax * e_w - Bx * e_aw
+        h = Dx * nodes - Ax * e_w - terminal
         h = h + _log_density(nodes, theta, family)
         if adaptive:
             value = logsumexp(h + log_step, axis=-1)
@@ -876,15 +934,19 @@ def _h_values(
     w: npt.NDArray,
     D: npt.NDArray,
     A: npt.NDArray,
-    B: npt.NDArray,
+    log_B: npt.NDArray,
     alpha: float,
     theta: float,
     family: str,
 ) -> npt.NDArray:
     """The log-integrand ``D w - A e^w - B e^{alpha w} + log g(w)``."""
     e_w = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
-    e_aw = np.exp(np.clip(alpha * w, -_EXP_CAP, _EXP_CAP))
-    return D * w - A * e_w - B * e_aw + _log_density(w, theta, family)
+    return (
+        D * w
+        - A * e_w
+        - _terminal_term(log_B, alpha, w)
+        + _log_density(w, theta, family)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1231,8 +1293,12 @@ class _Likelihood:
         self.family = family
 
     def log_terms(self, params: Any) -> tuple[Any, Any, Any, Any, Any]:
-        """``(constant, D, A, B)`` per unit, and ``C``, the terminal
-        cumulative hazard at entry."""
+        """``(constant, D, A, log B)`` per unit, and ``log C``, the log of
+        the terminal cumulative hazard at entry (``-inf`` for a unit
+        that entered at age 0). The terminal hazards are kept as their
+        logs: with a steep terminal baseline (a shape in the hundreds, as
+        a likelihood-ratio profile reaches) they underflow short of its
+        scale, and with a large ``alpha`` they still matter."""
         d = self.units
         p = self.Z.shape[1]
         rs, rk, ts, tk, theta, alpha = (params[j] for j in range(6))
@@ -1258,8 +1324,12 @@ class _Likelihood:
             - anp.log(ts)
             + (tk - 1.0) * (anp.log(d.end) - anp.log(ts))
         )
-        H_end = (d.end / ts) ** tk
-        H_entry = _power(d.entry, ts, tk)
+        log_H_end = tk * (anp.log(d.end) - anp.log(ts))
+        entered = d.entry > 0
+        log_entry = np.log(np.where(entered, d.entry, 1.0))
+        log_H_entry = anp.where(
+            entered, tk * (log_entry - anp.log(ts)), -np.inf
+        )
         const = (
             anp.sum(d.n_events * eta_r)
             + anp.sum(log_r0)
@@ -1271,26 +1341,30 @@ class _Likelihood:
         # reached the terminal event by their entry, which the likelihood
         # divides out (``__call__``) -- given the frailty, the ratio is
         # exp(-u^alpha (Lambda_0(X) - Lambda_0(entry))).
-        B = anp.exp(eta_t) * H_end
-        C = anp.exp(eta_t) * H_entry
-        return const, D, A, B, C
+        log_B = eta_t + log_H_end
+        log_C = eta_t + log_H_entry
+        return const, D, A, log_B, log_C
 
     def __call__(self, params: Any) -> Any:
         theta, alpha = params[4], params[5]
-        const, D, A, B, C = self.log_terms(params)
+        const, D, A, log_B, log_C = self.log_terms(params)
         ll = const + anp.sum(
-            log_frailty_integral(D, A, B, alpha, theta, self.family)
+            log_frailty_integral(
+                D, A, None, alpha, theta, self.family, log_B=log_B
+            )
         )
         entered = self.units.entry > 0
         if np.any(entered):
+            zero = 0.0 * D[entered]
             ll = ll - anp.sum(
                 log_frailty_integral(
-                    0.0 * C[entered],
-                    0.0 * C[entered],
-                    C[entered],
+                    zero,
+                    zero,
+                    None,
                     alpha,
                     theta,
                     self.family,
+                    log_B=log_C[entered],
                 )
             )
         return -ll
@@ -1298,12 +1372,16 @@ class _Likelihood:
     def posterior_frailty(self, params: npt.NDArray) -> npt.NDArray:
         """Each unit's posterior mean frailty ``E[u | its history]``."""
         theta, alpha = float(params[4]), float(params[5])
-        _, D, A, B, _ = self.log_terms(params)
+        _, D, A, log_B, _ = self.log_terms(params)
         if theta <= 0:
             return np.ones(self.units.n_units)
         return np.exp(
-            log_frailty_integral(D + 1.0, A, B, alpha, theta, self.family)
-            - log_frailty_integral(D, A, B, alpha, theta, self.family)
+            log_frailty_integral(
+                D + 1.0, A, None, alpha, theta, self.family, log_B=log_B
+            )
+            - log_frailty_integral(
+                D, A, None, alpha, theta, self.family, log_B=log_B
+            )
         )
 
 
@@ -2198,6 +2276,19 @@ class JointFrailtyModel(
         and ``gamma``, taken as 0 in predictions."""
         return np.flatnonzero(np.isnan(self.beta))
 
+    def _aliased_parameters(self) -> list[str]:
+        """The names of the aliased columns' coefficients, in both
+        hazards (for ``param_cb``; ``alpha`` is ``nan`` for another
+        reason, ``theta`` estimated at 0, so a ``nan`` alone does not
+        say a parameter is an aliased coefficient)."""
+        names = self.parameter_names
+        p = self.n_covariates
+        return [
+            names[6 + j + block * p]
+            for block in (0, 1)
+            for j in self.aliased.tolist()
+        ]
+
     def _p(self) -> npt.NDArray:
         """The parameters as the predictions take them: an aliased
         coefficient, or alpha on the boundary, as 0."""
@@ -2823,24 +2914,28 @@ class JointFrailtyModel(
         f = "Hf" if name == "sf" else name
         side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
         region = self._region()
-        out = np.concatenate(
-            [
-                lr_function_cb(
-                    self,
-                    self._at_point(f, Zr, u, j),
-                    xs[j : j + 1],
-                    alpha_ci,
-                    side if name == "sf" else bound,
-                    zero=(
-                        (lambda at: at <= 0)
-                        if f != "iif"
-                        else (lambda at: False)
-                    ),
-                    region=region,
-                )
-                for j in range(xs.size)
-            ]
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            out = np.concatenate(
+                [
+                    lr_function_cb(
+                        self,
+                        self._at_point(f, Zr, u, j),
+                        xs[j : j + 1],
+                        alpha_ci,
+                        side if name == "sf" else bound,
+                        zero=(
+                            (lambda at: at <= 0)
+                            if f != "iif"
+                            else (lambda at: False)
+                        ),
+                        region=region,
+                    )
+                    for j in range(xs.size)
+                ]
+            )
         if name != "sf":
             return out
         return (
@@ -3159,6 +3254,19 @@ class JointFrailtyModel(
         self._cov_cache = (out, found)
         return out, found
 
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        from surpyval._bootstrap import check_refits
+
+        if method == "wald":
+            self._check_inference()
+        elif method != "lr":
+            check_refits(n_boot, random_state)
+
     @_summarising_not_found
     def param_cb(
         self,
@@ -3250,6 +3358,14 @@ class JointFrailtyModel(
             )
         idx = names.index(name)
         method = self._bound_kind("param_cb", method)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            return aliased
         if method == "wald":
             self._check_inference()
             if not self._estimated()[idx]:

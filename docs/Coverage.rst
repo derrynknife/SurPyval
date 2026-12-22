@@ -10,17 +10,337 @@ often it holds the truth. That share is the interval's *observed
 coverage* at that design.
 
 SurPyval's calibration studies (``surpyval/tests/calibration``) do this
-for the package's bounds. The full studies run weekly on the development
-branch (and by hand, where noted below); the release run executes only a
+for the package's bounds. The full studies run weekly on the released code
+(and by hand, where noted below); the release run executes only a
 quick smoke version of each, which checks that the study runs and is not
 a coverage result. This page tabulates what a full run of every study
 printed (named just below): one row per checked cell, with the design it
 was measured at. The numbers are
 reported as they are. A coverage below the nominal level at n = 30 says
 how the method behaves at n = 30 for that model; it is not a claim about
-other sample sizes or models.
+other sample sizes or models. :doc:`Trusting a Bound` sets this beside the
+other ways a bound can mislead, and says how to check one.
 
 .. include:: coverage/run.rst.inc
+
+Checking a bound's coverage yourself
+------------------------------------
+
+The studies are a representative set: they check the package's methods
+and catch regressions, but they cannot cover every model, function,
+method, level and design. A fitted parametric model can check one of its
+own bounds at your design with ``coverage_check``. It takes the fitted
+model as the truth, simulates ``n_sim`` data sets from it with your
+design (the same number of units and the same censoring), refits the
+model to each with its own options, computes the bound you ask for on
+each refit, and reports the share that hold the fitted model's value,
+with its Monte Carlo standard error :math:`\sqrt{c(1 - c)/n_{sim}}`.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    import warnings
+
+    # The check's notice of a long run is estimated from the clock, so on a
+    # slow build machine it would print to stderr, which fails the build.
+    # Only that notice is ignored: any other warning still fails it.
+    warnings.filterwarnings(
+        "ignore",
+        message=r"coverage_check: \d+ replicates, about \d+ fits in all ",
+        category=UserWarning,
+    )
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118,
+         150, 54, 103, 110, 56, 150, 150]
+    c = [0] * 15 + [1] + [0] * 4 + [1, 1]
+    model = surv.Weibull.fit(x, c=c)
+    check = model.coverage_check([50, 100], on="sf", n_sim=200,
+                                 random_state=1)
+    print(check)
+
+The three units still running at 150 are read as a test stopped at that
+time (type I censoring), and every simulated data set is censored there
+too.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (check.design, check.censor_time) == ("type1", 150.0), check
+
+What the result means
+~~~~~~~~~~~~~~~~~~~~~
+
+- **It is the coverage at the fitted parameters**, not at the unknown
+  true ones. Where a bound's coverage changes slowly with the parameters
+  and the fit is good, the two are close; near the edge of a parameter's
+  space, or with very few failures, they may not be.
+- **It is a Monte Carlo estimate.** A bound that holds its level gives a
+  coverage within two or three standard errors of the nominal
+  ``1 - alpha_ci``; 1000 replicates (the default) measure a 95% coverage
+  to about 0.007.
+- **A replicate whose simulation or refit failed, whose bound raised on the
+  refit, or whose bound is** ``nan`` **is counted as a miss**: a bound the
+  method did not produce did not cover. The package's bounds refuse data they
+  have no bound for and fail numerically with the same ``ValueError``, so the
+  check does not try to tell the two apart: each is a miss. The result counts
+  them by kind (``failed`` for the refits, ``bound_failed`` for the bounds,
+  ``nan_bounds``), and a warning at the end says how many, with the first
+  message of each kind (the bound failures by exception type). A bound that
+  fails on many data sets of your design is itself a finding: check another
+  ``method`` the same way. The misses below and above the truth are counted too
+  (``below``, ``above``), so a bound that is short on one side shows it.
+- **What refuses the check.** Before simulating anything the check calls the
+  bound once on your own fit, with the same arguments; if the bound refuses
+  there (an exact interval on type I censored data, say), the check refuses
+  with the bound's own message: the bound is not offered for this fit. If no
+  replicate produced a bound (every one failed or gave ``nan``), the check
+  refuses too: there is no coverage to report. A ``TypeError``,
+  ``AttributeError`` or ``NameError`` on a replicate is an error in code, not
+  in the data: it is raised, not counted.
+- It checks one bound at one design. It does not replace the package's
+  own correctness tests.
+
+Any bound of the model can be checked: ``on="sf"``, ``"ff"``, ``"Hf"``,
+``"hf"`` or ``"df"`` (``cb``), ``on="param"`` with the parameter's name
+as ``x`` (``param_cb``), ``on="quantile"`` with the probabilities as
+``x`` (``quantile_cb``) and ``on="mean"`` (``mean_cb``), with any
+``method``, ``alpha_ci`` and ``bound`` the bound takes. The lower 95%
+bound on the B10 life, by the Wald method (pass ``method="lr"`` for the
+likelihood-ratio bound, which takes longer):
+
+.. jupyter-execute::
+
+    check = model.coverage_check(0.1, on="quantile", bound="lower",
+                                 n_sim=200, random_state=2)
+    print(check.coverage, check.standard_error)
+
+This is what the check is for: with 22 units, 19 of them failures, the
+Wald lower bound on the B10 life covers 0.885 here, about three of its
+standard errors short of the nominal 0.95. The Wald bound on a quantile
+far in the tail is a quadratic approximation that small samples do not
+support; the likelihood-ratio bound (``method="lr"``) is the one to try
+next, and the same call checks it.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert round(float(check.coverage[0]), 3) == 0.885, check.coverage
+    assert round(float((0.95 - check.coverage[0])
+                       / check.standard_error[0])) == 3, check
+
+How the design is reproduced
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The check reads the censoring from the data (``design=None``), and says
+which it simulated (``check.design``):
+
+- **complete** data: each data set is as many draws as the data have
+  units (the sum of the counts ``n``);
+- **type I**: every censored unit at one time above every failure: each
+  draw past that time is censored there;
+- **type II**: every censored unit at the last failure, a test stopped at
+  its ``r``-th failure: each data set keeps its first ``r`` draws and
+  censors the rest there. The same data could be a test stopped at that
+  time with a failure falling on it (type I), so the check warns that it
+  read them as type II; ``design=`` that time simulates type I, and
+  ``design="type2"`` says it was type II;
+- **random** censoring, anything else: each unit's censoring time is
+  drawn from the Kaplan-Meier estimate of the censoring distribution (the
+  reverse Kaplan-Meier, the censored units as its events). Where that
+  estimate does not reach 0 (the largest observation is a failure), what
+  it leaves is put at the largest observation, the end of follow-up.
+
+``design=`` overrides it: one of ``"complete"``, ``"type1"``, ``"type2"`` and
+``"random"``, a censoring time (type I there), or one censoring time per unit.
+A censoring time must lie above the start of the model's support (above 0 for a
+lifetime distribution, any number for one on the whole line, such as the
+Normal). Left- and interval-censored and truncated data, weighted fits,
+limited-failure and zero-inflated models and discrete or custom distributions
+are refused for now, with the reason and what to do instead: simulate data sets
+by hand with ``model.random`` and refit each, or use a bootstrap bound, which
+resamples the data as they are.
+
+The cost
+~~~~~~~~
+
+A check is ``n_sim`` refits and ``n_sim`` bounds. A bootstrap or BCa bound is
+nested: each replicate's bound is ``n_boot`` refits of its own (and the
+jackknife's one per unit for BCa), so ``n_sim=1000`` with ``n_boot=200`` is two
+hundred thousand fits. After its second replicate (the first carries one-off
+start-up costs) the check warns of a nested bound's cost, and of any check it
+estimates will take over a minute, with the number of fits and the time it
+expects from the second replicate's; interrupt it and pass a smaller ``n_sim``
+(or ``n_boot``) for a quicker, less precise check. ``check.fits`` and
+``check.seconds`` record what a check did.
+
+Regression models
+~~~~~~~~~~~~~~~~~
+
+A parametric regression (the proportional hazards and accelerated
+failure time families, ``WeibullPH``, ``ExponentialAFT`` and so on) has
+the same check, with the covariates. Each simulated data set has the
+fit's units, **each at its own observed covariate row**, and each unit's
+lifetime is drawn from the fitted model at that row; the censoring is
+read from the data over the whole sample, as above. A function, quantile
+or mean bound is checked at one covariate row, ``Z``:
+
+.. jupyter-execute::
+
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    Z = np.column_stack([rng.binomial(1, 0.5, 40), rng.uniform(20, 60, 40)])
+    life = surv.Weibull.random(40, 10, 2.5, random_state=8)
+    life = life * np.exp(0.5 * Z[:, 0] - 0.01 * Z[:, 1])
+    c = (life > 14).astype(int)
+    aft = surv.WeibullAFT.fit(np.minimum(life, 14).round(2), Z=Z, c=c)
+    check = aft.coverage_check([5.0], Z=[[1.0, 40.0]], n_sim=100,
+                               random_state=1)
+    print(check)
+
+The units still running at 14 are read as type I censoring there.
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (check.design, check.censor_time) == ("type1", 14.0), check
+
+It measures the coverage at the fitted parameters **and at the observed
+covariates**: a study of other covariate values is a different design. The
+result records the row (``check.Z``), which is taken in the forms the bound
+takes: a number for a one-covariate model, a 1-D row, ``[[...]]``, or, for a
+fit with named covariates, a Series, dict or one-row DataFrame read by name (as
+the model's own ``sf`` reads it). Random censoring is drawn from the reverse
+Kaplan-Meier estimate of the whole sample, which assumes the censoring does not
+depend on the covariates; the result's ``note`` says so. One censoring time per
+unit (``design=``) is taken in the order of the rows given to the fit, for a
+fit of one row a unit with no row dropped. A fit from a DataFrame or a formula,
+its coefficients named by their columns, is refitted to the same design matrix,
+and its parameters, fixed ones included, are matched by position. A
+Royston-Parmar fit whose knots its fitter placed has them placed again by the
+same rule on each simulated data set, as a user refitting would; knots the user
+gave are kept (the fit records which), and the ``note`` says which.
+Time-varying covariates, truncated and left- or interval-censored data,
+weighted and penalised fits, the distributional, mixture-cure, zero-inflated
+and promotion-time regressions, the proportional odds, additive hazards and
+accelerated life families, a discrete or custom baseline, aliased coefficients,
+a model without its data, and ``bound_options={"cluster": ...}`` (it labels
+your rows) are refused for now, saying why and what to use instead; the
+semi-parametric (Cox) and frailty models have no check yet.
+
+Checking one bound yourself
+---------------------------
+
+``coverage_check`` (above) says how often a *method* holds the truth over
+many data sets. It does not say whether the number in front of you is right.
+``bound_check`` does, for a bound on a parameter: it holds the parameter at
+the bound, refits everything else with the ordinary ``fit`` (``fixed=``), and
+reports how much worse the fit gets,
+
+.. math::
+    \text{drop} = 2\,\bigl(\text{neg\_ll}(\text{held})
+    - \text{neg\_ll}(\text{fit})\bigr).
+
+A likelihood-ratio bound is by definition where that drop reaches the
+chi-squared critical value with one degree of freedom: 3.8415 for a two-sided
+95% bound. The refit uses none of the code that searched for the bound, so
+the two are independent.
+
+.. jupyter-execute::
+
+    x = [26, 48, 130, 93, 28, 73, 79, 38, 117, 31, 68, 84, 73, 93, 118,
+         150, 54, 103, 110, 56, 150, 150]
+    c = [0] * 15 + [1] + [0] * 4 + [1, 1]
+    model = surv.Weibull.fit(x, c=c)
+    check = model.bound_check("beta")
+    print(check)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert check.status == ["agrees", "agrees"], check
+    assert round(check.expected, 4) == 3.8415, check
+
+What each verdict means:
+
+- **agrees**: the bound is on the edge of the likelihood-ratio region.
+- **short**: the drop is smaller than expected. The region goes on past the
+  bound, so the bound is too close to the estimate.
+- **past**: the drop is larger than expected. The bound is past the region,
+  or the held refit stopped short of its maximum.
+- **wrong side**: the bound is on the other side of the estimate from the one
+  it bounds. **missing**: the method gave no bound (``nan``).
+- **open**: the bound is the edge of the parameter's space (0, infinity, or an
+  end the data set). There is nothing past it to hold, so it is not judged;
+  look inside it with ``values=``.
+- **better fit**: the held refit fits better than the model, so the model is
+  not at its maximum. Refit it from another start (``init=``).
+- **not confirmed**, **model not at a maximum** or **refit failed**: the held
+  refit, or the model's own fit, reached no verified maximum, or the held
+  refit raised, so the check cannot confirm the bound.
+
+A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
+bound short of its region, or past it, by 1% of its distance from the estimate
+does not agree on an ordinary fit; on a side where the likelihood is almost
+level, a drop changes so little that the check cannot place the bound that
+closely.
+
+``check.agrees`` is the answer for the whole bound, for a script to read:
+``True`` only where every side asked for was judged and agrees; ``False`` where
+any side is short, past, on the wrong side, missing or could not be confirmed
+(or one of ``values`` past the bound is inside the region); ``None`` where no
+side fails but one is open, so was not judged, and for a method with no drop to
+expect.
+
+**What it does not show.** A matching drop says nothing about how often such
+intervals hold the true value: that is the method's coverage, which
+``coverage_check`` measures (`Checking a bound's coverage yourself`_). A
+matching drop shows that the bound is on the
+region's edge, not that no other piece of the region lies further out.
+``values=`` is how to look: it holds the parameter at further values, and says
+which are inside the region. ``check.plot()`` draws every value held against
+the expected drop, with no further fits:
+
+.. jupyter-execute::
+
+    check = model.bound_check("beta", values=[1, 1.5, 2, 3, 4, 5])
+    print(check.status)
+    check.plot();
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert "inside, past the bound" not in check.status, check
+    assert check.status[2] == check.status[-1] == "outside", check
+
+A bound by another method (``method="wald"``, ``"bootstrap"``, ``"bca"`` or
+``"exact"``) has no drop to expect and gets no verdict. The p-value is what to
+read: the level the likelihood gives that bound. Both ends of a 95% Wald
+interval are meant to have 0.05:
+
+.. jupyter-execute::
+
+    print(model.bound_check("beta", method="wald").p_value)
+
+A one-sided likelihood-ratio bound at ``alpha_ci`` has the p-value
+``2 * alpha_ci``, as its tail is on one side only.
+
+The parametric regressions have the same check for a baseline parameter or a
+coefficient, on their own rows. A model without its data, a fit not by maximum
+likelihood, a fit with weights, and a parameter that was fixed or aliased are
+refused, with what to do instead. Bounds on functions (``cb``,
+``quantile_cb``, ``mean_cb``) are not checked this way yet: use
+``coverage_check``.
 
 How to read a table
 -------------------
@@ -66,7 +386,13 @@ rejects, against its nominal size), **power**, and **standardised bias**
 (the mean error of an estimate over the replicates divided by its
 standard deviation over them, against 0), and **reported / observed
 standard error** (the root mean square of the standard errors a model
-reported, divided by the spread of its estimates, against 1).
+reported, divided by the spread of its estimates, against 1). Since the
+maintainer's decision of 16 December 2026 both are taken over the same
+replicates, those whose fit reported a finite standard error; before it,
+a fit with an estimate and no standard error counted in the spread but
+not in the root mean square. The ratios on these pages are as that run
+recorded them; later runs use the same-replicates rule, which gives the
+same ratio wherever every fit reported its standard error.
 
 A cell that is not on these pages has no result recorded from this run:
 nothing on them is estimated or interpolated.

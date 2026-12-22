@@ -687,35 +687,38 @@ class _IntervalCompetingRisks(CompetingRisks):
             + ([float(ends.min())] if ends.size else [])
         )
         grid = np.unique(np.concatenate([[first], ends]))
+        from surpyval._bootstrap import one_end_warning
+
         themed = plotting.theme_enabled()
-        for cause in sorted(
-            self.event_idx_map, key=lambda k: self.event_idx_map[k]
-        ):
-            (line,) = ax.step(
-                grid,
-                self.cif(grid, cause),
-                where="post",
-                label=str(cause),
-                color=plotting.next_color(ax),
-                linewidth=plotting.LINE_WIDTH if themed else None,
-            )
-            if plot_bounds:
-                cb = self.cb(
+        with one_end_warning():
+            for cause in sorted(
+                self.event_idx_map, key=lambda k: self.event_idx_map[k]
+            ):
+                (line,) = ax.step(
                     grid,
-                    cause,
-                    alpha_ci=alpha_ci,
-                    n_boot=n_boot,
-                    random_state=random_state,
+                    self.cif(grid, cause),
+                    where="post",
+                    label=str(cause),
+                    color=plotting.next_color(ax),
+                    linewidth=plotting.LINE_WIDTH if themed else None,
                 )
-                ax.fill_between(
-                    grid,
-                    cb[:, 0],
-                    cb[:, 1],
-                    step="post",
-                    alpha=plotting.BAND_ALPHA if themed else 0.3,
-                    color=line.get_color(),
-                    linewidth=0,
-                )
+                if plot_bounds:
+                    cb = self.cb(
+                        grid,
+                        cause,
+                        alpha_ci=alpha_ci,
+                        n_boot=n_boot,
+                        random_state=random_state,
+                    )
+                    ax.fill_between(
+                        grid,
+                        cb[:, 0],
+                        cb[:, 1],
+                        step="post",
+                        alpha=plotting.BAND_ALPHA if themed else 0.3,
+                        color=line.get_color(),
+                        linewidth=0,
+                    )
         ax.set_ylim(0, 1)
         if not ax.get_xlabel():
             ax.set_xlabel(axis_label(getattr(self, "unit", None)))

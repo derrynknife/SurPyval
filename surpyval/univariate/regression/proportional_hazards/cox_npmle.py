@@ -51,12 +51,21 @@ from surpyval._bootstrap import (
     bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
+    offered_alternative,
     percentile_interval,
 )
 from surpyval.serialisation import (
+    ARRAY,
+    BOOL,
+    FLOAT,
+    INT,
+    Codec,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    declared_from_dict,
+    declared_to_dict,
     to_native,
 )
 from surpyval.univariate.information_criteria import (
@@ -67,6 +76,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
     DOES_NOT_EXIST,
     NOT_UNIQUE,
 )
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
 from surpyval.utils.covariates import (
     check_covariate_rows,
@@ -74,8 +84,6 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -94,7 +102,12 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel
 
-from .._aliasing import aliased_columns, constant_columns, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    warn_aliased,
+)
 from .._bootstrap import bound_method
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
 from .._prediction import paired_probabilities, step_quantiles, unique_rows
@@ -103,8 +116,6 @@ from ..life_at import draws_by_quantile
 from ..regression_data import (
     LinearPredictorMixin,
     check_covariate_width,
-    restore_covariate_meta,
-    serialise_covariate_meta,
 )
 from ..semi_parametric_regression_model import hazard_steps
 from . import _cs_npmle as engine
@@ -818,6 +829,37 @@ def curve_lr_regime(rows: _Rows, single_curve: bool) -> str:
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
+def _npmle_covariance(model: Any) -> npt.NDArray:
+    """The covariance a dictionary stores: ``nan`` where there is none."""
+    P = model.params.size
+    if model._covariance is None:
+        return np.full((P, P), np.nan)
+    return np.asarray(model._covariance, dtype=float)
+
+
+def _native_labels(causes: Any) -> list:
+    return [to_native(k) for k in causes]
+
+
+def _cause_labels(causes: list) -> list:
+    from surpyval.univariate.competing_risks.labels import label_from_native
+
+    return [None if k is None else label_from_native(k) for k in causes]
+
+
+def _flags(values: Any) -> list:
+    return np.asarray(values, dtype=bool).tolist()
+
+
+def _flag_array(values: list) -> npt.NDArray:
+    return np.array(values, dtype=bool)
+
+
+def _restore_neg_ll(model: Any, model_dict: dict) -> None:
+    model.log_likelihood = -float(model_dict["_neg_ll"])
+    model._neg_ll = float(model_dict["_neg_ll"])
+
+
 class CoxNPMLEModel(
     InformationCriteriaMixin, LinearPredictorMixin, SerialisableMixin
 ):
@@ -1105,12 +1147,9 @@ class CoxNPMLEModel(
             bad = np.isnan(x_arr) | (x_arr > self.tau)
             out[:, bad] = np.nan
             return out
-        r_idx = (
-            which
-            if which.size == x_arr.size
-            else np.zeros(x_arr.size, dtype=int) + which[0]
-        )
-        out = vals[r_idx, idx]
+        # Row i with time i; a single row is used at every time, and a
+        # single time for every row (#1989).
+        out = vals[which, idx]
         return np.where(np.isnan(x_arr) | (x_arr > self.tau), np.nan, out)
 
     def _shaped(self, out: npt.NDArray, x: Any, grid: bool, Z: Any) -> Any:
@@ -1127,9 +1166,10 @@ class CoxNPMLEModel(
     ) -> npt.NDArray:
         """
         The probability of no event of any cause by ``x`` at covariates
-        ``Z`` (one row for every ``x``, or one row per ``x``; a
-        DataFrame for a model fitted from one), :math:`\\exp(-\\sum_k
-        \\Lambda_k(x \\mid Z))`; with ``event``, that cause's net survival
+        ``Z`` (one row for every ``x``, one row per ``x``, or one ``x``
+        for every row; a DataFrame for a model fitted from one),
+        :math:`\\exp(-\\sum_k \\Lambda_k(x \\mid Z))`; with ``event``,
+        that cause's net survival
         :math:`\\exp(-\\Lambda_k(x \\mid Z))`. ``grid=True`` evaluates
         every time for every row.
 
@@ -1415,19 +1455,9 @@ class CoxNPMLEModel(
             )
         return self._fit_data
 
-    def _bootstrap(self, n_boot: Any, random_state: Any) -> tuple:
-        """``n_boot`` case-bootstrap refits: their coefficients (one row
-        each, ``nan`` where a refit failed) and models, kept for a repeat
-        call with the same integer seed."""
-        n_boot = check_n_boot(n_boot)
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the rows the model was fitted to."""
         rows = self._need_data("The bootstrap")
-        key = None
-        if isinstance(random_state, (int, np.integer)) and not isinstance(
-            random_state, bool
-        ):
-            key = (n_boot, int(random_state))
-            if key in self._boot:
-                return self._boot[key]
         counts = np.asarray(rows.n, dtype=float)
         if not np.allclose(counts, np.round(counts)):
             raise ValueError(
@@ -1438,9 +1468,26 @@ class CoxNPMLEModel(
         def refit(resample: Resample) -> CoxNPMLEModel:
             return _refit(self, rows.subset(resample.counts))
 
-        rs = Resampling(np.round(counts), refit, multinomial=True)
+        return Resampling(np.round(counts), refit, multinomial=True)
+
+    def _bootstrap(self, n_boot: Any, random_state: Any) -> tuple:
+        """``n_boot`` case-bootstrap refits: their coefficients (one row
+        each, ``nan`` where a refit failed) and models, kept for a repeat
+        call with the same integer seed."""
+        n_boot = check_n_boot(n_boot)
+        self._need_data("The bootstrap")
+        key = None
+        if isinstance(random_state, (int, np.integer)) and not isinstance(
+            random_state, bool
+        ):
+            key = (n_boot, int(random_state))
+            if key in self._boot:
+                return self._boot[key]
         fits = bootstrap_draws(
-            rs, lambda m: at_limit(m.params, m._runaway), n_boot, random_state
+            self._resampling(),
+            lambda m: at_limit(m.params, m._runaway),
+            n_boot,
+            random_state,
         )
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
@@ -1494,6 +1541,17 @@ class CoxNPMLEModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
+            return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
@@ -1504,6 +1562,9 @@ class CoxNPMLEModel(
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
+                alternative=offered_alternative(
+                    lambda m: bound_method(self, "param_cb", m), ("lr",)
+                ),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1514,6 +1575,19 @@ class CoxNPMLEModel(
             bound,
             name=name,
         )
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "bootstrap":
+            check_n_boot(n_boot)
+            self._resampling()
+            check_refits(n_boot, random_state)
 
     def _parameter_bounds(self) -> list[tuple[None, None]]:
         """The support of each coefficient: unbounded."""
@@ -1628,6 +1702,7 @@ class CoxNPMLEModel(
         ``on``'s scale. Offered by ``cb`` only where the regime is
         ``"proved"`` (:func:`curve_lr_regime`); the tests call it on
         other data too."""
+        from surpyval._likelihood_ratio.check import bound_as_asked
         from surpyval._likelihood_ratio.profile import profile_bounds
 
         from .._likelihood_ratio import LikelihoodRegion
@@ -1644,9 +1719,7 @@ class CoxNPMLEModel(
             None if event is None and on != "cif" else self._cause_index(event)
         )
         point = np.asarray(getattr(self, on)(x, Z, event), dtype=float)
-        x_arr = np.broadcast_to(
-            np.asarray(x, dtype=float), point.shape
-        ).ravel()
+        x_arr = _times_of(x, point.shape).ravel()
         rows = self._covariate_rows(Z)
         if rows.shape[0] == 1:
             rows = np.repeat(rows, x_arr.size, axis=0)
@@ -1689,7 +1762,8 @@ class CoxNPMLEModel(
                 set(),
                 cov,
             )
-            out[i] = profile_bounds(region, "Lambda(t)", alpha_ci, side)
+            with bound_as_asked(bound):
+                out[i] = profile_bounds(region, "Lambda(t)", alpha_ci, side)
         with np.errstate(over="ignore"):
             if on == "sf":
                 out = np.exp(-out)
@@ -1787,7 +1861,7 @@ class CoxNPMLEModel(
         is its own bound; where the curve is ``nan`` (past that time, or a
         ``nan`` covariate) so is the bound."""
         point = np.asarray(self.ff(x, Z), dtype=float)
-        t = np.broadcast_to(np.asarray(x, dtype=float), point.shape)
+        t = _times_of(x, point.shape)
         F, var = self._keiding_gill(t)
         z = norm.isf(alpha_ci / 2 if bound == "two-sided" else alpha_ci)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -1837,7 +1911,8 @@ class CoxNPMLEModel(
         Pointwise bounds on a curve at covariates ``Z``, by default the
         approximate bootstrap bounds: ``on="sf"`` (default), ``"ff"``,
         ``"Hf"`` or ``"cif"``
-        (cause ``event``). The rows are resampled ``n_boot`` times, the
+        (cause ``event``). ``Z`` is paired with ``x`` as :meth:`sf` pairs
+        them. The rows are resampled ``n_boot`` times, the
         model refitted to each sample, and the bounds are the
         percentiles of the refitted curves. They are approximate: the
         NPMLE baseline converges more slowly than root-n, and for
@@ -1939,6 +2014,9 @@ class CoxNPMLEModel(
                     "Name the cause for on='cif': event one of "
                     f"{list(self.causes)}."
                 )
+        check_paired_rows(
+            np.size(x), self._covariate_rows(Z).shape[0], grid=False
+        )
         if method == "lr":
             return self._cb_lr(x, Z, event, on, alpha_ci, bound)
         if method == "wald":
@@ -1963,6 +2041,10 @@ class CoxNPMLEModel(
                 [f"method={m!r}" for m in ("wald", "lr") if m in offered]
                 or ["an earlier time, which more of the refits reach"]
             ),
+            alternative=" or ".join(
+                f"method={m!r}" for m in ("lr", "wald") if m in offered
+            )
+            or None,
         )
         nan = np.isnan(point)
         if bound == "two-sided":
@@ -2044,37 +2126,7 @@ class CoxNPMLEModel(
         >>> bool(restored.sf(4, [1]) == model.sf(4, [1]))
         True
         """
-        P = self.params.size
-        out: dict[str, Any] = {
-            "model": "CoxNPMLEModel",
-            "estimator": self.estimator,
-            "causes": [to_native(k) for k in self.causes],
-            "single": bool(self.single),
-            "betas": np.asarray(self.betas, dtype=float).tolist(),
-            "se": np.asarray(self._se, dtype=float).tolist(),
-            "covariance": (
-                np.full((P, P), np.nan)
-                if self._covariance is None
-                else np.asarray(self._covariance, dtype=float)
-            ).tolist(),
-            "p_values": np.asarray(self.p_values, dtype=float).tolist(),
-            "d": np.asarray(self.d, dtype=float).tolist(),
-            "left": np.asarray(self.left, dtype=float).tolist(),
-            "right": np.asarray(self.right, dtype=float).tolist(),
-            "allowed": np.asarray(self.allowed, dtype=bool).tolist(),
-            "report_lower": np.asarray(
-                self.report_lower, dtype=float
-            ).tolist(),
-            "tau": float(self.tau),
-            "center": np.asarray(self._center(), dtype=float).tolist(),
-            "_neg_ll": -float(self.log_likelihood),
-            "ic_n": float(self._ic_sample_size()),
-            "n_iter": int(self.n_iter),
-            "tol": float(self.tol),
-            **maximum_entry(self.maximum),
-        }
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> CoxNPMLEModel:
@@ -2092,49 +2144,60 @@ class CoxNPMLEModel(
         >>> CoxNPMLEModel.from_dict(model.to_dict()).beta.round(4)
         array([-1.3267])
         """
-        from surpyval.univariate.competing_risks.labels import (
-            label_from_native,
-        )
+        return declared_from_dict(cls, model_dict)
 
-        require_model_tag(
-            model_dict,
-            "CoxNPMLEModel",
-            "a proportional hazards model with an NPMLE baseline",
-        )
-        out = cls()
-        out.causes = [
-            None if k is None else label_from_native(k)
-            for k in model_dict["causes"]
-        ]
-        out.single = bool(model_dict["single"])
-        out.betas = np.array(model_dict["betas"], dtype=float)
-        K, p = out.betas.shape
-        out._se = np.array(model_dict["se"], dtype=float)
-        out._covariance = np.array(
-            model_dict["covariance"], dtype=float
-        ).reshape(K * p, K * p)
-        out.p_values = np.array(model_dict["p_values"], dtype=float)
-        out.d = np.array(model_dict["d"], dtype=float).reshape(K, -1)
-        out.left = np.array(model_dict["left"], dtype=float)
-        out.right = np.array(model_dict["right"], dtype=float)
-        out.allowed = np.array(model_dict["allowed"], dtype=bool).reshape(
-            K, -1
-        )
-        out.report_lower = np.array(
-            model_dict["report_lower"], dtype=float
-        ).reshape(K, -1)
-        tau = model_dict.get("tau")
+    _model_tag = "CoxNPMLEModel"
+    _model_kind = "a proportional hazards model with an NPMLE baseline"
+    _fields = (
+        Field("estimator", read=False),
+        Field("causes", Codec(_native_labels, _cause_labels)),
+        Field("single", BOOL),
+        Field("betas", ARRAY),
+        Field("se", ARRAY, attr="_se"),
+        Field("covariance", ARRAY, attr="_covariance", get=_npmle_covariance),
+        Field("p_values", ARRAY),
+        Field("d", ARRAY),
+        Field("left", ARRAY),
+        Field("right", ARRAY),
+        Field("allowed", Codec(_flags, _flag_array)),
+        Field("report_lower", ARRAY),
         # (inf is written as null in strict JSON; its record restores it)
-        out.tau = np.inf if tau is None else float(tau)
-        out.center = np.array(model_dict["center"], dtype=float)
-        out.log_likelihood = -float(model_dict["_neg_ll"])
-        out._neg_ll = float(model_dict["_neg_ll"])
-        out._ic_n = cls._restored_ic_n(model_dict)
-        out.n_iter = int(model_dict.get("n_iter", 0))
-        out.tol = float(model_dict.get("tol", 1e-10))
-        out.maximum = restored_maximum(model_dict)
-        restore_covariate_meta(out, model_dict)
-        return out
+        Field("tau", Codec(float, float, null=np.inf), default=np.inf),
+        Field("center", ARRAY, get=lambda model: model._center()),
+        Field(
+            "_neg_ll",
+            get=lambda model: -float(model.log_likelihood),
+            restore=_restore_neg_ll,
+        ),
+        Field(
+            "ic_n",
+            FLOAT,
+            get=lambda model: model._ic_sample_size(),
+            restore=lambda model, d: setattr(
+                model, "_ic_n", model._restored_ic_n(d)
+            ),
+        ),
+        Field("n_iter", INT, default=0),
+        Field("tol", FLOAT, default=1e-10),
+        Maximum(),
+        COVARIATE_META,
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> CoxNPMLEModel:
+        K, p = values["betas"].shape
+        values["_covariance"] = values["_covariance"].reshape(K * p, K * p)
+        for name in ("d", "allowed", "report_lower"):
+            values[name] = values[name].reshape(K, -1)
+        return cls()
+
+
+def _times_of(x: npt.ArrayLike, shape: tuple) -> npt.NDArray:
+    """The time of each point of a curve of ``shape`` at ``x``: ``x``
+    itself, or, where one time is used for several covariate rows, that
+    time once per row, whatever the shape it was given in."""
+    t = np.asarray(x, dtype=float)
+    return np.broadcast_to(t.reshape(()) if t.size == 1 else t, shape)
 
 
 def _neglog(S: npt.NDArray) -> npt.NDArray:

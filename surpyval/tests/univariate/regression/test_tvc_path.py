@@ -456,6 +456,73 @@ def test_callable_jump_declared_or_found(breakpoints):
         assert _rel(model.Hf_tvc(tt, path), ref) < RTOL
 
 
+@pytest.mark.parametrize("name", ["WeibullPH", "WeibullAFT", "WeibullPO"])
+def test_issue_1918_sharp_changes_not_declared_reach_the_target(name):
+    """A jump between a panel's outermost node and its end changes no
+    value the quadrature sampled: refinement stopped there, about 1e-6
+    from the answer here, with no warning."""
+    model = _model(getattr(sp, name), [4000.0, 1.5, 0.8])
+    knots = [0, 999.999, 1000, 2999.999, 3000]
+    points = CovariatePath.from_points(knots, [1.0, 1.0, 2.0, 2.0, 0.5])
+    call = CovariatePath.from_callable(lambda u: points(u))
+    declared = CovariatePath.from_callable(
+        lambda u: points(u), breakpoints=knots
+    )
+    tt = np.linspace(200, 6000, 59)
+    ref = model.Hf_tvc(tt, points)
+    np.testing.assert_array_equal(model.Hf_tvc(tt, declared), ref)
+    p = np.linspace(0.01, 0.99, 99)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _rel(model.Hf_tvc(tt, call), ref) < RTOL
+        lives = model.qf_tvc(p, call)
+    assert _rel(model.Hf_tvc(lives, points), -np.log1p(-p)) < RTOL
+
+
+def test_issue_1918_a_jump_anywhere_reaches_the_target():
+    # Wherever the jump falls against the panels, by the closed form.
+    lam, beta = 0.1, 0.9
+    model = _model(sp.ExponentialPH, [lam, beta])
+    tt = np.array([12.3, 30.0])
+    for at in np.random.default_rng(1918).uniform(1, 12, 200):
+        path = CovariatePath.from_callable(
+            lambda u, at=at: (u > at).astype(float)
+        )
+        ref = lam * (tt + np.expm1(beta) * (tt - at))
+        assert _rel(model.Hf_tvc(tt, path), ref) < RTOL, at
+
+
+def test_issue_1918_a_jump_before_0_reaches_the_target():
+    # The integral from -inf of a baseline defined below 0 looks for the
+    # jump too.
+    model = _model(sp.NormalPH, [10.0, 6.0, 0.9])
+    tt = np.array([0.0, 5.0, 12.3])
+    for at in np.random.default_rng(1918).uniform(-12, -1, 40):
+
+        def jump(u, at=at):
+            return (u > at).astype(float)
+
+        ref = model.Hf_tvc(
+            tt, CovariatePath.from_callable(jump, breakpoints=[at])
+        )
+        got = model.Hf_tvc(tt, CovariatePath.from_callable(jump))
+        assert _rel(got, ref) < RTOL, at
+
+
+def test_issue_1918_a_path_whose_changes_are_known_is_not_searched():
+    # Declared breakpoints, and a path through points, are integrated on
+    # the same nodes as before: nothing is sampled at the panels' ends.
+    known = CovariatePath.from_callable(np.sin, breakpoints=[1.0])
+    points = CovariatePath.from_points([0, 1], [0.0, 1.0])
+    model = _model(sp.WeibullPH, [10, 2, 0.7])
+    a, b = np.array([0.0, 1.0]), np.array([1.0, 3.0])
+    for path in (known, points):
+        assert len(model._path_panel_terms(path)(a, b)) == 4
+    smooth = CovariatePath.from_callable(np.sin)
+    *_, scale, _, hidden = model._path_panel_terms(smooth)(a, b)
+    assert np.all(hidden < 1e-9 * scale.max())
+
+
 def test_from_points_jumps_equal_the_step_schedule():
     # The same changes given as jumps of a path and as change-points.
     model = _model(sp.WeibullPH, [10, 2, 0.7])
@@ -598,6 +665,166 @@ def test_overflowing_hazard_gives_zero_survival():
         got = model.sf_tvc(np.array([1.0, 1e4, 1e21]), path)
     assert got[0] > 0
     np.testing.assert_array_equal(got[1:], 0.0)
+
+
+# -- t = inf (#1652) ---------------------------------------------------------
+
+# A ramp to 1 over 50 hours, then a drop to 0.6, held.
+RAMP_DROP = CovariatePath.from_points([0, 50, 50], [0, 1, 0.6])
+CYCLE = CovariatePath.from_points([0, 5, 10], [0.0, 1.0, 0.0], period=10)
+
+
+@pytest.mark.parametrize("path", [RAMP_DROP, CYCLE], ids=["ramp", "cycle"])
+@pytest.mark.parametrize("F, params", FAMILIES, ids=FAMILY_IDS)
+def test_issue_1652_inf_along_a_path_is_certain_failure(F, params, path):
+    # The hazard does not die away along either path, so H(inf) = inf and
+    # sf(inf) = 0, with no raw numpy warnings; this raised OverflowError.
+    model = _model(F, params)
+    given = 1.0 if _from_minus_inf(model) else None
+    x = np.array([10.0, 60.0, np.inf])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        sf = model.sf_tvc(x, path, given=given)
+        H = model.Hf_tvc(x, path, start=given)
+    assert sf[-1] == 0.0
+    assert H[-1] == np.inf
+    # The finite times are those of a query without inf.
+    np.testing.assert_array_equal(
+        sf[:2], model.sf_tvc(x[:2], path, given=given)
+    )
+    np.testing.assert_array_equal(
+        H[:2], model.Hf_tvc(x[:2], path, start=given)
+    )
+
+
+def _shut_off(sign=1.0):
+    # Up to 1 over 5 hours, then down without limit: a kink at 5.
+    def z(u):
+        u = np.asarray(u, dtype=float)
+        return sign * np.where(u < 5, u / 5, 1 - (u - 5))
+
+    return z
+
+
+@pytest.mark.parametrize("given", [None, 3.0])
+def test_issue_1652_finite_hazard_to_infinity_matches_quad(given):
+    # A covariate falling without limit shuts the Weibull PH hazard off:
+    # H(inf) is finite, and sf(inf) the fraction that never fails.
+    alpha, shape, beta = 10.0, 1.5, 0.8
+    model = _model(sp.WeibullPH, [alpha, shape, beta])
+    z = _shut_off()
+    path = CovariatePath.from_callable(z, breakpoints=[5])
+
+    def h(u):
+        return shape / alpha * (u / alpha) ** (shape - 1) * np.exp(beta * z(u))
+
+    def integral(a, b):
+        return quad(h, a, b, epsabs=0, epsrel=1e-13, limit=500)[0]
+
+    lo = 0.0 if given is None else given
+    # Split at the kink.
+    ref = integral(lo, 5.0) + integral(5.0, np.inf)
+    H = model.Hf_tvc(np.inf, path, start=given)
+    assert abs(H / ref - 1) < 1e-9
+    sf = model.sf_tvc(np.inf, path, given=given)
+    np.testing.assert_allclose(sf, np.exp(-ref), rtol=1e-9)
+    assert 0 < sf < 1
+
+
+def test_issue_1652_finite_age_to_infinity_matches_quad():
+    # For AFT the accelerated age converges when the covariate slows
+    # ageing without limit; H(inf) is the baseline at that age.
+    alpha, shape, beta = 10.0, 1.5, 0.8
+    model = _model(sp.WeibullAFT, [alpha, shape, beta])
+    path = CovariatePath.from_callable(_shut_off(), breakpoints=[5])
+    # The rate of ageing is exp(beta z): exp(beta u / 5) up to 5, then
+    # exp(beta (6 - u)), so the age reached is, in closed form,
+    psi = 5 * np.expm1(beta) / beta + np.exp(beta) / beta
+    ref = (psi / alpha) ** shape
+    assert abs(model.Hf_tvc(np.inf, path) / ref - 1) < 1e-9
+
+
+def test_issue_1652_mixed_finite_and_inf_query():
+    model = _model(sp.WeibullPH, [10.0, 1.5, 0.8])
+    path = CovariatePath.from_callable(_shut_off(), breakpoints=[5])
+    x = np.array([[1.0, np.inf], [np.nan, 7.0]])
+    sf = model.sf_tvc(x, path)
+    assert sf.shape == x.shape
+    finite = np.array([1.0, 7.0])
+    np.testing.assert_array_equal(
+        sf[[0, 1], [0, 1]], model.sf_tvc(finite, path)
+    )
+    np.testing.assert_allclose(
+        sf[0, 1], model.sf_tvc(np.inf, path), rtol=1e-12
+    )
+    assert np.isnan(sf[1, 0])
+    # A survival that levels off: below every finite time's.
+    assert 0 < sf[0, 1] < sf[1, 1]
+
+
+@pytest.mark.parametrize(
+    "power, expected",
+    [(2.0, 0.1), (0.9, np.inf)],
+    ids=["converges", "diverges"],
+)
+def test_issue_1652_hazard_falling_as_a_power(power, expected):
+    # Z(u) = -p log(1 + u) makes the ExponentialPH(0.1, 1) hazard
+    # 0.1 (1 + u)^-p: H(inf) = 0.1 / (p - 1) for p > 1, inf otherwise.
+    model = _model(sp.ExponentialPH, [0.1, 1.0])
+    path = CovariatePath.from_callable(lambda u: -power * np.log1p(u))
+    got = model.Hf_tvc([5.0, np.inf], path)
+    if np.isinf(expected):
+        assert got[1] == np.inf
+    else:
+        np.testing.assert_allclose(got[1], expected, rtol=1e-9)
+    assert model.sf_tvc(np.inf, path) == pytest.approx(np.exp(-expected))
+
+
+def test_issue_1652_inf_refused_where_convergence_cannot_be_told():
+    # A hazard falling as (1 + u)^-1.05 has a finite integral, reached
+    # too slowly to compute: t = inf is refused, naming why.
+    model = _model(sp.ExponentialPH, [0.1, 1.0])
+    path = CovariatePath.from_callable(lambda u: -1.05 * np.log1p(u))
+    with pytest.raises(ValueError, match="x = inf.*too slowly to tell"):
+        model.sf_tvc([5.0, np.inf], path)
+    with pytest.raises(ValueError, match="x = inf"):
+        model.Hf_tvc(np.inf, path)
+    # Finite times alone are as before.
+    assert np.isfinite(model.Hf_tvc([5.0, 1e6], path)).all()
+
+
+def test_issue_1652_inf_refused_on_a_periodic_path_whose_hazard_dies_away(
+    monkeypatch,
+):
+    # Along a periodic path the integral to infinity is given only where
+    # it diverges: its sum over the periods is not computed.
+    model = _model(sp.ExponentialPH, [0.1, 1.0])
+    hf = model.model.hf
+
+    def dying(u, Z, *params):
+        # The hazard times e^-u: it dies away whatever the covariate.
+        return hf(u, Z, *params) * np.exp(-np.asarray(u))
+
+    monkeypatch.setattr(model.model, "hf", dying, raising=False)
+    with pytest.raises(ValueError, match="x = inf.*periodic path dies away"):
+        model.Hf_tvc([5.0, np.inf], CYCLE)
+
+
+def test_issue_1652_an_age_of_inf_is_refused_by_name():
+    # A conditioning age of inf raised the same OverflowError as a query
+    # at inf (sf_tvc, Hf_tvc), or blamed the path (qf_tvc, mean_tvc):
+    # survival given it is not defined, so it is refused, naming it.
+    model = _model(sp.WeibullPH, [10.0, 1.5, 0.8])
+    with pytest.raises(ValueError, match="given=inf"):
+        model.sf_tvc([5.0, np.inf], RAMP_DROP, given=np.inf)
+    with pytest.raises(ValueError, match="start=inf"):
+        model.Hf_tvc([5.0], RAMP_DROP, start=np.inf)
+    with pytest.raises(ValueError, match="start=inf"):
+        model.qf_tvc([0.5], RAMP_DROP, start=np.inf)
+    with pytest.raises(ValueError, match="given=inf"):
+        model.mean_tvc(RAMP_DROP, given=np.inf)
+    with pytest.raises(ValueError, match="given=inf"):
+        model.cb_tvc([5.0], RAMP_DROP, given=np.inf)
 
 
 # -- shapes, missing values and refusals -------------------------------------

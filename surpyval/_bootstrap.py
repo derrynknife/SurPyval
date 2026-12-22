@@ -49,8 +49,11 @@ and how to refit it with a :class:`Resampling`.
 
 from __future__ import annotations
 
+import math
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -68,7 +71,11 @@ from surpyval.utils.no_maximum import (
     warn_bootstrap_refits,
 )
 from surpyval.utils.rng import as_generator
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 #: What a refit that raises is left out for (any other error propagates).
 REFIT_ERRORS: tuple[type[BaseException], ...] = (
@@ -101,6 +108,32 @@ def check_n_boot(n_boot: Any) -> int:
             "give rough bounds); got {!r}".format(n_boot)
         )
     return int(n_boot)
+
+
+def check_refits(n_boot: Any, random_state: Any) -> None:
+    """Refuse the ``n_boot`` and ``random_state`` that
+    :func:`bootstrap_draws` refuses, as it does, with nothing drawn (not
+    the global generator's seed either): for a bound that is answered
+    without its refits.
+
+    Examples
+    --------
+    >>> from surpyval._bootstrap import check_refits
+    >>> check_refits(200, 1)
+    >>> check_refits(200, -1)
+    Traceback (most recent call last):
+        ...
+    ValueError: expected non-negative integer
+    """
+    check_n_boot(n_boot)
+    check_seed(random_state)
+
+
+def check_seed(random_state: Any) -> None:
+    """Refuse a ``random_state`` that seeds no generator, as
+    :func:`~surpyval.utils.rng.as_generator` does, with nothing drawn."""
+    if random_state is not None:
+        as_generator(random_state)
 
 
 @dataclass(frozen=True)
@@ -159,8 +192,8 @@ class Resampling:
             raise ValueError(
                 "The bootstrap resamples whole units, so the counts 'n' "
                 "must be whole numbers; got fractional counts. Pass "
-                "sampling weights as 'w', or use bounds that need no "
-                "refits (method='wald' or method='lr')."
+                "sampling weights as 'w', or use a bound that needs no "
+                "refits, where the model offers one."
             )
         self.counts: npt.NDArray = n.astype(np.int64)
         self.refit = refit
@@ -465,26 +498,28 @@ def bootstrap_covariance(
     array([[ 1., nan],
            [nan, inf]])
     """
-    draws = np.atleast_2d(np.asarray(draws, dtype=float))
-    draws = draws[~np.all(np.isnan(draws), axis=1)]
-    p = draws.shape[1]
+    rows = np.atleast_2d(np.asarray(draws, dtype=float))
+    usable: npt.NDArray = rows[~np.all(np.isnan(rows), axis=1)]
+    p = usable.shape[1]
     cov = np.full((p, p), np.nan)
-    if draws.shape[0] < 2:
+    if usable.shape[0] < 2:
         return cov
-    off = np.any(np.isinf(draws), axis=0)
+    off = np.any(np.isinf(usable), axis=0)
     on = np.flatnonzero(~off)
     if on.size:
-        cov[np.ix_(on, on)] = np.atleast_2d(np.cov(draws[:, on], rowvar=False))
+        cov[np.ix_(on, on)] = np.atleast_2d(
+            np.cov(usable[:, on], rowvar=False)
+        )
     if off.any():
         cov[off, off] = np.inf
-        rows = int(np.sum(np.any(np.isinf(draws), axis=1)))
+        n_limit = int(np.sum(np.any(np.isinf(usable), axis=1)))
         which = (
             [names[i] for i in np.flatnonzero(off)]
             if names is not None
             else np.flatnonzero(off).tolist()
         )
         warnings.warn(
-            f"{rows} of the {draws.shape[0]} bootstrap refits have "
+            f"{n_limit} of the {usable.shape[0]} bootstrap refits have "
             f"coefficient(s) {which} at an infinite limit (their likelihood "
             "has no finite maximum), so the bootstrap variance of those "
             "coefficients is infinite: inf, with nan covariances. Use "
@@ -496,8 +531,67 @@ def bootstrap_covariance(
     return cov
 
 
+#: What the one-sided refits warning names where its caller names no
+#: alternative: nothing in particular, as not every model has a bound
+#: that needs no refits, nor the same one (#1949).
+NO_REFITS = "a bound that needs no refits, where the model offers one"
+
+
+#: The bounds that need no refits which the call in progress takes
+#: (``taking``), or ``None`` where no caller said.
+_TAKES: ContextVar[tuple[str, ...] | None] = ContextVar(
+    "surpyval_bound_methods_taken", default=None
+)
+
+
+@contextmanager
+def taking(kinds: tuple[str, ...]) -> Iterator[None]:
+    """Within it, a warning names only the bounds in ``kinds``: those the
+    bound the user called takes, where it asks one of its parts for the
+    bound. (A cause's own probability-plotting fit has a pivotal bound,
+    which the competing-risks model's ``cb`` does not take.)"""
+    token = _TAKES.set(kinds)
+    try:
+        yield
+    finally:
+        _TAKES.reset(token)
+
+
+def offered_alternative(
+    check: Callable[[str], Any], kinds: tuple[str, ...] = ("lr", "wald")
+) -> str | None:
+    """The bounds that need no refits which a fit offers, as a warning
+    names them (``"method='lr' or method='wald'"``), or ``None`` where it
+    offers none: each of ``kinds`` that ``check`` (the model's own check
+    of a bound method's ``method``, which raises ``ValueError`` on one it
+    refuses) accepts, in that order, and that the call in progress takes
+    (``taking``).
+
+    >>> from surpyval._bootstrap import offered_alternative
+    >>> def check(method):
+    ...     if method == "lr":
+    ...         raise ValueError("no likelihood-ratio bound")
+    >>> offered_alternative(check)
+    "method='wald'"
+    """
+    named = []
+    takes = _TAKES.get()
+    for kind in kinds:
+        if takes is not None and kind not in takes:
+            continue
+        try:
+            check(kind)
+        except ValueError:
+            continue
+        named.append(f"method={kind!r}")
+    return " or ".join(named) or None
+
+
 def _warn_one_sided(
-    draws: npt.NDArray, estimate: npt.ArrayLike, nan_skip: bool = False
+    draws: npt.NDArray,
+    estimate: npt.ArrayLike,
+    nan_skip: bool = False,
+    alternative: str | None = None,
 ) -> None:
     """Warn, with the count, of the columns where every refit is strictly
     on one side of the estimate: no bootstrap interval of them holds it
@@ -505,7 +599,9 @@ def _warn_one_sided(
     inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
     a column's ``nan`` refits are left out, and a column with fewer than 2
     others, or more than half ``nan`` (its bound ``nan`` either way), is
-    not counted."""
+    not counted. The warning says to use ``alternative``, the caller's
+    bound that needs no refits and works on the fit; with none, it names
+    nothing in particular (:data:`NO_REFITS`)."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
     skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
     with np.errstate(invalid="ignore"):
@@ -524,7 +620,7 @@ def _warn_one_sided(
             "the estimate, so the bootstrap interval does not hold it: the "
             "bootstrap of this estimate is not reliable there (an estimate "
             "at the edge of the data, such as an extreme order statistic). "
-            "Use method='lr', or an exact bound where the model has one.",
+            f"Use {alternative or NO_REFITS}.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -642,6 +738,116 @@ def refuse_past_half(
     return np.where(mask, np.nan, cb)
 
 
+#: The levels the end-refits warning speaks at: ``alpha_ci`` of 0.01 and
+#: below (99% and above), with room for ``1 - 0.99``.
+_END_ALPHA = 0.01 * (1.0 + 1e-9)
+
+
+#: What the end-refits warnings held in the block in progress
+#: (``one_end_warning``) have to say, or ``None`` outside one.
+_ENDS: ContextVar[list | None] = ContextVar(
+    "surpyval_end_refits", default=None
+)
+
+
+class one_end_warning:
+    """A block that reads several bounds for one call: the warnings of
+    :func:`warn_end_refits` inside it are held, and the worst (the bound
+    the furthest past its refits) said once, as it ends."""
+
+    def __enter__(self) -> None:
+        self._token = _ENDS.set([])
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        held = _ENDS.get()
+        _ENDS.reset(self._token)
+        if held and exc_type is None:
+            _say_end_refits(*min(held, key=lambda h: (h[0] + 1) * h[1]))
+
+
+def _say_end_refits(n: int, tail: float, alpha_ci: float) -> None:
+    outer = _ENDS.get()
+    if outer is not None:
+        outer.append((n, tail, alpha_ci))
+        return
+    # (rounded first: 10 / 0.005 may come out a hair above 2000)
+    need = math.ceil(round(10.0 / tail, 6))
+    warnings.warn(
+        f"{n} bootstrap refits are few for a bound at "
+        f"{100.0 * (1.0 - alpha_ci):.14g}%: each end rests on the most "
+        "extreme one or two of them, so it moves from one random_state to "
+        "another, and at higher levels it stops growing at the most "
+        f"extreme refit. Use a larger n_boot: n_boot={need} leaves about "
+        "ten refits beyond each end.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def warn_end_refits(
+    draws: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str,
+    nan_skip: bool = False,
+    default_rule: bool = False,
+) -> None:
+    """Warn where a bootstrap bound at a level of 99% or above rests on
+    the most extreme refit or two at its end: where ``(n + 1) tail < 2``,
+    ``n`` the refits (rows of ``draws``) and ``tail`` ``alpha_ci / 2`` for
+    a two-sided bound, ``alpha_ci`` for a one-sided one (#1907). A BCa
+    bound is judged at its nominal level too.
+
+    ``n`` is the fewest refits any column's bound is read from: with
+    ``nan_skip`` a column's ``nan`` refits are left out, and one refused
+    for them (:func:`past_half`) is not counted; without it a column with
+    a ``nan`` refit has no bound, and is not counted either. Nor is one
+    where every refit gives the same value (a survival of 1 before the
+    first failure), which has no end to rest on.
+    ``default_rule`` is for bounds read by ``np.quantile``'s default, at
+    ``(n - 1) p`` from the first refit, which are between the first two
+    where ``(n - 1) tail < 1``.
+
+    Below 99% it says nothing: a bound from a handful of refits is as
+    rough there, but a caller who asked for a handful knows it, and the
+    default ``n_boot`` is enough.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import warn_end_refits
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_end_refits(np.arange(200.0), 0.05, "two-sided")
+    ...     warn_end_refits(np.arange(200.0), 0.01, "two-sided")
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    200 bootstrap refits are few for a bound at 99%: each end rests on the
+    most extreme one or two of them, so it moves from one random_state to
+    another, and at higher levels it stops growing at the most extreme
+    refit. Use a larger n_boot: n_boot=2000 leaves about ten refits beyond
+    each end.
+    >>> len(caught)
+    1
+    """
+    draws = np.asarray(draws, dtype=float)
+    kept = draws.shape[0]
+    if not alpha_ci <= _END_ALPHA or kept < 2:
+        return
+    missing = np.sum(np.isnan(draws), axis=0)
+    read = ~past_half(missing, kept) if nan_skip else missing == 0
+    # (a value every refit agrees on is its own bound at any level)
+    read = read & (np.fmin.reduce(draws) < np.fmax.reduce(draws))
+    left = np.atleast_1d(kept - missing)[np.atleast_1d(read)]
+    left = left[left >= 2]
+    if not left.size:
+        return
+    n = int(left.min())
+    tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
+    few = (n - 1) * tail < 1.0 if default_rule else (n + 1) * tail < 2.0
+    if few:
+        _say_end_refits(n, float(tail), float(alpha_ci))
+
+
 def percentile_interval(
     draws: npt.ArrayLike,
     alpha_ci: float,
@@ -650,6 +856,7 @@ def percentile_interval(
     nan_skip: bool = False,
     instead: str = INSTEAD,
     names: Any = None,
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -660,7 +867,9 @@ def percentile_interval(
     Fewer than 2 refits give ``nan``, with a warning. Given the
     ``estimate`` (one per column), a warning counts the columns where
     every refit is strictly on one side of it, so that the interval
-    cannot hold it. A column with a ``nan`` refit is ``nan``; with
+    cannot hold it, and says to use ``alternative`` (the caller's bound
+    that needs no refits and works on the fit; by default it names none in
+    particular). A column with a ``nan`` refit is ``nan``; with
     ``nan_skip=True`` its ``nan`` refits are left out instead (a value a
     refit does not define, such as a curve past the refit's last
     determined time), and a column left with fewer than 2 is ``nan``; so
@@ -697,7 +906,8 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        _warn_one_sided(draws, estimate, nan_skip)
+        _warn_one_sided(draws, estimate, nan_skip, alternative)
+    warn_end_refits(draws, alpha_ci, bound, nan_skip)
     out = np.asarray(percentile_bounds(draws, alpha_ci, bound, nan_skip))
     if nan_skip:
         few = np.sum(~np.isnan(draws), axis=0) < 2
@@ -762,6 +972,53 @@ def jackknife_fits(rs: Resampling) -> list:
             stacklevel=caller_stacklevel(),
         )
     return out
+
+
+class JackknifeFits(list):
+    """:func:`jackknife_fits`' refits, kept on a model for its BCa bounds,
+    with what was warned when they were drawn (the count of those that
+    failed), said again by :meth:`warn` each time they are used, as a
+    bootstrap's kept refits are (:meth:`Refits.warn`): a bound read from
+    a partial jackknife says so on every call, not only the first."""
+
+    def __init__(self, fits: list, said: list | None = None) -> None:
+        super().__init__(fits)
+        #: ``(message, category)`` of each warning, in order.
+        self.said: list = list(said or [])
+
+    def warn(self) -> None:
+        """Say again what was warned when the refits were drawn."""
+        for message, category in self.said:
+            warnings.warn(message, category, stacklevel=caller_stacklevel())
+
+
+def kept_jackknife_fits(rs: Resampling) -> JackknifeFits:
+    """:func:`jackknife_fits` to keep: the refits, with the warning about
+    those that failed held on them rather than raised, for the caller to
+    say on this and every later use (:meth:`JackknifeFits.warn`).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval._bootstrap import Resampling, kept_jackknife_fits
+    >>> def mean(r):
+    ...     if r.counts[0] == 0:
+    ...         raise ValueError("no first value")
+    ...     return np.repeat([1.0, 2.0, 6.0], r.counts).mean()
+    >>> fits = kept_jackknife_fits(Resampling([1, 2, 1], mean))
+    >>> len(fits), len(fits.said)
+    (2, 1)
+    """
+    with collecting_warnings(BootstrapRefitWarning) as caught:
+        fits = jackknife_fits(rs)
+    return JackknifeFits(fits, [(w.message, w.category) for w in caught])
+
+
+def warn_jackknife(fits: list) -> None:
+    """Say again what was warned when the kept jackknife ``fits`` were
+    drawn (:meth:`JackknifeFits.warn`; nothing for a plain list)."""
+    if isinstance(fits, JackknifeFits):
+        fits.warn()
 
 
 def jackknife_draws(
@@ -831,6 +1088,7 @@ def bca_interval(
     a: npt.ArrayLike,
     alpha_ci: float,
     bound: str = "two-sided",
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """The BCa interval (Efron 1987, "Better bootstrap confidence
     intervals", JASA 82; Efron & Tibshirani 1993, ch. 14; Davison &
@@ -846,7 +1104,9 @@ def bca_interval(
     within half a refit of 0 and 1 (where every refit is on one side,
     ``z0`` would be infinite); where ``1 - a w`` is not positive the level
     is the end refit on that side; fewer than 2 refits give ``nan``, with
-    a warning; an estimate that is ``nan`` gives ``nan``.
+    a warning; an estimate that is ``nan`` gives ``nan``. Where every
+    refit is strictly on one side of the estimate, a warning says so and
+    to use ``alternative``, as :func:`percentile_interval`'s does.
 
     Examples
     --------
@@ -864,12 +1124,17 @@ def bca_interval(
     n = draws.shape[0]
     if n < 2:
         return percentile_interval(
-            draws.reshape((n,) + shape), alpha_ci, bound, est
+            draws.reshape((n,) + shape),
+            alpha_ci,
+            bound,
+            est,
+            alternative=alternative,
         )
     draws = draws.reshape(n, -1)
     m = draws.shape[1]
     est = est.reshape(-1)
-    _warn_one_sided(draws, est)
+    _warn_one_sided(draws, est, alternative=alternative)
+    warn_end_refits(draws[:, ~np.isnan(est)], alpha_ci, bound)
     a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
     tails = {
         "two-sided": [alpha_ci / 2.0, 1.0 - alpha_ci / 2.0],

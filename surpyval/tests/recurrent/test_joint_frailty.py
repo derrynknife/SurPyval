@@ -582,6 +582,68 @@ def test_gamma_integral_closed_form_at_alpha_one(theta):
         assert got == pytest.approx(exact, abs=1e-11, rel=1e-12)
 
 
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_integral_with_a_tiny_terminal_term_past_the_exponent_cap(family):
+    # A unit of the conformance case where its terminal_shape profile
+    # reached a shape of 141 and alpha of 961: B of 5.7e-310 (a subnormal),
+    # and alpha w past 700 at the peak. B times e^(alpha w) capped at e^700
+    # lost the terminal term (a gamma log-integral of 3114.1 for 700.3),
+    # and the profile read a likelihood far above the fit's. The term is
+    # e^(log B + alpha w); given as log_B, a B that underflows keeps it.
+    mpmath = pytest.importorskip("mpmath")
+    D, A, B = 961.2947285446154, 0.007762290046936185, 5.7198822288722e-310
+    alpha, theta = 961.2947285446154, 0.06676425828382171
+    want = _mp_log_integral(D, A, B, alpha, theta, family)
+    got = log_frailty_integral(D, A, B, alpha, theta, family)
+    assert got == pytest.approx(want, rel=1e-12)
+    got = log_frailty_integral(
+        D, A, None, alpha, theta, family, log_B=np.log(B)
+    )
+    assert got == pytest.approx(want, rel=1e-12)
+    with mpmath.workdps(50):
+        tiny = mpmath.exp(-800)
+    want = _mp_log_integral(D, A, tiny, alpha, theta, family)
+    got = log_frailty_integral(D, A, None, alpha, theta, family, log_B=-800.0)
+    assert got == pytest.approx(want, rel=1e-12)
+
+
+def test_integral_from_the_log_of_b_is_that_from_b():
+    # The likelihood's form (log_B) and the plain one agree, values and
+    # autograd's derivatives (log_B's chained to B's)
+    import autograd.numpy as anp
+
+    D, A = np.array([0.0, 2.0, 9.0]), np.array([0.3, 1.0, 5.0])
+    B = np.array([0.2, 0.4, 1.5])
+    for family in ("gamma", "lognormal"):
+        for theta, alpha in [(0.7, 1.3), (2.0, -0.5)]:
+            plain = log_frailty_integral(D, A, B, alpha, theta, family)
+            logged = log_frailty_integral(
+                D, A, None, alpha, theta, family, log_B=np.log(B)
+            )
+            np.testing.assert_allclose(logged, plain, rtol=1e-13)
+
+            def f(v):
+                return np.sum(
+                    log_frailty_integral(D, A, B * v[0], v[1], theta, family)
+                )
+
+            def g(v):
+                return np.sum(
+                    log_frailty_integral(
+                        D,
+                        A,
+                        None,
+                        v[1],
+                        theta,
+                        family,
+                        log_B=np.log(B) + anp.log(v[0]),
+                    )
+                )
+
+            v = np.array([1.0, alpha])
+            np.testing.assert_allclose(grad(g)(v), grad(f)(v), rtol=1e-10)
+
+
 def test_integral_tends_to_no_frailty():
     for family in ("gamma", "lognormal"):
         small = log_frailty_integral(4.0, 1.5, 0.7, 1.3, 1e-10, family)
@@ -1288,17 +1350,94 @@ def test_the_terminal_scale_lower_bound_at_1e10_is_a_crossing(
     conformance_fit,
 ):
     # The engine's one-sided 1e-10 lower bound on terminal_scale,
-    # 1.2223740069640614 (dev read 1.2637, on #1798's error; the record at
+    # 1.2185252509991016 (dev read 1.2637, on #1798's error; the record at
     # 7bc24db3 read 0): the profile, solved there from the estimate (as
     # along a path from 20, to 1e-6), is 40.466658, the critical value
-    # chi2.isf(2e-10, 1), and rises through it (40.02 at 1.2637, 40.71 at
-    # 1.2)
+    # chi2.isf(2e-10, 1), and rises through it (40.33 at 1.2307, 40.64 at
+    # 1.2063). It read 1.2223740069640614 while the frailty integral lost
+    # its terminal term where B underflows and alpha is large: the
+    # profile there stopped short of its valley, at 40.4667; it is
+    # 40.4327 (at a terminal_shape of 4.2e4, a likelihood confirmed at 50
+    # digits)
     from scipy.stats import chi2
 
     region = conformance_fit._region()
-    nll = region._profile_neg_ll(2, 1.2223740069640614)
+    nll = region._profile_neg_ll(2, 1.2185252509991016)
     got = 2.0 * (nll - region._lr_reference_nll())
     assert got == pytest.approx(chi2.isf(2e-10, 1), abs=1e-4)
+
+
+# Points the conformance fit's likelihood-ratio searches reached, where the
+# frailty integral lost its terminal term (B of 5.7e-310 times e^(alpha w)
+# capped at e^700) and the likelihood read far above the fit's: on the
+# terminal_shape profile (-2050.5) and on the terminal coefficient's
+# (-125186). Those bounds said the profile rose above the fitted maximum
+# and the fit was not the maximum. The references are at 50 digits
+# (scripts/reference/joint_frailty_maximum.py).
+_OLD_PROFILE_POINTS = [
+    (
+        [
+            11.024740044807167,
+            1.1838712453492566,
+            28.093524497713016,
+            141.30120633301385,
+            0.06676425828382171,
+            961.2947285446154,
+            0.44574181400399204,
+            7.178119384602282,
+        ],
+        363.35395788427586,
+    ),
+    (
+        [
+            11.469585546435033,
+            1.1901337804943763,
+            29.39174854466767,
+            1756.7717274533431,
+            0.01680481965231221,
+            2889.623213402316,
+            0.6185322351699994,
+            -4.0959366806657735,
+        ],
+        2569.3716932444618,
+    ),
+]
+
+
+@pytest.mark.parametrize("point, neg_ll", _OLD_PROFILE_POINTS)
+def test_the_likelihood_where_a_profile_rose_above_the_fit(
+    conformance_fit, point, neg_ll
+):
+    lik = conformance_fit._neg_ll
+    got = lik(np.array(point))
+    assert got == pytest.approx(neg_ll, rel=1e-12)
+    assert got > lik(np.asarray(conformance_fit._p(), dtype=float))
+
+
+#: The conformance case's maximum by an independent maximisation (the
+#: likelihood written from the rows alone, multi-start Nelder-Mead, the
+#: value by scipy's adaptive quadrature at 1e-13;
+#: scripts/reference/joint_frailty_maximum.py): every start reached it.
+_INDEPENDENT_MAXIMUM = (
+    [
+        11.365755910972315,
+        1.1846580961212878,
+        31.96226581493398,
+        1.19927724666877,
+        0.19565876264822535,
+        1.5435498073481795,
+        0.4700811247495008,
+        0.24281496150592155,
+    ],
+    360.67715222397334,
+)
+
+
+def test_the_conformance_fit_is_the_maximum(conformance_fit):
+    params, neg_ll = _INDEPENDENT_MAXIMUM
+    assert conformance_fit.maximum == "verified"
+    assert conformance_fit.neg_ll() == pytest.approx(neg_ll, abs=1e-9)
+    np.testing.assert_allclose(conformance_fit.params, params, rtol=1e-6)
 
 
 def test_a_crossing_the_integral_cannot_resolve_is_not_confirmed(
@@ -1341,6 +1480,35 @@ def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
     message = str(said[0].message)
     assert "evaluations" in message and "alpha from" in message
     assert "init=" in message and "method='wald'" in message
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"method": "lr", "bound": "upper"},
+        {"method": "bootstrap", "n_boot": 3, "random_state": 1},
+    ],
+    ids=["lr", "bootstrap"],
+)
+def test_a_bound_that_meets_a_mode_not_found_says_so_once(
+    conformance_fit, monkeypatch, kwargs
+):
+    # param_cb says it once, at its end, however many evaluations of the
+    # profile or the refits met one (#1985's review)
+    import pickle
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    # (a copy: the searches keep the values they compute on the model)
+    model = pickle.loads(pickle.dumps(conformance_fit))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model.param_cb("recurrent: coef_0", **kwargs)
+    said = [
+        w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
+    ]
+    assert len(said) == 1
 
 
 def test_a_divergent_unit_is_nan_alone():

@@ -1488,8 +1488,9 @@ class SemiParametricRegressionModel(
         covariance = self.covariance()
 
         t = onp.atleast_1d(onp.asarray(x, dtype=float)).ravel()
-        H = onp.atleast_1d(onp.asarray(self.Hf(t, Z, stratum), dtype=float))
         rows = covariate_rows(self._prepare_Z(Z), onp.size(self.params))
+        check_paired_rows(t.size, rows.shape[0], grid=False)
+        H = onp.atleast_1d(onp.asarray(self.Hf(t, Z, stratum), dtype=float))
         log_risk = onp.atleast_1d(onp.asarray(self._log_risk(rows), float))
         size = max(t.size, log_risk.size)
         t = onp.broadcast_to(t, (size,))
@@ -1570,6 +1571,7 @@ class SemiParametricRegressionModel(
         random_state: Any,
         units: npt.ArrayLike | None = None,
         eventless_missing: bool = False,
+        alternative: str | None = "method='wald'",
     ) -> npt.NDArray:
         """``cb(method='bootstrap')``: the percentile interval of the
         refits' curve at each time (see :meth:`cb` and
@@ -1577,7 +1579,9 @@ class SemiParametricRegressionModel(
         fitted row's cluster, drawn with every row it has. With
         ``eventless_missing``, a refit's stratum with no event is missing
         (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
-        number no item drawn reached)."""
+        number no item drawn reached). ``alternative`` is the bound that
+        needs no refits which the caller offers, for the warning of a
+        value every refit is on one side of."""
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
@@ -1635,6 +1639,7 @@ class SemiParametricRegressionModel(
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative=alternative,
             names=[f"time {v:g}" for v in t],
         )
 

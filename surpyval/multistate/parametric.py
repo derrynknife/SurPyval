@@ -18,6 +18,7 @@ from surpyval.multistate._base import (
 )
 from surpyval.multistate._data import SpellData, check_spells
 from surpyval.multistate._entry import multistate_data, other_name
+from surpyval.multistate._hazards import TransitionHazards
 from surpyval.multistate.regression import _covariates
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
@@ -26,13 +27,14 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_bound_method, check_option
 
 _CLOCKS = ("forward", "reset")
-_METHODS = ("wald", "lr", "bootstrap")
+_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 
 def _check_clock(clock: str) -> None:
@@ -235,6 +237,11 @@ def _x_column(df: Any, x_col: Any) -> Any:
             ]
         )
     return frame_column(df, x_col, "x_col")
+
+
+def _x_columns(df: Any, x_col: Any, arg: str) -> Any:
+    """:func:`_x_column`, as a reader of ``fit_from_columns``."""
+    return _x_column(df, x_col)
 
 
 def _lows(fitters: list) -> list:
@@ -452,14 +459,45 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """``method`` of the bound method ``name``, checked: the
         likelihood ratio is refused where a transition's hazard runs to
         0 and its family reaches 0 only as a limit no member reaches
-        (``_bounds.no_lr_at_limit``)."""
+        (``_bounds.no_lr_at_limit``), or where a transition's regression
+        refuses it as a documented gap (``_bounds.lr_gap``: an additive
+        hazards model on a baseline other than the Exponential), with that
+        model's reason, wherever the model can build its likelihood
+        (``_holds_likelihood``). A restored model holds no fitters, so its
+        bootstrap does not run and the Wald bound is named."""
         from surpyval.multistate import _bounds
+        from surpyval.univariate.regression.parametric_regression_model import (  # noqa: E501
+            LR_GAP_USE_WALD,
+        )
 
         why = _bounds.no_lr_at_limit(self)
+        if why is None and self._holds_likelihood():
+            why = _bounds.lr_gap(self)
+            if why is not None and getattr(self, "_fitters", None) is None:
+                why = (why[0], LR_GAP_USE_WALD)
         if why is None:
             return check_bound_method(self, name, method, _METHODS)
         offered = tuple(m for m in _METHODS if m != "lr")
         return check_bound_method(self, name, method, offered, lr=why)
+
+    def _holds_likelihood(self) -> bool:
+        """Whether the model can build the likelihood its likelihood-ratio
+        bounds search (``_bounds.likelihood_region``): a fitted model; a
+        restored one where the likelihood is the joint one over its own
+        data (visits, interval-censored moves or right-truncated units),
+        which ``from_dict`` rebuilds. A restored model whose likelihood is
+        the sum of its transitions' own holds no transition's data, and
+        is refused for want of it."""
+        if getattr(self, "_fitters", None) is not None:
+            return True
+        if getattr(self, "_panel", None) is not None:
+            return True
+        data = getattr(self, "_data", None)
+        return (
+            getattr(self, "_joint", None) is not None
+            and data is not None
+            and (data.has_intervals or data.tr is not None)
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood (``_bounds.likelihood_region``)."""
@@ -472,6 +510,18 @@ class _ParametricMultiStateBase(SerialisableMixin):
     ) -> Any:
         """The model fitted again, as it was, to the spells ``data``."""
         return type(self)._fit(data, Z, fitters, self.clock)
+
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """What a model says of its likelihood-ratio search of the values
+        ``est`` (each between 0 and ``span``) before it runs: nothing,
+        but on a panel fit (``parametric_panel._PanelFit``)."""
 
     def _bounds_by(
         self,
@@ -488,14 +538,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
         random_state: Any,
     ) -> npt.NDArray:
         """``cb`` (``what="P"``) or ``length_of_stay_cb`` (``"los"``) by
-        ``method="lr"`` or ``"bootstrap"`` (:mod:`._bounds`)."""
+        ``method="lr"``, ``"bootstrap"`` or ``"bca"`` (:mod:`._bounds`)."""
         from surpyval.multistate import _bounds
 
         if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = _bounds.likelihood_region(self)
         else:
-            _bounds.check_rows(self)
+            _bounds.check_rows(self, method)
         x_arr = np.ravel(np.asarray(x, dtype=float))
         start = self._start(s)
         args = () if Z is None else (Z,)
@@ -508,7 +558,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
 
         est = value_all(self)
         span = np.ones(x_arr.size) if what == "P" else x_arr - start
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             p0 = self._p0(start, from_state)[self.transitions.index(state)]
 
             def value_boot(m: Any) -> npt.NDArray:
@@ -519,7 +569,14 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 return np.where(x_arr >= start, v, np.nan)
 
             return _bounds.bootstrap_bounds(
-                self, est, value_boot, alpha_ci, bound, n_boot, random_state
+                self,
+                est,
+                value_boot,
+                alpha_ci,
+                bound,
+                n_boot,
+                random_state,
+                method,
             )
         rows = None
         if Z is not None and not _tvc.is_path(Z):
@@ -532,6 +589,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 np.ravel(f(x_arr[j], *z, state, start, from_state))[0]
             )
 
+        self._warn_lr_search(what, est, span, alpha_ci, bound)
         return _bounds.logit_bounds(
             lambda theta: _bounds.at_params(self, theta),
             region,
@@ -856,17 +914,24 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """The transitions' cumulative hazards at ``t`` (their hazards
         with ``rate``), as :func:`_forward.plan` takes them; ``z`` a row
         of covariates, or a covariate path."""
-        if _tvc.is_path(z):
-            return _tvc.path_cumhaz(models, z, self._path_origin(z))
 
-        def H(t: npt.NDArray, rate: bool) -> npt.NDArray:
+        def at_row(t: npt.NDArray, rate: bool) -> npt.NDArray:
             out = np.empty((t.size, len(models)))
             with np.errstate(all="ignore"):
                 for h, m in enumerate(models):
                     out[:, h] = np.ravel(self._Hf(m, t, z, rate))
             return out
 
-        return H
+        return TransitionHazards(
+            (
+                _tvc.path_cumhaz(models, z, self._path_origin(z))
+                if _tvc.is_path(z)
+                else at_row
+            ),
+            models,
+            self.transitions.transition_names(),
+            reset=self.clock == "reset",
+        )
 
     def _start(self, s: float | None) -> float:
         if s is None:
@@ -1467,28 +1532,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.transitions.transition_names()
         ['mgus -> death', 'mgus -> pcm', 'pcm -> death']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        def col(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit(
-            _x_column(df, x_col),
-            col(e_col, "e_col"),
-            col(state_col, "state_col"),
-            tl=col(tl_col, "tl_col"),
-            i=col(i_col, "i_col"),
-            n=col(n_col, "n_col"),
-            transitions=transitions,
-            dist=dist,
-            clock=clock,
-            tr=col(tr_col, "tr_col"),
-            reached=reached,
-            carry_on=col(carry_on_col, "carry_on_col"),
-        )
+        return fit_from_columns(cls, locals(), read={"x_col": _x_columns})
 
     @classmethod
     @takes_unit
@@ -1535,28 +1579,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> sorted(model.models)
         [('ill', 'dead'), ('well', 'dead'), ('well', 'ill')]
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-        from surpyval.utils.dataframe import frame_column
-
-        df = _as_pandas(df)
-
-        def col(name: str | None, arg: str) -> Any:
-            return None if name is None else frame_column(df, name, arg)
-
-        return cls.fit_bayes(
-            _x_column(df, x_col),
-            col(e_col, "e_col"),
-            col(state_col, "state_col"),
-            tl=col(tl_col, "tl_col"),
-            i=col(i_col, "i_col"),
-            n=col(n_col, "n_col"),
-            transitions=transitions,
-            dist=dist,
-            clock=clock,
-            priors=priors,
-            method=method,
-            points=points,
-            importance=importance,
+        return fit_from_columns(
+            cls, locals(), "fit_bayes", read={"x_col": _x_columns}
         )
 
     @classmethod
@@ -1835,7 +1859,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald', 'lr', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of
@@ -1853,9 +1877,14 @@ class ParametricMultiState(_ParametricMultiStateBase):
             panel models), each subject comes with all its visits and
             every resample is refitted with every transition, as one
             with no move seen can still be made unseen between visits.
-            ``bound_type`` is the Wald bound's
+            ``'bca'`` is Efron's bias-corrected and accelerated (BCa)
+            interval of the same refits (Efron 1987; Davison & Hinkley
+            1997 §5.3), its acceleration from the jackknife over the same
+            units (each subject left out once, its refits kept with the
+            bootstrap's). ``bound_type`` is the Wald bound's
             alone. A model restored with ``from_dict`` refuses
-            ``'bootstrap'``, and ``'lr'`` where it keeps no data.
+            ``'bootstrap'`` and ``'bca'``, and ``'lr'`` where it keeps no
+            data.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -1991,11 +2020,12 @@ class ParametricMultiState(_ParametricMultiStateBase):
 
         ``method`` is the kind of bound: ``'wald'`` (the default), the
         delta-method interval described above; ``'lr'``, the
-        profile-likelihood interval, and ``'bootstrap'``, the percentile
-        interval over refits to the subjects drawn with replacement, as
-        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
-        fraction of ``x - s`` spent in the state). ``n_boot`` and
-        ``random_state`` are the bootstrap's.
+        profile-likelihood interval; ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, and
+        ``'bca'``, the BCa interval of the same refits, as for :meth:`cb`
+        (searched, for ``'lr'``, on the logit of the fraction of ``x - s``
+        spent in the state). ``n_boot`` and ``random_state`` are the
+        bootstrap's.
 
         Examples
         --------
@@ -2940,9 +2970,9 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         ``method``, ``n_boot`` and ``random_state`` as for
         :meth:`ParametricMultiState.cb`: ``'wald'`` (the default),
         ``'lr'`` (the profile-likelihood interval over every
-        transition's parameters and coefficients) or ``'bootstrap'``
+        transition's parameters and coefficients), ``'bootstrap'``
         (refits to the subjects drawn with replacement, with their
-        covariates).
+        covariates) or ``'bca'`` (the BCa interval of the same refits).
 
         Examples
         --------
@@ -3053,11 +3083,12 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
 
         ``method`` is the kind of bound: ``'wald'`` (the default), the
         delta-method interval described above; ``'lr'``, the
-        profile-likelihood interval, and ``'bootstrap'``, the percentile
-        interval over refits to the subjects drawn with replacement, as
-        for :meth:`cb` (searched, for ``'lr'``, on the logit of the
-        fraction of ``x - s`` spent in the state). ``n_boot`` and
-        ``random_state`` are the bootstrap's.
+        profile-likelihood interval; ``'bootstrap'``, the percentile
+        interval over refits to the subjects drawn with replacement, and
+        ``'bca'``, the BCa interval of the same refits, as for :meth:`cb`
+        (searched, for ``'lr'``, on the logit of the fraction of ``x - s``
+        spent in the state). ``n_boot`` and ``random_state`` are the
+        bootstrap's.
         """
         method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")

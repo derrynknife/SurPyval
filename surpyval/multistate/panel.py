@@ -42,6 +42,7 @@ from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.multistate import _hidden as hmm
 from surpyval.multistate._base import check_bound_args, probability_bounds
 from surpyval.multistate._entry import refuses_surpyval_data
+from surpyval.multistate._generator import transition_matrix, within_reach
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -49,6 +50,7 @@ from surpyval.serialisation import (
     stamp_schema,
     to_native,
 )
+from surpyval.utils.dataframe import fit_from_columns, named_columns
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_maximum,
@@ -59,6 +61,7 @@ from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    bound_owner,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -73,7 +76,7 @@ OBSTYPES = ("panel", "exact", "exact_entry")
 _PANEL, _EXACT, _ENTRY = 0, 1, 2
 
 #: The kinds of bound ``param_cb``, ``cb`` and ``sojourn_cb`` offer.
-_METHODS = ("wald", "lr", "bootstrap")
+_METHODS = ("wald", "lr", "bootstrap", "bca")
 # A log intensity (in units of the mean gap between visits) below this,
 # or a standardised coefficient beyond _RUNAWAY_BETA, has run off: the
 # likelihood has no finite maximum in that direction.
@@ -462,25 +465,21 @@ def _Q(q: npt.NDArray, fr: npt.NDArray, to: npt.NDArray, K: int) -> Any:
     return Q
 
 
-#: The largest 1-norm a matrix :func:`_expm` exponentiates; one above it
-#: (or not finite) gives nan, as scipy gives for a larger norm. scipy's
-#: ``expm`` (1.17 and 1.18) did not return for a norm from about 3.4e38
-#: (the largest single-precision float) to beyond 1e100, holding the GIL,
-#: so no time limit stopped it: a likelihood-ratio or bootstrap search
-#: that tried a rate that large ran until its job was cancelled.
-_EXPM_MAX_NORM = 2.0**126
+#: The largest 1-norm (the largest sum of the rates over a gap) of a
+#: generator :func:`_expm` exponentiates; one above it goes to
+#: ``_generator.transition_matrix``, which is right at any rate. scipy's
+#: ``expm`` is off by about the rounding error times the norm (1e-13 at
+#: this one, 1e-5 at 1e12, 0.01 at 1e15), so a likelihood-ratio search out
+#: to a large rate read a likelihood better than it is there (#1954); and
+#: from about 3.4e38 (the largest single-precision float) to beyond 1e100
+#: it (1.17 and 1.18) did not return, holding the GIL. No fit whose
+#: intensities the data bound comes near this norm.
+_EXPM_MAX_NORM = 1e4
 
 
 def _expm(A: npt.NDArray) -> npt.NDArray:
     from scipy.linalg import expm
 
-    norm = np.abs(A).sum(axis=-2).max(axis=-1)
-    bad = ~(norm <= _EXPM_MAX_NORM)
-    if bad.any():
-        out = np.full(A.shape, np.nan)
-        if not bad.all():
-            out[~bad] = _expm(A[~bad])
-        return out
     if A.shape[0] <= _CHUNK:
         return expm(A)
     return np.concatenate(
@@ -546,14 +545,21 @@ class _Engine:
         E[np.arange(H), self.fr, self.fr] = -1.0
         self.E = E
 
-    def _q(self, theta: npt.NDArray, D: npt.NDArray) -> npt.NDArray:
-        return np.exp(np.einsum("nhp,p->nh", D, theta))
+    def _q(self, theta: npt.NDArray, D: npt.NDArray) -> tuple:
+        """The intensities at ``theta`` for the design ``D``, and the
+        derivatives of their logs by ``theta``: ``D``, but where they are
+        too large for a double (``_generator.within_reach``)."""
+        logq, J = within_reach(np.einsum("nhp,p->nh", D, theta))
+        return np.exp(logq), D if J is None else np.matmul(J, D)
 
     def _panel(
         self, q: npt.NDArray, dt: npt.NDArray, D: npt.NDArray, deriv: bool
     ) -> tuple:
         K, H = self.K, self.layout.H
         Q = _Q(q, self.fr, self.to, K) * dt[:, None, None]
+        far = ~(np.abs(Q).sum(axis=-2).max(axis=-1) <= _EXPM_MAX_NORM)
+        if np.any(far):
+            return self._panel_far(q, dt, D, deriv, far)
         if not deriv:
             return _expm(Q), None
         n = q.shape[0]
@@ -564,6 +570,31 @@ class _Engine:
         B = _expm(A.reshape(n * H, 2 * K, 2 * K)).reshape(n, H, 2 * K, 2 * K)
         P = B[:, 0, :K, :K]
         dP = _by_theta(np.ascontiguousarray(B[:, :, :K, K:]), D)
+        return P, dP
+
+    def _panel_far(
+        self,
+        q: npt.NDArray,
+        dt: npt.NDArray,
+        D: npt.NDArray,
+        deriv: bool,
+        far: npt.NDArray,
+    ) -> tuple:
+        """:meth:`_panel` where the rates of the gaps ``far`` are too large
+        for ``expm``."""
+        n, K = q.shape[0], self.K
+        P = np.empty((n, K, K))
+        dP: Any = np.empty((n, self.layout.P, K, K)) if deriv else None
+        near = ~far
+        if np.any(near):
+            P[near], d = self._panel(q[near], dt[near], D[near], deriv)
+            if deriv:
+                dP[near] = d
+        P[far], d = transition_matrix(
+            q[far] * dt[far][:, None], self.fr, self.to, K, deriv
+        )
+        if deriv:
+            dP[far] = _by_theta(d, D[far])
         return P, dP
 
     def _stay(
@@ -620,7 +651,7 @@ class _Engine:
             kind = np.zeros(n, dtype=np.intp)
         owner, pos, dt, period = _pieces(t0, t1, self.cuts)
         D = self.layout.design(U[owner], period)
-        q = self._q(theta, D)
+        q, D = self._q(theta, D)
         stay = kind[owner] == _EXACT
         Mp = np.empty((owner.size, K, K))
         dMp: Any = np.empty((owner.size, P, K, K)) if deriv else None
@@ -952,6 +983,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
     _hidden: hmm.Hidden | None = None
     _theta: npt.NDArray
     _cov_theta: npt.NDArray | None
+    #: Whether the information matrix at the estimate was finite (when it
+    #: was not, or was not positive definite, ``_cov_theta`` is ``None``).
+    _information_finite: bool = True
     _neg_ll: float
     _scale: float
     _mean: npt.NDArray
@@ -1075,21 +1109,11 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
                 theta = _newton_polish(lik, theta)
         H = out._layout.H
         maximum = "verified"
-        # the log intensities over every gap's covariates and periods (in
-        # units of the mean gap): one that runs to 0, or to infinity, for
-        # some of the units has no finite maximum
-        owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
-        logq = lik.engine.layout.design(lik.U[owner], period) @ theta[:Pq]
         names = data.tm.transition_names()
-        runaway = [
-            names[h]
-            for h in range(H)
-            if np.min(logq[:, h]) < _RUNAWAY_LOG_Q
-            or np.max(logq[:, h]) > -_RUNAWAY_LOG_Q
-        ]
-        beta_runaway = np.abs(theta[H:Pq]) > _RUNAWAY_BETA
+        to_0, to_inf, effect = _run_offs(lik, theta[:Pq], H)
+        runaway = [names[h] for h in np.flatnonzero(to_0 | to_inf)]
         edge = [] if hidden is None else hidden.runaway(theta[Pq:])
-        if runaway or np.any(beta_runaway) or edge:
+        if runaway or effect or edge:
             maximum = "no finite maximum"
         else:
             with np.errstate(all="ignore"), ignoring_warnings():
@@ -1140,7 +1164,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out.n_obs = n_obs
         out._theta = theta
         out._neg_ll = float(lik.fun(theta))
-        out._cov_theta = _inverse_information(lik.hess(theta))
+        information = lik.hess(theta)
+        out._information_finite = bool(np.all(np.isfinite(information)))
+        out._cov_theta = _inverse_information(information)
         return out
 
     def _setup(self) -> None:
@@ -1268,7 +1294,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         The standard errors of :meth:`misclassification_matrix`, by the
         delta method: 0 for a probability held at a value (and for a
         state always read correctly), NaN where the information is
-        singular.
+        singular (with a warning saying why).
 
         Examples
         --------
@@ -1293,7 +1319,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if hd.n_e == 0:
             return np.zeros((K, K))
         if self._cov_theta is None:
-            return np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
+            out = np.where(np.any(dE != 0, axis=0), np.nan, 0.0)
+            self._warn_no_covariance(
+                "The standard errors of the misclassification probabilities "
+                "are",
+                " for each estimated probability",
+            )
+            return out
         cov = self._cov_theta[Pq : Pq + hd.n_e, Pq : Pq + hd.n_e]
         var = np.einsum("akl,ab,bkl->kl", dE, cov, dE)
         return np.sqrt(np.maximum(var, 0.0))
@@ -1438,8 +1470,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         information (the Hessian of the negative log-likelihood, by
         central differences of its exact gradient), carried to the
         reported parameters by the delta method. NaN where the
-        information is singular.
+        information is singular, with a warning saying why.
         """
+        out = self._covariance()
+        self._warn_no_covariance("The covariance of the parameters is")
+        return out
+
+    def _covariance(self) -> npt.NDArray:
+        """:meth:`covariance`, with no warning of its own."""
         P = self._n_params
         if self._cov_theta is None:
             return np.full((P, P), np.nan)
@@ -1447,10 +1485,17 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         return J @ self._cov_theta @ J.T
 
     def standard_errors(self) -> npt.NDArray:
-        """The standard errors of :attr:`params`."""
+        """The standard errors of :attr:`params` (NaN, with a warning
+        saying why, where the information is singular)."""
+        out = self._standard_errors()
+        self._warn_no_covariance("The standard errors of the parameters are")
+        return out
+
+    def _standard_errors(self) -> npt.NDArray:
+        """:meth:`standard_errors`, with no warning of its own."""
         from surpyval.utils.linalg import standard_errors_of
 
-        return standard_errors_of(self.covariance())
+        return standard_errors_of(self._covariance())
 
     def _parameter_bounds(self) -> list[tuple]:
         H = self._layout.H
@@ -1460,13 +1505,164 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             + [(0, 1)] * (self._n_params - self._layout.P)
         )
 
+    def _refuse_aliased(self, name: str) -> None:
+        """Refuse a bound on ``name`` where it is a coefficient of a
+        column the fit aliased: the fit leaves such a column's
+        coefficients out of :attr:`parameter_names` and :attr:`params`
+        (they are ``nan`` in ``betas``), so the name is not a parameter,
+        and the refusal says why, by every method, in #1936's words."""
+        aliased = getattr(self, "aliased", None)
+        if aliased is None:
+            return
+        transitions = self.transitions.transition_names()
+        for j in np.asarray(aliased, dtype=int).tolist():
+            column = self.covariate_names[j]
+            own = (
+                [column]
+                if self.shared[j]
+                else [f"{t}: {column}" for t in transitions]
+            )
+            if name in own:
+                raise ValueError(
+                    f"The coefficient {name!r} was not estimated: covariate "
+                    f"column {j} ({column!r}) of Z is aliased (constant, or "
+                    "a combination of the other columns over the gaps "
+                    "between visits; see model.aliased), so the data say "
+                    "nothing about it and it has no confidence bound by any "
+                    "method. The fit leaves an aliased column's coefficients "
+                    "out of parameter_names and params (they are nan in "
+                    "betas). Remove the column from Z, or combine it with "
+                    "the columns it repeats, and refit to bound the other "
+                    "parameters."
+                )
+
     def _index(self, name: str) -> int:
         names = self.parameter_names
         if name not in names:
+            self._refuse_aliased(name)
             raise ValueError(
                 f"Unknown parameter {name!r}; the parameters are {names!r}."
             )
         return names.index(name)
+
+    def _refuse_lr_no_maximum(self, name: str) -> None:
+        """Refuse ``method='lr'``, before any search, on a fit with no
+        finite maximum (``maximum``, kept by ``to_dict``): a
+        likelihood-ratio region is measured from the maximum, and there
+        is none to measure from (#1980).
+
+        One such fit keeps its bounds: without covariates, periods or
+        misclassification, where all that ran off is an intensity at 0.
+        Its maximum is on that edge of the closed parameter space, and the
+        region is taken over that space from it, as
+        ``ParametricPanelMultiState``'s is (#1749). With covariates or
+        periods, what ran off can be an effect, which has no value on the
+        edge to measure a region from; such a fit is refused whichever it
+        is. With misclassification, two states whose readings
+        are all exchanged fit as well as the fit itself, and from
+        probabilities at 0 some searches cross to that fit and some do
+        not.
+
+        The alternative named is the fit's own remedy for what ran off.
+        No other method is: ``'wald'`` is ``nan`` where the information
+        matrix is not positive definite (#1976) and meaningless for what
+        depends on the effect that ran off, the bootstrap's refits run off
+        too, and the refit has every method."""
+        if getattr(self, "maximum", None) != "no finite maximum":
+            return
+        hd, H, P = self._hidden, self._layout.H, self._layout.P
+        to_0, to_inf, effect = _run_offs(
+            self._likelihood(), self._theta[:P], H
+        )
+        if hd is None and P == H and not np.any(to_inf):
+            return
+        edge = [] if hd is None else hd.runaway(self._theta[P:])
+        fixes = []
+        if not edge or effect or np.any(to_0 | to_inf):
+            fixes.append(
+                "leave the transition, covariate or period that runs off "
+                "out of the model"
+            )
+        if any("recorded as" in n for n in edge):
+            fixes.append(
+                "leave the misclassification pair whose probability runs "
+                "off out of 'misclassification', or hold its probability "
+                "at a value (a dict)"
+            )
+        if any("initial" in n for n in edge):
+            fixes.append("give 'initial_probabilities' as values")
+        raise ValueError(
+            f"method='lr' is refused by {bound_owner(self)}.{name} on this "
+            "fit: a likelihood-ratio region is measured from the maximum "
+            "of the likelihood, and this fit has none (its maximum is "
+            "'no finite maximum', as the fit warned). To bound it, "
+            + "; and ".join(fixes)
+            + ", and refit."
+        )
+
+    def _warn_no_wald(self, what: str) -> None:
+        """The one warning a Wald bound gives when the fit has no
+        covariance (its information matrix is not finite, or not positive
+        definite, so every standard error is ``nan``): the bound on
+        ``what`` is ``nan``, why, and what to do instead. Nothing when the
+        fit has a covariance. The fit warns where the matrix is not
+        positive definite, but not where it is not finite, so the words
+        here stand on their own."""
+        if self._cov_theta is not None:
+            return
+        from surpyval.utils.linalg import warn_wald_undefined
+
+        reason, advice = self._no_covariance_why()
+        warn_wald_undefined(
+            what,
+            reason,
+            stacklevel=caller_stacklevel(),
+            advice=advice,
+        )
+
+    def _warn_no_covariance(self, subject: str, where: str = "") -> None:
+        """The one warning :meth:`covariance`, :meth:`standard_errors`,
+        ``occupancy_se`` and :meth:`misclassification_matrix_se` give when
+        the fit has no covariance: ``subject`` ("The ... is") is
+        undefined, why, and what to do, in the words of
+        :meth:`_warn_no_wald`. Nothing when the fit has a covariance."""
+        if self._cov_theta is not None:
+            return
+        reason, advice = self._no_covariance_why()
+        warnings.warn(
+            f"{subject} undefined: {reason}. nan is returned{where}; "
+            f"{advice}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _no_covariance_why(self) -> tuple[str, str]:
+        """Why the fit has no covariance, and what to do: the reason and
+        the advice of :meth:`_warn_no_wald` and
+        :meth:`_warn_no_covariance`."""
+        if getattr(self, "maximum", None) == "no finite maximum":
+            advice = (
+                "the fit has no finite maximum: leave the transition, "
+                "covariate or period that runs off out of the model and "
+                "refit"
+            )
+        else:
+            advice = (
+                "a transition, covariate or period may have too little "
+                "data: simplify the model and refit"
+            )
+        if self._information_finite:
+            reason = (
+                "the information matrix of the panel multi-state fit is "
+                "not positive definite, so it has no standard errors"
+            )
+        else:
+            reason = (
+                "the information matrix of the panel multi-state fit could "
+                "not be evaluated at the estimate (it has infinite or nan "
+                "entries), so it has no standard errors"
+            )
+        return reason, advice
 
     def param_cb(
         self,
@@ -1492,7 +1688,16 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         percentile interval over ``n_boot`` refits to the subjects drawn
         with replacement, each with every visit it has (seeded by
         ``random_state``; the refits are kept on the model for each
-        ``n_boot`` and integer seed).
+        ``n_boot`` and integer seed); ``'bca'`` is Efron's
+        bias-corrected and accelerated (BCa) interval of the same refits
+        (Efron 1987), its acceleration from the jackknife over the
+        subjects (each left out once). On a fit with no finite maximum
+        (``maximum`` is ``"no finite maximum"``), ``'lr'`` is refused here
+        and by :meth:`cb` and :meth:`sojourn_cb`: the region is measured
+        from the maximum, and the fit has none. A model without covariates,
+        periods or misclassification keeps it where all that ran off is an
+        intensity at 0: the maximum is on that edge, and the intensity's
+        bound is from 0 to its upper end.
 
         Examples
         --------
@@ -1508,6 +1713,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         array([0.299, 2.539])
         """
         method = check_bound_method(self, "param_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("param_cb")
         if method != "wald":
             from surpyval.multistate import _panel_bounds
 
@@ -1524,9 +1731,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             )
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        k = self._index(name)
+        self._warn_no_wald(f"the parameter {name!r}")
+        return self._wald_param(k, alpha_ci, bound)
+
+    def _wald_param(self, k: int, alpha_ci: float, bound: str) -> Any:
+        """The Wald bound on parameter ``k`` (:meth:`param_cb`), with no
+        warning of its own."""
         from scipy.stats import norm
 
-        k = self._index(name)
         est = float(self.params[k])
         cov = self._cov_theta
         if cov is None:
@@ -1581,13 +1794,14 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         names = self.parameter_names
         H = self._layout.H
         rows = []
+        self._warn_no_wald("every parameter in the summary")
         for k, name in enumerate(names):
-            lo, hi = self.param_cb(name, alpha_ci)
+            lo, hi = self._wald_param(k, alpha_ci, "two-sided")
             est = float(self.params[k])
             effect = H <= k < self._layout.P
             ratio = tuple(np.exp([est, lo, hi])) if effect else (np.nan,) * 3
             rows.append(
-                (est, float(self.standard_errors()[k]), lo, hi) + ratio
+                (est, float(self._standard_errors()[k]), lo, hi) + ratio
             )
         return pd.DataFrame(
             rows,
@@ -1725,21 +1939,37 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if not np.any(ok):
             return out
         U = self._u(rows[ok])
-        P, dP = self._P(U, s, flat[ok], deriv=se)
         if not se:
+            P, _ = self._P(U, s, flat[ok], deriv=False)
             out[ok] = np.clip((p0 @ P)[:, b], 0.0, 1.0)
             return out
         if self._cov_theta is None:
             return out
+        _, G = self._occ_gradient(U, s, flat[ok], b, from_state)
+        var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
+        out[ok] = np.sqrt(np.maximum(var, 0.0))
+        return out
+
+    def _occ_gradient(
+        self,
+        U: npt.NDArray,
+        s: float,
+        times: npt.NDArray,
+        b: int,
+        from_state: Any,
+    ) -> tuple:
+        """The occupation probability of state ``b`` at each time (finite,
+        at or after ``s``), for the standardised covariates ``U`` (one row
+        each), and its derivatives by every parameter, ``(n, P)``."""
+        p0 = self._start_distribution(from_state)
+        P, dP = self._P(U, s, times, deriv=True)
         G = self._pad(np.einsum("k,npk->np", p0, dP[:, :, :, b]))
         hd = self._hidden
         if from_state is None and hd is not None and hd.n_pi:
             # the estimated initial probabilities' part
             _, dpi = hd.initial(self._theta[self._n_params - hd.n_pi :])
             G[:, self._n_params - hd.n_pi :] = P[:, :, b] @ dpi.T
-        var = np.einsum("np,pq,nq->n", G, self._cov_theta, G)
-        out[ok] = np.sqrt(np.maximum(var, 0.0))
-        return out
+        return (p0 @ P)[:, b], G
 
     def _cb(
         self,
@@ -1787,6 +2017,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             out = np.array([np.nan, np.nan])
             return out if bound == "two-sided" else np.nan
         log_m, g = self._sojourn(state, rows)
+        self._warn_no_wald(f"the mean sojourn in {state!r}")
         cov = self._cov_theta
         se = np.nan if cov is None else float(np.sqrt(max(g @ cov @ g, 0)))
         z = norm.ppf(1 - alpha_ci / (2.0 if bound == "two-sided" else 1.0))
@@ -1808,8 +2039,9 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> Any:
-        """A bound by ``method='lr'`` (``lr()``) or ``'bootstrap'`` (the
-        percentile interval of ``value_of(refit)``; :mod:`._panel_bounds`)."""
+        """A bound by ``method='lr'`` (``lr()``), ``'bootstrap'`` (the
+        percentile interval of ``value_of(refit)``) or ``'bca'`` (the BCa
+        interval of the same refits; :mod:`._panel_bounds`)."""
         from surpyval.multistate import _panel_bounds
 
         check_alpha_ci(alpha_ci)
@@ -1817,7 +2049,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         if method == "lr":
             return lr()
         out = _panel_bounds.bootstrap(
-            self, est, value_of, alpha_ci, bound, n_boot, random_state
+            self, est, value_of, alpha_ci, bound, n_boot, random_state, method
         )
         if np.ndim(est) == 0:
             return out[0] if bound == "two-sided" else float(out[0])
@@ -1836,8 +2068,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """``cb`` by ``method='lr'`` or ``'bootstrap'``, at the times ``x``
-        (covariate row ``rows[j]`` at ``x[j]``)."""
+        """``cb`` by ``method='lr'``, ``'bootstrap'`` or ``'bca'``, at the
+        times ``x`` (covariate row ``rows[j]`` at ``x[j]``)."""
         from surpyval.multistate import _panel_bounds
 
         start = self._start(s)
@@ -1871,7 +2103,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         n_boot: Any,
         random_state: Any,
     ) -> Any:
-        """``sojourn_cb`` by ``method='lr'`` or ``'bootstrap'``."""
+        """``sojourn_cb`` by ``method='lr'``, ``'bootstrap'`` or ``'bca'``."""
         from surpyval.multistate import _panel_bounds
 
         if np.any(~np.isfinite(rows)):
@@ -1916,6 +2148,13 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
             "theta": self._theta.tolist(),
             "cov_theta": (
                 None if self._cov_theta is None else self._cov_theta.tolist()
+            ),
+            # (why the fit has no covariance, for the words of its
+            # warnings; a fit with a covariance has a finite matrix)
+            **(
+                {}
+                if self._cov_theta is not None
+                else {"information_finite": bool(self._information_finite)}
             ),
             "_neg_ll": self._neg_ll,
             "n_obs": self.n_obs,
@@ -1978,6 +2217,15 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         out._theta = np.asarray(model_dict["theta"], dtype=float)
         cov = model_dict.get("cov_theta")
         out._cov_theta = None if cov is None else np.asarray(cov, float)
+        if cov is None:
+            # (why the fit has no covariance, for the words of its
+            # warnings: as the save records it, or, from a save written
+            # before it did, worked out again)
+            finite = model_dict.get("information_finite")
+            if finite is None:
+                information = out._likelihood().hess(out._theta)
+                finite = np.all(np.isfinite(information))
+            out._information_finite = bool(finite)
         out._neg_ll = float(model_dict["_neg_ll"])
         out.n_obs = int(model_dict["n_obs"])
         out.maximum = restored_maximum(model_dict)
@@ -2133,6 +2381,23 @@ def _viterbi(lik: _Likelihood, theta: npt.NDArray) -> npt.NDArray:
         row = first[u] + j + 1
         path[row - 1] = back[idx, path[row]]
     return path
+
+
+def _run_offs(
+    lik: _Likelihood, theta: npt.NDArray, H: int
+) -> tuple[npt.NDArray, npt.NDArray, bool]:
+    """What leaves a fit with no finite maximum: which of the ``H`` moves'
+    intensities run to 0, and which to infinity, for some of the units,
+    and whether a covariate or period effect runs off. ``theta`` is the
+    intensities' part of the search vector; the log intensities are read
+    over every gap's covariates and periods, in units of the mean gap."""
+    owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
+    logq = lik.engine.layout.design(lik.U[owner], period) @ theta
+    return (
+        np.min(logq, axis=0) < _RUNAWAY_LOG_Q,
+        np.max(logq, axis=0) > -_RUNAWAY_LOG_Q,
+        bool(np.any(np.abs(theta[H:]) > _RUNAWAY_BETA)),
+    )
 
 
 def _scoring(lik: _Likelihood, theta: npt.NDArray) -> tuple:
@@ -2408,27 +2673,7 @@ class PanelMultiState(_PanelMultiStateBase):
         >>> model.parameter_names
         ['ok -> worn: intensity', 'worn -> failed: intensity']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        from surpyval.utils.dataframe import frame_column
-
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            censored=censored,
-            exact_entry=exact_entry,
-            pci=pci,
-            misclassification=misclassification,
-            initial_probabilities=initial_probabilities,
-        )
+        return fit_from_columns(cls, locals())
 
     def intensity_matrix(self, at: float | None = None) -> npt.NDArray:
         """
@@ -2564,7 +2809,11 @@ class PanelMultiState(_PanelMultiStateBase):
         s = self._start(s)
         flat = np.asarray(x, dtype=float).ravel()
         rows = np.zeros((flat.size, len(self.covariate_names)))
-        return self._occ(flat, rows, state, s, from_state, se=True)
+        out = self._occ(flat, rows, state, s, from_state, se=True)
+        self._warn_no_covariance(
+            f"The standard error of the occupancy of {state!r} is"
+        )
+        return out
 
     @keeps_query_shape
     def cb(
@@ -2599,7 +2848,7 @@ class PanelMultiState(_PanelMultiStateBase):
             keeps the bounds in (0, 1); ``'plain'`` is the estimate plus
             and minus ``z`` standard errors. (``'exp'`` and ``'normal'``
             until v0.30, still accepted with a warning.)
-        method : ('wald', 'lr', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of bound. ``'wald'`` (the default) is the
             normal-approximation interval on the scale ``bound_type`` gives
             (``method`` is the kind of bound, ``bound_type`` the scale of
@@ -2609,7 +2858,11 @@ class PanelMultiState(_PanelMultiStateBase):
             refits to the subjects drawn with replacement, each with every
             visit it has, every refit read from the same start and
             (without misclassification) the shares of the first states
-            seen. ``bound_type`` is the Wald bound's alone.
+            seen; ``'bca'`` the BCa interval of the same refits, as
+            :meth:`param_cb` describes. ``bound_type`` is the Wald bound's
+            alone. The ``'lr'`` bound can stop short of its region (the
+            search does not find every extreme) and says so in a warning:
+            compare it with ``'bootstrap'``.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -2630,6 +2883,8 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.041, 0.639])
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             rows = np.zeros((np.size(x), len(self.covariate_names)))
@@ -2638,7 +2893,13 @@ class PanelMultiState(_PanelMultiStateBase):
                 n_boot, random_state,
             )  # fmt: skip
         p = self.occupancy(x, state, s, from_state)
-        se = self.occupancy_se(x, state, s, from_state)
+        # (occupancy_se's value, without its warning: the bound's own
+        # warning below says it)
+        start = self._start(s)
+        flat = np.asarray(x, dtype=float).ravel()
+        rows = np.zeros((flat.size, len(self.covariate_names)))
+        se = self._occ(flat, rows, state, start, from_state, se=True)
+        self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any) -> float:
@@ -2683,7 +2944,10 @@ class PanelMultiState(_PanelMultiStateBase):
         parameter, searched on the log, and ``'bootstrap'`` the
         percentile interval over ``n_boot`` refits to the subjects drawn
         with replacement, each with every visit it has (seeded by
-        ``random_state``).
+        ``random_state``), and ``'bca'`` the BCa interval of the same
+        refits, as :meth:`param_cb` describes. The ``'lr'`` bound can stop
+        short of its region (the search does not find every extreme) and
+        says so in a warning: compare it with ``'bootstrap'``.
 
         Examples
         --------
@@ -2699,6 +2963,8 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.394, 3.346])
         """
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("sojourn_cb")
         rows = np.zeros((1, len(self.covariate_names)))
         if method != "wald":
             return self._sojourn_by(
@@ -2890,33 +3156,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         >>> model.covariate_names
         ['heavy']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        import pandas as pd
-
-        from surpyval.utils.dataframe import frame_column
-
-        cols = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
-        Z = pd.DataFrame({c: frame_column(df, c, "Z_cols") for c in cols})
-        return cls.fit(
-            frame_column(df, x_col, "x_col"),
-            Z,
-            frame_column(df, s_col, "s_col"),
-            frame_column(df, i_col, "i_col"),
-            obstype=(
-                None
-                if obstype_col is None
-                else frame_column(df, obstype_col, "obstype_col")
-            ),
-            transitions=transitions,
-            censored=censored,
-            exact_entry=exact_entry,
-            pci=pci,
-            shared=shared,
-            misclassification=misclassification,
-            initial_probabilities=initial_probabilities,
-        )
+        return fit_from_columns(cls, locals(), read={"Z_cols": named_columns})
 
     @property
     def betas(self) -> npt.NDArray:
@@ -3078,7 +3318,11 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         s = self._start(s)
         flat = np.asarray(x, dtype=float).ravel()
         rows = self._rows(Z, flat.size)
-        return self._occ(flat, rows, state, s, from_state, se=True)
+        out = self._occ(flat, rows, state, s, from_state, se=True)
+        self._warn_no_covariance(
+            f"The standard error of the occupancy of {state!r} is"
+        )
+        return out
 
     @keeps_query_shape
     def cb(
@@ -3103,6 +3347,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         at the same covariates ``Z``).
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             rows = self._rows(Z, np.size(x))
@@ -3111,7 +3357,13 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
                 n_boot, random_state,
             )  # fmt: skip
         p = self.occupancy(x, Z, state, s, from_state)
-        se = self.occupancy_se(x, Z, state, s, from_state)
+        # (occupancy_se's value, without its warning: the bound's own
+        # warning below says it)
+        start = self._start(s)
+        flat = np.asarray(x, dtype=float).ravel()
+        rows = self._rows(Z, flat.size)
+        se = self._occ(flat, rows, state, start, from_state, se=True)
+        self._warn_no_wald(f"the occupancy of {state!r}")
         return self._cb(p, se, alpha_ci, bound, bound_type)
 
     def mean_sojourn(self, state: Any, Z: npt.ArrayLike) -> float:
@@ -3136,6 +3388,8 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        if method == "lr":
+            self._refuse_lr_no_maximum("sojourn_cb")
         if method != "wald":
             return self._sojourn_by(
                 method, state, self._z(Z), alpha_ci, bound, n_boot,

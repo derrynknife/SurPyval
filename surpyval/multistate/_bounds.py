@@ -63,6 +63,24 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 
+def lr_gap(model: Any) -> tuple[str, str] | None:
+    """The documented likelihood-ratio gap of a transition's model
+    (``lr_gaps``: an additive hazards regression on a baseline
+    outside ``LR_CHECKED_ADDITIVE``),
+    as ``(why, use)``, or ``None`` where no transition has one (or
+    ``model`` holds no transitions' models)."""
+    from surpyval.univariate.regression._inference import lr_gaps
+
+    if not hasattr(model, "transitions") or not hasattr(model, "_models"):
+        return None
+    return lr_gaps(
+        (f"the move {name}", m)
+        for name, m in zip(
+            model.transitions.transition_names(), model._models()
+        )
+    )
+
+
 def refit_advice(model: Any) -> str:
     """What the refits' warning advises: the bounds that need no refits,
     where the model has them. A model whose own likelihood has no finite
@@ -73,13 +91,20 @@ def refit_advice(model: Any) -> str:
     names it; elsewhere it is refused too, and the
     advice is the fit's own: change the model as its warning says, which
     depends on what ran off (a transition, a covariate, a probability, a
-    hazard under truncation)."""
+    hazard under truncation). A model a transition of which refuses the
+    likelihood ratio as a documented gap (``lr_gap``) is not sent to it,
+    nor to the Wald bound, which that refusal does not name (#1949)."""
+    gap = lr_gap(model) is not None
     if getattr(model, "maximum", None) != "no finite maximum":
+        if gap:
+            # (nor the Wald bound, which the refusal of the likelihood
+            # ratio does not name either: not sound enough there, #1929)
+            return "treat the bounds as rough"
         return "treat the bounds as rough, or use method='lr' or method='wald'"
     # (only a transition's hazard at 0 is an edge the search reaches; a
     # fit with no finite maximum for another reason, or a model without
     # the transitions' own fits, has no likelihood-ratio bound here)
-    lr = bool(run_off(model)) and no_lr_at_limit(model) is None
+    lr = bool(run_off(model)) and no_lr_at_limit(model) is None and not gap
     if lr:
         return (
             "treat the bounds as rough, or use method='lr', whose set "
@@ -92,6 +117,23 @@ def refit_advice(model: Any) -> str:
         "available either: change the model as its fit's warning says, "
         "and bound the refitted model"
     )
+
+
+def no_refits_alternative(model: Any) -> str | None:
+    """The bounds that need no refits which the refits' warning of a value
+    every refit is on one side of names (#1949), as :func:`refit_advice`
+    names them: the likelihood-ratio and Wald bounds of a model with a
+    finite maximum; the likelihood-ratio bound alone of one without,
+    where its set includes the hazard at 0; and none on a model a
+    transition of which refuses the likelihood ratio as a documented
+    gap (``lr_gap``), or one without a finite maximum otherwise."""
+    if lr_gap(model) is not None:
+        return None
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return "method='lr' or method='wald'"
+    if run_off(model) and no_lr_at_limit(model) is None:
+        return "method='lr'"
+    return None
 
 
 def zero_at(model: Any) -> int | None:
@@ -286,12 +328,12 @@ def likelihood_region(model: Any) -> Any:
     return joint_region(names, np.concatenate(starts), parts, cov)
 
 
-def check_rows(model: Any) -> None:
-    """Refuse the bootstrap of a model that does not hold how it was
-    fitted."""
+def check_rows(model: Any, method: str = "bootstrap") -> None:
+    """Refuse the bootstrap (``method``, ``"bootstrap"`` or ``"bca"``) of
+    a model that does not hold how it was fitted."""
     if getattr(model, "_fitters", None) is None:
         raise no_data_error(
-            "bootstrap",
+            method,
             "this model does not hold how it was fitted (a model restored "
             "with from_dict)",
             model,
@@ -412,7 +454,7 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     """The case-bootstrap refits of ``model``, the subjects drawn with
     replacement (``surpyval._bootstrap``). Kept on the model for an
     integer seed."""
-    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+    from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
     check_rows(model)
     n_boot = check_n_boot(n_boot)
@@ -425,6 +467,18 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
+    found = bootstrap_draws(resampling(model), None, n_boot, random_state)
+    if key is not None:
+        kept[key] = found
+    return found
+
+
+def resampling(model: Any) -> Any:
+    """What the case bootstrap of ``model`` draws (the subjects, each
+    with every row or visit it has; without ``i`` each row's ``n``
+    units, each on its own) and how it refits (:func:`refit`)."""
+    from surpyval._bootstrap import Resampling
+
     if getattr(model, "_panel", None) is not None:
         # (the subjects, each with every visit it has)
         counts = np.ones(model._panel.size)
@@ -439,13 +493,43 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
             if data.ids_given
             else None
         )
-    rs = Resampling(
+    return Resampling(
         counts, lambda r: refit(model, r.counts, r.drawn), units=units
     )
-    found = bootstrap_draws(rs, None, n_boot, random_state)
-    if key is not None:
-        kept[key] = found
-    return found
+
+
+def warn_may_stop_short(
+    what: str,
+    searched: npt.ArrayLike,
+    alpha_ci: float,
+    bound: str,
+    refits: bool = True,
+) -> None:
+    """Warn that a likelihood-ratio bound on ``what``, a function of a
+    panel fit's parameters, is not known to be its region's: the search
+    ends at the furthest of the extremes it finds, and there can be others
+    (#2016). Once a call, whatever is asked, where any value is
+    ``searched`` (not one at its limit): not at a one-sided 0.5, where the
+    region is the fit. ``refits`` is whether the model can bootstrap (a
+    restored parametric model cannot)."""
+    import warnings
+
+    from surpyval.utils.warnings import caller_stacklevel
+
+    if bound != "two-sided" and alpha_ci == 0.5:
+        return
+    if not np.any(searched):
+        return
+    warnings.warn(
+        f"The likelihood-ratio bound on {what} of a panel fit may stop "
+        "short of its region: the values the data do not reject can reach "
+        "further in more than one direction, and the search does not find "
+        "every one. "
+        + ("Compare it" if refits else "Refit the model and compare it")
+        + " with method='bootstrap'.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def logit_bounds(
@@ -489,19 +573,50 @@ def bootstrap_bounds(
     bound: str,
     n_boot: Any,
     random_state: Any,
+    method: str = "bootstrap",
 ) -> npt.NDArray:
     """The percentile bound over the refits of ``value_of(m)``: the values
     at every point of ``model`` with a refit's transition models
     (:func:`at_models`), or ``value_of(None)`` for a refit with no
-    transition (every hazard at 0)."""
+    transition (every hazard at 0). With ``method="bca"``, Efron's BCa
+    interval of the same refits, its acceleration from the jackknife over
+    the same units (each subject left out once; without ``i``, each row
+    of count ``n`` once, standing for its ``n`` units), its refits kept
+    on the model with the bootstrap's."""
     from surpyval._bootstrap import percentile_interval
 
     found = refits(model, n_boot, random_state)
     # (a refit whose hazard runs to 0 is the model without it: its limit)
     found.warn(advice=refit_advice(model), at_limit=True)
+
+    def value(fit: Any) -> npt.NDArray:
+        m = None if fit.model is None else at_models(model, fit.model)
+        return np.ravel(value_of(m))
+
     draws = np.empty((len(found.fits), est.size))
     with np.errstate(all="ignore"):
         for b, fit in enumerate(found.fits):
-            m = None if fit.model is None else at_models(model, fit.model)
-            draws[b] = np.ravel(value_of(m))
-    return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+            draws[b] = value(fit)
+    alternative = no_refits_alternative(model)
+    if method == "bootstrap":
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
+    from surpyval._bootstrap import (
+        jackknife_draws,
+        kept_jackknife_fits,
+        warn_jackknife,
+    )
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    rs = resampling(model)
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if "jackknife" not in kept:
+        kept["jackknife"] = kept_jackknife_fits(rs)
+    warn_jackknife(kept["jackknife"])
+    jack, weights = jackknife_draws(rs, value, kept["jackknife"])
+    return bca_bounds(
+        draws, est, jack, weights, alpha_ci, bound, alternative=alternative
+    )

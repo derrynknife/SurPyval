@@ -84,11 +84,11 @@ from surpyval.univariate.regression.parametric_regression_model import (
 )
 from surpyval.univariate.regression.regression_data import (
     DataFrameRegressionMixin,
-    FrameDesign,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
 from surpyval.utils._value_method import value_method
+from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
 from surpyval.utils.no_maximum import combined_maximum
 from surpyval.utils.rng import as_generator
@@ -113,6 +113,7 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ..parametric._bounds import (
     Refit,
+    bca,
     check_rows,
     joint_region,
     lr_curve,
@@ -126,7 +127,7 @@ if TYPE_CHECKING:
     import pandas as pd
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
-_CB_METHODS = ("wald", "lr", "bootstrap")
+_CB_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 
 def _cause_fitters(model: Any, causes: list) -> dict:
@@ -338,12 +339,16 @@ class ParametricCompetingRisksRegression(
         if event not in self.models:
             raise unknown_cause_error(event, self.causes)
 
-    def _of(self, event: Any) -> list:
-        """The models a function is over: every cause's, or ``event``'s."""
-        if event is None:
-            return [self.models[k] for k in self.causes]
-        self._check_event(event)
-        return [self.models[event]]
+    def _of(self, event: Any, x: Any, Z: Any) -> list:
+        """The models a function is over, every cause's or ``event``'s,
+        once the times ``x`` and the rows of ``Z`` are seen to pair (these
+        functions have no ``grid`` for the refusal to name, as a cause's
+        own have: #2002)."""
+        if event is not None:
+            self._check_event(event)
+        check_paired_rows(np.size(x), self._rows(Z).shape[0], grid=False)
+        causes = self.causes if event is None else [event]
+        return [self.models[k] for k in causes]
 
     def _rows(self, Z: Any) -> npt.NDArray:
         """``Z`` as numeric covariate rows ``(m, p)``, read as the
@@ -371,13 +376,13 @@ class ParametricCompetingRisksRegression(
         """Cumulative hazard at times ``x`` and covariates ``Z``: the
         all-cause :math:`\\sum_k H_k(x \\mid Z)`, or with ``event=k``
         cause ``k``'s own."""
-        return sum(m.Hf(x, Z) for m in self._of(event))
+        return sum(m.Hf(x, Z) for m in self._of(event, x, Z))
 
     def hf(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
         """Hazard rate at times ``x`` and covariates ``Z``: the all-cause
         :math:`\\sum_k h_k(x \\mid Z)`, or with ``event=k`` the
         cause-specific hazard of ``k``."""
-        return sum(m.hf(x, Z) for m in self._of(event))
+        return sum(m.hf(x, Z) for m in self._of(event, x, Z))
 
     def sf(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
         """
@@ -405,7 +410,7 @@ class ParametricCompetingRisksRegression(
         array([0.8033, 0.1246])
         """
         out: Any = 1.0
-        for m in self._of(event):
+        for m in self._of(event, x, Z):
             out = out * m.sf(x, Z)
         return out
 
@@ -416,8 +421,7 @@ class ParametricCompetingRisksRegression(
         (its own model's; for the probability of failing from ``k`` with
         the other causes competing, use :meth:`cif`)."""
         if event is not None:
-            self._check_event(event)
-            return self.models[event].ff(x, Z)
+            return self._of(event, x, Z)[0].ff(x, Z)
         return 1.0 - self.sf(x, Z)
 
     def df(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
@@ -427,8 +431,7 @@ class ParametricCompetingRisksRegression(
         density of failures *from* a cause with the others competing is
         :meth:`iif`."""
         if event is not None:
-            self._check_event(event)
-            return self.models[event].df(x, Z)
+            return self._of(event, x, Z)[0].df(x, Z)
         return self.hf(x, Z) * self.sf(x, Z)
 
     def iif(self, x: npt.ArrayLike, Z: Any, event: Any) -> npt.NDArray:
@@ -437,7 +440,7 @@ class ParametricCompetingRisksRegression(
         :math:`h_k(x \\mid Z)\\,S(x \\mid Z)`, the derivative of
         :meth:`cif`."""
         self._check_event(event)
-        return self.models[event].hf(x, Z) * self.sf(x, Z)
+        return self.hf(x, Z, event) * self.sf(x, Z)
 
     @keeps_query_shape
     def cif(self, x: npt.ArrayLike, Z: Any, event: Any = None) -> npt.NDArray:
@@ -649,6 +652,8 @@ class ParametricCompetingRisksRegression(
         >>> model.mean([[0], [1]]).round(4)
         array([7.4784, 5.0858])
         """
+        from surpyval.univariate.regression.tvc_path import integrate_life
+
         rows = self._rows(Z)
         lower = min(
             float(self.models[k].distribution.support[0]) for k in self.causes
@@ -660,22 +665,33 @@ class ParametricCompetingRisksRegression(
                 continue
             with np.errstate(all="ignore"), ignoring_warnings():
                 median = float(np.ravel(self.qf(0.5, row))[0])
-                above = quad(
-                    lambda t: float(np.ravel(self.sf(t, row))[0]),
+                if not np.isfinite(median):
+                    # Half never fail, or the survival has no value at late
+                    # times (an additive hazard that has turned negative)
+                    late = float(np.ravel(self.sf(np.inf, row))[0])
+                    out[i] = np.nan if np.isnan(late) else median
+                    continue
+                above = integrate_life(
+                    lambda t: self.sf(t, row),
                     median,
-                    np.inf,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
-                below = quad(
-                    lambda t: float(np.ravel(self.ff(t, row))[0]),
-                    lower,
-                    median,
-                    epsabs=0.0,
-                    epsrel=1e-10,
-                    limit=500,
-                )[0]
+                    lambda t: self.Hf(t, row),
+                )
+                if np.isfinite(lower):
+                    below = quad(
+                        lambda t: float(np.ravel(self.ff(t, row))[0]),
+                        lower,
+                        median,
+                        epsabs=0.0,
+                        epsrel=1e-10,
+                        limit=500,
+                    )[0]
+                else:
+                    # (what is below the median, seen from it)
+                    below = integrate_life(
+                        lambda u: self.ff(median - u, row),
+                        0.0,
+                        lambda u: -np.log(self.ff(median - u, row)),
+                    )
             out[i] = median + above - below
         single = np.ndim(Z) <= 1 and rows.shape[0] == 1
         return out[0] if single else out
@@ -940,6 +956,16 @@ class ParametricCompetingRisksRegression(
         cumulative incidence and the log of the cumulative hazard. With
         one cause it is the cause's own bound.
 
+        It can be slow on the cumulative incidence. Each step of the
+        search computes the incidence by quadrature (see :meth:`cif`),
+        and a band takes several hundred steps. With an additive hazards
+        cause a step takes 0.3 to 2.4 s, so one band can take tens of
+        minutes, and on ``ExponentialAH`` causes several minutes (one
+        machine, one thread). On the same machine ``method="wald"`` takes
+        seconds to under a minute, and ``method="bootstrap"`` (200 refits
+        by default) takes minutes, up to about a quarter of an hour with
+        an additive hazards cause.
+
         ``method="bootstrap"`` is the percentile interval over ``n_boot``
         case-bootstrap refits (Efron & Tibshirani 1993 ch. 13; Davison &
         Hinkley 1997 §5.2): the rows resampled with replacement, each
@@ -947,9 +973,18 @@ class ParametricCompetingRisksRegression(
         refitted. A resample with no failure of some cause has no finite
         maximum of that cause's likelihood, highest as its hazard runs to
         0: the refit is kept at that limit (its cumulative incidence 0)
-        and counted in a warning. Both need the data, which ``from_dict``
-        does not restore; a model without them refuses, naming
-        ``method="wald"``.
+        and counted in a warning.
+
+        ``method="bca"`` is Efron's bias-corrected and accelerated (BCa)
+        interval of the same refits (Efron 1987; Efron & Tibshirani 1993
+        ch. 14): the bias correction from the share of refits below the
+        estimate, the acceleration from the jackknife over the same units
+        (every cause refitted with each unit left out, once per row of
+        count ``n``, standing for its ``n`` units). A cause's net function
+        is its own model's, as above.
+
+        These need the data, which ``from_dict`` does not restore; a
+        model without them refuses, naming ``method="wald"``.
 
         Parameters
         ----------
@@ -967,13 +1002,13 @@ class ParametricCompetingRisksRegression(
             One minus the confidence level. Default 0.05.
         bound : {"two-sided", "upper", "lower"}, optional
             Default ``"two-sided"``.
-        method : {"wald", "lr", "bootstrap"}, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``
-            (above).
+        method : {"wald", "lr", "bootstrap", "bca"}, optional
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"`` (above).
         n_boot, random_state
-            For ``method="bootstrap"``: the number of refits and their
-            seed (the refits are kept on the model for each ``n_boot``
-            and integer seed, and reused).
+            For ``method="bootstrap"`` and ``"bca"``: the number of
+            refits and their seed (the refits are kept on the model for
+            each ``n_boot`` and integer seed, and reused).
 
         Returns
         -------
@@ -1026,10 +1061,16 @@ class ParametricCompetingRisksRegression(
         if on == "cif":
             validate_cif_event(event)
         if method == "lr":
+            # (the cumulative incidence and the all-cause functions search
+            # every cause's likelihood: refused where a cause's model
+            # refuses it as a documented gap; a net function above is its
+            # cause's own model's, which refuses for itself)
+            method = self._bound_method("cb", method)
+        if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
-        elif method == "bootstrap":
-            check_rows(self)
+        elif method in ("bootstrap", "bca"):
+            check_rows(self, method)
         flat, restore = flatten_query(x)
         t, rows = self._pairs(flat, Z)
         if method != "wald" and t.size == 0:
@@ -1038,10 +1079,18 @@ class ParametricCompetingRisksRegression(
             return restore(
                 self._cb_lr(t, rows, event, on, alpha_ci, bound, region)
             )
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             return restore(
                 self._cb_bootstrap(
-                    t, rows, event, on, alpha_ci, bound, n_boot, random_state
+                    t,
+                    rows,
+                    event,
+                    on,
+                    alpha_ci,
+                    bound,
+                    n_boot,
+                    random_state,
+                    method,
                 )
             )
         with np.errstate(all="ignore"):
@@ -1050,6 +1099,36 @@ class ParametricCompetingRisksRegression(
             else:
                 out = self._cb_all_cause(t, rows, on, alpha_ci, bound)
         return restore(out)
+
+    def _bound_method(self, name: str, method: Any) -> str:
+        """``method`` of the bound method ``name``, checked: the
+        likelihood ratio is refused where a cause's model refuses it as a
+        documented gap (``_causes_lr_gap``: an additive hazards model on a
+        baseline outside ``LR_CHECKED_ADDITIVE``), with that model's
+        reason. Only where every
+        cause's model holds its data: otherwise ``_lr_region`` refuses for
+        want of it, naming what runs."""
+        models = getattr(self, "models", {})
+        held = all(
+            getattr(m, "data", None) is not None
+            and not getattr(m, "_restored", False)
+            for m in models.values()
+        )
+        gap = self._causes_lr_gap() if held else None
+        if gap is None:
+            return check_bound_method(self, name, method, _CB_METHODS)
+        offered = tuple(m for m in _CB_METHODS if m != "lr")
+        return check_bound_method(self, name, method, offered, lr=gap)
+
+    def _causes_lr_gap(self) -> tuple[str, str] | None:
+        """The documented likelihood-ratio gap of a cause's model
+        (``lr_gaps``), as ``(why, use)``, or ``None`` where no cause's
+        model has one."""
+        from surpyval.univariate.regression._inference import lr_gaps
+
+        return lr_gaps(
+            (f"cause {k!r}", m) for k, m in getattr(self, "models", {}).items()
+        )
 
     def _lr_region(self) -> Any:
         """The model's likelihood over every cause's parameters, in the
@@ -1183,46 +1262,66 @@ class ParametricCompetingRisksRegression(
         bound: str,
         n_boot: Any,
         random_state: Any,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
-        """The percentile bound at each (time, row) pair over the
-        case-bootstrap refits of the model (:func:`refits`),
-        each with a cause it has no failure of at its limit: see
-        :meth:`cb`."""
+        """The percentile (or, ``method="bca"``, the BCa) bound at each
+        (time, row) pair over the case-bootstrap refits of the model
+        (:func:`refits`), each with a cause it has no failure of at its
+        limit: see :meth:`cb`."""
         from surpyval._bootstrap import percentile_interval
 
         found = refits(self, n_boot, random_state)
+        # A cause's model with the documented likelihood-ratio gap: these
+        # bounds (on the cumulative incidence or all causes) read every
+        # cause's model, so no bound that needs no refits is named, the
+        # Wald bound no more than its refusal names it (#1929, #1949).
+        gap = self._causes_lr_gap() is not None
+        alternative = None if gap else "method='lr' or method='wald'"
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, rows, event)
         else:
             est = getattr(self, on)(t, rows)
+
+        def value(fit: Refit) -> Any:
+            m = fit.model
+            if on == "cif":
+                return (
+                    0.0
+                    if event in fit.missing
+                    else np.asarray(m.cif(t, rows, event), dtype=float)
+                )
+            H = (
+                np.zeros(t.shape)
+                if m is None
+                else np.asarray(m.Hf(t, rows), dtype=float)
+            )
+            return {"sf": np.exp(-H), "ff": -np.expm1(-H), "Hf": H}[on]
+
         draws = np.empty((len(found.fits), t.size))
         with np.errstate(all="ignore"):
             for b, fit in enumerate(found.fits):
-                m = fit.model
-                if on == "cif":
-                    draws[b] = (
-                        0.0
-                        if event in fit.missing
-                        else np.asarray(m.cif(t, rows, event), dtype=float)
-                    )
-                    continue
-                H = (
-                    np.zeros(t.shape)
-                    if m is None
-                    else np.asarray(m.Hf(t, rows), dtype=float)
-                )
-                draws[b] = {
-                    "sf": np.exp(-H),
-                    "ff": -np.expm1(-H),
-                    "Hf": H,
-                }[on]
+                draws[b] = value(fit)
+        if method == "bca":
+            return bca(
+                self,
+                draws,
+                np.asarray(est, dtype=float),
+                lambda fit: np.broadcast_to(value(fit), t.shape),
+                alpha_ci,
+                bound,
+                alternative=alternative,
+            )
         return np.asarray(
             percentile_interval(
-                draws, alpha_ci, bound, np.asarray(est, dtype=float)
+                draws,
+                alpha_ci,
+                bound,
+                np.asarray(est, dtype=float),
+                alternative=alternative,
             )
         )
 
@@ -1599,20 +1698,12 @@ class ParametricCompetingRisksRegression(
         >>> model.cif(np.full(3, 5.0), new, "wear").round(4)
         array([0.2844, 0.5163, 0.1903])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            init=init,
+        return fit_from_columns(
+            cls,
+            locals(),
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
     @classmethod
@@ -1662,22 +1753,13 @@ class ParametricCompetingRisksRegression(
         >>> model.models["a"].parameter_names
         ['alpha', 'beta', 'load']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            cls.fit_bayes,
-            design.column(x_col),
-            design.Z,
-            design.causes(e_col),
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            model=model,
-            priors=priors,
-            method=method,
-            importance=importance,
+        return fit_from_columns(
+            cls,
+            locals(),
+            "fit_bayes",
+            read={"e_col": cause_column},
+            design=True,
+            drop_missing=True,
         )
 
 

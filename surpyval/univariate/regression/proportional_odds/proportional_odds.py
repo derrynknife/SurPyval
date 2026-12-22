@@ -95,7 +95,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalty_argument,
 )
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
@@ -120,7 +120,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
     LOG_MAX,
@@ -143,7 +149,6 @@ from ..life_at import (
     rebuilt,
 )
 from ..regression_data import (
-    FrameDesign,
     LinearPredictorMixin,
     canonical_rows,
     restore_covariate_meta,
@@ -1146,12 +1151,19 @@ class ProportionalOddsModel(
                     name, names
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            return aliased
         if method == "lr":
-            check_option("bound", bound, BOUNDS)
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
         if method != "wald":
-            check_option("bound", bound, BOUNDS)
             return self._bootstrap_param_cb(
                 idx, method, alpha_ci, bound, n_boot, random_state
             )
@@ -1216,22 +1228,22 @@ class ProportionalOddsModel(
         self._lr_search = search
         return search
 
-    def _bootstrap_param_cb(
-        self,
-        idx: int,
-        kind: str,
-        alpha_ci: float,
-        bound: str,
-        n_boot: Any,
-        random_state: Any,
-    ) -> npt.NDArray:
-        """``param_cb(method=kind)``: the ``kind`` interval of the case
-        bootstrap's refitted coefficient ``idx``."""
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self.covariance()
+        elif method != "lr":
+            self._case_bootstrap().check(n_boot, random_state)
+
+    def _case_bootstrap(self) -> Any:
+        """The case bootstrap's refits, kept while the coefficients are as
+        they are, or a refusal saying what to do."""
         from surpyval._bootstrap import Resample, Resampling
-        from surpyval.univariate._refit_bounds import (
-            RefitBounds,
-            warn_absent,
-        )
+        from surpyval.univariate._refit_bounds import RefitBounds
 
         data = self._fit_data
         if data is None:
@@ -1280,8 +1292,24 @@ class ProportionalOddsModel(
 
                 return Resampling(n, refit)
 
-            rb = RefitBounds(resampling, point)
+            rb = RefitBounds(resampling, point, alternative="method='lr'")
             self.__dict__["_refit_bounds"] = rb
+        return rb
+
+    def _bootstrap_param_cb(
+        self,
+        idx: int,
+        kind: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> npt.NDArray:
+        """``param_cb(method=kind)``: the ``kind`` interval of the case
+        bootstrap's refitted coefficient ``idx``."""
+        from surpyval.univariate._refit_bounds import warn_absent
+
+        rb = self._case_bootstrap()
         fits = rb.refits(n_boot, random_state)
         fits.warn(
             advice="treat the bounds as rough, and compare them with "
@@ -1904,21 +1932,7 @@ class ProportionalOdds_(FitterRepr):
         >>> model.beta.round(4)
         array([ 0.4275, -0.1206])
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col, tl_col=tl_col)
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            tol=tol,
-            center=center,
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 def _placed_baseline(

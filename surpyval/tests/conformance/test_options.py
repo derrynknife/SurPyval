@@ -59,6 +59,7 @@ from surpyval.tests.conformance.checks import (
 from surpyval.tests.conformance.registry import (
     ALPHAS,
     BIVARIATE,
+    CASE_BY_NAME,
     CASES,
     KNOWN_INCONSISTENCIES,
     NON_STRICT,
@@ -67,11 +68,16 @@ from surpyval.tests.conformance.registry import (
     WITH_COVARIATES,
     call,
     cases_for,
-    fitted,
     refit,
     skip_without_finite_maximum,
 )
 from surpyval.tests.conformance.registry_bound_methods import also_offered
+from surpyval.tests.conformance.routing import ENGINE_OF_KIND, Routed, routing
+from surpyval.tests.conformance.shared import (
+    UnitResults,
+    fresh_fit,
+    shared_fit,
+)
 
 SIDES = ("two-sided", "lower", "upper")
 
@@ -88,10 +94,6 @@ _GROWTH_ANSWERS = (
 )
 
 NOT_SWEPT = {
-    "bootstrap_cb": "the non-parametric estimates' old name of "
-    "cb(method='bootstrap'), deprecated in v0.33 (D3, #1637), which is "
-    "swept (cb[bootstrap,step] and cb[bootstrap,linear]); the two are "
-    "checked equal in tests/univariate/nonparametric/test_cb_bootstrap.py",
     "hazard_ratios": "a Bayesian Cox fit's hazard ratios: exp of each "
     "coefficient's posterior median and of its param_cri (swept), checked "
     "against them in tests/bayes/test_cox_bayes.py",
@@ -145,6 +147,16 @@ NOT_SWEPT = {
     "plot_parameter": "draws the bounds of param_cb(name, Z=...), a swept "
     "method",
     "get_plot_data": "collects the bounds of a swept method for plot",
+    "bound_check": "a check of one of param_cb's bounds (swept) by the "
+    "ordinary fit with the parameter held there: alpha_ci and bound are "
+    "passed on to param_cb, not an interval of its own; checked in "
+    "conformance/test_bound_check.py and "
+    "univariate/parametric/test_bound_check.py",
+    "coverage_check": "a simulation of the coverage of one of the model's "
+    "bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and "
+    "bound are passed on to that bound, not an interval of its own; "
+    "checked in univariate/parametric/test_coverage_check.py and, for the "
+    "parametric regressions, univariate/regression/test_coverage_check.py",
     "diagnose": "checks of the model's assumptions: alpha_ci is the level "
     "each check's test is judged at, not an interval's; checked in "
     "tests/diagnostics",
@@ -239,7 +251,15 @@ def _bound_params(prop, where=None):
                     case, spec, id=f"{case.name}-{spec.name}", marks=marks
                 )
             )
+            _UNIT_PROPS.setdefault((case.name, spec.name), set()).add(prop)
+            _UNITS_SEEN[(case.name, spec.name)] = (case, spec)
     return params
+
+
+#: The bound properties each (case, bound) unit is tested for, and the
+#: unit's case and bound, as the parametrisations above list them.
+_UNIT_PROPS: dict = {}
+_UNITS_SEEN: dict = {}
 
 
 def _functions(case, spec):
@@ -250,15 +270,14 @@ def _functions(case, spec):
 
 
 # ---------------------------------------------------------------------------
-# Calling an uncertainty method; results are cached, as every invariant
-# reads the same sweep. The cache lives in one process: the root
-# conftest keeps the tests of one (case, bound) pair -- one parametrize
-# id -- in one --shard part, and in one worker under -n ... --dist
-# loadgroup (_shared_unit), so each bound is computed once.
+# Calling an uncertainty method. The results are shared by the property
+# tests of one (case, bound) pair -- one parametrize id, one unit
+# (shared.UnitResults): the first test of the unit computes every bound
+# its tests read (_unit_plan), in a fixed order, on a fit of the unit's
+# own, and the unit's results are kept until its last test has run. The
+# root conftest keeps a unit in one --shard part, and in one worker under
+# -n ... --dist loadgroup (_shared_unit), so each bound is computed once.
 # ---------------------------------------------------------------------------
-_CACHE: dict = {}
-
-
 def _query(case, spec):
     if spec.on or spec.point != "qf":
         return np.asarray(spec.query, float) if spec.query else case.x
@@ -426,12 +445,158 @@ def _call(case, spec, model, side, alpha, fname, event, k):
     return np.asarray(rows, float)
 
 
-def bounds(case, spec, side="two-sided", alpha=0.05, fname=None, event=None):
-    """The method's bounds at the case's query (cached)."""
-    key = (case.name, spec.name, side, alpha, fname, event)
-    if key not in _CACHE:
-        _CACHE[key] = _raw(case, spec, fitted(case), side, alpha, fname, event)
-    return _CACHE[key]
+def bounds(
+    case, spec, side="two-sided", alpha=0.05, fname=None, event=None, k=None
+):
+    """The method's bounds at the case's query (``k``: at its ``k``-th
+    point alone), from the unit's results (:data:`UNIT_RESULTS`)."""
+    return UNIT_RESULTS.get(
+        (case.name, spec.name), (side, alpha, fname, event, k)
+    )
+
+
+def _keys_contains(case, spec):
+    sides = SIDES if spec.sides else ("two-sided",)
+    return [
+        (s, a, f, e, None)
+        for _, f, e in _sweep(case, spec)
+        for a in ALPHAS
+        for s in sides
+    ]
+
+
+def _keys_range(case, spec):
+    out = []
+    for _, f, e in _sweep(case, spec):
+        for a in ALPHAS:
+            out.append(("two-sided", a, f, e, None))
+            if spec.in_range and spec.sides:
+                out += [(s, a, f, e, None) for s in ("lower", "upper")]
+    return out
+
+
+def _keys_sides(case, spec):
+    return [
+        key
+        for _, f, e in _sweep(case, spec)
+        for a in ALPHAS
+        for key in (
+            ("two-sided", 2 * a, f, e, None),
+            ("lower", a, f, e, None),
+            ("upper", a, f, e, None),
+        )
+    ]
+
+
+def _keys_band_sides(case, spec):
+    return [
+        key
+        for _, f, e in _sweep(case, spec)
+        for a in ALPHAS
+        for key in (
+            ("two-sided", a, f, e, None),
+            ("two-sided", 2 * a, f, e, None),
+            ("lower", a, f, e, None),
+            ("upper", a, f, e, None),
+        )
+    ]
+
+
+def _keys_nested(case, spec):
+    return [
+        ("two-sided", a, f, e, None)
+        for _, f, e in _sweep(case, spec)
+        for a in sorted(ALPHAS)
+    ]
+
+
+def _keys_centre(case, spec):
+    return [
+        key
+        for _, f, e in _sweep(case, spec)
+        for key in (
+            ("two-sided", 1 - 1e-6, f, e, None),
+            ("two-sided", 0.05, f, e, None),
+        )
+    ]
+
+
+def _keys_transform(case, spec):
+    out = []
+    for f in ("ff",) if _percentile(spec) else ("ff", "Hf"):
+        if f not in spec.on:
+            continue
+        for a in ALPHAS:
+            out.append(("two-sided", a, "sf", None, None))
+            out.append(("two-sided", a, f, None, None))
+            if spec.sides:
+                for side, other in (("lower", "upper"), ("upper", "lower")):
+                    out.append((other, a, "sf", None, None))
+                    out.append((side, a, f, None, None))
+    return out
+
+
+def _keys_shape(case, spec):
+    k = _shape_point(case, spec)
+    sides = SIDES if spec.sides else ("two-sided",)
+    return [
+        key
+        for _, f, e in _sweep(case, spec)
+        for s in sides
+        for key in ((s, 0.05, f, e, None), (s, 0.05, f, e, k))
+    ]
+
+
+def _keys_api(case, spec):
+    event = _functions(case, spec)[0][1] if spec.kind == "function" else None
+    return [
+        key
+        for alias, f in (("R", "sf"), ("F", "ff"))
+        if f in spec.on
+        for s in SIDES
+        for key in ((s, 0.05, alias, event, None), (s, 0.05, f, event, None))
+    ]
+
+
+#: The keys ``(side, alpha, function, cause, k)`` of the bounds each
+#: property's test reads, in the order it reads them, by property; and
+#: so the order in which a unit's results are computed (the properties in
+#: the order of this module). A key a test reads that is not here fails
+#: it (``UnitResults.get``).
+_PLAN = {
+    "cb_contains": _keys_contains,
+    "cb_range": _keys_range,
+    "cb_sides": _keys_sides,
+    "cb_band_sides": _keys_band_sides,
+    "cb_nested": _keys_nested,
+    "cb_centre": _keys_centre,
+    "cb_transform": _keys_transform,
+    "cb_shape": _keys_shape,
+    "cb_api": _keys_api,
+}
+
+
+def _unit_plan(unit):
+    case, spec = _UNITS_SEEN[unit]
+    props = _UNIT_PROPS[unit]
+    return [
+        key
+        for prop, keys in _PLAN.items()
+        if prop in props
+        for key in keys(case, spec)
+    ]
+
+
+def _compute(unit, model, key):
+    case, spec = _UNITS_SEEN[unit]
+    side, alpha, fname, event, k = key
+    return _raw(case, spec, model, side, alpha, fname, event, k)
+
+
+#: The bounds of each unit, computed once (see above).
+UNIT_RESULTS = UnitResults(
+    _unit_plan, _compute, lambda unit: _UNITS_SEEN[unit][0]
+)
 
 
 def estimate(case, spec, fname=None, event=None):
@@ -441,7 +606,7 @@ def estimate(case, spec, fname=None, event=None):
 
 
 def _estimate(case, spec, fname, event):
-    model = fitted(case)
+    model = shared_fit(case)
     if spec.kind == "function":
         # The estimate interpolated as its bounds are.
         extra = {k: v for k, v in spec.kwargs.items() if k == "interp"}
@@ -541,7 +706,7 @@ def value_range(case, spec, fname):
     """(lower, upper) arrays of the valid values, one per row."""
     rows = len(estimate(case, spec, fname, _functions(case, spec)[0][1]))
     if spec.kind == "param":
-        supports = _parameters(fitted(case))[2]
+        supports = _parameters(shared_fit(case))[2]
         lo = [-np.inf if s[0] is None else s[0] for s in supports]
         hi = [np.inf if s[1] is None else s[1] for s in supports]
         return np.asarray(lo, float), np.asarray(hi, float)
@@ -582,7 +747,7 @@ def _tol(spec, ref):
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("case", cases_for("cb_declared"))
 def test_every_uncertainty_method_is_swept(case):
-    missing = _undeclared(case, fitted(case))
+    missing = _undeclared(case, shared_fit(case))
     assert not missing, (
         f"{case.name}: uncertainty methods not declared in its bounds "
         f"(registry.py, _bounds): {missing}"
@@ -636,9 +801,46 @@ def _undeclared(case, model):
                 params = inspect.signature(getattr(model, name)).parameters
         except (TypeError, ValueError, AttributeError):
             continue
-        if any(p in params for p in _LEVEL_NAMES + ("bound",)):
-            missing.append(name)
+        if not any(p in params for p in _LEVEL_NAMES + ("bound",)):
+            continue
+        if _refuses_without_maximum(model, name):
+            # refused, whatever its method=, on a fit with no maximum (a
+            # Beta4 end run onto an observation, #1862), saying why and
+            # what to use: test_beta4_no_maximum.py checks each. (Called
+            # only for a bound method: calling every public method with
+            # its defaults would run bootstrap() too.)
+            continue
+        missing.append(name)
     return missing
+
+
+def _refuses_without_maximum(model, name):
+    """Whether the bound method ``name`` refuses as documented on a fit
+    with no maximum (#1862): a ValueError that it has no bound of any
+    kind, saying why and naming how='MPS'. Called with its own defaults
+    and a query at the middle of the data."""
+    if getattr(model, "maximum", None) != "no finite maximum":
+        return False
+    method = getattr(model, name, None)
+    if not callable(method):
+        return False
+    params = inspect.signature(method).parameters
+    middle = float(np.median(np.asarray(model.data["x"], dtype=float)))
+    args = {
+        "param_cb": ("alpha",),
+        "quantile_cb": (0.5,),
+        "cs_cb": (0.1, middle),
+    }.get(name, (middle,) if params and "x" in params else ())
+    try:
+        method(*args)
+    except ValueError as error:
+        message = str(error)
+        return "has no bound on this fit, of any kind" in message and (
+            "how='MPS'" in message
+        )
+    except Exception:  # noqa: BLE001 (not the documented refusal)
+        return False
+    return False
 
 
 def _refuses_induced(model):
@@ -721,7 +923,7 @@ def _no_method(name):
 def test_cb_method_every_bound_method_takes_method(case):
     # Every bound the case declares and every method the sweep above
     # would count, but the exemptions of NO_METHOD.
-    model = fitted(case)
+    model = shared_fit(case)
     names = {spec.method for spec in case.bounds}
     names.update(_undeclared(case, model))
     missing = [
@@ -737,11 +939,18 @@ def test_cb_method_every_bound_method_takes_method(case):
     )
 
 
-#: The seconds one probe call may run. A refusal is a check, so it comes
-#: at once: a refusal still running at the limit fails. A kind declared
-#: as offered may be a search or a bootstrap that takes longer, and is
-#: then left there (its results are the sweeps', on the cases that sweep
-#: it). Where the platform has no alarm a call runs to its end.
+#: The seconds one probe call made for real may run: a bootstrap (its
+#: draws are made: ``routing.py``), a call of a bound with an engine of
+#: its own (:data:`OWN_ENGINES`), the real call of an offered kind not
+#: swept, the alternative a refusal names, and the real calls that
+#: compare a kind with the default where the routing cannot
+#: (``_same_as_default_real``). A likelihood-ratio probe stops where it
+#: reaches the search, and needs no limit. A refusal is a
+#: check, so it comes at once: a refusal still running at the limit
+#: fails. A kind declared as offered may be a search or a bootstrap that
+#: takes longer, and is then left there (its results are the sweeps', on
+#: the cases that sweep it). Where the platform has no alarm a call runs
+#: to its end.
 _PROBE_SECONDS = 20
 
 
@@ -918,7 +1127,8 @@ def _refusal_problems(message, how, call, other):
     for what, do, arg in follow:
         try:
             do(arg)
-        except _StillComputing:
+        except (_StillComputing, Routed):
+            # (running at the limit, or reaching its engine: it answers)
             pass
         except Exception as error:
             problems.append(
@@ -928,27 +1138,71 @@ def _refusal_problems(message, how, call, other):
     return problems
 
 
-def method_contract_problems(call, swept, offered, same=(), other=None):
+def method_contract_problems(
+    call,
+    swept,
+    offered,
+    same=(),
+    other=None,
+    own=(),
+    real=None,
+    reached=None,
+    renamed=None,
+):
     """What is wrong with a bound method's ``method=``, as a list of
     sentences (empty when it keeps the rule).
 
     ``call(method)`` calls the bound method with that ``method`` (with
-    none for ``None``, the default) and returns its bounds, raises what
-    it raises, or raises :class:`_StillComputing` at the time limit.
-    ``swept`` are the kinds the registry sweeps (checked by the sweeps),
-    ``offered`` the kinds it declares as offered besides, and ``same``
-    those of them whose bounds are the default's by design. Each other
-    kind must be refused by name, and so must an unknown value.
+    none for ``None``, the default) inside :func:`routing.routing`: it
+    returns the bounds the call computes in place (a Wald or exact bound,
+    or one with an engine of its own), raises what it raises, raises
+    :class:`~routing.Routed` where it reaches an engine, or
+    :class:`_StillComputing` at the time limit (a bound in ``own``).
+    ``swept`` are the kinds the registry sweeps (their values checked by
+    the sweeps; here, that each reaches its engine), ``offered`` the kinds
+    it declares as offered besides, and ``same`` those of them whose
+    bounds are the default's by design. Each other kind must be refused
+    by name, and so must an unknown value. A kind computed by an engine
+    (:data:`~routing.ENGINE_OF_KIND`) must reach that engine, unless it is
+    in ``own`` (an engine of the bound's own, :data:`OWN_ENGINES`): one
+    that returns bounds without reaching it has run another kind.
     ``other(name)`` calls another method of the model that a refusal
     names (``bootstrap_cb(x)``): it must be there, and answer.
+    ``real(method)`` calls the bound method outside the routing, under the
+    time limit: an offered kind stopped at its engine is called for real
+    once (what follows the engine -- its last steps, their errors -- is
+    checked by no sweep where the kind is not swept), and where an
+    offered kind and the default reach the same engine with the same
+    arguments, their bounds are compared from real calls.
+    ``reached(kind)`` gives the engines the last call of ``kind`` reached
+    without being stopped there (the bootstrap's draws, which a probe
+    makes): that call's own, so that a kind falling back is not hidden by
+    another kind of the same engine called before it. Without it (a test
+    outside the probes, whose ``call`` computes every bound for real),
+    each call is made inside ``routing(stop=False)``, which stops nothing
+    and records every engine reached, and those engines are read.
+    ``renamed`` maps a kind the method reads as another, until a rename
+    is finished (a deprecated alias), to the kind it is read as: it must
+    reach that kind's engine.
     """
+    call, reached = _observed(call) if reached is None else (call, reached)
+    engine_of = _engines(renamed)
     problems = []
     default = None
     for how in BOUND_METHODS:
         if how in swept:
+            if engine_of.get(how) and how not in own:
+                problems += _engine_problems(call, how, reached, engine_of)
             continue
         try:
             result = call(how)
+        except Routed as routed:
+            if how in offered and how not in same and default is None:
+                default = _default_outcome(call)
+            problems += _offered_route_problems(
+                how, routed, offered, same, default, real, engine_of
+            )
+            continue
         except _StillComputing:
             if how not in offered:
                 problems.append(
@@ -980,14 +1234,20 @@ def method_contract_problems(call, swept, offered, same=(), other=None):
                 "check_bound_method, or declare it"
             )
             continue
+        if engine_of.get(how) and how not in own and _informative(result):
+            wrong = _reached_problems(how, reached, engine_of)
+            if wrong:
+                problems += wrong
+                continue
         if how in same:
             continue
         if default is None:
-            try:
-                default = (call(None),)
-            except (_StillComputing, Exception):
-                default = ()
-        if default and _same_informative_bounds(result, default[0]):
+            default = _default_outcome(call)
+        if (
+            default is not None
+            and default[0] == "bounds"
+            and _same_informative_bounds(result, default[1])
+        ):
             problems.append(
                 f"method={how!r} returned exactly the default method's "
                 "bounds: is method= ignored? (SAME_AS_DEFAULT lists the "
@@ -996,6 +1256,11 @@ def method_contract_problems(call, swept, offered, same=(), other=None):
     # A value that is no kind of bound is refused, listing what is.
     try:
         call("no-such-method")
+    except Routed as routed:
+        problems.append(
+            f"method='no-such-method' reached the {routed.engine} engine: "
+            "method= is ignored"
+        )
     except _StillComputing:
         problems.append("method='no-such-method' was not refused at once")
     except ValueError as refusal:
@@ -1021,6 +1286,179 @@ def method_contract_problems(call, swept, offered, same=(), other=None):
             "method='no-such-method' returned bounds: method= is ignored"
         )
     return problems
+
+
+def _engines(renamed):
+    """The engine of each kind, a renamed kind's that of the kind it is
+    read as (``method_contract_problems``' ``renamed``)."""
+    engine_of = dict(ENGINE_OF_KIND)
+    for alias, kind in (renamed or {}).items():
+        engine_of[alias] = ENGINE_OF_KIND.get(kind)
+    return engine_of
+
+
+def _observed(call):
+    """``call``, made inside ``routing(stop=False)``, and a function giving
+    the engines the last call of a kind reached (its own call's: see
+    ``_Probe.reached``)."""
+    engines: dict = {}
+
+    def observed(how):
+        with routing(stop=False) as reached:
+            try:
+                return call(how)
+            finally:
+                engines[how] = {engine for engine, _ in reached}
+
+    return observed, lambda how: set(engines.get(how, ()))
+
+
+def _offered_route_problems(
+    how, routed, offered, same, default, real, engine_of=ENGINE_OF_KIND
+):
+    """What is wrong with ``method=how`` (neither swept nor refused)
+    having reached ``routed``'s engine."""
+    if how not in offered:
+        return [
+            f"method={how!r} reached the {routed.engine} engine, and is "
+            "neither swept nor declared as offered "
+            "(registry_bound_methods.py): a method that ignores method= "
+            "does this. Refuse it with check_bound_method, or declare it"
+        ]
+    wrong = _routed_problems(how, routed, engine_of)
+    if wrong:
+        return wrong
+    # What follows the engine is run once for real: no sweep checks it
+    # where the kind is not swept.
+    problems = _real_problems(real, how)
+    if problems or how in same:
+        return problems
+    if default == ("routed", routed.engine, routed.detail):
+        # (the same engine with the same arguments: the bounds decide, as
+        # they did before the routing)
+        return _same_as_default_real(real, how)
+    return []
+
+
+def _real_problems(real, how):
+    """What a real call of the offered ``method=how`` raises, under the
+    time limit (one still running at the limit is left there)."""
+    if real is None:
+        return []
+    try:
+        real(how)
+    except _StillComputing:
+        return []
+    except ValueError as refusal:
+        return [
+            f"method={how!r} is declared as offered "
+            f"(registry_bound_methods.py) and is refused: {refusal}"
+        ]
+    except Exception as error:
+        return [
+            f"method={how!r} raised {type(error).__name__} (a bound is "
+            f"given, or refused with a ValueError): {error}"
+        ]
+    return []
+
+
+def _fell_back(how, want):
+    return (
+        f"method={how!r} returned bounds without reaching the "
+        f"{want} engine: it ran another kind of bound (a "
+        "method that compares method= before reading it, or falls back "
+        "to its default, does this; OWN_ENGINES lists the bounds with an "
+        "engine of their own)"
+    )
+
+
+def _routed_problems(how, routed, engine_of=ENGINE_OF_KIND):
+    """What is wrong with ``method=how`` having reached ``routed``'s
+    engine: it must be the engine of that kind."""
+    want = engine_of.get(how)
+    if routed.engine == want:
+        return []
+    where = (
+        f"the {want} engine" if want else "no engine (it is computed in place)"
+    )
+    return [
+        f"method={how!r} reached the {routed.engine} engine "
+        f"({routed.detail}); a {how!r} bound reaches {where}"
+    ]
+
+
+def _reached_problems(how, reached, engine_of=ENGINE_OF_KIND):
+    """What is wrong with ``method=how`` having returned bounds that say
+    which kind computed them: it must have reached its engine on the way
+    (the bootstrap's draws, which a probe makes)."""
+    got = reached(how) if reached is not None else set()
+    want = engine_of[how]
+    if want in got:
+        return []
+    if got:
+        return [
+            f"method={how!r} reached the {', '.join(sorted(got))} engine; a "
+            f"{how!r} bound reaches the {want} engine"
+        ]
+    return [_fell_back(how, want)]
+
+
+def _engine_problems(call, how, reached=None, engine_of=ENGINE_OF_KIND):
+    """A swept kind ``how`` computed by an engine: that it reaches it.
+    (Its values, and any refusal, are the sweeps'.)"""
+    try:
+        result = call(how)
+    except Routed as routed:
+        return _routed_problems(how, routed, engine_of)
+    except (_StillComputing, Exception):
+        return []
+    if not _informative(result):
+        return []
+    return _reached_problems(how, reached, engine_of)
+
+
+def _default_outcome(call):
+    """The default's (``method=None``) outcome: ("bounds", array),
+    ("routed", engine, detail), or ``None`` where it gives neither."""
+    try:
+        return ("bounds", call(None))
+    except Routed as routed:
+        return ("routed", routed.engine, routed.detail)
+    except (_StillComputing, Exception):
+        return None
+
+
+def _same_as_default_real(real, how):
+    """``how`` against the default from real calls (under the time
+    limit), where the routing cannot tell them apart."""
+    if real is None:
+        return []
+    try:
+        result, default = real(how), real(None)
+    except (_StillComputing, Exception):
+        return []
+    if _same_informative_bounds(result, default):
+        return [
+            f"method={how!r} returned exactly the default method's "
+            "bounds: is method= ignored? (SAME_AS_DEFAULT lists the "
+            "kinds that equal the default by design)"
+        ]
+    return []
+
+
+def _informative(result):
+    """Whether bounds say which kind computed them: some finite interval
+    with a width. An infinite mean's bounds, or a survival of exactly 1
+    before any failure, are the same by every method, and a bound method
+    returns them before it reaches any engine."""
+    result = np.asarray(result, float)
+    finite = np.isfinite(result)
+    if not finite.any():
+        return False
+    if result.ndim and result.shape[-1] == 2:
+        both = finite.all(axis=-1)
+        return bool(np.any(both & (result[..., 0] != result[..., 1])))
+    return True
 
 
 def _same_informative_bounds(result, default):
@@ -1085,55 +1523,231 @@ def _probe_spec(spec, how, params):
     return replace(spec, kwargs=kwargs)
 
 
-@pytest.mark.parametrize("case, name", _method_probe_params())
-def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
-    model = fitted(case)
-    params = inspect.signature(getattr(model, name)).parameters
-    if "method" not in params:
-        pytest.skip(
-            "takes no method=: test_cb_method_every_bound_method_takes_method"
+#: (model class, bound method, kind) whose bounds of a kind computed by an
+#: engine (``routing.ENGINE_OF_KIND``) come from an engine of the bound's
+#: own, which :func:`routing.routing` does not stop, with the reason. Their
+#: probes call the bound for real, stopped at the time limit
+#: (:data:`_PROBE_SECONDS`), as every probe did before the routing. A
+#: kind ``"*"``: every call of the bound method is made for real (it
+#: reaches an engine's entry point whatever kind it computes, so the
+#: routing cannot tell its kinds apart).
+#: A key's first entry is the model class, or the case's name where the
+#: class's other cases route as usual.
+_EMPIRICAL_LIKELIHOOD = (
+    "the non-parametric estimate's likelihood-ratio bound is the empirical "
+    "likelihood's (Thomas and Grunkemeier; its own root search in "
+    "univariate/nonparametric), not the parametric engine's"
+)
+_COUNTS = (
+    "the probability of a Bernoulli, Binomial or FixedEventProbability "
+    "fit is bounded from its event and trial counts (the distribution's "
+    "_probability_cb, a closed-form search of its own)"
+)
+OWN_ENGINES: dict[tuple[str, str, str], str] = {
+    ("DiscreteTimeRegressionModel", "cb", "*"): "computes the chi-squared "
+    "critical value (critical_value) for every method, the Wald and the "
+    "bootstrap bound's too, so reaching it does not say the bound is the "
+    "likelihood-ratio one",
+    **{
+        ("NonParametric", name, "lr"): _EMPIRICAL_LIKELIHOOD
+        for name in ("cb", "quantile_cb", "median_cb", "mean_cb", "rmst")
+    },
+    **{
+        (case, "param_cb", "lr"): _COUNTS
+        for case in ("Bernoulli", "Binomial", "FixedEventProbability")
+    },
+}
+
+
+#: The engines a computed kind's call reaches and is not stopped at.
+_DRAWING_ENGINES = {"bootstrap", "parametric_bootstrap"}
+
+
+def _kind_of(how, default):
+    """The kind ``how`` asks for (``None`` the default), as every bound
+    method reads it, or ``None`` for a value that is no kind."""
+    from surpyval.utils.validation import canonical_bound_method
+
+    if how is None:
+        return default
+    kind = canonical_bound_method(how, BOUND_METHODS)
+    return kind if kind in BOUND_METHODS else None
+
+
+class _Probe:
+    """Calls of one bound method of one case, as the probes make them: at
+    its first declared bound, at the first query point, two-sided at
+    0.05, a bootstrap small and seeded (:func:`_probe_spec`).
+
+    A call is made inside :func:`routing.routing` (it stops where it
+    reaches an engine), but for a kind in :data:`OWN_ENGINES`, made for
+    real and stopped at the time limit."""
+
+    def __init__(self, case, name):
+        self.case = case
+        self.name = name
+        # (a fit of the probes' own: a bound may keep its bootstrap's
+        # refits on the model, and a later call reads them instead of
+        # drawing, so a fit another test used could hide a draw. One fit
+        # for the unit's three probe tests, which run one after another
+        # in a worker under --dist loadgroup, so they share the refits a
+        # bound keeps, as on the shared fit before.)
+        self.model, self.engines = _probe_fit(case, name)
+        self.params = inspect.signature(getattr(self.model, name)).parameters
+        self.specs = [spec for spec in case.bounds if spec.method == name]
+        self.base = self.specs[0]
+        base = self.base
+        self.fname = (base.on or (base.point,))[0]
+        self.event = case.events[0] if base.per_cause else None
+        # (a function at its first query point alone: one search)
+        self.k = 0 if base.kind == "function" else None
+        self.cls = case.model_class.rsplit(".", 1)[-1]
+        # (None is "wald", the plain parametric models' default)
+        self.default = (
+            self.params["method"].default if "method" in self.params else None
+        ) or "wald"
+        # (a "*" entry: every call of the method is made for real)
+        owners = (self.cls, case.name)
+        self.unrouted = any((o, name, "*") in OWN_ENGINES for o in owners)
+        self.own = {
+            kind
+            for kind in BOUND_METHODS
+            if self.unrouted
+            or any((o, name, kind) in OWN_ENGINES for o in owners)
+        }
+
+    def spec(self, how):
+        spec = _probe_spec(self.base, how, self.params)
+        if str(how).lower() == "bootstrap" and how != "bootstrap":
+            # (the bootstrap's small seeded arguments, as for "bootstrap")
+            boot = _probe_spec(self.base, "bootstrap", self.params)
+            spec = replace(boot, kwargs={**boot.kwargs, "method": how})
+        return spec
+
+    def run(self, spec):
+        return _raw(
+            self.case,
+            spec,
+            self.model,
+            "two-sided",
+            0.05,
+            self.fname,
+            self.event,
+            self.k,
         )
-    specs = [spec for spec in case.bounds if spec.method == name]
-    if specs[0].kind == "param" and not _parameters(model)[0]:
-        pytest.skip("no parameter to bound (the independence copula)")
-    # (None is "wald", the plain parametric models' default)
-    default = params["method"].default or "wald"
-    swept = {spec.kwargs.get("method", default) for spec in specs}
-    base = specs[0]
-    fname = (base.on or (base.point,))[0]
-    event = case.events[0] if base.per_cause else None
-    # (a function at its first query point alone: one search)
-    k = 0 if base.kind == "function" else None
 
-    def call(how):
-        spec = _probe_spec(base, how, params)
+    def call(self, how, spec=None):
+        spec = self.spec(how) if spec is None else spec
+        kind = _kind_of(how, self.default)
+        if self.unrouted or kind in self.own:
+            with _time_limit(_PROBE_SECONDS):
+                return self.run(spec)
+        # Every call under the limit, as on dev: a bootstrap is computed
+        # (five refits), a bound computed in place (Wald, exact, ...) runs
+        # to its end, and a spelling of either that is still running at
+        # the limit, where the kind itself was quick, ran something else
+        # (spelling_problems); a likelihood-ratio call stops at its engine.
+        with routing() as reached:
+            self.last = reached
+            try:
+                with _time_limit(_PROBE_SECONDS):
+                    return self.run(spec)
+            finally:
+                self.engines[kind] = {engine for engine, _ in reached}
+
+    def reached(self, how):
+        """The engines the last call of the kind ``how`` reached and was
+        not stopped at (the bootstrap's draws): that call's own, so a kind
+        that falls back is not hidden by an earlier kind of the same
+        engine. Where it reached no bootstrap engine, the kind is called
+        again on a fit of its own: a bound may keep its refits on the
+        model, and a later kind read them instead of drawing (the BCa
+        interval after the percentile one)."""
+        got = set(self.engines.get(how, ()))
+        if got & _DRAWING_ENGINES:
+            return got
+        model = self.model
+        self.model = fresh_fit(self.case)
+        try:
+            self.call(how)
+        except (Routed, _StillComputing, Exception):
+            pass
+        finally:
+            self.model = model
+        return set(self.engines.get(how, ()))
+
+    def real(self, how):
+        """The call outside the routing, under the time limit."""
         with _time_limit(_PROBE_SECONDS):
-            return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
+            return self.run(self.spec(how))
 
-    def other(function):
+    def other(self, function):
         # Another method a refusal names: there (an AttributeError
         # otherwise), and answering at the same query where it takes one.
-        method = getattr(model, function)
+        method = getattr(self.model, function)
         taken = inspect.signature(method).parameters
         kwargs = {}
         if "n_boot" in taken:
             kwargs["n_boot"] = 5
         if "random_state" in taken:
             kwargs["random_state"] = 0
-        if base.kind != "function":
+        if self.base.kind != "function":
             return None
-        args = [_query(case, base)[0]]
-        if case.interface in WITH_COVARIATES:
-            args.append(case.Z[0])
+        args = [_query(self.case, self.base)[0]]
+        if self.case.interface in WITH_COVARIATES:
+            args.append(self.case.Z[0])
+        # (for real, as the user would follow it: an alternative that
+        # fails inside its engine fails the refusal that names it)
         with _time_limit(_PROBE_SECONDS), _silenced():
             return method(*args, **kwargs)
 
-    cls = case.model_class.rsplit(".", 1)[-1]
+    def swept(self):
+        return {spec.kwargs.get("method", self.default) for spec in self.specs}
+
+
+_PROBE_FIT: dict = {}
+
+
+def _probe_fit(case, name):
+    """The unit's fit for its probes, and the engines each kind's last
+    call reached: kept for the last unit only."""
+    key = (case.name, name)
+    if key not in _PROBE_FIT:
+        _PROBE_FIT.clear()
+        _PROBE_FIT[key] = (fresh_fit(case), {})
+    return _PROBE_FIT[key]
+
+
+def _probe(case, name):
+    """The :class:`_Probe` of ``case``'s bound method ``name``, or a skip
+    where it has nothing to probe."""
+    probe = _Probe(case, name)
+    if "method" not in probe.params:
+        pytest.skip(
+            "takes no method=: test_cb_method_every_bound_method_takes_method"
+        )
+    if probe.base.kind == "param" and not _parameters(probe.model)[0]:
+        pytest.skip("no parameter to bound (the independence copula)")
+    return probe
+
+
+@pytest.mark.parametrize("case, name", _method_probe_params())
+def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
+    probe = _probe(case, name)
     same = {
-        how for how in BOUND_METHODS if (cls, name, how) in SAME_AS_DEFAULT
+        how
+        for how in BOUND_METHODS
+        if (probe.cls, name, how) in SAME_AS_DEFAULT
     }
     problems = method_contract_problems(
-        call, swept, also_offered(case, name), same, other
+        probe.call,
+        probe.swept(),
+        also_offered(case, name),
+        same,
+        probe.other,
+        own=probe.own,
+        real=probe.real,
+        reached=probe.reached,
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
@@ -1141,6 +1755,27 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
 class _Simulated(BaseException):
     """Raised by the engine's parametric draw while a case bootstrap is
     probed (a BaseException, so no refit guard counts it)."""
+
+
+def _advice_problems(call, named):
+    """What is wrong with the bounds a warning says to use instead (its
+    texts, ``named``): a user must be able to follow it, so each
+    ``method='...'`` in them must be one ``call`` takes. A call that
+    reaches its engine, or that runs past the probe's time limit, was
+    taken."""
+    problems = []
+    for how in sorted(set(re.findall(r"method='(\w+)'", " ".join(named)))):
+        try:
+            with _silenced():
+                call(how)
+        except (Routed, _StillComputing):
+            continue
+        except Exception as error:
+            problems.append(
+                f"says to use method={how!r}, which raises "
+                f"{type(error).__name__}: {str(error)[:160]}"
+            )
+    return problems
 
 
 @pytest.mark.parametrize("case, name", _method_probe_params())
@@ -1158,19 +1793,19 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     it (the audit of #1730, in its pull requests, records the bounds
     checked by hand for that); and a call that is refused, raises or
     runs past the probe's time limit before any draw passes it too. It
-    probes each bound method once, at its first declared bound."""
+    probes each bound method once, at its first declared bound.
+
+    The same call checks what the bootstrap says to use instead: the
+    warning that every refit is on one side of the estimate names only
+    bounds that the call takes on this fit (#1949; principle 22). The name
+    is read where the warning is decided, whether or not these five refits
+    set it off. A bound that is taken but says nothing (an infinite or
+    ``nan`` end) passes."""
+    from surpyval import _bootstrap
     from surpyval._bootstrap import Simulation
 
-    model = fitted(case)
-    params = inspect.signature(getattr(model, name)).parameters
-    if "method" not in params:
-        pytest.skip("takes no method=")
-    specs = [spec for spec in case.bounds if spec.method == name]
-    if specs[0].kind == "param" and not _parameters(model)[0]:
-        pytest.skip("no parameter to bound (the independence copula)")
-    default = params["method"].default or "wald"
-    swept = {spec.kwargs.get("method", default) for spec in specs}
-    if "bootstrap" not in swept | set(also_offered(case, name)):
+    probe = _probe(case, name)
+    if "bootstrap" not in probe.swept() | set(also_offered(case, name)):
         pytest.skip("offers no method='bootstrap'")
     drawn = []
 
@@ -1178,22 +1813,47 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
         drawn.append(self)
         raise _Simulated("a parametric draw under method='bootstrap'")
 
+    named = []
+
+    def read(draws, estimate, nan_skip=False, alternative=None):
+        named.append(alternative or _bootstrap.NO_REFITS)
+
     monkeypatch.setattr(Simulation, "draw", simulated)
-    base = specs[0]
-    fname = (base.on or (base.point,))[0]
-    event = case.events[0] if base.per_cause else None
-    k = 0 if base.kind == "function" else None
-    spec = _probe_spec(base, "bootstrap", params)
+    monkeypatch.setattr(_bootstrap, "_warn_one_sided", read)
     try:
-        with _time_limit(_PROBE_SECONDS), _silenced():
-            _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
-    except (_Simulated, _StillComputing, Exception):
+        with _silenced():
+            probe.call("bootstrap")
+    except (_Simulated, _StillComputing, Routed, Exception):
         pass
+    # (the routing records a Simulation reaching the draws as well, in
+    # this call: the unit's other probes may run a parametric bootstrap)
+    if any(e == "parametric_bootstrap" for e, _ in getattr(probe, "last", [])):
+        drawn.append("parametric_bootstrap")
     assert not drawn, (
         f"{case.name}: {name}(method='bootstrap') simulates from the fit: "
         "that is method='parametric_bootstrap'; 'bootstrap' resamples the "
         "data (docs/Conventions.rst, Bootstrap names)"
     )
+    problems = _advice_problems(probe.call, named)
+    assert not problems, (
+        f"{case.name}: {name}(method='bootstrap'): the warning of refits on "
+        "one side of the estimate " + "; ".join(problems)
+    )
+
+
+def test_cb_method_one_sided_check_fails_a_refused_bound():
+    # The check is tested itself: a bound the call refuses fails it, one
+    # that reaches its engine or answers does not.
+    def call(how):
+        if how == "lr":
+            raise ValueError("no likelihood-ratio bound here")
+        if how == "bca":
+            raise Routed("bootstrap", ())
+        return np.array([0.0, 1.0])
+
+    assert len(_advice_problems(call, ["method='lr' or method='wald'"])) == 1
+    assert not _advice_problems(call, ["method='wald'", "method='bca'"])
+    assert not _advice_problems(call, ["a bound that needs no refits"])
 
 
 def test_cb_method_bootstrap_check_sees_a_parametric_draw(monkeypatch):
@@ -1247,9 +1907,16 @@ def test_cb_method_property_fails_an_offered_kind_equal_to_the_default():
         check_bound_method("Fake", "cb", how, ("wald", "lr"))
         return _fake_bounds("wald")
 
+    # (computed in place, as by an engine of the bound's own: the bounds
+    # are compared; routed, 'lr' reaching no engine fails first)
     problems = method_contract_problems(ignores, {"wald"}, ("lr",))
+    assert len(problems) == 1 and "without reaching" in problems[0]
+    own = {"lr"}
+    problems = method_contract_problems(ignores, {"wald"}, ("lr",), own=own)
     assert len(problems) == 1 and "exactly the default" in problems[0]
-    assert not method_contract_problems(ignores, {"wald"}, ("lr",), {"lr"})
+    assert not method_contract_problems(
+        ignores, {"wald"}, ("lr",), {"lr"}, own=own
+    )
 
 
 def test_cb_method_property_passes_a_method_that_keeps_the_rule():
@@ -1259,11 +1926,15 @@ def test_cb_method_property_passes_a_method_that_keeps_the_rule():
         how = check_bound_method("Fake", "cb", how, ("wald", "lr"))
         return _fake_bounds(how)
 
-    assert method_contract_problems(keeps, {"wald"}, ("lr",)) == []
+    # ('lr' computed in place, as by an engine of the bound's own)
+    own = {"lr"}
+    assert method_contract_problems(keeps, {"wald"}, ("lr",), own=own) == []
     # ... and fails where the registry declares a kind it refuses, or
     # leaves out one it gives.
-    assert method_contract_problems(keeps, {"wald"}, ("lr", "bootstrap"))
-    assert method_contract_problems(keeps, {"wald"}, ())
+    assert method_contract_problems(
+        keeps, {"wald"}, ("lr", "bootstrap"), own=own
+    )
+    assert method_contract_problems(keeps, {"wald"}, (), own=own)
 
 
 @pytest.mark.parametrize(
@@ -1288,6 +1959,289 @@ def test_cb_method_property_passes_a_method_that_keeps_the_rule():
 def test_cb_method_refusal_rule(message, lack):
     found = _refusal_problem(message, "lr")
     assert (found is None) if lack is None else (lack in found)
+
+
+def _routes(engines):
+    """A fake bound method that reaches, for each kind, the engine
+    ``engines`` gives (``None``: bounds computed in place), refusing a
+    kind not there."""
+    from surpyval.utils.validation import check_bound_method
+
+    def call(how):
+        how = check_bound_method("Fake", "cb", how, tuple(engines))
+        if engines[how] is None:
+            return _fake_bounds(how)
+        raise Routed(engines[how], ("fake",))
+
+    return call
+
+
+def test_cb_method_property_fails_an_engine_kind_that_falls_back():
+    # 'lr' offered, read, and then computed as the Wald bound (the branch
+    # for it compared before reading): no engine reached
+    falls_back = _routes({"wald": None, "lr": None})
+    problems = method_contract_problems(falls_back, {"wald"}, ("lr",))
+    assert len(problems) == 1 and "without reaching the lr engine" in (
+        problems[0]
+    )
+    # ... the same where 'lr' is swept (its values are the sweeps', its
+    # engine is checked here)
+    problems = method_contract_problems(falls_back, {"wald", "lr"}, ())
+    assert len(problems) == 1 and "without reaching" in problems[0]
+    # ... and not where the bound has an engine of its own
+    assert not method_contract_problems(
+        falls_back, {"wald"}, ("lr",), own={"lr"}
+    )
+    keeps = _routes({"wald": None, "lr": "lr"})
+    assert not method_contract_problems(keeps, {"wald"}, ("lr",))
+
+
+def test_cb_method_property_fails_a_kind_reaching_another_engine():
+    swapped = _routes({"wald": None, "bootstrap": "parametric_bootstrap"})
+    problems = method_contract_problems(swapped, {"wald"}, ("bootstrap",))
+    assert len(problems) == 1 and "reached the parametric_bootstrap" in (
+        problems[0]
+    )
+    # a refused kind that reaches an engine all the same
+    ignores = _routes({"wald": None, "lr": "lr"})
+    problems = method_contract_problems(ignores, {"wald"}, ())
+    assert len(problems) == 1 and "neither swept nor declared" in problems[0]
+
+
+def test_cb_method_property_compares_an_engine_shared_with_the_default():
+    # 'bca' and a 'bootstrap' default reach the engine alike: the real
+    # bounds decide
+    call = _routes({"bootstrap": "bootstrap", "bca": "bootstrap"})
+
+    def real(how):
+        return _fake_bounds("bootstrap")  # bca ignored: the default's
+
+    problems = method_contract_problems(
+        call, {"bootstrap"}, ("bca",), real=real
+    )
+    assert len(problems) == 1 and "exactly the default" in problems[0]
+
+
+def test_spelling_property_compares_the_engine_reached():
+    from surpyval.utils.validation import check_bound_method
+
+    def reached(how):
+        kind = check_bound_method("Fake", "cb", how, ("wald", "lr"))
+        if kind == "lr":
+            # the spelling passed on, not the kind
+            raise Routed("lr", ("fake", how))
+        return _fake_bounds(kind)
+
+    problems = spelling_problems(reached, ("wald", "lr"))
+    assert len(problems) == 5 and all(
+        "must run the same" in p for p in problems
+    )
+
+
+def test_routing_stops_at_the_engines_and_puts_them_back():
+    from surpyval import Weibull
+    from surpyval._bootstrap import bootstrap_draws
+    from surpyval._likelihood_ratio import search
+    from surpyval.tests.conformance.routing import routing as routed
+
+    model = Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0, 21.0], c=[0] * 5 + [1])
+    with pytest.raises(Routed) as stopped, routed():
+        model.cb(10.0, method="lr")
+    assert stopped.value.engine == "lr"
+    # the bootstrap is made, and recorded
+    with routed() as reached:
+        boot = model.cb(10.0, method="bootstrap", n_boot=5, random_state=0)
+    assert [engine for engine, _ in reached] == ["bootstrap"]
+    np.testing.assert_array_equal(
+        boot, model.cb(10.0, method="bootstrap", n_boot=5, random_state=0)
+    )
+    with routed() as reached:
+        wald = model.cb(10.0)  # computed in place
+    assert reached == []
+    np.testing.assert_array_equal(wald, model.cb(10.0))
+    # put back, everywhere
+    assert search.critical_value.__module__ == search.__name__
+    assert not hasattr(search.critical_value, "__wrapped__")
+    assert not hasattr(bootstrap_draws, "__wrapped__")
+    assert np.all(np.isfinite(model.cb(10.0, method="lr")))
+
+
+def test_routing_records_without_stopping():
+    from surpyval import Weibull
+    from surpyval._likelihood_ratio import search
+    from surpyval.tests.conformance.routing import routing as routed
+
+    model = Weibull.fit([4.0, 7.0, 9.0, 12.0, 15.0, 21.0], c=[0] * 5 + [1])
+    expected = model.cb(10.0, method="lr")
+    with routed(stop=False) as reached:
+        got = model.cb(10.0, method="lr")
+    assert "lr" in {engine for engine, _ in reached}
+    np.testing.assert_array_equal(got, expected)
+    assert not hasattr(search.critical_value, "__wrapped__")
+
+
+def test_cb_method_property_observes_a_real_call():
+    # A caller outside the probes gives no reached(): the engines its
+    # calls reach are observed (routing(stop=False)).
+    from surpyval._likelihood_ratio import search
+    from surpyval.utils.validation import check_bound_method
+
+    def computes(how):
+        kind = check_bound_method("Fake", "cb", how, ("wald", "lr"))
+        if kind == "lr":
+            search.critical_value(0.05, "two-sided")
+        return _fake_bounds(kind)
+
+    assert not method_contract_problems(computes, {"wald"}, ("lr",))
+    assert not method_contract_problems(computes, {"wald", "lr"}, ())
+
+
+def test_cb_method_property_reads_each_kinds_own_engines():
+    # 'bca' falls back to the Wald bound after 'bootstrap' has drawn: the
+    # draws of the earlier kind do not hide it
+    from surpyval.utils.validation import check_bound_method
+
+    def make(offers):
+        engines = {}
+
+        def call(how):
+            kind = check_bound_method("Fake", "cb", how, offers)
+            engines[kind] = {"bootstrap"} if kind == "bootstrap" else set()
+            if kind == "bca":
+                return _fake_bounds("wald") * (1 + 1e-6)
+            return _fake_bounds(kind)
+
+        return call, lambda how: engines.get(how, set())
+
+    call, reached = make(("wald", "bootstrap", "bca"))
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap", "bca"), reached=reached
+    )
+    assert len(problems) == 1 and (
+        "method='bca' returned bounds without reaching the bootstrap"
+        in (problems[0])
+    )
+
+
+def test_cb_method_property_reads_a_renamed_kind_as_its_new_name():
+    # 'bootstrap' read as the parametric bootstrap until a rename is done
+    def call(how):
+        from surpyval.utils.validation import check_bound_method
+
+        check_bound_method("Fake", "cb", how, ("wald", "bootstrap"))
+        return _fake_bounds(how)
+
+    def parametric(how):
+        return {"parametric_bootstrap"}
+
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=parametric
+    )
+    assert len(problems) == 1 and "reached the parametric_bootstrap" in (
+        problems[0]
+    )
+    renamed = {"bootstrap": "parametric_bootstrap"}
+    assert not method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=parametric, renamed=renamed
+    )
+    # ... and must reach that engine all the same
+    problems = method_contract_problems(
+        call,
+        {"wald"},
+        ("bootstrap",),
+        reached=lambda how: set(),
+        renamed=renamed,
+    )
+    assert len(problems) == 1 and (
+        "without reaching the parametric_bootstrap engine" in problems[0]
+    )
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.name)
+def test_fresh_fit_is_the_shared_fit_made_again(case):
+    # A unit's fit (shared.fresh_fit) keeps everything a fit of the case
+    # keeps, private state included: a copy of a fit loses what pickling
+    # drops (a frailty model's profile of its variance, which its
+    # likelihood-ratio bounds need), so a unit's bounds would refuse.
+    from surpyval.tests.conformance.shared import fingerprint
+
+    unit = fresh_fit(case)
+    direct = refit(case, case.data())
+    if isinstance(unit, type):
+        pytest.skip("the fit is the class itself (a degenerate model)")
+    assert unit is not shared_fit(case)
+    assert type(unit) is type(direct)
+    assert sorted(vars(unit)) == sorted(vars(direct))
+    # (both fits are this test's own; a Bayesian fit's diagnostics record
+    # the fit's running time, which is no part of the model)
+    assert fingerprint(_without_clock(unit)) == fingerprint(
+        _without_clock(direct)
+    )
+
+
+def _without_clock(value, depth=0):
+    """``value`` with each ``"seconds"`` entry of a ``diagnostics`` dict
+    (a Bayesian fit's running time) removed, in place, in the model and
+    the models it holds (a model per cause)."""
+    if depth > 3:
+        return value
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            if k == "seconds":
+                continue
+            out[k] = _without_clock(v, depth + 1)
+        return out
+    attrs = getattr(value, "__dict__", None)
+    if isinstance(attrs, dict) and not isinstance(value, type):
+        for k in ("diagnostics", "models"):
+            if isinstance(attrs.get(k), dict):
+                attrs[k] = _without_clock(attrs[k], depth + 1)
+    return value
+
+
+def test_cb_method_property_reads_the_engine_a_computed_kind_reached():
+    # a bootstrap computed for real: its bounds must have come through
+    # the draws (reached), not from another kind
+    def call(how):
+        from surpyval.utils.validation import check_bound_method
+
+        check_bound_method("Fake", "cb", how, ("wald", "bootstrap"))
+        return _fake_bounds(how)
+
+    problems = method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=lambda how: set()
+    )
+    assert len(problems) == 1 and "without reaching" in problems[0]
+    problems = method_contract_problems(
+        call,
+        {"wald"},
+        ("bootstrap",),
+        reached=lambda how: {"parametric_bootstrap"},
+    )
+    assert len(problems) == 1 and "reached the parametric_bootstrap" in (
+        problems[0]
+    )
+    assert not method_contract_problems(
+        call, {"wald"}, ("bootstrap",), reached=lambda how: {"bootstrap"}
+    )
+
+
+def test_cb_method_property_runs_a_routed_offered_kind_for_real():
+    # stopped at its engine, an offered kind not swept is still run once
+    # for real: an error after the engine fails it
+    def call(how):
+        from surpyval.utils.validation import check_bound_method
+
+        if check_bound_method("Fake", "cb", how, ("wald", "lr")) == "lr":
+            raise Routed("lr", ("fake",))
+        return _fake_bounds(how)
+
+    def real(how):
+        raise TypeError("after the search")
+
+    problems = method_contract_problems(call, {"wald"}, ("lr",), real=real)
+    assert len(problems) == 1 and "raised TypeError" in problems[0]
 
 
 def test_cb_method_property_follows_the_alternative_a_refusal_names():
@@ -1352,9 +2306,12 @@ class SpellingsNotCompared(UserWarning):
 
 def _outcome(call, how):
     """What ``call(how)`` gives: ("bounds", array), ("refused", type,
-    message) or ``None`` at the time limit."""
+    message), ("routed", engine, detail) where it reached an engine
+    (:func:`routing.routing`), or ``None`` at the time limit."""
     try:
         result = call(how)
+    except Routed as routed:
+        return ("routed", routed.engine, routed.detail)
     except _StillComputing:
         return None
     except Exception as error:
@@ -1465,6 +2422,14 @@ def spelling_problems(call, kinds, not_compared=None, unfinished=None):
                         f"method={kind!r} {expected[1].tolist()}: the same "
                         "kind of bound under another name must be the same"
                     )
+            elif expected[0] == "routed" and got[0] == "routed":
+                if got != expected:
+                    problems.append(
+                        f"method={spelling!r} reached the {got[1]} engine "
+                        f"with {got[2]}, method={kind!r} the {expected[1]} "
+                        f"engine with {expected[2]}: the same kind of bound "
+                        "under another name must run the same"
+                    )
             elif expected[0] != got[0]:
                 problems.append(
                     f"method={spelling!r} and method={kind!r} disagree: "
@@ -1494,6 +2459,8 @@ def default_problem(omitted, none, default):
             f"method=None gave {none[1].tolist()}, method left out "
             f"{omitted[1].tolist()}: None is the default"
         )
+    if omitted[0] == none[0] == "routed" and omitted == none:
+        return None
     if omitted[0] == none[0] == "refused" and omitted[1] == none[1]:
         if none[2] in (omitted[2], omitted[2].replace(repr(default), "None")):
             return None
@@ -1603,6 +2570,42 @@ def test_spelling_property_counts_what_it_did_not_compare(monkeypatch):
     assert unfinished == ["lr"] and not_compared == [] and calls == ["lr"]
 
 
+@pytest.mark.parametrize(
+    "case_name, name, kind, slow",
+    [
+        ("Weibull", "cb", "wald", "Wald"),
+        ("Exponential[complete]", "param_cb", "exact", "EXACT"),
+    ],
+)
+def test_probe_spelling_of_a_bound_computed_in_place_is_timed(
+    case_name, name, kind, slow, monkeypatch
+):
+    # A Wald or exact bound is computed in place (it reaches no engine):
+    # a spelling of it still running at the probe's limit, where the kind
+    # itself was quick, fails, rather than running on unwatched.
+    case = CASE_BY_NAME[case_name]
+    probe = _Probe(case, name)
+    model = probe.model
+    method = getattr(model, name)
+
+    def sleeps(*args, **kwargs):
+        if kwargs.get("method") == slow:
+            time.sleep(2.0)
+        return method(*args, **kwargs)
+
+    monkeypatch.setattr(model, name, sleeps)
+    monkeypatch.setattr(sys.modules[__name__], "_PROBE_SECONDS", 1.0)
+    try:
+        problems = spelling_problems(probe.call, (kind,))
+    finally:
+        _PROBE_FIT.clear()
+    assert any(
+        f"method={slow!r} still ran after" in p
+        and "must run what the kind runs" in p
+        for p in problems
+    ), problems
+
+
 def test_spelling_property_reads_the_echo_in_context():
     # the kind named as what to use, not as the value given: the same
     # message for every spelling is right
@@ -1646,62 +2649,56 @@ def test_default_property_fails_none_running_another_bound():
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     # "LR", "profile", "Wald", ... give exactly the bounds (or the
-    # refusal) of "lr" and "wald", for every kind the method gives.
-    model = fitted(case)
-    params = inspect.signature(getattr(model, name)).parameters
-    if "method" not in params:
-        pytest.skip(
-            "takes no method=: test_cb_method_every_bound_method_takes_method"
-        )
-    specs = [spec for spec in case.bounds if spec.method == name]
-    if specs[0].kind == "param" and not _parameters(model)[0]:
-        pytest.skip("no parameter to bound (the independence copula)")
-    default = params["method"].default or "wald"
-    kinds = {spec.kwargs.get("method", default) for spec in specs}
-    kinds.update(also_offered(case, name))
-    base = specs[0]
-    fname = (base.on or (base.point,))[0]
-    event = case.events[0] if base.per_cause else None
-    k = 0 if base.kind == "function" else None
-
-    def call(how):
-        spec = _probe_spec(base, how, params)
-        if str(how).lower() == "bootstrap" and how != "bootstrap":
-            # (the bootstrap's small seeded arguments, as for "bootstrap")
-            spec = replace(
-                _probe_spec(base, "bootstrap", params),
-                kwargs={
-                    **_probe_spec(base, "bootstrap", params).kwargs,
-                    "method": how,
-                },
-            )
-        with _time_limit(_PROBE_SECONDS):
-            return _raw(case, spec, model, "two-sided", 0.05, fname, event, k)
-
+    # refusal, or the engine and its arguments) of "lr" and "wald", for
+    # every kind the method gives.
+    probe = _probe(case, name)
+    kinds = probe.swept() | set(also_offered(case, name))
     not_compared: list = []
     unfinished: list = []
-    problems = spelling_problems(call, sorted(kinds), not_compared, unfinished)
+    problems = spelling_problems(
+        probe.call, sorted(kinds), not_compared, unfinished
+    )
+    # A kind the routing stops at its engine is compared by its engine and
+    # arguments above; what the method does with the engine's answer is
+    # compared here, by value, from real calls under the time limit, as on
+    # dev: each spelling makes its own search (one the model kept from the
+    # kind's call is read again, as a second call of the kind reads it)
+    problems += spelling_problems(
+        probe.real, _routed_kinds(probe, kinds), not_compared, unfinished
+    )
     # None is the default: where the signature's default is a value
     # ("wald"), method=None gives what leaving it out does (a method that
     # passes None to a check offering another value first would run that
     # value instead)
-    signature_default = params["method"].default
+    signature_default = probe.params["method"].default
     if signature_default is not None:
 
-        def call_default(explicit_none):
-            spec = _probe_spec(base, None, params)
+        def default_spec(explicit_none):
+            spec = _probe_spec(probe.base, None, probe.params)
             if explicit_none:
                 spec = replace(spec, kwargs={**spec.kwargs, "method": None})
-            with _time_limit(_PROBE_SECONDS):
-                return _raw(
-                    case, spec, model, "two-sided", 0.05, fname, event, k
-                )
+            return spec
 
-        problem = default_problem(
-            _outcome(call_default, False),
-            _outcome(call_default, True),
-            signature_default,
-        )
+        def call_default(explicit_none):
+            return probe.call(None, default_spec(explicit_none))
+
+        def real_default(explicit_none):
+            with _time_limit(_PROBE_SECONDS):
+                return probe.run(default_spec(explicit_none))
+
+        omitted = _outcome(call_default, False)
+        none = _outcome(call_default, True)
+        problem = default_problem(omitted, none, signature_default)
+        if problem is None and "routed" in (
+            omitted and omitted[0],
+            none and none[0],
+        ):
+            # (routed alike: the bounds decide, from real calls)
+            problem = default_problem(
+                _outcome(real_default, False),
+                _outcome(real_default, True),
+                signature_default,
+            )
         if problem:
             problems.append(problem)
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
@@ -1724,6 +2721,19 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
             SpellingsNotCompared,
             stacklevel=1,
         )
+
+
+def _routed_kinds(probe, kinds):
+    """The kinds of ``kinds`` that :meth:`_Probe.call` stops at an engine
+    (a likelihood-ratio kind not in the bound's ``OWN_ENGINES``), whose
+    spellings are compared by value from real calls too."""
+    if probe.unrouted:
+        return []
+    return sorted(
+        kind
+        for kind in kinds
+        if ENGINE_OF_KIND.get(kind) == "lr" and kind not in probe.own
+    )
 
 
 def _percentile(spec):
@@ -2045,14 +3055,22 @@ def _function_bound(case, spec):
     return spec.kind == "function"
 
 
+def _points(case, spec):
+    x = _query(case, spec)
+    # A copula's points are (x1, x2) rows
+    return len(x) if case.interface == BIVARIATE else x.size
+
+
+def _shape_point(case, spec):
+    """The point test_bound_shapes queries alone."""
+    return _points(case, spec) // 2
+
+
 @pytest.mark.parametrize(
     "case, spec", _bound_params("cb_shape", where=_function_bound)
 )
 def test_bound_shapes(case, spec):
-    model = fitted(case)
-    x = _query(case, spec)
-    # A copula's points are (x1, x2) rows
-    points = len(x) if case.interface == BIVARIATE else x.size
+    points = _points(case, spec)
     for label, fname, event in _sweep(case, spec):
         sides = SIDES if spec.sides else ("two-sided",)
         for side in sides:
@@ -2062,8 +3080,8 @@ def test_bound_shapes(case, spec):
             # A scalar query keeps its shape (principle 7): the pair
             # [lower, upper] two-sided, one number one-sided (one point,
             # a pair (x1, x2), for a copula).
-            k = points // 2
-            one = _raw(case, spec, model, side, 0.05, fname, event, k)
+            k = _shape_point(case, spec)
+            one = bounds(case, spec, side, 0.05, fname, event, k)
             assert one.shape == want[1:], (label, side, one.shape)
             # (A search warm-starts from the previous time, so it agrees
             # to its own tolerance.)
@@ -2081,7 +3099,7 @@ def test_bound_shapes(case, spec):
     _bound_params("cb_api", where=lambda c, s: s.sides or bool(s.on)),
 )
 def test_bound_and_on_values(case, spec):
-    model = fitted(case)
+    model = shared_fit(case)
     if spec.kind == "param" and not _parameters(model)[0]:
         pytest.skip(f"{case.name} has no parameter to bound")
     fname, event = (
@@ -2100,7 +3118,7 @@ def test_bound_and_on_values(case, spec):
             continue
         for side in SIDES:
             np.testing.assert_array_equal(
-                _raw(case, spec, model, side, 0.05, alias, event),
+                bounds(case, spec, side, 0.05, alias, event),
                 bounds(case, spec, side, 0.05, fname, event),
                 err_msg=f"on={alias!r} {side}",
             )
@@ -2145,7 +3163,7 @@ def _interp_params():
 
 @pytest.mark.parametrize("case, value", _interp_params())
 def test_interp_gives_a_valid_curve(case, value):
-    model = fitted(case)
+    model = shared_fit(case)
     rules = COUNTING_RULES if case.interface.startswith("counting") else RULES
     functions = _interp_functions(case, model)
     assert functions, case.name
@@ -2176,7 +3194,7 @@ def test_interp_gives_a_valid_curve(case, value):
 
 @pytest.mark.parametrize("case", cases_for("interp_refused"))
 def test_unknown_interp_is_refused(case):
-    model = fitted(case)
+    model = shared_fit(case)
     for fname, event in _interp_functions(case, model):
         c = replace(case, call_kwargs={**case.call_kwargs, "interp": "bogus"})
         with pytest.raises(ValueError):
@@ -2205,7 +3223,7 @@ def test_every_model_with_a_robust_covariance_is_swept():
 @pytest.mark.parametrize("case", cases_for("covariance_robust"))
 def test_robust_option_gives_a_consistent_covariance(case, robust):
     skip_without_finite_maximum(case)
-    model = fitted(case)
+    model = shared_fit(case)
     cov = np.asarray(model.covariance(robust=robust), float)
     kept = ~np.isnan(np.diag(cov))
     cov = cov[np.ix_(kept, kept)]
@@ -2330,7 +3348,7 @@ def _summary(case, model):
 
 @pytest.mark.parametrize("case, option", _agreement_params())
 def test_estimation_options_agree_on_a_large_sample(case, option):
-    data = case.large(fitted(case))
+    data = case.large(shared_fit(case))
     values = case.estimators[option] + case.estimators_large.get(option, ())
     fits = {v: refit(case, {**data, option: v}) for v in values}
     ref_value = values[0]
@@ -2405,13 +3423,15 @@ _TIME_FUNCTIONS: tuple[str, ...] = (
     "mcf",
     "cb",
 )
-_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "bootstrap_cb", "band")
+_TIME_FUNCTIONS += ("cif_cb", "mcf_cb", "band")
 _TIME_FUNCTIONS += ("iif_cb", "mtbf", "mtbf_cb")
 
 
-def _default_is(name, value, own=None):
-    # ``own``: documented exceptions, {class name suffix: its default}.
+def _default_is(name, value, own=None, methods=None):
+    # ``own``: documented exceptions, {class name suffix: its default};
+    # ``methods``: those of one method on every class, {method: default}.
     own = own or {}
+    methods = methods or {}
 
     def check(sigs):
         return [
@@ -2420,6 +3440,7 @@ def _default_is(name, value, own=None):
             for p in ps
             if p.name == name
             and p.default != value
+            and not (m in methods and p.default == methods[m])
             and not any(
                 o.endswith(k) and p.default == v for k, v in own.items()
             )
@@ -2551,6 +3572,9 @@ CONVENTIONS = {
                 "BayesianCauseSpecific": "cif",
                 "BayesianCompetingRisksRegression": "cif",
             },
+            # bound_check checks a bound on a parameter, and refuses a
+            # function ('sf' included): on= leaves room for them (#2004)
+            methods={"bound_check": "param"},
         ),
     ),
     "interp": ("interp= defaults to 'step'", _default_is("interp", "step")),

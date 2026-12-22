@@ -37,17 +37,19 @@ from scipy.stats import norm
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
+    ARRAY,
+    FLOATS,
+    INT,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
 from surpyval.univariate.parametric.fitters import verify_or_polish
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import numerical_hessian
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_unverified,
 )
 from surpyval.utils.recurrent_data import accepts_recurrent_surpyval_data
@@ -55,13 +57,12 @@ from surpyval.utils.shapes import numeric_array
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
-    BCA_OFFERED,
     BOUNDS,
     check_bound_method,
     check_option,
 )
 
-from .jelinski_moranda import _campaign, _from_data
+from .jelinski_moranda import _NO_BCA, _campaign, _from_data
 
 #: The forms of ``psi(i)``: the power of the failure number it is linear
 #: in.
@@ -471,17 +472,7 @@ class LittlewoodVerrall(FitterRepr):
         failures, with ``gaps=True``), ``c_col`` that of 0 (a failure)
         and 1 (the end of testing), if there is one. See :meth:`fit`.
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        for name, col in (("x_col", x_col), ("c_col", c_col)):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    "{}={!r} is not a column of the DataFrame; its "
-                    "columns are {}".format(name, col, list(df.columns))
-                )
-        c = None if c_col is None else df[c_col].to_numpy()
-        return self.fit(df[x_col].to_numpy(), c, gaps=gaps, psi=psi)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def from_params(
@@ -644,53 +635,38 @@ class LittlewoodVerrallModel(SerialisableMixin):
 
     # -- serialisation ---------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the model to a plain, JSON-serialisable dict: the
-        parameters, the form of ``psi``, the failures seen and, for a
+    _model_tag = "LittlewoodVerrallModel"
+    _model_kind = "a Littlewood-Verrall model"
+    _dict_notes = """
+        The parameters, the form of ``psi``, the failures seen and, for a
         fitted model, its parameter covariance. The data are not stored,
         so the likelihood (``aic``, the likelihood-ratio bound) needs a
         refit.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict = {
-            "model": "LittlewoodVerrallModel",
-            "params": [float(v) for v in self.params],
-            "psi": self.psi_form,
-            "n": int(self.n),
-            "how": self.how,
-            "covariance": (
-                self.covariance().tolist() if self._has_covariance() else None
+    """
+    _fields = (
+        Field("params", FLOATS),
+        Field("psi", attr="psi_form", default="linear"),
+        Field("n", INT),
+        Field("how", default="from_params"),
+        Field(
+            "covariance",
+            ARRAY,
+            attr="_covariance",
+            get=lambda model: (
+                model.covariance() if model._has_covariance() else None
             ),
-            **maximum_entry(self.maximum),
-        }
-        return stamp_schema(out)
+            null_unset=True,
+        ),
+        Maximum(),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> LittlewoodVerrallModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "LittlewoodVerrallModel", "a Littlewood-Verrall model"
+    def _from_fields(cls, values: dict[str, Any]) -> LittlewoodVerrallModel:
+        return LittlewoodVerrall.from_params(
+            values.pop("params"),
+            n=values.pop("n"),
+            psi=values.pop("psi_form"),
         )
-        out = LittlewoodVerrall.from_params(
-            model_dict["params"],
-            n=int(model_dict["n"]),
-            psi=model_dict.get("psi", "linear"),
-        )
-        out.how = model_dict.get("how", "from_params")
-        out.maximum = restored_maximum(model_dict)
-        if model_dict.get("covariance") is not None:
-            out._covariance = np.asarray(model_dict["covariance"], dtype=float)
-        return out
 
     # -- the next failure -----------------------------------------------------
 
@@ -1087,8 +1063,14 @@ class LittlewoodVerrallModel(SerialisableMixin):
             ),
             parametric_bootstrap=None if simulates else _NO_SIMULATION,
             bca=(
-                f"method='bca' is offered by {BCA_OFFERED}",
-                "method='wald' or method='lr'",
+                _NO_BCA,
+                (
+                    "method='parametric_bootstrap' (campaigns simulated "
+                    "from the fit and refitted, conditional on the model), "
+                    "method='wald' or method='lr'"
+                    if simulates
+                    else "method='wald' or method='lr'"
+                ),
             ),
             exact=(
                 "no closed-form (exact) interval is built for it",

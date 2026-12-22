@@ -191,6 +191,106 @@ def test_an_interval_reaching_the_edge_is_the_edge():
     assert dev == pytest.approx(CRIT, abs=2e-3)
 
 
+def _exact_beta_deviance(model, failures, end, survivors, beta):
+    """The profile deviance of ``beta`` for a limited-failure Weibull fit
+    to ``failures`` and ``survivors`` units alive at ``end``: ``lfp_p`` in
+    closed form (the share that failed over the share of the susceptible
+    that fail by ``end``, at most 1), and ``alpha`` on a grid that closes
+    in on the least."""
+    n = len(failures)
+    log_x = np.log(failures)
+    grid = np.linspace(np.log(min(failures)) - 1, np.log(end) + 12, 4001)
+    for _ in range(6):
+        H = np.exp(beta * (np.log(end) - grid))
+        q = -np.expm1(-H)
+        p = np.minimum(1.0, n / ((n + survivors) * q))
+        with np.errstate(divide="ignore"):
+            alive = np.where(p < 1, np.log1p(-p * q), -H)
+        ll = (
+            n * (np.log(p) + np.log(beta) - beta * grid)
+            + (beta - 1) * log_x.sum()
+            - np.exp(beta * (log_x - grid[:, None])).sum(axis=1)
+            + survivors * alive
+        )
+        k = int(np.argmax(ll))
+        near = grid[max(k - 2, 0)], grid[min(k + 2, len(grid) - 1)]
+        grid = np.linspace(*near, 201)
+    return -2.0 * (float(ll[k]) + float(model.neg_ll()))
+
+
+@pytest.mark.parametrize(
+    "failures, end, survivors, alpha_ci",
+    [
+        ([2.699, 6.577, 8.856, 9.75, 9.949], 11.543, 10, 0.2),
+        ([2.699, 6.577, 8.856, 9.75, 9.949], 11.543, 10, 0.05),
+        ([2.699, 6.577, 8.856, 9.75, 9.949], 11.543, 10, 0.01),
+        ([1.514, 2.107, 4.897, 8.462, 9.037], 10.0, 7, 0.2),
+        ([2.155, 2.95, 7.222, 7.579], 8.554, 6, 0.2),
+        # lfp_p estimated at 0.998, 0.998 and 0.9988
+        ([2.699, 6.577, 8.856, 9.75, 9.949], 11.5961, 10, 0.2),
+        ([2.699, 6.577, 8.856, 9.75, 9.949], 11.5961, 10, 0.05),
+        ([1.514, 2.107, 4.897, 8.462, 9.037], 10.265, 7, 0.01),
+        ([2.3587, 4.5587, 5.5035, 5.8958, 6.1564], 6.4628, 15, 0.2),
+    ],
+)
+def test_a_proportion_estimated_at_or_near_one_moves_in_the_other_bounds(
+    failures, end, survivors, alpha_ci
+):
+    # With beta held further out the likelihood is greatest at an lfp_p of
+    # about 0.4. The searches stayed at the estimate, 1, and took the plain
+    # Weibull's profile: the first upper bounds here were 3.52, 4.44 and
+    # 5.39, at deviances of 0.60, 1.51 and 2.79, with no warning; the last
+    # three before the final one were at 0.54, 1.41 and 4.34 (#2026).
+    # In the final one the likelihood has two minima with beta held, one at
+    # an lfp_p of 1 and one inside. The searches from the fit and from the
+    # walk's points found only the first, and the upper bound was inf.
+    x = failures + [end] * survivors
+    c = [0] * len(failures) + [1] * survivors
+    model = sp.Weibull.fit(x, c=c, lfp=True)
+    assert 0.997 < model.lfp_p < 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        bounds = model.param_cb("beta", alpha_ci=alpha_ci, method="lr")
+    for beta in bounds:
+        dev = _exact_beta_deviance(model, failures, end, survivors, beta)
+        assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
+
+
+def test_a_proportion_at_one_moves_where_one_is_better_than_the_fit():
+    # The fit stops 1.5e-6 short of an lfp_p of 1, where the deviance is
+    # 6.8e-6 lower: more than the searches' likelihood allows below the
+    # fit (it is nan there), so the rise to 1 was not known. The bounds
+    # were at deviances of 1.19, 2.28 and 5.25, with a warning (#2026).
+    failures = np.array(
+        [2.44, 3.46, 3.48, 4.84, 4.87, 5.02, 5.49, 5.98]
+        + [6.09, 6.45, 6.51, 6.78, 6.94, 7.0, 7.19, 7.64]
+    )
+    end, survivors, n = 7.89, 24, len(failures)
+    x = np.r_[failures, [end] * survivors]
+    c = np.r_[np.zeros(n, int), np.ones(survivors, int)]
+    model = sp.Exponential.fit(x, c=c, lfp=True)
+
+    def neg_ll(rate, p):
+        return -(
+            n * np.log(p * rate)
+            - rate * failures.sum()
+            + survivors * np.log1p(p * np.expm1(-rate * end))
+        )
+
+    better = model.neg_ll() - neg_ll(model.params[0], 1.0)
+    assert 2e-6 < better < 1e-5
+    for alpha_ci in (0.2, 0.05, 0.01):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            upper = model.param_cb(
+                "failure_rate", alpha_ci=alpha_ci, method="lr"
+            )[1]
+        # (lfp_p in closed form, as in _exact_beta_deviance)
+        p = min(1.0, n / ((n + survivors) * -np.expm1(-upper * end)))
+        dev = 2.0 * (neg_ll(upper, p) - model.neg_ll())
+        assert dev == pytest.approx(ndtri(1 - alpha_ci / 2) ** 2, abs=1e-5)
+
+
 def test_a_one_sided_bound_from_the_edge_is_the_two_sided_end():
     model = _lfp_on_edge()
     one = model.param_cb("lfp_p", alpha_ci=0.05, bound="lower", method="lr")
@@ -767,12 +867,17 @@ def test_a_band_takes_no_start_from_a_walk_on_its_limit():
         model = sp.LogNormal.fit(x, offset=True)
         normal = sp.Normal.fit(x)
         band = model.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
-    searches = model._lr_searches()._lr_extended()
-    on_limit = searches.__dict__.get("_lr_on_limit", {})
-    assert {(k[0], k[2]) for k in on_limit} == {(1, 1.0), (2, -1.0)}
-    np.testing.assert_allclose(
-        band, normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr"), atol=1e-4
-    )
+        expected = normal.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+        # the same after the parameters' intervals were asked for first
+        after = sp.LogNormal.fit(x, offset=True)
+        for name in ("mu", "sigma", "gamma"):
+            after.param_cb(name, alpha_ci=0.1, method="lr")
+        band_after = after.cb(18.0, on="sf", alpha_ci=0.1, method="lr")
+    # (On macOS arm64 mu's upper walk stops short of the Normal, levelled
+    # off, where Linux reaches it; the side is not walked on either way,
+    # so the band is the Normal's on both.)
+    np.testing.assert_allclose(band, expected, atol=1e-4)
+    np.testing.assert_array_equal(band_after, band)
 
 
 def test_a_supported_offset_is_bounded_from_its_own_fit():
@@ -798,6 +903,50 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
             "gamma", alpha_ci=0.4, bound="upper", method="lr"
         )[-1]
     assert np.isnan(bound)
+
+
+@pytest.mark.parametrize("alpha_ci", [0.4, 0.5])
+def test_a_functions_bound_whose_level_excludes_the_fit_is_nan(alpha_ci):
+    # The same fit is outside the region at every one-sided level near one
+    # half, and at 0.5 itself (#1998), where the region of a fit that is
+    # the maximum is that fit: a function has no bound there either.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormal.fit(_near_normal(1), offset=True)
+    for bound in ("lower", "upper"):
+        with pytest.warns(RuntimeWarning, match="could not be found"):
+            got = model.cb(20.0, alpha_ci=alpha_ci, bound=bound, method="lr")
+        assert np.isnan(got)
+        with pytest.warns(RuntimeWarning, match="could not be found"):
+            got = model.quantile_cb(
+                0.4, alpha_ci=alpha_ci, bound=bound, method="lr"
+            )
+        assert np.isnan(got)
+
+
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+def test_a_two_parameter_fit_off_its_maximum_has_no_bound_at_one_half(bound):
+    # Counts less spread than a Poisson's: the NegativeBinomial stops short
+    # of its Poisson limit, 0.0014 in deviance from it, so at a one-sided
+    # level of one half the fit is outside the region. The search returned
+    # the fit itself there, with no warning (#1998's review).
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.NegativeBinomial.fit([4, 5, 5, 6, 5, 4, 5, 6])
+    ask = {"alpha_ci": 0.5, "bound": bound, "method": "lr"}
+    with pytest.warns(RuntimeWarning, match="not the maximum"):
+        model.param_cb("p", **ask)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.cb(5.0, **ask)
+    assert np.isnan(got)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.mean_cb(**ask)
+    assert np.isnan(got)
+    # (a discrete quantile is read from the band: found at no count, it
+    # does not reach p)
+    with pytest.warns(RuntimeWarning, match="could not be found"):
+        got = model.quantile_cb(0.5, **ask)
+    assert not np.isfinite(got)
 
 
 # ---------------------------------------------------------------------------

@@ -37,8 +37,12 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap",),
     },
     "CopulaModel": {
-        "kendall_tau_cb": ("bootstrap",),
-        "spearman_rho_cb": ("bootstrap",),
+        "kendall_tau_cb": ("bootstrap", "bca"),
+        "spearman_rho_cb": ("bootstrap", "bca"),
+    },
+    # BCa on the parameters (the jackknife over the units); cb refuses it
+    "DiscreteTimeRegressionModel": {
+        "param_cb": ("bca",),
     },
     "CoxFrailtyModel": {
         "param_cb": ("wald", "bca"),
@@ -109,37 +113,37 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "cb": ("bootstrap",),
     },
     "PanelMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "sojourn_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "PanelMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "param_cb": ("lr", "bootstrap"),
-        "sojourn_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "param_cb": ("lr", "bootstrap", "bca"),
+        "sojourn_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisks": {
-        "cb": ("lr", "bootstrap"),
-        "rmtl": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "rmtl": ("lr", "bootstrap", "bca"),
     },
     "ParametricCompetingRisksRegression": {
-        "cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiState": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     "ParametricPanelMultiStateRegression": {
-        "cb": ("lr", "bootstrap"),
-        "length_of_stay_cb": ("lr", "bootstrap"),
+        "cb": ("lr", "bootstrap", "bca"),
+        "length_of_stay_cb": ("lr", "bootstrap", "bca"),
     },
     # The likelihood ratio and the case bootstrap over the systems
     # (#1634), swept on CrowAMSAA and GoelOkumoto, and the parametric
@@ -233,6 +237,22 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "Bernoulli": {
         "param_cb": ("bootstrap", "bca"),
     },
+    # The fixture's fit ran a onto the smallest observation, where the
+    # likelihood is unbounded: no maximum, so no bound of any kind, each
+    # refused by name whatever its method= (#1862, the maintainer, 19 Dec
+    # 2026); the case sweeps none (registry_cases.py, _NO_BOUNDS)
+    "Beta4": {
+        method: ()
+        for method in (
+            "cb",
+            "cs_cb",
+            "mean_cb",
+            "mrl_cb",
+            "param_cb",
+            "quantile_cb",
+            "rmst_cb",
+        )
+    },
     "BetaGeometric": {
         "cb": ("lr", "bootstrap", "bca"),
         "mrl_cb": ("lr", "bootstrap", "bca"),
@@ -314,17 +334,47 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
-    "GumbelAH": {
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
+    "GammaAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
         "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
+    },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
+    "GumbelAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     # (no copula parameter: IFM's estimate is the joint maximum, so the
     # profile-likelihood bounds are offered, #1636; the other copula
     # cases are IFM fits that estimated their margins, and refuse them)
     "IndependenceCopula": {
         "cb": ("lr",),
-        "kendall_tau_cb": ("lr", "bootstrap"),
+        "kendall_tau_cb": ("lr", "bootstrap", "bca"),
         "param_cb": ("lr",),
-        "spearman_rho_cb": ("lr", "bootstrap"),
+        "spearman_rho_cb": ("lr", "bootstrap", "bca"),
+    },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second piece the search stops short of with no warning
+    # (test_additive_lr_gap.py); the bootstrap stays.
+    "LogNormalAH": {
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "LogNormalAFT": {
         "cs_cb": ("bootstrap", "bca"),
@@ -349,8 +399,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
     "LogNormal[zi]": {
         "mean_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "LogisticAH": {
-        "mean_cb": ("bootstrap", "bca"),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "NegativeBinomial": {
         "cb": ("bootstrap", "bca"),
@@ -358,8 +416,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "param_cb": ("bootstrap", "bca"),
         "quantile_cb": ("lr", "bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the search can
+    # stop short of the region's extreme with no warning (maintainer, 19
+    # Dec 2026; test_additive_lr_gap.py); the bootstrap stays.
     "NormalAH": {
-        "mean_cb": ("bootstrap", "bca"),
+        "cb": ("bootstrap", "bca"),
+        "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bca",),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "Poisson": {
         "cb": ("lr", "bootstrap", "bca"),
@@ -386,7 +452,10 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "rmst_cb": ("bootstrap", "bca"),
     },
     "VineCopula[D=3]": {
-        "param_cb": ("bootstrap",),
+        "param_cb": ("bootstrap", "bca"),
+    },
+    "VineCopula[D=3,censored]": {
+        "param_cb": ("bootstrap", "bca"),
     },
     "Weibull": {
         "cb": ("bootstrap", "bca"),
@@ -397,8 +466,16 @@ ALSO_OFFERED_CASE: dict[str, dict[str, tuple[str, ...]]] = {
         "quantile_cb": ("bootstrap", "bca"),
         "rmst_cb": ("bootstrap", "bca"),
     },
+    # Likelihood-ratio bounds refused as a documented gap: the region can
+    # hold a second optimum at a large shape, where the search can stop
+    # short with no warning (maintainer, 19 Dec 2026); the bootstrap stays.
     "WeibullAH": {
+        "cb": ("bootstrap", "bca"),
         "cs_cb": ("bootstrap", "bca"),
+        "mean_cb": ("bootstrap", "bca"),
+        "param_cb": ("bootstrap", "bca"),
+        "quantile_cb": ("bootstrap", "bca"),
+        "rmst_cb": ("bootstrap", "bca"),
     },
     "WeibullAL[PowerExponential]": {
         "cs_cb": ("bootstrap", "bca"),

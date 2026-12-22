@@ -89,7 +89,6 @@ from surpyval.utils.shapes import keeps_query_shape, numeric_array
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
-    BCA_OFFERED,
     BOUNDS,
     check_alpha_ci,
     check_bound_method,
@@ -102,7 +101,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.warnings import ignoring_warnings
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
-_CB_METHODS = ("wald", "lr", "bootstrap")
+_CB_METHODS = ("wald", "lr", "bootstrap", "bca")
 
 
 def _validate(
@@ -1387,11 +1386,20 @@ class ParametricCompetingRisks(
         cause's hazard, that cause is not at 0 and its estimate is not
         found: the resample is left out, and counted.
 
+        ``method="bca"`` is Efron's bias-corrected and accelerated (BCa)
+        interval of the same refits (Efron 1987; Efron & Tibshirani 1993
+        ch. 14; Davison & Hinkley 1997 §5.3): the bias correction from the
+        share of refits below the estimate, the acceleration from the
+        jackknife over the same units (the model fitted again with each
+        unit left out, once per row of count ``n``, standing for its
+        ``n`` units; kept on the model with the refits). A net function of
+        causes fitted a cause at a time is its own model's, as above.
+
         Both need the data the model was fitted to: ``"lr"`` the causes'
         (or the joint fit's), which ``from_dict`` does not restore, and
         ``"bootstrap"`` the rows of :meth:`fit`, which ``from_fitted``
-        and ``from_dict`` do not have. A model without them refuses, and
-        says to use ``method="wald"``.
+        and ``from_dict`` do not have (as does ``"bca"``). A model without
+        them refuses, and says to use ``method="wald"``.
 
         The bounds hold at each ``x`` separately.
 
@@ -1413,9 +1421,9 @@ class ParametricCompetingRisks(
             The two-sided interval (the default), with one row per ``x``
             and the columns ``[lower, upper]``, or one side, which puts all
             of ``alpha_ci`` on that side.
-        method : ('wald', 'lr', 'bootstrap'), str, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``
-            (above).
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"`` (above).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``.
         random_state : int or numpy Generator, optional
@@ -1474,16 +1482,7 @@ class ParametricCompetingRisks(
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
-        method = check_bound_method(
-            self,
-            "cb",
-            method,
-            _CB_METHODS,
-            bca=(
-                f"method='bca' is offered by {BCA_OFFERED}",
-                "method='wald' (the default), or method='bootstrap'",
-            ),
-        )
+        method = check_bound_method(self, "cb", method, _CB_METHODS)
         if event is not None:
             self._check_event(event)
         on = {"R": "sf", "F": "ff"}.get(on, on)
@@ -1500,9 +1499,19 @@ class ParametricCompetingRisks(
             # factorises, so its profile over the model's likelihood is
             # over its own parameters alone; for a joint fit, its Wald
             # bound is from its block of the joint covariance).
+            from surpyval._bootstrap import taking
+            from surpyval._likelihood_ratio.check import bound_as_asked
+
             try:
-                return np.asarray(
-                    self.models[event].cb(
+                # (a likelihood-ratio warning names what this model offers:
+                # its bootstrap, not the cause model's coverage_check; a
+                # bootstrap warning, only the bounds this method takes:
+                # not the pivotal one of a cause fitted by MPP)
+                with (
+                    bound_as_asked(instead="Use method='bootstrap'"),
+                    taking(_CB_METHODS),
+                ):
+                    out = self.models[event].cb(
                         t,
                         on=on,
                         alpha_ci=alpha_ci,
@@ -1510,9 +1519,8 @@ class ParametricCompetingRisks(
                         method=method,
                         n_boot=n_boot,
                         random_state=random_state,
-                    ),
-                    dtype=float,
-                )
+                    )
+                return np.asarray(out, dtype=float)
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
@@ -1544,18 +1552,18 @@ class ParametricCompetingRisks(
         n_boot: Any,
         random_state: Any,
     ) -> npt.NDArray:
-        """``cb`` by ``method="lr"`` or ``"bootstrap"``."""
+        """``cb`` by ``method="lr"``, ``"bootstrap"`` or ``"bca"``."""
         if method == "lr":
             # (a model without its likelihood refuses before any time)
             region = self._lr_region()
         else:
-            _bounds.check_rows(self)
+            _bounds.check_rows(self, method)
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))
         if method == "lr":
             return self._cb_lr(t, event, on, alpha_ci, bound, region)
         return self._cb_bootstrap(
-            t, event, on, alpha_ci, bound, n_boot, random_state
+            t, event, on, alpha_ci, bound, n_boot, random_state, method
         )
 
     def _lr_region(self) -> Any:
@@ -1617,15 +1625,18 @@ class ParametricCompetingRisks(
         bound: str,
         n_boot: Any,
         random_state: Any,
+        method: str = "bootstrap",
     ) -> npt.NDArray:
-        """The percentile bound on the function over the case-bootstrap
-        refits of the model (:func:`_bounds.refits`): see :meth:`cb`."""
+        """The percentile (or, ``method="bca"``, the BCa) bound on the
+        function over the case-bootstrap refits of the model
+        (:func:`_bounds.refits`): see :meth:`cb`."""
         from surpyval._bootstrap import percentile_interval
 
         found = _bounds.refits(self, n_boot, random_state)
+        alternative = _bounds.no_refits_alternative(self)
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, event)
@@ -1638,7 +1649,21 @@ class ParametricCompetingRisks(
         with np.errstate(all="ignore"):
             for b, fit in enumerate(found.fits):
                 draws[b] = _bounds.refit_value(fit, on, t, event)
-        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+        if method == "bca":
+            return _bounds.bca(
+                self,
+                draws,
+                est,
+                lambda fit: _bounds.refit_value(fit, on, t, event),
+                alpha_ci,
+                bound,
+                alternative,
+            )
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
 
     def _cb_all_cause(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
@@ -1807,7 +1832,7 @@ class ParametricCompetingRisks(
             extrapolate.
         alpha_ci : scalar, optional
             Significance level for the interval (default 0.05).
-        method : ('wald', 'lr', 'bootstrap'), str, optional
+        method : ('wald', 'lr', 'bootstrap', 'bca'), str, optional
             The kind of interval. ``'wald'`` (the default) is the
             delta-method interval described above. ``'lr'`` is the
             profile-likelihood interval: the values of the time lost
@@ -1816,9 +1841,10 @@ class ParametricCompetingRisks(
             of ``rmtl / tau``), as :meth:`cb` takes it. ``'bootstrap'``
             is the percentile interval over ``n_boot`` case-bootstrap
             refits, as :meth:`cb` takes it (a resample with no failure of
-            ``event`` has lost no time to it: 0). ``'lr'`` needs the
-            causes' data and ``'bootstrap'`` the rows of a fit, which
-            ``from_dict`` does not restore.
+            ``event`` has lost no time to it: 0). ``'bca'`` is the BCa
+            interval of the same refits, as :meth:`cb` takes it. ``'lr'``
+            needs the causes' data and ``'bootstrap'`` and ``'bca'`` the
+            rows of a fit, which ``from_dict`` does not restore.
         n_boot : int, optional
             The number of bootstrap refits, with ``method='bootstrap'``.
         random_state : int or numpy Generator, optional
@@ -1868,7 +1894,7 @@ class ParametricCompetingRisks(
         if method == "lr":
             region = self._lr_region()
         else:
-            _bounds.check_rows(self)
+            _bounds.check_rows(self, method)
         try:
             mu, var = self._rmtl_estimate(event, tau)
         except ValueError:
@@ -1894,9 +1920,10 @@ class ParametricCompetingRisks(
             from surpyval._bootstrap import percentile_interval
 
             found = _bounds.refits(self, n_boot, random_state)
+            alternative = _bounds.no_refits_alternative(self)
             found.warn(
-                advice="treat the interval as rough, or use method='lr' or "
-                "method='wald'",
+                advice="treat the interval as rough"
+                + ("" if alternative is None else f", or use {alternative}"),
                 what="interval",
             )
             draws = np.empty((len(found.fits), 1))
@@ -1905,9 +1932,30 @@ class ParametricCompetingRisks(
                     draws[b] = _bounds.refit_value(
                         fit, "rmtl", np.array([tau]), event
                     )
-            lo, hi = np.ravel(
-                percentile_interval(draws, alpha_ci, "two-sided", [mu])
-            )
+            if method == "bca":
+                lo, hi = np.ravel(
+                    _bounds.bca(
+                        self,
+                        draws,
+                        [mu],
+                        lambda fit: _bounds.refit_value(
+                            fit, "rmtl", np.array([tau]), event
+                        ),
+                        alpha_ci,
+                        "two-sided",
+                        alternative,
+                    )
+                )
+            else:
+                lo, hi = np.ravel(
+                    percentile_interval(
+                        draws,
+                        alpha_ci,
+                        "two-sided",
+                        [mu],
+                        alternative=alternative,
+                    )
+                )
         out["lower"], out["upper"] = float(lo), float(hi)
         return out
 

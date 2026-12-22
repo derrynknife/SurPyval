@@ -60,7 +60,11 @@ from surpyval.bayes.regression import (
 from surpyval.bayes.result import BayesianResult, fit_target
 from surpyval.bayes.target import Target, axis_scales, register_target
 from surpyval.serialisation import require_model_tag, stamp_schema
-from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.shapes import (
+    covariate_rows,
+    keeps_query_shape,
+    paired_shape,
+)
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The Laplace engine's draws for a frailty regression.
@@ -668,7 +672,7 @@ class BayesianFrailty(BayesianResult):
         """The covariate row of the ``i``-th of ``size`` probabilities."""
         if Z is None or not self.target.n_beta:
             return None
-        rows = np.atleast_2d(np.asarray(Z, dtype=float))
+        rows = covariate_rows(Z, self.target.n_beta)
         return rows[i : i + 1] if len(rows) == size and size > 1 else rows[:1]
 
     @keeps_query_shape
@@ -701,6 +705,8 @@ class BayesianFrailty(BayesianResult):
         flat = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(flat)
         per_draw = self._draw_quantiles(flat, Z, frailty)
+        # (one probability is every covariate row's: #1997)
+        flat = np.broadcast_to(flat, (per_draw.shape[1],))
         out = np.full(len(flat), np.nan)
         for i, pi in enumerate(flat):
             q = per_draw[:, i]
@@ -816,10 +822,10 @@ class BayesianFrailty(BayesianResult):
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
-        shape = np.shape(p)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
         per_draw = self._draw_quantiles(flat, Z, frailty)
+        shape = paired_shape(p, per_draw.shape[1])
         out = [
             np.reshape(
                 weighted_quantile(per_draw, self._weights(), level), shape

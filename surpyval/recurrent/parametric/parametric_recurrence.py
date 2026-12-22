@@ -15,15 +15,15 @@ from surpyval.recurrent.inference import (
 from surpyval.recurrent.serialisation import intensity_dist_by_name
 from surpyval.recurrent.simulation import RecurrenceSimulationMixin
 from surpyval.serialisation import (
+    ARRAY,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
-from surpyval.utils.deprecation import REMOVED_IN, renamed_value
 from surpyval.utils.linalg import delta_method_se, log_transformed_cb
 from surpyval.utils.model_data import RecurrentData, event_data
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import notes_text
+from surpyval.utils.removed_names import removed_value
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import label_axes
@@ -66,23 +66,20 @@ EXACT_REFUSAL = (
 )
 
 
-def exact_from_crow(where: str, method: Any) -> Any:
-    """``method``, with ``"crow"`` (any case), the old name of
-    ``"exact"`` on a ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb``,
-    read as ``"exact"`` and a ``FutureWarning`` (deprecated in v0.33;
-    the maintainer's decision D3, ``DECISIONS.md``, 10 Dec 2026). Where
-    there is no Crow bound, ``"crow"`` is left as it is, to be refused
-    as the value the user gave."""
-    if isinstance(method, str) and method.lower() == "crow":
-        return renamed_value(
+def refuse_crow(where: str, method: Any) -> None:
+    """Refuse ``method="crow"`` (any case), the name ``"exact"`` had on a
+    ``CrowAMSAA`` model's ``mtbf_cb`` and ``iif_cb`` until v0.34, naming
+    ``"exact"``. Not called where there is no Crow bound: there it is
+    refused as any unknown value is."""
+    if isinstance(method, str):
+        removed_value(
             where,
             "method",
-            "crow",
+            method.lower(),
             {"crow": "exact"},
-            removed_in=REMOVED_IN,
+            "0.34",
             same="the same bound, Crow's",
         )
-    return method
 
 
 class ParametricRecurrenceModel(
@@ -151,67 +148,66 @@ class ParametricRecurrenceModel(
         # it was fitted by (CrowAMSAA, HPP, ...).
         return type(self.dist).__name__.strip("_")
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this fitted recurrence model to a plain, JSON-serialisable
-        dict.
-
+    _model_tag = "ParametricRecurrenceModel"
+    _model_kind = "a recurrence model"
+    _dict_notes = """
         The intensity model is stateless, so only its name and the fitted
-        ``params`` are stored; the reloaded model reproduces ``cif``/``iif``/
-        ``mcf``/``inv_cif`` exactly. A maximum-likelihood fit's parameter
-        covariance is stored too (``"covariance"``), so the reloaded model
-        gives the same ``covariance()``, ``standard_errors()``,
-        ``summary()``, ``param_cb`` and Wald bounds (``cif_cb``, ``iif_cb``,
-        ``mtbf_cb``). The data and the likelihood are not stored: the
-        likelihood, the information criteria, the diagnostics and Crow's
-        exact bounds (``method="exact"``) need a refit, and say so.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out = {
-            "model": "ParametricRecurrenceModel",
-            "dist": self.dist.name,
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "how": getattr(self, "how", "from_params"),
-            # What the Wald bounds need (null for a model with no
-            # likelihood); optional on reading.
-            "covariance": self._covariance_entry(),
-            **maximum_entry(self.maximum),
-        }
-        if hasattr(self.dist, "to_spec"):
-            # An intensity model on another clock (EffortClock,
-            # ChangePoint) is not stateless: its model's name, and the
-            # effort or the time of the change.
-            out["clock"] = self.dist.to_spec()
-        return stamp_schema(out)
+        ``params`` are stored; the reloaded model reproduces
+        ``cif``/``iif``/``mcf``/``inv_cif`` exactly. A maximum-likelihood
+        fit's parameter covariance is stored too (``"covariance"``), so the
+        reloaded model gives the same ``covariance()``,
+        ``standard_errors()``, ``summary()``, ``param_cb`` and Wald bounds
+        (``cif_cb``, ``iif_cb``, ``mtbf_cb``). The data and the likelihood
+        are not stored: the likelihood, the information criteria, the
+        diagnostics and Crow's exact bounds (``method="exact"``) need a
+        refit, and say so.
+    """
+    _fields = (
+        Field("dist", get=lambda model: model.dist.name),
+        Field("params", ARRAY),
+        Field(
+            "how",
+            get=lambda model: getattr(model, "how", "from_params"),
+            default="from_params",
+        ),
+        # What the Wald bounds need (null for a model with no likelihood);
+        # optional on reading.
+        Field(
+            "covariance",
+            get=lambda model: model._covariance_entry(),
+            restore=lambda model, d: model._restore_covariance(
+                d, model.params
+            ),
+        ),
+        Maximum(),
+        # An intensity model on another clock (EffortClock, ChangePoint) is
+        # not stateless: its model's name, and the effort or the time of the
+        # change.
+        Field(
+            "clock",
+            get=lambda model: (
+                model.dist.to_spec()
+                if hasattr(model.dist, "to_spec")
+                else None
+            ),
+            optional=True,
+        ),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> "ParametricRecurrenceModel":
-        """
-        Rebuild a recurrence model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "ParametricRecurrenceModel", "a recurrence model"
-        )
+    def _from_fields(
+        cls, values: dict[str, Any]
+    ) -> "ParametricRecurrenceModel":
         out = cls()
-        if model_dict.get("clock") is not None:
+        name, clock = values.pop("dist"), values.pop("clock", None)
+        if clock is not None:
             from surpyval.recurrent.parametric.clocks import clock_from_spec
 
-            out.dist = clock_from_spec(model_dict["clock"])
-            if "tau" in model_dict["clock"]:
+            out.dist = clock_from_spec(clock)
+            if "tau" in clock:
                 out.change_point = {"tau": out.dist.tau}
         else:
-            out.dist = intensity_dist_by_name(model_dict["dist"])
-        out.params = np.array(model_dict["params"], dtype=float)
-        out.how = model_dict.get("how", "from_params")
-        out.maximum = restored_maximum(model_dict)
-        out._restore_covariance(model_dict, out.params)
+            out.dist = intensity_dist_by_name(name)
         return out
 
     def _parameter_names(self) -> list:
@@ -937,9 +933,8 @@ class ParametricRecurrenceModel(
             ``"parametric_bootstrap"``: as :meth:`cif_cb`'s, of the
             intensity. ``"exact"``: Crow's (1982) exact bounds, for
             a ``CrowAMSAA`` model at the end of its test only; the
-            reciprocals of the :meth:`mtbf_cb` bounds (see there).
-            ``"crow"``, its old name, is deprecated and will be removed in
-            v0.34. For an ``HPP``,
+            reciprocals of the :meth:`mtbf_cb` bounds (see there). For an
+            ``HPP``,
             whose intensity is its rate at every ``x``, ``"exact"`` is the
             rate's exact interval from its ``N`` events in the total time
             ``T`` the items were observed: Garwood's (1936),
@@ -1072,8 +1067,6 @@ class ParametricRecurrenceModel(
 
             For an ``HPP``, ``"exact"`` is the reciprocal of the exact
             bounds of its rate, at any ``x`` (see :meth:`iif_cb`).
-            ``"crow"``, the old name of ``"exact"``, is deprecated and
-            will be removed in v0.34.
         n_boot, random_state : optional
             The bootstrap's refits (default 1000) and seed.
 
@@ -1124,26 +1117,28 @@ class ParametricRecurrenceModel(
             )
         if method == "exact":
             return self._crow_mtbf_cb(x, alpha_ci, bound)
-        return self._reciprocal_cb(
-            self.iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        # (a warning names the side asked for on the MTBF)
+        with bound_as_asked(bound):
+            cb = self.iif_cb(
                 x,
                 alpha_ci,
                 OPPOSITE_BOUND[bound],
                 method,
                 n_boot=n_boot,
                 random_state=random_state,
-            ),
-            bound,
-        )
+            )
+        return self._reciprocal_cb(cb, bound)
 
     def _rate_method(self, name: str, method: Any) -> str:
         """The ``method`` of ``iif_cb`` or ``mtbf_cb`` (``name``), checked:
-        ``"wald"``, or ``"exact"`` (``"crow"``, deprecated) for a
-        ``CrowAMSAA`` model."""
+        ``"wald"``, or ``"exact"`` for a ``CrowAMSAA`` model or an
+        ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
         if self.dist.name == CROW:
             offered = _RATE_METHODS
-            method = exact_from_crow(f"{self._bound_label}.{name}", method)
+            refuse_crow(f"{self._bound_label}.{name}", method)
         elif self.dist.name == HPP_NAME:
             offered = _RATE_METHODS
         if canonical_bound_method(method, offered) != "exact":
@@ -1198,6 +1193,30 @@ class ParametricRecurrenceModel(
         if simulated is not None:
             refusals["parametric_bootstrap"] = simulated
         return check_bound_method(self, name, method, offered, **refusals)
+
+    def _lr_instead(self) -> str | None:
+        """What a likelihood-ratio bound's warning says to use on this
+        fit: the resampled bounds ``_bound_kind`` offers it (the
+        parametric bootstrap where it can simulate the data again, and
+        the case bootstrap over the systems where there are several);
+        ``None`` where it offers neither."""
+        from surpyval.utils.model_data import event_data
+
+        from ._bounds import one_system
+
+        one = (
+            self.how == "MLE"
+            and event_data(self) is not None
+            and one_system(self)
+        )
+        methods = []
+        if self._parametric_bootstrap_refusal() is None:
+            methods.append("method='parametric_bootstrap'")
+        if not one:
+            methods.append("method='bootstrap'")
+        if not methods:
+            return None
+        return "Use " + " or ".join(methods)
 
     def _parametric_bootstrap_refusal(self) -> Any:
         """Why the parametric bootstrap is not offered (a fit not by

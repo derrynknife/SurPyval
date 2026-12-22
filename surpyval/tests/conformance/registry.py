@@ -440,6 +440,8 @@ OUT_OF_SCOPE: dict[str, str] = {
     ),
     "surpyval.LikelihoodContour": _RESULT,
     "surpyval.univariate.parametric.ParametricBootstrap": _RESULT,
+    "surpyval.univariate.parametric.BoundCheck": _RESULT,
+    "surpyval.univariate.parametric.CoverageCheck": _RESULT,
     "surpyval.univariate.parametric.LikelihoodContourPlot": (
         "what plot_likelihood_contour drew (a figure and its contours), "
         "not a model"

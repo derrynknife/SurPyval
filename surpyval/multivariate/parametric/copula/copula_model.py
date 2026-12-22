@@ -7,11 +7,19 @@ from typing import Any
 import numpy as onp
 import numpy.typing as npt
 
-from surpyval._bootstrap import check_n_boot
+from surpyval._bootstrap import (
+    check_n_boot,
+    jackknife_draws,
+    kept_jackknife_fits,
+    one_end_warning,
+    warn_end_refits,
+    warn_jackknife,
+)
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.distribution import MultivariateDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
+from surpyval.univariate._refit_bounds import bca_bounds
 from surpyval.univariate.information_criteria import (
     corrected_aic,
     ic_sample_size,
@@ -61,9 +69,9 @@ _U_CLIP = 1e-10
 # and 'ff', as for the univariate models).
 _CB_ON = ("sf", "R", "ff", "F")
 # The bounds' methods: the Wald (delta-method) bound from the covariance,
-# the profile-likelihood (likelihood-ratio) bound and the percentile
-# interval of the case bootstrap.
-_CB_METHODS = ("wald", "lr", "bootstrap")
+# the profile-likelihood (likelihood-ratio) bound, and the percentile and
+# BCa intervals of the case bootstrap.
+_CB_METHODS = ("wald", "lr", "bootstrap", "bca")
 _BOOT = "method='bootstrap'"
 # The dependence measures with a bound.
 _MEASURES = {"kendall_tau": "Kendall's tau", "spearman_rho": "Spearman's rho"}
@@ -154,6 +162,8 @@ class CopulaModel(
         self._margin_specs: tuple | None = None
         # The last seeded bootstrap's refits (see ``_refits``).
         self._kept_refits: tuple | None = None
+        # The jackknife refits of the BCa bounds (see ``_bca``).
+        self._kept_jackknife: list | None = None
 
     @property
     def parameter_names(self) -> list[str]:
@@ -418,10 +428,27 @@ class CopulaModel(
         self._covariance = cov
         return cov
 
-    def _refits(self, n_boot: Any, random_state: Any) -> _bootstrap.Refits:
-        """The case-bootstrap refits (warned of). Those of the last
-        integer seed are kept, so the bounds on several quantities from
-        one seed refit once."""
+    def _refits(
+        self,
+        n_boot: Any,
+        random_state: Any,
+        method: str = "bootstrap",
+        joint: bool = False,
+    ) -> _bootstrap.Refits:
+        """The case-bootstrap refits (warned of) for ``method``
+        (``'bootstrap'`` or ``'bca'``, named in the refusal of a model
+        with no data to resample; ``joint`` for a bound on a joint
+        probability, whose Wald bound needs parametric margins). Those of
+        the last integer seed are kept, so the bounds on several
+        quantities from one seed refit once."""
+        _bootstrap.check_resampled(
+            self,
+            method,
+            wald=self._covariance is not None
+            and not (
+                joint and any(not hasattr(m, "dist") for m in self.margins)
+            ),
+        )
         key = (check_n_boot(n_boot), random_state)
         seeded = isinstance(random_state, (int, onp.integer)) and not (
             isinstance(random_state, bool)
@@ -443,6 +470,46 @@ class CopulaModel(
         state = dict(vars(self))
         state.pop("_lr_region_kept", None)
         return state
+
+    def _bca(
+        self,
+        value: Any,
+        fits: _bootstrap.Refits,
+        alpha_ci: float,
+        bound: str,
+    ) -> npt.NDArray:
+        """The BCa interval (Efron 1987; Efron and Tibshirani 1993, ch.
+        14) of ``value(model)`` over the case bootstrap's refits ``fits``,
+        about the fit's own value, its acceleration from the jackknife over
+        the same units (each row of count ``n`` left out once, standing
+        for its ``n`` units: :func:`surpyval._bootstrap.jackknife_fits`),
+        refitted once and kept; a count of its failed refits is warned on
+        every call that reads them."""
+        estimate = onp.asarray(value(self), dtype=float)
+        draws = onp.array(
+            [onp.asarray(value(m), dtype=float) for m in fits.models]
+        ).reshape((len(fits.models),) + estimate.shape)
+        rs = _bootstrap.resampling(self)
+        kept = getattr(self, "_kept_jackknife", None)
+        if kept is None:
+            kept = kept_jackknife_fits(rs)
+            self._kept_jackknife = kept
+        warn_jackknife(kept)
+        jack, weights = jackknife_draws(
+            rs, lambda m: onp.ravel(value(m)), kept
+        )
+        # (the one-sided refits warning names the likelihood-ratio bound
+        # where the model has one; else none in particular)
+        alternative = "method='lr'" if self._lr_refusal() is None else None
+        return bca_bounds(
+            draws,
+            estimate,
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative=alternative,
+        )
 
     # -- the profile likelihood (#1636) -------------------------------------
     def _lr_refusal(self) -> tuple[str, str] | None:
@@ -809,6 +876,13 @@ class CopulaModel(
         non-parametric margin on censored, truncated or tied data, or
         with one parametric margin, where the Wald bound is refused.
 
+        ``method="bca"`` gives Efron's bias-corrected and accelerated
+        (BCa) interval of the same refits (Efron 1987; Efron and
+        Tibshirani 1993, ch. 14): its bias correction from the share of
+        refits below the estimate, its acceleration from the jackknife
+        over the same units (the model refitted with each unit left out,
+        once per row of count ``n``, standing for its ``n`` units).
+
         Parameters
         ----------
         name : str
@@ -818,7 +892,8 @@ class CopulaModel(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``.
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"``.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -863,8 +938,18 @@ class CopulaModel(
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         if method == "bootstrap":
             fits = self._refits(n_boot, random_state)
+            draws = fits.vectors()[:, i]
+            warn_end_refits(draws, alpha_ci, bound)
+            return onp.atleast_1d(percentile_bounds(draws, alpha_ci, bound))
+        if method == "bca":
+            fits = self._refits(n_boot, random_state, "bca")
             return onp.atleast_1d(
-                percentile_bounds(fits.vectors()[:, i], alpha_ci, bound)
+                self._bca(
+                    lambda m: m._parameter_layout().values[i],
+                    fits,
+                    alpha_ci,
+                    bound,
+                )
             )
         var = float(self._joint_covariance()[i, i])
         if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
@@ -927,7 +1012,8 @@ class CopulaModel(
         (the case bootstrap: margins and copula fitted again on each). A
         fit with a non-parametric margin has this bound only: a step
         margin has no parameter covariance to carry into a delta method,
-        so ``method="wald"`` is refused there.
+        so ``method="wald"`` is refused there. ``method="bca"`` gives the
+        BCa interval of the same refits, as :meth:`param_cb` describes.
 
         Parameters
         ----------
@@ -942,9 +1028,9 @@ class CopulaModel(
             The significance level: 0.05 (the default) gives a 95% bound.
         bound : {'two-sided', 'upper', 'lower'}, optional
             Defaults to two-sided.
-        method : {'wald', 'lr', 'bootstrap'}, optional
-            The delta method (the default), the profile likelihood or the
-            case bootstrap.
+        method : {'wald', 'lr', 'bootstrap', 'bca'}, optional
+            The delta method (the default), the profile likelihood, or the
+            case bootstrap's percentile or BCa interval.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -995,24 +1081,39 @@ class CopulaModel(
             return onp.empty((0, 2) if bound == "two-sided" else (0,))
         joint = "sf" if on in ("sf", "R") else "ff"
         if method == "bootstrap":
-            fits = self._refits(n_boot, random_state)
+            fits = self._refits(n_boot, random_state, joint=True)
             draws = onp.array(
                 [
                     m._joint_at(x, joint, m.params, m.margins)[0]
                     for m in fits.models
                 ]
             ).reshape(len(fits.models), x.shape[0])
+            warn_end_refits(draws, alpha_ci, bound)
             return onp.asarray(percentile_bounds(draws, alpha_ci, bound))
+        if method == "bca":
+            fits = self._refits(n_boot, random_state, "bca", joint=True)
+            return self._bca(
+                lambda m: m._joint_at(x, joint, m.params, m.margins)[0],
+                fits,
+                alpha_ci,
+                bound,
+            )
         if method == "lr":
             return self._cb_lr(x, joint, alpha_ci, bound)
         if self.k is not None and any(
             not hasattr(m, "dist") for m in self.margins
         ):
+            use = "Use the case bootstrap, `cb(x, method='bootstrap')`."
+            if self.data is None:
+                use = (
+                    "Refit the model to its data, which one restored from a "
+                    "dictionary does not keep, for the case bootstrap, "
+                    "`cb(x, method='bootstrap')`."
+                )
             raise ValueError(
                 f"The Wald bound on the joint {joint} carries every "
                 "margin's parameter covariance into a delta method, and a "
-                "non-parametric margin is a step function with none. Use "
-                "the case bootstrap, `cb(x, method='bootstrap')`."
+                f"non-parametric margin is a step function with none. {use}"
             )
         cov = self._joint_covariance()
         layout = self._parameter_layout()
@@ -1164,9 +1265,11 @@ class CopulaModel(
         extremes over the likelihood region, for the fits
         :meth:`param_cb` gives it for) and ``method="bootstrap"`` the
         percentile interval of the measure over the case bootstrap's
-        refits. A model with no
-        dependence parameter (the independence copula) has the measure
-        itself as its bound.
+        refits. ``method="bca"`` gives the BCa interval of the measure
+        itself over the same refits, for any family (its acceleration
+        the jackknife's of the measure, as :meth:`param_cb` describes). A
+        model with no dependence parameter (the independence copula) has
+        the measure itself as its bound.
 
         Parameters
         ----------
@@ -1175,7 +1278,8 @@ class CopulaModel(
         bound : str, optional
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
-            ``"wald"`` (the default), ``"lr"`` or ``"bootstrap"``.
+            ``"wald"`` (the default), ``"lr"``, ``"bootstrap"`` or
+            ``"bca"``.
         n_boot : int, optional
             The number of bootstrap resamples. Default 200.
         random_state : int or numpy Generator, optional
@@ -1278,6 +1382,15 @@ class CopulaModel(
         size = 2 if bound == "two-sided" else 1
         if self.params.size == 0:
             return onp.full(size, estimate)
+        if method == "bca":
+            # The BCa interval of the measure itself (its acceleration is
+            # the measure's jackknife, not the parameter's).
+            fits = self._refits(n_boot, random_state, "bca")
+            return onp.atleast_1d(
+                self._bca(
+                    lambda m: float(at(*m.params)), fits, alpha_ci, bound
+                )
+            )
         if self.params.size == 1:
             # Monotone in the one parameter: its bounds, carried through
             # (the lower one from the parameter's upper where the measure
@@ -1291,12 +1404,13 @@ class CopulaModel(
             if bound == "two-sided":
                 at_ends = self.param_cb(name, alpha_ci, **kw)
             else:
-                at_ends = onp.array(
-                    [
-                        self.param_cb(name, alpha_ci, side, **kw)[0]
-                        for side in ("lower", "upper")
-                    ]
-                )
+                with one_end_warning():
+                    at_ends = onp.array(
+                        [
+                            self.param_cb(name, alpha_ci, side, **kw)[0]
+                            for side in ("lower", "upper")
+                        ]
+                    )
             if not onp.all(onp.isfinite(at_ends)):
                 return onp.full(size, onp.nan)
             ends = onp.sort([float(at(float(end))) for end in at_ends])
@@ -1306,6 +1420,7 @@ class CopulaModel(
         if method == "bootstrap":
             fits = self._refits(n_boot, random_state)
             draws = onp.array([float(at(*m.params)) for m in fits.models])
+            warn_end_refits(draws, alpha_ci, bound)
             return onp.atleast_1d(percentile_bounds(draws, alpha_ci, bound))
         n_cop = self.params.size
         if method == "lr":

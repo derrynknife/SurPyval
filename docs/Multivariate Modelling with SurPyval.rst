@@ -671,8 +671,8 @@ the pair-copulas instead (one family for every pair, or a list per tree),
 ``k`` trees and makes the rest independence copulas.
 
 A vine's density, draws (``random``), ``aic``, standard errors and
-``param_cb`` are as for any copula model. Rows may be censored in two of
-the series, which the vine then has at its ends:
+``param_cb`` are as for any copula model. Rows may be censored (right,
+left or interval) in any of the series:
 
 .. jupyter-execute::
 
@@ -689,22 +689,104 @@ the series, which the vine then has at its ends:
     :hide-output:
 
     assert set(censored_vine.copula.ends) == {0, 2}
+    assert censored_vine.edges[1]["family"] == "Gumbel"
+
+A censored row's likelihood is the vine's density integrated over the
+row's censored series, each over its range. The integral is in closed
+form when the censored series are the *ends* of the vine: a D-vine's
+first and last series, a C-vine's last two. Given the series between
+them, those two are joined by the last tree's pair-copula alone, so a
+censored end's earlier pair-copulas integrate out and the last one gives
+the chance that the end lies in its range (through the h-functions, as
+for a bivariate copula). So the fit puts the censored series at the ends
+of its order where it chooses the order, as above.
+
+A censored series anywhere else in the order is integrated numerically,
+one dimension of quadrature for each such series in the row. Here the
+motor, the middle of the order, is censored as well:
+
+.. jupyter-execute::
+
+    limit = np.array([pump.qf(0.7), motor.qf(0.8), seal.qf(0.7)])
+    c_all = (complete > limit).astype(int)
+    all_censored = Vine.fit(
+        np.minimum(complete, limit),
+        c=c_all,
+        margins=three,
+        order=[0, 1, 2],
+        families=[[Clayton, Gumbel], [Frank]],
+    )
+    print(c_all.sum(axis=0), "censored values of", len(c_all), "rows")
+    print(np.round(all_censored.params, 2))
+    print(np.round(all_censored.standard_errors(), 2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert c_all[:, 1].sum() > 20
+    assert np.all(np.isfinite(all_censored.standard_errors()))
+
+The quadrature is on the series' normal score: Gauss-Kronrod rules on
+panels placed at quantiles of the series' conditional distributions
+given the series the row does observe (so that they are narrow where the
+density's mass is), each panel halved until its two embedded rules
+agree, over the whole censoring range (to 0 or 1 where a value is left-
+or right-censored). Every value the likelihood carries through the
+pair-copulas is a normal score too, and each built-in family is
+evaluated on that scale, so a value or a conditional probability far in
+a tail keeps its accuracy (on the probability scale ``1 - 1e-20`` is
+1). Measured in a row's log-likelihood: Gaussian vines against the exact
+Gaussian copula, censored at an end, away from the ends or both, with
+the chance of the censored range from ``1e-3`` down to ``1e-12`` and
+correlations to 0.95, within ``1.1e-12``; vines of the other families
+against ``scipy.integrate``, within ``3.4e-13`` (three-series vines of
+every built-in family and rotation, Kendall's tau to 0.95). The accuracy
+stated is the quadrature's tolerance, ``1e-8`` of a row's integral.
+Where a row's peak is narrower than the panels, or lies outside them (two
+censored series next to a nearly degenerate pair-copula make a ridge
+``sqrt(1 - rho^2)`` wide; a row far in a tail has its mass far out, or
+in a thin layer at the end of its range), the first pass of the
+quadrature shows it, and the row is integrated again with panels about
+its peak: Gaussian vines with a partial correlation within ``1e-3`` to
+``1e-9`` of 1 (Kendall's tau 0.97 to 0.99997) next to two censored
+series are within ``2e-8`` of the exact. For other families next to a
+nearly degenerate pair-copula there is no exact reference, only the
+agreement of the two orders of nesting, which bounds neither: within
+``4e-8`` to a Kendall's tau of 0.995, up to 0.2 apart at 0.999. Beyond
+0.995, rows with two censored series away from the ends may be off by
+more than the stated accuracy, and ``Vine.fit`` warns where the fitted vine has such a pair-copula and the
+data such rows; putting those series at the ends of ``order`` puts
+their integral in closed form.
+
+What it costs: a row with one censored series away from the ends takes
+a few hundred evaluations of the density where a row censored only at
+the ends takes one, and a row with two takes tens of thousands (rows
+with the same values, as under one censoring time, are computed once).
+So keep the series that are censored most, or censored together, at the
+ends: the default order does, and with more than two censored series it
+takes as ends the pair that leaves the least to integrate.
+
+The default order therefore depends on the censoring. For a vine of
+Gaussian pair-copulas that does not matter (in any order it is the
+Gaussian copula), but for other families a different order is a
+different model: the same data censored differently, or not at all, can
+be fitted to a different vine by default, and their fits are comparable
+only with ``order`` given. Where more than two series are censored, some
+pair-copula is not a Gaussian and the order chosen is not the one the
+strength of dependence alone gives, ``Vine.fit`` warns, naming both
+orders; pass ``order`` to fix it.
 
 What a vine does not have:
 
-- **Censoring in more than two series, and truncation.** A censored row's
-  likelihood is the vine's density integrated over its censored series.
-  That integral is in closed form when the censored series are the *ends*
-  of the vine: a D-vine's first and last series, a C-vine's last two.
-  Given the series between them, those two are joined by the last tree's
-  pair-copula alone, so a censored end's earlier pair-copulas integrate
-  out and the last one gives the chance that the end lies in its range
-  (through the h-functions, as for a bivariate copula). So a vine takes
-  right, left and interval censoring in up to two series, and the fit
-  puts the censored series at the ends of its order (or checks that a
-  given ``order`` does). Censoring in more series is refused, saying to
-  fit a Gaussian or Student-t copula, which takes it in any series;
-  truncation is refused.
+- **More than two censored series away from the ends in one row, and
+  truncation.** A row may be censored in both ends and two other series
+  (four censored series). A row with three censored series away from the
+  ends would be a quadrature of three dimensions, millions of evaluations
+  of the density, and is refused: the message says to put two of the
+  series censored together at the ends of ``order``, or to fit a Gaussian
+  or Student-t copula, which takes rows with up to 15 (14) censored
+  series. Truncation is refused.
 - **The joint sf and CDF**, and so ``cb``: the vine has them only as
   integrals of its density. They refuse, saying to estimate them from
   draws (the proportion of ``model.random(n)`` in the region).
@@ -1208,10 +1290,18 @@ short of its level, inside the Monte Carlo error of 200 samples, 7.4).
     print("theta 95%, bootstrap:", semi.param_cb("theta", **kw).round(3))
     print("joint sf 95%, bootstrap:", semi.cb([8.0, 12.0], **kw).round(3))
 
-Refits that fail are left out and counted in a warning. A restored model
-keeps the covariance of its fit and how it was worked out
-(``"covariance_method"`` in its dictionary), but no data, so it has no
-bootstrap.
+``method="bca"`` on ``param_cb``, ``cb`` and the dependence measures'
+bounds gives Efron's bias-corrected and accelerated (BCa) interval of the
+same refits instead of the percentile one: its bias correction from the
+share of refits below the estimate, its acceleration from the jackknife
+over the same units (the model refitted with each unit left out once; a
+row of count ``n`` is ``n`` units, whose removals are the same refit).
+
+Refits that fail are left out and counted in a warning, on every call
+that reads them. A restored model keeps the covariance of its fit and how
+it was worked out (``"covariance_method"`` in its dictionary), but no
+data, so it has no bootstrap: ``method="bootstrap"`` and ``method="bca"``
+refuse, naming ``method="wald"`` where the saved covariance gives it.
 
 **Profile-likelihood bounds.** ``method="lr"`` on ``param_cb``, ``cb``,
 ``kendall_tau_cb`` and ``spearman_rho_cb`` gives the likelihood-ratio

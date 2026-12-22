@@ -86,27 +86,40 @@ class Refits:
         return onp.atleast_2d(onp.cov(rows, rowvar=False, ddof=1))
 
 
-def check_resampled(model: Any) -> None:
+def check_resampled(
+    model: Any, method: str = "bootstrap", wald: bool = False
+) -> None:
     """Refuse the bootstrap of a model that cannot be refitted: one with
-    no data. (The data's counts ``n`` are whole numbers of units, which
-    the data's own checks hold them to.)"""
+    no data. The refusal names ``method`` (``'bootstrap'`` or ``'bca'``)
+    and, where the model has its Wald bound (``wald``: a restored model
+    with its saved covariance), ``method='wald'``. (The data's counts
+    ``n`` are whole numbers of units, which the data's own checks hold
+    them to.)"""
     if model.k is None:
         raise ValueError(
-            "A bootstrap refits the model to resamples of its data, and "
-            "this model was built from its parameters with `from_params`: "
-            "fit it to data for bounds."
+            f"method={method!r} refits the model to resamples of its "
+            "data, and this model was built from its parameters with "
+            "`from_params`: fit it to data for bounds."
         )
     if model.data is None:
+        use = (
+            "Use method='wald' (the default), from the saved covariance, "
+            f"or refit the model to its data for method={method!r}."
+            if wald
+            else "Its Wald bound is unavailable here too (method='wald' "
+            "says why): refit the model to its data for "
+            f"method={method!r}."
+        )
         raise ValueError(
-            "A bootstrap refits the model to resamples of its data, and a "
-            "model restored from a dictionary keeps none: refit the model "
-            "to the data for bootstrap bounds."
+            f"method={method!r} refits the model to resamples of its "
+            "data, and a model restored from a dictionary keeps none. " + use
         )
 
 
-def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
-    """Refit ``model`` to ``n_boot`` resamples of its units (see the
-    module docstring)."""
+def resampling(model: Any) -> Resampling:
+    """What the case bootstrap of ``model`` draws and how it refits (see
+    the module docstring): each row's ``n`` units, drawn as one
+    multinomial."""
     from surpyval.multivariate.parametric.data import MultivariateSurpyvalData
 
     check_resampled(model)
@@ -136,8 +149,13 @@ def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
             raise ValueError("the refit's parameters are not finite")
         return fit
 
-    rs = Resampling(onp.asarray(data.n), refit, multinomial=True)
-    fits = bootstrap_draws(rs, None, n_boot, random_state)
+    return Resampling(onp.asarray(data.n), refit, multinomial=True)
+
+
+def refits(model: Any, n_boot: int, random_state: Any) -> Refits:
+    """Refit ``model`` to ``n_boot`` resamples of its units (see the
+    module docstring)."""
+    fits = bootstrap_draws(resampling(model), None, n_boot, random_state)
     finite = [fit.maximum != "no finite maximum" for fit in fits.fits]
     return Refits(
         fits.fits,

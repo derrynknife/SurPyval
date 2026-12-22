@@ -13,8 +13,9 @@ changelog:
 - :func:`removed_arguments`, a function's or method's keyword arguments
   (``NHPPProportionalIntensity.fit(dist=)``);
 - :func:`removed_value`, an option's old spelling
-  (``KaplanMeier.cb(bound_type="exp")``, removed in v0.31), which raises
-  the ``ValueError`` an unknown value would, naming the new spelling;
+  (``KaplanMeier.cb(bound_type="exp")``, removed in v0.31;
+  ``CrowAMSAAModel.mtbf_cb(method="crow")``, in v0.34), which raises the
+  ``ValueError`` an unknown value would, naming the new spelling;
 - :data:`REMOVED_TOP_LEVEL`, the package's own old names (read by
   ``surpyval.__getattr__``), with :func:`from_import` so that
   ``from surpyval import RecurrentEventData`` keeps the message.
@@ -188,12 +189,14 @@ def removed_value(
     value: Any,
     renames: dict[str, str],
     removed_in: str,
+    same: str = "the same scale and the same result",
 ) -> Any:
     """
     ``value`` of the option ``argument``, or, for a removed spelling (a key
     of ``renames``), the ``ValueError`` an unknown value raises, naming the
     spelling that replaced it and the release that removed it. Any other
-    value is returned as it is, for the option's own check.
+    value is returned as it is, for the option's own check. ``same`` says
+    what the old spelling and its replacement share.
 
     Examples
     --------
@@ -212,11 +215,7 @@ def removed_value(
     raise ValueError(
         removed_message(
             f"{where}: {argument}={value!r} is not accepted",
-            (
-                f"use {argument}={renames[value]!r} (the same scale and the "
-                "same result)",
-                removed_in,
-            ),
+            (f"use {argument}={renames[value]!r} ({same})", removed_in),
         )
     )
 

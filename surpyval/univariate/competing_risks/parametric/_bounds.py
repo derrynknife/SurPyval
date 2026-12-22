@@ -41,6 +41,7 @@ import numpy.typing as npt
 from autograd import grad
 from scipy.special import expit
 
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
@@ -71,7 +72,7 @@ def no_data_error(
             others.append("method='wald'")
         except ValueError:
             pass
-        if method == "bootstrap":
+        if method in ("bootstrap", "bca"):
             try:
                 model._lr_region()
                 others.append("method='lr'")
@@ -263,11 +264,12 @@ def refit_rows(model: ParametricCompetingRisks, counts: npt.NDArray) -> Refit:
     )
 
 
-def check_rows(model: Any) -> None:
-    """Refuse the bootstrap of a model that holds no rows to resample."""
+def check_rows(model: Any, method: str = "bootstrap") -> None:
+    """Refuse the bootstrap (``method``, ``"bootstrap"`` or ``"bca"``) of
+    a model that holds no rows to resample."""
     if model._fit_rows is None:
         raise no_data_error(
-            "bootstrap",
+            method,
             "this model holds no rows to resample (it was assembled with "
             "from_fitted, built from parameters or restored with "
             "from_dict)",
@@ -281,7 +283,7 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     (``_fit_rows["n"]``), each refitted by ``model._refit(counts)``. Kept
     on the model for an integer seed, so bounds at other times or on
     other functions reuse them."""
-    from surpyval._bootstrap import Resampling, bootstrap_draws, check_n_boot
+    from surpyval._bootstrap import bootstrap_draws, check_n_boot
 
     check_rows(model)
     n_boot = check_n_boot(n_boot)
@@ -294,14 +296,83 @@ def refits(model: Any, n_boot: Any, random_state: Any) -> Any:
     kept = model.__dict__.setdefault("_boot_refits", {})
     if key is not None and key in kept:
         return kept[key]
-    rows = model._fit_rows
-    assert rows is not None
-    counts = np.asarray(rows["n"])
-    rs = Resampling(counts, lambda r: model._refit(r.counts), multinomial=True)
-    found = bootstrap_draws(rs, None, n_boot, random_state)
+    found = bootstrap_draws(resampling(model), None, n_boot, random_state)
     if key is not None:
         kept[key] = found
     return found
+
+
+def resampling(model: Any) -> Any:
+    """What the case bootstrap of ``model`` draws (a multinomial of the
+    units over the rows of its fit, ``_fit_rows["n"]``) and how it refits
+    (``model._refit(counts)``)."""
+    from surpyval._bootstrap import Resampling
+
+    rows = model._fit_rows
+    assert rows is not None
+    counts = np.asarray(rows["n"])
+    return Resampling(
+        counts, lambda r: model._refit(r.counts), multinomial=True
+    )
+
+
+def no_refits_alternative(model: Any) -> str | None:
+    """The bounds that need no refits which the model's bounds over every
+    cause offer, for the bootstrap's warnings (#1949): the
+    likelihood-ratio bound where every cause has a likelihood to profile
+    (:func:`likelihood_region`), and the Wald bound where every cause has
+    a covariance; none on a fit by ``how="MPP"`` or ``"MPS"``, which has
+    neither."""
+    from surpyval._bootstrap import offered_alternative
+
+    def check(method: str) -> None:
+        if method == "lr":
+            likelihood_region(model)
+        else:
+            model.covariance()
+
+    return offered_alternative(check)
+
+
+def bca(
+    model: Any,
+    draws: npt.NDArray,
+    estimate: npt.ArrayLike,
+    value: Any,
+    alpha_ci: float,
+    bound: str,
+    alternative: str | None = None,
+) -> npt.NDArray:
+    """Efron's BCa interval (:func:`surpyval.univariate._refit_bounds.
+    bca_bounds`) of the case bootstrap's ``draws`` (one refit a row) about
+    ``estimate``, the acceleration from the jackknife over the same units
+    (each row of count ``n`` left out once, standing for its ``n`` units),
+    ``value(refit)`` of each leave-one-out refit. The jackknife's refits
+    are kept on the model with the bootstrap's. ``alternative`` is the
+    bound that needs no refits a warning of a value every refit is on one
+    side of names (by default none in particular)."""
+    from surpyval._bootstrap import (
+        jackknife_draws,
+        kept_jackknife_fits,
+        warn_jackknife,
+    )
+    from surpyval.univariate._refit_bounds import bca_bounds
+
+    rs = resampling(model)
+    kept = model.__dict__.setdefault("_boot_refits", {})
+    if "jackknife" not in kept:
+        kept["jackknife"] = kept_jackknife_fits(rs)
+    warn_jackknife(kept["jackknife"])
+    jack, weights = jackknife_draws(rs, value, kept["jackknife"])
+    return bca_bounds(
+        draws,
+        estimate,
+        jack,
+        weights,
+        alpha_ci,
+        bound,
+        alternative=alternative,
+    )
 
 
 def refit_value(fit: Refit, what: str, t: npt.NDArray, event: Any) -> Any:
@@ -369,7 +440,12 @@ def lr_curve(
     of it), over ``region``. ``est`` is the estimate of the value at each
     point and ``ceiling`` its largest possible value: where the estimate
     is not strictly between 0 and it (no failure possible yet, or
-    certain) both bounds are the estimate."""
+    certain) both bounds are the estimate. A ceiling that is not a
+    number (the model could not give it) is the scale's own, 1 on a
+    cumulative incidence and ``inf`` on a cumulative hazard, so the
+    point is searched, not skipped: the ceiling only tells a certain
+    value from one with a band, and the search on the logit or log
+    scale needs no other."""
     # The side on the searched scale each asked side comes from: the
     # survival falls as the cumulative hazard rises.
     side = bound
@@ -377,6 +453,8 @@ def lr_curve(
         side = {"lower": "upper", "upper": "lower"}[bound]
     width = 2 if side == "two-sided" else 1
     out = np.repeat(est[:, None], width, axis=1)
+    top = 1.0 if on == "cif" else np.inf
+    ceiling = np.where(np.isnan(ceiling), top, ceiling)
     for j in range(est.size):
         if not (np.isfinite(est[j]) and 0 < est[j] < ceiling[j]):
             continue
@@ -387,7 +465,9 @@ def lr_curve(
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
 
-        found = profile(rebuild, region, psi, alpha_ci, side)
+        # (a warning names the side asked for on sf)
+        with bound_as_asked(bound):
+            found = profile(rebuild, region, psi, alpha_ci, side)
         out[j] = expit(found) if on == "cif" else np.exp(found)
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))

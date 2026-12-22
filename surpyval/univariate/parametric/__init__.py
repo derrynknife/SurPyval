@@ -14,6 +14,8 @@ Parametric Analysis
 from typing import TYPE_CHECKING as _TYPE_CHECKING
 from typing import Any as _Any
 
+from ._bound_check import BoundCheck
+from ._coverage_check import CoverageCheck
 from .discrete_fitter import DiscreteParametricFitter
 from .distributions import (
     Bernoulli,

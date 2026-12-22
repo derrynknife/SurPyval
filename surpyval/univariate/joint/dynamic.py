@@ -540,15 +540,18 @@ class DynamicPrediction:
             "lower": "upper",
             "upper": "lower",
         }
-        sf = self.model.cb(
-            x,
-            Z,
-            markers,
-            given,
-            on="sf",
-            alpha_ci=alpha_ci,
-            bound=flipped[bound],
-        )
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        with bound_as_asked(bound):
+            sf = self.model.cb(
+                x,
+                Z,
+                markers,
+                given,
+                on="sf",
+                alpha_ci=alpha_ci,
+                bound=flipped[bound],
+            )
         with np.errstate(divide="ignore"):
             out = 0.0 - np.log(sf)
         return out[..., ::-1] if bound == "two-sided" else out

@@ -32,6 +32,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.utils.linalg import safe_inv, scale_free_hessian
 
@@ -225,7 +226,8 @@ def cb(
     side_z = side_F
     if not rising and bound != "two-sided":
         side_z = {"lower": "upper", "upper": "lower"}[side_F]
-    zb = z_bounds(model, t, method, alpha_ci, side_z)
+    with bound_as_asked(bound):
+        zb = z_bounds(model, t, method, alpha_ci, side_z)
     F = _F_of_z(model, zb)
     if bound == "two-sided":
         F = np.sort(F, axis=1)

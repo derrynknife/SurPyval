@@ -54,7 +54,7 @@ from surpyval.utils import (
     xcnt_handler,
 )
 from surpyval.utils.covariates import coefficient_floor, coefficient_names
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import check_columns, fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
@@ -1243,17 +1243,10 @@ class FrailtyFitter(FitterRepr):
         FrailtyModel
             The fitted model.
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(
-            df, x_col=x_col, c_col=c_col, n_col=n_col, group_col=group_col
-        )
-        x = df[x_col].values
-        c = None if c_col is None else df[c_col].values
-        n = None if n_col is None else df[n_col].values
-        groups = df[group_col].values
-        design = FrameDesign(df, Z_cols, formula, optional=True)
-        return design.fit(
-            self.fit, x, Z=design.Z, c=c, n=n, groups=groups, init=init
+        return fit_from_columns(
+            self,
+            locals(),
+            to={"group_col": "groups"},
+            design=True,
+            optional=True,
         )

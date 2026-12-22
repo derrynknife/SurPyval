@@ -23,6 +23,7 @@ import pandas as pd
 from formulaic import Formula, ModelSpec
 from formulaic.parser.types import Factor  # type: ignore[import-untyped]
 
+from surpyval.serialisation import Entry
 from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
@@ -917,6 +918,25 @@ def restore_covariate_meta(model: Any, model_dict: dict) -> None:
         model._model_spec, model.formula = _rebuild_model_spec(
             model.formula, formula_meta, model.feature_names
         )
+
+
+class CovariateMeta(Entry):
+    """The covariates' names, formula and design, as an entry of a model's
+    declared dictionary (``_fields``): written by
+    :func:`serialise_covariate_meta` and read back by
+    :func:`restore_covariate_meta`."""
+
+    keys = ("feature_names", "formula", "formula_meta")
+
+    def write(self, model: Any, out: dict) -> None:
+        serialise_covariate_meta(model, out)
+
+    def restore(self, model: Any, model_dict: dict) -> None:
+        restore_covariate_meta(model, model_dict)
+
+
+#: The covariate entry every regression model's dictionary ends with.
+COVARIATE_META = CovariateMeta()
 
 
 # Keys that mark an encoded value in a stored formula state (see

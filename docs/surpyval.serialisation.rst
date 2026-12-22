@@ -412,11 +412,11 @@ with its own ``schema``.
    * - ``PanelMultiState``
      - ``"model": "PanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
    * - ``PanelMultiStateRegression``
      - ``"model": "PanelMultiStateRegression"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``Z``, ``censored``, ``exact_entry``, ``pci``, ``covariate_names``, ``shared``, ``theta``, ``cov_theta``, ``_neg_ll``, ``n_obs``, ``scale``, ``mean``, ``sd``, ``kept``
-     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states)
+     - ``maximum``, ``misclassification``, ``initial_probabilities``, ``initial_estimated`` (misclassified states), ``information_finite`` (a fit with no covariance)
    * - ``ParametricPanelMultiState``
      - ``"model": "ParametricPanelMultiState"``
      - ``transitions``, ``x``, ``s``, ``i``, ``obstype``, ``censored``, ``censored_codes``, ``exact_entry``, ``clock``, ``models``, ``joint``, ``max_moves``, ``truncation_tol``, ``truncation_error``, ``omitted``
@@ -659,3 +659,24 @@ Readers and helpers
 .. autofunction:: surpyval.serialisation.decode_non_finite
 
 .. autofunction:: surpyval.serialisation.required_schema
+
+Declaring a model's dictionary
+------------------------------
+
+Many model classes do not write their ``to_dict`` and ``from_dict``:
+they declare their dictionary's entries on ``SerialisableMixin`` and
+both are made from the declaration (see "A model's DataFrame entry point
+and its saved dictionary" in :doc:`Contributing`). The dictionaries are
+those described above, key for key.
+
+.. autoclass:: surpyval.serialisation.Field
+
+.. autoclass:: surpyval.serialisation.Codec
+   :members: reading, numbers
+
+.. autoclass:: surpyval.serialisation.Entry
+   :members: write, read, restore, schema
+
+.. autofunction:: surpyval.serialisation.declared_to_dict
+
+.. autofunction:: surpyval.serialisation.declared_from_dict

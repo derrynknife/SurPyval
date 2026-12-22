@@ -57,15 +57,20 @@ from surpyval._bootstrap import (
     Resampling,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
     refuse_past_half,
+    warn_end_refits,
 )
 from surpyval.serialisation import (
+    ARRAY,
+    RAW,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    rows_codec,
 )
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import bootstrap_quantile
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -84,19 +89,18 @@ from .._aliasing import (
     aliased_columns,
     constant_columns,
     dataframe_covariates,
+    not_estimated_bound,
     warn_aliased,
+    warn_not_estimated,
 )
 from .._prediction import STEP_QF_TOL, paired_probabilities
 from .._summary import coefficient_names, coefficient_table
 from ..regression_data import (
-    FrameDesign,
     NoLikelihoodMixin,
     canonical_rows,
     check_covariate_width,
     prepare_Z,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 from ._process import METHODS, fit_process
 
@@ -205,6 +209,7 @@ def _percentile(
         return out
     # (a column no refit is asked for has no estimate: the rule leaves it)
     estimate = None if rule is None else np.where(rule, 0.0, np.nan)
+    warn_end_refits(draws, alpha_ci, bound, nan_skip=True)
     return refuse_past_half(draws, out, bound, instead, estimate, names)
 
 
@@ -512,6 +517,16 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
 
     # -- bootstrap ----------------------------------------------------------
 
+    def _need_data(self) -> tuple:
+        """The data the bootstrap refits, or a refusal saying what to
+        do."""
+        if self._data is None:
+            raise ValueError(
+                "The bootstrap needs the fit data, which this model does "
+                "not carry; refit it with QuantileRegression.fit."
+            )
+        return self._data
+
     def _refits(
         self, n_boot: int, random_state: Any, upto: float
     ) -> list[_Process | None]:
@@ -519,11 +534,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         the grid up to the level ``upto`` (1 for the whole process);
         ``None`` for a resample that cannot determine every coefficient.
         Kept for a repeat call with the same ``n_boot`` and integer seed."""
-        if self._data is None:
-            raise ValueError(
-                "The bootstrap needs the fit data, which this model does "
-                "not carry; refit it with QuantileRegression.fit."
-            )
+        data = self._need_data()
         n_boot = check_n_boot(n_boot)
         key = None
         if isinstance(random_state, (int, np.integer)) and not isinstance(
@@ -536,7 +547,7 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 and self._boot[1] >= upto
             ):
                 return self._boot[2]
-        Y, delta, Z, n = self._data
+        Y, delta, Z, n = data
         p = Z.shape[1]
         kept = np.flatnonzero(~np.isin(np.arange(p), self.aliased))
         grid = _grid(self.step)
@@ -667,6 +678,15 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
                 f"Unknown coefficient {name!r}; this model's are {names}."
             )
         self._level(tau)
+        aliased = [names[1 + j] for j in self.aliased]
+        if name is not None and name in aliased:
+            # (not estimated at any level: no refit is asked for, but what
+            # the refits refuse is refused, #1985; a one-sided bound is a
+            # scalar, as for the others)
+            self._need_data()
+            check_refits(n_boot, random_state)
+            out = not_estimated_bound(name, bound)
+            return out if bound == "two-sided" else out[0]
         refits = self._refits(n_boot, random_state, float(tau))
         draws = np.full((n_boot, 1 + self.coefs.shape[1]), np.nan)
         for k, fit in enumerate(refits):
@@ -699,7 +719,11 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
             out = out.reshape(-1, 2)
         else:
             out = out.reshape(-1)
-        return out if name is None else out[names.index(name)]
+        if name is not None:
+            return out[names.index(name)]
+        out[1 + self.aliased] = np.nan
+        warn_not_estimated(aliased)
+        return out
 
     #: Removed in v0.31 (deprecated in v0.30).
     bootstrap_ci = RemovedName(
@@ -993,73 +1017,45 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
 
     # -- serialisation ------------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise this model to a plain, JSON-serialisable dict: the
-        coefficient process, the estimator and its grid, and the fit data
-        (so the restored model still bootstraps).
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict[str, Any] = {
-            "model": "QuantileRegressionModel",
-            "method": self.method,
-            "step": self.step,
-            "taus": self.taus.tolist(),
-            "intercepts": self.intercepts.tolist(),
-            "coefs": self.coefs.tolist(),
-        }
-        if self._data is not None:
-            Y, delta, Z, n = self._data
-            out["data"] = {
-                "Y": np.asarray(Y, dtype=float).tolist(),
-                "delta": np.asarray(delta, dtype=float).tolist(),
-                "Z": np.asarray(Z, dtype=float).tolist(),
-                "n": np.asarray(n, dtype=float).tolist(),
-            }
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    _model_tag = "QuantileRegressionModel"
+    _model_kind = "a censored quantile regression"
+    _dict_notes = """
+        The coefficient process, the estimator and its grid, and the fit
+        data (so the restored model still bootstraps).
+    """
+    _fields = (
+        Field("method"),
+        Field("step", RAW.reading(float)),
+        Field("taus", ARRAY),
+        Field("intercepts", ARRAY),
+        Field("coefs", ARRAY),
+        Field(
+            "data",
+            rows_codec("Y", "delta", "Z", "n"),
+            attr="_data",
+            optional=True,
+            default=None,
+        ),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> QuantileRegressionModel:
-        """
-        Rebuild a censored quantile regression from a :meth:`to_dict`
-        dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict,
-            "QuantileRegressionModel",
-            "a censored quantile regression",
-        )
-        check_option("method", model_dict["method"], METHODS)
-        taus = np.array(model_dict["taus"], dtype=float)
-        coefs = np.array(model_dict["coefs"], dtype=float)
-        data = None
-        if "data" in model_dict:
-            d = model_dict["data"]
-            Z = np.array(d["Z"], dtype=float).reshape(len(d["Y"]), -1)
-            data = (
-                np.array(d["Y"], dtype=float),
-                np.array(d["delta"], dtype=float),
-                Z,
-                np.array(d["n"], dtype=float),
-            )
-        out = cls(
+    def _from_fields(cls, values: dict[str, Any]) -> QuantileRegressionModel:
+        method = values.pop("method")
+        check_option("method", method, METHODS)
+        taus = values.pop("taus")
+        data = values.pop("_data")
+        if data is not None:
+            Y, delta, Z, n = data
+            data = (Y, delta, Z.reshape(len(Y), -1), n)
+        return cls(
             taus,
-            np.array(model_dict["intercepts"], dtype=float),
-            coefs.reshape(taus.size, -1),
-            str(model_dict["method"]),
-            float(model_dict["step"]),
+            values.pop("intercepts"),
+            values.pop("coefs").reshape(taus.size, -1),
+            str(method),
+            values.pop("step"),
             data,
         )
-        restore_covariate_meta(out, model_dict)
-        return out
 
     def __repr__(self) -> str:
         lines = [
@@ -1301,20 +1297,7 @@ class QuantileRegression_(FitterRepr):
         prio        -0.071
         Name: coef, dtype: float64
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(df, x_col=x_col, c_col=c_col, n_col=n_col)
-        design = FrameDesign(df, Z_cols, formula, drop_missing=True)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            method=method,
-            step=step,
-        )
+        return fit_from_columns(self, locals(), design=True, drop_missing=True)
 
 
 QuantileRegression = QuantileRegression_()

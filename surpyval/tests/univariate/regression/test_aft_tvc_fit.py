@@ -13,6 +13,8 @@ These tests pin the properties that make that likelihood correct:
 * a genuine time-varying effect is recovered;
 * the covariance is the exact information of the *custom* likelihood, and
   data with no finite maximum warn (#555);
+* a likelihood-ratio bound on a parameter is where a fit with it held
+  there is the critical value away (#2017);
 * the ordinary AFT/PH fits -- the shared MLE code -- are untouched.
 """
 
@@ -20,6 +22,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval import WeibullAFT, WeibullPH
@@ -344,3 +347,30 @@ def test_555_the_covariance_is_the_exact_information(name, center):
     np.testing.assert_allclose(
         cov / np.outer(se, se), ref / np.outer(se, se), rtol=0, atol=2e-6
     )
+
+
+@pytest.mark.parametrize(
+    "name, center",
+    [
+        ("WeibullAFT", False),
+        ("LogNormalAFT", False),
+        ("GammaAFT", False),
+        ("WeibullAFT", True),
+    ],
+)
+def test_2017_a_parameter_s_bound_is_of_the_fit_s_own_likelihood(name, center):
+    # The fit is searched on centred covariates and moved to Z = 0, and
+    # the bounds on the parameters it reports read the likelihood at the
+    # centred ones still: on this data WeibullAFT's 95% bounds on alpha
+    # had drops of 4.23 and 1.25 for 3.84, and the other parameters' of
+    # 4.24, with no warning. A fit with the parameter held at the bound
+    # says how far the likelihood drops there.
+    fitter = getattr(sp, name)
+    data = _two_interval_data(1, 60)
+    model = no_warnings(fitter.fit_tvc, *data, center=center)
+    for p in model.parameter_names:
+        ends = no_warnings(model.param_cb, p, method="lr")
+        for end in ends:
+            held = fitter.fit_tvc(*data, fixed={p: end}, center=center)
+            drop = 2 * (held.neg_ll() - model.neg_ll())
+            assert drop == pytest.approx(chi2.ppf(0.95, 1), rel=1e-5), p

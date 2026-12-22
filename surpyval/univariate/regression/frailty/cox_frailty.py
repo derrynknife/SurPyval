@@ -46,6 +46,7 @@ import numpy.typing as npt
 import pandas as pd
 from scipy.optimize import minimize, minimize_scalar
 
+from surpyval._bootstrap import NO_REFITS
 from surpyval.serialisation import (
     require_model_tag,
     stamp_schema,
@@ -57,7 +58,7 @@ from surpyval.utils.covariates import (
     loaded_coefficient_names,
 )
 from surpyval.utils.data_summary import data_summary
-from surpyval.utils.dataframe import check_columns
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
@@ -84,7 +85,6 @@ from ..proportional_hazards.cox_likelihood import (
 )
 from ..proportional_hazards.cox_ph import CoxPH
 from ..regression_data import (
-    FrameDesign,
     restore_covariate_meta,
     serialise_covariate_meta,
 )
@@ -1123,28 +1123,12 @@ class CoxFrailtyFitter(FitterRepr):
         >>> model.feature_names
         ['age', 'C(sex)[T.2]']
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(
-            df, x_col=x_col, c_col=c_col, n_col=n_col, group_col=group_col
-        )
-        x = df[x_col].values
-        c = None if c_col is None else df[c_col].values
-        n = None if n_col is None else df[n_col].values
-        groups = df[group_col].values
-        design = FrameDesign(df, Z_cols, formula, optional=True)
-        return design.fit(
-            self.fit,
-            x,
-            Z=design.Z,
-            c=c,
-            n=n,
-            groups=groups,
-            tie_method=tie_method,
-            theta=theta,
-            center=center,
-            family=family,
+        return fit_from_columns(
+            self,
+            locals(),
+            to={"group_col": "groups"},
+            design=True,
+            optional=True,
         )
 
 
@@ -1241,6 +1225,23 @@ class CoxFrailtyModel(_SharedFrailty):
 
     # -- the bounds ---------------------------------------------------------
 
+    def _check_lr_coefficient(self) -> None:
+        """Refuse the likelihood-ratio bound of a coefficient where the
+        fit cannot give one, saying what to do."""
+        data = self.__dict__.get("_fit_data")
+        if data is None or "inv" not in data:
+            raise ValueError(
+                "Likelihood-ratio bounds need the data the model was "
+                "fitted to, which a model restored from a dict does not "
+                "keep: refit it, or use method='wald'."
+            )
+        if self.maximum == "no finite maximum":
+            raise ValueError(
+                "Likelihood-ratio bounds need a finite maximum of the "
+                "likelihood, and this fit has none (as it warned): act "
+                "on the fit's warning and refit."
+            )
+
     def _lr_param_cb(self, name: str, alpha_ci: float, bound: str) -> Any:
         """``param_cb(method="lr")``. On a coefficient, its profile: the
         likelihood maximised with the coefficient held at each value (the
@@ -1265,19 +1266,7 @@ class CoxFrailtyModel(_SharedFrailty):
             # a coefficient: the fit with it held as an offset (#1726)
             from . import _coef_profile
 
-            data = self.__dict__.get("_fit_data")
-            if data is None or "inv" not in data:
-                raise ValueError(
-                    "Likelihood-ratio bounds need the data the model was "
-                    "fitted to, which a model restored from a dict does not "
-                    "keep: refit it, or use method='wald'."
-                )
-            if self.maximum == "no finite maximum":
-                raise ValueError(
-                    "Likelihood-ratio bounds need a finite maximum of the "
-                    "likelihood, and this fit has none (as it warned): act "
-                    "on the fit's warning and refit."
-                )
+            self._check_lr_coefficient()
             return _coef_profile.coefficient_lr(
                 self,
                 name,
@@ -1318,6 +1307,14 @@ class CoxFrailtyModel(_SharedFrailty):
             )
             self.__dict__["_lr_search"] = search
         return profile_bounds(search, "theta", alpha_ci, bound)
+
+    def _refits_alternative(self, name: str) -> str | None:
+        # theta's profile is not kept by a pickle, and its likelihood-ratio
+        # bound refuses without it (a coefficient's is refitted from the
+        # data)
+        if name == "theta" and self.__dict__.get("_theta_profile") is None:
+            return NO_REFITS
+        return None
 
     def _refit(self, rows: np.ndarray, labels: np.ndarray) -> Any:
         data = self._fit_rows()

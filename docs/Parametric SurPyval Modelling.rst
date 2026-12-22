@@ -948,7 +948,9 @@ Beta4's likelihood is unbounded when a shape is below 1, though: the
 density is infinite at that end of the support, so the fit can run the end
 onto the smallest or largest observation and stop wherever its search
 gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``. Fit with ``how="MPS"``
+``model.maximum``; every bound of it is refused, Wald, likelihood-ratio
+and bootstrap alike, as the fit is where the search stopped and no
+interval about it has a meaning (#1862). Fit with ``how="MPS"``
 instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
@@ -2414,8 +2416,8 @@ likelihood-ratio band usually the better calibrated:
 
 The likelihood-ratio band is computed pointwise, so it is slower than the Wald
 band (the likelihood region is found once per confidence level and shared by
-every band, quantile and mean bound at that level, and each time's search
-starts from where the neighbouring time's bound was found), and needs the original
+every band, quantile and mean bound at that level, and each time's bound
+depends only on that time, not on the others asked for), and needs the original
 data (a model restored from ``from_dict`` raises). For an offset,
 limited-failure-population or zero-inflated model the region is over every
 fitted parameter, ``gamma``, ``lfp_p`` and ``f0`` among them (see below).
@@ -2434,6 +2436,34 @@ Without it, or for a model with no likelihood at 50 digits, such a bound is not
 reported: that side is open (the edge of the parameter's space), with a warning
 that names the point and says to install mpmath or to use ``method='wald'`` or
 ``method='bootstrap'``. Bounds nearer the estimate never need it.
+
+Every likelihood-ratio bound is checked after its search, and no number
+changes for it. The search returns the most extreme point of the likelihood
+region it found; the check then steps out from that point along the region's
+edges. Where it reaches a point of the region where the function is beyond
+the bound by more than the searches' own tolerance (1e-6 of the function,
+beyond 1), or where it cannot be run at all, the bound is returned as it was,
+with a ``RuntimeWarning`` that it is not confirmed as the region's extreme.
+The warning names the level and the side you asked for, and what to use
+instead on this fit. A bound on a parameter (``param_cb``) is checked the
+same way. For example, an Exponential with an offset, fitted to 15 units
+whose first failure is at 7.411 (two of them censored), has a 95% lower bound
+on ``sf(9)`` of 0.682055, where the region reaches 0.681674: the bound warns.
+:doc:`Trusting a Bound` has the main warnings, what they mean and what the
+check cannot see.
+
+That check is part of the search it checks. To confirm a bound on a parameter
+without relying on it, call ``bound_check``: it holds the parameter at the
+bound, refits the rest with the ordinary ``fit``, and says whether the
+likelihood falls by as much as it should there:
+
+.. jupyter-execute::
+
+    check = model.bound_check('beta')
+    print(check)
+
+A bound that warned, or one you want to look past, can be checked at values of
+your own with ``values=``. See :doc:`Coverage`, "Checking one bound yourself".
 
 Bounds on the *parameters* themselves come from ``param_cb``. By default it
 returns a Wald interval built from the parameter's standard error. For small or
@@ -2516,7 +2546,12 @@ corrected, and the coverage studies record them
   (the order-statistic interval) holds its level.
 - *A Beta4's parameters.* Its ends are regular only for shapes above 2, and the
   Wald bounds on its four parameters covered 0.68 to 0.83 at shapes 2 and 3,
-  n = 200, while those on its functions held (0.90 to 0.96). Use those.
+  n = 200, while those on its functions held (0.90 to 0.96). Use those. On a
+  fit that ran an end onto its extreme observation (``model.maximum`` is
+  ``"no finite maximum"``) every bound is refused, whatever its
+  ``method=``: the fit is where the search stopped, not an estimate. Refit
+  with ``how='MPS'`` and use its bootstrap, or fix the ends where they are
+  known.
 
 Bounds for a probability-plotting fit
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

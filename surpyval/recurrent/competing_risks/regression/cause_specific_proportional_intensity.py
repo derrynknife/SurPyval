@@ -78,9 +78,10 @@ from surpyval.univariate.regression._aliasing import (
 from surpyval.univariate.regression.regression_data import named_covariates
 from surpyval.utils.data_formats import is_missing_event
 from surpyval.utils.dataframe import (
+    as_pandas,
     column_arguments,
+    fit_from_columns,
     refuse_recurrent_column_names,
-    regression_fit_from_df,
 )
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -670,25 +671,12 @@ class CauseSpecificProportionalIntensity(
         b      harsh        0.6931
         Name: coef, dtype: float64
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
         refuse_recurrent_column_names(fit_options, "Z")
-        columns = {
-            "e": e_col,
-            "i": i_col,
-            "c": c_col,
-            "n": n_col,
-            "tl": tl_col,
-            "tr": tr_col,
-        }
-        model = regression_fit_from_df(
-            cls, df, x_col, Z_cols, columns, fit_options
-        )
+        model = fit_from_columns(cls, locals())
         # The columns name the coefficients.
         names = [Z_cols] if isinstance(Z_cols, str) else list(Z_cols)
         model.feature_names = [str(name) for name in names]
-        model.df = df
+        model.df = as_pandas(df)
         return model
 
     @classmethod
@@ -1817,7 +1805,11 @@ class CauseSpecificProportionalIntensity(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         xq = np.atleast_1d(np.asarray(x, dtype=float))
-        Zq = np.asarray(named_covariates(Z, self.feature_names), dtype=float)
+        first = self.models[self.event_types[0]]
+        Zq = np.asarray(
+            first._query_rows(xq, named_covariates(Z, self.feature_names)),
+            dtype=float,
+        )
 
         def curve(model: Any) -> Callable[[np.ndarray], np.ndarray]:
             k = len(model.params)
@@ -2290,8 +2282,10 @@ class CauseSpecificProportionalIntensity(
         array([ 9.99, 57.66])
         """
         check_option("bound", bound, BOUNDS)
-        return ParametricRecurrenceModel._reciprocal_cb(
-            self.iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        with bound_as_asked(bound):
+            cb = self.iif_cb(
                 x,
                 Z,
                 event,
@@ -2300,9 +2294,8 @@ class CauseSpecificProportionalIntensity(
                 method,
                 n_boot,
                 random_state,
-            ),
-            bound,
-        )
+            )
+        return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
     def total_mtbf(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -2367,8 +2360,10 @@ class CauseSpecificProportionalIntensity(
         array([ 8.17, 35.97])
         """
         check_option("bound", bound, BOUNDS)
-        return ParametricRecurrenceModel._reciprocal_cb(
-            self.total_iif_cb(
+        from surpyval._likelihood_ratio.check import bound_as_asked
+
+        with bound_as_asked(bound):
+            cb = self.total_iif_cb(
                 x,
                 Z,
                 alpha_ci,
@@ -2376,9 +2371,8 @@ class CauseSpecificProportionalIntensity(
                 method,
                 n_boot,
                 random_state,
-            ),
-            bound,
-        )
+            )
+        return ParametricRecurrenceModel._reciprocal_cb(cb, bound)
 
     @keeps_query_shape
     def total_cb_tvc(

@@ -39,13 +39,15 @@ from numpy.typing import ArrayLike
 
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
+    FLOAT,
+    INT,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
 )
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter import singleton_fitter
 from surpyval.utils.fitter_repr import FitterRepr
-from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.recurrent_data import (
     accepts_recurrent_surpyval_data,
     refuse_what_no_recurrent_fit_takes,
@@ -77,6 +79,15 @@ _NO_BOOTSTRAP = (
     "method='parametric_bootstrap' (campaigns simulated from the fit and "
     "refitted, conditional on the model), method='lr' (the default), "
     "whose upper bound says when N is unbounded, or method='wald'",
+)
+
+#: Why one campaign has no BCa bound (``LittlewoodVerrall`` reads it too).
+_NO_BCA = (
+    "BCa's acceleration is the jackknife over the units the case "
+    "bootstrap resamples, and one campaign is one series of failures with "
+    "no independent units to leave out; the parametric bootstrap simulates "
+    "campaigns instead, and its interval is the percentile one (the "
+    "jackknife of a simulation is not defined)"
 )
 
 #: Why a model without its failure times has no parametric bootstrap.
@@ -454,17 +465,7 @@ class JelinskiMoranda(FitterRepr):
         >>> JelinskiMoranda.fit_from_df(df, x_col="day").N
         14
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        for name, col in (("x_col", x_col), ("c_col", c_col)):
-            if col is not None and col not in df.columns:
-                raise ValueError(
-                    "{}={!r} is not a column of the DataFrame; its "
-                    "columns are {}".format(name, col, list(df.columns))
-                )
-        c = None if c_col is None else df[c_col].to_numpy()
-        return self.fit(df[x_col].to_numpy(), c, gaps=gaps)
+        return fit_from_columns(self, locals())
 
     @takes_unit
     def from_params(
@@ -652,50 +653,27 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     # -- serialisation -------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the model to a plain, JSON-serialisable dict: the
-        parameters, the failures found, and for a fitted model the two
+    _model_tag = "JelinskiMorandaModel"
+    _model_kind = "a Jelinski-Moranda model"
+    _dict_notes = """
+        The parameters, the failures found, and for a fitted model the two
         statistics of the campaign that the likelihood (and so every
         bound) is a function of. The failure times are not stored.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict = {
-            "model": "JelinskiMorandaModel",
-            "params": [float(self.N), float(self.phi)],
-            "n": int(self.n),
-            "how": self.how,
-            **maximum_entry(self.maximum),
-        }
-        if hasattr(self, "T"):
-            out["test_time"] = float(self.T)
-            out["weighted_time"] = float(self.K)
-        return stamp_schema(out)
+    """
+    _fields = (
+        Field("params", get=lambda model: [float(model.N), float(model.phi)]),
+        Field("n", INT),
+        Field("how", default="from_params"),
+        Maximum(),
+        Field("test_time", FLOAT, attr="T", optional=True),
+        Field("weighted_time", FLOAT, attr="K", optional=True),
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> JelinskiMorandaModel:
-        """
-        Rebuild a model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "JelinskiMorandaModel", "a Jelinski-Moranda model"
+    def _from_fields(cls, values: dict[str, Any]) -> JelinskiMorandaModel:
+        return JelinskiMoranda.from_params(
+            values.pop("params"), n=values.pop("n")
         )
-        out = JelinskiMoranda.from_params(
-            model_dict["params"], n=int(model_dict["n"])
-        )
-        out.how = model_dict.get("how", "from_params")
-        out.maximum = restored_maximum(model_dict)
-        if model_dict.get("test_time") is not None:
-            out.T = float(model_dict["test_time"])
-            out.K = float(model_dict["weighted_time"])
-        return out
 
     # -- the fitted likelihood ------------------------------------------
 
@@ -853,12 +831,16 @@ class JelinskiMorandaModel(SerialisableMixin):
 
     def _check_method(self, method: str, what: str) -> str:
         offered: tuple[str, ...] = ("lr", "wald")
-        refusals: dict[str, Any] = {"bootstrap": _NO_BOOTSTRAP}
+        refusals: dict[str, Any] = {
+            "bootstrap": _NO_BOOTSTRAP,
+            "bca": (_NO_BCA, _NO_BOOTSTRAP[1]),
+        }
         if self._can_simulate():
             offered += ("parametric_bootstrap",)
         else:
             # (the case bootstrap's refusal names only what this model has)
             refusals["bootstrap"] = (_NO_BOOTSTRAP[0], _NO_SIMULATION[1])
+            refusals["bca"] = (_NO_BCA, _NO_SIMULATION[1])
             refusals["parametric_bootstrap"] = _NO_SIMULATION
         return check_bound_method(self, what, method, offered, **refusals)
 

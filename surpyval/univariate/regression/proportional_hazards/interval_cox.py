@@ -78,14 +78,21 @@ from surpyval._bootstrap import (
     bootstrap_covariance,
     bootstrap_draws,
     check_n_boot,
+    check_refits,
+    offered_alternative,
     percentile_interval,
 )
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
+    ARRAY,
+    FLOAT,
+    INT,
+    Field,
+    Maximum,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    declared_from_dict,
+    declared_to_dict,
 )
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
@@ -96,6 +103,7 @@ from surpyval.univariate.nonparametric._turnbull_npmle import (
     NOT_UNIQUE,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression.regression_data import COVARIATE_META
 from surpyval.utils import xcnt_handler
 from surpyval.utils.covariates import (
     check_covariate_rows,
@@ -107,8 +115,6 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import wald_bound_on_support
 from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
-    maximum_entry,
-    restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -127,7 +133,13 @@ from surpyval.utils.validation import (
     no_covariance_error,
 )
 
-from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
+from .._aliasing import (
+    aliased_bound,
+    aliased_columns,
+    constant_columns,
+    expand,
+    warn_aliased,
+)
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import LOG_MAX, baseline_at_origin_error, covariate_center
@@ -149,8 +161,6 @@ from ..regression_data import (
     FrameDesign,
     LinearPredictorMixin,
     check_finite_event_times,
-    restore_covariate_meta,
-    serialise_covariate_meta,
 )
 from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
@@ -438,6 +448,27 @@ def _check_maximum(
 # ---------------------------------------------------------------------------
 # The fitted model
 # ---------------------------------------------------------------------------
+def _covariance_or_nan(model: Any) -> npt.NDArray:
+    """The covariance a dictionary stores: ``nan`` where there is none."""
+    if model._covariance is None:
+        return np.full((model.beta.size, model.beta.size), np.nan)
+    return np.asarray(model._covariance, dtype=float)
+
+
+def _finite_H0(model: Any) -> tuple[list, list]:
+    """The finite cumulative hazards (0 where infinite), and where it is
+    infinite, as a dictionary stores them."""
+    H0 = np.asarray(model.H0, dtype=float)
+    infinite = ~np.isfinite(H0)
+    return np.where(infinite, 0.0, H0).tolist(), infinite.tolist()
+
+
+def _nonzero_center(model: Any) -> list | None:
+    """The centre a dictionary stores: none where it is at 0."""
+    center = model._center()
+    return center.tolist() if np.any(center) else None
+
+
 class IntervalCoxPHModel(
     ParameterBoundsMixin,
     AtCovariatesMixin,
@@ -856,19 +887,22 @@ class IntervalCoxPHModel(
             if self._boot is not None and self._boot[0] == key:
                 return self._boot[1]
         p = np.asarray(self.beta).size
+        # (a refit drops the columns the fit dropped, as CoxPH's does; a
+        # resample that aliases a column the fit estimated fails)
+        kept = np.flatnonzero(~np.isnan(np.asarray(self.beta, dtype=float)))
 
         def refit(sample: _Data) -> SimpleNamespace:
-            fit = _Fit(sample, np.arange(p), 1e-10)
+            fit = _Fit(sample, kept, 1e-10)
             aliased, scale = _aliased(sample)
-            if aliased.size:
+            if np.any(np.isin(aliased, kept)):
                 raise ValueError("a coefficient is aliased in the resample")
-            state = _check_maximum(fit, scale, np.arange(p), warn=False)
+            state = _check_maximum(fit, scale, kept, warn=False)
             beta = fit.solution.beta
             if state == "no finite maximum":
-                beta = at_limit(beta, _runaway(fit, scale, np.arange(p)))
-            return SimpleNamespace(beta=beta, maximum=state)
+                beta = at_limit(beta, _runaway(fit, scale, kept))
+            return SimpleNamespace(beta=expand(beta, kept, p), maximum=state)
 
-        rs = self._resampling(refit, "use method='profile'")
+        rs = self._resampling(refit, self._INSTEAD)
         fits = bootstrap_draws(rs, lambda f: f.beta, n_boot, random_state)
         fits.warn(
             advice="treat the bootstrap as rough, or use method='profile'"
@@ -1070,6 +1104,17 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            lambda: self._check_param_cb(method, n_boot, random_state),
+        )
+        if aliased is not None:
+            # (a one-sided bootstrap bound is 0-d here, the others (1,))
+            if method == "bootstrap" and bound != "two-sided":
+                return np.asarray(aliased[0])
+            return aliased
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
         idx = names.index(name)
@@ -1080,6 +1125,9 @@ class IntervalCoxPHModel(
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
+                alternative=offered_alternative(
+                    lambda m: bound_method(self, "param_cb", m), ("lr",)
+                ),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1090,6 +1138,23 @@ class IntervalCoxPHModel(
             bound,
             name=name,
         )
+
+    #: What a fit with fractional counts is told to use for the
+    #: bootstrap of its coefficients.
+    _INSTEAD = "use method='profile'"
+
+    def _check_param_cb(
+        self, method: str, n_boot: Any, random_state: Any
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._require_covariance()
+        elif method == "bootstrap":
+            check_n_boot(n_boot)
+            self._resampling(lambda sample: sample, self._INSTEAD)
+            check_refits(n_boot, random_state)
 
     def _lr_region(self) -> Any:
         from .._likelihood_ratio import LikelihoodRegion
@@ -1240,6 +1305,8 @@ class IntervalCoxPHModel(
             wald=_CURVE_WALD_REFUSAL["interval"],
             lr=lr,
         )
+        covariates = covariate_rows(self._prepare_Z(Z), np.size(self.beta))
+        check_paired_rows(np.size(x), covariates.shape[0], grid=False)
         point = np.asarray(getattr(self, on)(x, Z), dtype=float)
         own = np.isnan(np.asarray(self.beta, dtype=float))
 
@@ -1271,6 +1338,8 @@ class IntervalCoxPHModel(
             estimate=point,
             nan_skip=True,
             instead="an earlier time, which more of the refits reach",
+            alternative="a parametric fit (such as WeibullPH), whose curves "
+            "have bounds that need no refits",
         )
         nan = np.isnan(point)
         if bound == "two-sided":
@@ -1366,36 +1435,7 @@ class IntervalCoxPHModel(
         >>> bool(restored.sf(4, [1]) == model.sf(4, [1]))
         True
         """
-        H0 = np.asarray(self.H0, dtype=float)
-        infinite = ~np.isfinite(H0)
-        out: dict[str, Any] = {
-            "model": "IntervalCoxPHModel",
-            "beta": np.asarray(self.beta, dtype=float).tolist(),
-            "params": np.asarray(self.params, dtype=float).tolist(),
-            "se": np.asarray(self._se, dtype=float).tolist(),
-            "covariance": (
-                np.full((self.beta.size, self.beta.size), np.nan)
-                if self._covariance is None
-                else np.asarray(self._covariance, dtype=float)
-            ).tolist(),
-            "p_values": np.asarray(self.p_values, dtype=float).tolist(),
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            # The finite cumulative hazards, and where it is infinite
-            "H0": np.where(infinite, 0.0, H0).tolist(),
-            "H0_infinite": infinite.tolist(),
-            "intervals": np.asarray(self.intervals, dtype=float).tolist(),
-            "p0": np.asarray(self.p0, dtype=float).tolist(),
-            "_neg_ll": float(getattr(self, "_neg_ll", np.nan)),
-            "ic_n": float(self._ic_sample_size()),
-            "n_iter": int(self.n_iter),
-            **maximum_entry(self.maximum),
-        }
-        if np.any(self._center()):
-            out["center"] = self._center().tolist()
-        if self._data_repr():
-            out["data_summary"] = self._data_repr()
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+        return declared_to_dict(self)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> IntervalCoxPHModel:
@@ -1413,37 +1453,70 @@ class IntervalCoxPHModel(
         >>> IntervalCoxPHModel.from_dict(model.to_dict()).beta.round(4)
         array([-1.3267])
         """
-        require_model_tag(
-            model_dict,
-            "IntervalCoxPHModel",
-            "a semi-parametric proportional hazards model for "
-            "interval-censored data",
-        )
-        out = cls()
-        for key in ("beta", "params", "p_values", "x", "p0"):
-            setattr(out, key, np.array(model_dict[key], dtype=float))
-        out._se = np.array(model_dict["se"], dtype=float)
-        H0 = np.array(model_dict["H0"], dtype=float)
-        infinite = np.array(model_dict.get("H0_infinite", []), dtype=bool)
+        return declared_from_dict(cls, model_dict)
+
+    _model_tag = "IntervalCoxPHModel"
+    _model_kind = (
+        "a semi-parametric proportional hazards model for "
+        "interval-censored data"
+    )
+    _fields = (
+        Field("beta", ARRAY),
+        Field("params", ARRAY),
+        Field("se", ARRAY, attr="_se"),
+        Field("covariance", ARRAY, attr="_covariance", get=_covariance_or_nan),
+        Field("p_values", ARRAY),
+        Field("x", ARRAY),
+        # The finite cumulative hazards, and where it is infinite
+        Field("H0", get=lambda model: _finite_H0(model)[0]),
+        Field(
+            "H0_infinite",
+            get=lambda model: _finite_H0(model)[1],
+            default=[],
+        ),
+        Field("intervals", ARRAY),
+        Field("p0", ARRAY),
+        Field(
+            "_neg_ll",
+            FLOAT,
+            get=lambda model: getattr(model, "_neg_ll", np.nan),
+            default=np.nan,
+        ),
+        Field(
+            "ic_n",
+            FLOAT,
+            get=lambda model: model._ic_sample_size(),
+            restore=lambda model, d: setattr(
+                model, "_ic_n", model._restored_ic_n(d)
+            ),
+        ),
+        Field("n_iter", INT, default=0),
+        Maximum(),
+        Field("center", get=_nonzero_center, optional=True),
+        Field(
+            "data_summary",
+            attr="_data_summary",
+            get=lambda model: model._data_repr() or None,
+            optional=True,
+            default=None,
+        ),
+        COVARIATE_META,
+    )
+
+    @classmethod
+    def _from_fields(cls, values: dict[str, Any]) -> IntervalCoxPHModel:
+        H0 = np.array(values.pop("H0"), dtype=float)
+        infinite = np.array(values.pop("H0_infinite"), dtype=bool)
         if infinite.size:
             H0[infinite] = np.inf
-        out.H0 = H0
-        out.intervals = np.array(model_dict["intervals"], dtype=float).reshape(
-            -1, 2
+        values["H0"] = H0
+        p = values["beta"].size
+        values["intervals"] = values["intervals"].reshape(-1, 2)
+        values["_covariance"] = values["_covariance"].reshape(p, p)
+        values["center"] = np.array(
+            values.get("center", np.zeros(p)), dtype=float
         )
-        out._covariance = np.array(
-            model_dict["covariance"], dtype=float
-        ).reshape(out.beta.size, out.beta.size)
-        out.center = np.array(
-            model_dict.get("center", np.zeros(out.beta.size)), dtype=float
-        )
-        out._neg_ll = float(model_dict.get("_neg_ll", np.nan))
-        out._ic_n = cls._restored_ic_n(model_dict)
-        out.n_iter = int(model_dict.get("n_iter", 0))
-        out.maximum = restored_maximum(model_dict)
-        out._data_summary = model_dict.get("data_summary")
-        restore_covariate_meta(out, model_dict)
-        return out
+        return cls()
 
 
 def _baseline(

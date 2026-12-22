@@ -387,11 +387,12 @@ def test_weighted_causes_refuse_the_likelihood_ratio():
         built.cb(5.0, "a", method="lr")
 
 
-def test_bca_is_refused_by_name(expo):
-    with pytest.raises(ValueError, match="method='bca'.*method='bootstrap'"):
-        expo.cb(5.0, "a", method="bca")
+def test_exact_is_refused_by_name(expo):
+    # (method="bca" is offered: the BCa tests below)
+    with pytest.raises(ValueError, match="no exact bound"):
+        expo.cb(5.0, "a", method="exact")
     with pytest.raises(ValueError, match="method"):
-        expo.rmtl("a", tau=5.0, method="bca")
+        expo.rmtl("a", tau=5.0, method="exact")
 
 
 def test_a_fixed_parameter_of_an_offset_cause_is_the_one_held():
@@ -459,3 +460,131 @@ def test_a_resample_with_failures_of_unknown_cause_and_none_of_a_cause():
         _bounds.refit_rows(model, counts)
     gone = _bounds.refit_rows(model, np.array([0, 0, 0, 0, 0, 0, 0, 3]))
     assert gone.model is None and gone.maximum == "no finite maximum"
+
+
+# -- the BCa interval of the case bootstrap --------------------------------
+X40 = np.arange(1.0, 41.0)
+E40 = np.tile(E[:8], 5)
+
+
+def test_bca_is_the_textbook_interval_of_the_refits():
+    # Efron's BCa interval (_helpers.textbook_bca), from the public fits
+    # to the resamples drawn here and a jackknife fitted here (each unit
+    # left out), is method="bca"'s: on a cause's incidence, the all-cause
+    # sf and the time lost to a cause.
+    from surpyval.tests._helpers import textbook_bca
+
+    model = _fit(X40, E40)
+    by_hand = _refits_by_hand(X40, E40, 200, 9)
+    assert all(m is not None for m in by_hand)
+    jack = [_fit(np.delete(X40, i), np.delete(E40, i)) for i in range(40)]
+    kw = dict(method="bca", n_boot=200, random_state=9)
+    statistics = (
+        ("two-sided", lambda m: m.cif(6.0, "a"), {"event": "a"}),
+        ("upper", lambda m: m.sf(12.0), {"on": "sf"}),
+    )
+    for side, statistic, how in statistics:
+        expected = textbook_bca(
+            [float(np.ravel(statistic(m))[0]) for m in by_hand],
+            float(np.ravel(statistic(model))[0]),
+            [float(np.ravel(statistic(m))[0]) for m in jack],
+            bound=side,
+        )
+        got = model.cb(12.0 if "on" in how else 6.0, bound=side, **how, **kw)
+        np.testing.assert_allclose(np.ravel(got), expected, rtol=1e-6)
+    res = model.rmtl("b", tau=8.0, **kw)
+    expected = textbook_bca(
+        [m._rmtl_at("b", 8.0) for m in by_hand],
+        model._rmtl_at("b", 8.0),
+        [m._rmtl_at("b", 8.0) for m in jack],
+    )
+    np.testing.assert_allclose(
+        [res["lower"], res["upper"]], expected, rtol=1e-6
+    )
+
+
+def test_bca_differs_from_the_percentile_interval():
+    # On 16 units the incidence of cause b at 3 is small (0.06) and its
+    # refits are skewed to the right: BCa and the percentile interval read
+    # the same refits at different levels.
+    model = _fit()
+    kw = dict(n_boot=200, random_state=9)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        pct = model.cb(3.0, "b", method="bootstrap", **kw)
+        bca = model.cb(3.0, "b", method="bca", **kw)
+    assert not np.allclose(pct, bca)
+
+
+def test_bca_contract():
+    model = _fit(X40, E40)
+    kw = dict(method="bca", n_boot=60, random_state=4)
+    t = np.array([3.0, 8.0, 15.0])
+    two = model.cb(t, "a", alpha_ci=0.2, **kw)
+    lower = model.cb(t, "a", alpha_ci=0.1, bound="lower", **kw)
+    upper = model.cb(t, "a", alpha_ci=0.1, bound="upper", **kw)
+    assert two.shape == (3, 2) and lower.shape == (3,)
+    np.testing.assert_array_equal(two, np.column_stack([lower, upper]))
+    np.testing.assert_array_equal(two, model.cb(t, "a", alpha_ci=0.2, **kw))
+    cif = model.cif(t, "a")
+    assert np.all((two[:, 0] <= cif) & (cif <= two[:, 1]))
+    for on in ("sf", "ff", "Hf"):
+        assert model.cb(t, on=on, **kw).shape == (3, 2)
+    with pytest.raises(ValueError, match="n_boot"):
+        model.cb(t, "a", method="bca", n_boot=1)
+    # a model with no rows refuses it, naming the Wald bound
+    built = ParametricCompetingRisks.from_fitted(model.models)
+    with pytest.raises(ValueError, match="method='wald'"):
+        built.cb(5.0, "a", method="bca")
+
+
+def test_issue_1944_lr_curve_searches_a_point_whose_ceiling_is_nan(
+    monkeypatch,
+):
+    # A ceiling that is not a number (the model could not give cif(inf))
+    # was read as "certain": 0 < est < nan is false, so lr_curve gave the
+    # estimate as both bounds with no search and no warning. It now takes
+    # the scale's own ceiling and searches. The documented skips (an
+    # estimate of 0, or at a known ceiling) stay. The search is replaced
+    # by a stub returning a known pair on the searched scale.
+    from scipy.special import expit, logit
+
+    from surpyval.univariate.competing_risks.parametric import _bounds
+
+    searched = []
+    pair = np.array([logit(0.1), logit(0.3)])
+
+    def profile(rebuild, region, psi, alpha_ci, side):
+        searched.append(side)
+        return pair if side == "two-sided" else pair[:1]
+
+    monkeypatch.setattr(_bounds, "profile", profile)
+
+    def curve(on, est, ceiling, bound="two-sided"):
+        return _bounds.lr_curve(
+            None,
+            None,
+            on,
+            np.array(est, dtype=float),
+            np.array(ceiling, dtype=float),
+            None,
+            0.05,
+            bound,
+        )
+
+    out = curve("cif", [0.2], [np.nan])
+    np.testing.assert_allclose(out, [[0.1, 0.3]], rtol=1e-12)
+    assert searched == ["two-sided"]
+    lower = curve("cif", [0.2], [np.nan], bound="lower")
+    np.testing.assert_allclose(lower, [0.1], rtol=1e-12)
+    # On a cumulative hazard the stub's pair is on the log scale.
+    np.testing.assert_allclose(
+        curve("Hf", [0.2], [np.nan]), [np.exp(pair)], rtol=1e-12
+    )
+    # The documented skips: no failure possible yet, or certain.
+    searched.clear()
+    np.testing.assert_array_equal(
+        curve("cif", [0.0, 0.4, 0.4], [0.5, 0.4, np.nan]),
+        [[0.0, 0.0], [0.4, 0.4], expit(pair)],
+    )
+    assert searched == ["two-sided"]

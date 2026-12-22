@@ -55,6 +55,7 @@ import warnings
 from typing import Any
 
 import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from autograd.tracer import getval
@@ -93,6 +94,7 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
+from .._prediction import ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -179,12 +181,51 @@ class AdditiveHazardsFitter(
     def Hf(self, x: Numeric, Z: Numeric, *params: Boxable) -> Boxable:
         """
         Cumulative hazard :math:`H_0(x) + x \\beta' Z` at ``x`` for
-        covariates ``Z``; ``params`` as for :meth:`hf`.
+        covariates ``Z``; ``params`` as for :meth:`hf`. At ``x = inf`` it
+        is the limit: ``H_0(inf)`` where :math:`\\beta' Z = 0`; otherwise
+        ``inf`` where the limiting hazard :math:`h_0(\\infty) + \\beta' Z`
+        is positive, ``-inf`` where it is negative (outside the support),
+        and ``nan`` where it is exactly 0 (the limit then depends on more
+        than the hazard).
         """
         # H(x | Z) = H_0(x) + integral_0^x beta'Z ds = H_0(x) + x * beta'Z.
         dist_params = np.array(params[: self.k_dist])
         beta = params[self.k_dist :]
-        return self.Hf_dist(x, *dist_params) + x * self._beta_Z(Z, beta)
+        bz = self._beta_Z(Z, beta)
+        at_inf = onp.isposinf(onp.asarray(getval(x), dtype=float))
+        if not onp.any(at_inf):
+            return self.Hf_dist(x, *dist_params) + x * bz
+        return self._Hf_at_inf(x, at_inf, bz, dist_params)
+
+    def _Hf_at_inf(
+        self, x: Numeric, at_inf: Any, bz: Boxable, dist_params: Any
+    ) -> Boxable:
+        """``Hf`` where some ``x`` is ``+inf``: there it is the limit of
+        ``H_0(x) + x beta'Z``, not ``inf - inf`` (nan) for a row with
+        ``beta'Z < 0`` (#1944). ``H_0`` grows like ``x h_0(inf)`` (its
+        slope is the hazard), so ``H(x | Z)`` grows like
+        ``x (h_0(inf) + beta'Z)``: ``+inf`` where that limiting hazard is
+        positive, ``-inf`` (outside the support, so ``nan`` in a model's
+        predictions) where it is negative, and ``H_0(inf)`` where
+        ``beta'Z`` is 0. Where it is exactly 0 and ``beta'Z`` is not, the
+        limit depends on more than the hazard's: ``nan``."""
+        x_fin = np.where(at_inf, 1.0, x)
+        H = self.Hf_dist(x_fin, *dist_params) + x_fin * bz
+        with onp.errstate(all="ignore"):
+            b = onp.asarray(getval(bz), dtype=float)
+            p = onp.asarray(getval(dist_params), dtype=float)
+            slope = onp.asarray(self.hf_dist(onp.inf, *p), dtype=float) + b
+            H0 = onp.asarray(self.Hf_dist(onp.inf, *p), dtype=float)
+            limit = onp.where(
+                b == 0,
+                H0,
+                onp.where(
+                    slope > 0,
+                    onp.inf,
+                    onp.where(slope < 0, -onp.inf, onp.nan),
+                ),
+            )
+        return np.where(at_inf, limit, H)
 
     # sf/ff/df and the log identities come from HazardIdentitiesMixin;
     # when the additive hazard is driven non-positive its log_df is nan
@@ -301,8 +342,8 @@ class AdditiveHazardsFitter(
             "data. The maximum is on the boundary, as a threshold's is at "
             "the smallest observation, not at a stationary point, so the "
             "standard errors and Wald bounds are approximate. A "
-            "proportional hazards model (e.g. {}PH) has no such "
-            "boundary.".format(worst[1], self.dist.name),
+            "proportional hazards model{} has no such "
+            "boundary.".format(worst[1], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -497,9 +538,13 @@ class AdditiveHazardsFitter(
             "about beta. The covariate effect is too protective for the "
             "additive model to fit without the hazard nearly vanishing, "
             "so beta sits at the boundary and the baseline is "
-            "distorted. A proportional hazards model (e.g. {}PH) keeps "
+            "distorted. A proportional hazards model{} keeps "
             "the hazard positive by construction.".format(
-                x[i], h[i], h[i] / h0[i], info[i] / total, self.dist.name
+                x[i],
+                h[i],
+                h[i] / h0[i],
+                info[i] / total,
+                ph_model_named(self.dist),
             ),
             stacklevel=caller_stacklevel(),
         )
@@ -780,9 +825,9 @@ class AdditiveHazardsFitter(
             raise ValueError(
                 "The additive hazards fit could not keep the hazard "
                 "h_0(x) + beta'Z positive at every observed time. A "
-                "proportional hazards model (e.g. {}PH) keeps the hazard "
+                "proportional hazards model{} keeps the hazard "
                 "positive by construction and may be more appropriate for "
-                "this data.".format(self.dist.name)
+                "this data.".format(ph_model_named(self.dist))
             )
         # One warning: a likelihood with no finite maximum in a coefficient
         # (a level with no events drives it to -inf, the likelihood rising

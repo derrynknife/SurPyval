@@ -18,7 +18,11 @@ import surpyval as sp
 from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import (
+    fresh_conformance_fit,
+    lift_weibull_ah_lr_gap,
+)
+from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
 )
@@ -306,7 +310,9 @@ def test_an_edge_solved_below_crit_is_silent():
     assert got[0] == 0.0 and got[1] > 0
 
 
-def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
+def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open(
+    monkeypatch,
+):
     # WeibullAH's shape at 1e-10: its profile deviance is level at 16.19
     # as the shape falls, its scale running to infinity with it (the
     # baseline hazard vanishing). The doubles pin the scale at their
@@ -317,7 +323,9 @@ def test_a_level_stretch_whose_scale_runs_past_the_doubles_is_open():
     # rule (1)), and the model gives no likelihood at 50 digits to check
     # further: the side is open, with the far-stop warning. (The limit
     # the side runs to, the baseline vanishing, is #1784: declared, it
-    # would make the side the edge, 0, without a warning.)
+    # would make the side the edge, 0, without a warning.) A test of the
+    # walk: WeibullAH refuses method='lr' to users.
+    lift_weibull_ah_lr_gap(monkeypatch)
     model = fresh_conformance_fit("WeibullAH")
     for bound, crit in (("two-sided", "41.82"), ("lower", "40.47")):
         with pytest.warns(RuntimeWarning) as caught:
@@ -927,3 +935,87 @@ def test_a_one_sided_bound_at_one_half_is_the_estimate(fit, name, bound):
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=0.5, bound=bound, method="lr")
     assert got == pytest.approx([estimate], rel=1e-12)
+
+
+_ONE_HALF_FITS = {
+    "Weibull": lambda: sp.Weibull.fit(np.r_[1:9, 9.5]),
+    "Exponential": lambda: sp.Exponential.fit(np.r_[1:9, 9.5]),
+    "Geometric": lambda: fresh_conformance_fit("Geometric"),
+    "Weibull[offset]": lambda: fresh_conformance_fit("Weibull[offset]"),
+    "Weibull[lfp]": lambda: fresh_conformance_fit("Weibull[lfp]"),
+    "Weibull[zi]": lambda: fresh_conformance_fit("Weibull[zi]"),
+    "WeibullPH": lambda: fresh_conformance_fit("WeibullPH"),
+}
+
+
+@pytest.mark.parametrize("name", list(_ONE_HALF_FITS))
+def test_a_functions_one_sided_bound_at_one_half_is_the_estimate(name):
+    # #1998: the region at a critical value of 0 is the fit, so the bound on
+    # a function is the function there, with no warning. On a distribution
+    # every one of these raised "AttributeError: status" (the search ran
+    # with each parameter held at its own interval, a point at this level);
+    # on a regression they were the estimate to about 1e-5.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _ONE_HALF_FITS[name]()
+        at = (np.array([[0.3, 0.1]]),) if name == "WeibullPH" else ()
+        x = np.ravel(model.qf(0.4, *at))[0]
+        calls = {
+            on: (model.cb, (x, *at), {"on": on}, getattr(model, on)(x, *at))
+            for on in ("sf", "ff", "Hf", "hf", "df")
+        }
+        calls["qf"] = (model.quantile_cb, (0.4, *at), {}, model.qf(0.4, *at))
+        calls["mean"] = (model.mean_cb, at, {}, model.mean(*at))
+        if name != "Geometric":  # (a discrete distribution has no rmst)
+            rmst = model.rmst(x, *at)
+            rmst = rmst["rmst"] if isinstance(rmst, dict) else rmst
+            calls["rmst"] = (model.rmst_cb, (x, *at), {}, rmst)
+        if name != "WeibullPH":
+            calls["mrl"] = (model.mrl_cb, (x,), {}, model.mrl(x))
+            calls["cs"] = (model.cs_cb, (1.0, x), {}, model.cs(1.0, x))
+    for what, (method, args, options, estimate) in calls.items():
+        for bound in ("lower", "upper"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = method(
+                    *args, alpha_ci=0.5, bound=bound, method="lr", **options
+                )
+            np.testing.assert_allclose(
+                np.ravel(got),
+                np.ravel(estimate),
+                rtol=1e-12,
+                err_msg=f"{what}, {bound}",
+            )
+
+
+def test_a_band_at_one_half_where_the_fit_reads_off_its_own_region():
+    # Taken to the search's coordinates and back, the estimate can read a
+    # deviance a hair above 0, and the region's boundary, traced before the
+    # bound is asked for, had no interval to be found in: these raised
+    # "ValueError: xtol too small (0 <= 0)" (about one Weibull sample in
+    # three, and both of the equivalent-time-scale fits).
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    rng = np.random.default_rng(0)
+    samples = [np.round(rng.weibull(2.0, 40) * 10, 3) for _ in range(12)]
+    calls = [(sp.Weibull.fit(x), (np.array([2.0, 9.0]),)) for x in samples]
+    for name in ("GammaEquivalence", "ExponentialEquivalence"):
+        case = CASE_BY_NAME[name]
+        calls.append((fresh_conformance_fit(name), (case.x[1:3],)))
+    for model, args in calls:
+        for bound in ("lower", "upper"):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = model.cb(*args, alpha_ci=0.5, bound=bound, method="lr")
+            np.testing.assert_allclose(got, model.sf(*args), rtol=1e-12)
+    # (whichever way the rounding falls on the machine at hand)
+    for deviance in (-1e-13, 0.0, 1e-13):
+        assert (
+            EstimateAtOneHalf._lr_crossing(
+                lambda u, value=deviance: value,
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                0.0,
+            )
+            is None
+        )

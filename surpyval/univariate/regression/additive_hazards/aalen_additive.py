@@ -54,12 +54,18 @@ from surpyval._bootstrap import (
 )
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
+    ARRAY,
+    FLOAT,
+    INT,
+    INTS,
+    NAN,
+    Field,
     SerialisableMixin,
-    require_model_tag,
-    stamp_schema,
+    Weighted,
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
-from surpyval.utils.dataframe import check_columns
+from surpyval.univariate.regression.regression_data import COVARIATE_META
+from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.removed_names import RemovedName, removed_arguments
@@ -84,7 +90,12 @@ from surpyval.utils.weights import (
     warn_if_few_effective,
 )
 
-from .._aliasing import aliased_columns, constant_columns, warn_aliased
+from .._aliasing import (
+    aliased_columns,
+    constant_columns,
+    warn_aliased,
+    warn_not_estimated,
+)
 from .._concordance import ConcordanceMixin
 from .._early_stop import beyond, warn_if_stopped
 from .._fit_skeleton import draws_by_row
@@ -102,13 +113,10 @@ from ..proportional_hazards._cox_bootstrap import (
     on_scale,
 )
 from ..regression_data import (
-    FrameDesign,
     NoLikelihoodMixin,
     check_covariate_width,
     prepare_Z,
-    restore_covariate_meta,
     semi_parametric_inputs,
-    serialise_covariate_meta,
 )
 
 if TYPE_CHECKING:
@@ -630,17 +638,28 @@ class AalenAdditiveModel(
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
         if method == "bootstrap":
-            return self._bootstrap_cumulative_cb(
+            out = self._bootstrap_cumulative_cb(
                 t, cols, alpha_ci, bound, n_boot, random_state
             )
-        refuse_unused_bootstrap_options(n_boot, random_state, method)
-        B = self._B_at(t)[:, cols]
-        se = np.sqrt(self._B_var_at(t)[:, cols])
-        if bound == "two-sided":
-            z = norm.isf(alpha_ci / 2)
-            return np.stack([B - z * se, B + z * se], axis=-1)
-        z = norm.isf(alpha_ci)
-        return B - z * se if bound == "lower" else B + z * se
+        else:
+            refuse_unused_bootstrap_options(n_boot, random_state, method)
+            B = self._B_at(t)[:, cols]
+            se = np.sqrt(self._B_var_at(t)[:, cols])
+            if bound == "two-sided":
+                z = norm.isf(alpha_ci / 2)
+                out = np.stack([B - z * se, B + z * se], axis=-1)
+            else:
+                z = norm.isf(alpha_ci)
+                out = B - z * se if bound == "lower" else B + z * se
+        # An aliased column's cumulative coefficient (nan in B) has no
+        # bound by any method, before the first event time too: its
+        # entries are nan, with one warning naming it.
+        held = np.isin(np.asarray(cols) - 1, self.aliased)
+        if held.any():
+            out = np.array(out, dtype=float)
+            out[:, held] = np.nan
+            warn_not_estimated([self.term_names[j] for j in cols[held]])
+        return out
 
     def _bootstrap_cumulative_cb(
         self,
@@ -678,6 +697,7 @@ class AalenAdditiveModel(
             estimate.ravel(),
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
             names=[f"{n} at {s:g}" for s in t for n in names],
         )
         out = out.reshape(estimate.shape + out.shape[1:])
@@ -1147,6 +1167,7 @@ class AalenAdditiveModel(
             estimate,
             nan_skip=True,
             instead="method='wald'",
+            alternative="method='wald'",
         )
         return out.reshape(shape + out.shape[1:])
 
@@ -1451,73 +1472,39 @@ class AalenAdditiveModel(
 
     # -- serialisation ------------------------------------------------------
 
-    def to_dict(self) -> dict:
-        """
-        Serialise the fitted model to a plain, JSON-serialisable dict:
-        the event times, ``B``, its variances and covariances, the
+    _model_tag = "AalenAdditiveModel"
+    _model_kind = "an Aalen additive model"
+    _dict_notes = """
+        The event times, ``B``, its variances and covariances, the
         penalty, the aliased columns and the covariates' names (or
         formula). Every prediction and bound round-trips exactly; the
         fitted rows, which :meth:`constant_effects_test` and
         :meth:`concordance` without data need, are not stored.
-
-        See Also
-        --------
-        from_dict, to_json, from_json
-        """
-        out: dict[str, Any] = {
-            "model": "AalenAdditiveModel",
-            "x": np.asarray(self.x, dtype=float).tolist(),
-            "B": np.asarray(self.B, dtype=float).tolist(),
-            "B_var": np.asarray(self.B_var, dtype=float).tolist(),
-            "B_cov": np.asarray(self._B_cov, dtype=float).tolist(),
-            "n_terms": int(self.B.shape[1]),
-            "penalizer": float(self.penalizer),
-            "aliased": self.aliased.tolist(),
-            "stopped_at": (
-                None if np.isnan(self.stopped_at) else float(self.stopped_at)
-            ),
-        }
-        if self.weighted:
-            # Schema 4: a reader without weights would take the robust
-            # variances for the optional variation.
-            out["weighted"] = True
-            out["effective_n"] = self.effective_n
-        serialise_covariate_meta(self, out)
-        return stamp_schema(out)
+    """
+    _fields = (
+        Field("x", ARRAY),
+        Field("B", ARRAY),
+        Field("B_var", ARRAY),
+        Field("B_cov", ARRAY, attr="_B_cov"),
+        Field("n_terms", INT, get=lambda model: model.B.shape[1]),
+        # "coef_penalty" is the key of a dict written before v0.27.
+        Field("penalizer", FLOAT, default=0.0, old_keys=("coef_penalty",)),
+        Field("aliased", INTS, attr="_aliased", get=lambda m: m.aliased),
+        Field("stopped_at", NAN, default=np.nan),
+        # Schema 4: a reader without weights would take the robust
+        # variances for the optional variation.
+        Weighted(),
+        COVARIATE_META,
+    )
 
     @classmethod
-    def from_dict(cls, model_dict: dict) -> AalenAdditiveModel:
-        """
-        Rebuild an Aalen additive model from a :meth:`to_dict` dictionary.
-
-        See Also
-        --------
-        to_dict, to_json, from_json
-        """
-        require_model_tag(
-            model_dict, "AalenAdditiveModel", "an Aalen additive model"
-        )
-        q = int(model_dict["n_terms"])
-        out = cls()
-        out.x = np.array(model_dict["x"], dtype=float)
-        k = out.x.size
-        out.B = np.array(model_dict["B"], dtype=float).reshape(k, q)
-        out.B_var = np.array(model_dict["B_var"], dtype=float).reshape(k, q)
-        out._B_cov = np.array(model_dict["B_cov"], dtype=float).reshape(
-            k, q, q
-        )
-        # "coef_penalty" is the key of a dict written before v0.27.
-        out.penalizer = float(
-            model_dict.get("penalizer", model_dict.get("coef_penalty", 0.0))
-        )
-        out._aliased = np.array(model_dict["aliased"], dtype=int)
-        stop = model_dict.get("stopped_at")
-        out.stopped_at = float("nan") if stop is None else float(stop)
-        if model_dict.get("weighted") is True:
-            out.weighted = True
-            out.effective_n = model_dict.get("effective_n")
-        restore_covariate_meta(out, model_dict)
-        return out
+    def _from_fields(cls, values: dict[str, Any]) -> AalenAdditiveModel:
+        q = values.pop("n_terms")
+        k = values["x"].size
+        values["B"] = values["B"].reshape(k, q)
+        values["B_var"] = values["B_var"].reshape(k, q)
+        values["_B_cov"] = values["_B_cov"].reshape(k, q, q)
+        return cls()
 
 
 def _check_alpha(alpha_ci: Any) -> None:
@@ -1798,28 +1785,7 @@ class AalenAdditive_(FitterRepr):
         entry times, if any, as ``tl_col``, and sampling weights, if any,
         as ``w_col`` (the ``w`` of :meth:`fit`).
         """
-        from surpyval.utils.dataframe import as_pandas as _as_pandas
-
-        df = _as_pandas(df)
-        check_columns(
-            df,
-            x_col=x_col,
-            c_col=c_col,
-            n_col=n_col,
-            tl_col=tl_col,
-            w_col=w_col,
-        )
-        design = FrameDesign(df, Z_cols, formula)
-        return design.fit(
-            self.fit,
-            design.column(x_col),
-            design.Z,
-            c=design.column(c_col),
-            n=design.column(n_col),
-            tl=design.column(tl_col),
-            penalizer=penalizer,
-            w=design.column(w_col),
-        )
+        return fit_from_columns(self, locals(), design=True)
 
 
 AalenAdditive = AalenAdditive_()
