@@ -2239,6 +2239,14 @@ def _newton_steps(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
         return out
 
 
+#: The steps of a search for a mode far from the fit (:func:`modes`).
+#: Where a hazard that grows exponentially with the marker dominates the
+#: objective, a step lowers its logarithm by about 1, and the logarithm of
+#: a double is at most 709. (After 200 steps from the mode at the fit, an
+#: objective of 1e143 was 2e56, and was taken for the mode's, -3449.)
+_FAR_STEPS = 1000
+
+
 def modes(
     theta: dict,
     layout: Layout,
@@ -2250,25 +2258,46 @@ def modes(
     readings: bool = True,
     start: npt.NDArray | None = None,
     upper: npt.NDArray | None = None,
+    far: bool = False,
 ) -> tuple[npt.NDArray, npt.NDArray]:
     """Each item's mode of the integrand over its varying parameters and
     the Cholesky factor of the inverse of its (Gauss-Newton) curvature
     there, by damped Gauss-Newton steps (``upper``: as for
-    :func:`_mode_objective`)."""
+    :func:`_mode_objective`), from the prior's mean or from ``start``.
+
+    ``far``: the parameters may be far from those ``start`` was found at.
+    Each item's search is then from ``start`` or the prior's mean,
+    whichever is better for it, and takes up to ``_FAR_STEPS``."""
     theta = numeric_theta(theta)
     V = list(layout.varying)
     N = len(arrays.w)
     scale = _prior_scale(theta)
-    if start is None:
-        b = np.asarray(theta["mu"], dtype=float)[V][None, :] + (
-            arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
-        )
-    else:
-        b = np.array(start, dtype=float)
+    prior_mean = np.asarray(theta["mu"], dtype=float)[V][None, :] + (
+        arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
+    )
+    b = prior_mean if start is None else np.array(start, dtype=float)
     f, g, H = _mode_objective(
         theta, layout, path, arrays, b, d, t, centre, readings, upper
     )
-    for _ in range(200):
+    if far and start is not None:
+        f_mean, g_mean, H_mean = _mode_objective(
+            theta,
+            layout,
+            path,
+            arrays,
+            prior_mean,
+            d,
+            t,
+            centre,
+            readings,
+            upper,
+        )
+        better = (f_mean < f) | ~np.isfinite(f)
+        b = np.where(better[:, None], prior_mean, b)
+        f = np.where(better, f_mean, f)
+        g = np.where(better[:, None], g_mean, g)
+        H = np.where(better[:, None, None], H_mean, H)
+    for _ in range(_FAR_STEPS if far else 200):
         step = _newton_steps(H, g)
         step = np.where(np.isfinite(step), step, 0.0)
         size = np.ones(N)
@@ -2558,12 +2587,18 @@ def log_integrand(
 
 
 def place(
-    u: npt.NDArray, model: Model, arrays: JointArrays, starts: tuple
+    u: npt.NDArray,
+    model: Model,
+    arrays: JointArrays,
+    starts: tuple,
+    far: bool = False,
 ) -> tuple:
     """The adaptive nodes of every item at ``u``, for its likelihood and
     (truncated items) its probability of being in the data -- of reaching
     its entry age and, if right truncated, failing by its right
-    truncation -- and the modes to start the next placement from."""
+    truncation -- and the modes to start the next placement from.
+    ``starts`` and ``far``: where each mode is searched from
+    (:func:`modes`)."""
     theta = model.layout.unpack(np.asarray(u, dtype=float))
     lik_start, entry_start = starts
     mode, root = modes(
@@ -2576,6 +2611,7 @@ def place(
         model.centre,
         start=lik_start,
         upper=arrays.U,
+        far=far,
     )
     if model.laplace:
         if arrays.truncated.any():
@@ -2614,6 +2650,7 @@ def place(
             readings=False,
             start=entry_start,
             upper=sub.Rt,
+            far=far,
         )
         entry = adaptive_nodes(e_mode, e_root, GH_FIT, model.prune)
     return (nodes, entry), (mode, e_mode)

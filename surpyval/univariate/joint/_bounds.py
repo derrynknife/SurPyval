@@ -140,15 +140,20 @@ def region(model: JointModel) -> Any:
     def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
         """The internal parameters of the likelihood's model ``lik`` at
         its reported ones ``own``, each item's nodes there, and its mode
-        (searched from ``start``)."""
+        (searched from ``start``, or from the prior's mean where that
+        is better for the item)."""
         th = internal_theta(own, lik.layout, refs)
         u = lik.layout.pack(
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
         )
-        return th, *place(u, lik, arrays, start)
+        return th, *place(u, lik, arrays, start, far=True)
 
     # Where each item's mode is searched from: its mode at the fit, on the
-    # model the fit is on, and the prior's mean on one with other edges.
+    # model the fit is on, or the prior's mean where that is the better
+    # start (far out, from the mode at the fit alone, the search ran out of
+    # steps and said nothing: a log-likelihood of -336 read as -2e56, and a
+    # search for a bound among such values had no end in reach), and the
+    # prior's mean on a model with other edges.
     # Never the mode at the last point evaluated: the likelihood is then a
     # function of the parameters alone. (From the modes of a point far out
     # no step was an improvement, and the likelihood read as 0 at every

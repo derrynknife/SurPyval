@@ -660,6 +660,46 @@ def test_the_likelihood_does_not_depend_on_the_point_asked_before():
     assert lower == pytest.approx([0.8342089050], rel=1e-8)
 
 
+#: Points far from three fits of ``truth`` below, in the order of
+#: ``parameter_names`` (a, b, sd_a, sd_b, corr_a_b, sd_noise, alpha, beta,
+#: marker_effect), with the negative log-likelihood there: as found by
+#: walking out from the fit in 40 steps, and in 400, each item's mode
+#: searched from the last step's.
+_FAR = {
+    (12, 125): (
+        [-0.7698, -2.392e-5, 91.38, 2.551e-3, -0.99, 2.726, 1.857e5, 2.873]
+        + [92.81],
+        335.7217765,
+    ),
+    (18, 9): (
+        [2.17149, 0.0276131, 2.10073, 0.220082, -0.425708, 0.642343, 1924.36]
+        + [3.53632, 66.2208],
+        636.0996017,
+    ),
+    (12, 1): (
+        [2.25799, 0.00476714, 3.06893, 0.00844934, 0.999, 1.36552, 1.20681]
+        + [30.2078, 11.0536],
+        8889.9608677,
+    ),
+}
+
+
+@pytest.mark.parametrize("n, seed", _FAR)
+def test_the_likelihood_far_from_the_fit(n, seed):
+    # The search for each item's mode started from its mode at the fit and
+    # ended after 200 steps, wherever it was: these read 2e56, 8e54 and
+    # 15080. A search for a 99% bound among such values had no end in reach
+    # (0.33 took four minutes). At the second and third 200 steps are not
+    # enough from the prior's mean either.
+    truth = {**TRUTH, "sd_a": 1.8, "sd_b": 1.5 / 365, "marker_effect": 1.6}
+    items, _ = simulate(n=n, seed=seed, every=60.0, truth=truth)
+    model = WeibullJointPH.fit(surpyval.SurpyvalData.from_items(items))
+    assert model.maximum == "verified"
+    point, expected = _FAR[n, seed]
+    got = _bounds.region(model).neg_ll(np.array(point))
+    assert got == pytest.approx(expected, rel=1e-8)
+
+
 def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     # The fit holds the nodes while it searches, and the region places
     # them at each point: beside this fit, a verified maximum, a point's
