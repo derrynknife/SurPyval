@@ -328,7 +328,8 @@ v0.34 (unreleased)
   ch. 14), its acceleration from the jackknife over the same units, on
   the shared engine (``surpyval._bootstrap``), now on:
   ``CopulaModel.param_cb``, ``cb``, ``kendall_tau_cb`` and
-  ``spearman_rho_cb`` (the jackknife over the rows; a measure's interval
+  ``spearman_rho_cb`` (the jackknife leaving out one unit at a time, a
+  row of count ``n`` being ``n`` units; a measure's interval
   is the BCa interval of the measure itself);
   ``DestructiveDegradationModel.cb`` (over the specimens);
   ``DiscreteTimeRegressionModel.param_cb`` (over the units);
@@ -343,7 +344,8 @@ v0.34 (unreleased)
   (``PanelMultiState``, ``PanelMultiStateRegression``) ``cb``,
   ``param_cb`` and ``sojourn_cb`` (over the subjects). The jackknife's
   refits are kept with the bootstrap's; a jackknife refit that fails is
-  left out and counted in a warning. Each is checked against the
+  left out and counted in a warning, on every call that reads the kept
+  refits. Each is checked against the
   textbook formula computed from refits made by hand. The percentile
   bootstrap's numbers are unchanged.
 - ``DiscreteTimeRegressionModel.cb(method="bca")``,
@@ -433,6 +435,41 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- A BCa bound read from a jackknife some of whose refits failed says so
+  on every call (#1907). The jackknife's refits are kept on the model,
+  and "k of the n jackknife refits (one unit left out) failed" was
+  warned only when they were first drawn, so a second ``method="bca"``
+  call, or a bound on another quantity of the same fit, gave a bound
+  from the partial jackknife without it; the bootstrap's own refits
+  were already warned of on every call. This was so for every model
+  that keeps its jackknife refits, the univariate distributions,
+  regressions and mixtures included (models that draw their jackknife
+  again on each call warned every time already). The warning's text is
+  unchanged; no number changes.
+- A copula model restored with ``from_dict`` refuses ``method="bca"``
+  and ``method="bootstrap"`` naming the method given and
+  ``method="wald"``, which works from the saved covariance (#1907): it
+  said only "A bootstrap refits the model to resamples of its data, and
+  a model restored from a dictionary keeps none: refit the model to the
+  data for bootstrap bounds." It now says, for ``method="bca"``,
+  "method='bca' refits the model to resamples of its data, and a model
+  restored from a dictionary keeps none. Use method='wald' (the
+  default), from the saved covariance, or refit the model to its data
+  for method='bca'." Where the restored model has no Wald bound either
+  (saved without its covariance, or a joint probability with a
+  non-parametric margin), it says "method='bca' refits the model to
+  resamples of its data, and a model restored from a dictionary keeps
+  none. Its Wald bound is unavailable here too (method='wald' says
+  why): refit the model to its data for method='bca'." A copula model
+  built with ``from_params`` said "A bootstrap refits the model to
+  resamples of its data, and this model was built from its parameters
+  with `from_params`: fit it to data for bounds." and now says
+  "method='bca' refits the model to resamples of its data, and this
+  model was built from its parameters with `from_params`: fit it to
+  data for bounds." (``'bootstrap'`` in each where that was the method
+  given). The refusal of the Wald ``cb`` with a non-parametric margin
+  says to refit a restored model to its data, where it named the
+  bootstrap, which such a model has not.
 - The Wald ``quantile_cb`` (the default) now warns where the probability
   asked for is near the share that can ever fail (``lfp=True`` and the
   cure regressions) or the share failed at 0 (``zi=True`` and the
@@ -974,6 +1011,9 @@ v0.34 (unreleased)
 
 **Maintenance.**
 
+- The panel regression's BCa reference test checks the same textbook
+  interval on 30 subjects (80 before), in about a third of the time
+  (#1907).
 - CI's layout (``actions.yml``; ``DECISIONS.md``, 19 Dec 2026). A push to
   ``dev`` (the draft pull request into ``main``) runs 3.12 in full in
   twelve parts (from eight), and 3.11 and 3.13 in two parts each: the
@@ -1107,6 +1147,9 @@ v0.34 (unreleased)
 
 **Documentation.**
 
+- The multivariate guide and this changelog say what the copula's BCa
+  jackknife leaves out: one unit at a time, a row of count ``n`` being
+  ``n`` units (they said "the rows") (#1907).
 - :doc:`Parametric Estimation` says a Wald bound does not exist where the
   inverse of the observed information has a negative or non-finite
   variance, as the warning says (it said "negative").

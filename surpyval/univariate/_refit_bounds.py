@@ -24,10 +24,11 @@ from surpyval._bootstrap import (
     check_refits,
     jackknife_acceleration,
     jackknife_draws,
-    jackknife_fits,
+    kept_jackknife_fits,
     past_half,
     percentile_interval,
     refuse_past_half,
+    warn_jackknife,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -90,9 +91,11 @@ class RefitBounds:
         check_refits(n_boot, random_state)
 
     def jackknife(self) -> list:
-        """The model refitted with each unit left out, kept."""
+        """The model refitted with each unit left out, kept; a count of
+        its failed refits is warned on every call."""
         if "jackknife" not in self._kept:
-            self._kept["jackknife"] = jackknife_fits(self.resampling())
+            self._kept["jackknife"] = kept_jackknife_fits(self.resampling())
+        warn_jackknife(self._kept["jackknife"])
         return self._kept["jackknife"]
 
     def interval(
