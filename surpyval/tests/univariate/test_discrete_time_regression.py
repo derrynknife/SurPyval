@@ -278,7 +278,7 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     """The same seed gives the same refits: the same bounds, and one
     warning each counting the same refits with no finite maximum (16
     units, a binary covariate: a resample can leave a level without a
-    failure)."""
+    failure). (cb's other warning is tested below.)"""
     m = DiscreteTimeRegression.fit(X, Z, C)
     kw = {"method": "bootstrap", "n_boot": 30, "random_state": 4}
     with warnings.catch_warnings(record=True) as caught:
@@ -287,7 +287,7 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         b = m.cb(3, Z[0], **kw)
         pc = m.param_cb("coef_0", **kw)
     assert_allclose(a, b)
-    said = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught if "refits" in str(w.message)]
     assert len(said) == 3 and len(set(said)) == 1
     assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
     assert "4 with no finite maximum, kept" in said[0]
@@ -295,6 +295,57 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
     assert pc[0] < m.beta[0] < pc[1]
     with pytest.raises(ValueError, match="n_boot"):
         m.cb(3, Z[0], method="bootstrap", n_boot=1)
+
+
+def _said(call):
+    """What ``call()`` gives, and its warnings that a curve's bootstrap
+    bounds are approximate."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        got = call()
+    return got, [w for w in caught if "are approximate" in str(w.message)]
+
+
+def test_bootstrap_bounds_on_a_curve_warn_that_they_are_approximate():
+    """Each refit's curve is read at covariates scaled as the original fit
+    scaled them: every bootstrap ``cb`` says so once, however many counts
+    it is asked for, and names the methods that do not do it."""
+    m = DiscreteTimeRegression.fit(X, Z, C)
+    kw = {"n_boot": 20, "random_state": 4}
+    for on in ("sf", "ff", "Hf", "hf"):
+        for bound in ("two-sided", "lower"):
+            _, said = _said(
+                lambda: m.cb(
+                    [2, 3, 5],
+                    Z[0],
+                    on=on,
+                    bound=bound,
+                    method="bootstrap",
+                    **kw,
+                )
+            )
+            assert len(said) == 1, (on, bound)
+            assert said[0].category is UserWarning
+            assert said[0].filename == __file__
+            assert "method='lr' or method='wald'" in str(said[0].message)
+    # (the numbers are the refits' percentiles, as they were)
+    got, _ = _said(lambda: m.cb(3, Z[0], on="Hf", method="bootstrap", **kw))
+    assert_allclose(got, [0.6649208, 850.5781], rtol=1e-6)
+
+
+def test_other_bounds_do_not_warn_that_they_are_approximate():
+    m = DiscreteTimeRegression.fit(X, Z, C)
+    kw = {"n_boot": 20, "random_state": 4}
+    for call in (
+        lambda: m.cb(3, Z[0]),
+        lambda: m.cb(3, Z[0], method="lr"),
+        lambda: m.param_cb("coef_0", method="bootstrap", **kw),
+        # with no covariate there is nothing to scale
+        lambda: DiscreteTimeRegression.fit(X, c=C).cb(
+            3, method="bootstrap", **kw
+        ),
+    ):
+        assert _said(call)[1] == []
 
 
 def test_param_cb_wald_is_the_summary(model):
