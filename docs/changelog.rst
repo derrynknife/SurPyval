@@ -409,9 +409,14 @@ v0.34 (unreleased)
   not reject any rate, however large (visits a fast exchange between two
   states explains about as well as the fit), the bound is ``inf``, and
   that of the mean stay 0; where the profile crosses the critical value,
-  the bound is the crossing (``sojourn_cb('ill', alpha_ci=0.2,
-  bound='lower')`` of the conformance fixture is 0.1123, for 1.6e-15 on
-  some builds). Fits, and Wald, bootstrap and BCa bounds, are unchanged.
+  a bound of ``param_cb`` or ``sojourn_cb`` is the crossing
+  (``sojourn_cb('ill', alpha_ci=0.2, bound='lower')`` of the conformance
+  fixture is 0.1123, for 1.6e-15 on some builds). ``cb`` reads the same
+  corrected probabilities. Fits whose rates are not large, and their Wald
+  bounds, are unchanged. A bootstrap or BCa bound changes where a refit
+  ran off to a large rate (such refits have no finite maximum, before and
+  after, and are counted in the bound's warning); every other refit is
+  the same.
 - Likelihood-ratio bounds of ``PanelMultiState`` (with no covariates,
   periods or misclassification) on a fit with an intensity estimated at 0
   could stop short of their region with no warning (#1954): the search
