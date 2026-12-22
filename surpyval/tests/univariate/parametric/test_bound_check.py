@@ -361,7 +361,9 @@ def test_regressions_agree(ph):
     xr = np.column_stack([X / 2, X]).ravel()
     c = np.column_stack([0 * C + 1, C]).ravel()
     Zt = np.column_stack([Z, 1 - Z]).ravel()
-    tvc = surv.WeibullPH.fit_tvc(i, xl, xr, c, Zt)
+    tvc = [
+        f.fit_tvc(i, xl, xr, c, Zt) for f in (surv.WeibullPH, surv.WeibullAFT)
+    ]
     for model, name in (
         (ph, "beta"),
         (named, "load"),
@@ -371,7 +373,9 @@ def test_regressions_agree(ph):
         (centred, "coef_0"),
         (only, "coef_0"),
         (centred_only, "coef_0"),
-        (tvc, "coef_0"),
+        (tvc[0], "coef_0"),
+        (tvc[1], "alpha"),
+        (tvc[1], "coef_0"),
     ):
         check = model.bound_check(name)
         assert check.status == ["agrees", "agrees"], check
