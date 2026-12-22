@@ -138,6 +138,12 @@ PROPERTIES: dict[str, str] = {
         "first time and holds (or is NaN) after the last, for every "
         "function alike"
     ),
+    # test_bound_check.py, for the models with ``bound_check``.
+    "bound_check": (
+        "the likelihood-ratio param_cb bounds at 0.05 are where the "
+        "ordinary fit, the parameter held there, falls by the chi-squared "
+        "critical value (#2004)"
+    ),
     # test_surviving_level.py, for the cases of SURVIVING_LEVEL.
     "surviving_level": (
         "level_at(t, y0=, t0=, given_survival=True) has all its mass below "
@@ -531,6 +537,7 @@ _APPLICABLE: dict[str, frozenset[str]] = {
     "aliasing_constant": frozenset(WITH_COVARIATES),
     "covariate_scale": frozenset(WITH_COVARIATES),
     "random_sf": frozenset({REGRESSION}),
+    "bound_check": frozenset({UNIVARIATE, REGRESSION}),
 }
 for _prop in PROPERTIES:
     _APPLICABLE.setdefault(_prop, _EVERY)

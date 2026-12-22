@@ -15,6 +15,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `bound_check(x, on="param", alpha_ci=0.05, bound="two-sided", method="lr", values=None, bound_options=None)` on `Parametric` and `ParametricRegressionModel`, returning a `BoundCheck`. The parameter is held at the bound by the ordinary `fit(fixed=)`; `2 (neg_ll(held) - neg_ll(fit))` is compared with the chi-squared critical value. The module uses nothing under `surpyval/_likelihood_ratio/`. Only `on="param"` for now; `on` leaves room for functions. | the maintainer | `coverage_check` measures a method, not the number in hand, and the check after a likelihood-ratio search is part of the search. | decided |
+| A drop agrees within 1e-4 of the one expected, relative, and 1e-6 beyond it. | proposed | Measured over every registered case with a likelihood-ratio `param_cb` and `fixed=`, at 0.2, 0.05 and 0.01: a bound's drop is within 6e-5 of the one expected (a fit to large counts; 1e-6 elsewhere), and moving a bound by 1% of its distance from the estimate changes its drop by 1.4e-4 or more (a `Weibull` limited-failure fit whose upper bound is 1e4 times its estimate; 4e-4 or more elsewhere), but on an `ExpoWeibull`'s sides that are almost level (3e-5). One percent of the bound's own value is no measure: a coefficient's bound can be near 0. | proposed |
+| A drop below the one expected is "short" whatever the held refit reached; one that matches or is larger needs a verified maximum. A larger one is refitted once more in steps from the estimate before it is called "past". | proposed | A refit that stops short of its maximum gives too large a drop, never too small. | proposed |
+| The conformance property (`conformance/test_bound_check.py`) runs at 0.05 on 74 of the 103 cases: those of about ten seconds or less, and three slower ones so that every regression family is kept; the others are listed there (`BY_HAND`). | proposed | Every case adds about 30 minutes of one process to a run, these five to six (both on a loaded four-core machine). | proposed |
+| `check.agrees` is `True` only where every side asked for was judged and agrees, `False` where any side fails or could not be confirmed, `None` where none fails but one is open (or the method has no expected drop). | proposed (in review) | An open side is not judged, and a wrong one would come back confirmed. | done |
+| A side at the edge of the parameter's space is "open" and not judged; so is one where the likelihood ends on the data (a `Uniform`'s end on the extreme observation), found by a refit held a hair past it. A fit with weights is refused, whatever the method. | proposed | There is nothing past an edge to hold. A weighted pseudo-likelihood's drop is not chi-squared, so it has no p-value. | proposed |
+
 ### The Wald bound on a quantile near an estimated share (22 Dec 2026, #2013)
 
 | Decision | By | Reason | Status |
