@@ -1350,7 +1350,7 @@ class ParametricPanelMultiStateRegression(
         covariate is estimated."""
         from surpyval.multistate._bounds import warn_may_stop_short
 
-        searched = np.any((est > 0) & (est < span))
+        searched = bool(np.any((est > 0) & (est < span)))
         if bound != "two-sided" and alpha_ci == 0.5:
             searched = False
         if searched and np.any(np.isfinite(self.betas)):
