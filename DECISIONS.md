@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### The bootstrap bound on an additive hazards mean on a positive support (22 Dec 2026, #2006)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The rule of #1939 for a baseline on the whole line holds on a positive support too: a refit whose additive hazard is negative somewhere has no mean at that row, is left out of the row's interval and counted in one warning, and past half of the refits the bound is refused, here naming `method='wald'`. A row with no mean at the estimate has a `nan` bound, and the engine is no longer asked for one. | proposed | `mean()` is `nan` there, and the integral of `exp(-H)` that the bounds read is a number, or `inf`, for something that is no distribution. One rule for every baseline. | done |
+| Whether a refit has a mean is read from its parameters, `beta'(Z - center)` against the least value of its baseline hazard (`_hazard_floor`), and from `mean()` only on a baseline where that value is not known. | proposed | `mean()` and the warning of the Wald bound on the mean read the same floor. Compared with `mean()` on 11 baselines, 1,056 rows: no disagreement. | done |
+
 ### Likelihood-ratio searches with `lfp_p` estimated at or near 1 (22 Dec 2026, #2026)
 
 | Decision | By | Reason | Status |
