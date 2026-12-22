@@ -79,6 +79,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     check_n_boot,
     check_refits,
+    offered_alternative,
     percentile_interval,
 )
 from surpyval._parameter_bounds import ParameterBoundsMixin
@@ -1124,6 +1125,9 @@ class IntervalCoxPHModel(
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
+                alternative=offered_alternative(
+                    lambda m: bound_method(self, "param_cb", m), ("lr",)
+                ),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -1332,6 +1336,8 @@ class IntervalCoxPHModel(
             estimate=point,
             nan_skip=True,
             instead="an earlier time, which more of the refits reach",
+            alternative="a parametric fit (such as WeibullPH), whose curves "
+            "have bounds that need no refits",
         )
         nan = np.isnan(point)
         if bound == "two-sided":

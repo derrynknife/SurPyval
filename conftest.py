@@ -197,8 +197,9 @@ def pytest_addoption(parser):
         help=(
             "in surpyval/tests/conformance, keep one parametrisation of "
             "each test per registered case (the one whose id has the "
-            "smallest CRC-32), so every model meets every conformance "
-            "test once; the release run's 3.11 and 3.13 jobs run this "
+            "smallest CRC-32, and the first not marked slow where that "
+            "one is), so every model meets every conformance "
+            "test; the release run's 3.11 and 3.13 jobs run this "
             "sample, and 3.12 the whole suite"
         ),
     )
@@ -557,9 +558,13 @@ CONFORMANCE = "surpyval/tests/conformance/"
 def _sampled_out(items):
     """The conformance tests ``--conformance-sample`` leaves out: of each
     test function's parametrisations with a registered ``case``, all but
-    the one whose parametrize id has the smallest CRC-32, for each case.
-    Tests with no ``case`` parameter are all kept. Read from the ids and
-    the parameters alone, so every process makes the same choice."""
+    the one whose parametrize id has the smallest CRC-32, for each case,
+    and, where that one is marked slow, the first by the same order that
+    is not. So the sample of the tests not marked slow (``-m 'not slow'``,
+    which deselects before this) is part of the whole sample: what a push
+    runs on 3.11 and 3.13 the release runs too. Tests with no ``case``
+    parameter are all kept. Read from the ids, the parameters and the
+    marks alone, so every process makes the same choice."""
     chosen = {}
     for item in items:
         callspec = getattr(item, "callspec", None)
@@ -569,10 +574,14 @@ def _sampled_out(items):
         name = getattr(case, "name", None)
         if not isinstance(name, str):
             continue
-        key = (item.nodeid.split("[", 1)[0], name)
+        test = item.nodeid.split("[", 1)[0]
         rank = (zlib.crc32(callspec.id.encode()), callspec.id)
-        if key not in chosen or rank < chosen[key][0]:
-            chosen[key] = (rank, item.nodeid)
+        keys = [(test, name, "any")]
+        if item.get_closest_marker("slow") is None:
+            keys.append((test, name, "not slow"))
+        for key in keys:
+            if key not in chosen or rank < chosen[key][0]:
+                chosen[key] = (rank, item.nodeid)
     keep = {nodeid for _, nodeid in chosen.values()}
     out = set()
     for item in items:

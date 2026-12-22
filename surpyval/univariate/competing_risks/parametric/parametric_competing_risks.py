@@ -1499,12 +1499,18 @@ class ParametricCompetingRisks(
             # factorises, so its profile over the model's likelihood is
             # over its own parameters alone; for a joint fit, its Wald
             # bound is from its block of the joint covariance).
+            from surpyval._bootstrap import taking
             from surpyval._likelihood_ratio.check import bound_as_asked
 
             try:
                 # (a likelihood-ratio warning names what this model offers:
-                # its bootstrap, not the cause model's coverage_check)
-                with bound_as_asked(instead="Use method='bootstrap'"):
+                # its bootstrap, not the cause model's coverage_check; a
+                # bootstrap warning, only the bounds this method takes:
+                # not the pivotal one of a cause fitted by MPP)
+                with (
+                    bound_as_asked(instead="Use method='bootstrap'"),
+                    taking(_CB_METHODS),
+                ):
                     out = self.models[event].cb(
                         t,
                         on=on,
@@ -1627,9 +1633,10 @@ class ParametricCompetingRisks(
         from surpyval._bootstrap import percentile_interval
 
         found = _bounds.refits(self, n_boot, random_state)
+        alternative = _bounds.no_refits_alternative(self)
         found.warn(
-            advice="treat the bounds as rough, or use method='lr' or "
-            "method='wald'"
+            advice="treat the bounds as rough"
+            + ("" if alternative is None else f", or use {alternative}")
         )
         if on == "cif":
             est = self.cif(t, event)
@@ -1650,8 +1657,13 @@ class ParametricCompetingRisks(
                 lambda fit: _bounds.refit_value(fit, on, t, event),
                 alpha_ci,
                 bound,
+                alternative,
             )
-        return np.asarray(percentile_interval(draws, alpha_ci, bound, est))
+        return np.asarray(
+            percentile_interval(
+                draws, alpha_ci, bound, est, alternative=alternative
+            )
+        )
 
     def _cb_all_cause(
         self, t: npt.NDArray, on: str, alpha_ci: float, bound: str
@@ -1908,9 +1920,10 @@ class ParametricCompetingRisks(
             from surpyval._bootstrap import percentile_interval
 
             found = _bounds.refits(self, n_boot, random_state)
+            alternative = _bounds.no_refits_alternative(self)
             found.warn(
-                advice="treat the interval as rough, or use method='lr' or "
-                "method='wald'",
+                advice="treat the interval as rough"
+                + ("" if alternative is None else f", or use {alternative}"),
                 what="interval",
             )
             draws = np.empty((len(found.fits), 1))
@@ -1930,11 +1943,18 @@ class ParametricCompetingRisks(
                         ),
                         alpha_ci,
                         "two-sided",
+                        alternative,
                     )
                 )
             else:
                 lo, hi = np.ravel(
-                    percentile_interval(draws, alpha_ci, "two-sided", [mu])
+                    percentile_interval(
+                        draws,
+                        alpha_ci,
+                        "two-sided",
+                        [mu],
+                        alternative=alternative,
+                    )
                 )
         out["lower"], out["upper"] = float(lo), float(hi)
         return out

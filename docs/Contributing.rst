@@ -70,8 +70,8 @@ and nowhere else unless you install it and ask.
 ``--run-calibration`` runs the statistical calibration studies (confidence
 interval coverage, test size and power, estimator bias; hours on four
 cores now, so run a study, not all of them), which run in full weekly
-on ``main`` and as a smoke run in the release run (see "Calibration
-studies: weekly in full, a smoke run in the release" below;
+on ``main`` and as a smoke run in the release run and nightly (see
+"Calibration studies: weekly in full, a smoke run in the release" below;
 ``--calibration-smoke`` runs them as the release does). Each coverage
 check prints one line per cell (``-rP`` shows them for
 passing tests), and the run ends with a "pooled calibration coverage"
@@ -587,14 +587,28 @@ new default, a convention made consistent) is listed under **Changed** or
 model means, the model is converted as it loads (as 0.27 does for the
 distributional regression's coefficient signs).
 
-Continuous integration (``.github/workflows/actions.yml``) therefore runs
-once, on the **pull request from dev into main** (the release), and on
-nothing else: not on pull requests into ``dev`` and not on pushes to any
-branch. It tests the pull request's merge result, and each new push to
-``dev`` cancels the release pull request's out-of-date run, so only the
-latest ``dev`` is tested. Before pushing a change, run the tests for what it
-touches with the commands under "Running things" above; the full suite runs
-in that release run (or locally when the maintainer asks for it).
+Continuous integration (``.github/workflows/actions.yml``) runs on a **pull
+request from dev into main**, and nightly; not on pull requests into ``dev``
+and not on pushes to any branch. A pull request run tests the pull request's
+merge result, and each new push to ``dev`` cancels the pull request's
+out-of-date run, so only the latest ``dev`` is tested. Before pushing a
+change, run the tests for what it touches with the commands under "Running
+things" above; the full suite runs in the release run (or locally when the
+maintainer asks for it).
+
+Two kinds of pull request from ``dev`` into ``main`` exist, one at a time
+(GitHub allows one open pull request between the same two branches): the
+**CI check of dev**, a *draft* that is never merged, which tests each push
+to ``dev``; and the **release**, which is not a draft. The workflow's
+``plan`` job tells them apart by the pull request's draft state
+(``DECISIONS.md``, 19 Dec 2026): a draft gets
+the push set below, and anything else the full release set, so a release can
+never run the reduced set by mistake (a draft cannot be merged). To release,
+close the draft check and open the release pull request, not as a draft.
+Once the publish workflow has finished, reopen the draft check of dev (or
+open a new one, as a draft): with none open, a push to ``dev`` runs nothing.
+Not sooner: a draft's run at the released commit would be the latest there,
+and the publish workflow refuses a run of the reduced set.
 
 .. list-table::
    :header-rows: 1
@@ -604,15 +618,29 @@ in that release run (or locally when the maintainer asks for it).
      - Jobs
    * - Pull request into ``dev``
      - none
-   * - Pull request into ``main`` (the release)
-     - lint, the test suite with the conformance suite: in full on 3.12
-       (eight parts that run at once; it measures coverage), and on 3.11
-       and 3.13 without the long tests and with a sample of the
-       conformance suite (four parts each; see "The 3.11 and 3.13
-       subsets" below), the docstring examples on each interpreter, every
-       calibration study as a smoke run and the scenario cards (on 3.12,
-       in jobs that run at once), the wheel check and the documentation
-       build
+   * - Push to ``dev`` (the draft pull request into ``main``)
+     - lint; the test suite with the conformance suite in full on 3.12
+       (twelve parts that run at once; it measures coverage); on 3.11 and
+       3.13 two parts each: the conformance sample of the tests not marked
+       slow (``-m 'not slow' --conformance-sample``) and the modules in
+       which a part on 3.11 or 3.13 has failed and none on 3.12 (the
+       list is ``QUICK`` in the ``plan`` job), without the long tests; the
+       docstring examples on each interpreter; the PyMC and torch helpers;
+       the wheel check and the documentation build. No calibration smoke
+       run. About 50 to 55 minutes (estimated)
+   * - Pull request into ``main`` that is not a draft (the release)
+     - all of the push set, with 3.11 and 3.13 run without the long tests
+       and with a sample of the conformance suite (four parts each; see
+       "The 3.11 and 3.13 subsets" below) instead of the two parts; and,
+       once the test parts have finished, every calibration study as a
+       smoke run and the scenario cards (on 3.12, in jobs that run at
+       once). About 1 h 50 min to 2 h 40 min (estimated, waits for
+       runners included)
+   * - Nightly (11:47 UTC), on ``dev``
+     - the 3.11 and 3.13 four-part sample, then the calibration smoke run.
+       A scheduled run uses ``main``'s copy of the workflow, so the nightly
+       run starts only once a release has brought it to ``main``; until
+       then the release run is where these run
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
        study in full on ``main`` (the released code), and on ``dev`` the
@@ -634,6 +662,9 @@ in that release run (or locally when the maintainer asks for it).
        must have no tag and no PyPI release yet); then it creates the tag
        and a GitHub Release
 
+The publish check reads the release pull request's latest run, so that run
+must be a release run with no job skipped: a release run skips none.
+
 **What counts as a pass.** For each job of the latest run at the release
 pull request's head, the publish workflow takes the job's most recent result
 (a success or a failure; a cancelled or skipped attempt is no result) from a
@@ -644,10 +675,12 @@ or renamed at the head must pass at the head, and a change to anything that
 ships or is tested needs a new run. The publish run logs which run each
 job's pass came from. A change to CI configuration alone therefore needs
 only its new or changed jobs run (re-run them in the run at the head), not
-the whole release run.
+the whole release run. The run at the head must still get as far as its
+calibration smoke jobs: they are created once the test parts finish, and the
+publish workflow refuses a run that has none.
 
-The full test suite and the documentation build run once per release, on the
-release pull request. That run tests the pull request's merge result, so a
+The release set runs once per release, on the release pull request. That
+run tests the pull request's merge result, so a
 failure is found before ``main`` changes: fix it on ``dev`` (the
 pull request picks the fix up) and merge the release when the run is green.
 Waiting on the full suite at every step made a release take hours.
@@ -673,7 +706,17 @@ recorded times, regenerate the list too and commit both
 times of 17 December the subsets take about 12 test-hours an interpreter
 against about 28 for the whole suite. The first run so split took 1 h 56
 min (the run before, 1 h 52 min), its tests about 25 to 30% slower on every
-interpreter; what would shorten it further is in DECISIONS.md (17 Dec).
+interpreter; what would shorten it further is in DECISIONS.md (17 Dec). This
+four-part sample runs on the release and nightly; a push to ``dev`` runs two
+parts on each of 3.11 and 3.13: of the sample, the conformance tests not
+marked slow and the modules listed in the ``plan`` job's ``QUICK``, those in
+which a 3.11 or 3.13 part has failed and no 3.12 part did (the runs and
+causes are in DECISIONS.md, 19 Dec). Everything those two parts run is in the
+four-part sample too: where the parametrisation the sample chooses is marked
+slow, it keeps the first that is not as well. The tests that failed so are
+also in ``NEVER_SKIP`` in ``scripts/long_tests.py``, which keeps them off the
+list of long tests however long they take. When a test fails so again, add it
+there and its module to ``QUICK``.
 
 The suite's parts per interpreter are balanced by recorded test times
 when ``.github/test_durations.json`` exists, and split by a hash of the
@@ -686,8 +729,18 @@ A test stuck in C code that holds the GIL (which the per-test limit's thread
 cannot interrupt) is named in the log by ``faulthandler_timeout``, a minute
 after the per-test limit.
 Each release run records the times: download its
-``test-durations`` artifact (from the ``coverage`` job) and commit it as
-``.github/test_durations.json`` to refresh the balance. A test added since
+``test-durations`` artifact (from the ``coverage`` job; each test's mean over
+the interpreters that ran it) and commit it as
+``.github/test_durations.json`` to refresh the balance, with the list of long
+tests regenerated from it. Take it from a green release run: a push run's
+artifact holds 3.11 and 3.13 times for the two-part subset only, which would
+weight those tests differently. By
+``gh api``: list the run's artifacts
+(``gh api repos/derrynknife/SurPyval/actions/runs/RUN/artifacts``) and
+download ``test-durations`` with
+``gh api repos/derrynknife/SurPyval/actions/artifacts/ID/zip > times.zip``;
+``scripts/merge_test_durations.py`` over the per-part
+``test-durations-<version>-<part>`` artifacts gives the same file. A test added since
 counts as the mean recorded time. Refresh the file whenever a release run's
 slowest part comes near an hour, and after a change that makes many tests
 slower or adds many slow ones: on the 0.33 release run a third of the
@@ -696,7 +749,7 @@ job's limit. Locally:
 
 .. code-block:: bash
 
-    python -m pytest -n auto --dist loadgroup --shard=2/8 \
+    python -m pytest -n auto --dist loadgroup --shard=2/12 \
         --shard-durations=.github/test_durations.json \
         --store-durations=times.json
 
@@ -746,11 +799,15 @@ the weekly run only once it is released, so run the studies it touches
 in full locally (below). Coverage is documented per method
 from the latest full results.
 
-The release pull request runs every study as a **smoke run**
-(``SURPYVAL_CALIBRATION_SMOKE=1``, or ``--calibration-smoke`` locally): the
-same study, seeds and code at a few replicates (20, or fewer where a
-replicate takes minutes), in about eighteen jobs of minutes each
-(``calibration_plan.py smoke``). It shows that every study runs and that
+The release pull request, and the nightly run on ``dev``, run every study
+as a **smoke run** (``SURPYVAL_CALIBRATION_SMOKE=1``, or
+``--calibration-smoke`` locally): the same study, seeds and code at a few
+replicates (20, or fewer where a replicate takes minutes), in about nineteen
+jobs of minutes each (``calibration_plan.py smoke``), started once the test
+parts have finished so that they do not wait for runners with them. A push
+to ``dev`` does not run it (the maintainer's decision of 19 December 2026):
+a grossly wrong result is seen within a day on ``dev`` (once the nightly run
+is on ``main``, from the next release) and always before a release. It shows that every study runs and that
 nothing is grossly wrong -- an implementation bug, never a statistical
 shortfall: a rate or coverage fails only if it is further from its target
 than max(0.15, 5 Monte Carlo standard errors) plus the study's slack, a

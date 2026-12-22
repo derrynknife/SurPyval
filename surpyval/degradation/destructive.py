@@ -674,7 +674,15 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
         jack, weights = jackknife_draws(rs, lambda m: getattr(m, on)(x))
         estimate = getattr(self, on)(x)
-        return bca_bounds(draws, estimate, jack, weights, alpha_ci, bound)
+        return bca_bounds(
+            draws,
+            estimate,
+            jack,
+            weights,
+            alpha_ci,
+            bound,
+            alternative="method='lr'",
+        )
 
     # -- serialisation ----------------------------------------------------
 

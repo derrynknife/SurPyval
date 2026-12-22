@@ -287,7 +287,16 @@ def refit_bounds(model: JointModel) -> RefitBounds:
     def resampling() -> Resampling:
         return Resampling(np.asarray(data.counts, float), refit)
 
-    out = RefitBounds(resampling, np.nan_to_num(params, nan=0.0))
+    out = RefitBounds(
+        resampling,
+        np.nan_to_num(params, nan=0.0),
+        # (a two-stage fit has no likelihood-ratio bound)
+        alternative=(
+            "method='wald'"
+            if model.how == "two-stage"
+            else "method='lr' or method='wald'"
+        ),
+    )
     model.__dict__["_refit_bounds"] = out
     return out
 

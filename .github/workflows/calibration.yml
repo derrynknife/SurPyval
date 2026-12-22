@@ -5,10 +5,11 @@ name: calibration
 # releases (the maintainer's decision of 15 December 2026; DECISIONS.md).
 # Called with a ``mode``:
 #
-# - ``smoke``, by the release run (actions.yml): every study as a smoke
-#   run (SURPYVAL_CALIBRATION_SMOKE=1), a few replicates each, failing
-#   only on a grossly wrong result -- an implementation bug, never a
-#   statistical shortfall. A rate or coverage fails only if it is
+# - ``smoke``, by the release run and the nightly run on dev (actions.yml;
+#   not on a push, the maintainer's decision of 19 December 2026): every
+#   study as a smoke run (SURPYVAL_CALIBRATION_SMOKE=1), a few replicates
+#   each, failing only on a grossly wrong result -- an implementation
+#   bug, never a statistical shortfall. A rate or coverage fails only if it is
 #   further from its target than max(0.15, 5 Monte Carlo standard
 #   errors) plus the study's slack; a standardised bias only beyond
 #   max(1, t / sqrt(reps)) plus slack (t the Student-t quantile at a

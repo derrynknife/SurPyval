@@ -52,6 +52,7 @@ from surpyval._bootstrap import (
     bootstrap_draws,
     check_n_boot,
     check_refits,
+    offered_alternative,
     percentile_interval,
 )
 from surpyval.serialisation import (
@@ -1561,6 +1562,9 @@ class CoxNPMLEModel(
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
+                alternative=offered_alternative(
+                    lambda m: bound_method(self, "param_cb", m), ("lr",)
+                ),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
@@ -2034,6 +2038,10 @@ class CoxNPMLEModel(
                 [f"method={m!r}" for m in ("wald", "lr") if m in offered]
                 or ["an earlier time, which more of the refits reach"]
             ),
+            alternative=" or ".join(
+                f"method={m!r}" for m in ("lr", "wald") if m in offered
+            )
+            or None,
         )
         nan = np.isnan(point)
         if bound == "two-sided":

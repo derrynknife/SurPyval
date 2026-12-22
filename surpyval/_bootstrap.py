@@ -50,7 +50,9 @@ and how to refit it with a :class:`Resampling`.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -185,8 +187,8 @@ class Resampling:
             raise ValueError(
                 "The bootstrap resamples whole units, so the counts 'n' "
                 "must be whole numbers; got fractional counts. Pass "
-                "sampling weights as 'w', or use bounds that need no "
-                "refits (method='wald' or method='lr')."
+                "sampling weights as 'w', or use a bound that needs no "
+                "refits, where the model offers one."
             )
         self.counts: npt.NDArray = n.astype(np.int64)
         self.refit = refit
@@ -522,8 +524,67 @@ def bootstrap_covariance(
     return cov
 
 
+#: What the one-sided refits warning names where its caller names no
+#: alternative: nothing in particular, as not every model has a bound
+#: that needs no refits, nor the same one (#1949).
+NO_REFITS = "a bound that needs no refits, where the model offers one"
+
+
+#: The bounds that need no refits which the call in progress takes
+#: (``taking``), or ``None`` where no caller said.
+_TAKES: ContextVar[tuple[str, ...] | None] = ContextVar(
+    "surpyval_bound_methods_taken", default=None
+)
+
+
+@contextmanager
+def taking(kinds: tuple[str, ...]) -> Iterator[None]:
+    """Within it, a warning names only the bounds in ``kinds``: those the
+    bound the user called takes, where it asks one of its parts for the
+    bound. (A cause's own probability-plotting fit has a pivotal bound,
+    which the competing-risks model's ``cb`` does not take.)"""
+    token = _TAKES.set(kinds)
+    try:
+        yield
+    finally:
+        _TAKES.reset(token)
+
+
+def offered_alternative(
+    check: Callable[[str], Any], kinds: tuple[str, ...] = ("lr", "wald")
+) -> str | None:
+    """The bounds that need no refits which a fit offers, as a warning
+    names them (``"method='lr' or method='wald'"``), or ``None`` where it
+    offers none: each of ``kinds`` that ``check`` (the model's own check
+    of a bound method's ``method``, which raises ``ValueError`` on one it
+    refuses) accepts, in that order, and that the call in progress takes
+    (``taking``).
+
+    >>> from surpyval._bootstrap import offered_alternative
+    >>> def check(method):
+    ...     if method == "lr":
+    ...         raise ValueError("no likelihood-ratio bound")
+    >>> offered_alternative(check)
+    "method='wald'"
+    """
+    named = []
+    takes = _TAKES.get()
+    for kind in kinds:
+        if takes is not None and kind not in takes:
+            continue
+        try:
+            check(kind)
+        except ValueError:
+            continue
+        named.append(f"method={kind!r}")
+    return " or ".join(named) or None
+
+
 def _warn_one_sided(
-    draws: npt.NDArray, estimate: npt.ArrayLike, nan_skip: bool = False
+    draws: npt.NDArray,
+    estimate: npt.ArrayLike,
+    nan_skip: bool = False,
+    alternative: str | None = None,
 ) -> None:
     """Warn, with the count, of the columns where every refit is strictly
     on one side of the estimate: no bootstrap interval of them holds it
@@ -531,7 +592,9 @@ def _warn_one_sided(
     inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
     a column's ``nan`` refits are left out, and a column with fewer than 2
     others, or more than half ``nan`` (its bound ``nan`` either way), is
-    not counted."""
+    not counted. The warning says to use ``alternative``, the caller's
+    bound that needs no refits and works on the fit; with none, it names
+    nothing in particular (:data:`NO_REFITS`)."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
     skip = np.isnan(draws) if nan_skip else np.zeros(draws.shape, bool)
     with np.errstate(invalid="ignore"):
@@ -550,7 +613,7 @@ def _warn_one_sided(
             "the estimate, so the bootstrap interval does not hold it: the "
             "bootstrap of this estimate is not reliable there (an estimate "
             "at the edge of the data, such as an extreme order statistic). "
-            "Use method='lr', or an exact bound where the model has one.",
+            f"Use {alternative or NO_REFITS}.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -676,6 +739,7 @@ def percentile_interval(
     nan_skip: bool = False,
     instead: str = INSTEAD,
     names: Any = None,
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -686,7 +750,9 @@ def percentile_interval(
     Fewer than 2 refits give ``nan``, with a warning. Given the
     ``estimate`` (one per column), a warning counts the columns where
     every refit is strictly on one side of it, so that the interval
-    cannot hold it. A column with a ``nan`` refit is ``nan``; with
+    cannot hold it, and says to use ``alternative`` (the caller's bound
+    that needs no refits and works on the fit; by default it names none in
+    particular). A column with a ``nan`` refit is ``nan``; with
     ``nan_skip=True`` its ``nan`` refits are left out instead (a value a
     refit does not define, such as a curve past the refit's last
     determined time), and a column left with fewer than 2 is ``nan``; so
@@ -723,7 +789,7 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        _warn_one_sided(draws, estimate, nan_skip)
+        _warn_one_sided(draws, estimate, nan_skip, alternative)
     out = np.asarray(percentile_bounds(draws, alpha_ci, bound, nan_skip))
     if nan_skip:
         few = np.sum(~np.isnan(draws), axis=0) < 2
@@ -857,6 +923,7 @@ def bca_interval(
     a: npt.ArrayLike,
     alpha_ci: float,
     bound: str = "two-sided",
+    alternative: str | None = None,
 ) -> npt.NDArray:
     """The BCa interval (Efron 1987, "Better bootstrap confidence
     intervals", JASA 82; Efron & Tibshirani 1993, ch. 14; Davison &
@@ -872,7 +939,9 @@ def bca_interval(
     within half a refit of 0 and 1 (where every refit is on one side,
     ``z0`` would be infinite); where ``1 - a w`` is not positive the level
     is the end refit on that side; fewer than 2 refits give ``nan``, with
-    a warning; an estimate that is ``nan`` gives ``nan``.
+    a warning; an estimate that is ``nan`` gives ``nan``. Where every
+    refit is strictly on one side of the estimate, a warning says so and
+    to use ``alternative``, as :func:`percentile_interval`'s does.
 
     Examples
     --------
@@ -890,12 +959,16 @@ def bca_interval(
     n = draws.shape[0]
     if n < 2:
         return percentile_interval(
-            draws.reshape((n,) + shape), alpha_ci, bound, est
+            draws.reshape((n,) + shape),
+            alpha_ci,
+            bound,
+            est,
+            alternative=alternative,
         )
     draws = draws.reshape(n, -1)
     m = draws.shape[1]
     est = est.reshape(-1)
-    _warn_one_sided(draws, est)
+    _warn_one_sided(draws, est, alternative=alternative)
     a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
     tails = {
         "two-sided": [alpha_ci / 2.0, 1.0 - alpha_ci / 2.0],

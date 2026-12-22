@@ -4,6 +4,7 @@ the conformance sample keeps one parametrisation of each test per case."""
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -34,6 +35,29 @@ def test_the_committed_list_is_what_the_script_writes():
     ), "regenerate it: python scripts/long_tests.py > .github/long_tests.txt"
 
 
+def test_the_recorded_times_are_seconds_and_the_list_is_recorded():
+    """Every recorded time is a finite, non-negative number of seconds (the
+    balance and the list are computed from them), and every test the list
+    names has a recorded time."""
+    durations = _recorded()
+    bad = {
+        k: v
+        for k, v in durations.items()
+        if isinstance(v, bool)
+        or not isinstance(v, (int, float))
+        or not math.isfinite(v)
+        or v < 0
+    }
+    assert not bad, f"not a time in seconds: {sorted(bad.items())[:5]}"
+    text = (ROOT / ".github" / "long_tests.txt").read_text()
+    listed = [
+        line for line in text.splitlines() if line and not line.startswith("#")
+    ]
+    assert listed, "the list names no test"
+    missing = [i for i in listed if i not in durations]
+    assert not missing, f"listed but not recorded: {missing[:5]}"
+
+
 def test_the_list_leaves_out_conformance_and_short_tests():
     script = _module("scripts/long_tests.py", "_long_tests")
     durations = {
@@ -44,12 +68,40 @@ def test_the_list_leaves_out_conformance_and_short_tests():
     assert script.long_tests(durations) == ["surpyval/tests/a.py::test_long"]
 
 
-def _item(nodeid, param_id=None, case=None):
+def test_the_tests_never_skipped_are_recorded_and_not_listed():
+    """``NEVER_SKIP`` (tests that failed on 3.11 or 3.13 and not on 3.12)
+    and the committed list agree: none is listed, and each is a recorded
+    test, so a renamed one is noticed. The script leaves one out however
+    long it takes, and drops no other test for it."""
+    script = _module("scripts/long_tests.py", "_long_tests")
+    never = script.NEVER_SKIP
+    assert len(set(never)) == len(never)
+    durations = _recorded()
+    missing = [i for i in never if i not in durations]
+    assert not missing, f"NEVER_SKIP names no recorded test: {missing}"
+    text = (ROOT / ".github" / "long_tests.txt").read_text()
+    listed = {i for i in text.splitlines() if i and not i.startswith("#")}
+    assert not listed & set(never)
+    over = {
+        i
+        for i, seconds in durations.items()
+        if seconds > script.LIMIT and not i.startswith(script.CONFORMANCE)
+    }
+    assert listed == over - set(never)
+    slow = {i: 10 * script.LIMIT for i in (*never, "surpyval/tests/a.py::t")}
+    assert script.long_tests(slow) == ["surpyval/tests/a.py::t"]
+
+
+def _item(nodeid, param_id=None, case=None, slow=False):
     callspec = None
     if param_id is not None:
         params = {} if case is None else {"case": SimpleNamespace(name=case)}
         callspec = SimpleNamespace(id=param_id, params=params)
-    return SimpleNamespace(nodeid=nodeid, callspec=callspec)
+    return SimpleNamespace(
+        nodeid=nodeid,
+        callspec=callspec,
+        get_closest_marker=lambda name: slow if slow else None,
+    )
 
 
 def _root_conftest(config):
@@ -84,6 +136,38 @@ def test_the_sample_keeps_one_parametrisation_per_test_and_case(
     assert "surpyval/tests/test_y.py::test_b[W-1]" in kept
     # the choice depends on the ids alone, not their order
     assert conftest._sampled_out(items[::-1]) == out
+
+
+def test_the_sample_of_the_quick_tests_is_part_of_the_whole_sample(
+    pytestconfig,
+):
+    """A push runs the sample of the tests not marked slow on 3.11 and
+    3.13 (``-m`` deselects before the sample is drawn). Whichever
+    parametrisations are slow, those tests are in the whole sample, which
+    the release runs, with the one the ids choose."""
+    conftest = _root_conftest(pytestconfig)
+    base = "surpyval/tests/conformance/test_x.py::test_a"
+
+    def kept(slow):
+        items = [
+            _item(f"{base}[W-{k}]", f"W-{k}", "W", slow=k in slow)
+            for k in range(5)
+        ]
+        quick = [i for k, i in enumerate(items) if k not in slow]
+        return [
+            {i.nodeid for i in some} - conftest._sampled_out(some)
+            for some in (items, quick)
+        ]
+
+    (first,), _ = kept(())
+    k = int(first[-2])
+    whole, quick = kept((k,))
+    assert len(quick) == 1 and first not in quick
+    assert whole == quick | {first}
+    # a slow one that was not chosen changes nothing
+    assert kept(((k + 1) % 5,)) == [{first}, {first}]
+    # all slow: the chosen one still runs in the whole sample
+    assert kept(range(5)) == [{first}, set()]
 
 
 def test_a_missing_list_is_an_error(tmp_path, pytestconfig):
@@ -209,15 +293,16 @@ def test_the_registered_modules_exist(pytestconfig):
 
 
 @pytest.mark.parametrize(
-    "n, subset", [(8, False), (4, True)], ids=["3.12-full", "subset"]
+    "n, subset", [(12, False), (4, True)], ids=["3.12-full", "subset"]
 )
 def test_the_parts_of_the_recorded_tests_hold_each_once(
     pytestconfig, n, subset
 ):
-    """The release run's layouts on the recorded test ids, through the
-    collection hook: eight parts of every test (3.12), and four of the
-    tests left after ``--skip-listed`` (3.11 and 3.13; the conformance
-    sample needs the collected parameters, so it is not applied here).
+    """The CI layouts on the recorded test ids, through the collection
+    hook: twelve parts of every test (3.12, on a push and the release),
+    and four of the tests left after ``--skip-listed`` (3.11 and 3.13,
+    nightly and on the release; the conformance sample needs the
+    collected parameters, so it is not applied here).
     Every test is in exactly one part, and each unit of
     ``SHARED_BY_MODULE`` and ``SHARED_BY_PARAMETER`` in one."""
     conftest = _root_conftest(pytestconfig)
