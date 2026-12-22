@@ -1,0 +1,1628 @@
+#!/usr/bin/env python3
+"""Check likelihood-ratio bounds on random data against another method.
+
+Each run draws new data sets, fits a model to each, takes the
+likelihood-ratio bounds at 80%, 95% and 99% (two-sided and one-sided) on
+every parameter, on ``sf`` at one time and on ``quantile`` at one
+probability, and compares each end with a reference worked out here. It
+runs weekly (``.github/workflows/calibration-weekly.yml``), reports, and
+gates nothing (DECISIONS.md, 22 Dec 2026).
+
+    python scripts/lr_bounds_check.py                       # this week
+    python scripts/lr_bounds_check.py --seed 202652         # a given one
+    python scripts/lr_bounds_check.py --seed 202652 --only 17
+
+**The reference** uses nothing of SurPyval's but the fit's estimate, the
+point the region is drawn around. The likelihoods are written below. The
+region ``{2 (l_max - l) <= c}`` is scanned on a grid over all parameters
+but one, and the last one's slice of it is worked out at each grid point:
+in closed form with Lambert's W where the likelihood allows (a Weibull's
+``log(alpha)`` on exact, right-censored and left-truncated data), else by
+bisection. Neighbouring grid points in the region are joined, and the piece
+that holds the estimate is kept: a bound is an end of that piece. ``sf``,
+``quantile`` and the parameters are monotone along a slice, so their
+extremes are at its ends. From the best few points of the grid the
+extreme is polished by a constrained search, then by ever smaller grids
+around the answer; a step that leaves the piece is not taken. A reference
+is always the value at a point of the piece, so a bound called short is
+short, whatever else the scan missed. An end that disagrees is worked out
+again on a grid twice as fine before it is reported.
+
+**The verdicts.** An end is right within 0.1% of the region's end (of its
+distance from the estimate, if that is larger, for a value that can be
+negative and so near 0). A wrong end counts by itself where the call
+warned of that side, where it is a known limit
+(``docs/Trusting a Bound.rst``; ``known_limit``), and where no number was
+given (``nan`` with a warning). A wrong and silent one makes the exit
+code 1, and so does an error, a bound that did not finish, or a data set
+that gave no result (its process died, or the time ran out). A fit that
+is not at a maximum of the likelihood (an offset that ran onto the first
+failure) has no region about it: its bounds are not asked for, and it is
+counted.
+
+Left out: a limited-failure Weibull on left-truncated data (its slice need
+not be one piece).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import math
+import multiprocessing
+import re
+import signal
+import sys
+import time
+import traceback
+import warnings
+from collections import Counter
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from scipy.ndimage import label
+from scipy.optimize import minimize
+from scipy.special import (
+    gammainc,
+    gammaincc,
+    gammaincinv,
+    gammaln,
+    lambertw,
+    log_ndtr,
+    ndtri,
+)
+from scipy.stats import chi2
+
+#: The levels, as ``alpha_ci``, and the sides asked for.
+ALPHAS = (0.2, 0.05, 0.01)
+SIDES = ("two-sided", "lower", "upper")
+#: An end is right within this share of the region's end.
+TOLERANCE = 1e-3
+#: Seconds one bound may take before it is reported as not finished.
+CALL_LIMIT = 120
+#: Bounds that may not finish before the rest of a data set's are left:
+#: where one does not, most of the others do not either.
+GIVE_UP = 2
+MODELS = (
+    "Weibull",
+    "LogNormal",
+    "Gumbel",
+    "Gamma",
+    "Weibull offset",
+    "Weibull lfp",
+    "WeibullPH",
+    "WeibullAFT",
+)
+KINDS = ("complete", "one time", "random", "interval", "truncated")
+COMBINATIONS = [
+    (m, k)
+    for k in KINDS
+    for m in MODELS
+    if (m, k) != ("Weibull lfp", "truncated")
+]
+NAMES = {
+    "Weibull": ("alpha", "beta"),
+    "LogNormal": ("mu", "sigma"),
+    "Gumbel": ("mu", "sigma"),
+    "Gamma": ("alpha", "beta"),
+    "Weibull offset": ("alpha", "beta", "gamma"),
+    "Weibull lfp": ("alpha", "beta", "lfp_p"),
+    "WeibullPH": ("alpha", "beta", "coef_0"),
+    "WeibullAFT": ("alpha", "beta", "coef_0"),
+}
+#: What can be negative, so that 0.1% of it can be next to nothing.
+SIGNED = ("mu", "gamma", "coef_0")
+
+
+# ---------------------------------------------------------------- the data
+
+
+@dataclass
+class Case:
+    """One data set and the bounds to ask for. ``lo`` and ``hi`` are the
+    ends of an interval (equal where the time is known); ``c`` is 0, 1
+    (right-censored) or 2 (interval); ``tl`` is -inf where not truncated."""
+
+    model: str
+    kind: str
+    lo: np.ndarray
+    hi: np.ndarray
+    c: np.ndarray
+    tl: np.ndarray
+    z: np.ndarray | None
+    time: float
+    p: float
+    seed: int = 0
+    index: int = 0
+
+    def targets(self) -> list[tuple[str, Any]]:
+        names = [("param", name) for name in NAMES[self.model]]
+        return [*names, ("sf", self.time), ("quantile", self.p)]
+
+
+def _draw(rng: np.random.Generator, model: str) -> tuple[Callable, Any]:
+    """The inverse of a random truth's cdf, as ``q(u, z)``, and its
+    share that ever fails."""
+    shape = math.exp(rng.uniform(math.log(0.6), math.log(5.0)))
+    scale = 10.0 ** rng.uniform(0.0, 3.0)
+    if model == "LogNormal":
+        return lambda u, z: scale * np.exp(ndtri(u) / shape), 1.0
+    if model == "Gumbel":
+        place = rng.uniform(-5.0, 10.0)
+        return lambda u, z: scale * (place + np.log(-np.log1p(-u))), 1.0
+    if model == "Gamma":
+        return lambda u, z: scale * gammaincinv(shape, u), 1.0
+    shift = scale * rng.uniform(0.2, 2.0) if model == "Weibull offset" else 0.0
+    share = rng.uniform(0.3, 0.9) if model == "Weibull lfp" else 1.0
+    slope = rng.uniform(-1.5, 1.5) / shape
+
+    def weibull(u: Any, z: Any) -> Any:
+        by = 0.0 if z is None else slope * z
+        return shift + scale * (-np.log1p(-u)) ** (1.0 / shape) * np.exp(-by)
+
+    return weibull, share
+
+
+def _attempt(rng: np.random.Generator, model: str, kind: str) -> Case:
+    n = int(round(math.exp(rng.uniform(math.log(10), math.log(200)))))
+    qf, share = _draw(rng, model)
+    z = None
+    if model in ("WeibullPH", "WeibullAFT"):
+        binary = rng.random() < 0.5
+        z = (
+            rng.integers(0, 2, n).astype(float)
+            if binary
+            else rng.normal(size=n)
+        )
+    tl = np.full(n, -np.inf)
+    u = rng.random(n)
+    if kind == "truncated":
+        entry = rng.uniform(0.05, 0.6) * rng.random(n)
+        tl = qf(entry, z)
+        u = entry + (1 - entry) * u
+    x = np.asarray(qf(u, z), dtype=float)
+    never = rng.random(n) >= share
+    end = float(np.quantile(x, rng.uniform(0.4, 0.95)))
+    if kind == "random":
+        stop = np.asarray(qf(rng.random(n) ** rng.uniform(0.2, 1.0), z))
+    elif kind == "one time" or (kind == "truncated" and rng.random() < 0.5):
+        stop = np.full(n, end)
+    else:
+        # (a unit that never fails is seen to the last failure)
+        stop = np.full(n, float(x.max()) if never.any() else np.inf)
+    stop = np.maximum(stop, np.where(np.isfinite(tl), tl, -np.inf))
+    c = (never | (x > stop)).astype(int)
+    lo = np.where(c == 1, stop, x)
+    hi = lo.copy()
+    if kind == "interval":
+        looks = int(rng.integers(5, 16))
+        first = float(x.min()) - 0.05 * float(np.ptp(x))
+        if model != "Gumbel":
+            first = 0.0
+        edges = np.linspace(first, float(np.quantile(x, 0.95)), looks + 1)
+        k = np.searchsorted(edges, x)
+        c = np.where(never | (k > looks), 1, 2)
+        lo = np.where(c == 1, edges[-1], edges[np.clip(k, 1, looks) - 1])
+        hi = np.where(c == 1, edges[-1], edges[np.clip(k, 1, looks)])
+    # (a unit truncated at its own censoring time says nothing)
+    keep = ~((c == 1) & (lo <= tl))
+    z = None if z is None else z[keep]
+    seen = np.sort(x)
+    return Case(
+        model,
+        kind,
+        lo[keep],
+        hi[keep],
+        c[keep],
+        tl[keep],
+        z,
+        float(seen[int(rng.uniform(0.05, 0.95) * n)]),
+        float(np.round(math.exp(rng.uniform(math.log(0.01), 0.0)) * 0.9, 4)),
+    )
+
+
+def draw_case(seed: int, index: int) -> Case:
+    """Data set ``index`` of ``seed``: the same whatever else is drawn.
+    One with fewer than three different failures (or, with a covariate,
+    a covariate that is all one value) is drawn again."""
+    model, kind = COMBINATIONS[index % len(COMBINATIONS)]
+    rng = np.random.default_rng([seed, index])
+    while True:
+        case = _attempt(rng, model, kind)
+        failed = np.unique(case.hi[case.c != 1])
+        if len(failed) < 3 or len(case.c) < 10:
+            continue
+        if case.z is not None and np.ptp(case.z) == 0:
+            continue
+        if model == "Weibull offset" and case.time <= failed[0]:
+            case.time = float(failed[len(failed) // 2])
+        case.seed, case.index = seed, index
+        return case
+
+
+# ---------------------------------------------------------- the likelihoods
+
+
+class Likelihood:
+    """The log-likelihood of a case at rows of coordinates ``q``, whose
+    last is the one a slice is taken along (``s``) and the others the
+    grid's (``g``).
+
+    ======================  =============================  ==========
+    model                   ``g``                          ``s``
+    ======================  =============================  ==========
+    Weibull                 log beta                       log alpha
+    LogNormal, Gumbel       log sigma                      mu
+    Gamma                   log shape                      log rate
+    Weibull offset          log(d), log(beta / (d + w))    r
+    Weibull lfp             log alpha, log beta            p
+    WeibullPH, WeibullAFT   log beta, the AFT coefficient  log alpha
+    ======================  =============================  ==========
+
+    With an offset, ``d = m - gamma``: ``m`` is the offset's largest value
+    and ``w`` a typical time past it. ``log(alpha) = log(d + w) + r w / (d
+    + w)``, so that ``r`` and the ratio settle as the offset runs off to
+    minus infinity, where the scale and the shape grow with ``d``."""
+
+    def __init__(self, case: Case):
+        self.model = case.model
+        self.names = NAMES[case.model]
+        z = np.zeros(len(case.c)) if case.z is None else case.z
+        rows = np.column_stack([case.lo, case.hi, case.c, case.tl, z])
+        rows, n = np.unique(rows, axis=0, return_counts=True)
+        lo, hi, c, tl, z = rows.T
+        self.m = 0.0
+        self.w = 1.0
+        if self.model == "Weibull offset":
+            self.m = float(hi[c != 1].min())
+            self.w = float(np.median(hi)) - self.m
+            if self.w <= 0:
+                self.w = float(hi.max()) - self.m
+        ex, rc, iv, tr = c == 0, c == 1, c == 2, np.isfinite(tl)
+        self.exact = (lo[ex], z[ex], n[ex])
+        self.right = (lo[rc], z[rc], n[rc])
+        self.left = (lo[iv], z[iv], n[iv])
+        self.until = (hi[iv], z[iv], n[iv])
+        self.entry = (tl[tr], z[tr], n[tr])
+        self.d = int(n[ex].sum())
+        self.closed = not iv.any() and self.model.startswith("Weibull")
+        self.closed &= self.model != "Weibull lfp"
+        # (the smallest offset past m is on an observed failure)
+        self.spike = bool(ex.any() and lo[ex].min() <= self.m)
+        failed = hi[c != 1]
+        self.reach = (float(failed.min()), float(hi.max()))
+        # Left truncation leaves a LogNormal free to run to a power law, of
+        # index k, along mu = -k sigma^2: ten times the index of the data's.
+        self.tail = 0.0
+        if self.model == "LogNormal" and tr.any():
+            past = np.log(hi[tr] / tl[tr]) @ n[tr]
+            self.tail = 10.0 * float((c != 1) @ n) / float(past)
+        self.z_reach = (float(z.min()), float(z.max()))
+        self.size = len(n) + int(iv.sum() + tr.sum())
+
+    # -- coordinates
+
+    def coordinates(self, params: dict[str, float]) -> np.ndarray:
+        """``q`` at a model's parameters."""
+        v = [params[name] for name in self.names]
+        if self.model in ("Weibull", "Gamma"):
+            order = v if self.model == "Gamma" else v[::-1]
+            return np.log(order)
+        if self.model in ("LogNormal", "Gumbel"):
+            return np.array([math.log(v[1]), v[0]])
+        if self.model == "Weibull offset":
+            gap = max(self.m - v[2], 1e-12 * self.w)
+            far = gap + self.w
+            shape = math.log(v[1] / far)
+            place = math.log(v[0] / far) * far / self.w
+            return np.array([math.log(gap), shape, place])
+        if self.model == "Weibull lfp":
+            return np.array([math.log(v[0]), math.log(v[1]), v[2]])
+        slope = v[2] / (v[1] if self.model == "WeibullPH" else 1.0)
+        return np.array([math.log(v[1]), slope, math.log(v[0])])
+
+    def limits(self, at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """How far the scan looks, about the estimate ``at``. A region
+        that reaches it is taken as open there."""
+        low, high = at - 8.0, at + 8.0
+        if self.model == "Weibull offset":
+            low[0] = min(math.log(1e-12 * self.w), at[0] - 1.0)
+            high[0] = max(math.log(1e4 * self.w), at[0] + 1.0)
+        if self.model == "Weibull lfp":
+            high[0], low[2], high[2] = at[0] + 16.0, 0.0, 1.0
+        if self.model in ("WeibullPH", "WeibullAFT"):
+            wide = 40.0 / math.exp(at[0]) / np.ptp(self.z_reach)
+            low[1], high[1] = at[1] - wide, at[1] + wide
+        if self.model != "Weibull lfp":
+            low[-1], high[-1] = -np.inf, np.inf
+        return low, high
+
+    def _weibull(self, q: np.ndarray) -> tuple[Any, Any, Any]:
+        """log alpha, beta and the AFT coefficient, as columns."""
+        if self.model == "Weibull":
+            return q[:, 1:2], np.exp(q[:, :1]), 0.0
+        if self.model == "Weibull offset":
+            far = np.exp(q[:, :1]) + self.w
+            s = np.log(far) + q[:, 2:3] * self.w / far
+            return s, np.exp(q[:, 1:2]) * far, 0.0
+        if self.model == "Weibull lfp":
+            return q[:, :1], np.exp(q[:, 1:2]), 0.0
+        return q[:, 2:3], np.exp(q[:, :1]), q[:, 1:2]
+
+    def from_log_scale(self, g: np.ndarray, s: np.ndarray) -> np.ndarray:
+        """The last coordinate at ``log(alpha) = s``, a Weibull's."""
+        if self.model != "Weibull offset":
+            return s
+        far = np.exp(g[:, 0]) + self.w
+        return (s - np.log(far)) * far / self.w
+
+    def _log_time(self, q: np.ndarray, x: np.ndarray) -> Any:
+        """log(x - gamma), -inf before the offset."""
+        if self.model != "Weibull offset":
+            return np.log(np.maximum(x, 0.0))[None, :]
+        return np.log(np.maximum(x - self.m + np.exp(q[:, :1]), 0.0))
+
+    # -- the distribution, without a limited failure's share
+
+    def hazard(self, q: np.ndarray, x: np.ndarray, z: Any) -> np.ndarray:
+        """The cumulative hazard, a row for each ``q``."""
+        if self.model == "LogNormal":
+            u = (self._log_time(q, x) - q[:, 1:]) / np.exp(q[:, :1])
+            return -log_ndtr(-u)
+        if self.model == "Gumbel":
+            return np.exp((x[None, :] - q[:, 1:]) / np.exp(q[:, :1]))
+        if self.model == "Gamma":
+            a = np.exp(q[:, :1])
+            y = np.maximum(x, 0.0)[None, :] * np.exp(q[:, 1:])
+            below, above = gammainc(a, y), gammaincc(a, y)
+            far = y - (a - 1.0) * np.log(y) + gammaln(a)
+            tail = np.where(above > 1e-290, -np.log(above), far)
+            return np.where(below < 0.5, -np.log1p(-below), tail)
+        s, beta, slope = self._weibull(q)
+        return np.exp(beta * (self._log_time(q, x) + slope * z - s))
+
+    def density(self, q: np.ndarray, x: np.ndarray, z: Any) -> np.ndarray:
+        """The log of the density, a row for each ``q``."""
+        if self.model == "Gumbel":
+            u = (x[None, :] - q[:, 1:]) / np.exp(q[:, :1])
+            return u - np.exp(u) - q[:, :1]
+        t = self._log_time(q, x)
+        if self.model == "LogNormal":
+            u = (t - q[:, 1:]) / np.exp(q[:, :1])
+            return -0.5 * u * u - q[:, :1] - t - 0.5 * math.log(2 * math.pi)
+        if self.model == "Gamma":
+            a, r = np.exp(q[:, :1]), q[:, 1:]
+            return a * r + (a - 1) * t - np.exp(t + r) - gammaln(a)
+        s, beta, slope = self._weibull(q)
+        u = beta * (t + slope * z - s)
+        return np.log(beta) - t + u - np.exp(u)
+
+    def __call__(self, q: np.ndarray) -> np.ndarray:
+        """The log-likelihood at each row of ``q``."""
+        q = np.atleast_2d(np.asarray(q, dtype=float))
+        step = max(1, 2_000_000 // max(self.size, 1))
+        with np.errstate(all="ignore"):
+            parts = [
+                self._rows(q[i : i + step]) for i in range(0, len(q), step)
+            ]
+        return np.concatenate(parts)
+
+    def _rows(self, q: np.ndarray) -> np.ndarray:
+        out = np.zeros(len(q))
+        share = q[:, 2:3] if self.model == "Weibull lfp" else None
+        x, z, n = self.exact
+        if len(x):
+            out += self.density(q, x, z) @ n
+            if share is not None:
+                out += np.log(share[:, 0]) * n.sum()
+        x, z, n = self.left
+        if len(x):
+            start = self.hazard(q, x, z)
+            more = self.hazard(q, self.until[0], z) - start
+            out += (np.log(-np.expm1(-more)) - start) @ n
+            if share is not None:
+                out += np.log(share[:, 0]) * n.sum()
+        x, z, n = self.right
+        if len(x):
+            h = self.hazard(q, x, z)
+            if share is not None:
+                h = -np.log1p(share * np.expm1(-h))
+            out -= h @ n
+        x, z, n = self.entry
+        if len(x):
+            out += self.hazard(q, x, z) @ n
+        return np.where(np.isfinite(out), out, -np.inf)
+
+    def held(
+        self, target: tuple[str, Any], v: float
+    ) -> tuple[int, Callable] | None:
+        """Where a parameter that the grid's two coordinates alone decide
+        has the scaled value ``v``: which coordinate is left free, and the
+        other as a function of it. None for any other target."""
+        if target[0] != "param":
+            return None
+        name = target[1]
+        if self.model == "Weibull offset":
+            if name == "gamma":
+                return 1, lambda f: np.full_like(f, -v)
+            if name == "beta":
+                return 0, lambda f: v - np.log(np.exp(f) + self.w)
+        if self.model == "Weibull lfp" and name != "lfp_p":
+            free = 1 if name == "alpha" else 0
+            return free, lambda f: np.full_like(f, v)
+        if self.model in ("WeibullPH", "WeibullAFT"):
+            if name == "beta":
+                return 1, lambda f: np.full_like(f, v)
+            if name == "coef_0" and self.model == "WeibullAFT":
+                return 0, lambda f: np.full_like(f, v)
+            if name == "coef_0":
+                return 0, lambda f: v * np.exp(-f)
+        return None
+
+    # -- slices
+
+    def slices(self, g: np.ndarray) -> Slices:
+        if self.closed:
+            return ClosedSlices(self, g)
+        return SearchedSlices(self, g)
+
+    # -- what a bound is asked for, on a scale that suits a search
+
+    def scaled(self, target: tuple[str, Any], q: np.ndarray) -> np.ndarray:
+        """The target at each row of ``q``, on an increasing scale:
+        ``natural`` reads it back."""
+        what, at = target
+        q = np.atleast_2d(q)
+        if what == "param":
+            return self._scaled_param(at, q)
+        with np.errstate(all="ignore"):
+            if what == "sf":
+                h = self.hazard(q, np.array([at]), 1.0)[:, 0]
+                if self.model == "Weibull lfp":
+                    return 1.0 + q[:, 2] * np.expm1(-h)
+                return -np.log(h)
+            return self._scaled_quantile(at, q)
+
+    def _scaled_param(self, name: str, q: np.ndarray) -> np.ndarray:
+        if self.model in ("LogNormal", "Gumbel"):
+            return q[:, 1] if name == "mu" else q[:, 0]
+        if self.model == "Gamma":
+            return q[:, 0] if name == "alpha" else q[:, 1]
+        if name == "gamma":
+            return -q[:, 0]
+        if name == "lfp_p":
+            return q[:, 2]
+        s, beta, slope = self._weibull(q)
+        if name == "alpha":
+            return s[:, 0]
+        if name == "beta":
+            return np.log(beta[:, 0])
+        by = beta if self.model == "WeibullPH" else 1.0
+        return (slope * by)[:, 0]
+
+    def _scaled_quantile(self, p: float, q: np.ndarray) -> np.ndarray:
+        if self.model == "LogNormal":
+            return q[:, 1] + np.exp(q[:, 0]) * ndtri(p)
+        if self.model == "Gumbel":
+            return q[:, 1] + np.exp(q[:, 0]) * math.log(-math.log1p(-p))
+        if self.model == "Gamma":
+            return np.log(gammaincinv(np.exp(q[:, 0]), p)) - q[:, 1]
+        s, beta, slope = self._weibull(q)
+        inner: Any = -math.log1p(-p)
+        if self.model == "Weibull lfp":
+            inner = -np.log1p(-np.minimum(p / q[:, 2:3], 1.0))
+        out = (s + np.log(inner) / beta - slope)[:, 0]
+        if self.model == "Weibull offset":
+            return (np.exp(out) - np.exp(q[:, 0])) / self.w
+        return out
+
+    def natural(self, target: tuple[str, Any], value: float) -> float:
+        what, at = target
+        if what == "sf":
+            if self.model == "Weibull lfp":
+                return value
+            return math.exp(-float(np.exp(-value)))
+        if at in ("mu", "coef_0", "lfp_p"):
+            return value
+        if at == "gamma":
+            return self.m - math.exp(-value)
+        if what == "quantile":
+            if self.model == "Gumbel":
+                return value
+            if self.model == "Weibull offset":
+                return self.m + self.w * value
+        return float(np.exp(value))
+
+
+class Slices:
+    """The likelihood along ``s`` at each row of ``g``: ``top``, its
+    maximum there, reached at ``peak``."""
+
+    top: np.ndarray
+    peak: np.ndarray
+
+    def ends(self, level: float) -> tuple[np.ndarray, np.ndarray]:
+        """Where the slice is at or above ``level``: its two ends, nan
+        where it is nowhere."""
+        raise NotImplementedError
+
+
+class ClosedSlices(Slices):
+    """A Weibull's, on exact, right-censored and truncated data. With
+    ``y = beta s`` the likelihood is ``A - d y - K exp(-y)``, at or above
+    a level where ``z - log z <= 1 + (top - level) / d`` for ``z = K
+    exp(-y) / d``: both ends are Lambert's W."""
+
+    def __init__(self, like: Likelihood, g: np.ndarray):
+        q = np.column_stack([g, np.zeros(len(g))])
+        d = like.d
+        with np.errstate(all="ignore"):
+            _, beta, slope = like._weibull(q)
+
+            def powers(part: tuple) -> tuple[np.ndarray, np.ndarray]:
+                x, z, n = part
+                return beta * (like._log_time(q, x) + slope * z), n
+
+            a, n = powers(like.exact)
+            r, nr = powers(like.right)
+            t, nt = powers(like.entry)
+            shift = np.maximum(a.max(axis=1), r.max(axis=1, initial=-np.inf))[
+                :, None
+            ]
+            k = np.exp(a - shift) @ n + np.exp(r - shift) @ nr
+            k = k - np.exp(t - shift) @ nt
+            logs = np.broadcast_to(like._log_time(q, like.exact[0]), a.shape)
+            const = d * np.log(beta[:, 0]) + (a - logs) @ n
+            self.y = np.log(k / d) + shift[:, 0]
+            top = const - d * self.y - d
+        self.beta, self.d, self.like, self.g = beta[:, 0], d, like, g
+        self.top = np.where(np.isfinite(top), top, -np.inf)
+        self.peak = like.from_log_scale(g, self.y / self.beta)
+
+    def ends(self, level: float) -> tuple[np.ndarray, np.ndarray]:
+        with np.errstate(all="ignore"):
+            h = (self.top - level) / self.d
+            inside = h >= 0
+            w = -np.exp(-1.0 - np.where(inside, h, 0.0))
+            small = np.real(-lambertw(w, 0))
+            large = np.real(-lambertw(w, -1))
+            low = (self.y - np.log(large)) / self.beta
+            high = (self.y - np.log(small)) / self.beta
+            low = self.like.from_log_scale(self.g, low)
+            high = self.like.from_log_scale(self.g, high)
+        return (
+            np.where(inside, low, np.nan),
+            np.where(inside, high, np.nan),
+        )
+
+
+class SearchedSlices(Slices):
+    """Any other's: a coarse grid, then a golden section for the maximum
+    and bisection for the ends."""
+
+    def __init__(self, like: Likelihood, g: np.ndarray):
+        self.like, self.g = like, g
+        low, high = self._span()
+        self.low, self.high = low, high
+        steps = np.linspace(0.0, 1.0, 41)
+        self.s = low[:, None] + (high - low)[:, None] * steps
+        self.s[:, -1] = high
+        many = np.repeat(g, len(steps), axis=0)
+        self.l = self.at(many, self.s.ravel()).reshape(self.s.shape)
+        best = np.argmax(self.l, axis=1)
+        row = np.arange(len(g))
+        a = self.s[row, np.maximum(best - 1, 0)]
+        b = self.s[row, np.minimum(best + 1, len(steps) - 1)]
+        peak, top = self.s[row, best], self.l[row, best]
+        ratio = (math.sqrt(5.0) - 1.0) / 2.0
+        x1, x2 = b - ratio * (b - a), a + ratio * (b - a)
+        f1, f2 = self.at(g, x1), self.at(g, x2)
+        for _ in range(32):
+            left = f1 >= f2
+            a, b = np.where(left, a, x1), np.where(left, x2, b)
+            new = np.where(left, b - ratio * (b - a), a + ratio * (b - a))
+            value = self.at(g, new)
+            x1, x2 = np.where(left, new, x2), np.where(left, x1, new)
+            f1, f2 = np.where(left, value, f2), np.where(left, f1, value)
+        for x, f in ((x1, f1), (x2, f2)):
+            better = f > top
+            peak, top = np.where(better, x, peak), np.where(better, f, top)
+        self.peak, self.top = peak, top
+
+    def _span(self) -> tuple[np.ndarray, np.ndarray]:
+        """Where the maximum along ``s`` can be, with room to spare."""
+        like, g = self.like, self.g
+        if like.model == "Weibull lfp":
+            return np.zeros(len(g)), np.ones(len(g))
+        first, last = like.reach
+        if like.model == "Gumbel":
+            wide = np.exp(g[:, 0])
+            return first - 12 * wide, last + 12 * wide
+        if like.model == "LogNormal":
+            wide = np.exp(g[:, 0])
+            low = math.log(first) - 12 * wide - like.tail * wide**2
+            return low, math.log(last) + 12 * wide
+        if like.model == "Gamma":
+            a = np.exp(g[:, 0])
+            wide = 12.0 / np.minimum(a, np.sqrt(a))
+            middle = g[:, 0]
+            return (
+                middle - math.log(last) - wide,
+                middle - math.log(first) + wide,
+            )
+        q = np.column_stack([g, np.zeros(len(g))])
+        _, beta, slope = like._weibull(q)
+        times = like._log_time(q, np.array([first, last]))
+        by = np.zeros((len(g), 1)) + slope * np.array(like.z_reach)
+        wide = 12.0 / beta[:, 0]
+        if like.model == "Weibull offset":
+            times = np.maximum(times, np.log(np.exp(g[:, :1]) + 1e-3 * like.w))
+        low = times[:, 0] + by.min(axis=1) - wide
+        high = times[:, -1] + by.max(axis=1) + wide
+        return like.from_log_scale(g, low), like.from_log_scale(g, high)
+
+    def at(self, g: np.ndarray, s: np.ndarray) -> np.ndarray:
+        return self.like(np.column_stack([g, s]))
+
+    def ends(self, level: float) -> tuple[np.ndarray, np.ndarray]:
+        out = []
+        rows = np.flatnonzero(self.top >= level)
+        if not len(rows):
+            return np.full(len(self.g), np.nan), np.full(len(self.g), np.nan)
+        g, peak = self.g[rows], self.peak[rows]
+        for side in (-1, 1):
+            # The first coarse point outside, going out from the peak.
+            beyond = side * (self.s[rows] - peak[:, None]) > 0
+            outside = beyond & (self.l[rows] < level)
+            order = outside if side > 0 else outside[:, ::-1]
+            found = order.any(axis=1)
+            k = np.argmax(order, axis=1)
+            k = k if side > 0 else self.s.shape[1] - 1 - k
+            edge = (self.high if side > 0 else self.low)[rows]
+            far = np.where(found, self.s[rows, k], edge)
+            near = peak.copy()
+            inner = beyond & (self.l[rows] >= level)
+            inner &= side * (far[:, None] - self.s[rows]) > 0
+            if inner.any():
+                reach = np.where(inner, side * self.s[rows], -np.inf)
+                near = side * np.maximum(side * near, reach.max(axis=1))
+            for _ in range(44):
+                middle = 0.5 * (near + far)
+                within = self.at(g, middle) >= level
+                near = np.where(within, middle, near)
+                far = np.where(within, far, middle)
+            full = np.full(len(self.g), np.nan)
+            full[rows] = np.where(found, near, edge)
+            out.append(full)
+        return out[0], out[1]
+
+
+# ------------------------------------------------------------- the reference
+
+
+@dataclass
+class End:
+    """An end of the region: its value, its point, and whether the region
+    was still going where the scan stopped looking (so that the true end
+    is there or further out)."""
+
+    value: float
+    q: np.ndarray | None
+    open: bool = False
+
+
+class Reference:
+    """The region about the estimate at each level, and its ends."""
+
+    def __init__(
+        self, like: Likelihood, params: dict[str, float], points: int = 0
+    ):
+        self.like = like
+        self.k = len(like.names)
+        self.points = points or (241 if self.k == 2 else 41)
+        given = like.coordinates(params)
+        self.low, self.high = like.limits(given)
+        self.at_fit = float(like(given)[0])
+        self.hat = self._maximum(given)
+        self.best = float(like(self.hat)[0])
+        self.regions: dict[float, tuple] = {}
+        self.box = self._first_box()
+
+    def _maximum(self, start: np.ndarray) -> np.ndarray:
+        """The likelihood's maximum next to the fit's estimate."""
+        g, like = start[:-1].copy(), self.like
+        wide = np.full(self.k - 1, 0.1)
+        at = g
+        for _ in range(40):
+            axes = [
+                np.clip(c + w * np.linspace(-1, 1, 9), lo, hi)
+                for c, w, lo, hi in zip(at, wide, self.low, self.high)
+            ]
+            grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+            grid = np.vstack([at[None], grid.reshape(-1, self.k - 1)])
+            s = like.slices(grid)
+            i = int(np.argmax(s.top))
+            moved = np.abs(grid[i] - at) >= 0.99 * wide
+            at = grid[i]
+            self.peak = float(s.peak[i])
+            if not moved.any():
+                wide = wide / 3.0
+            if wide.max() < 1e-7:
+                break
+        return np.append(at, self.peak)
+
+    def _first_box(self) -> list[tuple[float, float]]:
+        """Two standard errors or so each way, from the curvature."""
+        g, box = self.hat[:-1], []
+        for j in range(self.k - 1):
+            sides = []
+            for side, limit in ((-1, self.low[j]), (1, self.high[j])):
+                wide = 1e-3
+                while wide < 100.0:
+                    point = g.copy()
+                    point[j] = np.clip(g[j] + side * wide, *self._limits(j))
+                    drop = self.best - self.like.slices(point[None]).top[0]
+                    if drop > 1.0 or point[j] == limit:
+                        break
+                    wide *= 1.5
+                sides.append(float(point[j]))
+            box.append((sides[0], sides[1]))
+        return box
+
+    def _limits(self, j: int) -> tuple[float, float]:
+        return float(self.low[j]), float(self.high[j])
+
+    def region(self, c: float) -> tuple:
+        """The grid points of the piece that holds the estimate at the
+        critical value ``c``, their slices, and the box."""
+        if c in self.regions:
+            return self.regions[c]
+        level, box = self.best - 0.5 * c, list(self.box)
+        for _ in range(40):
+            axes, inside, lo, hi = self._lay(box, level)
+            grown, new = False, []
+            for j, axis in enumerate(axes):
+                others = tuple(i for i in range(self.k - 1) if i != j)
+                line = np.flatnonzero(inside.any(axis=others))
+                a, b = axis[0], axis[-1]
+                low, high = self._limits(j)
+                wide = b - a
+                if line[0] == 0 and a > low:
+                    a, grown = max(low, a - 0.5 * wide), True
+                if line[-1] == len(axis) - 1 and b < high:
+                    b, grown = min(high, b + 0.5 * wide), True
+                new.append((float(a), float(b)))
+            if not grown:
+                break
+            box = new
+        for _ in range(2):
+            box = []
+            for j, axis in enumerate(axes):
+                others = tuple(i for i in range(self.k - 1) if i != j)
+                line = np.flatnonzero(inside.any(axis=others))
+                a = axis[max(line[0] - 1, 0)]
+                b = axis[min(line[-1] + 1, len(axis) - 1)]
+                box.append((float(a), float(b)))
+            axes, inside, lo, hi = self._lay(box, level)
+        grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+        out = (level, grid[inside], lo[inside], hi[inside])
+        self.regions[c] = out
+        return out
+
+    def _lay(self, box: list, level: float) -> tuple:
+        """The grid over ``box``, with a line through the estimate."""
+        axes = []
+        for (a, b), at in zip(box, self.hat):
+            left = int(
+                round((self.points - 1) * (at - a) / max(b - a, 1e-300))
+            )
+            left = min(max(left, 1), self.points - 2)
+            axes.append(
+                np.concatenate(
+                    [
+                        np.linspace(a, at, left + 1),
+                        np.linspace(at, b, self.points - left)[1:],
+                    ]
+                )
+            )
+        shape = tuple(len(a) for a in axes)
+        grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+        lo, hi = self.like.slices(grid.reshape(-1, self.k - 1)).ends(level)
+        lo, hi = lo.reshape(shape), hi.reshape(shape)
+        home = tuple(
+            int(np.argmin(abs(a - h))) for a, h in zip(axes, self.hat)
+        )
+        if not np.isfinite(lo[home]):  # (the maximum itself, to rounding)
+            lo[home] = hi[home] = self.hat[-1]
+        # A slice is one interval, about a peak that moves smoothly over
+        # the grid, so neighbours that are both in the region are joined.
+        groups, _ = label(np.isfinite(lo), structure=np.ones((3,) * lo.ndim))
+        return axes, groups == groups[home], lo, hi
+
+    def corner(self, c: float) -> bool:
+        """Whether the region reaches the first failure with the offset
+        at a shape below 1, where the likelihood is unbounded: it then
+        holds every scale and every shape below 1."""
+        if self.like.model != "Weibull offset" or not self.like.spike:
+            return False
+        _, g, _, _ = self.region(c)
+        q = np.column_stack([g, g[:, 0]])
+        shape = self.like._weibull(q)[1][:, 0]
+        return bool(((g[:, 0] <= self.low[0] + 1e-9) & (shape < 1)).any())
+
+    def end(self, target: tuple[str, Any], c: float, side: int) -> End:
+        """The least (``side`` -1) or greatest (1) value of ``target``
+        over the piece at the critical value ``c``."""
+        like = self.like
+        if self.corner(c):
+            known = self._corner_end(target, side)
+            if known is not None:
+                return End(known, None)
+        level, g, lo, hi = self.region(c)
+        points = np.vstack(
+            [np.column_stack([g, lo]), np.column_stack([g, hi])]
+        )
+        value = side * like.scaled(target, points)
+        value = np.where(np.isnan(value), -np.inf, value)
+        scale = np.maximum(np.ptp(points, axis=0), 1e-12)
+        best = int(np.argmax(value))
+        if np.isinf(value[best]):
+            return End(like.natural(target, side * value[best]), points[best])
+        q, top = points[best], float(value[best])
+        for start in self._starts(points / scale, value):
+            found, at = self._polish(target, side, level, points[start], scale)
+            if at > top:
+                q, top = found, at
+        q, top = self._climb(target, side, level, q, top, scale)
+        if self.k == 3 and like.held(target, 0.0) is not None:
+            q, top = self._tip(target, side, level, q, top, scale)
+        edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
+            q[:-1] >= self.high[:-1] - 1e-6
+        )
+        return End(like.natural(target, side * top), q, bool(edge.any()))
+
+    def _corner_end(self, target: tuple[str, Any], side: int) -> float | None:
+        what, at = target
+        if what == "sf":
+            return 0.0 if side < 0 else 1.0
+        if what == "quantile" or at == "alpha":
+            if side > 0:
+                return math.inf
+            return 0.0 if at == "alpha" else None
+        if at == "beta" and side < 0:
+            return 0.0
+        if at == "gamma" and side > 0:
+            return self.like.m
+        return None
+
+    @staticmethod
+    def _starts(points: np.ndarray, value: np.ndarray) -> Iterator[int]:
+        """The best point of the grid, and the best well away from it."""
+        left = np.isfinite(value)
+        for _ in range(3):
+            if not left.any():
+                return
+            i = int(np.argmax(np.where(left, value, -np.inf)))
+            yield i
+            left &= np.abs(points - points[i]).max(axis=1) > 0.2
+
+    def _within(self, level: float, q: np.ndarray) -> np.ndarray:
+        """``q``, moved towards the maximum until it is in the region."""
+        if self.like(q)[0] >= level:
+            return q
+        a, b = 0.0, 1.0
+        for _ in range(60):
+            t = 0.5 * (a + b)
+            if self.like(q + t * (self.hat - q))[0] >= level:
+                b = t
+            else:
+                a = t
+        return q + b * (self.hat - q)
+
+    def _polish(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        start: np.ndarray,
+        scale: np.ndarray,
+        sense: str = "ineq",
+    ) -> tuple[np.ndarray, float]:
+        """The extreme of ``target`` within the region from ``start``
+        (sequential quadratic programming). The answer is inside the
+        region, or ``start``."""
+        like, k = self.like, self.k
+        base = float(like.scaled(target, start)[0])
+        size = abs(base - float(like.scaled(target, self.hat)[0]))
+        size = size if np.isfinite(size) and size > 0 else 1.0
+        step = 1e-5 * np.vstack([np.eye(k), -np.eye(k)])
+
+        def slope(f: Callable, u: np.ndarray) -> np.ndarray:
+            v = f(start + scale * (u + step))
+            out = (v[:k] - v[k:]) / 2e-5
+            return np.where(np.isfinite(out), out, 0.0)
+
+        def goal(q: np.ndarray) -> np.ndarray:
+            return -side * (like.scaled(target, q) - base) / size
+
+        def room(q: np.ndarray) -> np.ndarray:
+            return np.maximum(like(q) - level, -1e6)
+
+        low = (self.low - start) / scale
+        high = (self.high - start) / scale
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                fit = minimize(
+                    lambda u: float(goal(start + scale * u)[0]),
+                    np.zeros(k),
+                    jac=lambda u: slope(goal, u),
+                    bounds=list(zip(low, high)),
+                    constraints={
+                        "type": sense,
+                        "fun": lambda u: float(room(start + scale * u)[0]),
+                        "jac": lambda u: slope(room, u),
+                    },
+                    method="SLSQP",
+                    options={"maxiter": 100, "ftol": 1e-13},
+                )
+                q = np.clip(start + scale * fit.x, self.low, self.high)
+            except (ValueError, np.linalg.LinAlgError):
+                q = start
+        if not np.isfinite(q).all():
+            q = start
+        q = self._within(level, q)
+        # An end of the slice there, not the search's own last coordinate:
+        # far out along it the likelihood is only rounding.
+        slices = like.slices(q[None, :-1])
+        ends = [e[0] for e in slices.ends(level)]
+        if not np.isfinite(ends).all():  # the region's tip, or no part of it
+            if slices.top[0] < level - 1e-7:
+                return start, side * base
+            ends = [slices.peak[0]] * 2
+        pair = np.array([[*q[:-1], e] for e in ends])
+        values = side * like.scaled(target, pair)
+        best = int(np.argmax(np.where(np.isnan(values), -np.inf, values)))
+        q, value = pair[best], float(values[best])
+        if not value >= side * base or not self._joined(level, start, q):
+            return start, side * base
+        return q, value
+
+    def _joined(self, level: float, a: np.ndarray, b: np.ndarray) -> bool:
+        """Whether the straight way from ``a`` to ``b`` on the grid's
+        coordinates stays in the region: a step from one piece of it to
+        another does not count."""
+        steps = np.linspace(0.0, 1.0, 26)[1:-1, None]
+        way = a[:-1] + steps * (b[:-1] - a[:-1])
+        return bool((self.like.slices(way).top >= level - 1e-7).all())
+
+    def _climb(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        top: float,
+        scale: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """From ``q``, to the best of a small grid about it for as long as
+        that is further out, on ever smaller grids."""
+        wide = 0.05 * scale
+        for _ in range(60):
+            again, at = self._around(target, side, level, q, wide)
+            if at > top and self._joined(level, q, again):
+                gain, q, top = at - top, again, at
+                if gain > 1e-7:
+                    continue
+            wide = wide / 4.0
+            if (wide < 1e-6 * scale).all():
+                break
+        return q, top
+
+    def _tip(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        top: float,
+        scale: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """The end of a parameter that the grid's coordinates alone decide
+        (``Likelihood.held``), from ``q`` near it. The region narrows to a
+        point there, where a climb stops a little early: the parameter is
+        held instead, the rest maximised, and the crossing solved."""
+        like = self.like
+
+        def held(v: float, near: np.ndarray) -> np.ndarray | None:
+            """The best point with the parameter at ``v``, if it is in
+            the region and joined to ``near``."""
+            known = like.held(target, v)
+            assert known is not None
+            free, other = known
+            at, wide = near[free], 0.05 * scale[free]
+            for _ in range(60):
+                f = at + wide * np.linspace(-1, 1, 9)
+                f = np.clip(f, *self._limits(free))
+                g = np.empty((len(f), 2))
+                g[:, free], g[:, 1 - free] = f, other(f)
+                inside = (g >= self.low[:2]) & (g <= self.high[:2])
+                slices = like.slices(g)
+                tops = np.where(inside.all(axis=1), slices.top, -np.inf)
+                i = int(np.argmax(tops))
+                if abs(f[i] - at) < 0.99 * wide:
+                    wide /= 3.0
+                at = f[i]
+                if wide < 1e-8 * scale[free]:
+                    break
+            if tops[i] < level:
+                return None
+            point = np.append(g[i], slices.peak[i])
+            return point if self._joined(level, near, point) else None
+
+        step = 1e-6 * max(abs(top), 1.0)
+        beyond = None
+        for _ in range(60):
+            point = held(side * (top + step), q)
+            if point is None:
+                beyond = top + step
+                break
+            q, top, step = point, top + step, 2.0 * step
+        while beyond is not None and beyond - top > 1e-10 * max(abs(top), 1):
+            middle = 0.5 * (top + beyond)
+            point = held(side * middle, q)
+            if point is None:
+                beyond = middle
+            else:
+                q, top = point, middle
+        return q, top
+
+    def _around(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        wide: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """The best of a small grid about ``q``."""
+        n = 21 if self.k == 2 else 5
+        axes = [
+            np.clip(a + w * np.linspace(-1, 1, n), lo, hi)
+            for a, w, lo, hi in zip(q[:-1], wide, self.low, self.high)
+        ]
+        g = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+        g = g.reshape(-1, self.k - 1)
+        lo, hi = self.like.slices(g).ends(level)
+        keep = np.isfinite(lo)
+        if not keep.any():
+            return q, -np.inf
+        points = np.vstack(
+            [
+                np.column_stack([g[keep], lo[keep]]),
+                np.column_stack([g[keep], hi[keep]]),
+            ]
+        )
+        value = side * self.like.scaled(target, points)
+        value = np.where(np.isfinite(value), value, -np.inf)
+        i = int(np.argmax(value))
+        return points[i], float(value[i])
+
+
+# ----------------------------------------------------------------- SurPyval
+
+
+class NotFinished(BaseException):
+    """A call took longer than ``CALL_LIMIT``. Not an ``Exception``: the
+    searches catch those, and would carry on."""
+
+
+@contextmanager
+def time_limit(seconds: int) -> Iterator[None]:
+    def stop(*_: Any) -> None:
+        raise NotFinished(f"stopped after {seconds} s")
+
+    before = signal.signal(signal.SIGALRM, stop)
+    # (again every second after, should something catch the first)
+    signal.setitimer(signal.ITIMER_REAL, seconds, 1.0)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
+
+
+def fit(case: Case) -> Any:
+    """SurPyval's fit to the case."""
+    import surpyval
+
+    x: Any = case.lo
+    if (case.c == 2).any():
+        x = np.column_stack([case.lo, case.hi])
+    options: dict[str, Any] = {"c": case.c}
+    if np.isfinite(case.tl).any():
+        options["tl"] = case.tl
+    if case.model == "Weibull offset":
+        options["offset"] = True
+    if case.model == "Weibull lfp":
+        options["lfp"] = True
+    fitter = getattr(surpyval, case.model.split()[0])
+    if case.z is not None:
+        return fitter.fit(x, case.z[:, None], **options)
+    return fitter.fit(x, **options)
+
+
+def estimates(case: Case, model: Any) -> dict[str, float]:
+    values = [float(v) for v in model.params]
+    if case.model == "Weibull offset":
+        values.append(float(model.gamma))
+    if case.model == "Weibull lfp":
+        values.append(float(model.lfp_p))
+    return dict(zip(NAMES[case.model], values, strict=True))
+
+
+def surpyval_bound(
+    case: Case, model: Any, target: tuple[str, Any], alpha: float, side: str
+) -> np.ndarray:
+    """The bound as a user would ask for it: one value, or two."""
+    what, at = target
+    options: dict[str, Any] = {
+        "alpha_ci": alpha,
+        "bound": side,
+        "method": "lr",
+    }
+    if what == "param":
+        out = model.param_cb(at, **options)
+    else:
+        if case.z is not None:
+            options["Z"] = [[1.0]]
+        call = model.cb if what == "sf" else model.quantile_cb
+        out = call([at], **options)
+    return np.atleast_1d(np.squeeze(np.asarray(out, dtype=float)))
+
+
+# ------------------------------------------------------------- the verdicts
+
+
+@dataclass
+class Finding:
+    """An end that is not right."""
+
+    verdict: str  # silent, warned, known limit, no number
+    target: tuple[str, Any]
+    alpha: float
+    bound: str
+    side: str
+    got: float
+    reference: float
+    said: list[str] = field(default_factory=list)
+    note: str = ""
+
+    @property
+    def off(self) -> float:
+        if not np.isfinite([self.got, self.reference]).all():
+            return math.nan
+        return (self.got - self.reference) / abs(self.reference or 1.0)
+
+    @property
+    def off_text(self) -> str:
+        return "" if math.isnan(self.off) else f"{100 * self.off:+.3g}%"
+
+
+@dataclass
+class Result:
+    seed: int
+    index: int
+    model: str
+    kind: str
+    ends: int = 0
+    right: int = 0
+    findings: list[Finding] = field(default_factory=list)
+    trouble: list[str] = field(default_factory=list)
+    left: int = 0
+    skipped: str = ""
+    worst_right: float = 0.0
+    worst_call: str = ""
+    seconds: float = 0.0
+    fit_said: list[str] = field(default_factory=list)
+
+
+def gap(target: tuple[str, Any], got: float, end: float, at: float) -> float:
+    """How far ``got`` is from the region's end, as a share of it (of its
+    distance from the estimate ``at``, if larger, for a value that can be
+    negative)."""
+    if got == end:
+        return 0.0
+    if not np.isfinite([got, end]).all():
+        return math.inf
+    size = abs(end)
+    if target[1] in SIGNED or target[0] == "quantile":
+        size = max(size, abs(end - at))
+    return abs(got - end) / max(size, 1e-12)
+
+
+def is_right(
+    target: tuple[str, Any], got: float, end: End, at: float, side: int
+) -> bool:
+    if math.isnan(got):
+        return False
+    if gap(target, got, end.value, at) <= TOLERANCE:
+        return True
+    # Open: the region was still going where the scan stopped.
+    return end.open and side * (got - end.value) >= 0
+
+
+def warned_of(side: str, messages: list[str]) -> bool:
+    """Whether a warning is about this side: any, but one that names
+    the other side alone."""
+    other = "upper" if side == "lower" else "lower"
+    for text in messages:
+        named = set(re.findall(r"\b(lower|upper) (?:bound|end|side)", text))
+        if named != {other}:
+            return True
+    return False
+
+
+def ran_off(fit_said: list[str]) -> bool:
+    return any("no finite maximum" in text.lower() for text in fit_said)
+
+
+def known_limit(
+    case: Case, f: Finding, side: int, fit_said: list[str]
+) -> bool:
+    """The entries of ``docs/Trusting a Bound.rst``, "Known limits", that
+    these models can meet, no wider than they are written there: "a
+    distribution with an offset" (#1926), short by up to 0.15% measured
+    (0.2% here), and by up to 2.6% (3% here) where the fit says that it
+    has no finite maximum."""
+    if case.model != "Weibull offset" or not np.isfinite(f.off):
+        return False
+    short = side * (f.got - f.reference) < 0
+    return short and abs(f.off) <= (0.03 if ran_off(fit_said) else 0.002)
+
+
+def check(case: Case, ask: Callable = surpyval_bound) -> Result:
+    """Fit the case, take every bound by ``ask``, and compare."""
+    out = Result(case.seed, case.index, case.model, case.kind)
+    began = time.time()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with time_limit(CALL_LIMIT):
+            model = fit(case)
+    out.fit_said = [str(w.message) for w in caught]
+    params = estimates(case, model)
+    like = Likelihood(case)
+    reference = Reference(like, params)
+    # (A likelihood that only tends to its highest value has no point there,
+    # and the fit, which says so, stops a little short of it.)
+    room = 0.05 if ran_off(out.fit_said) else 1e-3
+    if abs(reference.best - reference.at_fit) > room:
+        out.skipped = (
+            f"the fit is not at a maximum: {params}, log-likelihood "
+            f"{reference.at_fit:.6f}, and {reference.best:.6f} uphill of "
+            f"it; it {'says' if ran_off(out.fit_said) else 'DOES NOT SAY'} so"
+        )
+        out.seconds = time.time() - began
+        return out
+    finer: dict[str, Reference] = {}
+
+    def second_look() -> Reference:
+        if "it" not in finer:
+            points = 2 * reference.points - 1
+            finer["it"] = Reference(like, params, points)
+        return finer["it"]
+
+    late = 0
+    for target in case.targets():
+        at = like.natural(target, float(like.scaled(target, reference.hat)[0]))
+        for bound in SIDES:
+            for alpha in ALPHAS:
+                if late >= GIVE_UP:
+                    out.left += 1
+                    continue
+                c = float(
+                    chi2.ppf(1 - alpha * (1 if bound == "two-sided" else 2), 1)
+                )
+                sides = [-1, 1]
+                if bound != "two-sided":
+                    sides = [-1 if bound == "lower" else 1]
+                messages: list[str] = []
+                failed = ""
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always")
+                    try:
+                        with time_limit(CALL_LIMIT):
+                            got = ask(case, model, target, alpha, bound)
+                        if len(got) != len(sides):
+                            raise ValueError(
+                                f"{len(got)} ends for {len(sides)}: {got}"
+                            )
+                    except NotFinished as error:
+                        failed = f"did not finish: {error}"
+                        late += 1
+                    except Exception as error:
+                        failed = f"raised {error!r}"
+                    messages = [str(w.message) for w in caught]
+                out.ends += len(sides)
+                if failed:
+                    call = call_text(case, target, alpha, bound)
+                    out.trouble.append(f"{call} {failed}")
+                    continue
+                for value, side in zip(got, sides, strict=True):
+                    end = reference.end(target, c, side)
+                    if not is_right(target, value, end, at, side):
+                        end = second_look().end(target, c, side)
+                    if is_right(target, value, end, at, side):
+                        out.right += 1
+                        if not end.open:
+                            off = gap(target, value, end.value, at)
+                            if off > out.worst_right:
+                                out.worst_right = off
+                                out.worst_call = (
+                                    call_text(case, target, alpha, bound)
+                                    + f": {value:.8g}, {end.value:.8g}"
+                                )
+                        continue
+                    name = "lower" if side < 0 else "upper"
+                    f = Finding(
+                        "silent",
+                        target,
+                        alpha,
+                        bound,
+                        name,
+                        float(value),
+                        end.value,
+                        messages,
+                        "the region goes on past it" if end.open else "",
+                    )
+                    if math.isnan(value) and messages:
+                        f.verdict = "no number"
+                    elif known_limit(case, f, side, out.fit_said):
+                        f.verdict = "known limit"
+                    elif warned_of(name, messages):
+                        f.verdict = "warned"
+                    out.findings.append(f)
+    out.seconds = time.time() - began
+    return out
+
+
+# --------------------------------------------------------------- the report
+
+
+def call_text(
+    case: Case, target: tuple[str, Any], alpha: float, bound: str
+) -> str:
+    what, at = target
+    z = "" if case.z is None or what == "param" else ", Z=[[1.0]]"
+    name = {"param": "param_cb", "sf": "cb", "quantile": "quantile_cb"}[what]
+    first = repr(at) if what == "param" else f"[{at!r}]"
+    options = f"alpha_ci={alpha}, bound={bound!r}, method='lr'"
+    return f"model.{name}({first}{z}, {options})"
+
+
+def data_text(case: Case) -> str:
+    """The fit, as code that runs."""
+
+    def row(v: np.ndarray) -> str:
+        return "[" + ", ".join(repr(a.item()) for a in v) + "]"
+
+    x = row(case.lo)
+    if (case.c == 2).any():
+        pairs = zip(case.lo.tolist(), case.hi.tolist())
+        x = "[" + ", ".join(f"[{a!r}, {b!r}]" for a, b in pairs) + "]"
+    options = "c=c"
+    lines = [f"x = {x}", f"c = {row(case.c)}"]
+    if case.z is not None:
+        lines.append(f"Z = [[z] for z in {row(case.z)}]")
+        options = "Z, " + options
+    if np.isfinite(case.tl).any():
+        lines.append(f"tl = {row(case.tl)}")
+        options += ", tl=tl"
+    options += {"Weibull offset": ", offset=True"}.get(case.model, "")
+    options += {"Weibull lfp": ", lfp=True"}.get(case.model, "")
+    fitter = case.model.split()[0]
+    lines.append(f"model = surpyval.{fitter}.fit(x, {options})")
+    return "\n".join(lines)
+
+
+def print_result(result: Result) -> None:
+    """What went wrong on one data set, with all it takes to see it."""
+    if not (result.findings or result.trouble or result.skipped):
+        return
+    case = draw_case(result.seed, result.index)
+    print(f"\n=== data set {result.index}: {case.model}, {case.kind}, ")
+    print(f"    {len(case.c)} units, {(case.c != 1).sum()} failures")
+    print(
+        "reproduce: python scripts/lr_bounds_check.py "
+        f"--seed {result.seed} --only {result.index}"
+    )
+    print(data_text(case))
+    for text in result.fit_said:
+        print(f"the fit warned: {text}")
+    if result.skipped:
+        print(f"SKIPPED: {result.skipped}")
+    for text in result.trouble:
+        print(f"TROUBLE: {text}")
+    if result.left:
+        print(f"TROUBLE: its other {result.left} calls were not made")
+    numbers = [f for f in result.findings if f.verdict != "no number"]
+    nans = [f for f in result.findings if f.verdict == "no number"]
+    if nans:
+        print(f"NO NUMBER, and said so, for {len(nans)} ends of")
+        for f in nans:
+            print(f"    {call_text(case, f.target, f.alpha, f.bound)}")
+        for text in dict.fromkeys(t for f in nans for t in f.said):
+            print(f"    it warned: {text}")
+    for f in numbers:
+        print(f"{f.verdict.upper()}: {f.side} end of")
+        print(f"    {call_text(case, f.target, f.alpha, f.bound)}")
+        print(
+            f"    SurPyval {f.got:.10g}, the region's end "
+            f"{f.reference:.10g} {f.off_text} {f.note}".rstrip()
+        )
+        for text in dict.fromkeys(f.said):
+            print(f"    it warned: {text}")
+    sys.stdout.flush()
+
+
+VERDICTS = ("silent", "warned", "known limit", "no number")
+
+
+def not_checked(
+    results: list[Result], jobs: list[tuple[int, int]]
+) -> list[int]:
+    """The data sets that gave no result: a call that nothing could stop, a
+    process that died, or no time left."""
+    return sorted({i for _, i in jobs} - {r.index for r in results})
+
+
+def summary(
+    seed: int, results: list[Result], planned: int, missing: Sequence[int] = ()
+) -> str:
+    """The table of the job's summary, in Markdown."""
+    lines = [
+        f"## Likelihood-ratio bounds on random data, seed {seed}",
+        "",
+        f"{len(results)} of {planned} data sets; an end is right within "
+        "0.1% of the region's end.",
+        "",
+        "| Model | Data sets | Ends | Right | Wrong, silent | Wrong, warned "
+        "| Wrong, a known limit | No number, and said so | Not finished or "
+        "raised | Fit not at a maximum |",
+        "|---|" + "---:|" * 9,
+    ]
+    rows = [(m, [r for r in results if r.model == m]) for m in MODELS]
+    for name, some in [*rows, ("**All**", results)]:
+        count = Counter(f.verdict for r in some for f in r.findings)
+        cells = [
+            len(some),
+            sum(r.ends for r in some),
+            sum(r.right for r in some),
+            *(count[v] for v in VERDICTS),
+            sum(len(r.trouble) for r in some),
+            sum(bool(r.skipped) for r in some),
+        ]
+        lines.append(f"| {name} | " + " | ".join(map(str, cells)) + " |")
+    wrong = [(r, f) for r in results for f in r.findings]
+    wrong = [(r, f) for r, f in wrong if f.verdict != "no number"]
+    if wrong:
+        lines += [
+            "",
+            "| Data set | Model, data | Verdict | Bound | SurPyval | "
+            "Region's end | Off by |",
+            "|---:|---|---|---|---:|---:|---:|",
+        ]
+    for r, f in sorted(wrong, key=lambda w: VERDICTS.index(w[1].verdict)):
+        what, at = f.target
+        name = at if what == "param" else f"{what}({at:.6g})"
+        level = f"{100 * (1 - f.alpha):g}% {f.bound}"
+        lines.append(
+            f"| {r.index} | {r.model}, {r.kind} | {f.verdict} | {name}, "
+            f"{level}, {f.side} end | {f.got:.8g} | {f.reference:.8g} | "
+            f"{f.off_text} |"
+        )
+    left = [r.left for r in results if r.left]
+    if left:
+        lines += [
+            "",
+            f"{sum(left)} more calls on {len(left)} data sets were not made, "
+            f"after {GIVE_UP} there did not finish.",
+        ]
+    if len(results) < planned:
+        lines += ["", f"**Stopped at its time limit, {planned} planned.**"]
+    if missing:
+        lines += [
+            "",
+            "**No result for data sets " + ", ".join(map(str, missing)) + "**:"
+            " a call that could not be stopped, a process that died, or no "
+            "time left.",
+        ]
+    lines += [
+        "",
+        "Reproduce one: `python scripts/lr_bounds_check.py "
+        f"--seed {seed} --only <data set>`.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def is_red(results: list[Result]) -> bool:
+    return any(
+        r.trouble or any(f.verdict == "silent" for f in r.findings)
+        for r in results
+    )
+
+
+def run_one(job: tuple[int, int]) -> Result:
+    seed, index = job
+    try:
+        return check(draw_case(seed, index))
+    except (Exception, NotFinished):
+        model, kind = COMBINATIONS[index % len(COMBINATIONS)]
+        out = Result(seed, index, model, kind)
+        out.trouble.append("the check raised\n" + traceback.format_exc())
+        return out
+
+
+def seed_of(day: datetime.date) -> int:
+    """The ISO year and week: 202652 for the week of 22 Dec 2026."""
+    year, week, _ = day.isocalendar()
+    return 100 * year + week
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Check likelihood-ratio bounds on random data."
+    )
+    parser.add_argument("--seed", type=int, help="default: the ISO week")
+    parser.add_argument("--only", type=int, help="one data set, by number")
+    parser.add_argument(
+        "--sets", type=int, default=3 * len(COMBINATIONS), help="how many"
+    )
+    parser.add_argument("--jobs", type=int, default=4, help="processes")
+    parser.add_argument(
+        "--minutes", type=float, default=45.0, help="stop after this long"
+    )
+    parser.add_argument("--summary", help="append the Markdown table here")
+    args = parser.parse_args(argv)
+    seed = args.seed
+    if seed is None:
+        seed = seed_of(datetime.datetime.now(datetime.timezone.utc).date())
+    print(f"seed {seed}", flush=True)
+    jobs = [(seed, i) for i in range(args.sets)]
+    if args.only is not None:
+        jobs = [(seed, args.only)]
+    results: list[Result] = []
+    stop = time.time() + 60 * args.minutes
+    with multiprocessing.get_context("spawn").Pool(
+        min(args.jobs, len(jobs)), maxtasksperchild=8
+    ) as pool:
+        coming = pool.imap_unordered(run_one, jobs)
+        while len(results) < len(jobs):
+            try:
+                result = coming.next(timeout=max(stop - time.time(), 0.0))
+            except multiprocessing.TimeoutError:
+                pool.terminate()
+                break
+            results.append(result)
+            print_result(result)
+    results.sort(key=lambda r: r.index)
+    missing = not_checked(results, jobs)
+    text = summary(seed, results, len(jobs), missing)
+    print("\n" + text)
+    spent = sum(r.seconds for r in results)
+    print("the ends counted as right that are furthest off:")
+    for r in sorted(results, key=lambda r: -r.worst_right)[:5]:
+        print(f"    {r.worst_right:.1e} data set {r.index}: {r.worst_call}")
+    print(f"{spent:.0f} s of work")
+    if args.summary:
+        with open(args.summary, "a", encoding="utf-8") as file:
+            file.write(text)
+    return int(is_red(results) or bool(missing))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

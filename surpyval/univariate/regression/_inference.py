@@ -141,6 +141,14 @@ class InferenceMixin:
             stacklevel: int = 4,
         ) -> npt.NDArray | None: ...
 
+        def _rounded_below_0(
+            self, x: npt.ArrayLike, Z: npt.NDArray
+        ) -> npt.NDArray: ...
+
+        def _at_centre_where_rounded(
+            self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
+        ) -> Any: ...
+
         def _warn_wald_past_support(self, *args: Any) -> None: ...
 
     # -- confidence bounds -------------------------------------------------
@@ -944,9 +952,10 @@ class InferenceMixin:
             return _nan_outside(out, outside)
         params, center, cov = self._wald_state(robust, cluster, method)
         Zp = self._centred(self._prepare_Z(Z), center)
+        read = self._at_centre_where_rounded(x, rows, center)
 
         if on in ("hf", "df"):
-            fn = self.model.hf if on == "hf" else self.model.df
+            fn = read(self.model.hf if on == "hf" else self.model.df)
             est = np.asarray(fn(x, Zp, *params), dtype=float)
             se = delta_method_se(
                 lambda p: fn(x, Zp, *p), params, cov, scale_free=True
@@ -968,11 +977,11 @@ class InferenceMixin:
         x_in = np.where(below, lower + 1.0 if np.isfinite(lower) else 0.0, x)
 
         def H_of(p: npt.NDArray) -> npt.NDArray:
-            H = np.asarray(self.model.Hf(x_in, Zp, *p), dtype=float)
+            H = np.asarray(read(self.model.Hf)(x_in, Zp, *p), dtype=float)
             return np.where(below, 0.0, H)
 
         def sf_of(p: npt.NDArray) -> npt.NDArray:
-            S = np.asarray(self.model.sf(x_in, Zp, *p), dtype=float)
+            S = np.asarray(read(self.model.sf)(x_in, Zp, *p), dtype=float)
             return np.where(below, 1.0, S)
 
         out = _nan_outside(

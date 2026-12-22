@@ -1417,10 +1417,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
         """The mean residual life of a new unit at ``x``: the expected
         further life of one that has survived to ``x``, from the
-        predictive survival function."""
+        predictive survival function. Infinite where :meth:`mean` is (the
+        predictive survival then falls no faster than ``1 / t``, or levels
+        off): where the posterior gives more than 1e-12 to parameters
+        whose mean is infinite, a LogLogistic's beta at or below 1 or a
+        limited failure population."""
         xs = np.atleast_1d(np.asarray(x, dtype=float))
         out = np.empty(xs.shape)
         lomax = self._lomax()
+        endless: bool | None = None
         for i, xi in enumerate(xs):
             s = float(self.sf(xi))
             if lomax is not None and s > 0:
@@ -1442,16 +1447,67 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             steps = 2.0 ** np.arange(-100.0, 101.0, 5.0)
             half = np.asarray(self.sf(xi + steps)) < 0.5 * s
             scale = float(steps[np.argmax(half)]) / 6 if half.any() else 1.0
+            # Infinite by the rule of mean(), whatever x is. The points'
+            # means (slow for a few distributions) are asked for only
+            # where the survival far out leaves room for one: 1e-12 of the
+            # posterior at a mean that is infinite keeps t S(t) above
+            # about 1e-12, where any lighter tail has let it fall.
+            if endless is None:
+                far_out = 2.0**200
+                left = float(self.sf(xi + scale * far_out)) * far_out
+                endless = left > 1e-14 * s and self._mean_is_infinite()
+            if endless:
+                out[i] = np.inf
+                continue
 
             def alive(u: float, xi: float = xi, scale: float = scale) -> float:
                 return float(self.sf(xi + scale * u))
 
-            near = integrate.quad(alive, 0, 30, limit=200)[0]
+            # (full_output: quad then returns its complaint, as a fourth
+            # value, rather than warning of it)
+            near = integrate.quad(alive, 0, 30, limit=200, full_output=1)
             far = integrate.quad(
-                alive, 30, np.inf, limit=200, epsabs=1e-9 * near
-            )[0]
-            out[i] = scale * (near + far) / s
+                alive,
+                30,
+                np.inf,
+                limit=200,
+                epsabs=1e-9 * near[0],
+                full_output=1,
+            )
+            if len(near) > 3 or len(far) > 3:
+                # A tail too heavy for quad to sum (a LogLogistic's with
+                # beta a little above 1), of a mean that is finite: the
+                # mean, which has a closed form, and the integral below x
+                # give it, E[(T - x)+] = E[T] - x + E[(x - T)+]
+                out[i] = (self.mean() - xi + self._below(xi, scale)) / s
+                continue
+            out[i] = scale * (near[0] + far[0]) / s
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))
+
+    def _mean_is_infinite(self) -> bool:
+        """Whether the posterior gives probability to parameters whose
+        mean is infinite, by the rule of :meth:`mean`."""
+        endless = np.isposinf(self._component_means())
+        return float(self.posterior.weights[endless].sum()) > 1e-12
+
+    def _below(self, x: float, scale: float) -> float:
+        """The integral of the predictive ``ff`` up to ``x``,
+        ``E[(x - T)+]``, taken in units of ``scale``."""
+        start = float(self.dist.support[0])
+        if np.isfinite(start):
+            gamma = self._theta().get("gamma", np.zeros(1))
+            start += min(0.0, float(np.min(gamma)))
+        if x <= start:
+            return 0.0
+        value = integrate.quad(
+            lambda u: float(self.ff(x - scale * u)),
+            0,
+            (x - start) / scale,
+            limit=200,
+            epsrel=1e-11,
+            full_output=1,
+        )[0]
+        return scale * float(value)
 
     # ------------------------------------------------------------------
     # Credible intervals

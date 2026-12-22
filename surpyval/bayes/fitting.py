@@ -469,7 +469,9 @@ def _posterior(
     if dist.discrete and case is None:
         raise ValueError(
             "A Bernoulli is fitted with a Beta prior on p (the conjugate "
-            "case): give priors={'p': surpyval.Beta.from_params([a, b])}."
+            "case): give priors={'p': surpyval.Beta.from_params([a, b])}. A "
+            "Beta built with a hazard ratio is a Beta only where its alpha "
+            "is 1: pass the equivalent distribution without hr=."
         )
     if case is not None:
         assert data is not None

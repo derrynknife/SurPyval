@@ -43,6 +43,7 @@ and the causes' incidences sum to the all-cause failure probability
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -613,10 +614,15 @@ class ParametricCompetingRisksRegression(
         self, p: float, row: npt.NDArray, lo: float, hi: float
     ) -> float:
         """The all-cause ``p`` quantile at one covariate ``row``, between
-        the brackets ``lo <= hi``."""
-        if p >= 1.0 or not np.isfinite(hi):
-            return float(hi)
-        if not (np.isfinite(lo) and hi > lo):
+        the brackets ``lo <= hi``.
+
+        ``hi`` is infinite where every cause levels off above ``1 - p``,
+        but the causes together can still reach ``p``: then a finite
+        upper bracket is searched for, and the answer is infinite only
+        when the all-cause survival levels off at ``1 - p`` or above."""
+        if p >= 1.0 or not hi > -np.inf:
+            # (-inf at p = 0 of a baseline on the whole line, or nan where
+            # a cause has no quantile: neither is a search away)
             return float(hi)
         target = -np.log1p(-p)
 
@@ -624,11 +630,37 @@ class ParametricCompetingRisksRegression(
             with np.errstate(all="ignore"):
                 return float(np.ravel(self.Hf(t, row))[0]) - target
 
+        if not np.isfinite(hi):
+            hi = self._finite_upper_bracket(resid, lo)
+            if not np.isfinite(hi):
+                return float(hi)
+            if not (np.isfinite(lo) and lo < hi):
+                lo = 0.0
+        if not (np.isfinite(lo) and hi > lo):
+            return float(hi)
+
         f_lo, f_hi = resid(lo), resid(hi)
         if not (f_lo < 0.0 < f_hi):
             # (a bracket that is the answer to rounding)
             return float(lo if abs(f_lo) <= abs(f_hi) else hi)
         return float(brentq(resid, lo, hi, xtol=1e-300, rtol=1e-13))
+
+    @staticmethod
+    def _finite_upper_bracket(
+        resid: Callable[[float], float], lo: float
+    ) -> float:
+        """A time where the all-cause cumulative hazard has passed the
+        target (``resid > 0``), doubling from ``lo`` (or 1); ``inf`` when
+        it does not pass it at infinity."""
+        with np.errstate(all="ignore"):
+            if not resid(np.inf) > 0.0:
+                return np.inf
+        t = lo if np.isfinite(lo) and lo > 0.0 else 1.0
+        while np.isfinite(t):
+            if resid(t) > 0.0:
+                return t
+            t *= 2.0
+        return np.inf
 
     def mean(self, Z: Any) -> Any:
         """

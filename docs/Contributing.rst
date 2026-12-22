@@ -436,6 +436,33 @@ compare snapshots recorded in the same environment, and with the same
 version of the script (copy it aside if the change edits it). The snapshots
 themselves are not committed.
 
+Likelihood-ratio bounds on random data, weekly
+----------------------------------------------
+
+``scripts/lr_bounds_check.py`` draws new data each week, fits distributions
+and Weibull regressions of two and three parameters, and compares their
+likelihood-ratio bounds at 80%, 95% and 99% with a scan of the whole
+likelihood region, on likelihoods written in the script. It uses nothing of
+``surpyval._likelihood_ratio``. A bound further than 0.1% from the region's
+end that came without a warning, and is not a known limit
+(:doc:`Trusting a Bound`), turns the ``lr-bounds`` job of
+``.github/workflows/calibration-weekly.yml`` red, and so does a call that
+raised or did not finish, or a data set with no result. That is a finding
+to report; it blocks nothing. The seed is the ISO year and week, and the log
+gives the data, the call, both numbers and the command that runs one data
+set again:
+
+.. code-block:: bash
+
+    python scripts/lr_bounds_check.py --seed 202652 --only 17
+
+The schedule uses the workflow file on ``main``, so the job runs by itself
+once a release has brought it there. The script can be run at any time,
+with ``--seed`` for a given week's data.
+
+When a known limit is fixed or added, change ``known_limit`` in the script
+with the page.
+
 The bounds matrix
 -----------------
 
@@ -670,8 +697,9 @@ and the publish workflow refuses a run of the reduced set.
    * - Weekly (Saturdays, 14:00 UTC), and by hand
      - ``.github/workflows/calibration-weekly.yml``: every calibration
        study in full on ``main`` (the released code), and on ``dev`` the
-       whole test suite on 3.11 and 3.13 and the weekly-only tests
-       (``WEEKLY_ONLY``). It reports; it gates nothing
+       whole test suite on 3.11 and 3.13, the weekly-only tests
+       (``WEEKLY_ONLY``) and the likelihood-ratio bounds check on random
+       data (above). It reports; it gates nothing
    * - Merge into ``main``
      - none in this repository; Read the Docs rebuilds the hosted
        documentation
