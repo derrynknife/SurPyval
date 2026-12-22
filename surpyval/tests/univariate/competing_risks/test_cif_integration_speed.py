@@ -12,6 +12,7 @@ target warns."""
 
 import functools
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 import pytest
@@ -415,7 +416,7 @@ ROW_1898 = np.array([[1.3, -0.7, 0.21, 0.9, -1.1]])
 
 # At least one of each distribution whose evaluations are shared, at more
 # than one shape where it matters, then what a model adds to one.
-SHARED_1898 = {
+SHARED_1898: dict[str, list[tuple]] = {
     "BirnbaumSaunders": [(0.5, 10.0), (3.0, 1.0)],
     "Exponential": [(0.2,)],
     "ExpoWeibull": [(10.0, 2.0, 0.5), (10.0, 0.5, 20.0), (1.0, 0.3, 300.0)],
@@ -431,12 +432,10 @@ SHARED_1898 = {
     "Uniform": [(2.0, 9.0)],
     "Weibull": [(10.0, 0.5), (10.0, 3.0)],
 }
-SHARED_MODELS_1898 = {
+SHARED_MODELS_1898: dict[str, Callable] = {
     **{
-        f"{name}{params}": (
-            lambda name=name, params=params: getattr(sp, name).from_params(
-                list(params)
-            )
+        f"{name}{params}": functools.partial(
+            getattr(sp, name).from_params, list(params)
         )
         for name, points in SHARED_1898.items()
         for params in points
@@ -445,7 +444,7 @@ SHARED_MODELS_1898 = {
     "cure": lambda: sp.Weibull.from_params([10.0, 1.5], lfp_p=0.7),
     "zero-inflation": lambda: sp.Weibull.from_params([10.0, 1.5], f0=0.1),
     **{
-        name: lambda name=name: _regression(getattr(sp, name))
+        name: functools.partial(_regression, getattr(sp, name))
         for name in (
             "ExponentialPH",
             "GammaPH",

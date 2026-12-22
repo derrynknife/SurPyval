@@ -1846,6 +1846,8 @@ def _quantile_at(own: Any, at: npt.NDArray) -> Any:
         with np.errstate(all="ignore"):
             H = -np.log1p(-p)
         t = closed_form_times(own.model, params, np.full((p.size, 1), eta), H)
+        if t is None:  # (not where the evaluations are shared)
+            return np.asarray(one_a_call(p), dtype=float)
         t = np.where(H == 0, lower, np.where(H == np.inf, upper, t))
         left = np.flatnonzero(np.isnan(t))
         if left.size:
