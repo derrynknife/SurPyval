@@ -55,6 +55,10 @@ def _baseline_kind(distribution: Any) -> str:
     return type(distribution).__name__.rstrip("_")
 
 
+#: The name the packages beside this one import it by
+baseline_kind = _baseline_kind
+
+
 def ph_model_named(distribution: Any) -> str:
     """The proportional hazards model on the baseline, in a warning's
     words, by a name that exists: `` ({family}PH)`` where SurPyval has it,

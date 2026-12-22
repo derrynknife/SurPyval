@@ -35,6 +35,7 @@ import numpy.typing as npt
 from scipy.special import erfc, ndtri
 
 from surpyval import plotting
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.validation import (
     BOUNDS,
     canonical_bound_method,
@@ -162,8 +163,9 @@ class BoundCheck:
         How near ``expected`` a drop must be to agree: 1e-4 of
         ``expected``, and 1e-6 beyond it.
     maximum : list of str or None
-        What each held refit reached (``"verified"``, ``"unverified"``,
-        ``"no finite maximum"``); ``None`` where nothing was fitted.
+        What each held refit reached (``"verified"``,
+        ``"local maximum"``, ``"unverified"``, ``"no finite maximum"``);
+        ``None`` where nothing was fitted.
     status : list of str
         Each entry's verdict in a word or two: for a bound ``"agrees"``,
         ``"short"``, ``"past"``, ``"wrong side"``, ``"open"``,
@@ -459,8 +461,8 @@ def _best_of(fits: list, best: _Held | None = None) -> _Held:
         near = 1e-9 * max(1.0, abs(out.neg_ll))
         if out.neg_ll < best.neg_ll - near or (
             out.neg_ll <= best.neg_ll + near
-            and out.maximum == "verified"
-            and best.maximum != "verified"
+            and out.maximum in AT_A_MAXIMUM
+            and best.maximum not in AT_A_MAXIMUM
         ):
             best = out
     return best
@@ -800,12 +802,12 @@ def _judge(
         return "refit failed"
     if drop < -tol:
         return "better fit"
-    if model_at != "verified":
+    if model_at not in AT_A_MAXIMUM:
         return "model not at a maximum"
     # (no comparison holds where there is no expected drop, nan)
     if drop < expected - tol:
         return "below"
-    if held.maximum != "verified":
+    if held.maximum not in AT_A_MAXIMUM:
         return "not confirmed"
     return "above" if drop > expected + tol else "on"
 

@@ -123,6 +123,33 @@ that limit (:math:`H = 0` at an observation) warns, as one held at a
 threshold would, and its standard errors are approximate. Predictions outside
 the support are ``nan``, with a warning.
 
+**A likelihood with no highest point.** Where the largest observation is a
+failure, a baseline that can concentrate at one time can be squeezed into
+it: a Weibull's ``alpha`` at that time and ``beta`` growing, a Normal's
+``sigma`` falling to 0. If the covariate term alone can account for every
+earlier failure (some coefficients give a positive :math:`\beta'Z` at each,
+as with complete data and positive covariates), the log-likelihood then
+rises without limit, as the log of the baseline's hazard at the last
+failure. It does so on the Weibull, LogNormal, Normal, Gumbel, Logistic,
+Gamma and Gompertz baselines; the Exponential's hazard is constant, and
+cannot. Such a baseline says that nothing can fail but by the covariates
+until one instant when everything does, which is not a finding about the
+data. The fit reported is the sensible, interior one, a local maximum of the
+likelihood, as for a three-parameter Weibull whose threshold nears the first
+failure (Smith, 1985). ``model.maximum`` is then ``"local maximum"``, and the
+printed model says so. Its standard errors and Wald bounds describe that
+maximum. How remote the higher values are depends on the size of the sample:
+in simulations of complete data on a Weibull baseline of shape 2, the shape
+had to pass about 600 with 20 units, 4e5 with 60 and 1e37 with 500 (medians)
+for the likelihood to be above the fit's. Likelihood-ratio bounds are refused on
+these baselines but the Gompertz (below). Holding the parameter that runs off
+removes the ridge (``fixed={'beta': value}`` on a Weibull or
+``{'sigma': value}`` on a LogNormal, Normal, Gumbel or Logistic,
+``{'alpha': value}`` on a Gamma, ``{'shape': value}`` on a Gompertz), and so
+does a proportional hazards model, whose covariates cannot account for a
+failure where the baseline's hazard is 0. The other baselines ``AH(dist)``
+takes, one of your own included, are not checked for it.
+
 Likelihood-ratio bounds are offered on an Exponential and a Gompertz
 baseline alone (``ExponentialAH``, ``AH(Gompertz)``), where they were
 checked against an independent search of the likelihood-ratio region. On

@@ -259,6 +259,22 @@ v0.34 (unreleased)
   functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
   bound yourself".
 
+- **An additive hazards fit says where its likelihood has no highest
+  point.** With a Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma or
+  Gompertz baseline, the likelihood is unbounded where the largest
+  observation is a failure and some coefficients give a positive covariate
+  effect at every earlier failure: the baseline concentrates at that last
+  failure, and the likelihood rises as the log of its hazard there. That is
+  so on every complete sample with positive covariates. ``model.maximum`` is
+  then ``"local maximum"``, a new value, where it was ``"verified"``, and the
+  printed model has a "Maximum" line. Whether it is so is decided from the
+  data, not from where the fit stopped. The estimates, standard errors and
+  bounds are unchanged. ``combined_maximum`` ranks it below ``"verified"``
+  and above ``"unverified"``, so a competing-risks or multi-state model on
+  such a fit reports it too. ``prior.from_model`` and ``fit_bayes`` take such
+  a fit as they did. Code that compares ``maximum`` with ``"verified"``
+  should allow it. A saved model that says ``"local maximum"`` is refused by
+  SurPyval 0.33 and earlier.
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
