@@ -399,6 +399,13 @@ v0.34 (unreleased)
 
 **Fixed.**
 
+- The likelihood-ratio lower bound on ``df`` of an ``ExponentialAH`` could
+  stop at the wrong one of the density's two low ends, with no warning: a
+  fit with ``center=True`` gave a 99% lower bound on ``df(8)`` at
+  ``Z = [0, 1.8]`` of 0.0311, above its own 98% bound, where it is
+  0.0241. Each ``df`` bound of these fits is now searched a second time
+  from the edges of the region along the hazard and the cumulative hazard,
+  and the further answer is given.
 - ``band(method='lr')`` and ``band(method='wald')`` of a ``Turnbull``
   estimate of data with interval- or left-censored units (or
   right-truncated ones) said to use ``method='hall-wellner'``, which

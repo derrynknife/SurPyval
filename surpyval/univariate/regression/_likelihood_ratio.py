@@ -21,7 +21,12 @@ import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import expit
 
-from surpyval._likelihood_ratio.check import reports, warn_unsettled
+from surpyval._likelihood_ratio.check import (
+    found_so_far,
+    note,
+    reports,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
@@ -39,6 +44,8 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._prediction import _baseline_kind
+
 if TYPE_CHECKING:
     from .parametric_regression_model import ParametricRegressionModel
 
@@ -48,6 +55,11 @@ if TYPE_CHECKING:
 _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
 _FLOAT_MAX = float(np.finfo(float).max)
+
+#: How much further out (of a bound beyond 1, else in itself) a second
+#: search's answer must be to be taken: the searches' tolerance
+#: (``_density_band``).
+_FURTHER = 1e-6
 
 #: The names ``method`` takes for the likelihood-ratio bounds (as the
 #: univariate models'; case does not matter).
@@ -166,6 +178,10 @@ class LikelihoodRegion(LikelihoodRatioSearches):
     offset = False
     lfp = False
     zi = False
+    #: Functions of the parameters whose Wald directions give a search
+    #: further starts, beside the bounded function's own
+    #: (``RegressionLikelihoodRatio._density_band``)
+    _further_psi: tuple[Callable[[npt.NDArray], float], ...] = ()
     # No distribution family: the searches look for its edge limits and
     # search scales (``dist._lr_limit_nlls``, ``_lr_search_sd``,
     # ``_lr_profile_starts``) and find none.
@@ -295,6 +311,8 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         along the Wald direction of ``psi_of`` added to the traced points:
         where the region is an ellipsoid, the extreme is there."""
         extra = self._psi_rays(psi_of, free, crit)
+        for further in self._further_psi:
+            extra += self._psi_rays(further, free, crit, bisect=True)
         trace = (
             None if trace is None and not extra else [*(trace or []), *extra]
         )
@@ -316,12 +334,15 @@ class LikelihoodRegion(LikelihoodRatioSearches):
         psi_of: Callable[[npt.NDArray], float],
         free: list[int],
         crit: float,
+        bisect: bool = False,
     ) -> list[npt.NDArray]:
         """The boundary of the region along the Wald direction of
         ``psi_of`` both ways: ``± Sigma g``, ``g`` its gradient in the
         search coordinates at the estimate and ``Sigma`` the Wald
         covariance there (the points of the Wald ellipsoid where its
-        linear approximation is most extreme)."""
+        linear approximation is most extreme). With ``bisect``, a ray on
+        which the likelihood is not defined past the region (an additive
+        hazards model's support) is taken to the edge all the same."""
         if self._lr_wald_cov() is None:
             return []
         L = self._lr_wald_factor(free)
@@ -345,9 +366,32 @@ class LikelihoodRegion(LikelihoodRatioSearches):
             for sign in (1.0, -1.0):
                 ray = sign * d / size
                 r = self._lr_crossing(excess, u_hat, ray, crit)
+                if r is None and bisect:
+                    r = _last_inside(lambda s: excess(u_hat + s * ray))
                 if r is not None:
                     out.append(u_hat + r * ray)
         return out
+
+
+def _last_inside(excess: Callable[[float], float]) -> float | None:
+    """The largest step found along a ray, in the metric of the Wald
+    ellipsoid, at which ``excess`` (the deviance past the critical value)
+    is not positive, by bisection between a step inside and one that is
+    outside or where it is not defined; ``None`` where none is found."""
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        if not excess(hi) <= 0.0:
+            break
+        lo, hi = hi, 2.0 * hi
+    else:
+        return None
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if excess(mid) <= 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return lo if lo > 0.0 else None
 
 
 class StableHalfLimit:
@@ -565,6 +609,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
             if additive:
                 ends, value = (-_FLOAT_MAX, _FLOAT_MAX), lambda v: v
+                if on == "df" and _baseline_kind(self.dist) == "Exponential":
+                    return self._density_band(
+                        psi_of, x, rows, crit, ends, value, want
+                    )
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
         return self._side_by_side(
@@ -578,6 +626,86 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             want,
             falling=on in ("ff", "Hf"),
         )
+
+    def _density_band(
+        self,
+        psi_of: Callable[[int, npt.NDArray], float],
+        x: npt.NDArray,
+        rows: npt.NDArray,
+        crit: float,
+        ends: tuple[float, float],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """``band`` on the density of an additive hazards model with an
+        Exponential baseline (elsewhere it is ``band``'s own search).
+
+        ``df = h exp(-H)`` rises with the hazard and falls with the
+        cumulative hazard, which move together, so it can have two low
+        ends on the region, one where both are low and one where both are
+        high (a centred ExponentialAH's lower bound on ``df(8)`` at 99%
+        was 0.0311, where the other end is 0.0241). Its own Wald direction
+        is nearly flat between them. So each bound is searched as
+        ``band`` searches it, and again with the boundary along the
+        directions of ``h`` and of ``H`` as further starts; the second
+        answer is taken only on a side where it is further out by more
+        than the searches' tolerance. Each is the function at a point of
+        the region, so the further one is never past it."""
+        model = self.fitted.model
+
+        def key(i: int) -> tuple:
+            return (float(x[i]), rows[i].tobytes())
+
+        rest = (crit, ends, value, want, False)
+        lower, upper, failed, unsettled = self._side_by_side(
+            psi_of, x, key, "df", *rest
+        )
+        if not self._free():
+            return lower, upper, failed, unsettled
+        lower, upper = np.array(lower), np.array(upper)
+
+        @reports
+        def again(i: int) -> tuple:
+            """The bounds at ``x[i]`` from the further starts, whether
+            their search is confirmed, and what it found where not."""
+
+            def along(fn: Any) -> Callable[[npt.NDArray], float]:
+                def at(theta: npt.NDArray) -> float:
+                    v = fn(x[i : i + 1], rows[i : i + 1], *theta)
+                    return float(np.asarray(v, dtype=float).reshape(-1)[0])
+
+                return at
+
+            self._further_psi = (along(model.hf), along(model.Hf))
+            try:
+                lo, hi, _, unsure = self._side_by_side(
+                    lambda _, theta: psi_of(i, theta),
+                    x[i : i + 1],
+                    lambda _: key(i),
+                    "df-further",
+                    *rest,
+                )
+            except ValueError:
+                # (the root finder's, at parameters with no likelihood)
+                return np.nan, np.nan, False, []
+            finally:
+                self._further_psi = ()
+            return lo[0], hi[0], bool(unsure), found_so_far()
+
+        for i in range(len(x)):
+            if i in failed:
+                continue
+            lo, hi, unsure, found = again(i)
+            taken = False
+            if lo < lower[i] - _FURTHER * max(1.0, abs(lower[i])):
+                lower[i], taken = lo, True
+            if hi > upper[i] + _FURTHER * max(1.0, abs(upper[i])):
+                upper[i], taken = hi, True
+            if taken and unsure and i not in unsettled:
+                unsettled.append(i)
+                for reason in found:
+                    note(reason)
+        return lower, upper, failed, sorted(unsettled)
 
     def path_band(
         self,
