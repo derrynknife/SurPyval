@@ -5454,6 +5454,7 @@ class Parametric(
             if kind in ("mean", "mrl"):
                 # The end of the log scale: the region holds infinite ones
                 out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
+                self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
             return out
 
         def value_of(phi: npt.NDArray, a: Any) -> float:

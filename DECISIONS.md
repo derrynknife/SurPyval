@@ -83,6 +83,14 @@ Design decisions made while working on the open issues, with the reason for each
 | `check.agrees` is `True` only where every side asked for was judged and agrees, `False` where any side fails or could not be confirmed, `None` where none fails but one is open (or the method has no expected drop). | proposed (in review) | An open side is not judged, and a wrong one would come back confirmed. | done |
 | A side at the edge of the parameter's space is "open" and not judged; so is one where the likelihood ends on the data (a `Uniform`'s end on the extreme observation), found by a refit held a hair past it. A fit with weights is refused, whatever the method. | proposed | There is nothing past an edge to hold. A weighted pseudo-likelihood's drop is not chi-squared, so it has no p-value. | proposed |
 
+### What a warning about a likelihood-ratio bound says to do (22 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A user has a way of confirming a bound, and the warnings send them to it. | the maintainer | No search can be made certain for every model and every data set; a user can check the number in hand. | decided |
+| The warning of a bound on a parameter gives the `bound_check` call that checks it, where `bound_check` takes the fit, and one method to compare with. A bound on a function keeps the text it had (the bootstrap, and `coverage_check` where it runs). The wording is added by the callers (`bound_as_asked`), not in `surpyval/_likelihood_ratio/`. | proposed | `bound_check` takes parameters only. The searches stay as they are for 0.34. | proposed |
+| A family whose bounds are known to go wrong without a word says so on each bound it can concern: `_lr_can_be_short` (`Beta4`, #1872), `_lr_can_run_off` (`ExpoWeibull`, an infinite mean, #2047). An attribute goes when its fault is mended. | proposed | The check after a search cannot see these. A warning on some bounds that are right costs less than silence on one that is wrong. | proposed |
+
 ### The Wald bound on a quantile near an estimated share (22 Dec 2026, #2013)
 
 | Decision | By | Reason | Status |

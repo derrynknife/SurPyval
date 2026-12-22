@@ -110,6 +110,10 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        stopped, not an estimate, so no interval about it has a meaning
        (#1862). A plot of it draws no band. Refit with ``how="MPS"`` and
        use its bootstrap bounds, or fix the ends where they are known.
+
+       A likelihood-ratio bound can be short of its region, where the data
+       are interval-censored or allow a shape below 1 (#1872). Each one says
+       so, and ``bound_check`` shows whether the bound on a parameter is.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -128,6 +132,14 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
     # How the parameters move with the time (rescale_time): alpha and beta have
     # no unit; the ends a and b are times.
     _time_roles = ("shape", "shape", "time", "time")
+
+    # When a likelihood-ratio bound can be short of its region with nothing
+    # else to say so, which every one of them warns of (#1872).
+    _lr_can_be_short = (
+        "the search can miss a part of a Beta4's region where the data are "
+        "interval-censored, and where they allow a shape below 1, at which "
+        "the likelihood is unbounded"
+    )
 
     def __init__(self, name: str) -> None:
         super().__init__(

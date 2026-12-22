@@ -120,7 +120,14 @@ likelihood-ratio bound is the end of it.
      - A check made after the search found a value further out that the data do
        not reject either, or could not be run. The bound returned is probably
        too close to the estimate; the warning does not say by how much.
-     - Use the method the warning names, or compare with it.
+     - Do the check the warning names: ``bound_check`` for a parameter's bound.
+       For a function's (``cb``, ``quantile_cb``), compare it with the method
+       named.
+   * - ... *can be short of the region's extreme*, or *can be infinite where the
+       region's extreme is not*
+     - The search is known to go wrong at times on this model, and nothing showed
+       whether it did here.
+     - The same.
    * - ... *could not be found; nan is returned*
      - The search failed. There is no number to use.
      - Another ``method=``, or a time or level less far out.
@@ -290,10 +297,6 @@ issue's.
   read at slightly the wrong covariate values, so the bounds are not quite those
   of the refits: on one example of 60 units the logarithm of the cumulative
   hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
-- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
-  likelihood-ratio bound on an end of the support or on a shape can stop short:
-  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
-  the region reaches 2.28. ``bound_check`` shows it (#1872).
 - *The hazard or the density at time 0* (``cb(0, on="hf")``, ``on="df"``) of a
   distribution where it is infinite for a shape below 1 and 0 above it, such as
   the Weibull. Where the data allow both, the likelihood-ratio interval is
@@ -320,7 +323,8 @@ issue's.
 - *A distribution with an offset.* Likelihood-ratio bounds can stop short: by
   0.06% and 0.15% on two bounds measured; and on one of 24 simulated data sets,
   whose fit says that it has no finite maximum (the offset runs off to minus
-  infinity), by 0.6% to 2.6% at 80%, not every one with a warning (#1926).
+  infinity), by 0.6% to 2.6% at 80%. There the fit's own warning says that a
+  bound on a function can be short; not every such bound repeats it (#1926).
 - *Joint models of few items* (``WeibullJointPH`` and its kind). The search for
   a likelihood-ratio bound on a function (``cb``) at 99% can wander without
   end, so it is stopped after it has tried 20,000 sets of parameter values a
@@ -329,13 +333,20 @@ issue's.
 - *CrowAMSAA with an inverse Gaussian frailty.* Above 99%, the likelihood-ratio
   upper bound on the cumulative incidence can be a number like 1e151. Read it
   as "no upper bound" (#1863).
-- *The 4-parameter Beta* (``Beta4``), where the data cannot rule out a shape
-  below 1. The likelihood is then unbounded, with an end of the support on the
-  smallest or the largest observation. The likelihood-ratio interval on that end
-  can run past the observation, to infinity. A bound on a function (``cb``,
+- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
+  likelihood-ratio bound on an end of the support or on a shape can stop short:
+  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
+  the region reaches 2.28. Every one says that it can be short, and
+  ``bound_check`` shows whether it is (#1872).
+- *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
+  likelihood is then unbounded, with an end of the support on the smallest or
+  the largest observation. The likelihood-ratio interval on that end can run
+  past the observation, to infinity. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
-  region: there is none, and not every one of these says so. Hold the ends if
-  you know them (#1872).
+  region: there is none. Hold the ends if you know them (#1872).
+- *ExpoWeibull.* The likelihood-ratio upper bound on the mean can be infinite
+  where the right one is not: on one data set it is infinite at 96% and above,
+  and the right one at 99% is 42.0. An infinite one says so (#2047).
 
 **Slow:**
 

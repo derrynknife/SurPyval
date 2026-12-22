@@ -268,6 +268,16 @@ too, on the notice that its bounds changed in 0.33: it needs no change.)
   functions are refused for now (#2004). See :doc:`Coverage`, "Checking one
   bound yourself".
 
+- **Warnings about a likelihood-ratio bound say how to check it.** Where the
+  bound is on a parameter and ``bound_check`` takes the fit, the warning that it
+  could not be confirmed gives the call to make, such as
+  ``bound_check('beta', alpha_ci=0.05)``. Three bounds that can be wrong and
+  said nothing now warn: every finite one of a ``Beta4``, which can be short of
+  its region (#1872); an infinite one on the mean or the mean residual life of
+  an ``ExpoWeibull``, where the right one can be finite (#2047); and, in the
+  warning of a fit whose offset runs off, those on a function (#1926). No bound
+  changes.
+
 - **A coverage check a user can run on a fitted model (plain parametric
   models).** ``model.coverage_check(x, on=..., method=..., alpha_ci=...,
   bound=..., n_sim=..., design=..., random_state=...)`` takes the fitted model
