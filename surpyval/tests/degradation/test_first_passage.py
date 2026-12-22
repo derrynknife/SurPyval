@@ -1,6 +1,7 @@
 """The crossing of the threshold that counts as a unit's failure, for a
-path that can cross it more than once (#1794): the first from the unit's
-own first reading on. The references are the roots of the fitted parabola
+path that can cross it more than once (#1794): its first passage into the
+failed side after age 0, or after its first reading where it is on the
+good side there. The references are the roots of the fitted parabola
 from ``numpy.roots`` on a centred time, and of the spline from SciPy's
 ``CubicSpline``, chosen here by that rule."""
 
@@ -18,6 +19,7 @@ from surpyval.degradation import (
     get_path_model,
 )
 from surpyval.degradation._bounds import pseudo_time_variances
+from surpyval.degradation.path_models import first_passage
 
 GRID = np.arange(100.0, 1100.0, 100.0)
 
@@ -175,8 +177,8 @@ def test_an_accelerated_fit(t0):
     theta = np.array([100.0 - 625.0, 50.0, -1.0])
     linked = LinkedPathModel(get_path_model("quadratic"), {"b": "log"})
     eta = linked.to_link(theta)
-    before, after = linked._crossings(84.0, 25.0, *eta)
-    np.testing.assert_allclose([before, after], [21.0, 29.0], rtol=1e-12)
+    times = np.sort(linked._crossings(84.0, *eta))
+    np.testing.assert_allclose(times, [21.0, 29.0], rtol=1e-12)
 
 
 def _parabolas(units, noise=0.0):
@@ -254,6 +256,43 @@ def test_a_path_that_climbs_back_after_failing_before_age_0():
         warnings.simplefilter("ignore")
         got = model.predict_failure_time(x[i == 3], y[i == 3])
     assert got == 0.0
+
+
+def test_a_spline_that_failed_twice_before_its_first_reading():
+    # Over 10 at ages 1 to 3, back under it, and over it again from 6 on;
+    # first read at 7, on the failed side: it failed at its first passage
+    knots = np.array([0.0, 2.0, 4.5, 7.0, 12.0])
+    curve = CubicSpline(knots, [6.0, 14.0, 6.0, 13.0, 40.0], bc_type="natural")
+    path = SplinePath(knots=knots[1:-1], boundary=(0.0, 12.0))
+    grid = np.linspace(0, 12, 40)
+    theta = path.fit(grid, curve(grid))
+    entry, out, again = curve.solve(10.0, extrapolate=False)
+    assert 0 < entry < out < again < 7.0
+    get = {
+        "at 7": first_passage(path, 10.0, 7.0, lambda: 1.0, *theta),
+        "at 0": first_passage(path, 10.0, 0.0, lambda: 1.0, *theta),
+        "good at 4": first_passage(path, 10.0, 4.0, lambda: 1.0, *theta),
+        "falling, at 4": first_passage(path, 10.0, 4.0, lambda: -1.0, *theta),
+    }
+    want = {"at 7": entry, "at 0": entry, "good at 4": again}
+    # (a falling unit under 10 at age 4 failed on its way out at ``out``)
+    want["falling, at 4"] = out
+    for key, value in want.items():
+        np.testing.assert_allclose(get[key], value, rtol=1e-8, err_msg=key)
+
+
+def test_the_side_is_the_one_the_readings_move_to():
+    # Two units fall through 90; three were first read under it, on
+    # parabolas that climb back out long after their last readings. Those
+    # three later crossings, upward, are the majority, and no failures.
+    times = np.arange(1.0, 9.0)
+    falls = [(times, 85.0, 0.05, 15.0 + k) for k in range(2)]
+    failed = [(times, 80.0, 0.02, 15.0 + k) for k in range(3)]
+    x, y, i = _parabolas([*falls, *failed])
+    model = _fit(x, y, i, threshold=90.0)
+    want = [15.0 - 10.0, 16.0 - 10.0]
+    np.testing.assert_allclose(model.pseudo_failure_times[:2], want, rtol=1e-6)
+    np.testing.assert_array_equal(model.c, [0, 0, -1, -1, -1])
 
 
 class _Mine(PathModel):

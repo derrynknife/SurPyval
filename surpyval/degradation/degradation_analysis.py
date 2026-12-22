@@ -60,8 +60,8 @@ from .path_models import (
     PATH_MODELS,
     PathModel,
     SplinePath,
+    entry_time,
     get_path_model,
-    pick_passage,
 )
 from .population import reml_estimate, reml_estimate_nonlinear
 from .rul import InducedFailureDistribution, RULPrediction  # noqa: F401
@@ -112,25 +112,21 @@ class _UnitFits:
 def _first_passages(
     path_model: PathModel,
     fits: _UnitFits,
-    crossings: npt.NDArray,
+    crossings: list,
     threshold: float,
     y: npt.NDArray,
 ) -> npt.NDArray:
     """Each unit's failure time where its path can cross the threshold
-    more than once: the first passage from its own first reading on
-    (``path_models.pick_passage``), of the ``crossings`` before and after
-    it (a row a unit).
+    more than once (``path_models.entry_time``), of its path's
+    ``crossings``.
 
-    Which side is the failed one is read from the units' own crossings:
-    the first from the start on, or the one before it for a path that
-    has none after. A path that turns back can cross out of the failed
-    side, so the units count whose crossing goes the way their path moved
-    over their readings, and all of them where none does."""
-    before, after = crossings[:, 0], crossings[:, 1]
-    own = np.where(np.isfinite(after), after, before)
-    crosses = np.isfinite(own)
-    if not crosses.any():
-        return own
+    The failed side is read from the readings against the threshold, not
+    from the crossings, which can go out of it: it is the side the units
+    moved to over their readings, each from its path at its first and last
+    one. A unit that stayed on one side and moved away from the threshold
+    says nothing: it has failed and gone on, or has yet to turn back. Where
+    all did that, they are taken to have failed if any of their paths came
+    through the threshold that way after age 0, and to turn back if not."""
 
     def level(times: npt.NDArray) -> npt.NDArray:
         return np.array(
@@ -140,26 +136,29 @@ def _first_passages(
             ]
         )
 
-    at_start = level(fits.start)
-    moved = np.sign(level(fits.last_time) - at_start)
-    with np.errstate(invalid="ignore"):
-        way = np.sign(
-            level(np.where(crosses, own * (1.0 + 1e-6) + 1e-12, 0.0))
-            - level(np.where(crosses, own, 0.0))
+    def entries(side: float) -> npt.NDArray:
+        return np.array(
+            [
+                float(entry_time(path_model, threshold, t, start, side, *row))
+                for t, start, row in zip(
+                    crossings, fits.start, fits.path_params
+                )
+            ]
         )
-    voters = crosses & (way == moved)
-    if not voters.any():
-        voters = crosses
-    side = _failure_side(
-        path_model, fits.path_params[voters], own[voters], threshold, y
+
+    first, last = level(fits.start), level(fits.last_time)
+    moved = np.sign(last - first)
+    away = (np.sign(first - threshold) == moved) & (
+        np.sign(last - threshold) == moved
     )
-    past = side * (at_start - threshold) >= 0
-    return np.array(
-        [
-            pick_passage(b, a, p, s)
-            for b, a, p, s in zip(before, after, past, fits.start)
-        ]
-    )
+    votes = float(np.sum(moved[~away]))
+    if votes != 0:
+        return entries(np.sign(votes))
+    side = float(np.sign(np.sum(moved)))
+    if side == 0:
+        side = 1.0 if threshold >= float(np.median(y)) else -1.0
+    out = entries(side)
+    return out if np.isfinite(out).any() else entries(-side)
 
 
 class _Population(NamedTuple):
@@ -200,8 +199,8 @@ class DegradationAnalysis_(FitterRepr):
     measurement time (with a warning). The side of the threshold that
     counts as failed is read from the units whose paths cross it. A path
     that can cross it more than once (the quadratic and the spline) fails
-    at the first crossing from the unit's own first reading on, or, where
-    it is past the threshold by then, at the last one before. A unit
+    at its first passage into that side after age 0, or, where it is on
+    the other side at the unit's first reading, after that reading. A unit
     whose path crosses only after its last reading fails at the
     extrapolated crossing by default (counted as "Extrapolated Units"),
     or is right censored at that reading with ``running="censor"`` or
@@ -707,9 +706,9 @@ class DegradationAnalysis_(FitterRepr):
                 params, crossing, rss, inv_jtj, jacobian = kept[key]
             else:
                 params = path_model.fit(x_unit, y_unit)
-                # a path that can cross more than once gives those about
-                # the unit's first reading, chosen between below
-                crossing = path_model._crossings(threshold, start, *params)
+                # (a path that can cross more than once gives them all;
+                # which one is the failure is settled below)
+                crossing = path_model._crossings(threshold, *params)
                 if crossing is None:
                     crossing = path_model.inv_path(threshold, *params)
                 residuals = y_unit - path_model.path(x_unit, *params)
@@ -740,9 +739,9 @@ class DegradationAnalysis_(FitterRepr):
                 fits.link_estimation_covs.append(
                     safe_inv(link_jacobian.T @ link_jacobian)
                 )
-        if isinstance(crossings[0], tuple):
+        if path_model._crossings(threshold, *fits.path_params[0]) is not None:
             fits.pseudo[:] = _first_passages(
-                path_model, fits, np.array(crossings), threshold, y_arr
+                path_model, fits, crossings, threshold, y_arr
             )
         else:
             fits.pseudo[:] = crossings

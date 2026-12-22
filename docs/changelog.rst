@@ -118,17 +118,18 @@ v0.35 (unreleased)
   ``TypeError`` for any lifetime but a mixture (#1912).
 - **The failure time of a degradation path that crosses its threshold more
   than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
-  the first crossing from the unit's own first reading on. It took the first
-  after age 0, which can be where the fitted curve, before any reading, came
-  the other way through the threshold: eight units falling through 400 and
-  read at ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733
-  (before their first readings) and a rising failure side, with no warning, and
-  have 11,142, 10,930 and 11,036, those of the same units read at 100 to 1000
-  moved by 10,000. The life model, ``cb``, ``induced_life``, ``predict_rul``
-  and ``predict_failure_time`` follow. A unit already past the threshold at its
-  first reading failed where its path got there, or, where that was before age
-  0, had failed by that reading (left censored). Paths that cross once do not
-  change, nor does ``inv_path`` itself (#1794).
+  the first passage into the failed side of the threshold after age 0, or after
+  the unit's first reading where its path is on the good side there. It took
+  the first crossing after age 0 whichever way it went, and read the failed
+  side from those crossings. So eight units falling through 400 and read at
+  ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
+  their first readings) and a rising failure side, with no warning, and have
+  11,142, 10,930 and 11,036. The failed side is now the one the readings move
+  to. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
+  ``predict_failure_time`` follow. A unit on the failed side at its first
+  reading whose path was there since age 0 had failed by that reading (left
+  censored). Paths that cross once do not change, nor does ``inv_path`` itself
+  (#1794).
 - **A failed prediction no longer breaks a model fitted with a formula.** After
   a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
   refused covariates it had taken before. Every family with a formula did so,
@@ -3515,12 +3516,9 @@ limitations are listed at the end of this entry.
   failure side, pseudo failure times before the first reading, and a life
   distribution fitted to them, with no warning: the example in #1794,
   the same units read at ages 10100 to 11000 rather than 100 to 1000.
-  Check ``model._failure_side`` (``+1`` rising, ``-1`` falling) against
-  the direction of the readings, and that no pseudo failure time
-  (``model.pseudo_failure_times``) is before its unit's first reading. A
-  linear path is not affected. The fix
-  (the first passage into the failed side after age 0, a unit on that
-  side at age 0 having failed at 0) follows this release (#1794).
+  Check that no pseudo failure time (``model.pseudo_failure_times``) is
+  before its unit's first reading. A linear path is not affected. Fixed in
+  0.35 (#1794).
 - The coverage study of the one-sided equal precision band
   (``test_coverage_nonparametric.py::test_one_sided_band_coverage[nair]``)
   is not in the release run: each of its 500 samples finds its own

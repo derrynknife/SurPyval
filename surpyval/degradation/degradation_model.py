@@ -169,7 +169,7 @@ def _past_by(
     rows = np.atleast_2d(params)
     if (
         np.min(x) <= 0
-        and path_model._crossings(threshold, 0.0, *rows[0]) is not None
+        and path_model._crossings(threshold, *rows[0]) is not None
     ):
         at.append(0.0)
     out = np.zeros(len(rows), dtype=bool)

@@ -190,10 +190,8 @@ class LinkedPathModel(PathModel):
     def inv_path(self, y: npt.ArrayLike, *params: float) -> npt.NDArray:
         return self.base.inv_path(y, *self._natural_args(params))
 
-    def _crossings(
-        self, y: npt.ArrayLike, start: float, *params: Any
-    ) -> tuple[npt.NDArray, npt.NDArray] | None:
-        return self.base._crossings(y, start, *self._natural_args(params))
+    def _crossings(self, y: npt.ArrayLike, *params: Any) -> npt.NDArray | None:
+        return self.base._crossings(y, *self._natural_args(params))
 
     def jacobian(self, x: npt.ArrayLike, *params: float) -> npt.NDArray:
         # chain rule: d path / d eta = (d path / d theta) * h'(eta)
