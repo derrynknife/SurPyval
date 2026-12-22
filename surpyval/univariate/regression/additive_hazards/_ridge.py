@@ -114,10 +114,12 @@ RIDGE_PATHS = {
 @dataclass(frozen=True)
 class Ridge:
     """The ridge of an additive hazards likelihood: the last exact failure
-    ``x_star``, the family's ``path``, the parameters ``coef`` (every
-    coefficient) that maximise the likelihood in the limit, and the
-    log-likelihood there, which is ``level - failures * log(eps)`` at the
-    spread ``eps`` (``failures`` the weight of the failures at ``x*``).
+    ``x_star``, the family's ``path``, parameters ``coef`` (every
+    coefficient) that raise the likelihood in the limit (to its maximum,
+    unless a unit's cumulative hazard of 0 at ``x*`` stops the search
+    first), and the log-likelihood there, which is
+    ``level - failures * log(eps)`` at the spread ``eps`` (``failures`` the
+    weight of the failures at ``x*``): one the likelihood reaches.
     ``level`` is ``nan`` where a coefficient held fixed takes the
     cumulative hazard at ``x*`` below 0 on this path: the likelihood is
     unbounded all the same (with a larger ``H``), and its size not known."""
@@ -350,24 +352,31 @@ def _maximise(
     free: list[int],
     max_iter: int = 100,
 ) -> tuple[npt.NDArray, float]:
-    """The coefficients that maximise the limit's log-likelihood from
+    """The coefficients that raise the limit's log-likelihood from
     ``coef``, by Newton's method with a line search kept where the limit
     is a model, and the log-likelihood there (``nan`` where the start
-    cannot be put there)."""
+    cannot be put there). They are its maximum, unless a unit's cumulative
+    hazard of 0 at ``x*`` stops the line search first: it does not move
+    along that edge."""
     Z = rows.Z[:, free]
+    # The rows' own cumulative hazards at x*, where one starts (``A``) or
+    # its window ends (``A + B``). They have the baseline's share there,
+    # and ``signed`` does not ask them to be 0 or more.
+    ends = np.isfinite(rows.B)
+    share = np.append(rows.A, (rows.A + rows.B)[ends])
+    time = np.append(rows.a, (rows.a + rows.b)[ends])
+    at = share > 0
+    share, time = share[at], time[at]
+    Z_at = np.vstack([rows.Z, rows.Z[ends]])[at]
 
-    def cumulative(c: npt.NDArray) -> npt.NDArray:
-        # Each row's own cumulative hazard. At x* it has the baseline's
-        # share, and ``signed`` does not ask it to be 0 or more.
-        return rows.A + rows.a * (rows.Z @ c)
+    def at_x_star(c: npt.NDArray) -> npt.NDArray:
+        return share + time * (Z_at @ c)
 
-    at_x_star = rows.A > 0
-    low = cumulative(coef)[at_x_star]
+    low = at_x_star(coef)
     if np.any(low <= 0):
         # ``beta'Z`` scaled down keeps its signs before x*
         if len(free) < coef.size and np.any(np.delete(coef, free) != 0):
             return coef, np.nan
-        share = rows.A[at_x_star]
         coef = (
             coef * 0.5 * float(np.min(share / np.maximum(share - low, share)))
         )
@@ -380,7 +389,7 @@ def _maximise(
         if (
             not np.isfinite(total)
             or np.any(signed @ c < edge)
-            or np.any(cumulative(c)[at_x_star] < 0)
+            or np.any(at_x_star(c) < 0)
         ):
             return -np.inf, g, h
         return total, g, h

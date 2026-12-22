@@ -195,21 +195,29 @@ def test_the_limit_is_the_packages_on_every_kind_of_row(name):
     assert -float(nll) == pytest.approx(ridge.log_likelihood(eps), abs=close)
 
 
+@pytest.mark.parametrize("left", [False, True])
 @pytest.mark.parametrize("name", list(FITTERS))
-def test_the_limit_is_a_model_where_the_last_failures_effect_is_negative(name):
+def test_the_limit_is_a_model_where_the_last_failures_effect_is_negative(
+    name, left
+):
     # 40 units with a positive covariate effect but for the last failure's.
     # The search for the coefficients took that unit's own cumulative
-    # hazard below 0 (to -6.5 on a Weibull), where the likelihood is nan
+    # hazard below 0 (to -6.5 on a Weibull), where the likelihood is nan.
+    # And one more known to have failed by then, of a lower effect still
     rng = np.random.default_rng(0)
     z = rng.uniform(0.2, 2.0, 40)
     x = (8.0 * rng.weibull(2.0, 40) + 0.4).round(2)
     last = int(np.argmax(x))
     z[last] = -rng.uniform(0.5, 6.0)
-    data = SurpyvalData(x)
+    c = np.zeros(40, dtype=int)
+    if left:
+        x, z, c = np.append(x, x[last]), np.append(z, -9.0), np.append(c, -1)
+    data = SurpyvalData(x, c)
     data.add_covariates(z[:, None])
     fitter = FITTERS[name]
     ridge = find_ridge(fitter, data, [1.0, 1.0, 0.1], set())
-    assert ridge.path.H + x[last] * z[last] * ridge.coef[0] >= 0
+    lowest = np.min(z[x == x[last]])
+    assert ridge.path.H + x[last] * lowest * ridge.coef[0] >= 0
     eps, close = (x[last] / 650, 0.02) if name == "Gompertz" else FAR[name]
     nll = fitter.neg_ll(data, *ridge.path.params(x[last], eps), *ridge.coef)
     assert -float(nll) == pytest.approx(ridge.log_likelihood(eps), abs=close)
