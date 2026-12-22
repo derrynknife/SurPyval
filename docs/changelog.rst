@@ -1084,10 +1084,13 @@ for an option's value.
   fit, and 0.3467 on its own. The first bound asked of a fit could be
   wrong too, since one search visits many points: on a fit to 18
   simulated items the 99% lower bound on ``sf(250)`` was 0.9504, the
-  estimate, and is 0.8432. The search now always starts from each item's
-  path at the fit. A bound this did not reach moves only in its last
+  estimate, and is 0.8432. The search now starts from each item's path at
+  the fit or from the average path, whichever is the likelier at the
+  parameters asked for. A bound this did not reach moves only in its last
   digits. This is also why a bound could differ in the last bits after the
-  model was pickled (#1964, #1816).
+  model was pickled (#1964, #1816). A search that is still going after
+  20,000 likelihoods now stops: the bound is the furthest point it has
+  found, and the call warns that it is not confirmed.
 - A likelihood-ratio band no longer depends on what was asked before it,
   or on whether the other side was asked for. Each point's search started
   from where the previous point of the same call found its bound, and a
