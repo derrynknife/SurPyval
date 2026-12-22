@@ -491,6 +491,24 @@ for an option's value.
   ``df`` of an ``ExponentialAH`` were up to 1.6% off, and the 95% lower
   bound on ``Hf(0.001)`` was 0.5% off in any unit. Each such function is
   now searched as a multiple of its own size.
+- ``cb(..., method='lr')`` of ``PanelMultiState`` and
+  ``PanelMultiStateRegression`` could stop short of its region with no
+  warning (#2016), at a nearer extreme of the probability than the
+  region's. On the conformance fixture the 80% upper bound on being
+  ``'ill'`` at 4 was 0.33388, where the region reaches 0.33654 (0.8%
+  short). The bound is now also searched from the estimate, and from each
+  intensity near 0 that the region holds, and is only ever taken further.
+  It can still stop short, so every likelihood-ratio bound that is
+  searched on a function of a panel multi-state fit now warns, once a
+  call, that it may stop short of its region, and says to compare it with
+  ``method='bootstrap'``: ``cb`` and ``sojourn_cb`` of the two classes
+  above, and ``cb`` and ``length_of_stay_cb`` of
+  ``ParametricPanelMultiState`` and
+  ``ParametricPanelMultiStateRegression``, whose bounds are unchanged.
+  ``param_cb`` does not warn: none of its ends compared was short. A
+  ``cb`` call of the two Markov classes takes longer, the more so with
+  more times and states: 1.8 s for 0.9 s at two times on the fixture, 6 s
+  for 1.1 s with a covariate, and 8 s for 3 s on a fit with five states.
 - The likelihood-ratio bounds of a limited-failure fit (``lfp=True``)
   could stop far short of their region with no warning, at any level,
   where ``lfp_p`` is estimated at 1 or a few thousandths below it (#2026).

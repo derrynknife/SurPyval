@@ -510,6 +510,18 @@ class _ParametricMultiStateBase(SerialisableMixin):
         """The model fitted again, as it was, to the spells ``data``."""
         return type(self)._fit(data, Z, fitters, self.clock)
 
+    def _warn_lr_search(
+        self,
+        what: str,
+        est: npt.NDArray,
+        span: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """What a model says of its likelihood-ratio search of the values
+        ``est`` (each between 0 and ``span``) before it runs: nothing,
+        but on a panel fit (``parametric_panel._PanelFit``)."""
+
     def _bounds_by(
         self,
         method: str,
@@ -576,6 +588,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
                 np.ravel(f(x_arr[j], *z, state, start, from_state))[0]
             )
 
+        self._warn_lr_search(what, est, span, alpha_ci, bound)
         return _bounds.logit_bounds(
             lambda theta: _bounds.at_params(self, theta),
             region,
