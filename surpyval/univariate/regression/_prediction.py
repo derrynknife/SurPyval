@@ -1465,7 +1465,9 @@ class RestrictedMeanMixin:
         m int_0^1 S(lower + m s / (1 - s)) / (1 - s)^2 ds`` by one
         vector-valued adaptive quadrature,
         ``m`` each row's median at ``params`` (so the integrand's scale
-        is the row's own); ``S = 1`` below the support's start."""
+        is the row's own); ``S = 1`` below the support's start. The rows
+        that quadrature does not suit are integrated one by one, as
+        :meth:`mean` is (:meth:`_mean_to_infinity`)."""
         from scipy.integrate import quad_vec
 
         out = np.full(rows_c.shape[0], np.nan)
@@ -1480,16 +1482,30 @@ class RestrictedMeanMixin:
                 self._mean_scale(r_ok, params, start), dtype=float
             )
 
-        # A survival that levels off above 0 (a cured fraction, a hazard
-        # that dies away) has an infinite mean: where S is still above
-        # 1e-12 at a million typical lives, the row's mean is inf.
+        # The quadrature is for a survival that is gone at a million
+        # typical lives, and for a median past the start. A survival that
+        # is still there has an infinite mean if it levels off above 0 (a
+        # cured fraction, a hazard that dies away), and a finite one if it
+        # is only heavy-tailed (a log-logistic of shape 1.5); a median at
+        # the start or before it (a Normal baseline of mean -40, more than
+        # half of the units failed at 0) gives no scale (#2040). A row
+        # alone, as the likelihood-ratio search asks for hundreds of times,
+        # is integrated on its own well before that (a tail that falls no
+        # faster than 1 / t ** 5): 2 ms where the quadrature takes 30 to
+        # 150, which it does once for any number of rows.
+        gone = 1e-30 if r_ok.shape[0] == 1 else 1e-12
         with np.errstate(all="ignore"):
             far = np.asarray(
                 self.model.sf(start + 1e6 * median, r_ok, *params),
                 dtype=float,
             )
-        finite = ~(far > 1e-12) & np.isfinite(median)
-        values = np.full(r_ok.shape[0], np.inf)
+            H_start = np.asarray(
+                self.model.Hf(start, r_ok, *params), dtype=float
+            )
+        finite = ~(far > gone) & ~(H_start >= np.log(2.0))
+        values = np.empty(r_ok.shape[0])
+        for i in np.flatnonzero(~finite):
+            values[i] = self._mean_to_infinity(r_ok[i : i + 1], params, start)
         if finite.any():
             r_fin, m_fin = r_ok[finite], median[finite]
 
@@ -1549,6 +1565,36 @@ class RestrictedMeanMixin:
                 values[finite] = values[finite] - negative
         out[ok] = values
         return out
+
+    def _mean_to_infinity(
+        self, row_c: npt.NDArray, params: Any, start: float
+    ) -> float:
+        """:meth:`_mean_at` of one centred row ``row_c`` (a 2-D array of
+        one row), by the integral to infinity that :meth:`mean` takes
+        (:func:`.tvc_path.integrate_to_infinity`): infinite where the
+        survival levels off above 0 or falls no faster than ``1 / t``."""
+        from .tvc_path import integrate_to_infinity
+
+        model = cast(Any, self)
+        scale = model._tvc_time_scale(start, row_c, params)
+        rtol = model._tvc_rtol
+
+        def sf(t: npt.NDArray) -> npt.NDArray:
+            with np.errstate(all="ignore"):
+                return np.ravel(self.model.sf(t, row_c, *params))
+
+        above, tail = integrate_to_infinity(
+            sf, start, scale, rtol, settled=0.0
+        )
+        if tail is not None:
+            return np.inf
+        if np.isfinite(float(self.distribution.support[0])):
+            return start + above
+        # (an additive hazards model has no sf before 0 at a fixed row)
+        below, tail = integrate_to_infinity(
+            lambda t: 1.0 - sf(-t), 0.0, scale, rtol
+        )
+        return above - below if tail is None else np.nan
 
     def _mean_scale(
         self, rows_c: npt.NDArray, params: Any, start: float
@@ -1637,9 +1683,14 @@ class RestrictedMeanMixin:
         Returns
         -------
         numpy array
-            The bound(s): one row (or value) per row of ``Z``; a mean that
-            is infinite (a survival that levels off above 0) has infinite
-            bounds.
+            The bound(s): one row (or value) per row of ``Z``. A mean that
+            is infinite because the survival levels off above 0 has
+            infinite bounds. One that is infinite for a heavy tail (a
+            survival that falls no faster than ``1 / t``: a log-logistic
+            life with a shape of at most 1) can be finite over part of the
+            parameters the data allow: ``'lr'`` and the bootstraps then
+            give the lower bound, and the Wald bounds are infinite, with a
+            warning.
 
         Examples
         --------
@@ -1769,6 +1820,7 @@ class RestrictedMeanMixin:
                 np.inf,
                 out,
             )
+            self._warn_infinite_means(rows_c, mean, params)
             if additive:
                 out = self._undefined_mean_bounds(
                     rows, mean, params, center, out
@@ -1777,6 +1829,43 @@ class RestrictedMeanMixin:
                     rows, out, params, center, cov, alpha_ci, bound
                 )
         return out[0] if out.shape[0] == 1 else out
+
+    def _warn_infinite_means(
+        self, rows_c: npt.NDArray, mean: npt.NDArray, params: npt.NDArray
+    ) -> None:
+        """Say that the Wald bounds on a ``mean`` that is infinite at the
+        estimate ``params`` for a heavy tail (a survival that falls no
+        faster than ``1 / t``) are infinite whatever finite means the data
+        allow, which the other methods find (#2040). Not where the
+        survival levels off above 0: no parameters nearby end that."""
+        lower = float(self.distribution.support[0])
+        start = lower if np.isfinite(lower) else 0.0
+        model = cast(Any, self)
+
+        def falls(i: int) -> bool:
+            row = rows_c[i : i + 1]
+            scale = model._tvc_time_scale(start, row, params)
+            t = start + scale * 2.0 ** np.array([60.0, 64.0])
+            with np.errstate(all="ignore"):
+                near, far = np.ravel(self.model.sf(t, row, *params))
+            return bool(far < (1 - 1e-6) * near)
+
+        infinite = [int(i) for i in np.flatnonzero(np.isinf(mean))]
+        heavy = [i for i in infinite if falls(i)]
+        if not heavy:
+            return
+        others = (
+            "'bootstrap'" if self._is_additive() else "'lr' or 'bootstrap'"
+        )
+        instead = "" if model.weighted else f": use method={others}"
+        warnings.warn(
+            f"The mean at the covariate rows {heavy} is infinite at the "
+            "estimate (the survival falls no faster than 1 / t), and both "
+            "its Wald bounds are given as infinite. The data may still "
+            "allow a finite one, which the delta method cannot "
+            f"show{instead}.",
+            stacklevel=caller_stacklevel(),
+        )
 
     def _undefined_mean_bounds(
         self,
