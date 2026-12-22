@@ -435,6 +435,32 @@ class Likelihood:
             out += self.hazard(q, x, z) @ n
         return np.where(np.isfinite(out), out, -np.inf)
 
+    def held(
+        self, target: tuple[str, Any], v: float
+    ) -> tuple[int, Callable] | None:
+        """Where a parameter that the grid's two coordinates alone decide
+        has the scaled value ``v``: which coordinate is left free, and the
+        other as a function of it. None for any other target."""
+        if target[0] != "param":
+            return None
+        name = target[1]
+        if self.model == "Weibull offset":
+            if name == "gamma":
+                return 1, lambda f: np.full_like(f, -v)
+            if name == "beta":
+                return 0, lambda f: v - np.log(np.exp(f) + self.w)
+        if self.model == "Weibull lfp" and name != "lfp_p":
+            free = 1 if name == "alpha" else 0
+            return free, lambda f: np.full_like(f, v)
+        if self.model in ("WeibullPH", "WeibullAFT"):
+            if name == "beta":
+                return 1, lambda f: np.full_like(f, v)
+            if name == "coef_0" and self.model == "WeibullAFT":
+                return 0, lambda f: np.full_like(f, v)
+            if name == "coef_0":
+                return 0, lambda f: v * np.exp(-f)
+        return None
+
     # -- slices
 
     def slices(self, g: np.ndarray) -> Slices:
@@ -850,6 +876,8 @@ class Reference:
             if at > top:
                 q, top = found, at
         q, top = self._climb(target, side, level, q, top, scale)
+        if self.k == 3 and like.held(target, 0.0) is not None:
+            q, top = self._tip(target, side, level, q, top, scale)
         edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
             q[:-1] >= self.high[:-1] - 1e-6
         )
@@ -991,6 +1019,64 @@ class Reference:
             wide = wide / 4.0
             if (wide < 1e-6 * scale).all():
                 break
+        return q, top
+
+    def _tip(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        top: float,
+        scale: np.ndarray,
+    ) -> tuple[np.ndarray, float]:
+        """The end of a parameter that the grid's coordinates alone decide
+        (``Likelihood.held``), from ``q`` near it. The region narrows to a
+        point there, where a climb stops a little early: the parameter is
+        held instead, the rest maximised, and the crossing solved."""
+        like = self.like
+
+        def held(v: float, near: np.ndarray) -> np.ndarray | None:
+            """The best point with the parameter at ``v``, if it is in
+            the region and joined to ``near``."""
+            known = like.held(target, v)
+            assert known is not None
+            free, other = known
+            at, wide = near[free], 0.05 * scale[free]
+            for _ in range(60):
+                f = at + wide * np.linspace(-1, 1, 9)
+                f = np.clip(f, *self._limits(free))
+                g = np.empty((len(f), 2))
+                g[:, free], g[:, 1 - free] = f, other(f)
+                inside = (g >= self.low[:2]) & (g <= self.high[:2])
+                slices = like.slices(g)
+                tops = np.where(inside.all(axis=1), slices.top, -np.inf)
+                i = int(np.argmax(tops))
+                if abs(f[i] - at) < 0.99 * wide:
+                    wide /= 3.0
+                at = f[i]
+                if wide < 1e-8 * scale[free]:
+                    break
+            if tops[i] < level:
+                return None
+            point = np.append(g[i], slices.peak[i])
+            return point if self._joined(level, near, point) else None
+
+        step = 1e-6 * max(abs(top), 1.0)
+        beyond = None
+        for _ in range(60):
+            point = held(side * (top + step), q)
+            if point is None:
+                beyond = top + step
+                break
+            q, top, step = point, top + step, 2.0 * step
+        while beyond is not None and beyond - top > 1e-10 * max(abs(top), 1):
+            middle = 0.5 * (top + beyond)
+            point = held(side * middle, q)
+            if point is None:
+                beyond = middle
+            else:
+                q, top = point, middle
         return q, top
 
     def _around(

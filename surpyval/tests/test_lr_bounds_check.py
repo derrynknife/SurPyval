@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy.optimize import brentq
+from scipy.optimize import brentq, minimize
 from scipy.stats import chi2
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "lr_bounds_check.py"
@@ -90,6 +90,28 @@ def test_an_offset_that_runs_off_leaves_the_region_open(lr):
         assert lr.is_right(target, side * math.inf, end, at, side)
         assert not lr.is_right(target, at + side, end, at, side)
     assert not reference.end(("param", "beta"), C95, -1).open
+
+
+def test_the_end_of_a_narrow_tip(lr):
+    # The region of these 25 units narrows to a point at the offset's lower
+    # end: the profile there, by another minimiser, is the critical value.
+    case = lr.draw_case(202653, index_of(lr, "Weibull offset", "truncated"))
+    like = lr.Likelihood(case)
+    reference = lr.Reference(like, lr.estimates(case, lr.fit(case)))
+    c = float(chi2.ppf(0.9, 1))
+    for name, side in (("gamma", -1), ("beta", 1)):
+        end = reference.end(("param", name), c, side)
+        free, other = like.held(
+            ("param", name), like.scaled(("param", name), end.q)[0]
+        )
+
+        def deviance(u, free=free, other=other, end=end):
+            q = end.q + 0.1 * np.array([u[0], u[0], u[1]])
+            q[1 - free] = other(q[free])
+            return 2 * (reference.best - like(q)[0])
+
+        best = minimize(deviance, [0, 0], method="Nelder-Mead", tol=1e-9)
+        assert best.fun == pytest.approx(c, abs=1e-5)
 
 
 def test_a_truncated_lognormal_that_tends_to_a_power_law(lr):
