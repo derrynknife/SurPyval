@@ -38,7 +38,7 @@ from typing import Any, cast
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
-from scipy.optimize import brentq, minimize_scalar
+from scipy.optimize import brentq, minimize, minimize_scalar
 
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
@@ -81,6 +81,15 @@ _LR_FAR_OFFSET = 1e6
 #: How far below the first failure an offset fit is far from the data, in
 #: ranges of them (``_lr_near_start``).
 _LR_FAR_FIT = 10.0
+
+#: The look for a second fit of the other parameters
+#: (``ExtendedLikelihoodRatio._lr_lower_branch``): its steps, in Wald
+#: standard errors, the most of them each way, and how far above the
+#: critical value the deviance rises before it stops.
+_LR_ALONG_STEP = 0.35
+_LR_ALONG_STEPS = 30
+_LR_ALONG_RISE = 10.0
+
 
 #: For each family that tends to a location-scale one as its offset runs
 #: to minus infinity (``_offset_limit_family``): the size (the scale past
@@ -827,6 +836,131 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             cache[key] = value
             return value
         return super()._lr_param_side(idx, crit, direction)
+
+    def _lr_confirm_root(
+        self,
+        idx: int,
+        coord: _LRCoord,
+        path: _LRPath,
+        w: float,
+        crit: float,
+    ) -> tuple[str, float, tuple | None]:
+        """``LikelihoodRatioSearches._lr_confirm_root``, and where the
+        crossing stands from every point the walk carried, whether another
+        fit of the other parameters is below ``crit`` there
+        (``_lr_lower_branch``)."""
+        out = super()._lr_confirm_root(idx, coord, path, w, crit)
+        if out[0] != "kept" or not path.w:
+            return out
+        k = int(onp.argmin(onp.abs(onp.asarray(path.w) - w)))
+        low = self._lr_lower_branch(idx, coord.from_u(w), crit, path.u[k])
+        return out if low is None else ("branch", low[0], low[1])
+
+    def _lr_lower_branch(
+        self, idx: int, value: float, crit: float, u_root: npt.NDArray
+    ) -> tuple[float, tuple[npt.NDArray, float]] | None:
+        """A fit of the other parameters with ``idx`` held at ``value``
+        whose deviance is below ``crit``, where the walk's own, ``u_root``
+        (in the search coordinates), is a crossing: its deviance, and the
+        fit with its negative log-likelihood; ``None`` where there is none.
+
+        With one parameter held, the rest of an offset or a limited-failure
+        model can have two best fits: a low offset with a large shape and
+        one near the first failure with a small one. The walk follows the
+        one it is on, and can leave the region on it while the other, a
+        better fit by then, is still inside: a 99% upper bound on
+        ``lfp_p`` was 0.533 where the region ends at 0.565 (#2074). The
+        two differ along one more parameter, the offset or else the
+        distribution's last: it is held too, at steps out from the walk's
+        fit both ways, the rest solved at each from the step before, and
+        every low point of that profile is solved with it free again."""
+        coords, limits = self._lr_coords()
+        free = [
+            j for j in range(len(coords)) if j != idx and j not in self._held
+        ]
+        order = [self._gamma_idx, *reversed(self._core_idx), self._p_idx]
+        along = next((j for j in order if j in free), None)
+        if along is None or len(free) < 2:
+            return None
+        k = free.index(along)
+        rest = [i for i in range(len(free)) if i != k]
+        box = self._lr_box(
+            [coords[j] for j in free], [limits[j] for j in free]
+        )
+        cap = self._lr_offset_pass() if along == self._gamma_idx else None
+        if cap is not None:
+            # (at any level: beyond it is the corner, not another fit)
+            box[k] = (box[k][0], coords[along].to_u(cap[1]))
+        nll_hat = self._lr_reference_nll()
+        theta = onp.array(self.params, dtype=float)
+        theta[idx] = value
+
+        def deviance(u: npt.NDArray) -> float:
+            point = theta.copy()
+            point[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+            nll = float(self._lr_neg_ll(point))
+            return 2.0 * (nll - nll_hat) if onp.isfinite(nll) else onp.inf
+
+        def solve(u: npt.NDArray) -> tuple[float, npt.NDArray]:
+            def of_rest(v: npt.NDArray) -> float:
+                at = u.copy()
+                at[rest] = v
+                return deviance(at)
+
+            res = minimize(
+                of_rest,
+                u[rest],
+                method="L-BFGS-B",
+                jac="3-point",
+                bounds=[box[i] for i in rest],
+                options={"ftol": 1e-9, "maxiter": 50},
+            )
+            out = u.copy()
+            out[rest] = res.x
+            return float(res.fun), out
+
+        sd = self._lr_wald_sd_u(coords, [along], self.params)
+        step = 0.0 if sd is None else float(sd[0])
+        if not (onp.isfinite(step) and step > 0):
+            step = 1.0
+        step = float(onp.clip(_LR_ALONG_STEP * step, 0.02, 0.5))
+        start = self._lr_start(onp.asarray(u_root, dtype=float), box)
+        with np.errstate(all="ignore"), ignoring_warnings():
+            sides = []
+            for sign in (-1.0, 1.0):
+                points = []
+                u = start
+                for _ in range(_LR_ALONG_STEPS):
+                    u = u.copy()
+                    u[k] += sign * step
+                    lo, hi = box[k]
+                    if (lo is not None and u[k] < lo) or (
+                        hi is not None and u[k] > hi
+                    ):
+                        break
+                    dev, u = solve(u)
+                    if not dev < crit + _LR_ALONG_RISE:
+                        break
+                    points.append((dev, u))
+                sides.append(points)
+            line = [*reversed(sides[0]), (crit, start), *sides[1]]
+            lows = [
+                line[i]
+                for i in range(len(line))
+                if line[i][1] is not start
+                and all(
+                    line[i][0] <= line[m][0]
+                    for m in (i - 1, i + 1)
+                    if 0 <= m < len(line)
+                )
+            ]
+            for _, u in sorted(lows, key=lambda p: p[0]):
+                found = _LRPath()
+                nll = self._profile_neg_ll(idx, value, path=found, only=[u])
+                dev = 2.0 * (nll - nll_hat)
+                if found.w and 0.0 <= dev < crit - _LR_RESOLVED:
+                    return float(dev), (found.u[-1], found.f[-1])
+        return None
 
     def _offset_to_corner(
         self, idx: int, crit: float, direction: Any, value: float

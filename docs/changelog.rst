@@ -58,6 +58,15 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **A likelihood-ratio bound on a parameter could stop short, with no
+  warning, on a model with an offset, a limited-failure proportion or zero
+  inflation** (#2074). With the parameter held at a value, the other
+  parameters can have two best fits, and the search followed one of them to
+  its end while the other was still inside the region. A Weibull's 99% upper
+  bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
+  Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
+  for a second fit at the end it finds, and goes on where there is one.
+  ``bound_check`` looks for it too, and says "short" of the old values.
 - **Likelihood-ratio bounds of an offset model could come from where its
   likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
   without limit as the offset approaches the first failure. The search could

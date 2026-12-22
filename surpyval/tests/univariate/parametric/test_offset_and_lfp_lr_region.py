@@ -1,5 +1,6 @@
-"""Likelihood-ratio bounds of offset models where the likelihood is unbounded
-at the first failure and the region ends before it (#2075).
+"""Likelihood-ratio bounds of offset and limited-failure models where the
+other parameters have two best fits (#2074), or where the likelihood is
+unbounded at the first failure and the region ends before it (#2075).
 
 The expected ends of the offset models were worked out apart from the
 package: a parameter, a quantile or ``sf`` held at a value, the best of the
@@ -12,10 +13,28 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.stats import chi2
+from scipy.optimize import minimize
+from scipy.stats import chi2, weibull_min
 
 import surpyval as sp
 
+# 20 failures among 56 units, 36 of them running at 234.93
+FAILED = [
+    149.12, 165.81, 219.4, 210.77, 214.44, 206.08, 151.28, 165.56, 167.39,
+    153.32, 197.59, 130.5, 128.27, 192.02, 160.86, 148.77, 183.75, 154.82,
+    157.82, 133.52,
+]  # fmt: skip
+# 17 failures among 35 units
+TWO_FITS_X = [
+    0.9312, 0.7748, 0.9749, 1.0689, 0.7625, 1.0416, 0.7691, 0.8071, 0.9214,
+    0.865, 1.2344, 1.0626, 0.8328, 1.3122, 1.1037, 1.0225, 1.0694, 1.3936,
+    1.1229, 1.1177, 1.4109, 1.2205, 0.7145, 1.1593, 0.9355, 1.2959, 1.4054,
+    0.9334, 0.7165, 0.9072, 1.3424, 0.8805, 1.0104, 1.0655, 1.2306,
+]  # fmt: skip
+TWO_FITS_C = [
+    0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0,
+    1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1,
+]  # fmt: skip
 # 18 failures; and 17 among 33 units
 COMPLETE_X = [
     12.84, 7.97, 13.73, 17.83, 20.22, 10.06, 14.31, 9.33, 14.74, 13.19,
@@ -33,7 +52,13 @@ CENSORED_C = [
 ]  # fmt: skip
 
 
+def lfp_model():
+    x = FAILED + [234.93] * 36
+    return sp.Weibull.fit(x, c=[0] * 20 + [1] * 36, lfp=True)
+
+
 MODELS = {
+    "two fits": lambda: sp.Weibull.fit(TWO_FITS_X, c=TWO_FITS_C, offset=True),
     "complete": lambda: sp.Weibull.fit(COMPLETE_X, offset=True),
     "censored": lambda: sp.Weibull.fit(CENSORED_X, c=CENSORED_C, offset=True),
 }
@@ -42,6 +67,7 @@ MODELS = {
 @pytest.mark.parametrize(
     "data, name, alpha_ci, bound, end, expected",
     [
+        ("two fits", "alpha", 0.2, "two-sided", 1, 0.78018621),
         ("complete", "alpha", 0.05, "two-sided", 1, 34.662245),
         ("complete", "beta", 0.01, "two-sided", 0, 1.1033941),
         ("censored", "alpha", 0.01, "lower", 0, 6.2098667),
@@ -58,6 +84,41 @@ def test_an_offset_models_bound_ends_with_its_region(
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=alpha_ci, bound=bound, method="lr")
     assert got[end] == pytest.approx(expected, rel=1e-5)
+
+
+def test_the_limited_share_past_the_crossing_of_the_first_fit():
+    # Held at the bound, the best fit of the rest (Nelder-Mead from the
+    # two of them, on the likelihood written out) is at the critical value;
+    # at 0.53305, where the search used to stop, it is 6.075.
+    model = lfp_model()
+    x = np.array(FAILED)
+
+    def neg_ll(alpha, beta, p):
+        life = weibull_min(beta, scale=alpha)
+        failed = np.log(p) + life.logpdf(x)
+        return -failed.sum() - 36 * np.log1p(-p * life.cdf(234.93))
+
+    top = neg_ll(*model.params, model.lfp_p)
+
+    def drop(p):
+        fits = [
+            minimize(
+                lambda u: 2 * (neg_ll(*np.exp(u), p) - top),
+                np.log(start),
+                method="Nelder-Mead",
+                options={"xatol": 1e-9, "fatol": 1e-10, "maxiter": 5000},
+            ).fun
+            for start in ((183.0, 6.2), (213.0, 4.3))
+        ]
+        return min(fits)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        upper = model.param_cb("lfp_p", alpha_ci=0.01, method="lr")[1]
+    critical = chi2.ppf(0.99, 1)
+    assert drop(upper) == pytest.approx(critical, abs=1e-5)
+    assert drop(0.53305) == pytest.approx(6.0752, abs=1e-3)
+    assert upper == pytest.approx(0.564712, rel=1e-5)
 
 
 @pytest.mark.parametrize(
@@ -137,6 +198,36 @@ def test_a_first_failure_known_to_an_interval_is_no_corner():
     assert 0 < lower < model.alpha < upper < np.inf
     for end in (lower, upper):
         assert drop(end) == pytest.approx(chi2.ppf(0.95, 1), abs=2e-2)
+
+
+@pytest.mark.parametrize(
+    "make, name, alpha_ci, short",
+    [
+        (lfp_model, "lfp_p", 0.01, 0.53305),
+        (MODELS["two fits"], "alpha", 0.2, 0.764),
+    ],
+    ids=["lfp", "offset"],
+)
+def test_bound_check_finds_the_second_fit(
+    make, name, alpha_ci, short, monkeypatch
+):
+    model = make()
+    check = model.bound_check(name, alpha_ci=alpha_ci)
+    assert check.status == ["agrees", "agrees"], check
+    right = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
+    monkeypatch.setattr(
+        type(model), "param_cb", lambda *a, **k: np.array([right[0], short])
+    )
+    check = model.bound_check(name, alpha_ci=alpha_ci)
+    assert check.status == ["agrees", "short"], check
+
+
+def test_bound_check_is_not_led_into_the_corner():
+    # Held at 38.82, the ordinary refit runs on to the first failure,
+    # where the likelihood is unbounded, and beats the fit itself.
+    model = MODELS["censored"]()
+    check = model.bound_check("alpha", alpha_ci=0.05, bound="upper")
+    assert check.status == ["agrees"], check
 
 
 def test_a_fit_whose_offset_ran_off_is_searched_near_the_data_too():
