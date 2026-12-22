@@ -297,11 +297,6 @@ issue's.
   read at slightly the wrong covariate values, so the bounds are not quite those
   of the refits: on one example of 60 units the logarithm of the cumulative
   hazard was off by up to 0.08. Use ``method="lr"`` (#1894).
-- *The hazard or the density at time 0* (``cb(0, on="hf")``, ``on="df"``) of a
-  distribution where it is infinite for a shape below 1 and 0 above it, such as
-  the Weibull. Where the data allow both, the likelihood-ratio interval is
-  ``[0, inf]``; it is given as ``[inf, inf]`` or ``[0, 0]``, whichever the
-  estimate has (#2045).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to
