@@ -25,7 +25,8 @@ modify ``AFTFitter.fit`` or the shared ``regression_neg_ll``. It builds a fresh
 ``AFTTVCFitter``, a subclass of ``AFTFitter``, for the result (so every
 ordinary prediction function -- ``sf``, ``Hf``, ``sf_tvc`` -- is inherited
 unchanged) whose only override is ``neg_ll``, the accumulated-age
-likelihood. The fitted ``ParametricRegressionModel`` therefore carries the
+likelihood at the covariates of the data it is given. The fitted
+``ParametricRegressionModel`` therefore carries the
 *correct* likelihood, so the generic confidence-bound path is right without
 any change to that code.
 The likelihood is differentiable by autograd, so the fit ends as the ordinary
@@ -186,10 +187,13 @@ def _aft_tvc_neg_ll(self: Any, data: Any, *params: float) -> float:
     subject's time-varying covariate path.
 
     The ``neg_ll`` of the result's ``AFTTVCFitter``, in place of the
-    ordinary independent-rows ``neg_ll`` for this fit only. ``data`` is ignored
-    -- the grouped episode arrays captured at fit time live on ``self._tvc`` --
-    so the generic confidence-bound path, which re-calls this with the model's
-    stored data, recomputes the accumulated-age likelihood correctly.
+    ordinary independent-rows ``neg_ll`` for this fit only. The covariates
+    are those of ``data`` (the model's stored episodes, or a copy of them
+    centred), and with ``None`` those the fit was searched on. All else,
+    the grouped episode arrays captured at fit time, lives on
+    ``self._tvc``. A fit searched on centred covariates and moved to
+    ``Z = 0`` has parameters that go with the covariates as given, and the
+    likelihood-ratio bounds on them read this at those (#2017).
 
     Written in ``autograd.numpy``, with the per-subject sums an autograd
     primitive, so that the fit has its exact gradient and Hessian: the
@@ -202,7 +206,8 @@ def _aft_tvc_neg_ll(self: Any, data: Any, *params: float) -> float:
 
     # Acceleration factor per episode, accumulated to each subject's total
     # accelerated age via a segment sum over its (contiguous) episode rows.
-    phi_ep = np.exp(np.dot(tvc["Zep"], beta))
+    Z = tvc["Zep"] if data is None else data.Z
+    phi_ep = np.exp(np.dot(Z, beta))
     psi = _subject_sums(phi_ep * tvc["widths"], tvc["starts"])
     psi = np.maximum(psi, numpy.finfo(float).tiny)
 
@@ -801,7 +806,8 @@ class AFTTVCFitMixin(MirroredDistributionAttrs):
             res = verdict.res
 
         # Episode-level data container so generic consumers (repr, plotting)
-        # have the usual attributes; the likelihood does not read it.
+        # have the usual attributes; the likelihood reads its covariates
+        # (_aft_tvc_neg_ll), as given here.
         edata = SurpyvalData(
             x,
             c,

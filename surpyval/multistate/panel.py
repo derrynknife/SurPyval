@@ -42,6 +42,7 @@ from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.multistate import _hidden as hmm
 from surpyval.multistate._base import check_bound_args, probability_bounds
 from surpyval.multistate._entry import refuses_surpyval_data
+from surpyval.multistate._generator import transition_matrix, within_reach
 from surpyval.multistate.transitions import TransitionMatrix
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -464,25 +465,21 @@ def _Q(q: npt.NDArray, fr: npt.NDArray, to: npt.NDArray, K: int) -> Any:
     return Q
 
 
-#: The largest 1-norm a matrix :func:`_expm` exponentiates; one above it
-#: (or not finite) gives nan, as scipy gives for a larger norm. scipy's
-#: ``expm`` (1.17 and 1.18) did not return for a norm from about 3.4e38
-#: (the largest single-precision float) to beyond 1e100, holding the GIL,
-#: so no time limit stopped it: a likelihood-ratio or bootstrap search
-#: that tried a rate that large ran until its job was cancelled.
-_EXPM_MAX_NORM = 2.0**126
+#: The largest 1-norm (the largest sum of the rates over a gap) of a
+#: generator :func:`_expm` exponentiates; one above it goes to
+#: ``_generator.transition_matrix``, which is right at any rate. scipy's
+#: ``expm`` is off by about the rounding error times the norm (1e-13 at
+#: this one, 1e-5 at 1e12, 0.01 at 1e15), so a likelihood-ratio search out
+#: to a large rate read a likelihood better than it is there (#1954); and
+#: from about 3.4e38 (the largest single-precision float) to beyond 1e100
+#: it (1.17 and 1.18) did not return, holding the GIL. No fit whose
+#: intensities the data bound comes near this norm.
+_EXPM_MAX_NORM = 1e4
 
 
 def _expm(A: npt.NDArray) -> npt.NDArray:
     from scipy.linalg import expm
 
-    norm = np.abs(A).sum(axis=-2).max(axis=-1)
-    bad = ~(norm <= _EXPM_MAX_NORM)
-    if bad.any():
-        out = np.full(A.shape, np.nan)
-        if not bad.all():
-            out[~bad] = _expm(A[~bad])
-        return out
     if A.shape[0] <= _CHUNK:
         return expm(A)
     return np.concatenate(
@@ -548,14 +545,21 @@ class _Engine:
         E[np.arange(H), self.fr, self.fr] = -1.0
         self.E = E
 
-    def _q(self, theta: npt.NDArray, D: npt.NDArray) -> npt.NDArray:
-        return np.exp(np.einsum("nhp,p->nh", D, theta))
+    def _q(self, theta: npt.NDArray, D: npt.NDArray) -> tuple:
+        """The intensities at ``theta`` for the design ``D``, and the
+        derivatives of their logs by ``theta``: ``D``, but where they are
+        too large for a double (``_generator.within_reach``)."""
+        logq, J = within_reach(np.einsum("nhp,p->nh", D, theta))
+        return np.exp(logq), D if J is None else np.matmul(J, D)
 
     def _panel(
         self, q: npt.NDArray, dt: npt.NDArray, D: npt.NDArray, deriv: bool
     ) -> tuple:
         K, H = self.K, self.layout.H
         Q = _Q(q, self.fr, self.to, K) * dt[:, None, None]
+        far = ~(np.abs(Q).sum(axis=-2).max(axis=-1) <= _EXPM_MAX_NORM)
+        if np.any(far):
+            return self._panel_far(q, dt, D, deriv, far)
         if not deriv:
             return _expm(Q), None
         n = q.shape[0]
@@ -566,6 +570,31 @@ class _Engine:
         B = _expm(A.reshape(n * H, 2 * K, 2 * K)).reshape(n, H, 2 * K, 2 * K)
         P = B[:, 0, :K, :K]
         dP = _by_theta(np.ascontiguousarray(B[:, :, :K, K:]), D)
+        return P, dP
+
+    def _panel_far(
+        self,
+        q: npt.NDArray,
+        dt: npt.NDArray,
+        D: npt.NDArray,
+        deriv: bool,
+        far: npt.NDArray,
+    ) -> tuple:
+        """:meth:`_panel` where the rates of the gaps ``far`` are too large
+        for ``expm``."""
+        n, K = q.shape[0], self.K
+        P = np.empty((n, K, K))
+        dP: Any = np.empty((n, self.layout.P, K, K)) if deriv else None
+        near = ~far
+        if np.any(near):
+            P[near], d = self._panel(q[near], dt[near], D[near], deriv)
+            if deriv:
+                dP[near] = d
+        P[far], d = transition_matrix(
+            q[far] * dt[far][:, None], self.fr, self.to, K, deriv
+        )
+        if deriv:
+            dP[far] = _by_theta(d, D[far])
         return P, dP
 
     def _stay(
@@ -622,7 +651,7 @@ class _Engine:
             kind = np.zeros(n, dtype=np.intp)
         owner, pos, dt, period = _pieces(t0, t1, self.cuts)
         D = self.layout.design(U[owner], period)
-        q = self._q(theta, D)
+        q, D = self._q(theta, D)
         stay = kind[owner] == _EXACT
         Mp = np.empty((owner.size, K, K))
         dMp: Any = np.empty((owner.size, P, K, K)) if deriv else None

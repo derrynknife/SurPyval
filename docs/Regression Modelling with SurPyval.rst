@@ -2652,7 +2652,7 @@ search of the region. On every other one compared the search could stop
 short of the region's extreme with no warning (95% bounds were found 7.8%
 short on ``WeibullAH``, 21% on ``NormalAH``, 7.3% on ``LogisticAH``, 17% on
 ``LogNormalAH`` and 59% on ``AH(Rayleigh)`` fitted with ``center=True``,
-and 99% bounds 11 to 19% short on ``GammaAH`` and 4.5% on ``GumbelAH``).
+and 99% bounds 11 to 19% short on ``GammaAH`` and 5.2% on ``GumbelAH``).
 Every ``method='lr'`` on another baseline, one of your own included, or on
 a competing-risks or multi-state model built on one, raises a
 ``ValueError`` naming the bootstrap (``method='bootstrap'`` or ``'bca'``)

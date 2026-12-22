@@ -871,6 +871,11 @@ class ProportionalIntensityModel(
                 # before a method's own nan answers in its place.
                 check_alpha_ci(alpha_ci)
                 check_option("bound", bound, BOUNDS)
+                # What the method refuses is refused first (#1985).
+                if method not in ("wald", "lr"):
+                    from surpyval._bootstrap import check_refits
+
+                    check_refits(n_boot, random_state)
                 return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)

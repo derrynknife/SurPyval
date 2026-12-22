@@ -47,7 +47,12 @@ from surpyval.utils.validation import check_bound_method
 if TYPE_CHECKING:
     import pandas as pd
 
-from surpyval._bootstrap import Resample, Resampling, bootstrap_draws
+from surpyval._bootstrap import (
+    Resample,
+    Resampling,
+    bootstrap_draws,
+    check_refits,
+)
 from surpyval.serialisation import ARRAY, BOOL, INT, Field, rows_codec
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression.regression_data import COVARIATE_META
@@ -483,7 +488,14 @@ class BuckleyJamesModel(ResidualAFTModel):
                 f"are {names}."
             )
         if name is not None:
-            aliased = aliased_bound(self, name, bound)
+            aliased = aliased_bound(
+                self,
+                name,
+                bound,
+                lambda: self._check_param_cb(
+                    method, alpha_ci, bound, n_boot, random_state
+                ),
+            )
             if aliased is not None:
                 # (a one-sided bound is a scalar here, as for the others)
                 return aliased if bound == "two-sided" else aliased[0]
@@ -495,6 +507,23 @@ class BuckleyJamesModel(ResidualAFTModel):
         if name is not None:
             return out[names.index(name)]
         return aliased_rows(self, out, names)
+
+    def _check_param_cb(
+        self,
+        method: str,
+        alpha_ci: float,
+        bound: str,
+        n_boot: Any,
+        random_state: Any,
+    ) -> None:
+        """Refuse what ``method`` refuses of a coefficient's bound, with
+        nothing refitted: :meth:`param_cb` answers an aliased coefficient
+        with ``nan`` after it."""
+        if method == "wald":
+            self._wald_bounds(alpha_ci, bound)
+        else:
+            self._resampling()
+            check_refits(n_boot, random_state)
 
     def _wald_bounds(self, alpha_ci: float, bound: str) -> npt.NDArray:
         """``param_cb(method="wald")``: ``coef +/- z se``, with Buckley
@@ -529,8 +558,8 @@ class BuckleyJamesModel(ResidualAFTModel):
         "0.31",
     )
 
-    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
-        """The coefficients of ``n_boot`` refits to resampled data."""
+    def _resampling(self) -> Resampling:
+        """The case bootstrap of the data the model was fitted to."""
         if self._data is None:
             raise ValueError(
                 "param_cb needs the fit data, which this model does not "
@@ -555,8 +584,13 @@ class BuckleyJamesModel(ResidualAFTModel):
             # Report in the accelerated-failure sign.
             return expand(-g, kept, p)
 
-        rs = Resampling(w, refit)
-        fits = bootstrap_draws(rs, lambda beta: beta, n_boot, random_state)
+        return Resampling(w, refit)
+
+    def _bootstrap_draws(self, n_boot: int, random_state: Any) -> npt.NDArray:
+        """The coefficients of ``n_boot`` refits to resampled data."""
+        fits = bootstrap_draws(
+            self._resampling(), lambda beta: beta, n_boot, random_state
+        )
         fits.warn(likelihood=False, advice="treat the bounds as rough")
         return fits.values
 
