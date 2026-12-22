@@ -17,6 +17,7 @@ from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.stats import chi2
 
 import surpyval as surv
+from surpyval.tests.conformance.registry import CASE_BY_NAME
 from surpyval.univariate.parametric import BoundCheck, _bound_check
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
@@ -296,6 +297,16 @@ def test_every_kind_of_fit_agrees(name, alpha_ci):
         # (the estimate held gives back the model's own fit)
         same = model.bound_check(x, method="lr", values=check.estimate)
         assert abs(same.drop[-1]) < 1e-6 and same.status[-1] == "inside"
+
+
+def test_a_refit_that_runs_off_is_followed_from_the_estimate():
+    # held at the upper bound at 0.2, both starts run the offset onto the
+    # first failure, where the likelihood is unbounded; followed from the
+    # estimate, the refit keeps the maximum short of it (a drop of 1.6424
+    # at gamma = -1.978, by a profile written out)
+    case = CASE_BY_NAME["Weibull[offset]"]
+    check = case.fit(case.data()).bound_check("alpha", alpha_ci=0.2)
+    assert check.status == ["agrees", "agrees"], check
 
 
 @pytest.mark.parametrize("bound", ["lower", "upper"])

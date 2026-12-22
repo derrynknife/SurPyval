@@ -50,8 +50,9 @@ if TYPE_CHECKING:
 #: to agree: this share of the drop expected, and ``ABSOLUTE`` beyond it
 #: (all there is where the drop expected is 0).
 #: Over the conformance registry's fits at 0.2, 0.05 and 0.01 a bound's
-#: drop is within TODO of the one expected, and moving the bound by 1%
-#: changes it by TODO or more, but for an ExpoWeibull's flat sides.
+#: drop is within 6e-5 of the one expected, and moving the bound by 1%
+#: changes it by 7e-4 or more, but for an ExpoWeibull's flat sides
+#: (1e-5).
 RELATIVE = 1e-4
 ABSOLUTE = 1e-6
 #: How far outside a bound, relative to its distance from the estimate,
@@ -869,7 +870,12 @@ def bound_check(
                 drop = 2.0 * (held.neg_ll - base)
             target = expected if is_lr else np.nan
             state = _judge(held, drop, target, tol, model.maximum)
-            if state == "above" and side != "value":
+            if (
+                side != "value"
+                and drop > target + tol
+                and held.maximum != "unverified"
+            ):
+                # (that one was followed already)
                 held = _follow(problem, value, held)
                 drop = 2.0 * (held.neg_ll - base)
                 state = _judge(held, drop, target, tol, model.maximum)

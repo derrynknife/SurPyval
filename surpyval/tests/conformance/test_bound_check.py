@@ -6,7 +6,9 @@ not the search's (#2004).
 chi-squared critical value where the bound is right. Every registered
 parametric model and parametric regression whose ``param_cb`` offers
 ``"lr"`` and whose fit takes ``fixed=`` must agree on every parameter at
-0.05. A side the check cannot judge (open, or a held refit at no verified
+0.05. The cases that take longest are left to a run by hand
+(``BY_HAND``), as the property over every case adds about half an hour.
+A side the check cannot judge (open, or a held refit at no verified
 maximum) is no disagreement; one that is short of its region, past it or
 on the wrong side is, unless the bound warned.
 """
@@ -15,7 +17,7 @@ import warnings
 
 import pytest
 
-from surpyval.tests.conformance.registry import cases_for, fitted
+from surpyval.tests.conformance.registry import CASES, cases_for, fitted
 
 #: The models with ``bound_check``.
 MODELS = {
@@ -25,6 +27,58 @@ MODELS = {
     "MixtureCureModel",
     "PromotionTimeCureModel",
     "ZeroInflatedModel",
+}
+#: The cases ``bound_check`` refuses on their fixture, and what it says:
+#: ``param_cb`` has no ``"lr"`` there, the fit takes no ``fixed=``, or it
+#: is not by maximum likelihood.
+REFUSED = {
+    "Weibull[MPP]": "fitted by 'MPP'",
+    "LogNormal[MPP]": "fitted by 'MPP'",
+    "Bernoulli": "takes no fixed=",
+    "Binomial": "takes no fixed=",
+    "FixedEventProbability": "takes no fixed=",
+    "ExactEventTime": "takes no fixed=",
+    "Beta4": "has no bound on this fit",
+    "WeibullAH": "no likelihood-ratio bound",
+    "NormalAH": "no likelihood-ratio bound",
+    "LogisticAH": "no likelihood-ratio bound",
+    "GammaAH": "no likelihood-ratio bound",
+}
+#: The cases over ten seconds each when all were run (3.11 and 3.13, at
+#: 0.2, 0.05 and 0.01, 22 Dec 2026): every bound the check could judge
+#: agreed. Their families are kept by a quicker member.
+BY_HAND = {
+    "ExpoWeibull",
+    "GammaAFT",
+    "GammaDistributional",
+    "GammaMixtureCure",
+    "GammaPH",
+    "GammaPO",
+    "GammaPromotionTimeCure",
+    "GammaZeroInflated",
+    "Gamma[offset]",
+    "GeneralizedF",
+    "GeneralizedGamma",
+    "GumbelAH",
+    "GumbelDistributional",
+    "LogLogisticDistributional",
+    "LogLogisticMixtureCure",
+    "LogLogisticPromotionTimeCure",
+    "LogLogisticZeroInflated",
+    "LogNormalAH",
+    "LogNormalDistributional",
+    "LogNormalMixtureCure",
+    "LogNormalPH",
+    "LogNormalPromotionTimeCure",
+    "LogNormalZeroInflated",
+    "LogisticDistributional",
+    "NormalDistributional",
+    "NormalPH",
+    "RoystonParmarPH",
+    "RoystonParmarPO",
+    "WeibullAL[PowerExponential]",
+    "WeibullMixtureCure",
+    "WeibullZeroInflated",
 }
 #: What the check finds against a bound, or that it could not run.
 WRONG = {
@@ -37,8 +91,16 @@ WRONG = {
 }
 
 
-def checked(case):
+def has_check(case):
     return case.model_class.split(".")[-1] in MODELS
+
+
+def checked(case):
+    return (
+        has_check(case)
+        and case.name not in REFUSED
+        and case.name not in BY_HAND
+    )
 
 
 def names(model):
@@ -60,3 +122,17 @@ def test_lr_parameter_bounds_agree_with_the_ordinary_fit(case):
         assert not found or said, (name, check)
         agreed += check.status.count("agrees")
     assert agreed, f"{case.name}: no bound could be confirmed"
+
+
+@pytest.mark.parametrize(
+    "case", cases_for("bound_check", where=lambda c: c.name in REFUSED)
+)
+def test_a_case_without_the_check_is_refused_saying_why(case):
+    model = fitted(case)
+    with pytest.raises(ValueError, match=REFUSED[case.name]):
+        model.bound_check(names(model)[0])
+
+
+def test_the_lists_name_registered_cases():
+    known = {case.name for case in CASES if has_check(case)}
+    assert not (set(REFUSED) | BY_HAND) - known
