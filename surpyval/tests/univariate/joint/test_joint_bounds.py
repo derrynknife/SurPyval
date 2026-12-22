@@ -717,7 +717,7 @@ def test_a_search_without_end_stops_and_warns(monkeypatch):
                 [300.0], Z, on="sf", alpha_ci=0.2, bound="lower", method="lr"
             )
         # (the count is of one search: what comes next has no limit)
-        assert _bounds.region(model).likelihoods_left == [np.inf]
+        assert _bounds.region(model).likelihoods_left == {}
         return got, [str(r.message) for r in rec]
 
     model = fresh_conformance_fit("WeibullJointPH")
@@ -726,7 +726,14 @@ def test_a_search_without_end_stops_and_warns(monkeypatch):
     # Stopped part of the way it is inside the region, short of its end
     model = fresh_conformance_fit("WeibullJointPH")
     part, said = lower(model, 20)
-    assert whole * (1 + 1e-6) < part <= model.sf([300.0], Z)[0]
+    assert whole * (1 + 1e-6) < part < model.sf([300.0], Z)[0]
+    assert len(said) == 1 and "not confirmed" in said[0]
+    # ... also where no straight line within the region joins the points it
+    # met to the estimate: the bound came back as the estimate itself
+    with monkeypatch.context() as patch:
+        patch.setattr(_bounds._LimitedSearch, "joined", lambda *a: False)
+        unjoined, said = lower(fresh_conformance_fit("WeibullJointPH"), 20)
+    assert unjoined == pytest.approx(part, rel=1e-6)
     assert len(said) == 1 and "not confirmed" in said[0]
     # ... and a search with enough of them is as on a fit asked nothing
     again, said = lower(model, 20_000)

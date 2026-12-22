@@ -41,6 +41,7 @@ from __future__ import annotations
 import copy
 import warnings
 from dataclasses import dataclass
+from threading import get_ident
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -147,18 +148,36 @@ class _LimitedSearch(_Search):
         self.stopped: set[float] = set()
 
     def solve_side(self, direction: float) -> float:
-        left = self.model.likelihoods_left
-        left[0] = _MOST_LIKELIHOODS
+        # (kept by thread: a call on the same fit in another has no limit
+        # of this one's)
+        left, thread = self.model.likelihoods_left, get_ident()
+        left[thread] = _MOST_LIKELIHOODS
         try:
             return super().solve_side(direction)
         except _Enough:
-            left[0] = np.inf
             self.stopped.add(direction)
             self.unsettled_sides.add(direction)
-            found = self.inside_extreme(direction, self.psi_hat)
-            return self.psi_hat if found is None else float(found[0])
+            return self._furthest_met(direction)
         finally:
-            left[0] = np.inf
+            left.pop(thread, None)
+
+    def _furthest_met(self, direction: float) -> float:
+        """psi at the furthest point of the region that the search has
+        evaluated, the estimate if none is further. (Not
+        ``inside_extreme``'s, which gives up after 64 points that no
+        straight line within the region joins to the estimate: it then
+        gave the estimate itself, with further points at hand.)"""
+        met = [self.psi_hat]
+        for key, (u, nll) in self.nll_seen.items():
+            psi = self.psi_kept.get(key)
+            if (
+                psi is not None
+                and np.isfinite(psi)
+                and 2.0 * (nll - self.nll_hat) <= self.crit
+                and np.array_equal(self.model._lr_start(u, self.box), u)
+            ):
+                met.append(float(psi))
+        return max(met) if direction > 0 else min(met)
 
     def _checked(self, direction: float, bound: float) -> float:
         if direction in self.stopped:
@@ -239,12 +258,14 @@ def region(model: JointModel) -> Any:
 
     best = at(estimate)
 
-    left = [np.inf]
+    left: dict[int, int] = {}
 
     def neg_ll(theta: npt.NDArray) -> float:
-        left[0] -= 1
-        if left[0] < 0:
-            raise _Enough
+        thread = get_ident()
+        if thread in left:
+            left[thread] -= 1
+            if left[thread] < 0:
+                raise _Enough
         value = at(theta)
         return best if best - _BESIDE_THE_FIT < value < best else value
 
