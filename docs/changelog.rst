@@ -64,9 +64,10 @@ v0.35 (unreleased)
   1001 times of a Weibull with a LogNormal cause took 0.24 s (32 s before),
   and a regression's Wald ``cb`` at three times and rows 0.7 s (14 s). The
   values are the same to the last bit, with one exception: a regression with
-  two or more covariates, asked for several times at one covariate row, could
-  differ in the last digit from the same times asked one by one, and now
-  gives those values. It is faster where each cause is a common distribution
+  two or more covariates, asked for several times in one call, could differ
+  in the last digit from the same times asked one by one, and now gives those
+  values; its Wald bounds can move by about 3e-12 of their value. It is
+  faster where each cause is a common distribution
   (``Weibull``, ``Exponential``, ``LogNormal``, ``Normal``, ``Gumbel``,
   ``GumbelLEV``, ``Logistic``, ``LogLogistic``, ``Gamma`` with a shape below
   100, ``Rayleigh``, ``Uniform``, ``Gompertz``, ``ExpoWeibull``,
