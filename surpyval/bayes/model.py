@@ -17,7 +17,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy import optimize, special, stats
+from scipy import integrate, optimize, special, stats
 
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.posterior import Posterior
@@ -1418,8 +1418,6 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         """The mean residual life of a new unit at ``x``: the expected
         further life of one that has survived to ``x``, from the
         predictive survival function."""
-        from surpyval.univariate.regression.tvc_path import integrate_life
-
         xs = np.atleast_1d(np.asarray(x, dtype=float))
         out = np.empty(xs.shape)
         lomax = self._lomax()
@@ -1436,8 +1434,23 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             if s <= 0 or np.isnan(s):
                 out[i] = np.nan
                 continue
-            rest = integrate_life(self.sf, xi, lambda t: -np.log(self.sf(t)))
-            out[i] = rest / s
+            # The nodes of a rule over the half-line are at most a few
+            # hundred from its start, so it is taken in the unit's own
+            # time: how long half of the survivors last from xi, to
+            # within a factor of 6 (lives in the millions gave -1). The
+            # far tail has a rule of its own, or a heavy one is missed.
+            steps = 2.0 ** np.arange(-100.0, 101.0, 5.0)
+            half = np.asarray(self.sf(xi + steps)) < 0.5 * s
+            scale = float(steps[np.argmax(half)]) / 6 if half.any() else 1.0
+
+            def alive(u: float, xi: float = xi, scale: float = scale) -> float:
+                return float(self.sf(xi + scale * u))
+
+            near = integrate.quad(alive, 0, 30, limit=200)[0]
+            far = integrate.quad(
+                alive, 30, np.inf, limit=200, epsabs=1e-9 * near
+            )[0]
+            out[i] = scale * (near + far) / s
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))
 
     # ------------------------------------------------------------------
