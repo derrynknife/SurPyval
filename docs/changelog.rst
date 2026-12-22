@@ -482,6 +482,55 @@ for an option's value.
 
 **Fixed.**
 
+- ``mean_cb`` of a regression whose life has a heavy tail (a log-logistic
+  with a shape below 2, a log-normal with a sigma above about 2, a Weibull
+  with a shape below about 0.27) gave ``[inf, inf]`` by every method, with
+  no warning, where the mean is finite (#2040): a survival still above
+  1e-12 at a million typical lives was taken for one that levels off. On a
+  log-logistic fit to 60 lives with a shape of 1.57 the mean is 17.7 and
+  its 95% bounds are ``[11.5, 27.3]`` (Wald) and ``[12.3, 31.1]``
+  (likelihood ratio). The likelihood-ratio and bootstrap bounds were also
+  wrong or infinite for a baseline on the whole line (``NormalPH``,
+  ``LogisticPO``) with a typical life near 0 or below it, and for a
+  zero-inflated model with more than half of the units failed at 0.
+  ``mean()`` and ``mean_tvc`` themselves gave ``inf``, and warned that a
+  fraction of the units never fails, for a log-logistic shape between 1
+  and about 1.5; where the mean is infinite because of such a tail, the
+  warning now says that instead. The bounds at one covariate row are 10 to
+  50 times faster for these lives.
+- The likelihood-ratio bounds on a function that is at an edge of its range
+  at the estimate were both that edge, with no warning, where the data
+  allow other values (#2040). ``mean_cb`` and ``mrl_cb`` of a log-logistic
+  fit with a shape of at most 1 gave ``[inf, inf]``, plain or in a
+  regression: with a shape of 0.96 on 60 lives the 95% lower bound on the
+  mean is 46.8. ``cb`` of a ``Uniform`` or a ``Beta4`` past its estimated
+  end gave ``[0, 0]`` for the survival, and ``[1, 1]`` for ``ff`` (before
+  its estimated start, the other way round): just past the largest of 40
+  lives up to 4.7% may still survive. A discrete quantile's upper bound at
+  an extreme level was read from such a band (246 for 275, at an
+  ``alpha_ci`` of 1e-6). ``quantile_cb`` of a limited-failure model, at a
+  probability above the share estimated to fail, stopped short: with 8 of
+  20 units failed, and 41% estimated to fail, the 95% lower bound on the
+  median was 11.9 for 5.34. The bounds are now searched from points of the
+  likelihood region where the function is inside its range, as an offset
+  model's have been at a time before its estimated offset.
+- The Wald bounds of ``mean_cb`` and ``mrl_cb`` say so where the mean is
+  infinite at the estimate because of a heavy tail, and name the methods
+  that can still bound it (#2040). They stay ``[inf, inf]``, as do those of
+  a population of which a fraction never fails, with no warning.
+- ``mean``, ``moment``, ``var``, ``mrl`` and ``entropy`` of a model with a
+  hazard ratio depended on the unit of time, with no warning, and the bounds
+  followed them (#2040). Log-normal lives of about 200,000 hours, or of ten
+  million cycles, had a mean and a mean residual life of -1, with 95% bounds
+  of ``[-1, -1]``. (A Weibull or exponential model with a hazard ratio is
+  one of its own family, and was right.) The mean and moments of a
+  zero-inflated model with an offset and a hazard ratio counted the units
+  dead on arrival as failing at the offset.
+- ``mean`` and ``moment`` of a custom distribution, and of a model with a
+  hazard ratio, gave a number where the integral is infinite, with no
+  warning, and the bounds followed it (#2040): 2778 for a log-logistic life
+  with a shape of 0.83, and -17 for one fitted with a hazard ratio of 0.7.
+  They give ``inf``, as a built-in distribution does.
 - ``mean_cb(method='bootstrap')`` and ``'bca'`` of an additive hazards
   model on a positive support (``WeibullAH``, ``GammaAH``,
   ``ExponentialAH`` and the rest) gave a number at a covariate row where

@@ -24,11 +24,17 @@ import numpy.typing as npt
 
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 
+from ._lr_edge_start import EdgeStartSearch
+
 
 class EstimateAtOneHalf(LikelihoodRatioSearches):
     """``LikelihoodRatioSearches`` whose bound on a function is the
-    function at the fit where the critical value is 0. The base of every
-    family's searches."""
+    function at the fit where the critical value is 0, and whose search
+    starts elsewhere in the region where the function is at an edge of its
+    range at the fit (``EdgeStartSearch``). The base of every family's
+    searches."""
+
+    _psi_search_class = EdgeStartSearch
 
     @staticmethod
     def _lr_crossing(
