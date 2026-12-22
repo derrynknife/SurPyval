@@ -13,8 +13,8 @@ the same model with other parameters (``with_params``, ``extras``),
 its bootstrap refits (``bootstrap``, a ``ParametricBootstrap``),
 a check of a bound's coverage by simulation from the fitted model
 (``coverage_check``, a ``CoverageCheck``),
-a check of one bound on a parameter by the ordinary fit with the
-parameter held there (``bound_check``, a ``BoundCheck``),
+a check of one bound, on a parameter or a function, by a refit with
+it held there (``bound_check``, a ``BoundCheck``),
 a maximum-likelihood fit's reduced bias adjustment (``rba``),
 confidence bounds
 on those functions (``cb``, with ``method="pivotal"`` for a

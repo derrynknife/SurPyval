@@ -209,6 +209,55 @@ def test_newton_draws_are_deterministic_and_vectorise():
     np.testing.assert_allclose(ages + first, ages + one, rtol=1e-13)
 
 
+@pytest.mark.parametrize("name", ["weibull", "mixture"])
+def test_issue_1912_a_scalar_age_and_draw_give_a_scalar_gap(name):
+    lifetime = (
+        _mixture() if name == "mixture" else surv.Weibull.from_params([10, 2])
+    )
+    gap = conditional_gaps(lifetime, 5.0, 0.5)
+    assert np.ndim(gap) == 0
+    assert (
+        float(gap)
+        == conditional_gaps(lifetime, np.array([5.0]), np.array([0.5]))[0]
+    )
+
+
+def _huge_lives() -> dict:
+    mixture = surv.MixtureModel(surv.Weibull, m=2)
+    mixture.params = np.array([[1e300, 0.1], [1e302, 0.1]])
+    mixture.w = np.array([0.25, 0.75])
+    return {
+        "weibull": surv.Weibull.from_params([1e300, 0.1]),
+        "weibull, no hf": _WeibullWithoutRate(1e300, 0.1),
+        "lognormal": surv.LogNormal.from_params([0, 300]),
+        "mixture": mixture,
+    }
+
+
+@pytest.mark.parametrize("age", [0.0, 5.0])
+@pytest.mark.parametrize("name", sorted(_huge_lives()))
+def test_issue_1912_a_gap_past_the_largest_float_is_infinite(name, age):
+    # The Weibull's is 1e300 * (-log u) ** 10, 1.5e313 at u = 1e-9.
+    lifetime = _huge_lives()[name]
+    draws = np.array([1e-9, 0.5, 1e-300])
+    gaps = conditional_gaps(lifetime, np.full(3, age), draws)
+    np.testing.assert_array_equal(np.isinf(gaps), [True, False, True])
+    assert conditional_gaps(lifetime, age, 1e-9) == np.inf
+
+
+@pytest.mark.parametrize("life", [1.2e308, 1.5e308, 1.79e308])
+def test_issue_1912_a_gap_past_the_last_doubling_is_found(life):
+    # Doubling from 1 passes the largest float after 9e307. The closed
+    # form is H(life) = (life / alpha) ** beta.
+    lifetime = _WeibullWithoutRate(1e295, 0.1)
+    target = lifetime.Hf(np.array([life]))
+    hazard = _lifetime_functions(lifetime)[0]
+    found = _bracket_and_solve(hazard, np.zeros(1), target)
+    np.testing.assert_allclose(found, life, rtol=1e-13)
+    gap = conditional_gaps(lifetime, 0.0, np.exp(-target[0]))
+    np.testing.assert_allclose(gap, life, rtol=1e-12)
+
+
 def test_a_lifetime_without_a_rate_is_bracketed():
     # A non-parametric lifetime's hf is the jumps of a step function, not
     # a rate: no Newton steps.
@@ -362,3 +411,28 @@ def test_issue_1904_lfp_gaps_carry_the_hazard_ratio():
     h_end = hr * p * beta / alpha * life ** (2 * (beta - 1) / beta)
     h_end = h_end * s0_end[finite] / mixed
     _assert_gaps(gaps[finite], exact, ages[finite], H_end, h_end)
+
+
+def test_issue_1911_a_bayesian_fit_s_gaps_are_its_predictive_ones():
+    # The predictive of the conjugate Exponential is a Lomax of shape 5
+    # and scale 1250, S(t) = (1 + t / 1250) ** -5. [185.50, 185.50,
+    # 616.20], the gaps at the posterior median rate, before the fix.
+    model = surv.Exponential.fit_bayes(
+        [100, 250, 400],
+        priors={"failure_rate": surv.Gamma.from_params([2.0, 500.0])},
+    )
+    v, u = np.array([0.0, 100.0, 300.0]), np.array([0.5, 0.5, 0.1])
+    gaps = conditional_gaps(model, v, u)
+    np.testing.assert_allclose(
+        gaps, (1250 + v) * (u ** (-1 / 5) - 1), rtol=1e-12
+    )
+    np.testing.assert_allclose(gaps, [185.87, 200.74, 906.58], atol=0.005)
+
+
+def test_issue_1911_a_weibull_bayesian_fit_s_gaps_solve_its_own_hazard():
+    model = surv.Weibull.fit_bayes([31.0, 62, 75, 98, 120, 144, 171, 230])
+    v, u = np.array([0.0, 100.0, 300.0]), np.array([0.5, 0.5, 0.1])
+    gaps = conditional_gaps(model, v, u)
+    np.testing.assert_allclose(
+        model.Hf(v + gaps) - model.Hf(v), -np.log(u), rtol=1e-9
+    )
