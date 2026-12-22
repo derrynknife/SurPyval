@@ -537,6 +537,9 @@ def _regression_problem(model: Any, x: str) -> _Problem:
     index = names.index(x)
     low, high = model.parameter_bounds[index]
     held = {k: v for k, v in model.fixed.items() if k != model.life_parameter}
+    # An aliased coefficient is 0 in the model. Left free, the refit would
+    # estimate it in place of the one held, and find no drop at all.
+    held.update({k: 0.0 for k in model._held() if k not in model.fixed})
     estimate = float(np.asarray(model.params, dtype=float)[index])
     data = model.data
     centred = model._has_center()

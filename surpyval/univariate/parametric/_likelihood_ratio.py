@@ -491,10 +491,20 @@ class LikelihoodRatioMixin:
         it, on a family known for it (its ``_lr_can_be_short`` says when):
         the check after a search looks near the bound and within the limits
         the search had, so it cannot see it. A bound that is infinite, 0 or
-        ``nan`` is not one that can be short."""
-        why = getattr(self.dist, "_lr_can_be_short", None)
+        ``nan`` is not one that can be short, nor is a one-sided bound at
+        one half, the estimate."""
+        from ._bootstrap import _fixed
+
+        says = getattr(self.dist, "_lr_can_be_short", None)
         out = np.asarray(out, dtype=float)
-        if why is not None and np.any(np.isfinite(out) & (out != 0)):
+        if (
+            says is None
+            or (alpha_ci == 0.5 and bound != "two-sided")
+            or not np.any(np.isfinite(out) & (out != 0))
+        ):
+            return
+        why = says(_fixed(self))
+        if why is not None:
             self._warn_doubt(
                 where, alpha_ci, bound, "short of the region's extreme", why
             )

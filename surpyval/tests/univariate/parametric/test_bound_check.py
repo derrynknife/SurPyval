@@ -711,6 +711,42 @@ def test_an_open_beta4_bound_is_not_said_to_be_short(beta4, monkeypatch):
         beta4.param_cb("alpha", method="lr")
 
 
+def test_a_beta4_with_its_ends_held_is_a_beta_and_says_nothing():
+    x = np.array([0.12, 0.2, 0.31, 0.38, 0.44, 0.5, 0.57, 0.63, 0.72, 0.85])
+    both = surv.Beta4.fit(x, fixed={"a": 0.0, "b": 1.0})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = both.param_cb("alpha", method="lr")
+        both.quantile_cb(0.1, method="lr")
+    want = surv.Beta.fit(x).param_cb("alpha", method="lr")
+    np.testing.assert_allclose(found, want, rtol=1e-6)
+
+
+def test_a_beta4_one_sided_bound_at_one_half_says_nothing(beta4):
+    # (it is the estimate)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        found = beta4.param_cb("alpha", 0.5, bound="lower", method="lr")
+    np.testing.assert_allclose(found, beta4.params[0], rtol=1e-6)
+
+
+@pytest.mark.parametrize("columns", [[0, 0], [0, 1, 2]])
+def test_an_aliased_column_does_not_take_the_place_of_the_one_held(columns):
+    # A column given twice, and one that is the sum of two others: the
+    # bound is that of the fit without it, and so is the check of it.
+    other = np.array([0.3, -1.2, 0.8, 1.5, -0.4, 0.1, -0.9, 0.6, 1.1, -0.7])
+    every = np.column_stack([Z, other, Z + other])
+    model = surv.WeibullPH.fit(X, every[:, columns], c=C, n=N)
+    without = surv.WeibullPH.fit(X, every[:, columns[:-1]], c=C, n=N)
+    assert model.aliased.tolist() == [len(columns) - 1]
+    for name in without.parameter_names:
+        check = model.bound_check(name)
+        assert check.status == ["agrees", "agrees"], (name, check)
+        want = without.bound_check(name)
+        np.testing.assert_allclose(check.held, want.held, rtol=1e-6)
+        np.testing.assert_allclose(check.drop, want.drop, rtol=1e-5)
+
+
 def test_an_infinite_mean_of_an_expoweibull_says_it_can_be_finite(
     monkeypatch,
 ):

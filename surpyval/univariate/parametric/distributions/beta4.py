@@ -113,7 +113,8 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
 
        A likelihood-ratio bound can be short of its region, where the data
        are interval-censored or allow a shape below 1 (#1872). Each one says
-       so, and ``bound_check`` shows whether the bound on a parameter is.
+       so unless both ends are held, and ``bound_check`` shows whether the
+       bound on a parameter is.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -133,13 +134,18 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
     # no unit; the ends a and b are times.
     _time_roles = ("shape", "shape", "time", "time")
 
-    # When a likelihood-ratio bound can be short of its region with nothing
-    # else to say so, which every one of them warns of (#1872).
-    _lr_can_be_short = (
-        "the search can miss a part of a Beta4's region where the data are "
-        "interval-censored, and where they allow a shape below 1, at which "
-        "the likelihood is unbounded"
-    )
+    def _lr_can_be_short(self, fixed: Any) -> str | None:
+        """When a likelihood-ratio bound can be short of its region with
+        nothing else to say so (#1872), which every one then warns of;
+        ``None`` where both ends are among the parameters ``fixed``: that
+        is the two-parameter Beta."""
+        if {"a", "b"} <= set(fixed):
+            return None
+        return (
+            "the search can miss a part of a Beta4's region where the data "
+            "are interval-censored, and where they allow a shape below 1, at "
+            "which the likelihood is unbounded"
+        )
 
     def __init__(self, name: str) -> None:
         super().__init__(
