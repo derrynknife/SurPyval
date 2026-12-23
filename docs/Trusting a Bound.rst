@@ -156,8 +156,8 @@ likelihood-ratio bound is the end of it.
      - The bound is the end of the range around the estimate, as it should be.
        Values past a gap are not rejected either: a simpler model that the
        family tends to fits the data about as well.
-     - Do the ``bound_check`` call it gives to see it. If the further values
-       matter to your decision, plan for them too.
+     - Where it gives a ``bound_check`` call, do it to see the range. If the
+       further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
      - You asked for a level past 99%. The bound may well be right, but nothing
        has checked it so far out.

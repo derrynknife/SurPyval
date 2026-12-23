@@ -14,7 +14,9 @@ import warnings
 import numpy as np
 import pytest
 from scipy.integrate import dblquad, quad
+from scipy.optimize import minimize
 from scipy.special import gammaln, stdtrit
+from scipy.stats import norm
 
 import surpyval as surv
 from surpyval import LogNormal, Weibull
@@ -632,3 +634,191 @@ def test_data_with_counts_and_truncation():
     assert model.params == pytest.approx(repeated.params, rel=1e-4)
     data = MultivariateSurpyvalData(X, n=n, t=t)
     assert data.N == 200
+
+
+@pytest.mark.parametrize("nu", [1e17, 1e40, 1e100, 1e206, 1e300, 1.7e308])
+def test_a_t_copula_with_no_end_of_nu_is_the_gaussian(nu):
+    """The three-series density overflowed from about ``nu = 1e205`` (a
+    log-likelihood of infinity, which a search takes), and a vine's from
+    1e40 (1e39 a row)."""
+    from surpyval.multivariate.parametric.copula import _scores
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+
+    rng = np.random.default_rng(7)
+    L = np.linalg.cholesky([[1, 0.5, 0.2], [0.5, 1, 0.4], [0.2, 0.4, 1]])
+    x = rng.standard_normal((40, 3)) @ L.T
+    c = np.where(rng.uniform(size=x.shape) < 0.3, 1, 0)
+    margin = surv.Normal.from_params([0.0, 1.0])
+    for t, gaussian, rho in (
+        (StudentT, Gaussian, [0.5]),
+        (
+            for_axes("StudentT", 3, "unstructured"),
+            for_axes("Gaussian", 3, "unstructured"),
+            [0.5, 0.2, 0.4],
+        ),
+    ):
+        D = 2 if len(rho) == 1 else 3
+        for codes in (0 * c, c):
+            data = MultivariateSurpyvalData(x[:, :D], c=codes[:, :D])
+            dims = [
+                t._prepare_dim(margin, *data.dimension(d)) for d in range(D)
+            ]
+            assert t.neg_ll([*rho, nu], dims, data.n) == pytest.approx(
+                gaussian.neg_ll(rho, dims, data.n), rel=1e-12
+            )
+    for f in (_scores.log_pdf, _scores.second_given_first):
+        np.testing.assert_allclose(
+            np.squeeze(f(StudentT, x[:, 0], x[:, 1], [0.5, nu])),
+            np.squeeze(f(Gaussian, x[:, 0], x[:, 1], [0.5])),
+            atol=1e-12,
+        )
+
+
+@pytest.mark.parametrize("nu", [1e-6, 0.001, 0.006, 0.02, 0.05, 0.2])
+def test_a_t_likelihood_at_a_small_nu_is_the_vines(nu):
+    """The squares of the t quantiles overflow there, and a row's density
+    fell to the floor of the logs: at ``nu = 0.0015`` a sample's
+    log-likelihood was 94 units too good, and at 1e-300 (which a fit no
+    longer asks for) any sample's was the best of all. A vine's likelihood
+    is worked out in logs; with ``nu`` one more in the second tree it is
+    the three-series copula."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+    from surpyval.multivariate.parametric.copula.vine import VineCopula
+
+    rng = np.random.default_rng(7)
+    x = rng.standard_normal((40, 3))
+    x[:, 1] = 0.6 * x[:, 0] + 0.8 * x[:, 1]
+    margin = surv.Normal.from_params([0.0, 1.0])
+
+    def neg_ll(copula, params, codes, D):
+        data = MultivariateSurpyvalData(x[:, :D], c=codes[:, :D])
+        dims = [
+            copula._prepare_dim(margin, *data.dimension(d)) for d in range(D)
+        ]
+        return -np.sum(copula._rows_loglik(np.asarray(params), dims))
+
+    complete = np.zeros((40, 3), int)
+    one = complete.copy()
+    one[:15, 0], one[15:25, 1] = 1, -1  # (one of the pair, the other seen)
+    pair = VineCopula("d", [0, 1], [[StudentT]])
+    for codes in (complete, one):
+        ours = neg_ll(StudentT, [0.6, nu], codes, 2)
+        assert ours == pytest.approx(
+            neg_ll(pair, [0.6, nu], codes, 2), rel=1e-9
+        )
+    r01, r02, r12 = 0.6, 0.2, 0.3
+    given = (r12 - r01 * r02) / np.sqrt((1 - r01**2) * (1 - r02**2))
+    vine = VineCopula("c", [0, 1, 2], [[StudentT] * 2, [StudentT]])
+    assert neg_ll(
+        for_axes("StudentT", 3, "unstructured"),
+        [r01, r02, r12, nu],
+        complete,
+        3,
+    ) == pytest.approx(
+        neg_ll(vine, [r01, nu, r02, nu, given, nu + 1], complete, 3),
+        rel=1e-9,
+    )
+
+
+@pytest.mark.parametrize("nu", [0.003, 0.0096, 0.03, 0.1])
+@pytest.mark.parametrize("censored", [1, 2])
+def test_a_censored_row_of_three_series_at_a_small_nu_is_the_vines(
+    censored, nu
+):
+    """With a censored series beside a quantile whose square overflows the
+    row was wrong, and then refused, so that a fit stopped at the edge of
+    the points that were not. A row's rectangle can lie 1e200 scales out,
+    or have one limit there and the origin inside another."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+    from surpyval.multivariate.parametric.copula.vine import VineCopula
+
+    rng = np.random.default_rng(11)
+    x = 1.5 * rng.standard_normal((60, 3))
+    codes = np.zeros((60, 3), int)
+    for row in codes:
+        row[rng.permutation(3)[:censored]] = rng.choice([1, -1], censored)
+    margin = surv.Normal.from_params([0.0, 1.0])
+
+    def rows(copula, params):
+        data = MultivariateSurpyvalData(x, c=codes)
+        dims = [
+            copula._prepare_dim(margin, *data.dimension(d)) for d in range(3)
+        ]
+        return copula._rows_loglik(np.asarray(params), dims)
+
+    R = np.array([[1.0, 0.6, -0.2], [0.6, 1.0, 0.3], [-0.2, 0.3, 1.0]])
+    exact = np.full(60, np.nan)
+    for a, mid, b in ((1, 0, 2), (0, 1, 2), (0, 2, 1)):
+        # (the vine is off by up to 1 where its middle series is censored)
+        given = (R[a, b] - R[a, mid] * R[mid, b]) / np.sqrt(
+            (1 - R[a, mid] ** 2) * (1 - R[mid, b] ** 2)
+        )
+        vine = VineCopula("d", [a, mid, b], [[StudentT] * 2, [StudentT]])
+        params = [R[a, mid], nu, R[mid, b], nu, given, nu + 1]
+        seen = codes[:, mid] == 0
+        exact[seen] = rows(vine, params)[seen]
+    np.testing.assert_allclose(
+        rows(for_axes("StudentT", 3, "unstructured"), [0.6, -0.2, 0.3, nu]),
+        exact,
+        rtol=1e-9,
+        atol=1e-7,
+    )
+
+
+@pytest.mark.parametrize("nu", [0.002, 0.02, 0.1])
+@pytest.mark.parametrize("rho", [-0.6, 0.95])
+def test_t_cdf_at_a_small_nu_is_the_integral_of_its_h_function(rho, nu):
+    """Against the integral over the normal score of the first margin of
+    the vines' h-function, on panels refined at its steps."""
+    from surpyval.multivariate.parametric.copula import _scores
+
+    nodes, weights = np.polynomial.legendre.leggauss(40)
+    for u, v in ((0.02, 0.3), (0.4, 0.45), (1e-6, 0.9), (0.3, 0.999)):
+        top, at = norm.ppf(u), norm.ppf(v)
+        near = np.append(0.0, 10.0 ** np.arange(-14, 1))
+        ends = np.concatenate(
+            [np.linspace(-38, top, 80)]
+            + [c + s * near for c in (0, at, -at, top) for s in (1, -1)]
+        )
+        ends = np.unique(ends[ends <= top])
+        half = np.diff(ends)[:, None] / 2
+        z = ends[:-1, None] + half * (1 + nodes)
+        h = _scores.second_given_first(
+            StudentT, z.ravel(), np.full(z.size, at), [rho, nu]
+        )
+        exact = np.sum(
+            half * weights * norm.pdf(z) * norm.cdf(h).reshape(z.shape)
+        )
+        assert float(StudentT.cdf(u, v, rho, nu)) == pytest.approx(
+            exact, abs=1e-11
+        )
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_a_fit_of_nearly_no_nu_ends_at_its_maximum(seed):
+    """A t copula of ``nu = 0.004``: the fit ran to a ``nu`` of 1e-308, or
+    stopped as "verified" where the likelihood was wrong."""
+    from surpyval.multivariate.parametric.copula import _scores
+
+    nu, rho = 0.004, 0.4
+    rng = np.random.default_rng(seed)
+    g = rng.multivariate_normal([0, 0], [[1, rho], [rho, 1]], size=60)
+    # (the log of a chi-squared of so few degrees of freedom)
+    log_w = np.log(2 * rng.gamma(1 + nu / 2, size=60))
+    log_w += np.log(rng.uniform(size=60)) * 2 / nu - np.log(nu)
+    size = np.log(np.abs(g)) - 0.5 * log_w[:, None]
+    tail = np.column_stack([_scores._log_t_tail(nu, s) for s in size.T])
+    z = np.clip(-np.sign(g) * _scores.ndtri_exp(tail), -6.3, 6.3)
+    model = StudentT.fit(z, margins=[surv.Normal.from_params([0, 1])] * 2)
+    assert model.maximum == "verified"
+    assert 0.002 < model.params[1] < 0.008
+
+    def neg_ll(q):
+        theta = [np.tanh(q[0]), np.exp(q[1])]
+        return -np.sum(_scores.log_pdf(StudentT, z[:, 0], z[:, 1], theta))
+
+    start = [np.arctanh(model.params[0]), np.log(model.params[1])]
+    best = minimize(neg_ll, start, method="Nelder-Mead", tol=1e-9)
+    assert model.neg_ll() + np.sum(norm.logpdf(z)) == pytest.approx(
+        best.fun, abs=1e-6
+    )
