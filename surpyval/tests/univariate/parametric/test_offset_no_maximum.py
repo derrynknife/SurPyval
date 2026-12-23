@@ -587,3 +587,38 @@ def test_2043_data_that_bound_no_failure_still_have_no_maximum(dist):
     with pytest.warns(UserWarning, match="bounds a failure from below"):
         model = dist.fit(xl=[0.5] * 5, xr=x, tl=0.5)
     assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("shift", [0.0, 30.0, -30.0])
+def test_2043_an_offset_out_of_sight_of_the_data_is_no_maximum(shift):
+    # The likelihood rises all the way to a constant chance of failure of
+    # 3 / 5 as gamma runs to -inf. The search got to -1e16, where x - gamma
+    # has lost the data's digits, and called what it saw flat a maximum.
+    for x, c in (
+        ([3.0, 6, 9, 10, 12], [-1, 1, -1, -1, 1]),
+        _mixed(3006),
+        _mixed(3110),
+    ):
+        with pytest.warns(UserWarning, match="No finite maximum"):
+            model = sp.Rayleigh.fit(np.array(x) + shift, c=c, offset=True)
+        assert model.maximum == "no finite maximum"
+
+
+def _mixed(seed):
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(4, 14))
+    x = np.round(rng.weibull(1.5, n) * 10 + 0.01, 2)
+    return x, np.where(rng.random(n) < rng.uniform(0.2, 0.8), 1, -1)
+
+
+def test_2043_values_far_from_0_keep_their_offsets_maximum():
+    # A range of about 1000 spacings of the values themselves: the offset
+    # is beside them, and has as many digits as they have
+    x = 1.7e18 + 256.0 * np.round(
+        1000 * np.random.default_rng(0).exponential(1.0, 40)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.Exponential.fit(x, offset=True)
+    assert x.min() - model.gamma < np.ptp(x)
+    assert model.maximum != "no finite maximum"

@@ -168,6 +168,25 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
 _ECDF_FALL_TOLERANCE = 1e-12
 
 
+def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
+    """Whether the offset ``gamma`` is so far below the values ``x`` that
+    their distances from it have lost the values' differences: fewer than
+    three digits of their range are left.
+
+    A search running its offset to -inf that got so far sees a likelihood
+    that is flat to rounding, and verified it: a Rayleigh of left- and
+    right-censored rows between 3 and 12 stopped at gamma = -9.8e15
+    (#2043). (The distance, not ``gamma``: values far from 0 keep theirs
+    from an offset beside them.)"""
+    seen = np.asarray(x, dtype=float)
+    seen = seen[np.isfinite(seen)]
+    if seen.size == 0:
+        return False
+    width = float(np.max(seen) - np.min(seen))
+    distance = float(np.min(seen)) - float(gamma)
+    return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
+
+
 class OptimisedFitMixin(FitInputsMixin):
     """The estimation machinery: ``fit`` and everything it needs.
 
@@ -987,6 +1006,14 @@ turnbull_estimator, hr
         # Or that ended, verified, with one on its way to 0 (#2098).
         falling = results.pop("_falling_to_0", [])
         runaway = results.pop("_runaway", []) or falling
+        if (
+            how == "MLE"
+            and offset
+            and not fixed
+            and not runaway
+            and _offset_is_out_of_sight(surv_data.x, results["gamma"])
+        ):
+            runaway = ["gamma"]
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
