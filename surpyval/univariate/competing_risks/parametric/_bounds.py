@@ -33,6 +33,7 @@ its net survival 1), and counted in the one warning.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -47,7 +48,7 @@ from surpyval.univariate.competing_risks.parametric import (
 )
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils.no_maximum import NoFiniteMaximumError
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from surpyval.univariate.regression._likelihood_ratio import (
@@ -428,7 +429,6 @@ def lr_curve(
     region: Any,
     on: str,
     est: npt.NDArray,
-    ceiling: npt.NDArray,
     value_at: Any,
     alpha_ci: float,
     bound: str,
@@ -438,14 +438,13 @@ def lr_curve(
     logit) or on ``sf``, ``ff`` or ``Hf`` (``value_at(m, j)`` is the
     cumulative hazard, searched on its log; each is a monotone function
     of it), over ``region``. ``est`` is the estimate of the value at each
-    point and ``ceiling`` its largest possible value: where the estimate
-    is not strictly between 0 and it (no failure possible yet, or
-    certain) both bounds are the estimate. A ceiling that is not a
-    number (the model could not give it) is the scale's own, 1 on a
-    cumulative incidence and ``inf`` on a cumulative hazard, so the
-    point is searched, not skipped: the ceiling only tells a certain
-    value from one with a band, and the search on the logit or log
-    scale needs no other."""
+    point. Where it is at an end of its scale (0, or 1 on a cumulative
+    incidence and ``inf`` on a cumulative hazard) there is nothing to
+    search from and both bounds are the estimate: no failure is possible
+    yet, or one is certain. The incidence that a cause levels off at,
+    ``cif(inf)``, is no such end: it is as uncertain as any other (#2167).
+    A bound that is the estimate where other parameters give another value
+    (:func:`moves`) is warned of."""
     # The side on the searched scale each asked side comes from: the
     # survival falls as the cumulative hazard rises.
     side = bound
@@ -454,26 +453,88 @@ def lr_curve(
     width = 2 if side == "two-sided" else 1
     out = np.repeat(est[:, None], width, axis=1)
     top = 1.0 if on == "cif" else np.inf
-    ceiling = np.where(np.isnan(ceiling), top, ceiling)
+    # (one side at one half is the estimate)
+    level = bound != "two-sided" and alpha_ci == 0.5
+    still = 0
     for j in range(est.size):
-        if not (np.isfinite(est[j]) and 0 < est[j] < ceiling[j]):
+        if np.isnan(est[j]):
             continue
 
-        def psi(m: Any, j: int = j) -> float:
-            v = float(value_at(m, j))
+        def value(m: Any, j: int = j) -> float:
+            return float(value_at(m, j))
+
+        def psi(m: Any) -> float:
+            v = value(m)
             if on == "cif":
                 return float(np.log(v) - np.log1p(-v))
             return float(np.log(v))
 
-        # (a warning names the side asked for on sf)
-        with bound_as_asked(bound):
-            found = profile(rebuild, region, psi, alpha_ci, side)
-        out[j] = expit(found) if on == "cif" else np.exp(found)
+        if 0 < est[j] < top:
+            # (a warning names the side asked for on sf)
+            with bound_as_asked(bound):
+                found = profile(rebuild, region, psi, alpha_ci, side)
+            out[j] = expit(found) if on == "cif" else np.exp(found)
+        if level or not np.any(np.isclose(out[j], est[j], 1e-9, 0)):
+            continue
+        still += moves(rebuild, region, value, est[j], on)
+    if still:
+        warn_not_searched(
+            f"{still} of the {est.size} points" if est.size > 1 else "it"
+        )
     if on == "sf":
         out = np.exp(-(out[:, ::-1] if side == "two-sided" else out))
     elif on == "ff":
         out = -np.expm1(-out)
     return out if bound == "two-sided" else out[:, 0]
+
+
+#: How far other parameters move a probability for a bound that is its
+#: estimate to be warned of: a bound that is off by less is no news.
+_MOVES = 1e-9
+
+
+def moves(rebuild: Any, region: Any, value: Any, est: float, on: str) -> bool:
+    """Whether the value (``value(m)`` of a model ``m``: a cumulative
+    incidence for ``on="cif"``, else a cumulative hazard) differs from its
+    estimate ``est``, as a probability, one standard error away in some
+    parameter that ``region`` leaves free. It does not where it is known,
+    as an incidence at time 0 is."""
+
+    def probability(v: float) -> float:
+        return v if on == "cif" else float(-np.expm1(-v))
+
+    theta = np.asarray(region.params, dtype=float)
+    cov = region.hess_inv
+    for i in region._free():
+        sd = np.nan if cov is None else np.sqrt(np.asarray(cov)[i, i])
+        if not (np.isfinite(sd) and sd > 0):
+            sd = 0.05 * (abs(theta[i]) or 1.0)  # (no covariance)
+        for step in (-sd, sd):
+            at = theta.copy()
+            at[i] += step
+            low, high = region._bounds[i]
+            if (low is not None and at[i] <= low) or (
+                high is not None and at[i] >= high
+            ):
+                at[i] = theta[i] - step / 2
+            with np.errstate(all="ignore"), ignoring_warnings():
+                v = value(rebuild(at))
+            if abs(probability(v) - probability(est)) > _MOVES:
+                return True
+    return False
+
+
+def warn_not_searched(where: str) -> None:
+    """Warn that a likelihood-ratio bound is the estimate itself though the
+    data do not fix it; ``where`` says at how many points."""
+    warnings.warn(
+        f"The likelihood-ratio bound is the estimate itself at {where}, and "
+        "other parameters give another value there: the search could not "
+        "leave the estimate, so the bound is too narrow. Use "
+        "method='bootstrap' there.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def joint_region(

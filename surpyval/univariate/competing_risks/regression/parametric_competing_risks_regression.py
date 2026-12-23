@@ -1281,9 +1281,6 @@ class ParametricCompetingRisksRegression(
         or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
-            ceiling = np.asarray(
-                self.cif(np.full(t.shape, np.inf), rows, event), dtype=float
-            )
 
             def value_at(m: Any, j: int) -> float:
                 F = m.cif(t[j : j + 1], rows[j : j + 1], event)
@@ -1291,7 +1288,6 @@ class ParametricCompetingRisksRegression(
 
         else:
             est = np.asarray(self.Hf(t, rows), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
@@ -1301,7 +1297,6 @@ class ParametricCompetingRisksRegression(
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,

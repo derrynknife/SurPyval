@@ -538,15 +538,13 @@ def test_bca_contract():
         built.cb(5.0, "a", method="bca")
 
 
-def test_issue_1944_lr_curve_searches_a_point_whose_ceiling_is_nan(
-    monkeypatch,
-):
-    # A ceiling that is not a number (the model could not give cif(inf))
-    # was read as "certain": 0 < est < nan is false, so lr_curve gave the
-    # estimate as both bounds with no search and no warning. It now takes
-    # the scale's own ceiling and searches. The documented skips (an
-    # estimate of 0, or at a known ceiling) stay. The search is replaced
-    # by a stub returning a known pair on the searched scale.
+def test_issue_2167_lr_curve_searches_all_but_the_scales_ends(monkeypatch):
+    # An estimate at the cause's own cif(inf) was read as certain, and
+    # given as both bounds in silence. Only 0 and 1 (inf, on a cumulative
+    # hazard) are left alone. The search is replaced by a stub returning a
+    # known pair on the searched scale.
+    from types import SimpleNamespace
+
     from scipy.special import expit, logit
 
     from surpyval.univariate.competing_risks.parametric import _bounds
@@ -559,32 +557,98 @@ def test_issue_1944_lr_curve_searches_a_point_whose_ceiling_is_nan(
         return pair if side == "two-sided" else pair[:1]
 
     monkeypatch.setattr(_bounds, "profile", profile)
+    region = SimpleNamespace(
+        params=np.array([1.0]),
+        hess_inv=np.array([[0.01]]),
+        _bounds=[(0, None)],
+        _free=lambda: [0],
+    )
 
-    def curve(on, est, ceiling, bound="two-sided"):
+    def curve(on, est, bound="two-sided", value_at=None):
+        # (the values are known: they do not move with the parameter)
+        known = np.array(est, dtype=float)
         return _bounds.lr_curve(
-            None,
-            None,
+            lambda theta: float(theta[0]),
+            region,
             on,
-            np.array(est, dtype=float),
-            np.array(ceiling, dtype=float),
-            None,
+            known,
+            value_at or (lambda m, j: known[j]),
             0.05,
             bound,
         )
 
-    out = curve("cif", [0.2], [np.nan])
-    np.testing.assert_allclose(out, [[0.1, 0.3]], rtol=1e-12)
-    assert searched == ["two-sided"]
-    lower = curve("cif", [0.2], [np.nan], bound="lower")
-    np.testing.assert_allclose(lower, [0.1], rtol=1e-12)
-    # On a cumulative hazard the stub's pair is on the log scale.
-    np.testing.assert_allclose(
-        curve("Hf", [0.2], [np.nan]), [np.exp(pair)], rtol=1e-12
-    )
-    # The documented skips: no failure possible yet, or certain.
-    searched.clear()
-    np.testing.assert_array_equal(
-        curve("cif", [0.0, 0.4, 0.4], [0.5, 0.4, np.nan]),
-        [[0.0, 0.0], [0.4, 0.4], expit(pair)],
-    )
-    assert searched == ["two-sided"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        np.testing.assert_array_equal(
+            curve("cif", [0.0, 0.4, 1.0]), [[0, 0], expit(pair), [1, 1]]
+        )
+        assert searched == ["two-sided"]
+        lower = curve("cif", [0.2], bound="lower")
+        np.testing.assert_allclose(lower, [0.1], rtol=1e-12)
+        # On a cumulative hazard the stub's pair is on the log scale.
+        np.testing.assert_allclose(
+            curve("Hf", [0.2, np.inf]),
+            [np.exp(pair), [np.inf, np.inf]],
+            rtol=1e-12,
+        )
+    # An end that other parameters leave is not known, and one that the
+    # search did not leave is not a bound: both say so.
+    with pytest.warns(RuntimeWarning, match="estimate itself at 1 of the 2"):
+        curve("cif", [0.0, 0.4], value_at=lambda m, j: abs(m - 1) / 10)
+    pair[:] = logit(0.4)
+    with pytest.warns(RuntimeWarning, match="could not leave the estimate"):
+        curve("cif", [0.4], value_at=lambda m, j: 0.4 * m)
+
+
+def _ended_early(seed):
+    """200 units nearly all ended by an early cause."""
+    rng = np.random.default_rng(seed)
+    a, c = 100 * rng.weibull(1.3, 200), 3 * rng.weibull(6, 200)
+    e = np.where(a < c, "wear", "early").astype(object)
+    return _fit(np.minimum(a, c), e, dist=sp.Weibull)
+
+
+@pytest.mark.parametrize("seed", [5, 20])
+def test_issue_2167_an_incidence_that_has_levelled_off_has_its_bounds(seed):
+    # The incidence is level after about 4, so its bounds are too. At 50
+    # they were the estimate itself, with no warning
+    model = _ended_early(seed)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        at_50 = model.cb(50.0, "wear", method="lr")
+        at_8 = model.cb(8.0, "wear", method="lr")
+    np.testing.assert_allclose(at_8, at_50, rtol=1e-6)
+    assert at_50[0] < 0.7 * model.cif(50.0, "wear") < at_50[1] / 1.5
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_issue_2167_the_lr_bound_at_inf_is_the_shares(expo, bound):
+    # With exponential causes the incidence at inf is the cause's share of
+    # the failures, whose deviance is the binomial's (the total rate and
+    # the share part the likelihood)
+    from scipy.optimize import brentq
+
+    p = D_A / D
+    crit = CRIT if bound == "two-sided" else float(chi2.ppf(0.9, 1))
+
+    def off(q):
+        logs = D_A * np.log(p / q) + D_B * np.log((1 - p) / (1 - q))
+        return 2 * logs - crit
+
+    ends = [brentq(off, 1e-9, p), brentq(off, p, 1 - 1e-9)]
+    want = {"two-sided": ends, "lower": ends[0], "upper": ends[1]}[bound]
+    for t in (np.inf, 1e6):
+        got = expo.cb(t, "a", method="lr", bound=bound)
+        np.testing.assert_allclose(got, want, rtol=1e-6)
+
+
+def test_issue_2167_a_certain_incidence_is_its_own_bound_in_silence():
+    # With one cause every unit fails of it in the end: 1, whatever the
+    # parameters; and none has at 0
+    model = _fit(X, np.array(["a"] * 16, dtype=object), dist=sp.Weibull)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.cb([0.0, np.inf], "a", method="lr")
+        lost = model.rmtl("a", tau=0.0, method="lr")
+    np.testing.assert_array_equal(got, [[0, 0], [1, 1]])
+    assert lost["lower"] == lost["upper"] == 0
