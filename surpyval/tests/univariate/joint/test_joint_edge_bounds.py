@@ -449,3 +449,62 @@ def test_cb_is_over_the_same_region(spread_at_zero):
     assert other.spreads_at_zero == []
     expected = float(np.log(other.sf(x, **item)[0]))
     assert log_sf(theta) == pytest.approx(expected, abs=1e-10)
+
+
+def test_a_correlation_the_data_hardly_know_leaves_its_edge():
+    # #2043: 12 items, the correlation held at 1. The deviance rises by
+    # less than 1 whatever the correlation is, so the search had no scale
+    # for it, kept it at 1, and sd_b's upper end was short with no warning.
+    import surpyval
+    from surpyval.tests.univariate.joint._fleet import TRUTH, simulate
+
+    items, _ = simulate(
+        n=12, seed=8, every=90.0, truth={**TRUTH, "sd_b": 0.1 / 365}
+    )
+    data = surpyval.SurpyvalData.from_items(items)
+    model = _quiet(surpyval.WeibullJointPH.fit, data)
+    assert model.perfect_correlations == ["corr_a_b"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        (upper,) = model.param_cb(
+            "sd_b", alpha_ci=0.1, bound="upper", method="lr"
+        )
+    region = _bounds.region(model)
+    names = list(model.parameter_names)
+    k, corr = names.index("sd_b"), names.index("corr_a_b")
+    free = [j for j in range(len(names)) if j != k]
+    scale = np.maximum(np.abs(region.params), 1e-3)
+    fit = region.neg_ll(np.array(region.params))
+
+    def deviance(value, correlation):
+        """The least over the other parameters, from that correlation."""
+        start = np.array(region.params)
+        start[k], start[corr] = value, correlation
+
+        def at(v):
+            there = start.copy()
+            there[free] = v * scale[free]
+            return 2 * (region.neg_ll(there) - fit)
+
+        lows, highs = zip(*model.parameter_bounds)
+        res = minimize(
+            at,
+            start[free] / scale[free],
+            method="L-BFGS-B",
+            bounds=[
+                (
+                    None if lows[j] is None else lows[j] / scale[j] + 1e-6,
+                    None if highs[j] is None else highs[j] / scale[j] - 1e-6,
+                )
+                for j in free
+            ],
+            options={"ftol": 1e-14, "gtol": 1e-8, "eps": 1e-6},
+        )
+        return res.fun
+
+    critical = chi2.ppf(0.8, 1)
+    assert deviance(upper, 0.0) == pytest.approx(critical, abs=1e-5)
+    # On the correlation's edge that value is well past the critical one
+    held = region.params.copy()
+    held[k] = upper
+    assert 2 * (region.neg_ll(held) - fit) > critical + 0.05

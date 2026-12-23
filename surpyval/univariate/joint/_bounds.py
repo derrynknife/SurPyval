@@ -354,6 +354,21 @@ def region(model: JointModel) -> Any:
         point,
         gradient,
     )
+    rises_by_1 = out._lr_edge_scale
+
+    def edge_scale(
+        idx: int, edge: float, inward: float, width: float, nll_hat: float
+    ) -> float | None:
+        """The searches' scale of a parameter estimated on its edge
+        (``_lr_edge_scale``): the distance at which the deviance has risen
+        by 1, or, for a correlation, whose deviance may not rise by 1
+        anywhere in its range, the range. With no scale the search moved a
+        correlation of -1 by 1e-16 at most, and a bound on a spread was
+        taken along that edge alone: 0.0513 for 0.070 (#2043)."""
+        scale = rises_by_1(idx, edge, inward, width, nll_hat)
+        return width if scale is None and np.isfinite(width) else scale
+
+    out._lr_edge_scale = edge_scale
     # (where an item's mode was not found, a crossing is not kept)
     out.guard_count = unsettled_searches
     # Two kinds of fit whose searches keep taking differences. Laplace's
