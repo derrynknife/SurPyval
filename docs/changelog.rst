@@ -619,8 +619,7 @@ v0.35 (unreleased)
   is infinite, with the probability of an infinite mean, as ``mean()`` does,
   and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
   an estimated share no longer suggests ``method="lr"`` on an offset fit that
-  refuses it. Several rows of one covariate given to a Bayesian regression as a
-  1-D array are refused with the shape wanted, not numpy's alignment error.
+  refuses it.
 - **Cure regressions, ``quantile_cb`` past the share of units estimated to fail
   (#2043).** The Wald bound is infinite, as the estimate is, and the
   likelihood-ratio bound is found; both were ``nan``. So is the
@@ -736,6 +735,21 @@ v0.35 (unreleased)
   now goes to the end of both; it was short, with no warning. Where values
   between are rejected, the bound stays and a warning says that there is a
   second range, with its ends where they can be told.
+- **Messages (#2043):** a quantile function's rows that do not pair are said to
+  be for "3 probabilities", not "3 times"; a Bayesian competing-risks
+  regression given several rows says to call its functions a row at a time; the
+  joint models' unconfirmed likelihood-ratio bounds name ``method="bootstrap"``
+  as the check; and the maturity projections read ``method`` in any case.
+- **An** ``alpha_ci`` **above 0.5 is warned of by the recurrent models and by**
+  ``cb`` **of a copula of three or more series too (#2043):** ``alpha_ci=0.95``
+  gave the 5% interval without a word.
+- **A 1-D** ``Z`` **of several values, on a regression with one covariate, is
+  one value per row in every function (#2043),** but for
+  ``CompetingRisksProportionalHazards``, which refuses it. Most models gave
+  numpy's error about shapes in ``sf``, ``ff``, ``df``, ``hf``, ``Hf``,
+  ``random`` and ``cb``. The distributional, mixture-cure, promotion-time-cure
+  and zero-inflated models gave every row the answer at the first value, in
+  silence: those numbers change.
 
 v0.34 (22 December 2026)
 ------------------------
