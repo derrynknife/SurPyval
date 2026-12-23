@@ -1293,10 +1293,19 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         coords, _ = self._lr_coords()
         if all(coords[j].kind == "identity" for j in moved):
             return False
-        k = self.fitted.k_dist
+        return self._scale_reach(about, crit) > np.log(FAR)
+
+    @staticmethod
+    def _scale_reach(about: RegressionLikelihoodRatio, crit: float) -> float:
+        """How far the log of a scale at ``Z = 0`` goes from its estimate
+        within the region at ``crit`` as the coefficients move, as the
+        covariance of the fit about the means has it."""
+        k = about.fitted.k_dist
         center = np.asarray(about.center, dtype=float)
+        if about.hess_inv is None:
+            return 0.0
         cov = np.nan_to_num(about.hess_inv[k:, k:])
-        return bool(np.sqrt(crit * (center @ cov @ center)) > np.log(FAR))
+        return float(np.sqrt(crit * max(center @ cov @ center, 0.0)))
 
     def _side_about_the_means(
         self, idx: int, crit: float, direction: Any, take_open: bool
@@ -1325,10 +1334,20 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return value, about
         k = model.k_dist
         coord = self._lr_coords()[0][idx]
+        scale: Any = coord
+        nothing = np.ones(k)
+        nothing[idx] = 0.0
+        if coord.kind == "identity" and move(nothing, 1.0)[idx] == 0:
+            # (a Normal's mean, which moves by a factor)
+            hat = abs(float(self.params[idx]))
+            if hat == 0:
+                return None
+            least = np.log(hat) - 2.0 * self._scale_reach(about, crit)
+            scale = _EitherSideOf0(float(least))
 
         def at_origin(theta: npt.NDArray) -> float:
             shift = float(np.dot(theta[k:], about.center))
-            return coord.to_u(float(move(theta[:k], shift)[idx]))
+            return scale.to_u(float(move(theta[:k], shift)[idx]))
 
         free = about._free()
         unsure: set[float] = set()
@@ -1339,16 +1358,41 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 crit,
                 direction < 0,
                 direction > 0,
-                coord.ends,
+                scale.ends,
                 *about._lr_region(free, crit),
                 unsettled=unsure,
             )
         end = float(ends[0] if direction < 0 else ends[1])
         # (at the end of the coordinate the parameter is past the doubles)
-        most = (1 - 1e-9) * abs(coord.ends[1 if end > 0 else 0])
+        most = (1 - 1e-9) * abs(scale.ends[1 if end > 0 else 0])
         if unsure or not abs(end) < most:
             return None
-        return coord.from_u(end), None
+        return scale.from_u(end), None
+
+
+class _EitherSideOf0:
+    """The scale of a value of either sign that moves by factors: the log
+    of its size, to either side of 0, where it is linear below the size
+    ``exp(least)`` (``arcsinh``, taken in logs so that nothing overflows)."""
+
+    def __init__(self, least: float) -> None:
+        self.least = least
+        end = self.to_u(_FLOAT_MAX)
+        self.ends = (-end, end)
+
+    def to_u(self, value: float) -> float:
+        if value == 0 or np.isnan(value):
+            return float(value)
+        size = float(np.log(abs(value))) - self.least
+        u = size + np.log(2.0) if size > 30 else np.arcsinh(np.exp(size))
+        return float(np.copysign(u, value))
+
+    def from_u(self, u: float) -> float:
+        if u == 0:
+            return 0.0
+        size = abs(u)
+        size = size - np.log(2.0) if size > 30 else np.log(np.sinh(size))
+        return float(np.copysign(np.exp(size + self.least), u))
 
 
 def _survival_scale(

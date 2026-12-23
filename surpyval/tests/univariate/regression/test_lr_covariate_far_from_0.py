@@ -137,3 +137,45 @@ def test_a_side_with_no_end_stays_open(far):
         lower, upper = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
     np.testing.assert_allclose(lower, -3.348718, rtol=1e-6)
     assert upper == np.inf
+
+
+@pytest.mark.parametrize("baseline", ["Normal", "Logistic"])
+def test_a_location_that_moves_by_a_factor(baseline):
+    # mu at Z = 0 is mu at the mean times e^(-120 coef): it is on the log of
+    # its size that its ends are found (on mu itself, a Normal's lower end
+    # was 4.5e-38 for 5.1e-39, with no warning)
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=12)
+    x = (10 + 3 * rng.normal(size=12)) * np.exp(-0.5 * z)
+    c = (rng.random(12) < 0.2).astype(int)
+    model = sp.AFT(getattr(sp, baseline)).fit(x, z[:, None] - 120.0, c=c)
+    ends = _bounds(model, "mu")
+    centre, dist = z.mean() - 120.0, getattr(sp, baseline)
+
+    def least_deviance(mu_0):
+        def neg_ll(at):
+            # (the coefficient is what takes mu at the mean to mu_0)
+            mu, sigma = np.exp(at)
+            coef = (np.log(mu_0) - at[0]) / centre
+            phi = np.exp(coef * (z - z.mean()))
+            log_h = np.log(phi) + np.log(dist.hf(x * phi, mu, sigma))
+            H = dist.Hf(x * phi, mu, sigma)
+            return -np.sum(np.where(c == 0, log_h, 0) - H)
+
+        mu, sigma, coef = model.params
+        start = np.log([mu, sigma]) - coef * centre
+        best = np.inf
+        for shift in (-0.3, 0.0, 0.3):
+            found = minimize(
+                neg_ll,
+                start + shift,
+                method="Nelder-Mead",
+                options={"xatol": 1e-10, "fatol": 1e-11, "maxiter": 4000},
+            )
+            best = min(best, found.fun)
+        return 2 * (best - model.neg_ll())
+
+    for end in ends:
+        np.testing.assert_allclose(
+            least_deviance(end), chi2.ppf(0.95, 1), rtol=1e-5
+        )
