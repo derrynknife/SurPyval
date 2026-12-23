@@ -870,6 +870,16 @@ v0.35 (unreleased)
   open and with a warning where the likelihood cannot be followed. A fit in
   which an item's own path parameters were not found says so, and is
   ``"unverified"``. Other bounds and fits are unchanged.
+- **``Gamma`` fits with a very small shape report nearer standard errors
+  (#2043).** Below a shape of about 0.05 the second derivatives of the
+  truncated likelihood were off by more than the curvature itself: a verified
+  left-truncated fit with a shape of 0.0008 reported a variance of the shape of
+  12.5 for 8.4. They are exact now. Below a shape of about 0.0007 the variance
+  reported can still be a tenth to two thirds too small, with no warning. A
+  ``GeneralizedGamma`` with a large ``Q`` has such a shape too: one
+  left-truncated fit that was called verified at a ``Q`` of 4232 now says that
+  it has no finite maximum. No other estimate moves, and nothing at a shape of
+  0.1 or more.
 
 v0.34 (22 December 2026)
 ------------------------
