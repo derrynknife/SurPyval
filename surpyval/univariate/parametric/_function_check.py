@@ -665,7 +665,8 @@ class FunctionProblem:
         #: The same function of the models the family tends to
         self.limits: list[FunctionProblem] = []
         #: Whether it is the same whatever the parameters are: a function
-        #: of a time up to where the lives start (0, for a Weibull)
+        #: of a time before the lives start or after they end
+        #: (:func:`_known_ends`)
         self.known = False
 
     @property
@@ -898,6 +899,21 @@ def _range(on: str, low: float) -> tuple[float, float]:
     return 0.0, np.inf
 
 
+def _known_ends(
+    dist: Any, held: Callable[[int], float]
+) -> tuple[float, float]:
+    """Where the lives of ``dist`` start and where they end (0 and 1, a
+    Beta's), each ``nan`` where a parameter that was estimated sets it:
+    ``held(j)`` is the value the ``j``-th was fixed at, or ``nan``."""
+    support = getattr(dist, "support", (-np.inf, np.inf))
+    set_by = getattr(dist, "support_param_index", (None, None))
+    start, end = (
+        held(j) if np.isnan(float(at)) and j is not None else float(at)
+        for at, j in zip(support, set_by)
+    )
+    return start, end
+
+
 def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     """The held refits of a function of a ``Parametric`` model, over every
     parameter that was estimated: the distribution's, the offset, the
@@ -989,6 +1005,14 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     low = 0.0 if model.zi else support[0]
     if np.isnan(low) or model.offset and not model.zi:
         low = -np.inf
+    start, end = _known_ends(
+        dist, lambda j: at[1 + j] if 1 + j in fixed else np.nan
+    )
+    if model.offset:
+        moved_by = at[0] if 0 in fixed else np.nan
+        start, end = start + moved_by, end + moved_by
+    if model.zi:
+        start = 0.0
 
     def other_offsets() -> list:
         """The ordinary fits with the offset held at each of ``OFFSETS``."""
@@ -1004,7 +1028,16 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         return out
 
     return _problem(
-        on, x, estimate, low, neg_ll, at, coordinates, call, other_offsets
+        on,
+        x,
+        estimate,
+        low,
+        (start, end),
+        neg_ll,
+        at,
+        coordinates,
+        call,
+        other_offsets,
     )
 
 
@@ -1027,6 +1060,7 @@ def _problem(
     x: Any,
     estimate: float,
     low: float,
+    ends: tuple[float, float],
     neg_ll: Callable,
     at: npt.NDArray,
     coordinates: list[Coordinate],
@@ -1043,7 +1077,8 @@ def _problem(
         _held_function(on, x, call, positive),
         positive,
     )
-    problem.known = on not in ("quantile", "mean") and x <= low
+    if on not in ("quantile", "mean"):
+        problem.known = bool(x <= ends[0] or x >= ends[1])
     return problem
 
 
@@ -1054,6 +1089,7 @@ def regression_problem(
     the covariate ``row``, over every parameter that was estimated, on its
     own rows (its start-stop rows for a time-varying-covariate fit)."""
     from surpyval.univariate.regression._fit_skeleton import centred_copy
+    from surpyval.univariate.regression.kinds import TIME_SCALING
 
     data = model.data
     if model._has_center():
@@ -1086,10 +1122,19 @@ def regression_problem(
 
     low = float(model.distribution.support[0])
     low = -np.inf if np.isnan(low) else low
+    names, fixed = model.parameter_names, model._held()
+    start, end = _known_ends(
+        model.distribution, lambda j: at[j] if names[j] in fixed else np.nan
+    )
+    if model.kind in TIME_SCALING:
+        # (what scales time moves both ends, but for 0)
+        start, end = start if start == 0 else np.nan, np.nan
     estimate = _estimate(call, at, on, x)
     if on == "mean":
         call = _with_quick_mean(call, at, low, row)
-    return _problem(on, x, estimate, low, neg_ll, at, coordinates, call)
+    return _problem(
+        on, x, estimate, low, (start, end), neg_ll, at, coordinates, call
+    )
 
 
 def _with_quick_mean(

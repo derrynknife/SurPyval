@@ -313,6 +313,43 @@ def test_a_function_before_the_lives_start_is_open(weibull, ph):
         assert ph.bound_check(t, on="sf", Z=[1.0]).status == ["open", "open"]
 
 
+BETA = [0.2, 0.35, 0.4, 0.55, 0.7, 0.3]
+
+
+@pytest.mark.parametrize(
+    "fit, known, other",
+    [
+        (lambda: surv.Beta.fit(BETA), (0.0, 1.0, 1.2), ()),
+        # Ends that are parameters are known where they were fixed
+        (
+            lambda: surv.Beta4.fit(BETA, fixed={"a": 0.0, "b": 1.0}),
+            (-0.1, 0.0, 1.0, 1.2),
+            (),
+        ),
+        (lambda: surv.Uniform.fit(BETA, fixed={"a": 0.0}), (-0.1,), (5.0,)),
+        (
+            lambda: surv.Weibull.fit(X, offset=True, fixed={"gamma": 2.0}),
+            (1.0, 2.0),
+            (1e9,),
+        ),
+    ],
+    ids=["Beta", "Beta4", "Uniform", "offset"],
+)
+def test_a_function_past_a_known_end_is_open(fit, known, other):
+    model = fit()
+    for t in known:
+        assert model.bound_check(t, on="sf").status == ["open", "open"], t
+    for t in other:
+        assert model.bound_check(t, on="sf").status[1] == "not held", t
+
+
+def test_a_regressions_function_past_a_known_end_is_open():
+    model = surv.PH(surv.Beta).fit(BETA, [0, 1, 0, 1, 0, 1])
+    for t in (0.0, 1.0, 1.2):
+        check = model.bound_check(t, on="sf", Z=[1.0])
+        assert check.status == ["open", "open"], t
+
+
 def test_a_function_that_is_0_past_the_data_is_not_held(weibull):
     # Here other parameters do bring it above 0
     check = weibull.bound_check(1e6, on="sf")
