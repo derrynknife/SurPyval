@@ -5,7 +5,9 @@ rows, and ``log H`` taken to its extreme over the region by SLSQP with
 exact gradients from 12 scattered points.
 
 On 1,266 ends of 106 such fits (4 to 30 units, one or two covariates, the
-three links and baselines) none was short; these are the first of them.
+three links and baselines) none was short; these are the first of them. A
+probit fit of three covariates whose upper bounds were short up to 0.34 is
+below.
 """
 
 import warnings
@@ -270,3 +272,174 @@ def test_one_side_at_a_level_of_one_half_is_the_estimate(baseline, link):
                     getattr(model, on)(k, Z[:1]),
                     rtol=1e-9,
                 )
+
+
+def test_a_corner_that_fails_does_not_unsettle_the_bound():
+    # The check of the upper end began where the last corner's search had
+    # run off to, and the right bound warned that it was not confirmed.
+    x = np.array([2, 1, 1, 5, 2, 1, 8, 1, 1, 1])
+    c = np.array([0, 0, 0, 1, 1, 0, 1, 0, 0, 0])
+    z = [0.55, 1.5, 0.17, -0.07, 0.37, -0.17, -1.29, 0.76, 0.62, 1.33]
+    tl = [1, 0, 0, 0, 1, 0, 1, 0, 0, 0]
+    model = DiscreteTimeRegression.fit(x, np.array(z)[:, None], c, tl=tl)
+    for alpha_ci, upper in ((0.05, 1.259733), (0.01, None)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = model.cb(
+                5, [[-1.89307247]], on="Hf", method="lr", alpha_ci=alpha_ci
+            )
+        if upper is not None:
+            assert np.ravel(out)[1] == pytest.approx(upper, rel=1e-6)
+
+
+def test_weak_probit_upper_bounds_reach_their_region():
+    # Both were 2.2127 up to 0.34, with no warning.
+    x = np.array(
+        [
+            4,
+            6,
+            8,
+            8,
+            9,
+            9,
+            5,
+            9,
+            5,
+            2,
+            6,
+            5,
+            2,
+            8,
+            8,
+            8,
+            3,
+            6,
+            4,
+            5,
+            6,
+            3,
+            3,
+            7,
+            8,
+            5,
+            3,
+            4,
+            7,
+            9,
+            7,
+            2,
+            3,
+            5,
+            6,
+            5,
+            8,
+            4,
+            7,
+            3,
+            4,
+            7,
+        ]
+    )
+    c = np.array(
+        [
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            1,
+        ]
+    )
+    Z = np.array(
+        [
+            [-1.31, -0.5, 1.57],
+            [-1.06, 2.24, -1.84],
+            [-0.91, 0.39, -0.09],
+            [1.19, -0.03, -0.89],
+            [-1.51, 0.38, -0.58],
+            [-0.28, 0.59, -0.62],
+            [-1.65, -0.69, -1.6],
+            [0.44, -0.66, 0.07],
+            [0.52, 2.05, -0.25],
+            [0.86, 0.02, -0.84],
+            [-2.31, 0.49, -0.4],
+            [-0.02, 0.02, 0.66],
+            [0.11, 1.3, 2.82],
+            [2.02, 2.2, 1.22],
+            [1.1, 0.31, 0.81],
+            [-0.21, -0.99, 0.26],
+            [1.37, -0.84, -1.33],
+            [-0.26, 0.35, -0.72],
+            [0.56, -0.85, 0.31],
+            [-0.96, 0.29, 0.42],
+            [-1.36, 0.73, -1.83],
+            [2.02, 0.27, 0.08],
+            [0.86, -0.11, -0.73],
+            [1.03, 0.03, -0.75],
+            [0.48, -0.07, -1.35],
+            [0.18, -2.19, 0.62],
+            [2.0, 0.89, 0.16],
+            [-0.29, 0.06, -0.73],
+            [-0.87, -0.08, 0.75],
+            [0.22, -1.0, 0.48],
+            [-0.17, -0.13, -0.04],
+            [-0.22, -0.67, 1.07],
+            [0.96, 0.88, -0.51],
+            [-0.2, 0.71, -0.24],
+            [1.21, -1.41, -0.35],
+            [0.21, -0.54, 0.98],
+            [-0.01, -0.2, -0.14],
+            [-1.19, 0.07, -0.07],
+            [-1.65, 0.4, -0.32],
+            [0.45, 0.48, -0.93],
+            [-1.08, 1.05, 0.1],
+            [-0.08, -1.04, 0.5],
+        ]
+    )
+    z = np.array([3.15, -2.6, -2.86])
+    model = DiscreteTimeRegression.fit(x, Z, c, link="probit")
+    ref = _Reference(x, c, Z, "free", "probit")
+    for alpha_ci, upper in ((0.05, 2.9637), (0.01, 7.6826)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = model.cb(9, [z], on="Hf", method="lr", alpha_ci=alpha_ci)
+        with np.errstate(all="ignore"):
+            furthest = ref.bound(9, z, alpha_ci, 1, 0)
+        assert furthest == pytest.approx(upper, abs=1e-4)
+        assert np.ravel(out)[1] == pytest.approx(furthest, rel=1e-6)

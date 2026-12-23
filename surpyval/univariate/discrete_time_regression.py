@@ -1315,11 +1315,15 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 t = walked(t_hat, self._bs, side)
             if side > 0 and np.isfinite(t):
                 further = t + _HAIR * (1.0 + abs(t))
+                own = start["b"]
                 for b in self._other_corners(k, z, crit):
                     start["b"] = b
                     if gap(further) < 0:
                         t = walked(further, start["b"], side)
+                        own = start["b"]
                         further = t + _HAIR * (1.0 + abs(t))
+                # (a corner's failed try can have run far from the end)
+                start["b"] = own
             ends.append(t)
             sure.append(not np.isfinite(t) or abs(gap(t)) < _CONFIRMED)
         return (ends[0], ends[1]), (sure[0], sure[1])
