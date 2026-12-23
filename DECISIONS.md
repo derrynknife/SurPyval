@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The maximum of an additive hazards fit on the boundary of its support (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A fit whose derivative-free search comes within 1e-3 of the boundary (the share of the baseline's `H`, or `h`, left at an observation), or ends unverified, takes its last steps by sequential quadratic programming with `H >= 0` and `h >= 0` at the observations as constraints (`_boundary.along_the_limit`), in the likelihood's own units. The answer is kept only where it is higher. | proposed | The old search stopped wherever it met the boundary. On 189 random fits none ends lower and 61 end more than 0.01 higher, by up to 15.6; on 40 fits on the boundary the log-likelihood differed between units of time by 0.67 in the median, and by 1e-11 now. | done |
+| Such a fit is still `"unverified"` and warns. | principle | The maximum is no stationary point, so its Wald bounds are approximate wherever on the boundary it is. | done |
+| The verdict of the search is not asked for on the boundary, only its derivatives. | proposed | It was thrown away there, and took a third of the fit's time. | done |
+
+
 ### ChangePoint: likelihood-ratio bounds on a function (23 Dec 2026, #1922)
 
 | Decision | By | Reason | Status |
@@ -121,7 +130,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the hazard is negative at the estimate itself at such a time and the bound is a number all the same (`cs_cb`), the warning says so. | proposed | "Can reach" was too little said. | done |
 | A covariate effect negative by no more than its rounding is 0 in `qf`, along a path and in `mean_tvc`, as in `mean` (`_without_rounding`). | principle | One rule for one row: `sf` and `mean` had it, and `sf_tvc` was `nan` there. | done |
 | A mean whose hazard is below 0 at the first time is `nan`, whatever the integral reads. | principle | As `sf` is there (#828). The integral does not read the first time itself. | done |
-| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | gap |
+| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | changed (23 Dec 2026): see "The maximum of an additive hazards fit on the boundary of its support" |
 | Not changed: `cb` at 0 on `hf` and `df` is `nan` on some LogNormalAH fits with covariates in the millions. | proposed | Those fits have no finite maximum and no covariance, so their Wald bounds are `nan` at every other time too. | closed (23 Dec 2026) |
 
 ### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)

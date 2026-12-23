@@ -87,6 +87,7 @@ from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
     HazardIdentitiesMixin,
     LogLinearPhi,
+    SearchVerdict,
     _gradient,
     assemble_regression_model,
     free_baseline,
@@ -97,6 +98,7 @@ from .._fit_skeleton import (
     make_objective,
     prepare_regression_fit,
     say_verdict,
+    search_derivatives,
     uniform_draws,
 )
 from .._prediction import baseline_kind, ph_model_named
@@ -105,6 +107,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from ._boundary import along_the_limit, least_share
 from ._ridge import find_ridge
 
 
@@ -252,6 +255,10 @@ class AdditiveHazardsFitter(
     def mpp_inv_y_transform(self, y: Numeric, *params: Boxable) -> Numeric:
         return y
 
+    def _neg_ll_anywhere(self, data: SurpyvalData, params: Any) -> Boxable:
+        """The likelihood without the limit to the support."""
+        return super().neg_ll(data, *params)
+
     def neg_ll(self, data: SurpyvalData, *params: Boxable) -> Boxable:
         value = super().neg_ll(data, *params)
         # Every observed point must lie inside the model's support, where
@@ -326,24 +333,8 @@ class AdditiveHazardsFitter(
         as one with no finite maximum, and the standard errors from the
         information there are approximate. The search can stop short of it.
         """
-        k = self.k_dist
-        worst = None
-        with np.errstate(all="ignore"):
-            for x, Z, observed in self._observed_points(data):
-                pairs = [(self.Hf, self.Hf_dist)]
-                if observed:
-                    pairs.append((self.hf, self.hf_dist))
-                for f, f0 in pairs:
-                    v = np.asarray(f(x, Z, *params), dtype=float).ravel()
-                    v0 = np.broadcast_to(
-                        np.asarray(f0(x, *params[:k]), dtype=float).ravel(),
-                        v.shape,
-                    )
-                    share = np.where(v0 > 0, v / v0, np.inf)
-                    i = int(np.argmin(share))
-                    if worst is None or share[i] < worst[0]:
-                        worst = (share[i], float(np.ravel(x)[i]))
-        if worst is None or not worst[0] < self.SUPPORT_BOUNDARY_FRACTION:
+        share, at = least_share(self, data, params)
+        if not share < self.SUPPORT_BOUNDARY_FRACTION:
             return False
         warnings.warn(
             "The additive hazards fit ended on the boundary of the model's "
@@ -355,7 +346,7 @@ class AdditiveHazardsFitter(
             "the smallest observation, not at a stationary point, and the "
             "fit may have stopped short of it, so the standard errors and "
             "Wald bounds are approximate. A proportional hazards model{} has "
-            "no such boundary.".format(worst[1], ph_model_named(self.dist)),
+            "no such boundary.".format(at, ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -667,6 +658,64 @@ class AdditiveHazardsFitter(
             )
         return (res, True) if verified else (None, False)
 
+    #: Where the search has come this near the boundary of the support (as
+    #: ``SUPPORT_BOUNDARY_FRACTION``), its last steps are taken along it.
+    NEAR_THE_BOUNDARY = 1e-3
+
+    def _derivative_free(
+        self,
+        data: SurpyvalData,
+        fun: Any,
+        true_neg_ll: Any,
+        init: npt.ArrayLike,
+        n_obs: float,
+        floor: npt.ArrayLike,
+        params: tuple[Any, list[int]],
+    ) -> tuple[Any, bool]:
+        """The search where the gradient's found no verified maximum
+        (:meth:`_gradient_first`), and whether its answer is one. Where it
+        ends on the boundary of the support, on which the derivative-free
+        steps stop anywhere, the maximum along the boundary
+        (``_boundary.along_the_limit``). ``params`` is the parameters as a
+        function of the search's coordinates, and which of them move."""
+        params_of, free = params
+
+        def share(res: Any) -> float:
+            return least_share(self, data, params_of(res.x))[0]
+
+        def along(res: Any) -> Any:
+            found = along_the_limit(
+                self,
+                data,
+                true_neg_ll,
+                functools.partial(self._neg_ll_anywhere, data),
+                params_of,
+                free,
+                res.x,
+                n_obs,
+            )
+            return res if found is None else found
+
+        res = minimize(fun, init, method="Nelder-Mead")
+        if share(res) < self.NEAR_THE_BOUNDARY:
+            res = along(res)
+            if share(res) < self.SUPPORT_BOUNDARY_FRACTION:
+                return res, False
+        res = minimize(fun, res.x, method="TNC")
+        # TNC's result was never checked: a Gamma baseline stopped at
+        # alpha ~ 1e-282 on a "linear search failed", silently (#427).
+        res, converged = verify_or_polish(
+            fun, res, n_obs, true_neg_ll, floor=floor
+        )
+        if converged:
+            return res, True
+        # (short of the boundary too: these steps are in the likelihood's own
+        # units, and the first ones stop at a coefficient tiny beside 1)
+        found = along(res)
+        if found is res or share(found) < self.SUPPORT_BOUNDARY_FRACTION:
+            return found, False
+        return verify_or_polish(fun, found, n_obs, true_neg_ll, floor=floor)
+
     def _rate_absorbs(
         self, center: bool, data: SurpyvalData, fixed: dict
     ) -> bool:
@@ -860,17 +909,19 @@ class AdditiveHazardsFitter(
             n_obs = float(np.sum(data.n))
             coefs = free_coefficients(self, fixed, pmap)
             floor = self._search_floor(data, np.size(init), coefs, fixed)
+            free = free_parameters(self, fixed, pmap)
             res, converged = self._gradient_first(
                 fun, true_neg_ll, init, n_obs, floor=floor
             )
             if not converged:
-                res = minimize(fun, init, method="Nelder-Mead")
-                res = minimize(fun, res.x, method="TNC")
-                # TNC's result was never checked: a Gamma baseline stopped
-                # at alpha ~ 1e-282 on a "linear search failed", silently
-                # (#427).
-                res, converged = verify_or_polish(
-                    fun, res, n_obs, true_neg_ll, floor=floor
+                res, converged = self._derivative_free(
+                    data,
+                    fun,
+                    true_neg_ll,
+                    init,
+                    n_obs,
+                    floor,
+                    (lambda u: inv_trans(const(u)), free),
                 )
 
             params = inv_trans(const(res.x))
@@ -894,25 +945,30 @@ class AdditiveHazardsFitter(
         # boundary or unverified. Otherwise a fit held at the positivity
         # boundary is no stationary point, and its warning says why; any
         # other that is not a maximum says so.
-        verdict = judge_search(
-            true_neg_ll, res, coefs, init, n_obs, verified=converged
-        )
-        maximum = verdict.maximum
-        no_maximum = verdict.no_maximum
-        if self._warn_if_on_support_boundary(data, params):
+        on_limit = self._warn_if_on_support_boundary(data, params)
+        if on_limit:
             # On the boundary, at its maximum or short of it, which the
             # search's checks take for a likelihood still rising (said in
             # its own words).
-            maximum, no_maximum = "unverified", False
-        elif verdict.no_maximum:
+            verdict = SearchVerdict(
+                res, "unverified", search_derivatives(true_neg_ll, res.x), []
+            )
+        else:
+            verdict = judge_search(
+                true_neg_ll, res, coefs, init, n_obs, verified=converged
+            )
+        maximum = verdict.maximum
+        no_maximum = verdict.no_maximum
+        if verdict.no_maximum:
             say_verdict(verdict)
-        elif self._warn_if_on_positivity_boundary(data, params):
+        elif not on_limit and self._warn_if_on_positivity_boundary(
+            data, params
+        ):
             # (said in its own words: held by the barrier, not stationary)
             maximum = "unverified"
-        elif not converged:
+        elif not (on_limit or converged):
             warn_unverified("The additive hazards fit")
         if maximum == "verified":
-            free = free_parameters(self, fixed, pmap)
             held = set(range(len(params))) - set(free)
             if find_ridge(self, data, params, held) is not None:
                 # The likelihood has no highest point (``_ridge``)
