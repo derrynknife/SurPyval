@@ -54,6 +54,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils._coverage import coverage_counts
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rng import as_generator
 from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
@@ -897,7 +898,8 @@ def _replicate(
                     status = (
                         "unverified"
                         if getattr(refit, "method", "MLE") == "MLE"
-                        and getattr(refit, "maximum", "verified") != "verified"
+                        and getattr(refit, "maximum", "verified")
+                        not in AT_A_MAXIMUM
                         else "ok"
                     )
                 except PROGRAMMING_ERRORS:
