@@ -830,6 +830,15 @@ v0.35 (unreleased)
   the lower of two maxima and said ``"verified"``; **their estimates move**,
   and their Wald bounds can get much wider, as so flat a likelihood asks: the
   median's from 38.7 to 107 to 0.63 to 63 on one sample.
+- **Likelihood-ratio bounds on the functions of a** ``ChangePoint`` **reach the
+  end of their region (#1922).** ``cif_cb``, ``iif_cb``, ``mtbf_cb``,
+  ``expected_events_cb``, ``next_failure_sf_cb`` and the others could stop
+  short, often with no warning: on 168 simulated fits 136 of 4,194 ends were
+  more than 0.1% short, and 51 did not warn. Some on left-truncated failures to
+  a power law, on right-truncated data and on a base model of your own may
+  still be short, and warn. The 99% upper bound on the expected events of the
+  issue's example is 1.4928; it was 1.1751. These bounds take about 1.7 times
+  as long, and the first on a fit, where it took 0.2 to 0.3 s, up to 3 s.
 
 v0.34 (22 December 2026)
 ------------------------
