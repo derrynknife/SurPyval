@@ -15,6 +15,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### `bound_check` where the likelihood has two maxima with something held (23 Dec 2026, #2043, #2100)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| For a distribution with two free parameters fitted to truncated data, a refit whose drop is at the one expected or above it is compared with the rest of the line it is on: with a parameter or a function held, the parameters that are left lie on a line, which is looked along from end to end, and a refit is started from its other low places. | coordinator (the fault); proposed (the look) | A refit followed from the estimate stays at the nearer maximum. On 8 lives a short bound (0.126) was called "agrees" and values inside the region (0.113) "outside". The look takes 0.1 s. Starting every such refit again from further out found the same, at 6 times the time of a check of a parameter. | done |
+| With three or more, a value the user asks for is followed from the estimate where its drop is too large, as a bound is. | coordinator | Of 436 values that were "outside" at 80%, 4 were wrongly so, all on a GeneralizedGamma or an ExpoWeibull; this mends 3. An "agrees" is not questioned there. | done |
+| A place is evidence of a better maximum only where the likelihood is known there: the rounding in the windows' probabilities is worked out (`_window_error`) and has to be below 1e-5, and the place within a factor of 1e43 of the estimate. | coordinator (from the review) | The look goes far from the estimate. In a narrow window a `LogNormal`'s right bound was "short" on noise (a drop of 1.238 for an exact 1.667 at a `sigma` of 2e13), and an `InverseGaussian`'s formulas fail at a `mu` of 1e304. | done |
+| Neither can confirm a wrong bound, as far as the likelihood is right. | principle | The drop is that of parameters that were reached, so it is above the true one or at it, to the rounding allowed above: a second refit can only make it smaller. | done |
+
 ### ChangePoint fits: the higher of two peaks, and never a likelihood of 0 (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |

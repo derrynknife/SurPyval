@@ -210,22 +210,27 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
         # the power of 2 can pass the largest double, though no step does)
         steps = np.ceil(1.0 + np.log2(r_max) + np.log2(x))
     steps = np.maximum(steps, 0).astype(int)
+    # (the points with the most squarings first, so that those still being
+    # squared are the first ones)
+    order = np.argsort(-steps, kind="stable")
+    steps = steps[order]
+    h = np.ldexp(x[order], -steps)
+    A = B * h[:, None, None]
+    E = identity + A / _TAYLOR_TERMS
+    for k in range(_TAYLOR_TERMS - 1, 0, -1):
+        E = identity + (A @ E) / k
+    E = E * np.exp(-shift * h)[:, None, None]
+    most = int(steps[0]) if len(steps) else 0
+    squared = np.arange(1, most + 1)
+    left = np.searchsorted(-steps, -squared, side="right")
+    for k, n in zip(squared, left):
+        E[:n] = E[:n] @ E[:n]
+        # (one squaring's at a time: a fast stage takes a thousand)
+        with np.errstate(over="ignore"):
+            kept = np.exp(-decay * np.ldexp(h[:n], k)[:, None])
+        E[:n, diagonal, diagonal] = kept
     out = np.empty(x.shape + (size,))
-    for s in np.unique(steps):
-        chosen = steps == s
-        h = np.ldexp(x[chosen], -s)
-        A = B * h[:, None, None]
-        E = identity + A / _TAYLOR_TERMS
-        for k in range(_TAYLOR_TERMS - 1, 0, -1):
-            E = identity + (A @ E) / k
-        E = E * np.exp(-shift * h)[:, None, None]
-        for k in range(s):
-            E = E @ E
-            step = np.ldexp(h, k + 1)
-            with np.errstate(over="ignore"):
-                kept = np.exp(-decay * step[:, None])
-            E[:, diagonal, diagonal] = kept
-        out[chosen] = E[:, 0, :]
+    out[order] = E[:, 0, :]
     return out
 
 
@@ -1326,6 +1331,23 @@ turnbull_estimator, hr, stages
         np.float64(3.0)
         """
         return np.sum(1.0 / _validate_rates(rates))
+
+    def _mrl_inside(self, x: Any, *rates: float) -> Any:
+        # In closed form: a unit alive at x is in stage j with the
+        # probability ``_first_row`` gives, up to a factor they share, and
+        # has the mean of that stage and those after it still to live.
+        # Every term is positive, so it is exact for equal rates too.
+        r = _validate_rates(rates)
+        x = np.asarray(x, dtype=float)
+        to_come = np.cumsum(1.0 / r[::-1])[::-1]
+        with np.errstate(all="ignore"):
+            stage = _first_row(x, r, absorbing=False)
+            out = np.sum(stage * to_come, axis=-1) / np.sum(stage, axis=-1)
+        # (so far out that the shared factor is past the largest double)
+        far = ~np.isfinite(out)
+        if far.any():
+            out[far] = super()._mrl_inside(x[far], *rates)
+        return out
 
     def moment(self, m: int, *rates: Boxable) -> Boxable:
         r"""

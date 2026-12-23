@@ -1031,6 +1031,24 @@ v0.35 (unreleased)
   minutes (15 on the slowest sample tried, where it took 9 before). On a few
   samples, whose limit is a power law with an end, the bound is ``nan`` as
   before.
+- **The mean residual life of a ``GeneralizedF`` is much quicker (#2043).**
+  ``mrl``, and so ``mrl_cb``, comes from one fixed rule in place of an adaptive
+  integral: half a millisecond a value for 0.1 s and more, and up to 94 s with
+  ``P`` next to 0.
+- **``bound_check`` on truncated data finds the higher of two maxima (#2043,
+  #2100).** With a parameter or a function held it could stay at the lower one:
+  a bound that was short "agreed", and a value inside the region, given in
+  ``values=``, was "outside". For a distribution with two parameters to fit it
+  now looks everywhere the held value allows. With more, a value that seems to
+  be outside is followed from the estimate, as a bound is.
+- **The mean residual life of a ``Hypoexponential`` is in closed form
+  (#2043).** ``mrl`` is some 500 times faster, and exact, equal rates included.
+  A likelihood-ratio bound on it, ``mrl_cb(method="lr")``, takes seconds where
+  it took minutes: 0.9 s for 95 s on 12 rows with two stages.
+- **Bootstrap covariance and standard errors of Student-t copulas whose ``nu``
+  ran off (#2043).** ``nu`` gets none, with a warning, and every such refit
+  counts for the other parameters: one correlation's standard error was 0.017,
+  for 0.038.
 
 v0.34 (22 December 2026)
 ------------------------
