@@ -35,6 +35,24 @@ the fitters: ``Weibull.from_dict`` and ``CoxPH.from_dict`` do not exist.
 
 Some details differ between families:
 
+- **Take it that a saved model holds the data it was fitted to**, and bear
+  that in mind before you share its file. Many kinds need their data, or
+  the times in them, to predict: every Bayesian fit, the non-parametric
+  and semi-parametric models, the multi-state, panel and degradation
+  models, and others. The rows, the times or the names of the groups are
+  then in the file without being asked for, under keys of many names, not
+  only ``data``. These kinds do not hold the rows: ``Parametric`` (unless
+  saved with ``with_data=True``), ``ParametricRegressionModel``,
+  ``DistributionalRegressionModel``, ``RoystonParmarModel``,
+  ``MixtureModel``, ``MixtureCureModel``, ``PromotionTimeCureModel``,
+  ``ZeroInflatedModel``, ``EquivalenceModel``, ``ExcessHazard``,
+  ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``,
+  ``ParametricRecurrenceModel``, ``ProportionalIntensityModel``,
+  ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
+  ``RenewalModel``, ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
+  ``JointModel``, ``WienerProcessModel``, ``GammaProcessModel`` and
+  ``InducedFailureDistribution``. Even these can give single values away: the number of units, or the first
+  failure (an offset fit's ``offset_bound``, a ``Uniform``'s parameters).
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
@@ -44,11 +62,6 @@ Some details differ between families:
   ``TypeError``). The information criteria need no data: a fitted
   univariate or regression model stores their sample size (``"ic_n"``),
   so ``bic`` and ``aic_c`` work on the restored model either way.
-- **Some files hold the data the model was fitted to**, without being asked
-  to: every Bayesian fit's does, apart from a ``BayesianCompetingRisks``
-  saved by SurPyval 0.34 or earlier whose causes were fitted together (from
-  0.35 it holds them too), and so do the models with a ``data`` key in the
-  tables below. Bear it in mind before you share a model's file.
 - Files saved by SurPyval 0.34 or earlier load and predict as they did,
   but four things they do not hold cannot be put back: a frailty model's
   ``group_labels`` that were numbers are text (``'3'``, not ``3``), a
