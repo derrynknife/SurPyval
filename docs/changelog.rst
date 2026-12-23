@@ -163,6 +163,13 @@ v0.35 (unreleased)
   seconds where it took 15 to 60. The mean behind it is now also right where
   nearly every unit fails at one time: at a Weibull shape of 1000 it was up to
   0.04% off. Other bounds move by less than one part in a billion.
+- **``JointFrailty``'s likelihood-ratio bounds on a parameter are about four
+  times faster (#1837).** The search behind ``param_cb(method="lr")`` uses the
+  likelihood's exact gradient in place of differences. The bounds on a curve
+  (``cif_cb``, ``iif_cb``, ``mcf_cb``, ``sf_cb``) use it too, and gain little.
+  Bounds on a parameter are the same to their last digits, and those on a curve
+  to 2e-5 or better. A 99% bound on a parameter that has no end still takes
+  minutes.
 
 **Fixed.**
 
