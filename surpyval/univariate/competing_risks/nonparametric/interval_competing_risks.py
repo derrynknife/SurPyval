@@ -389,6 +389,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         """Refused, whatever the ``method``: the time lost depends on
         where in each interval the mass lies, which the data do not
         say."""
+        check_alpha_ci(alpha_ci)
         self._rmtl_estimate(event, 0.0)
         return {}  # pragma: no cover (refused above)
 

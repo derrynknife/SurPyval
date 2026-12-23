@@ -79,6 +79,7 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     canonical_bound_method,
+    check_alpha_ci,
     check_bound_method,
     check_option,
     refuse_unused_bootstrap_options,
@@ -632,9 +633,9 @@ class AalenAdditiveModel(
         ... ).shape
         (1, 1, 2)
         """
+        check_alpha_ci(alpha_ci)
         check_option("bound", bound, _BOUNDS)
         method = self._check_cb_method(method, "cumulative_coefficients_cb")
-        _check_alpha(alpha_ci)
         t = self.x if x is None else np.atleast_1d(np.asarray(x, float))
         cols = self._check_terms(terms)
         if method == "bootstrap":
@@ -1026,11 +1027,11 @@ class AalenAdditiveModel(
             The bounds, with the shape of ``x`` (and a last axis of 2 for
             two-sided bounds).
         """
+        check_alpha_ci(alpha_ci)
         check_option("on", on, _ON)
         on = _ON_ALIASES.get(on, on)
         check_option("bound", bound, _BOUNDS)
         method = self._check_cb_method(method)
-        _check_alpha(alpha_ci)
         if method == "bootstrap":
             return self._bootstrap_cb(
                 x, Z, on, alpha_ci, bound, n_boot, random_state
@@ -1212,7 +1213,7 @@ class AalenAdditiveModel(
         pandas.DataFrame
             One row per term.
         """
-        _check_alpha(alpha_ci)
+        check_alpha_ci(alpha_ci)
         if at is None:
             at = float(self.x[-1]) if self.x.size else 0.0
         try:
@@ -1402,6 +1403,7 @@ class AalenAdditiveModel(
         numpy array of matplotlib Axes
             One per term.
         """
+        check_alpha_ci(alpha_ci)
         import matplotlib.pyplot as plt
 
         from surpyval.plotting import BAND_ALPHA, INK, PALETTE
@@ -1505,17 +1507,6 @@ class AalenAdditiveModel(
         values["B_var"] = values["B_var"].reshape(k, q)
         values["_B_cov"] = values["_B_cov"].reshape(k, q, q)
         return cls()
-
-
-def _check_alpha(alpha_ci: Any) -> None:
-    if not (
-        isinstance(alpha_ci, (int, float, np.floating))
-        and 0 < float(alpha_ci) < 1
-    ):
-        raise ValueError(
-            "'alpha_ci' must be a probability strictly between 0 and 1 "
-            "(0.05 for 95% bounds); got {!r}.".format(alpha_ci)
-        )
 
 
 def _from_H(

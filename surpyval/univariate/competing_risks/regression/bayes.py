@@ -99,6 +99,7 @@ class _CauseAt:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
     ) -> npt.NDArray:
+        check_alpha_ci(alpha_ci)
         x = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x).ravel()
         out = np.asarray(
@@ -111,9 +112,11 @@ class _CauseAt:
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
     ) -> npt.NDArray:
+        check_alpha_ci(alpha_ci)
         return np.asarray(self.fit.param_cri(name, alpha_ci, bound), float)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
+        check_alpha_ci(alpha_ci)
         return str(self.fit.summary(alpha_ci))
 
 

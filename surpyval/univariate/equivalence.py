@@ -2610,6 +2610,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         >>> model.reading()
         "one unit of 'starts' is worth 14.2 units of 'hours'"
         """
+        check_alpha_ci(alpha_ci)
         a, b = self.clocks
         text = f"one unit of {b!r} is worth {self.k:.4g} units " f"of {a!r}"
         if self._covariance is None and self.__dict__.get("_data") is None:

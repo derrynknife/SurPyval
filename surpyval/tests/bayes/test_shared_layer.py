@@ -275,7 +275,9 @@ def test_function_intervals_and_probabilities():
     assert p == pytest.approx(exact.cdf(0.4), abs=2e-3)
     assert len(model.draw_models(5, random_state=1)) == 5
     assert model.at_params().rate == pytest.approx(model.params[0])
-    with pytest.raises(ValueError, match="'alpha_ci' must be strictly between"):
+    with pytest.raises(
+        ValueError, match="'alpha_ci' must be strictly between"
+    ):
         model.function_cri(lambda m: m.rate, alpha_ci=2)
 
 

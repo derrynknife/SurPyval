@@ -2126,6 +2126,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2292,6 +2293,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2852,6 +2854,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)

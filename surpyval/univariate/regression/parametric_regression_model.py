@@ -2312,6 +2312,7 @@ class ParametricRegressionModel(
         >>> check.truth.round(3)
         array([0.61])
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._coverage_check import (
             coverage_check,
         )
@@ -2480,6 +2481,7 @@ class ParametricRegressionModel(
         >>> check.held.round(2), check.drop.round(4)
         (array([ 4.6 , 11.26]), array([3.8415, 3.8415]))
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.parametric._bound_check import bound_check
 
         return bound_check(

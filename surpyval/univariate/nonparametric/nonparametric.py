@@ -2143,6 +2143,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_alpha_ci(alpha_ci)
         method = self._check_method("median_cb", method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)

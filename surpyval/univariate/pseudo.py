@@ -42,6 +42,7 @@ from surpyval.univariate.competing_risks.labels import (
     ordered_labels,
 )
 from surpyval.utils.covariates import check_covariate_rows
+from surpyval.utils.validation import check_alpha_ci
 
 #: The links each quantity takes, the first its default.
 LINKS = {
@@ -638,11 +639,13 @@ class PseudoRegressionResult:
             coefficient_table,
         )
 
+        level = self.alpha_ci if alpha_ci is None else alpha_ci
+        check_alpha_ci(level)
         return coefficient_table(
             self.names,
             self.coef,
             self.se,
-            self.alpha_ci if alpha_ci is None else alpha_ci,
+            level,
             exp=self.link != "identity",
         )
 
@@ -729,6 +732,7 @@ class PseudoRegressionResult:
         numpy.ndarray
             Shape ``(rows, 2)``: the lower and upper bound of each row.
         """
+        check_alpha_ci(alpha_ci)
         _, eta, se = self._eta(Z, t)
         q = norm.ppf(1 - alpha_ci / 2)
         a = self._natural(eta - q * se)
