@@ -71,6 +71,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     Z_MS,
     Z_REC,
     Z_REG,
+    beta4_interior_data,
     beta_geometric_data,
     binary_data,
     campaign_data,
@@ -290,6 +291,27 @@ def _univariate():
                 "how='MPS', which is unit-free: test_beta4_no_maximum.py "
                 "(#385)"
             },
+        )
+    )
+    # A Beta4 fit with a maximum (both ends outside the data, shapes
+    # about 3.6), which keeps every bound: its Wald, bootstrap and BCa
+    # bounds are swept here, as the fixture's (no maximum, every bound
+    # refused, #1862) cannot be. Its likelihood-ratio bounds are offered
+    # and not swept: 10 to 40 s each at the default level, and over 500 s
+    # on mrl and rmst (DECISIONS.md, 17 Dec 2026, (b));
+    # test_beta4_no_maximum.py checks the lower bound on alpha against an
+    # independent profile.
+    out.append(
+        continuous(
+            "Beta4",
+            case_name="Beta4[interior]",
+            fitters=(),
+            data=beta4_interior_data,
+            x=np.array([2.8, 3.1, 3.5, 3.9, 4.2]),
+            # (the Wald mrl_cb's checks take 100 to 150 s each on one
+            # core, the bootstrap and BCa sweeps 40 to 60 s, as the
+            # fixture's case is all slow)
+            slow=frozenset({"*"}),
         )
     )
     # offset / limited failure population / zero-inflation, for the
@@ -5225,6 +5247,40 @@ _BOOT_X = {
 }
 
 
+#: The univariate cases whose bootstrap and BCa bounds are swept on
+#: every bound method, at these times: the Beta4 with a maximum, whose
+#: fixture's bounds are all refused (#1862). The calls with one
+#: ``n_boot`` and seed share one set of refits.
+_BOOT_BCA_X = {"Beta4[interior]": np.array([3.1, 3.5, 3.9])}
+
+
+def _bootstrap_bca_bounds(case):
+    out = []
+    query = tuple(_BOOT_BCA_X[case.name])
+    for how in ("bootstrap", "bca"):
+        kw = dict(kwargs={"method": how, **_BOOT}, wald=False, slow=True)
+        out += [
+            Bound("cb", on=("sf",), query=query, label=f"cb[{how}]", **kw),
+            Bound("param_cb", kind="param", label=f"param_cb[{how}]", **kw),
+            Bound(
+                "quantile_cb",
+                point="qf",
+                query=(0.1, 0.3),
+                label=f"quantile_cb[{how}]",
+                **kw,
+            ),
+            Bound(
+                "mean_cb",
+                kind="summary",
+                query=((),),
+                in_range=False,
+                label=f"mean_cb[{how}]",
+                **kw,
+            ),
+        ]
+    return out
+
+
 def _bootstrap_bounds(case, on):
     boot = dict(kwargs={"method": "bootstrap", **_BOOT}, wald=False, slow=True)
     return [
@@ -5300,7 +5356,7 @@ def _parametric_bounds(case):
                 query=((),),
                 # Documented: with support ends among the parameters the
                 # Wald bound is on the mean's own scale
-                in_range=case.name != "Beta4",
+                in_range=not case.name.startswith("Beta4"),
                 label="mean_cb[wald]",
             ),
             # The mean residual life at the case's query times (#825)
@@ -5308,7 +5364,7 @@ def _parametric_bounds(case):
                 "mrl_cb",
                 point="mrl",
                 kwargs={"method": "wald"},
-                in_range=case.name != "Beta4",
+                in_range=not case.name.startswith("Beta4"),
                 nan_ok=True,
                 label="mrl_cb[wald]",
             ),
@@ -5345,6 +5401,8 @@ def _parametric_bounds(case):
         out += _exact_bounds(case)
     if case.name in _BOOT_X:
         out += _bootstrap_bounds(case, on)
+    if case.name in _BOOT_BCA_X:
+        out += _bootstrap_bca_bounds(case)
     if case.name not in _LR_X:
         return tuple(out)
     x = _LR_X[case.name]

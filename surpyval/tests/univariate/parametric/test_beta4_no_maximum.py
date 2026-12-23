@@ -20,7 +20,10 @@ from scipy.stats import chi2, gamma
 
 import surpyval as sp
 from surpyval.tests._helpers import PAST_TESTED
-from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.tests.conformance.registry import (
+    CASE_BY_NAME,
+    beta4_interior_data,
+)
 
 NO_MAXIMUM = "No finite maximum: the Beta4 likelihood is unbounded"
 
@@ -309,18 +312,7 @@ def test_a_restored_fit_is_refused_as_its_fit_was():
 
 # 60 quantiles of 2 + 3 Beta(6, 6), rounded: a fit with both ends outside
 # the data and both shapes above 2 (the regular case, Smith 1985)
-_INTERIOR = np.array(
-    [
-        2.5613, 2.7014, 2.782, 2.8421, 2.8913, 2.9338, 2.9715, 3.0058,
-        3.0374, 3.0668, 3.0946, 3.1209, 3.146, 3.1701, 3.1934, 3.2159,
-        3.2378, 3.2591, 3.2799, 3.3003, 3.3203, 3.34, 3.3594, 3.3786,
-        3.3976, 3.4165, 3.4352, 3.4538, 3.4723, 3.4908, 3.5092, 3.5277,
-        3.5462, 3.5648, 3.5835, 3.6024, 3.6214, 3.6406, 3.66, 3.6797,
-        3.6997, 3.7201, 3.7409, 3.7622, 3.7841, 3.8066, 3.8299, 3.854,
-        3.8791, 3.9054, 3.9332, 3.9626, 3.9942, 4.0285, 4.0662, 4.1087,
-        4.1579, 4.218, 4.2986, 4.4387,
-    ]
-)  # fmt: skip
+_INTERIOR = beta4_interior_data()["x"]
 
 
 def _profile_lower_alpha(x, alpha_ci):

@@ -213,6 +213,30 @@ def unit_interval_data():
     return {"x": x, "c": np.zeros(10, int), "n": n}
 
 
+def beta4_interior_data():
+    """60 quantiles of 2 + 3 Beta(6, 6), rounded: a Beta4 fit with both
+    ends outside the data and both shapes above 2, a local maximum of the
+    likelihood (Smith 1985; ``maximum == "verified"``), where
+    ``unit_interval_data``'s fit has none (#1862). Two of them are counted
+    twice (the counts property needs counts); ``test_beta4_no_maximum.py``
+    takes each once."""
+    x = np.array(
+        [
+            2.5613, 2.7014, 2.782, 2.8421, 2.8913, 2.9338, 2.9715, 3.0058,
+            3.0374, 3.0668, 3.0946, 3.1209, 3.146, 3.1701, 3.1934, 3.2159,
+            3.2378, 3.2591, 3.2799, 3.3003, 3.3203, 3.34, 3.3594, 3.3786,
+            3.3976, 3.4165, 3.4352, 3.4538, 3.4723, 3.4908, 3.5092, 3.5277,
+            3.5462, 3.5648, 3.5835, 3.6024, 3.6214, 3.6406, 3.66, 3.6797,
+            3.6997, 3.7201, 3.7409, 3.7622, 3.7841, 3.8066, 3.8299, 3.854,
+            3.8791, 3.9054, 3.9332, 3.9626, 3.9942, 4.0285, 4.0662, 4.1087,
+            4.1579, 4.218, 4.2986, 4.4387,
+        ]
+    )  # fmt: skip
+    n = np.ones(60, int)
+    n[[15, 44]] = 2
+    return {"x": x, "c": np.zeros(60, int), "n": n}
+
+
 N_REG = 30
 
 
