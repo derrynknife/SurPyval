@@ -500,7 +500,7 @@ with its own ``schema``.
    * - ``DiscreteTimeRegressionModel``
      - ``"model": "DiscreteTimeRegressionModel"``
      - ``link``, ``baseline``, ``params``, ``parameter_names``, ``x``, ``c``, ``n``, ``tl``, ``Z``, ``columns``
-     - ``feature_names``
+     - ``feature_names``, ``tvc_subject_ids`` (the unit of each row of a ``fit_tvc``, schema 8)
    * - ``NonParametricCounting``
      - ``"model": "NonParametricCounting"``
      - ``x``, ``mcf_hat``, ``var``, ``origin``

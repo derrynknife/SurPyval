@@ -487,6 +487,13 @@ br.failure_probability(50); br.cb(50, demands=10, on="reliability", method="lr")
 dt = sp.DiscreteTimeRegression.fit([3, 5, 2, 8, 4, 6, 1, 7], [1, 0, 1, 0, 1, 0, 1, 0],
                                    c=[0, 0, 0, 1, 0, 0, 0, 1], tl=0, baseline="log")
 dt.sf(4, [1]); dt.hf(4, [1]); dt.cb(4, [1], method="lr")  # also "bootstrap", "bca"
+# 0.36: covariates that change over the counts, start-stop rows (xl, xr]: count k
+# takes the row with xl < k <= xr; then sf_tvc / Hf_tvc / cb_tvc along a path.
+dtv = sp.DiscreteTimeRegression.fit_tvc(
+    i=[0, 0, 1, 2, 2, 3, 4, 5], xl=[0, 2, 0, 0, 1, 0, 0, 0],
+    xr=[2, 5, 3, 1, 4, 6, 2, 5], c=[1, 0, 0, 1, 0, 1, 0, 1],
+    Z=[0, 1, 0, 0, 1, 0, 1, 1], baseline="constant")
+dtv.sf_tvc([2, 5], [[0], [1]], xl=[0, 2]); dtv.cb_tvc(5, [[0], [1]], xl=[0, 2])
 # Relative survival: net survival beyond a population's own rates (a rate
 # table by attained age, and calendar year and stratum where given; ages,
 # years, times and rates in one unit). The cause of death is not needed.
