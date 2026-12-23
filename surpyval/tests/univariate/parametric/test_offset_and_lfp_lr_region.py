@@ -371,6 +371,18 @@ def test_a_bound_warns_where_the_region_reaches_the_first_failure():
     np.testing.assert_array_equal(got, [0.0, np.inf])
 
 
+def test_a_bound_of_a_local_maximum_is_warned_of_once():
+    # A fit that a limit of its family is better than warns of each of its
+    # bounds already, with the same advice (the fit is only labelled so
+    # here).
+    model = offset_and_share(SHARE_INSIDE, 68.28, 42)
+    model.maximum = "local maximum"
+    with pytest.warns(RuntimeWarning) as caught:
+        model.param_cb("mu", alpha_ci=0.01, bound="lower", method="lr")
+    (warning,) = caught
+    assert "a limit of the family fits better" in str(warning.message)
+
+
 def test_a_second_fit_far_from_the_walks():
     # mu's walk ends a hair from the first failure; the other fit has the
     # offset 40 below it, and mu has no upper end: with mu held at 12 the

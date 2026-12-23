@@ -759,6 +759,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         coord = self._lr_coords()[0][idx]
         if value in (coord.lo, coord.hi) or not onp.isfinite(value):
             return
+        if self.model.maximum == "local maximum":
+            return  # ``_warn_may_be_short`` warns of every bound of the fit
         key = self._lr_key(idx, crit, direction)
         warned = (
             key in self.__dict__.get("_lr_above", {})
