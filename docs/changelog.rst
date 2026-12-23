@@ -700,6 +700,12 @@ v0.35 (unreleased)
   bounds, with no width and no warning. The bounds there are now the right
   ones, and a bound that is the estimate where the data do not fix the value is
   warned of.
+- **``GompertzGrowth`` and ``ModifiedGompertzGrowth``: the likelihood-ratio
+  bounds on a stage's reliability reach the end of their region (#1831).**
+  Where the fit has a parameter at or near 0 or 1, which is common,
+  ``reliability_cb`` and ``next_reliability_cb`` could stop short with no
+  warning: on one test an upper bound was 0.0117 at 80%, 95% and 99% alike,
+  where 0.050, 0.133 and 0.224 are right.
 
 v0.34 (22 December 2026)
 ------------------------
