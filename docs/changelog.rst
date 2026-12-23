@@ -943,8 +943,8 @@ v0.35 (unreleased)
   was not verified. The standard errors of such a vine's other pairs could be
   wrong (0.010 for 0.096); a pair at its end now has none, and the others' are
   right. A Clayton copula at ``theta = 0`` has a standard error of ``nan``, as
-  its warning says, and so have its Wald bounds (``cb``, ``kendall_tau_cb``),
-  which came from a number with no meaning; ``method="bootstrap"`` gives those.
+  its warning says, and so has its Wald ``kendall_tau_cb``, which came from a
+  number with no meaning.
 - **``Hypoexponential``'s likelihood-ratio bounds no longer raise on ordinary
   data (#1993).** ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and
   ``cs_cb`` with ``method="lr"`` could stop with a ``ValueError`` about the
@@ -969,6 +969,11 @@ v0.35 (unreleased)
   Fréchet limit (#2043).** It said "No finite maximum" of some data that have
   one, with a log-likelihood up to 0.1 below it. The search now goes on, and
   says "No finite maximum" only where none is found.
+- **Clayton, Gumbel and Joe copulas that end at independence have joint Wald
+  bounds (#2043).** ``cb`` holds ``theta`` there and gives the independence
+  copula's bound, with a warning that it takes the lives as independent and is
+  too narrow where they are not. In 0.34 it was, for most, a number with no
+  meaning. ``theta`` and Kendall's tau have no Wald bound there.
 
 v0.34 (22 December 2026)
 ------------------------
