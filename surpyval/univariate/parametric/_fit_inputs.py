@@ -1050,13 +1050,15 @@ class FitInputsMixin:
                     lowest = float(np.min(x_init)) if x_init.size else start
                     if lowest <= start:
                         start = lowest - offset_step(x_nonzero)
+                    init = self._offset_seed(imputed, start)
                     if how == "MLE":
+                        # (the offset alone: values below the new one, of
+                        # units censored before it, would spoil the seeds)
                         some = x != 0 if zi else np.ones(x.shape, dtype=bool)
                         some = some if some.ndim == 1 else some.any(axis=1)
-                        start = self._start_that_matters(
+                        init[0] = self._start_that_matters(
                             start, x[some], c[some], data.t[some, 0]
                         )
-                    init = self._offset_seed(imputed, start)
                 else:
                     init = np.array(self._parameter_initialiser(imputed))
 

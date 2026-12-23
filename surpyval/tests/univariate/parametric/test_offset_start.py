@@ -213,6 +213,20 @@ def test_2238_units_censored_before_the_first_failure(before):
             assert model.gamma == pytest.approx(first, abs=1e-4)
 
 
+def test_2238_most_units_censored_soon_after_their_entry():
+    # The start lies past nine of the lives, and a rate seeded from the
+    # data shifted by it was nan (IndexError)
+    x = np.array(
+        [5.3, 5.5, 7.4, 5.1, 5.8, 5.3, 6.5, 5.1, 5.5, 5.2, 5.9, 6.5, 7.0]
+    )
+    c = np.array([1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1])
+    model = sp.Exponential.fit(x, c=c, tl=5.0, offset=True)
+    # From 6.5 on: 2 failures in 0.9 + 0.5
+    assert model.maximum == "verified"
+    assert model.gamma == pytest.approx(6.5, abs=1e-4)
+    assert model.params[0] == pytest.approx(2 / 1.4, rel=1e-4)
+
+
 def test_2238_only_offsets_that_no_life_spans_do_not_matter():
     from surpyval.univariate.parametric.fitters.mle import _Judge
 
