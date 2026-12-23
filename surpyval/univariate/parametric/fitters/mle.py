@@ -680,11 +680,12 @@ class _Judge(NamedTuple):
             return None
         return OptimizeResult(x=u, fun=f_u, success=False, message="")
 
-    def falling_to_0(self, x: npt.NDArray) -> tuple[int, ...]:
+    def falling_to_0(self, x: npt.NDArray, f: float) -> tuple[int, ...]:
         """The positive parameters on their way to 0 at ``x``, a point
-        that passed the verification: the data are fitted no worse, to
-        rounding, at a tenth and at a thousandth of the parameter, the
-        others as they are, and at 0 itself there is no likelihood.
+        that passed the verification and where the negative log-likelihood
+        is ``f``: the data are fitted no worse, to rounding, at a tenth and
+        at a thousandth of the parameter, the others as they are, and at 0
+        itself there is no likelihood.
 
         The likelihood then has no maximum, as no member of the family has
         a 0 there. Truncated data can ask for it: an Exponential's rate on
@@ -712,11 +713,10 @@ class _Judge(NamedTuple):
                     return np.nan
 
         found = []
+        level = f + 1e-12 * max(abs(f), 1.0)
         for k, i in enumerate(free):
             if tuple(bounds[i]) != (0, None):
                 continue
-            now = at(i, values[i])
-            level = now + 1e-12 * max(abs(now), 1.0)
             if (
                 at(i, values[i] / 10.0) <= level
                 and at(i, values[i] / 1000.0) <= level
@@ -1132,7 +1132,7 @@ def _search(
             on = judge.on_bounds(res.x)
             off_bound = on.off
             if verified and not on.held:
-                falling = judge.falling_to_0(res.x)
+                falling = judge.falling_to_0(res.x, float(res.fun))
     return _Search(
         res,
         best_method if best_method is not None else method,
