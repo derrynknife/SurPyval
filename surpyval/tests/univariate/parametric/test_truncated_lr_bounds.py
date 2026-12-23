@@ -13,7 +13,11 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.univariate import _lr_one_half
-from surpyval.univariate._lr_outline import RegionOutline, RegionValleys
+from surpyval.univariate._lr_outline import (
+    RegionOutline,
+    RegionValleys,
+    subtraction_lost,
+)
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 
 LIVES = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778, 3.94442]
@@ -304,3 +308,69 @@ def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     assert look.before_a_gap(1, 1, 1 + other, crit) is None
     # and a bound that is where the near disc ends is let be
     assert look.before_a_gap(0, 1, root, crit) is None
+
+
+class FarOut(LikelihoodRegion):
+    """Three parameters, the first positive: the deviance is ``rise`` of
+    its log, plus the squares of the other two."""
+
+    def __init__(self, rise):
+        def neg_ll(theta):
+            a, b, c = theta
+            return 0.5 * (rise(np.log(a)) + b**2 + c**2)
+
+        limits = [(0, None), (None, None), (None, None)]
+        names, start = ["a", "b", "c"], np.array([1.0, 0.0, 0.0])
+        super().__init__(neg_ll, start, names, limits, set(), np.eye(3))
+
+
+def test_a_function_has_no_end_only_where_it_grows_and_the_region_goes_on():
+    crit = 6.6349
+    bounds = (np.nan, 0.5)
+
+    def upper(rise, psi):
+        look = RegionValleys(FarOut(rise), [0, 1, 2])
+        return look.beyond(psi, crit, bounds)[1]
+
+    def levels(u):  # to 5, below the critical value
+        return 5.0 * u**2 / (1.0 + u**2)
+
+    assert upper(levels, lambda t: np.log(t[0])) == (np.inf, True)
+    # one that tends to a value along the same profile ends there
+    assert np.isclose(upper(levels, lambda t: t[0] / (1 + t[0]))[0], 1.0)
+    # a far end of the region is an end: a factor of e**129
+    far = upper(lambda u: (u / 50.0) ** 2, lambda t: np.log(t[0]))[0]
+    assert np.isclose(far, 50.0 * np.sqrt(crit), rtol=1e-6)
+
+
+def test_a_regression_quantile_with_no_upper_end():
+    # Held at 10, 1e4, 1e17 and 1e65, the quantile's deviance is 6.10, 5.09,
+    # 4.28 and 4.17 (the odds of each window worked out without a
+    # difference), below 6.63. The bound was 1.58e17, with no warning.
+    r = np.random.default_rng([34, 2])
+    p, n = int(r.integers(1, 4)), int(r.integers(25, 90))
+    Z = np.round(r.normal(size=(6 * n, p)), 3)
+    phi = np.exp(Z @ r.normal(0, 0.5, p))
+    u = r.random(6 * n)
+    H = np.log1p((1 / u - 1) / phi)
+    x = np.maximum(np.round(10 * H ** (1 / r.uniform(0.8, 2.5)), 3), 1e-3)
+    q = np.quantile(x, [0.05, 0.35, 0.65, 0.95])
+    tl = np.round(r.uniform(0, q[1], x.size), 3)
+    tr = np.round(r.uniform(q[2], 1.6 * q[3], x.size), 3)
+    k = np.flatnonzero((x > tl + 1e-3) & (x < tr - 1e-3))[:n]
+    model = sp.WeibullPO.fit(x[k], Z[k], tl=tl[k], tr=tr[k])
+    z = np.round(Z[k].mean(0), 2)
+    lower, upper = silent(
+        lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
+    )
+    assert np.isclose(lower, 0.0436304, rtol=1e-4)
+    assert upper == np.inf
+
+
+def test_a_regressions_windows_lose_their_digits_near_1():
+    # a regression's likelihood takes a window from `ff` alone: both ends
+    # near 1 leave it few digits, however small `sf` is there
+    low, high = np.array([1 - 1e-13]), np.array([1 - 1e-15])
+    one = np.ones(1)
+    assert not subtraction_lost(low, high, 1 - low, 1 - high, one)
+    assert subtraction_lost(low, high, None, None, one)

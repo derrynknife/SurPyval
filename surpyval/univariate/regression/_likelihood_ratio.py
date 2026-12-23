@@ -631,8 +631,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         return subtraction_lost(
             model.ff(low, rows, *theta),
             model.ff(high, rows, *theta),
-            model.sf(low, rows, *theta),
-            model.sf(high, rows, *theta),
+            # (a regression's likelihood takes a window from ``ff`` alone)
+            None,
+            None,
             n[inside],
         )
 

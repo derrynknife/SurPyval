@@ -385,7 +385,8 @@ it can matter, unless its entry says otherwise:
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
   for a shape). Read these as no upper or no lower bound. There is not always a
-  warning.
+  warning. With three parameters or more on truncated data (a regression's
+  quantile, say) most such bounds on a function are now infinity, or 0.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,

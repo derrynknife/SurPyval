@@ -73,6 +73,9 @@ _SMALL = 1e-5
 #: A regression's bound this far from the estimate on the search's scale, a
 #: log (a factor of 5e21), stands for one with no end, and is not confirmed.
 _LONG_WAY = 50.0
+#: A function that grows by less than this for each unit of a parameter's
+#: search coordinate (a log's, a factor of e) is not said to have no end.
+_GROWS = 1e-2
 _GOLDEN = 0.5 * (3.0 - np.sqrt(5.0))
 
 Point = tuple[float, float, float]
@@ -153,20 +156,22 @@ def lost_its_digits(
 def subtraction_lost(
     ff_low: npt.NDArray,
     ff_high: npt.NDArray,
-    sf_low: npt.NDArray,
-    sf_high: npt.NDArray,
+    sf_low: npt.NDArray | None,
+    sf_high: npt.NDArray | None,
     n: npt.NDArray,
 ) -> bool:
     """Whether the probabilities of windows, ``n`` observations to each, are
     known too poorly for the deviance to be right to ``_WINDOW``: each is a
     difference of two values of ``ff``, or of ``sf``, at its ends, whichever
-    are smaller, and has lost the digits that the two share. (A nudge of the
-    parameters does not show it once the difference is a few units in the
-    last place.)"""
+    are smaller (of ``ff`` where ``sf`` is not given), and has lost the
+    digits that the two share. (A nudge of the parameters does not show it
+    once the difference is a few units in the last place.)"""
     with np.errstate(all="ignore"):
-        by_sf = sf_low < ff_high
-        apart = np.where(by_sf, sf_low - sf_high, ff_high - ff_low)
-        size = np.where(by_sf, sf_low, ff_high)
+        apart, size = ff_high - ff_low, ff_high
+        if sf_low is not None and sf_high is not None:
+            by_sf = sf_low < ff_high
+            apart = np.where(by_sf, sf_low - sf_high, apart)
+            size = np.where(by_sf, sf_low, size)
         error = 2.0 * n * np.finfo(float).eps * size / np.abs(apart)
     return not float(np.sum(error)) <= _WINDOW
 
@@ -1125,6 +1130,9 @@ class RegionValleys:
         for side, (sign, bound) in enumerate(zip((-1.0, 1.0), bounds)):
             if not np.isfinite(bound):
                 continue
+            if self._no_end(psi, crit, sign, bound):
+                out[side] = (sign * np.inf, True)
+                continue
             slack = _slack(bound, centre)
             for other in (False, True):
                 points = [q for q in found if q[2] == other]
@@ -1153,6 +1161,44 @@ class RegionValleys:
                 )
                 out[side] = (best, closed)
         return out[0], out[1]
+
+    def _no_end(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        crit: float,
+        sign: float,
+        bound: float,
+    ) -> bool:
+        """Whether ``psi`` has no end on the side ``sign``: past ``bound``
+        (or anywhere, where ``bound`` is so far out that it stands for no
+        end, ``_LONG_WAY``) it grows without slowing along a profile that
+        stays inside the region, its deviance falling or levelling off, to
+        where a parameter or the likelihood runs out of doubles
+        (``open_side``). A function that tends to a value there slows, and
+        one that ends far out has a deviance that goes on rising."""
+        stands_for_none = abs(bound - psi(self.theta)) > _LONG_WAY
+        for k in range(len(self.free)):
+            for way in (-1.0, 1.0):
+                if not self.open_side(k, way, crit):
+                    continue
+                profile = self.profiles()[2 * k + (way > 0)]
+                last = profile[: self._out[k, way] - 1][-3:]
+                if len(last) < 3:
+                    continue
+                w = [abs(u[k] - self.u_hat[k]) for u, _ in last]
+                v = [sign * psi(self.theta_of(u)) for u, _ in last]
+                d = [p[1] for p in last]
+                first, second = np.diff(v) / np.diff(w)
+                before, now = np.diff(d) / np.diff(w)
+                if (
+                    (v[-1] > sign * bound or stands_for_none)
+                    and min(first, second) > _GROWS
+                    and second > 0.5 * first
+                    and now <= max(_SMALL, 0.5 * before)
+                    and d[-1] + 2.0 * (d[-1] - d[-2]) < crit
+                ):
+                    return True
+        return False
 
     def _climb(
         self,
