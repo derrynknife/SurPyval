@@ -446,6 +446,21 @@ def _moments(k: int, rates: npt.NDArray) -> Any:
     return factorial(k) * v[0]
 
 
+#: What a rate of 0 and one of infinity are held at where a function of
+#: the distribution is asked for there (``_off_the_edge``).
+_OFF_EDGE = (1e-200, 1e200)
+
+
+def _least_gap(data: SurpyvalData, gamma: float) -> float:
+    """The least difference between two of ``data``'s times (the start, at
+    ``gamma``, among them) that are not equal."""
+    times = np.concatenate(
+        [np.ravel(v) for v in (data.x, data.tl, data.tr, gamma)]
+    ).astype(float)
+    gaps = np.diff(np.unique(times[np.isfinite(times)]))
+    return float(np.min(gaps)) if gaps.size else 1.0
+
+
 def _stage_count(stages: Any) -> int:
     """``stages`` as a positive integer, or a ``ValueError`` that says what
     to pass."""
@@ -1045,29 +1060,63 @@ turnbull_estimator, hr, stages
             return -_traced_log(x, rates, "log_sf")
         return 0.0 - _pieces(x, rates)["log_sf"]
 
+    @staticmethod
+    def _at_an_edge(rates: Any) -> bool:
+        """Whether a rate has rounded to 0 or infinity (or is ``nan``),
+        where a search far from the fit can go and no model is: the
+        likelihood has its limit there (:meth:`_neg_ll_func`)."""
+        at = np.array([float(getval(rate)) for rate in rates])
+        return not np.isfinite(at).all() or bool((at == 0).any())
+
+    def _off_the_edge(self, rates: tuple) -> tuple:
+        """``rates`` with one of 0 or infinity (:meth:`_at_an_edge`) held
+        just off it, where every function has its limit to rounding: for a
+        search that asks for one there."""
+        if not self._at_an_edge(rates):
+            return rates
+        return tuple(np.clip([float(getval(r)) for r in rates], *_OFF_EDGE))
+
     def _neg_ll_func(
         self, data: SurpyvalData, *params: Any, hr: float = 1.0
     ) -> Any:
-        """The negative log-likelihood, with its limit where a search far
-        from the fit has rounded a rate (a log rate below -745, say) to 0
-        or to infinity, which no model has: a stage of rate 0 never ends,
-        so no unit fails, and one of infinite rate takes no time."""
+        """The negative log-likelihood, with its limit where a rate is 0 or
+        infinite (:meth:`_at_an_edge`): a stage of infinite rate takes no
+        time, and one whose rate falls to 0 never ends."""
         m = len(params) - 3  # (then the offset, f0 and p)
         rates, extra = params[:m], params[m:]
-        at = [float(getval(rate)) for rate in rates]
-        if np.isnan(at).any():
+        if not self._at_an_edge(rates):
+            return super()._neg_ll_func(data, *params, hr=hr)
+        at = np.array([float(getval(rate)) for rate in rates])
+        if np.isnan(at).any() or (at < 0).any():
             return np.nan
-        if np.isinf(at).any() and min(at) > 0:
-            kept = [r for r, value in zip(rates, at) if value < np.inf]
-            if not kept:
-                return np.inf  # (every unit fails at once)
-            fewer = self._for_stages(len(kept))
-            return fewer._neg_ll_func(data, *kept, *extra, hr=hr)
-        if min(at) == 0:
-            return _NeverFails(self.name, m)._neg_ll_never(
-                data, *params, hr=hr
+        at = at[at < np.inf]  # (the other stages take no time)
+        extra = tuple(float(getval(v)) for v in extra)
+        zeros = at == 0
+        if at.size == 0:
+            # Every unit fails at once: one stage, so short that nothing
+            # of it is left by the first time after 0, nor between two
+            # times that differ, and one half as long
+            near = 1e3 / _least_gap(data, extra[0])
+            pairs = [np.array([near]), np.array([2.0 * near])]
+        elif zeros.any():
+            # Two points on the way to 0. F and f are proportional to the
+            # product of the small rates, which these keep representable.
+            pairs = [
+                np.where(zeros, product ** (1.0 / zeros.sum()), at)
+                for product in (1e-200, 1e-250)
+            ]
+        else:
+            fewer = self._for_stages(at.size)
+            return fewer._neg_ll_func(data, *at, *extra, hr=hr)
+        fewer = self._for_stages(at.size or 1)
+        with np.errstate(all="ignore"):
+            first, last = (
+                float(fewer._neg_ll_func(data, *r, *extra, hr=hr))
+                for r in pairs
             )
-        return super()._neg_ll_func(data, *params, hr=hr)
+        # The likelihood has levelled off, or falls to 0 without end (by
+        # e^115, a power of the rate, or e^1000 or more between the two)
+        return last if not last - first > 1.0 else np.inf
 
     def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
         """Log of the survival function (see ``_pieces``)."""
@@ -1316,34 +1365,6 @@ turnbull_estimator, hr, stages
         source = np.random if state is None else state
         stages = source.exponential(1.0 / r, size=shape + (len(r),))
         return np.sum(stages, axis=-1)
-
-
-class _NeverFails(Hypoexponential_):
-    """The limit of the family as a stage's rate falls to 0, for the
-    likelihood alone (``Hypoexponential_._neg_ll_func``): no unit fails by
-    any finite time, whatever the rates."""
-
-    def _neg_ll_never(
-        self, data: SurpyvalData, *params: Any, hr: float
-    ) -> Any:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            return -self._log_likelihood(data, *params, hr=hr)
-
-    def sf(self, x: Numeric, *rates: Boxable) -> Boxable:
-        return np.ones(np.shape(getval(x)))
-
-    def ff(self, x: Numeric, *rates: Boxable) -> Boxable:
-        return np.zeros(np.shape(getval(x)))
-
-    df = ff
-
-    def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
-        return np.zeros(np.shape(getval(x)))
-
-    def log_ff(self, x: Numeric, *rates: Boxable) -> Boxable:
-        return np.full(np.shape(getval(x)), -np.inf)
-
-    log_df = log_ff
 
 
 Hypoexponential: Hypoexponential_ = Hypoexponential_("Hypoexponential")

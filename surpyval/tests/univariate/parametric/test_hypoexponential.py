@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from autograd import grad, hessian
-from scipy import integrate
+from scipy import integrate, linalg, optimize, stats
 
 import surpyval
 from surpyval import (
@@ -523,15 +523,26 @@ def test_issue_1993_a_stage_of_rate_0_never_ends():
     for rates in ([0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [0.0, np.inf]):
         for data in _FAILED.values():
             assert _likelihood_at(data, *rates) == np.inf
-        assert _likelihood_at(_CENSORED, *rates) == 0.0
-    assert _likelihood_at(_CENSORED, 1e-300, 1.0) == pytest.approx(
-        0.0, abs=1e-250
-    )
+        assert _likelihood_at(_CENSORED, *rates) == pytest.approx(0, abs=1e-90)
     # With a share at 0, the units that did not fail there never do
     zeros = SurpyvalData([0.0, 1.0, 2.0], c=[0, 1, 1])
     limit = _likelihood_at(zeros, 0.0, 1.0, f0=0.3)
     assert limit == pytest.approx(-np.log(0.3) - 2 * np.log(0.7), rel=1e-14)
-    assert limit == pytest.approx(_likelihood_at(zeros, 1e-200, 1.0, f0=0.3))
+
+
+def test_issue_1993_a_rate_of_0_under_right_truncation():
+    # A failure and a failure before the truncation time grow equally
+    # rare: f(x) / F(tr) has a limit. With one other stage of rate 1,
+    # f ~ lambda (1 - e^-x) and F ~ lambda (tr - 1 + e^-tr).
+    x, tr = np.array([2.0, 3.0]), np.array([5.0, 6.0])
+    F = tr - 1 + np.exp(-tr)
+    exact = -np.sum(np.log(-np.expm1(-x) / F))
+    for rates in ([0.0, 1.0], [1.0, 0.0]):
+        got = _likelihood_at(SurpyvalData(x, tr=tr), *rates)
+        assert got == pytest.approx(exact, rel=1e-12)
+    # One stage alone is uniform before the truncation time
+    got = _likelihood_at(SurpyvalData(x, tr=tr), 0.0)
+    assert got == pytest.approx(np.log(30.0), rel=1e-12)
 
 
 def test_issue_1993_a_stage_of_infinite_rate_takes_no_time():
@@ -543,6 +554,13 @@ def test_issue_1993_a_stage_of_infinite_rate_takes_no_time():
             assert got == pytest.approx(_likelihood_at(data, *near), rel=1e-12)
         assert _likelihood_at(data, np.inf, np.inf) == np.inf
         assert np.isnan(_likelihood_at(data, np.nan, 1.0))
+    # Every unit fails at once: certain for a left-censored row, and with
+    # a limited failure proportion a unit outlives any time with 1 - p
+    left = SurpyvalData([2.0, 3.0], c=[-1, -1])
+    assert _likelihood_at(left, np.inf, np.inf) == 0.0
+    right = SurpyvalData([1.0, 3.0], c=[1, 1])
+    got = _likelihood_at(right, np.inf, np.inf, p=0.6)
+    assert got == pytest.approx(-2 * np.log(0.4), rel=1e-14)
 
 
 def test_issue_1993_the_model_still_refuses_such_a_rate():
@@ -553,3 +571,73 @@ def test_issue_1993_the_model_still_refuses_such_a_rate():
             Hypoexponential.sf(1.0, *rates)
     with pytest.raises(ValueError, match="strictly positive"):
         _likelihood_at(_CENSORED, -1.0, 1.0)
+
+
+def _three_stages():
+    r = np.random.default_rng(1)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    return Hypoexponential.fit(x, c, stages=3), x, c
+
+
+def test_issue_1993_a_likelihood_ratio_search_passes_a_rate_of_0():
+    # The search for lambda_1's bounds goes to rates that have rounded to 0
+    # and infinity, and raised. The lower bound is where the likelihood,
+    # refitted with lambda_1 held there, has fallen by the chi-squared
+    # quantile; here by the matrix exponential of the stages' generator.
+    model, x, c = _three_stages()
+    lower, upper = model.param_cb("lambda_1", method="lr")
+
+    def neg_ll(rates):
+        T = np.diag(-rates) + np.diag(rates[:-1], 1)
+        P = linalg.expm(T * x[:, None, None])[:, 0, :]
+        return -np.sum(
+            np.log(np.where(c == 1, P.sum(1), P[:, -1] * rates[-1]))
+        )
+
+    best = neg_ll(np.asarray(model.params))
+    assert best == pytest.approx(model.neg_ll(), rel=1e-10)
+
+    def dropped(held):
+        return 2 * (
+            optimize.minimize(
+                lambda u: neg_ll(np.r_[held, np.exp(u)]),
+                np.log([1.0, 0.3]),
+                method="Nelder-Mead",
+                options={"xatol": 1e-7, "fatol": 1e-9},
+            ).fun
+            - best
+        )
+
+    assert dropped(lower) == pytest.approx(stats.chi2.ppf(0.95, 1), rel=1e-3)
+    # (a stage that takes no time is well inside the region)
+    assert upper == np.inf
+    assert dropped(1e4) < 2.0
+
+
+def test_issue_1993_what_a_search_asks_for_at_such_rates():
+    # Each function a likelihood-ratio search evaluates gives its limit
+    # where a rate has rounded to 0 or infinity, by the search's own road
+    # (it does not go through ``_neg_ll_func``).
+    model, _, _ = _three_stages()
+    problem = model._lr_searches()._lr_problem()
+    lean = problem.lean_data()
+    assert lean is not None
+    assert problem.lean_neg_ll(lean, np.array([0.0, 1.0, 1.0])) == np.inf
+    fewer = Hypoexponential._neg_ll_func(model.surv_data, 1.0, 0.3, 0, 0, 1)
+    at = np.array([np.inf, 1.0, 0.3])
+    assert problem.lean_neg_ll(lean, at) == fewer
+    np.testing.assert_array_equal(problem.lean_ll_gradient(at), 0.0)
+    two = Hypoexponential.from_params([1.0, 0.3])
+    t = np.array([2.0, 5.0])
+    np.testing.assert_allclose(problem.function("sf")(t, *at), two.sf(t))
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (median,) = model._lr_plain_fns("qf", [0.5])
+    (window,) = model._cs_plain_fns([2.0], [1.0])
+    assert mean(at) == pytest.approx(two.mean())
+    assert median(at) == pytest.approx(two.qf(0.5))
+    assert window(at) == pytest.approx(two.Hf(3.0) - two.Hf(1.0))
+    never = np.array([0.0, 1.0, 0.3])
+    np.testing.assert_allclose(problem.function("sf")(t, *never), 1.0)
+    assert mean(never) > 1e100

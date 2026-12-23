@@ -121,7 +121,16 @@ class ParametricProblem(LikelihoodProblem):
         return self.model.dist
 
     def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
+        if self._at_an_edge(theta):
+            return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
+
+    def _at_an_edge(self, theta: npt.NDArray) -> bool:
+        """Whether ``theta`` is where the distribution's own likelihood
+        takes a limit its functions refuse to give (a Hypoexponential's
+        rate rounded to 0 or infinity), which the lean one has not."""
+        edge = getattr(self.model.dist, "_at_an_edge", None)
+        return edge is not None and edge(theta)
 
     def limit_fits(self) -> list[LimitFit]:
         """The models the family tends to at the edges of its parameters'
@@ -178,6 +187,9 @@ class ParametricProblem(LikelihoodProblem):
         (``_PsiBoundSearch.dev_grad_u``); only where there is a lean
         likelihood (``_lr_lean_data``)."""
         m = self.model
+        if self._at_an_edge(theta):
+            # (level there, or the likelihood is 0)
+            return np.zeros(np.size(theta))
         return np.asarray(
             _lean_ll_gradient(m.dist, self.lean_data(), theta),
             dtype=float,
@@ -227,7 +239,11 @@ class ParametricProblem(LikelihoodProblem):
         raw = _unguarded(dist, name)
         lo, hi = (float(v) for v in dist.support)
 
+        inside = getattr(dist, "_off_the_edge", None)
+
         def f(x: npt.NDArray, *theta: Any) -> Any:
+            if inside is not None:
+                theta = inside(theta)
             # (False for a missing x, which takes the full path.)
             if (x >= lo).all() and (x <= hi).all():
                 return raw(dist, x, *theta)
