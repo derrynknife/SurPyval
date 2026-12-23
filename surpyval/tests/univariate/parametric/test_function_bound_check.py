@@ -160,21 +160,22 @@ def test_a_bound_moved_by_one_percent(weibull, ph, which, on, x, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "on, x, alpha_ci, side, reaches",
+    "on, x, alpha_ci, short, reaches",
     [
-        # #1926: the references are a profile in 50 digits
-        ("sf", 9.0, 0.05, 0, 0.6816739),
-        ("quantile", 0.5, 0.01, 0, 10.027409),
+        # #1926: what the search gave, and a profile in 50 digits
+        ("sf", 9.0, 0.05, 0.682055, 0.6816739),
+        ("quantile", 0.5, 0.01, 10.0422, 10.027409),
     ],
 )
-def test_an_offset_exponentials_short_bounds(on, x, alpha_ci, side, reaches):
-    # (when the search is mended these are "agrees")
+def test_an_offset_exponentials_short_bounds(
+    on, x, alpha_ci, short, reaches, monkeypatch
+):
     model = fresh_conformance_fit("Exponential[offset]")
-    with pytest.warns(RuntimeWarning, match="not confirmed"):
-        check = model.bound_check(x, on=on, alpha_ci=alpha_ci, values=reaches)
-    assert check.status[side] == "short", check
-    assert check.status[1 - side] == "agrees", check
-    assert check.status[2] == "on the edge", check
+    right = model.bound_check(x, on=on, alpha_ci=alpha_ci, values=reaches)
+    assert right.status == ["agrees", "agrees", "on the edge"], right
+    _plant(monkeypatch, model, on, [short, right.held[1]])
+    check = model.bound_check(x, on=on, alpha_ci=alpha_ci)
+    assert check.status == ["short", "agrees"], check
 
 
 @pytest.mark.parametrize(

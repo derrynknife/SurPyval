@@ -102,6 +102,9 @@ v0.35 (unreleased)
   under half a second and later ones under a tenth. The values agree with the
   old ones to about 1e-7 or better, and are now exact to the search's own
   tolerance (1e-8).
+- Likelihood-ratio bounds of models with an offset or a limited failure
+  population are faster (#2135): about a quarter less time for a parameter's,
+  on 58 random fits, and a sixth less for a function's. No bound changes.
 
 **Fixed.**
 
@@ -431,6 +434,10 @@ v0.35 (unreleased)
   data allow a failure rate of 0 at the row** (#2008), with an upper bound of
   ``tau``. It is read from the bound on the failure rate, which is constant,
   usually in a few seconds. Other bounds are unchanged.
+- **Likelihood-ratio bounds on a function of an ``Exponential`` with an offset
+  reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
+  on the fits measured, and warned that they were not confirmed. Such a side is
+  now searched again, and warns only where the answer is still not confirmed.
 
 v0.34 (22 December 2026)
 ------------------------
