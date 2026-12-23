@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``49ff66fc``, 2026-12-22. The calls can have been made on earlier code: the data do not record the commit of each.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``49ff66fc``, 2026-12-22. The calls were made on the code of commit ``c3952f57a5dd``, and others not recorded.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -98,15 +98,15 @@ Cells, one per case, bound function and target, and kind:
      - 4
      - 707
    * - offered (no reference recorded)
-     - 1224
-     - 1125
+     - 1235
+     - 1134
      - 18
-     - 1717
-     - 1493
+     - 1728
+     - 1504
      - 145
      - 16
-     - 117
-     - 5855
+     - 118
+     - 5898
    * - offered (reference recorded)
      - 23
      - 20
@@ -130,25 +130,25 @@ Cells, one per case, bound function and target, and kind:
    * - refused (not built)
      - 3
      - 70
-     - 1562
-     - 1543
+     - 1573
+     - 1554
      - 143
      - 0
      - 0
      - 0
-     - 3321
+     - 3343
    * - slow
      - 0
-     - 30
+     - 32
      - 0
      - 4
      - 14
      - 0
      - 0
      - 0
-     - 48
+     - 50
 
-Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 777 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 4 offered cells with a documented parameter (counted as offered); still running at the limit: 48 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 264; not called: 1452 (case and method); for the maintainer's ruling: 6.
+Gaps: 64 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 54 (by case, function, kind and alternative, of 437 distinct alternatives checked); offered with no reference recorded: 777 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 25 cells (counted with the refusals by design), and 4 offered cells with a documented parameter (counted as offered); still running at the limit: 50 cells; disagreements with the registry: 28 cells; bound methods the registry does not declare: 265; not called: 1458 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -307,6 +307,18 @@ Parametric univariate
      - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+6 more)
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+9 more)
+   * - Parametric
+     - cb (sf, ff, Hf, hf, df)
      - ●c
      - ●
      - ◌
@@ -317,18 +329,6 @@ Parametric univariate
      - ·
      - ·
      - BetaGeometric, ExpoWeibull, GeneralizedGamma, NegativeBinomial
-   * - Parametric
-     - cb (sf, ff, Hf, hf, df)
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+8 more)
    * - Parametric
      - cb (sf, ff, Hf, hf, df)
      - ●c
@@ -535,6 +535,18 @@ Parametric univariate
      - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+12 more)
    * - Parametric
      - cs_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+12 more)
+   * - Parametric
+     - cs_cb
      - ●c
      - ●
      - ◌
@@ -545,18 +557,6 @@ Parametric univariate
      - ·
      - ·
      - BetaGeometric, ExpoWeibull, GeneralizedGamma, NegativeBinomial
-   * - Parametric
-     - cs_cb
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+11 more)
    * - Parametric
      - cs_cb
      - ●c
@@ -655,6 +655,18 @@ Parametric univariate
      - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+11 more)
    * - Parametric
      - mean_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+12 more)
+   * - Parametric
+     - mean_cb
      - ●c
      - ●
      - ◌
@@ -665,18 +677,6 @@ Parametric univariate
      - ·
      - ·
      - BetaGeometric, ExpoWeibull, GeneralizedGamma, NegativeBinomial
-   * - Parametric
-     - mean_cb
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+11 more)
    * - Parametric
      - mean_cb
      - ●c
@@ -776,6 +776,18 @@ Parametric univariate
    * - Parametric
      - mrl_cb
      - ●
+     - ⧗
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], GeneralizedF
+   * - Parametric
+     - mrl_cb
+     - ●
      - ●
      - ◌
      - ·
@@ -845,18 +857,6 @@ Parametric univariate
      - ·
      - ·
      - Gamma[offset], Weibull[offset]
-   * - Parametric
-     - mrl_cb
-     - ●
-     - ⧗
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - GeneralizedF
    * - Parametric
      - mrl_cb
      - ●c
@@ -967,6 +967,18 @@ Parametric univariate
      - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, GeneralizedGamma (+6 more)
    * - Parametric
      - param_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+8 more)
+   * - Parametric
+     - param_cb
      - ●c
      - ●
      - ◌
@@ -977,18 +989,6 @@ Parametric univariate
      - ·
      - ·
      - BetaGeometric, ExpoWeibull, NegativeBinomial
-   * - Parametric
-     - param_cb
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+7 more)
    * - Parametric
      - param_cb
      - ●c
@@ -1219,6 +1219,18 @@ Parametric univariate
      - Beta, BirnbaumSaunders, DiscreteWeibull, Gamma, Geometric (+5 more)
    * - Parametric
      - quantile_cb
+     - ●
+     - ●
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset] (+8 more)
+   * - Parametric
+     - quantile_cb
      - ●c
      - ●
      - ◌
@@ -1229,18 +1241,6 @@ Parametric univariate
      - ·
      - ·
      - BetaGeometric, ExpoWeibull, GeneralizedGamma, NegativeBinomial
-   * - Parametric
-     - quantile_cb
-     - ●
-     - ●
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - ConformanceGompertz, Discretize(Weibull), Exponential[lfp], Exponential[offset], Exponential[zi] (+7 more)
    * - Parametric
      - quantile_cb
      - ●c
@@ -1456,7 +1456,7 @@ Parametric univariate
      - ·
      - ·
      - ●
-     - Beta, BirnbaumSaunders, ConformanceGompertz, ExpoWeibull, Exponential (+32 more)
+     - Beta, Beta4[interior], BirnbaumSaunders, ConformanceGompertz, ExpoWeibull (+33 more)
    * - Parametric
      - rmst_cb
      - ●c
@@ -1469,6 +1469,18 @@ Parametric univariate
      - ·
      - ·
      - Beta, BirnbaumSaunders, Gompertz, Gumbel, GumbelLEV (+4 more)
+   * - Parametric
+     - rmst_cb
+     - ●
+     - ⧗
+     - ◌
+     - ·
+     - ●
+     - ◌
+     - ●
+     - ·
+     - ·
+     - Beta4[interior], GeneralizedF
    * - Parametric
      - rmst_cb
      - ●
@@ -1541,18 +1553,6 @@ Parametric univariate
      - ·
      - ·
      - Gamma[offset], Weibull[offset]
-   * - Parametric
-     - rmst_cb
-     - ●
-     - ⧗
-     - ◌
-     - ·
-     - ●
-     - ◌
-     - ●
-     - ·
-     - ·
-     - GeneralizedF
    * - Parametric
      - rmst_cb
      - ●c
@@ -4586,7 +4586,7 @@ A kind that a bound function refuses and that is feasible, ranked by how feasibl
 - **medium**: MultiState, ``method='bca'`` on cb(on='occupancy'): the case bootstrap with a jackknife. Refused (not built). Cases: MultiState.
 - **medium**: NonParametricCounting, ``method='bca'`` on mcf_cb: the case bootstrap with a jackknife. Refused (not built). Cases: NonParametricCounting.
 - **medium**: PanelCountMCF, ``method='bca'`` on mcf_cb: the case bootstrap with a jackknife. Refused (not built). Cases: PanelCountMCF.
-- **medium**: Parametric, ``method='parametric_bootstrap'`` on param_cb, cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, mrl_cb, quantile_cb, rmst_cb: simulate from the fit and refit. Refused (not built). Cases: Bernoulli, Beta, BetaGeometric, Binomial, BirnbaumSaunders, ConformanceGompertz (+43 more).
+- **medium**: Parametric, ``method='parametric_bootstrap'`` on param_cb, cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, mrl_cb, quantile_cb, rmst_cb: simulate from the fit and refit. Refused (not built). Cases: Bernoulli, Beta, Beta4[interior], BetaGeometric, Binomial, BirnbaumSaunders (+44 more).
 - **medium**: ParametricRegressionModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb: simulate from the fit and refit. Refused (not built). Cases: ExponentialAFT, ExponentialAH, ExponentialPH, ExponentialPO, GammaAFT, GammaAH (+36 more).
 - **medium**: DistributionalRegressionModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), cb(on='Hf'), cb(on='hf'), cb(on='df'), cs_cb, mean_cb, param_cb, quantile_cb, rmst_cb: simulate from the fit and refit. Refused (not built). Cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated, GammaDistributional, GammaMixtureCure (+17 more).
 - **medium**: CopulaModel, ``method='parametric_bootstrap'`` on cb(on='sf'), cb(on='ff'), kendall_tau_cb, param_cb, spearman_rho_cb: simulate from the fit and refit. Refused (not built). Cases: AMHCopula, ClaytonCopula, ClaytonCopula[margins=KaplanMeier], ClaytonCopula[rotation=180], FrankCopula, GaussianCopula (+9 more).
@@ -4753,7 +4753,7 @@ An offered kind with no entry in ``REFERENCE_TESTS`` or ``COVERAGE_STUDIES``: no
 - PanelCountRegression: mcf_cb ``bootstrap`` (1).
 - PanelMultiState: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (1); param_cb ``bca`` (2); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (1).
 - PanelMultiStateRegression: cb(on='occupancy') ``bca`` (2); cb(on='occupancy') ``bootstrap`` (2); cb(on='occupancy') ``lr`` (2); cb(on='occupancy') ``wald`` (2); param_cb ``bca`` (1); param_cb ``bootstrap`` (2); param_cb ``lr`` (1); param_cb ``wald`` (2); sojourn_cb ``bca`` (2); sojourn_cb ``bootstrap`` (2); sojourn_cb ``lr`` (2); sojourn_cb ``wald`` (2).
-- Parametric: cb(on='Hf') ``bca`` (44); cb(on='Hf') ``bootstrap`` (39); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (20); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (18); cb(on='df') ``bca`` (42); cb(on='df') ``bootstrap`` (37); cb(on='df') ``lr`` (20); cb(on='df') ``wald`` (18); cb(on='ff') ``bca`` (44); cb(on='ff') ``bootstrap`` (39); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (20); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (18); cb(on='hf') ``bca`` (42); cb(on='hf') ``bootstrap`` (37); cb(on='hf') ``lr`` (20); cb(on='hf') ``wald`` (18); cb(on='sf') ``bca`` (41); cb(on='sf') ``bootstrap`` (36); cb(on='sf') ``lr`` (18); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (18); cs_cb ``bca`` (46); cs_cb ``bootstrap`` (46); cs_cb ``lr`` (20); cs_cb ``wald`` (19); mean_cb ``bca`` (46); mean_cb ``bootstrap`` (46); mean_cb ``exact`` (1); mean_cb ``lr`` (20); mean_cb ``wald`` (18); mrl_cb ``bca`` (44); mrl_cb ``bootstrap`` (39); mrl_cb ``lr`` (31); mrl_cb ``wald`` (18); param_cb ``bca`` (43); param_cb ``bootstrap`` (38); param_cb ``jeffreys`` (1); param_cb ``lr`` (18); param_cb ``pivotal`` (2); param_cb ``wald`` (19); quantile_cb ``bca`` (41); quantile_cb ``bootstrap`` (36); quantile_cb ``lr`` (20); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (18); rmst ``default`` (37); rmst_cb ``bca`` (38); rmst_cb ``bootstrap`` (33); rmst_cb ``lr`` (28); rmst_cb ``wald`` (17).
+- Parametric: cb(on='Hf') ``bca`` (45); cb(on='Hf') ``bootstrap`` (40); cb(on='Hf') ``exact`` (4); cb(on='Hf') ``lr`` (21); cb(on='Hf') ``pivotal`` (2); cb(on='Hf') ``wald`` (19); cb(on='df') ``bca`` (43); cb(on='df') ``bootstrap`` (38); cb(on='df') ``lr`` (21); cb(on='df') ``wald`` (19); cb(on='ff') ``bca`` (45); cb(on='ff') ``bootstrap`` (40); cb(on='ff') ``exact`` (4); cb(on='ff') ``lr`` (21); cb(on='ff') ``pivotal`` (2); cb(on='ff') ``wald`` (19); cb(on='hf') ``bca`` (43); cb(on='hf') ``bootstrap`` (38); cb(on='hf') ``lr`` (21); cb(on='hf') ``wald`` (19); cb(on='sf') ``bca`` (42); cb(on='sf') ``bootstrap`` (37); cb(on='sf') ``lr`` (19); cb(on='sf') ``pivotal`` (1); cb(on='sf') ``wald`` (19); cs_cb ``bca`` (47); cs_cb ``bootstrap`` (47); cs_cb ``lr`` (21); cs_cb ``wald`` (20); mean_cb ``bca`` (47); mean_cb ``bootstrap`` (47); mean_cb ``exact`` (1); mean_cb ``lr`` (21); mean_cb ``wald`` (19); mrl_cb ``bca`` (45); mrl_cb ``bootstrap`` (40); mrl_cb ``lr`` (31); mrl_cb ``wald`` (19); param_cb ``bca`` (44); param_cb ``bootstrap`` (39); param_cb ``jeffreys`` (1); param_cb ``lr`` (19); param_cb ``pivotal`` (2); param_cb ``wald`` (20); quantile_cb ``bca`` (42); quantile_cb ``bootstrap`` (37); quantile_cb ``lr`` (21); quantile_cb ``pivotal`` (1); quantile_cb ``wald`` (19); rmst ``default`` (38); rmst_cb ``bca`` (39); rmst_cb ``bootstrap`` (34); rmst_cb ``lr`` (28); rmst_cb ``wald`` (18).
 - ParametricCompetingRisks: cb(on='Hf') ``bca`` (2); cb(on='Hf') ``bootstrap`` (2); cb(on='Hf') ``lr`` (2); cb(on='Hf') ``wald`` (2); cb(on='cif') ``bca`` (2); cb(on='cif') ``bootstrap`` (2); cb(on='cif') ``lr`` (2); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (2); cb(on='ff') ``bootstrap`` (2); cb(on='ff') ``lr`` (2); cb(on='ff') ``wald`` (2); cb(on='sf') ``bca`` (2); cb(on='sf') ``bootstrap`` (2); cb(on='sf') ``lr`` (2); cb(on='sf') ``wald`` (1); rmtl ``bca`` (2); rmtl ``bootstrap`` (2); rmtl ``lr`` (2); rmtl ``wald`` (1).
 - ParametricCompetingRisksRegression: cb(on='Hf') ``bca`` (1); cb(on='Hf') ``bootstrap`` (1); cb(on='Hf') ``lr`` (1); cb(on='Hf') ``wald`` (1); cb(on='cif') ``bca`` (1); cb(on='cif') ``bootstrap`` (1); cb(on='cif') ``lr`` (1); cb(on='cif') ``wald`` (1); cb(on='ff') ``bca`` (1); cb(on='ff') ``bootstrap`` (1); cb(on='ff') ``lr`` (1); cb(on='ff') ``wald`` (1); cb(on='sf') ``bca`` (1); cb(on='sf') ``bootstrap`` (1); cb(on='sf') ``lr`` (1); cb(on='sf') ``wald`` (1).
 - ParametricMultiState: cb(on='occupancy') ``bca`` (4); cb(on='occupancy') ``bootstrap`` (4); cb(on='occupancy') ``lr`` (3); cb(on='occupancy') ``wald`` (2); length_of_stay_cb ``bca`` (4); length_of_stay_cb ``bootstrap`` (4); length_of_stay_cb ``lr`` (3); length_of_stay_cb ``wald`` (3).
@@ -4830,6 +4830,8 @@ A call whose every number is nan, with a warning that says why and names a bound
 Still running at the limit
 --------------------------
 
+- Beta4[interior]: ``model.mrl_cb(x, method='lr', on='mrl')``: did not finish in 300 s
+- Beta4[interior]: ``model.rmst_cb(*args, method='lr')``: did not finish in 300 s
 - ExpoWeibull: ``model.mrl_cb(x, method='lr', on='mrl')``: did not finish in 300 s
 - ExpoWeibull: ``model.rmst_cb(*args, method='lr')``: did not finish in 300 s
 - GeneralizedF: ``model.mrl_cb(x, method='lr', on='mrl')``: did not finish in 300 s
@@ -5026,6 +5028,7 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - Beta4: ``quantile_cb`` (not feasible 4, refused 2)
 - Beta4: ``rmst`` (refused 1)
 - Beta4: ``rmst_cb`` (not feasible 4, refused 2)
+- Beta4[interior]: ``rmst`` (offered 1)
 - BetaGeometric: ``rmst`` (refused 1)
 - BetaGeometric: ``rmst_cb`` (refused 6)
 - Binomial: ``cb`` (refused 6)
@@ -5277,22 +5280,22 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``activation_energy`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): the life model's parameter's param_cb (swept) scaled by Boltzmann's constant, refused for a life model that is not thermally activated; checked in regression/test_accelerated_life.py
 - ``baseline`` (5 cases: CauseSpecificProportionalIntensity, CoxPH[bayes], DiscreteTimeRegression, DiscreteTimeRegression[logit,constant] (+1 more)): left out of the conformance sweep (NOT_SWEPT): a Bayesian Cox fit's posterior of the baseline's cumulative hazard at its own cuts (a table, not a function of the case's times): checked against the exact posterior by numerical integration in tests/bayes/test_cox_bayes.py
 - ``bootstrap_cb`` (4 cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull): reading it raised AttributeError
-- ``bound_check`` (116 cases: Bernoulli, Beta, Beta4, BetaGeometric (+112 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
+- ``bound_check`` (117 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+113 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (68 cases: CauseSpecificProportionalIntensity, ExponentialAFT, ExponentialAH, ExponentialDistributional (+64 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
 - ``coefficients`` (8 cases: CauseSpecificAndersenGill, CauseSpecificProportionalIntensity, FineGray, FineGray[cluster] (+4 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
 - ``compare`` (19 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+15 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (85 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+81 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
-- ``coverage_check`` (116 cases: Bernoulli, Beta, Beta4, BetaGeometric (+112 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
-- ``diagnose`` (189 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+185 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
+- ``coverage_check`` (117 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+113 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
+- ``diagnose`` (190 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+186 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
 - ``forecast`` (9 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity, CoxLewis[frailty=gamma] (+5 more)): left out of the conformance sweep (NOT_SWEPT): a prediction interval of a count (surpyval.forecast), where alpha_ci is its level, not a confidence bound's; checked in recurrent/test_event_marks.py
 - ``frailties`` (17 cases: CoxFrailty, CoxFrailty[inverse_gaussian], CoxFrailty[positive_stable], CoxLewis[frailty=gamma] (+13 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cluster's predicted frailty with the interval of its distribution given the cluster's history (not a confidence bound on a function; checked against the gamma posterior and by quadrature in recurrent/test_shared_frailty.py)
-- ``get_plot_data`` (56 cases: Bernoulli, Beta, Beta4, BetaGeometric (+52 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
+- ``get_plot_data`` (57 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+53 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
 - ``growth`` (3 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity): left out of the conformance sweep (NOT_SWEPT): a table of each cause's trend parameter (param_cb's interval), its test and the cause's iif_cb / mtbf_cb (swept) at one time; checked against them in recurrent/test_event_marks.py
 - ``hazard_ratios`` (1 cases: CoxPH[bayes]): left out of the conformance sweep (NOT_SWEPT): a Bayesian Cox fit's hazard ratios: exp of each coefficient's posterior median and of its param_cri (swept), checked against them in tests/bayes/test_cox_bayes.py
 - ``life_parameter_covariance`` (3 cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline]): left out of the conformance sweep (NOT_SWEPT): a covariance, not an interval
-- ``likelihood_contour`` (51 cases: Bernoulli, Beta, Beta4, BetaGeometric (+47 more)): left out of the conformance sweep (NOT_SWEPT): a joint confidence region of two parameters, not an interval; checked against WeibullR's MLEcontour in parametric/test_likelihood_contour.py
+- ``likelihood_contour`` (52 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+48 more)): left out of the conformance sweep (NOT_SWEPT): a joint confidence region of two parameters, not an interval; checked against WeibullR's MLEcontour in parametric/test_likelihood_contour.py
 - ``parameter_cb`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): reading it raised AttributeError
-- ``plot`` (162 cases: ARA, ARI, AalenAdditive, AndersenGill (+158 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of a swept method
+- ``plot`` (163 cases: ARA, ARI, AalenAdditive, AndersenGill (+159 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of a swept method
 - ``plot_life_stress`` (65 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+61 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of the life at each stress, mean_cb and quantile_cb's (swept)
 - ``plot_parameter`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of param_cb(name, Z=...), a swept method
 - ``plot_partial_effects`` (73 cases: CompetingRisksProportionalHazards[Cox], CompetingRisksProportionalHazards[Fine-Gray], CoxPH, CoxPH[strata] (+69 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of cb, a swept method (#876)
@@ -5313,6 +5316,8 @@ Finished when timed alone
 Calls still running at the limit during the collection that finished when called again alone, and how long they took; their cells show what they returned.
 
 - Beta: mrl_cb ``lr``: 125 s, offered
+- Beta4[interior]: cb(on='sf') ``lr``: 140 s, offered
+- Beta4[interior]: cb(on='ff') ``lr``: 112 s, offered
 - BetaGeometric: mrl_cb ``lr``: 195 s, offered
 - GammaZeroInflated: mean_cb ``lr``: 113 s, offered
 - LogNormalZeroInflated: mean_cb ``lr``: 46 s, offered
@@ -5447,12 +5452,12 @@ Offered cells whose coverage a user can measure on their own fit with ``coverage
   - PanelMultiState has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (PanelMultiState, PanelMultiState[misclassification])
 - PanelMultiStateRegression: 0 of 23 offered cells
   - PanelMultiStateRegression has no coverage_check yet (plain parametric models and parametric regressions first; the other families follow, DECISIONS.md, 18 Dec 2026): simulate data sets from the fit by hand, refit each and count (PanelMultiStateRegression, PanelMultiStateRegression[misclassification])
-- Parametric: 902 of 2006 offered cells
+- Parametric: 934 of 2049 offered cells
   - coverage_check does not yet simulate a discrete distribution: its data are not the lifetimes and right-censoring the check reproduces. To check a coverage there, simulate data sets with model.random (or random_data), censor them as your study was, refit each and count the bounds that hold the model's value; or use a bootstrap bound (method='bootstrap'), which resamples the data as they are. (Bernoulli, BetaGeometric, Binomial, DiscreteWeibull (+5 more))
-  - coverage_check does not take cs_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, BirnbaumSaunders, ExpoWeibull, Exponential (+25 more))
-  - coverage_check does not take mrl_cb on mrl yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, BirnbaumSaunders, ExpoWeibull, Exponential (+23 more))
-  - coverage_check does not take rmst_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, BirnbaumSaunders, ExpoWeibull, Exponential (+25 more))
-  - coverage_check does not take rmst yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, BirnbaumSaunders, ExpoWeibull, Exponential (+22 more))
+  - coverage_check does not take cs_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+26 more))
+  - coverage_check does not take mrl_cb on mrl yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+24 more))
+  - coverage_check does not take rmst_cb yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+26 more))
+  - coverage_check does not take rmst yet (it checks cb on sf, ff, Hf, hf and df, param_cb, quantile_cb and mean_cb) (Beta, Beta4[interior], BirnbaumSaunders, ExpoWeibull (+23 more))
   - coverage_check does not yet simulate a custom distribution: its data are not the lifetimes and right-censoring the check reproduces. To check a coverage there, simulate data sets with model.random (or random_data), censor them as your study was, refit each and count the bounds that hold the model's value; or use a bootstrap bound (method='bootstrap'), which resamples the data as they are. (ConformanceGompertz)
   - coverage_check does not yet simulate a limited-failure (lfp=True) model: its never-failing or dead-on-arrival units need a design of their own. Use random_data to simulate it by hand and refit each data set, or a bootstrap bound (method='bootstrap'). (Exponential[lfp], Gamma[lfp], LogNormal[lfp], Weibull[lfp-counts] (+1 more))
   - coverage_check does not yet simulate a zero-inflated model: its never-failing or dead-on-arrival units need a design of their own. Use random_data to simulate it by hand and refit each data set, or a bootstrap bound (method='bootstrap'). (Exponential[zi], Gamma[zi], LogNormal[zi], Weibull[zi])
