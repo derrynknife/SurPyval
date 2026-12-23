@@ -17,13 +17,17 @@ import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import exp1
-from scipy.stats import chi2
+from scipy.stats import chi2, norm
 
 import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.tests.conformance.registry import CASE_BY_NAME
-from surpyval.univariate.parametric import BoundCheck, _bound_check
+from surpyval.univariate.parametric import (
+    BoundCheck,
+    _bound_check,
+    _function_check,
+)
 from surpyval.univariate.parametric._likelihood_ratio import (
     ParametricSearches,
 )
@@ -847,3 +851,115 @@ def test_an_infinite_mean_of_a_family_known_for_it_says_it_can_be_finite(
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.mean_cb(alpha_ci=0.05, method="lr")
+
+
+# -- a refit at the lower of two maxima ------------------------------------
+
+#: 8 lives, each with its own left truncation.
+X_EIGHT = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778]
+X_EIGHT += [3.94442]
+TL_EIGHT = [0.08479, 0.30546, 0.55904, 0.35951, 1.94731, 0.12529, 0.28622]
+TL_EIGHT += [0.63189]
+
+
+#: 20 lives in one window.
+X_TWENTY = [3.882578, 5.550245, 8.208459, 6.049881, 6.175604, 6.566615]
+X_TWENTY += [4.509521, 3.923751, 9.969051, 8.312377, 5.520997, 6.771432]
+X_TWENTY += [8.967053, 6.663781, 8.239137, 6.948684, 9.238394, 7.88358]
+X_TWENTY += [6.938003, 8.598168]
+
+
+def _least_drop(model, sf):
+    """The least drop of a BirnbaumSaunders with ``sf(2.343177)`` held, over
+    a fine grid of its alpha (which then gives beta)."""
+    log_alpha = np.linspace(-1.5, 9.0, 4001)
+    # sqrt(x / beta) - sqrt(beta / x) = -alpha * qnorm(sf)
+    half = -0.5 * np.exp(log_alpha) * norm.ppf(sf)
+    beta = 2.343177 / (half + np.sqrt(half**2 + 1.0)) ** 2
+    neg_ll = [
+        model.dist._neg_ll_func(model.surv_data, a, b, 0.0, 0.0, 1.0)
+        for a, b in zip(np.exp(log_alpha), beta)
+    ]
+    return 2.0 * (np.nanmin(neg_ll) - model.neg_ll())
+
+
+def test_a_function_held_where_the_likelihood_has_two_maxima(monkeypatch):
+    # Followed from the estimate the refit is at the nearer maximum, whose
+    # drop is 4.52 at 0.113, where 3.84 is allowed; the other's is 2.81
+    model = surv.BirnbaumSaunders.fit(X_EIGHT, tl=TL_EIGHT)
+    # (the bound is planted, 3.8415 by the nearer maximum: it is short, and
+    # was "agrees")
+    monkeypatch.setattr(
+        model,
+        "cb",
+        lambda *a, **k: np.array([0.126043738528]),
+        raising=False,
+    )
+    check = model.bound_check(
+        2.343177, on="sf", bound="lower", alpha_ci=0.025, values=0.113
+    )
+    assert check.status == ["short", "inside, past the bound"], check
+    for held, drop in zip(check.held, check.drop):
+        assert drop == pytest.approx(_least_drop(model, held), abs=1e-4)
+
+
+def test_a_parameter_held_where_the_likelihood_has_two_maxima():
+    # With alpha held at 4.118 the refit from the estimate is at the nearer
+    # maximum over beta, whose drop is 1.99 where 1.64 is allowed: it said
+    # "outside". The other's is 0.22
+    model = surv.BirnbaumSaunders.fit(X_TWENTY, tl=3.651091, tr=10.18542)
+    check = model.bound_check("alpha", alpha_ci=0.2, values=4.118)
+    assert check.status == ["agrees", "open", "inside"], check
+    least = min(
+        model.dist._neg_ll_func(model.surv_data, 4.118, b, 0.0, 0.0, 1.0)
+        for b in np.geomspace(1e-3, 1e6, 8001)
+    )
+    assert check.drop[2] == pytest.approx(
+        2 * (least - model.neg_ll()), abs=1e-4
+    )
+
+
+def test_a_refit_that_has_not_settled_does_not_replace_one_on_the_edge():
+    # Its drop was 0.00002 smaller, and the right bound "not confirmed"
+    r = np.random.default_rng(3008)
+    u = r.uniform(0.0, 0.6, r.integers(8, 45))
+    x = surv.InverseGaussian.qf(u, 30.0, 40.0)
+    model = surv.InverseGaussian.fit(
+        x, tr=surv.InverseGaussian.qf(0.6, 30.0, 40.0)
+    )
+    check = model.bound_check(
+        0.1, on="quantile", alpha_ci=0.1, bound="upper", method="lr"
+    )
+    assert check.status == ["agrees"]
+
+
+def test_a_likelihood_without_its_digits_is_no_better_maximum():
+    # In a window with 7% of the lives a LogNormal's probability of it, at a
+    # sigma of 2e13, is 8e-15: a difference with no digits left. The look
+    # for another maximum took the noise for one: a drop of 1.24, "short"
+    # (1.667 there in exact arithmetic), of a right bound
+    rng = np.random.default_rng(77001)
+    u = rng.uniform(0.9, 0.97, rng.integers(6, 25))
+    tl, tr = surv.LogNormal.qf([0.9, 0.97], 3.0, 0.7)
+    model = surv.LogNormal.fit(surv.LogNormal.qf(u, 3.0, 0.7), tl=tl, tr=tr)
+    check = model.bound_check("mu", alpha_ci=0.1, bound="upper")
+    assert check.status == ["agrees"], check
+
+
+def test_what_a_windows_probability_has_lost_is_worked_out():
+    data = surv.SurpyvalData([2.0, 3.0], tl=[1.0, -np.inf], tr=[4.0, 9.0])
+    # Exponential: exp(-r) - exp(-4 r) is about 3 r, of two numbers near 1;
+    # a window with one end has no difference
+    for rate in (1e-3, 1e-9):
+        found = _function_check._window_error(
+            surv.Exponential, data, np.array([rate]), 0.0
+        )
+        assert found == pytest.approx(
+            4 * np.finfo(float).eps * 4 * rate / (3 * rate), rel=0.01
+        )
+    for sigma in (1e3, 1e9):
+        found = _function_check._window_error(
+            surv.Normal, data, np.array([0.0, sigma]), 0.0
+        )
+        lost = 0.5 / (3 / sigma * norm.pdf(0))
+        assert found == pytest.approx(4 * np.finfo(float).eps * lost, rel=0.01)

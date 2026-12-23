@@ -1035,6 +1035,12 @@ v0.35 (unreleased)
   ``mrl``, and so ``mrl_cb``, comes from one fixed rule in place of an adaptive
   integral: half a millisecond a value for 0.1 s and more, and up to 94 s with
   ``P`` next to 0.
+- **``bound_check`` on truncated data finds the higher of two maxima (#2043,
+  #2100).** With a parameter or a function held it could stay at the lower one:
+  a bound that was short "agreed", and a value inside the region, given in
+  ``values=``, was "outside". For a distribution with two parameters to fit it
+  now looks everywhere the held value allows. With more, a value that seems to
+  be outside is followed from the estimate, as a bound is.
 
 v0.34 (22 December 2026)
 ------------------------
