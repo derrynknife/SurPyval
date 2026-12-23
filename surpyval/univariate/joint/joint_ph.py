@@ -47,6 +47,7 @@ from ._likelihood import (
     MarkerPaths,
     Model,
     PathFunction,
+    at_their_modes,
     block_labels,
     check_integration,
     check_lag,
@@ -3333,6 +3334,9 @@ def _maximise(
     )
     if verified and runaway:
         verified = False
+    # The nodes at the answer are where each item's integrand is
+    settled = at_their_modes(layout.unpack(u), model, arrays, starts)
+    verified = verified and settled
     if not verified:
         reason = None
         if runaway:
@@ -3347,6 +3351,11 @@ def _maximise(
             reason = "the Hessian is not positive definite there"
         elif not flat:
             reason = "the gradient is not zero there"
+        elif not settled:
+            reason = (
+                "the search for an item's own path parameters did not "
+                "settle, so its part of the likelihood may be off"
+            )
         warn_unverified("The joint fit", reason)
     return u, value, cov_u, "verified" if verified else "unverified"
 
