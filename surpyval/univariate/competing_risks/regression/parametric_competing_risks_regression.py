@@ -1112,7 +1112,7 @@ class ParametricCompetingRisksRegression(
                         n_boot=n_boot,
                         random_state=random_state,
                     )
-                return np.asarray(out, dtype=float)
+                return np.asarray(out, dtype=float)[()]
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
