@@ -19,7 +19,8 @@ but one, and the last one's slice of it is worked out at each grid point:
 in closed form with Lambert's W where the likelihood allows (a Weibull's
 ``log(alpha)`` on exact, right-censored and left-truncated data), else by
 bisection. Neighbouring grid points in the region are joined, and the piece
-that holds the estimate is kept: a bound is an end of that piece. ``sf``,
+that holds the estimate is kept: a bound is an end of that piece, or of
+another whose values overlap it (an ``ExpoWeibull``'s, #2091). ``sf``,
 ``quantile`` and the parameters are monotone along a slice, so their
 extremes are at its ends. From the best few points of the grid the
 extreme is polished by a constrained search, then by ever smaller grids
@@ -51,6 +52,7 @@ data (a slice need not be one piece).
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime
 import math
 import multiprocessing
@@ -355,6 +357,9 @@ class Likelihood:
         if self.model == "Weibull offset":
             low[0] = min(math.log(1e-12 * self.w), at[0] - 1.0)
             high[0] = max(math.log(1e4 * self.w), at[0] + 1.0)
+        if self.model == "ExpoWeibull":
+            # (the power law it tends to as beta grows is reached slowly)
+            high[1] = at[1] + 12.0
         if self.model == "Weibull lfp":
             high[0], low[2], high[2] = at[0] + 16.0, 0.0, 1.0
         if self.model in ("WeibullPH", "WeibullAFT"):
@@ -481,6 +486,61 @@ class Likelihood:
             out += self.hazard(q, x, z) @ n
         return np.where(np.isfinite(out), out, -np.inf)
 
+    def greatest_limit(self) -> float:
+        """The greatest log-likelihood of the two families that an
+        ExpoWeibull tends to and has no member of: the Frechet (``mu``
+        grows without end) and the power law ``(x / b)^k`` up to ``b``
+        (``beta`` does). A fit that runs off towards one is judged from
+        it, not from where it stopped, and gets there too slowly for the
+        scan. (The other models are followed to the scan's limits.)"""
+        if self.model != "ExpoWeibull":
+            return -math.inf
+        x, _, n = self.exact
+        left, until, right = self.left[0], self.until[0], self.right[0]
+        with np.errstate(all="ignore"):
+
+            def total(log_cdf: Callable, log_pdf: Callable) -> np.ndarray:
+                out = log_pdf(x) @ n
+                low, high = log_cdf(left), log_cdf(until)
+                out = out + (high + np.log(-np.expm1(low - high))) @ (
+                    self.left[2]
+                )
+                out = out + np.log(-np.expm1(log_cdf(right))) @ self.right[2]
+                return np.where(np.isnan(out), -np.inf, out)
+
+            def frechet(a: np.ndarray, k: np.ndarray) -> np.ndarray:
+                a, k = a[:, None], np.exp(k)[:, None]
+
+                def log_pdf(t: np.ndarray) -> np.ndarray:
+                    u = -k * (np.log(t) - a)
+                    return np.log(k) - np.log(t) + u - np.exp(u)
+
+                return total(lambda t: -np.exp(-k * (np.log(t) - a)), log_pdf)
+
+            def power(b: np.ndarray, k: np.ndarray) -> np.ndarray:
+                b, k = b[:, None], np.exp(k)[:, None]
+
+                def log_cdf(t: np.ndarray) -> np.ndarray:
+                    return np.minimum(k * (np.log(t) - b), 0.0)
+
+                def log_pdf(t: np.ndarray) -> np.ndarray:
+                    inside = np.log(t) <= b
+                    return np.where(
+                        inside, np.log(k) - np.log(t) + log_cdf(t), -np.inf
+                    )
+
+                return total(log_cdf, log_pdf)
+
+            first, last = math.log(self.reach[0]), math.log(self.reach[1])
+            wide = last - first
+            shape = -math.log(max(wide, 1e-9))
+            # (b is at the last known failure, or past it)
+            least = math.log(x.max()) if len(x) else first
+            return max(
+                _highest(frechet, (first - wide, last + wide), shape),
+                _highest(power, (least, last + 5.0 * wide), shape),
+            )
+
     def held(
         self, target: tuple[str, Any], v: float
     ) -> tuple[int, Callable] | None:
@@ -569,9 +629,19 @@ class Likelihood:
     def place(
         self, target: tuple[str, Any], v: float, g: np.ndarray
     ) -> np.ndarray:
-        """The ``log(alpha)`` of an ExpoWeibull at each row of ``g`` that
-        puts the target, not ``beta`` or ``mu``, at the scaled value
-        ``v``."""
+        """The last coordinate of an ExpoWeibull, or of a Weibull with an
+        offset, at each row of ``g`` that puts the target, one that the
+        grid's coordinates do not decide, at the scaled value ``v``."""
+        if self.model == "Weibull offset":
+            gap = np.exp(g[:, 0])
+            beta = np.exp(g[:, 1]) * (gap + self.w)
+            s = np.full(len(g), v)
+            if target[0] == "sf":
+                s = np.log(target[1] - self.m + gap) + v / beta
+            elif target[0] == "quantile":
+                inner = math.log(-math.log1p(-target[1]))
+                s = np.log(v * self.w + gap) - inner / beta
+            return self.from_log_scale(g, s)
         if target[0] == "param":
             return np.full(len(g), v)
         if target[0] == "quantile":
@@ -621,6 +691,26 @@ class Likelihood:
             if self.model == "Weibull offset":
                 return self.m + self.w * value
         return float(np.exp(value))
+
+
+def _highest(f: Callable, ends: tuple[float, float], shape: float) -> float:
+    """The greatest value of ``f`` on its first argument between ``ends``
+    and the second within 6 of ``shape``: a grid, then ever smaller ones
+    about the best of the last."""
+    axes = [np.linspace(*ends, 101), np.linspace(shape - 6, shape + 6, 101)]
+    top = -math.inf
+    for _ in range(12):
+        a, k = (v.ravel() for v in np.meshgrid(*axes, indexing="ij"))
+        values = f(a, k)
+        i = int(np.argmax(values))
+        top = max(top, float(values[i]))
+        steps = [v[1] - v[0] for v in axes]
+        axes = [
+            np.linspace(at - 5 * step, at + 5 * step, 41)
+            for at, step in zip((a[i], k[i]), steps, strict=True)
+        ]
+        axes[0] = np.maximum(axes[0], ends[0])
+    return top
 
 
 class Slices:
@@ -821,16 +911,20 @@ class Reference:
         self.low, self.high = like.limits(given)
         self.at_fit = float(like(given)[0])
         self.hat = self._maximum(given)
-        self.best = float(like(self.hat)[0])
+        self.top = float(like(self.hat)[0])
+        self.best = max(self.top, like.greatest_limit())
         self.regions: dict[float, tuple] = {}
         self.box = self._first_box()
+        self.others: list[Reference] | None = None
 
     def _maximum(self, start: np.ndarray) -> np.ndarray:
-        """The likelihood's maximum next to the fit's estimate."""
+        """The likelihood's maximum next to the fit's estimate; where it
+        rises without end, its highest point within the scan's limits (a
+        step that is too short to find the top doubles)."""
         g, like = start[:-1].copy(), self.like
         wide = np.full(self.k - 1, 0.1)
         at = g
-        for _ in range(40):
+        for _ in range(100):
             axes = [
                 np.clip(c + w * np.linspace(-1, 1, 9), lo, hi)
                 for c, w, lo, hi in zip(at, wide, self.low, self.high)
@@ -842,6 +936,7 @@ class Reference:
             moved = np.abs(grid[i] - at) >= 0.99 * wide
             at = grid[i]
             self.peak = float(s.peak[i])
+            wide = np.where(moved, 2.0 * wide, wide)
             if not moved.any():
                 wide = wide / 3.0
             if wide.max() < 1e-7:
@@ -851,6 +946,7 @@ class Reference:
     def _first_box(self) -> list[tuple[float, float]]:
         """Two standard errors or so each way, from the curvature."""
         g, box = self.hat[:-1], []
+        top = self.like.slices(g[None]).top[0]
         for j in range(self.k - 1):
             sides = []
             for side, limit in ((-1, self.low[j]), (1, self.high[j])):
@@ -858,7 +954,7 @@ class Reference:
                 while wide < 100.0:
                     point = g.copy()
                     point[j] = np.clip(g[j] + side * wide, *self._limits(j))
-                    drop = self.best - self.like.slices(point[None]).top[0]
+                    drop = top - self.like.slices(point[None]).top[0]
                     if drop > 1.0 or point[j] == limit:
                         break
                     wide *= 1.5
@@ -948,8 +1044,79 @@ class Reference:
         return bool(((g[:, 0] <= self.low[0] + 1e-9) & (shape < 1)).any())
 
     def end(self, target: tuple[str, Any], c: float, side: int) -> End:
-        """The least (``side`` -1) or greatest (1) value of ``target``
-        over the piece at the critical value ``c``."""
+        """The least (``side`` -1) or greatest (1) value of ``target`` in
+        the connected range of its values that holds the estimate's, at the
+        critical value ``c``: the values over the piece, and over any other
+        piece whose values overlap them (DECISIONS.md, #2091)."""
+        out = self._end(target, c, side)
+        left = [p for p in self._pieces() if p.top >= self.best - 0.5 * c]
+        joined = True
+        while joined and not out.open:
+            joined = False
+            for piece in left:
+                near = piece._end(target, c, -side)
+                if side * (near.value - out.value) > 0:
+                    continue
+                left.remove(piece)
+                far = piece._end(target, c, side)
+                if side * (far.value - out.value) > 0:
+                    out, joined = far, True
+                break
+        return out
+
+    def _pieces(self) -> list[Reference]:
+        """This reference about each other peak of an ExpoWeibull's profile
+        likelihood along either of the grid's coordinates, where the region
+        can have a piece of its own (the power law, as ``beta`` grows). The
+        profile is followed from the estimate out to the scan's limits."""
+        if self.others is not None:
+            return self.others
+        self.others = []
+        if self.like.model != "ExpoWeibull":
+            return self.others
+        for j in (0, 1):
+            for limit in self._limits(j):
+                g, tops, points = self.hat[:-1], [self.best], [self.hat]
+                for v in np.linspace(g[j], limit, 41)[1:]:
+                    q = self._profile(j, float(v), points[-1])
+                    points.append(q)
+                    tops.append(float(self.like(q)[0]))
+                for i in range(1, 41):
+                    after = tops[i + 1] if i < 40 else -np.inf
+                    if tops[i - 1] < tops[i] - 1e-6 and tops[i] >= after:
+                        self._add_piece(points[i], tops[i])
+        return self.others
+
+    def _profile(self, j: int, v: float, near: np.ndarray) -> np.ndarray:
+        """The maximum with coordinate ``j`` of the grid at ``v``, followed
+        from ``near``."""
+        at, wide = float(near[1 - j]), 0.5
+        for _ in range(40):
+            line = np.empty((9, 2))
+            line[:, j] = v
+            line[:, 1 - j] = np.clip(
+                at + wide * np.linspace(-1, 1, 9), *self._limits(1 - j)
+            )
+            s = self.like.slices(line)
+            i = int(np.argmax(s.top))
+            if abs(line[i, 1 - j] - at) < 0.99 * wide:
+                wide /= 4.0
+            at = float(line[i, 1 - j])
+            if wide < 1e-5:
+                break
+        return np.append(line[i], s.peak[i])
+
+    def _add_piece(self, q: np.ndarray, top: float) -> None:
+        assert self.others is not None
+        if any(np.abs(p.hat - q).max() < 0.5 for p in self.others):
+            return
+        piece = copy.copy(self)
+        piece.hat, piece.top, piece.regions = q, top, {}
+        piece.box, piece.others = piece._first_box(), []
+        self.others.append(piece)
+
+    def _end(self, target: tuple[str, Any], c: float, side: int) -> End:
+        """``end``, over the piece about ``self.hat`` alone."""
         like = self.like
         if self.corner(c):
             known = self._corner_end(target, side)
@@ -979,7 +1146,8 @@ class Reference:
             q, top = self._tip(target, side, level, q, top, scale)
         if self.k == 3:
             q, top = self._face(target, side, level, g, q, top)
-        if like.model == "ExpoWeibull" and like.held(target, 0.0) is None:
+        ridge = like.model in ("ExpoWeibull", "Weibull offset")
+        if ridge and like.held(target, 0.0) is None:
             q, top = self._along(target, side, level, q, top, scale)
         edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
             q[:-1] >= self.high[:-1] - 1e-6
@@ -1196,10 +1364,11 @@ class Reference:
         top: float,
         scale: np.ndarray,
     ) -> tuple[np.ndarray, float]:
-        """Further out along an ExpoWeibull's ridge, which is long, narrow
-        and at an angle to the coordinates, so that a climb on their grid
-        stalls: the target is held a little further out, the likelihood
-        maximised over the rest, for as long as that is in the region."""
+        """Further out along the ridge of an ExpoWeibull or an offset
+        model, which is long, narrow and at an angle to the coordinates, so
+        that a climb on their grid stalls: the target is held a little
+        further out, the likelihood maximised over the rest, for as long as
+        that is in the region."""
 
         def held(v: float, near: np.ndarray) -> np.ndarray | None:
             def full(g: np.ndarray) -> np.ndarray:
@@ -1278,7 +1447,9 @@ class Reference:
                         [np.column_stack([line, v]) for v in (lo, hi)]
                     )
                     value = side * self.like.scaled(target, points)
-                    value = np.where(np.isfinite(value), value, -np.inf)
+                    # (beta and gamma are finite where there is no slice)
+                    inside = np.isfinite(value) & np.isfinite(points[:, 2])
+                    value = np.where(inside, value, -np.inf)
                     i = int(np.argmax(value))
                     if value[i] >= top:
                         q, top = points[i], float(value[i])
@@ -1426,6 +1597,7 @@ class Result:
     kind: str
     ends: int = 0
     right: int = 0
+    unchecked: int = 0  # right, but only as far as the scan looked
     findings: list[Finding] = field(default_factory=list)
     trouble: list[str] = field(default_factory=list)
     left: int = 0
@@ -1503,15 +1675,22 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
     reference = Reference(like, params)
     # (A likelihood that only tends to its highest value has no point there,
     # and the fit, which says so, stops a little short of it.)
-    room = 0.05 if ran_off(out.fit_said) else 1e-3
-    if abs(reference.best - reference.at_fit) > room:
+    # Its region is measured from that value all the same. (Not where an
+    # offset runs onto the first failure, and the value is infinite.)
+    onto = case.model == "Weibull offset" and (
+        reference.hat[0] <= reference.low[0] + 1.0
+    )
+    room = math.inf if ran_off(out.fit_said) and not onto else 1e-3
+    if abs(reference.top - reference.at_fit) > room:
+        says = any("maximum" in text.lower() for text in out.fit_said)
         out.skipped = (
             f"the fit is not at a maximum: {params}, log-likelihood "
-            f"{reference.at_fit:.6f}, and {reference.best:.6f} uphill of "
-            f"it; it {'says' if ran_off(out.fit_said) else 'DOES NOT SAY'} so"
+            f"{reference.at_fit:.6f}, and {reference.top:.6f} uphill of "
+            f"it; it {'says' if says else 'DOES NOT SAY'} so"
         )
         out.seconds = time.time() - began
         return out
+    given = like.coordinates(params)
     finer: dict[str, Reference] = {}
 
     def second_look() -> Reference:
@@ -1522,7 +1701,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
 
     late = 0
     for target in case.targets():
-        at = like.natural(target, float(like.scaled(target, reference.hat)[0]))
+        at = like.natural(target, float(like.scaled(target, given)[0]))
         for bound in SIDES:
             for alpha in ALPHAS:
                 if late >= GIVE_UP:
@@ -1562,6 +1741,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                         end = second_look().end(target, c, side)
                     if is_right(value, end, at, side):
                         out.right += 1
+                        out.unchecked += gap(value, end, at) > TOLERANCE
                         if not end.open:
                             off = gap(value, end, at)
                             if off > out.worst_right:
@@ -1711,6 +1891,14 @@ def summary(
             sum(bool(r.skipped) for r in some),
         ]
         lines.append(f"| {name} | " + " | ".join(map(str, cells)) + " |")
+    unchecked = sum(r.unchecked for r in results)
+    if unchecked:
+        lines += [
+            "",
+            f"{unchecked} of the right ends are past where the scan stopped, "
+            "with the region still going there: that they are not short of "
+            "that point is all that was checked.",
+        ]
     wrong = [(r, f) for r in results for f in r.findings]
     wrong = [(r, f) for r, f in wrong if f.verdict != "no number"]
     if wrong:

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize
-from scipy.stats import chi2
+from scipy.stats import chi2, gumbel_r
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "lr_bounds_check.py"
 C95 = float(chi2.ppf(0.95, 1))
@@ -177,6 +177,96 @@ def test_the_end_of_an_expoweibulls_curved_ridge(lr):
     assert best.fun == pytest.approx(c, abs=1e-4)
 
 
+def test_a_fit_that_runs_off_is_judged_from_the_familys_limit(lr):
+    # The likelihood of these 29 lives rises, ever slower, to the Frechet's
+    # as mu runs off: 0.0984 above the fit. Measured from the fit or the
+    # best member the scan reached, a right bound was called 1% short.
+    case = lr.draw_case(202653, 127)
+    assert (case.model, case.kind) == ("ExpoWeibull", "random")
+    model = lr.fit(case)
+    like = lr.Likelihood(case)
+    y, c = np.log(case.lo), case.c
+
+    def loss(p):
+        k = np.exp(p[1])
+        gumbel = gumbel_r(p[0], 1 / k)
+        exact, censored = y[c == 0], y[c == 1]
+        out = gumbel.logpdf(exact) - exact
+        return -out.sum() - gumbel.logsf(censored).sum()
+
+    best = minimize(loss, [y.mean(), 0.0], method="BFGS")
+    limit = like.greatest_limit()
+    assert limit == pytest.approx(-best.fun, abs=1e-6)
+    assert limit > -model.neg_ll() + 0.09
+    reference = lr.Reference(like, lr.estimates(case, model))
+    assert reference.best == limit
+    # the end that is 1.6424 (80%) below the limit, held there on the limit
+    level, target = float(chi2.ppf(0.8, 1)), ("quantile", 0.0771)
+    low = -np.log(-np.log(0.0771))
+    held = minimize(
+        lambda k: loss([np.log(1.2617043) - low * np.exp(-k[0]), k[0]]),
+        best.x[1:],
+        method="BFGS",
+    )
+    assert 2 * (held.fun - best.fun) == pytest.approx(level, abs=1e-4)
+    end = reference.end(target, level, -1)
+    assert lr.is_right(1.2617043, end, 1.5, -1)
+
+
+def test_a_second_piece_counts_where_its_values_overlap(lr):
+    # The region of these 15 complete lives (#2091) has a second piece, by
+    # the power law x = b u^(1 / c) that the family tends to as beta grows.
+    # Its values of the quantile overlap the first piece's, so the end is
+    # the power law's own: b at the last life, and c from its likelihood.
+    x = np.array([0.174, 1.213, 1.447, 1.477, 2.158, 3.753, 4.05, 4.095])
+    x = np.append(x, [5.482, 7.322, 7.392, 9.968, 12.694, 13.84, 20.352])
+    n, zero = len(x), np.zeros(len(x))
+    case = lr.Case(
+        "ExpoWeibull", "complete", x, x, zero, zero - np.inf, None, 5.0, 0.1
+    )
+    model = lr.fit(case)
+    reference = lr.Reference(lr.Likelihood(case), lr.estimates(case, model))
+    c, target = float(chi2.ppf(0.8, 1)), ("quantile", 0.1)
+    assert reference._end(target, c, -1).value == pytest.approx(
+        0.207955, rel=1e-4
+    )
+    (piece,) = reference._pieces()
+
+    def drop(index, b):
+        power = n * np.log(index / b) + (index - 1) * np.log(x / b).sum()
+        return 2 * (reference.best - power)
+
+    def lowest(b):
+        # (the smaller index at the critical value: the lower quantile)
+        best = n / -np.log(x / b).sum()
+        index = brentq(lambda k: drop(k, b) - c, best / 5, best)
+        return b * 0.1 ** (1 / index)
+
+    end = reference.end(target, c, -1)
+    assert end.open
+    assert end.value == pytest.approx(lowest(x.max()), rel=2e-3)
+    assert lowest(x.max()) == pytest.approx(0.130499, rel=1e-4)
+    # A parameter's do not: beta runs off on the second piece alone.
+    end = reference.end(("param", "beta"), c, 1)
+    assert not end.open and end.value < math.exp(piece.hat[1]) / 100
+
+
+def test_an_offset_models_ends_are_in_its_region(lr):
+    # 18 truncated lives whose region reaches the limits of the scan, where
+    # some points have no slice: gamma's end was taken at one, 17% too far.
+    # The quantile's stopped 0.5% short in a narrow tip: at 23.366606 the
+    # drop, by another minimiser, is the critical 0.70833.
+    case = lr.draw_case(202652, 122)
+    assert (case.model, case.kind) == ("Weibull offset", "truncated")
+    like = lr.Likelihood(case)
+    reference = lr.Reference(like, lr.estimates(case, lr.fit(case)))
+    c = float(chi2.ppf(0.6, 1))
+    for target in (("param", "gamma"), ("quantile", case.p)):
+        end = reference.end(target, c, -1)
+        assert 2 * (reference.best - like(end.q)[0]) <= c + 1e-6
+    assert lr.is_right(23.366606, end, 46.017, -1)
+
+
 def planted(lr, target, k, share, warn=None):
     """SurPyval's bounds, with one end moved by ``share`` of itself."""
 
@@ -218,6 +308,14 @@ def test_a_wrong_bound_that_warned_is_not_red(lr, one_level):
         result = lr.check(case, ask)
         assert [f.verdict for f in result.findings] == [verdict]
         assert lr.is_red([result]) == (verdict == "silent")
+
+
+def test_an_end_past_an_open_one_is_counted_apart(lr, one_level, monkeypatch):
+    # The offset of these 33 units has no lower end at 95%.
+    case = lr.draw_case(1, index_of(lr, "Weibull offset", "complete"))
+    monkeypatch.setattr(lr.Case, "targets", lambda self: [("param", "gamma")])
+    result = lr.check(case)
+    assert (result.right, result.ends, result.unchecked) == (2, 2, 1)
 
 
 def test_numpys_warning_is_no_word_on_the_bound(lr, one_level):
@@ -413,7 +511,10 @@ def test_the_summary_counts_and_lists_every_wrong_bound(lr):
         result.findings.append(
             lr.Finding(verdict, ("sf", 2.0), 0.01, "lower", "lower", 0.11, 0.1)
         )
+    assert "past where the scan stopped" not in lr.summary(7, [result], 2)
+    result.unchecked = 5
     text = lr.summary(7, [result], 2)
+    assert "\n5 of the right ends are past where the scan stopped" in text
     assert "| **All** | 1 | 48 | 46 | 1 | 1 | 0 | 0 | 0 | 0 |" in text
     assert text.count("sf(2), 99% lower, lower end | 0.11 | 0.1 | +10%") == 2
     assert "Stopped at its time limit, 2 planned" in text
