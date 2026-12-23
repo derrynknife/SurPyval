@@ -841,8 +841,9 @@ def _text_causes(
                 text[column] = next(
                     (v for v in strings if not _spells_number(v)), strings[0]
                 )
-    # (few different values: a categorical term has a column for each)
-    numbered = 1.0 + np.arange(len(df)) % 16 / 16
+    # (few different values, as a categorical term has a column for each, and
+    # none that a formula is likely to name, as a reference level of 1)
+    numbered = 1.0 + (np.arange(len(df)) % 16 + 0.5) / 16
     if not text or not works(df.assign(**dict.fromkeys(text, numbered))):
         return {}
     return {

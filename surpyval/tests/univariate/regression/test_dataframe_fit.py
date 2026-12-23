@@ -355,6 +355,8 @@ def test_prediction_names_the_text_column_a_formula_computes_from(formula):
     "formula, said",
     [
         ("C(g, contr.treatment('zz'))", "not among the provided levels"),
+        ("C(g, contr.treatment(1))", "not among the provided levels"),
+        ("C(g, contr.treatment(2))", "not among the provided levels"),
         ("I((g == 'x') * when)", "."),
         ("I((g == 'x') * (when - when.min()) + when)", "."),
         ("I(load[g == 'x'])", "."),
