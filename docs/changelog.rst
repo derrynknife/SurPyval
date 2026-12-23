@@ -904,6 +904,12 @@ v0.35 (unreleased)
   - A formula term that compares text with a number (``dose == 4`` of ``"4"``)
     is refused by name, at the fit and at a prediction. It was 0 at every row,
     with no word. Write ``dose == "4"``, or make the column numeric.
+- **An ``ExpoWeibull``'s likelihood-ratio bound on a function reaches the far
+  end of its region next to a power law (#2091).** On few lives the level can
+  allow models far from the fit, and the bound could stop near it: on 20 units,
+  a 95% lower bound on reliability was 0.477 for 0.408, with no warning. A fit
+  that warned of a power law had the same fault. Such a fit still says that its
+  bounds can be short.
 
 v0.34 (22 December 2026)
 ------------------------
