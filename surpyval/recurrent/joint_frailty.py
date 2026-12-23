@@ -1400,6 +1400,41 @@ class _FloatLikelihood:
         return float(self.lik(np.asarray(params, dtype=float)))
 
 
+#: Below this ``theta`` its derivative is a difference
+#: (``_LikelihoodGradient``), and that difference's step.
+_SMALL_THETA = 1e-6
+
+
+class _LikelihoodGradient:
+    """The gradient of the negative log-likelihood at a plain array, by
+    autograd: what the likelihood-ratio searches take in place of
+    differences, 2 likelihoods a parameter (#1837; a class, as
+    ``_FloatLikelihood`` is).
+
+    The integral's nodes are held, which is the integral's own derivative
+    to the rule's accuracy (``log_frailty_integral``). In ``theta`` near 0
+    it is by a one-sided difference: at 0 the likelihood is the model's
+    without frailty, whose expression has no ``theta`` in it (autograd
+    reads 0 where the slope is -23.5 on one fixture), and just above it
+    the density's terms in ``1 / theta`` cancel (24,652 at 1e-18)."""
+
+    def __init__(self, lik: _Likelihood) -> None:
+        self.lik = lik
+
+    def __call__(self, params: Any) -> npt.NDArray:
+        at = np.asarray(params, dtype=float)
+        with np.errstate(all="ignore"):
+            out = np.array(_ag_grad(self.lik)(at), dtype=float)
+            if at[4] < _SMALL_THETA:
+                h = _SMALL_THETA
+                here, one, two = (
+                    float(self.lik(np.r_[at[:4], at[4] + by, at[5:]]))
+                    for by in (0.0, h, 2 * h)
+                )
+                out[4] = (4 * one - two - 3 * here) / (2 * h)
+        return out
+
+
 class _Search:
     """The negative log-likelihood on the search scale: logs of the
     positive parameters, the coefficients of the standardised columns;
@@ -2807,6 +2842,7 @@ class JointFrailtyModel(
                 self._parameter_bounds(),
                 set((6 + aliased).tolist()),
                 cov,
+                neg_ll_grad=_LikelihoodGradient(self._lik),
             )
             # (where the frailty integral could not be resolved, a crossing
             # is not kept: ``_GUARD_HITS``)
