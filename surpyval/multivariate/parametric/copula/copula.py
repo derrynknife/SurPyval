@@ -540,6 +540,14 @@ class Copula:
             return self._dv_upper(u0, u1, *params)
         return None
 
+    def _log_factor(
+        self, a: int, b: int, u0: Any, u1: Any, params: Any
+    ) -> Any:
+        """The log of the copula factor of rows with censoring codes ``a``,
+        ``b`` whose factor itself is past the range of a float, for a
+        family that has it in logs; ``None`` keeps ``_LOG_FLOOR``."""
+        return None
+
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
     ) -> Any:
@@ -572,6 +580,13 @@ class Copula:
                 if L is None:
                     L = self._operator_likelihood(a, b, d0, d1, mask, params)
                 logL = onp.log(onp.clip(L, _LOG_FLOOR, None))
+                lost = ~((L > _LOG_FLOOR) & (L < onp.inf))
+                if lost.any():
+                    logs = self._log_factor(
+                        a, b, d0["u"][mask][lost], d1["u"][mask][lost], params
+                    )
+                    if logs is not None:
+                        logL[lost] = logs
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:
