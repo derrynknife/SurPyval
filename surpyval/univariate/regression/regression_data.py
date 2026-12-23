@@ -22,8 +22,18 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from formulaic import Formula, ModelSpec
-from formulaic.parser.types import Factor  # type: ignore[import-untyped]
+from formulaic import Formula, ModelSpec, SimpleFormula
+from formulaic.errors import (  # type: ignore[import-untyped]
+    FactorEvaluationError,
+)
+from formulaic.parser.types import (  # type: ignore[import-untyped]
+    Factor,
+    Term,
+)
+from formulaic.utils.variables import (  # type: ignore[import-untyped]
+    Variable,
+    get_required_variables,
+)
 
 from surpyval.serialisation import Entry
 from surpyval.utils import (
@@ -472,11 +482,16 @@ def design_matrix_from_df(
         # missing): formulaic's default drops such rows, which left ``Z``
         # shorter than the times taken from the same frame. The fitter then
         # drops the nan rows from every array together, with a warning.
-        model_matrix, model_spec = formula_model_matrix(formula, df)
-        model_matrix = drop_intercept(model_matrix)
-        feature_names = list(model_matrix.columns)
-        Z = np.asarray(model_matrix, dtype=float)
-        return Z, feature_names, model_spec
+        try:
+            model_matrix, model_spec = formula_model_matrix(formula, df)
+            model_matrix = drop_intercept(model_matrix)
+            Z = np.asarray(model_matrix, dtype=float)
+        except _FACTOR_ERRORS as error:
+            text = _text_column_error(formula, df)
+            if text is None:
+                raise
+            raise text from error
+        return Z, list(model_matrix.columns), model_spec
 
     # Exactly one of Z_cols / formula is provided (validated above), so at
     # this point (formula is None) Z_cols must be set.
@@ -589,8 +604,7 @@ def prepare_Z(
         # shifted every later prediction onto the wrong ``x``.
         Z = object_columns_as_numbers(Z, model_spec)
         Z = categorical_columns_as_objects(Z, model_spec)
-        model_matrix = _formula_rows(model_spec, Z)
-        return np.asarray(drop_intercept(model_matrix), dtype=float)
+        return _formula_rows(model_spec, Z)
 
     if feature_names is not None:
         unknown = [c for c in feature_names if c not in Z.columns]
@@ -756,22 +770,156 @@ def _not_numbers(column: str, value: Any) -> ValueError:
     )
 
 
-def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> Any:
-    """:func:`~surpyval.utils.formula_model_matrix` of a fitted formula at
-    the rows ``Z``, naming the column where it fails on one that holds
-    text and is used in a computation (``np.log(load)``)."""
+def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
+    """The design matrix of a fitted formula at the rows ``Z``
+    (:func:`~surpyval.utils.formula_model_matrix`, without the intercept),
+    naming the column where it fails on one that holds text and is used in
+    a computation (``np.log(load)``)."""
+    model_matrix = None
     try:
-        return formula_model_matrix(model_spec, Z)[0]
+        model_matrix = formula_model_matrix(model_spec, Z)[0]
+        return np.asarray(drop_intercept(model_matrix), dtype=float)
     except Exception as error:
+        # A ValueError of the materialisation is an unknown level's, which
+        # names its column; one after it is a text that is no number.
+        if model_matrix is None and isinstance(error, ValueError):
+            raise
+        cause = _text_cause(model_spec.formula, Z)
+        if cause is not None:
+            column, value = next(iter(cause[1].items()))
+            raise _not_numbers(column, value) from error
+        if not _is_computing_error(error):
+            raise
         for column in _numeric_variables(model_spec)[1]:
             if column not in Z.columns or _is_time(Z[column]):
                 continue
             for value in Z[column].dropna():
-                if not isinstance(value, _NUMBERS) and not isinstance(
-                    error, ValueError
-                ):
+                if not isinstance(value, _NUMBERS):
                     raise _not_numbers(column, value) from error
         raise
+
+
+#: What a formula's factor raises on a column it cannot compute from: the
+#: last is pyarrow's, for a pandas ``string`` column.
+_COMPUTING_ERRORS = (TypeError, ValueError, NotImplementedError)
+_FACTOR_ERRORS = (*_COMPUTING_ERRORS, FactorEvaluationError)
+
+
+def _is_computing_error(error: BaseException | None) -> bool:
+    """Whether ``error`` is one that a computation on text gives, itself
+    or as ``formulaic`` wraps it (an unknown name, say, is not)."""
+    if isinstance(error, FactorEvaluationError):
+        error = error.__cause__
+    return isinstance(error, _COMPUTING_ERRORS)
+
+
+def _text_cause(
+    formula: Any, df: pd.DataFrame
+) -> tuple[str, dict[Any, str], BaseException] | None:
+    """The term of ``formula`` that cannot be computed from a column of
+    ``df`` that holds text, those columns with a value of each, and the
+    failure; ``None`` if there is no such term.
+
+    Asked only once the formula has failed. pandas, numpy or pyarrow then
+    say which operation failed ("can't multiply sequence by non-int"), not
+    on which column. Each factor that reads a column of text is computed
+    on its own, and then each term, as a pandas ``string`` column is
+    itself read as numbers and fails only where it is multiplied
+    (``s:load``). A factor that codes its column as categories is not the
+    cause.
+    """
+    text = {}
+    for column in df.columns:
+        values = df[column]
+        if isinstance(values, pd.Series):
+            strings = [v for v in values if isinstance(v, str)]
+            if strings:
+                text[column] = next(
+                    (v for v in strings if not _spells_number(v)), strings[0]
+                )
+    terms = Formula(formula)
+    if not text or not isinstance(terms, SimpleFormula):
+        return None
+    for term in terms:
+        suspects: dict[Any, str] = {}
+        for factor in term.factors:
+            read = _factor_variables(factor)
+            columns = {c: value for c, value in text.items() if c in read}
+            if not columns:
+                continue
+            kind, failure = _compute_term(Term([factor]), df)
+            if failure is not None:
+                return str(factor), columns, failure
+            if kind is not Factor.Kind.CATEGORICAL:
+                suspects.update(columns)
+        if suspects:
+            _, failure = _compute_term(term, df)
+            if failure is not None:
+                return str(term), suspects, failure
+    return None
+
+
+def _factor_variables(factor: Factor) -> set[str]:
+    """The names that a factor of a formula reads. ``formulaic``'s own list
+    is empty for its transforms (``center(s)``, ``bs(s, df=4)``), so the
+    expression is read here too, without the functions it calls."""
+    names = {str(v) for v in factor.required_variables}
+    if factor.eval_method == Factor.EvalMethod.PYTHON:
+        names.update(
+            str(v.root)
+            for v in get_required_variables(factor.expr)
+            if v.root != v or v.roles != {Variable.Role.CALLABLE}
+        )
+    return names
+
+
+def _compute_term(
+    term: Term, df: pd.DataFrame
+) -> tuple[Any, BaseException | None]:
+    """The kind of the first factor of ``term`` computed alone on ``df``,
+    and the error where that failed as a computation on text does."""
+    try:
+        with ignoring_warnings():
+            matrix = Formula([term]).get_model_matrix(
+                df.reset_index(drop=True)
+            )
+            np.asarray(matrix, dtype=float)
+    except Exception as error:
+        if not _is_computing_error(error):
+            return None, None
+        wrapped = isinstance(error, FactorEvaluationError)
+        return None, error.__cause__ if wrapped else error
+    kinds = [kind for kind, _ in matrix.model_spec.encoder_state.values()]
+    return (kinds[0] if kinds else None), None
+
+
+def _spells_number(value: str) -> bool:
+    try:
+        float(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _text_column_error(formula: Any, df: pd.DataFrame) -> ValueError | None:
+    """The error of a fit whose ``formula`` cannot be computed from a
+    column of ``df`` that holds text, which it names, or ``None`` if that
+    is not why it failed (:func:`_text_cause`)."""
+    cause = _text_cause(formula, df)
+    if cause is None:
+        return None
+    term, columns, failure = cause
+    has = ", ".join(f"{c!r} (it has {str(v)!r})" for c, v in columns.items())
+    first = next(iter(columns))
+    name = first if str(first).isidentifier() else f"`{first}`"
+    return ValueError(
+        f"The formula term {term!r} cannot be computed from the "
+        f"column(s) {has}, which hold text ({type(failure).__name__}: "
+        f"{failure}). Give a column of numbers as a numeric one (for text "
+        f"that spells numbers, df[{first!r}] = "
+        f"pandas.to_numeric(df[{first!r}])), or enter a column of "
+        f"categories as C({name})."
+    )
 
 
 def _numeric_variables(model_spec: Any) -> tuple[set[str], list[str]]:

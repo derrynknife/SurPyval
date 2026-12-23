@@ -272,3 +272,80 @@ def test_663_fit_from_df_names_a_missing_column(fitter, extra):
         fitter.fit_from_df(
             df, x_col="time", Z_cols=["age"], c_col="cens", **extra
         )
+
+
+def _text_frame(dtype):
+    rng = np.random.default_rng(11)
+    n = 24
+    return pd.DataFrame(
+        {
+            "t": 10 * rng.weibull(2.0, n),
+            "g": ["x", "y"] * (n // 2),
+            "load": rng.uniform(1, 3, n),
+            "dose": pd.Series(["1", "2", "4"] * (n // 3), dtype=dtype),
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "formula, term",
+    [
+        ("np.log(dose)", "np.log(dose)"),
+        ("I(dose ** 2)", "I(dose ** 2)"),
+        ("g + center(dose)", "center(dose)"),
+        ("bs(dose, df=4)", "bs(dose, df=4)"),
+        ("I(g == 'x') + I(load + dose)", "I(load + dose)"),
+        ("I(np.abs(dose))", "I(np.abs(dose))"),
+    ],
+)
+@pytest.mark.parametrize("dtype", ["string", "object", "category"])
+@pytest.mark.parametrize("fitter", [WeibullPH, CoxPH])
+def test_fit_names_the_text_column_a_formula_computes_from(
+    fitter, dtype, formula, term
+):
+    # It was formulaic's FactorEvaluationError, quoting pandas or numpy,
+    # with no word on the column.
+    with pytest.raises(ValueError) as refusal:
+        fitter.fit_from_df(_text_frame(dtype), x_col="t", formula=formula)
+    said = str(refusal.value)
+    assert f"The formula term {term!r} cannot be computed" in said
+    assert "'dose' (it has '1')" in said
+    assert "df['dose'] = pandas.to_numeric(df['dose'])" in said
+    assert "C(dose)" in said
+    assert "'g'" not in said.split(", which hold text")[0].split("from")[1]
+
+
+def test_fit_names_a_string_column_that_fails_after_it_is_read():
+    # A pandas ``string`` column is read as numbers, and failed as a bare
+    # TypeError where it is multiplied, or a bare ValueError at the end.
+    df = _text_frame("string")
+    with pytest.raises(ValueError, match="'g:dose:load'.*'dose' \\(it has"):
+        WeibullPH.fit_from_df(df, x_col="t", formula="g:dose:load")
+    df["dose"] = pd.Series(["1", "2", "n/a"] * 8, dtype="string")
+    with pytest.raises(ValueError, match="'dose' \\(it has 'n/a'\\)"):
+        WeibullPH.fit_from_df(df, x_col="t", formula="load + dose")
+    # What the message says to do
+    WeibullPH.fit_from_df(df, x_col="t", formula="load + C(dose)")
+
+
+def test_a_formula_that_fails_on_something_else_says_so():
+    # Text columns are there, but are not the cause
+    df = _text_frame("string")
+    with pytest.raises(Exception, match="'zz' is not defined"):
+        WeibullPH.fit_from_df(df, x_col="t", formula="C(dose) + np.log(zz)")
+    model = WeibullPH.fit_from_df(
+        df, x_col="t", formula="I(g == 'x') + np.log(load)"
+    )
+    with pytest.raises(Exception, match="'load' is not defined"):
+        model.sf(5.0, df.drop(columns="load"))
+
+
+@pytest.mark.parametrize(
+    "formula", ["I(dose.astype(float))", "I(dose + dose)"]
+)
+def test_prediction_names_the_text_column_a_formula_computes_from(formula):
+    df = _text_frame("string")
+    model = WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+    rows = df.head(2).assign(dose=pd.Series(["2", "low"], dtype="string"))
+    with pytest.raises(ValueError, match="Column 'dose' of Z .* has 'low'"):
+        model.sf(5.0, rows)
