@@ -8,6 +8,7 @@ from scipy.integrate import quad
 from scipy.stats import poisson
 
 import surpyval as sp
+from surpyval.tests._helpers import no_warnings
 
 CONTINUOUS = [
     ("Weibull", (10.0, 2.0)),
@@ -63,6 +64,44 @@ def test_mrl_is_the_integral_of_the_survival(name, params):
     got = dist.mrl(x, *params)
     want = [_integrated(dist, params, float(t)) for t in x]
     np.testing.assert_allclose(got, want, rtol=1e-8)
+
+
+@pytest.mark.parametrize("shape", [1.0005, 1.02, 1.5, 3.0, 10.0])
+def test_loglogistic_closed_form(shape):
+    # At u = x w^(-1 / (shape - 1)) the integral of R past x is that of a
+    # smooth function over w from 0 to 1, with no slow tail left. (By
+    # quadrature of R itself the shape 1.0005 was 3e-11 off, with a warning
+    # that it did not settle.)
+    p = shape / (shape - 1)
+    for t in (1.0, 3.0, 9.0, 11.0, 30.0, 1e4):
+        r = (t / 10.0) ** shape
+        turn = min(r ** (1 / p), 0.5)
+        whole = quad(
+            lambda w: (1 + r) / (r + w**p),
+            0,
+            1,
+            points=[turn],
+            epsabs=0,
+            epsrel=1e-13,
+            limit=500,
+        )[0]
+        got = no_warnings(sp.LogLogistic.mrl, t, 10.0, shape)
+        assert got == pytest.approx(t / (shape - 1) * whole, rel=2e-12)
+
+
+def test_loglogistic_of_shape_2_and_far_from_its_scale():
+    # Shape 2: int_x^inf R = alpha (pi / 2 - atan(x / alpha))
+    x = np.array([1e-9, 1.0, 9.9, 10.1, 100.0])
+    want = 10 * np.arctan2(10.0, x) * (1 + (x / 10) ** 2)
+    np.testing.assert_allclose(sp.LogLogistic.mrl(x, 10.0, 2.0), want, 1e-14)
+    # Past where R underflows it is x / (shape - 1); long before the scale
+    # nothing has failed yet, and it is the mean less the age
+    assert sp.LogLogistic.sf(1e200, 10.0, 3.0) == 0.0
+    assert sp.LogLogistic.mrl(1e200, 10.0, 3.0) == pytest.approx(5e199)
+    assert sp.LogLogistic.ff(3.0, 10.0, 1000.0) == 0.0
+    assert sp.LogLogistic.mrl(3.0, 10.0, 1000.0) == pytest.approx(
+        sp.LogLogistic.mean(10.0, 1000.0) - 3.0, rel=1e-13
+    )
 
 
 def test_weibull_closed_form_far_in_the_tail():

@@ -7,6 +7,7 @@ import pytest
 from autograd import grad, hessian
 from scipy.special import gammaincc
 
+from surpyval import Gamma
 from surpyval.utils.autograd_gamma_compat import (
     betainc,
     betaincln,
@@ -178,3 +179,36 @@ def test_797_shape_derivatives_are_exact(a, x, d_log_p, d_log_q):
     # continued fraction they are within rounding (#797).
     assert grad(gammaincln, 0)(a, x) == pytest.approx(d_log_p, rel=1e-13)
     assert grad(gammainccln, 0)(a, x) == pytest.approx(d_log_q, rel=1e-13)
+
+
+@pytest.mark.parametrize(
+    "a, x, log_q, d_log_q_dx",
+    [
+        # mpmath, 340 digits
+        (1e-281, 0.3, -647.1254840645738, -2.7265736224619905),
+        (1e-300, 0.3, -690.8746008314606, -2.7265736224619905),
+        (1e-300, 1e-300, -684.2385489328826, -1.448858947168743e297),
+        (1e-281, 7.0, -656.092809339715, -1.1280472712483274),
+        # either side of where the asymptotic series takes over
+        (1e-300, 49.0, -743.6871656637468, -1.0200151370411086),
+        (1e-281, 51.0, -701.9772981879481, -1.0192442526486212),
+    ],
+)
+def test_the_log_of_a_q_that_is_small_for_its_shape(a, x, log_q, d_log_q_dx):
+    # Q is below 1e-280 for its shape, not for its x: the series for a large
+    # x gave -649.5 at the first (a truncated Gamma's likelihood rose by
+    # hundreds there)
+    assert gammainccln(a, x) == pytest.approx(log_q, rel=1e-15)
+    slope = grad(lambda v: gammainccln(a, v))(x)
+    assert slope == pytest.approx(d_log_q_dx, rel=1e-12)
+
+
+def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
+    # exp(-beta x) / x over E1(beta tl) in the limit
+    model = Gamma.fit([10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4], tl=6.9)
+    data = model.surv_data
+    held = [
+        Gamma._neg_ll_func(data, a, 0.18, 0.0, 0.0, 1.0)
+        for a in (1e-30, 1e-250, 1e-281, 1e-300, 1e-307)
+    ]
+    assert held == pytest.approx([held[0]] * 5, rel=1e-11)

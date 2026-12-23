@@ -52,6 +52,7 @@ from surpyval.utils.shapes import covariate_rows
 from surpyval.utils.validation import check_bound_method
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._aliasing import covariate_columns
 from ._prediction import times_at_hazard
 
 __all__ = ["REFIT_ERRORS", "check_n_boot"]
@@ -210,13 +211,17 @@ def resampling(model: Any) -> Resampling:
     if not model._is_accelerated_life():
         kwargs["center"] = model._has_center()
 
+    columns = getattr(model, "feature_names", None)
+
     def refit(resample: Resample) -> _Fit:
         keep = resample.counts > 0
         extra: dict[str, Any] = {"n": resample.counts[keep]}
         if weighted:
             assert w is not None
             extra["w"] = w[keep]
-        with quiet_maximum_warnings():
+        # (a fit from a DataFrame names its coefficients by their columns,
+        # and ``fixed`` holds one by that name)
+        with quiet_maximum_warnings(), covariate_columns(columns):
             fit = model.model.fit(
                 x[keep],
                 Z[keep],

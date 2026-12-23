@@ -37,6 +37,7 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -349,6 +350,31 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
 
+    def _lr_truncated(self) -> bool:
+        """Whether an observation could only be seen in a window that cuts
+        off a part of the distribution."""
+        t = np.asarray(self.surv_data.t, dtype=float)
+        lo, hi = np.nan_to_num(np.asarray(self.dist.support, dtype=float))
+        return bool(np.any(t[:, 0] > lo) or np.any(t[:, 1] < hi))
+
+    def _lr_windows_lost(self, theta: npt.NDArray) -> bool:
+        data = self.surv_data
+        low = np.concatenate([data.tl_unique, data.x_il])
+        high = np.concatenate([data.tr_unique, data.x_ir])
+        n = np.concatenate([data.n_t_unique, data.n_i])
+        inside = np.isfinite(low) & np.isfinite(high)
+        if not np.any(inside):
+            return False
+        ff, sf = self._lr_function("ff"), self._lr_function("sf")
+        low, high = low[inside], high[inside]
+        return subtraction_lost(
+            ff(low, *theta),
+            ff(high, *theta),
+            sf(low, *theta),
+            sf(high, *theta),
+            n[inside],
+        )
+
     def _lr_inside(self, crit: float) -> ParametricSearches | None:
         """The searches of the same model at a member well inside the
         region at ``crit`` (a deviance of half of it or less), as the
@@ -409,14 +435,17 @@ _FROM_MODEL = frozenset(
 )
 
 
-def _short_of_its_edge(out: npt.ArrayLike, bound: str) -> npt.NDArray:
+def _short_of_its_edge(
+    out: npt.ArrayLike, bound: str, most: float = np.inf
+) -> npt.NDArray:
     """Which ends of the bound ``out`` a longer search could move outwards:
     all but ``nan``, a lower end at 0 or minus infinity, and an upper one at
-    infinity. An upper end at 0 (``sf`` past the last failure) is not at its
-    edge, nor is an infinite lower one (``Hf`` there)."""
+    ``most``, the most it can be (1 for ``ff`` and ``sf``). An upper end at
+    0 (``sf`` past the last failure) is not at its edge, nor is an infinite
+    lower one (``Hf`` there)."""
     ends = np.asarray(out, dtype=float)
     lower = (ends == ends) & (ends != 0) & (ends != -np.inf)
-    upper = (ends == ends) & (ends != np.inf)
+    upper = (ends == ends) & (ends != most)
     if bound == "two-sided":
         return np.stack([lower[..., 0], upper[..., 1]], axis=-1)
     return lower if bound == "lower" else upper
@@ -559,7 +588,10 @@ class LikelihoodRatioMixin:
             # Up to where the lives start (time 0) the function is known
             start = np.nan if self.offset else float(self.dist.support[0])
             asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
-            self._warn_may_be_short(out[asked], f"on {on}", alpha_ci, bound)
+            most = 1.0 if on in ("sf", "R", "ff", "F") else np.inf
+            self._warn_may_be_short(
+                out[asked], f"on {on}", alpha_ci, bound, most
+            )
         return out
 
     def _summary_cb_lr(
@@ -579,7 +611,12 @@ class LikelihoodRatioMixin:
         return out
 
     def _warn_may_be_short(
-        self, out: Any, where: str, alpha_ci: float, bound: str
+        self,
+        out: Any,
+        where: str,
+        alpha_ci: float,
+        bound: str,
+        most: float = np.inf,
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
@@ -593,7 +630,7 @@ class LikelihoodRatioMixin:
         from ._bootstrap import _fixed
 
         if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
-            _short_of_its_edge(out, bound)
+            _short_of_its_edge(out, bound, most)
         ):
             return
         how = "short of the region's extreme"
