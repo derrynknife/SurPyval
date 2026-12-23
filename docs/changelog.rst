@@ -890,6 +890,20 @@ v0.35 (unreleased)
 - **``CompetingRisksProportionalHazards`` with one covariate reads a 1-D ``Z``
   as a value a row (#2043)**, as ``CoxPH`` does. ``sf``, ``ff``, ``df``, ``hf``
   and ``Hf`` gave numpy's matmul error, and ``cif`` refused it.
+- **Four findings of the reviews (#2043).**
+
+  - A Student-t copula of three or more series: a row with one series censored
+    to an interval and another observed far in the tail had the wrong
+    likelihood, by 0.76 beside a value at its 1e-15 quantile at ``nu = 1``, and
+    the floor of the logs further out or at a smaller ``nu``.
+  - A zero-inflated offset fit whose likelihood is unbounded says that it has
+    no finite maximum, as one without the zeros does. It said that it was not
+    verified, and could give the search's starting point.
+  - ``var()`` of a Bayesian fit warns where it is infinite though the mean is
+    not, and is ``inf`` where it was ``nan`` for want of a second moment.
+  - A formula term that compares text with a number (``dose == 4`` of ``"4"``)
+    is refused by name, at the fit and at a prediction. It was 0 at every row,
+    with no word. Write ``dose == "4"``, or make the column numeric.
 
 v0.34 (22 December 2026)
 ------------------------
