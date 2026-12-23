@@ -130,6 +130,9 @@ v0.35 (unreleased)
   about a third of the time (#2043).** The search for the typical life that
   scales the mean's integral stops once it has found it. This applies to the
   mean of every parametric regression, and no number changes.
+- **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
+  refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
+  default number of refits never does at 95%. No bound changes.
 
 **Fixed.**
 
@@ -555,6 +558,15 @@ v0.35 (unreleased)
   likelihood rises to, and judges the bound from there. A bound on a function
   below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
   are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
+- **Bootstrap bounds where a resample has no failure, and what their warnings
+  say (#2043).** The bootstrap and BCa bounds of a ``DiscreteTimeRegression``
+  with a constant or log baseline take a resample with no failure at a hazard
+  of 0, its limit, not 0.632. With few failures the upper bound on the hazard
+  could be 0.632. A Kaplan-Meier (or other step estimate's) bootstrap bound at
+  a time before the first or past the last no longer warns that its refits are
+  few. The bootstrap warnings of a ``Uniform``, of a recurrent-event Cox model
+  with an aliased column, and of ``CoxPH.cb`` on interval-censored or
+  right-truncated data name only bounds that the fit takes.
 
 v0.34 (22 December 2026)
 ------------------------
