@@ -189,16 +189,40 @@ def test_2238_a_start_where_the_offset_does_not_matter_is_not_verified():
     assert given.maximum == "verified"
 
 
-def test_2238_only_offsets_below_every_truncation_time_do_not_matter():
+@pytest.mark.parametrize("before", ["truncated", "one from the start"])
+def test_2238_units_censored_before_the_first_failure(before):
+    # Between the last such unit's censoring and the next life's truncation
+    # no life spans the offset: the likelihood is flat there too, short of
+    # its rise to the first failure
+    for seed in range(8):
+        rng = np.random.default_rng([seed, 22380])
+        tl = np.r_[8 + 3 * rng.random(12), 5.0, 5.5]
+        x = np.r_[tl[:12] + rng.exponential(4.0, 12), 5.4, 6.0]
+        c = np.r_[np.zeros(12, dtype=int), 1, 1]
+        if before == "one from the start":
+            tl[12] = -np.inf
+        first = x[:12].min()
+        exposure = np.sum(x[:12] - np.maximum(tl[:12], first))
+        best = 12 * np.log(12 / exposure) - 12
+        for start in ({}, {"init": [7.0, 0.25]}):
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                model = sp.Exponential.fit(x, c=c, tl=tl, offset=True, **start)
+            assert model.maximum == "verified"
+            assert 0 <= best + model.neg_ll() + 1e-9 < 1e-5 * len(x)
+            assert model.gamma == pytest.approx(first, abs=1e-4)
+
+
+def test_2238_only_offsets_that_no_life_spans_do_not_matter():
     from surpyval.univariate.parametric.fitters.mle import _Judge
 
     tl = np.array([5.0, 6.0, 5.5])
     x = np.array([5.4, 9.0, 7.0])
 
-    def judged(dist, params, tl):
+    def judged(dist, params, tl, c=(0, 0, 0)):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            model = dist.fit(x, tl=tl, offset=True)
+            model = dist.fit(x, c=c, tl=tl, offset=True)
 
         def fun(values, *args):
             gamma, *rest = values
@@ -215,3 +239,6 @@ def test_2238_only_offsets_below_every_truncation_time_do_not_matter():
     assert not judged(sp.Exponential, [5.2, 0.3], tl)
     assert not judged(sp.Exponential, [4.0, 0.3], [5.0, -np.inf, 5.5])
     assert not judged(sp.Weibull, [4.0, 3.0, 1.5], tl)
+    # Between the first life's end and the next one's truncation
+    assert judged(sp.Exponential, [5.6, 0.3], [5.0, 6.0, 5.8], (1, 0, 0))
+    assert not judged(sp.Exponential, [5.6, 0.3], [5.0, 5.5, 5.8], (1, 0, 0))
