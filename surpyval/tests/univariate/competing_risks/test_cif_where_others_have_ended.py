@@ -500,19 +500,22 @@ def test_an_incidence_below_the_absolute_floor_is_0_at_once(monkeypatch):
     # 2.5.5; without the floor the integrator ran to its limit, 346,437
     # (34 s). 5,000 leaves the integrator's adaptive steps room to move
     # with the platform's last bits and fails that by a factor of 70.
+    # (The integrator's steps are scipy's quad_vec's, rebuilt to share the
+    # evaluations over a vector call's times, #1898: each node it
+    # evaluates is counted, as each call of the integrand was.)
     import surpyval.univariate.competing_risks._assembly as assembly
 
     evaluations = [0]
-    quad_vec = assembly.quad_vec
+    integrate = assembly._quad_vec_points
 
     def counted(f, *args, **kwargs):
-        def g(u):
-            evaluations[0] += 1
-            return f(u)
+        def g(job, u):
+            evaluations[0] += np.size(u)
+            return f(job, u)
 
-        return quad_vec(g, *args, **kwargs)
+        return integrate(g, *args, **kwargs)
 
-    monkeypatch.setattr(assembly, "quad_vec", counted)
+    monkeypatch.setattr(assembly, "_quad_vec_points", counted)
     assert model.cif(19337.187037783624, "k") == 0.0
     assert 0 < evaluations[0] <= 5000
 

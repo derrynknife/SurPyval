@@ -58,6 +58,7 @@ from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import covariate_rows
 
 from ._clock import StressClock, stress_row
+from .path_models import crossing_near
 from .step_stress import path_time_derivative
 
 # -- first stage: per-unit pseudo-failure-time variances ------------------
@@ -85,10 +86,13 @@ def _inv_path_grad(
     threshold: float,
     theta: npt.NDArray,
     cov_theta: npt.NDArray,
+    t: float,
 ) -> npt.NDArray:
-    """Gradient of ``inv_path(threshold; theta)`` w.r.t. the path parameters,
-    by central differences in steps of their standard errors (from
-    ``cov_theta``, see :func:`_sd_steps`)."""
+    """Gradient of the crossing of ``threshold`` at ``t`` (the unit's
+    pseudo failure time: ``inv_path(threshold; theta)`` for a path that
+    crosses once) w.r.t. the path parameters, by central differences in
+    steps of their standard errors (from ``cov_theta``, see
+    :func:`_sd_steps`)."""
     theta = np.asarray(theta, dtype=float)
     steps = _sd_steps(theta, cov_theta, 1.0 / 3.0)
     g = np.zeros(theta.size)
@@ -97,8 +101,8 @@ def _inv_path_grad(
         up, dn = theta.copy(), theta.copy()
         up[j] += h
         dn[j] -= h
-        t_up = float(path_model.inv_path(threshold, *up))
-        t_dn = float(path_model.inv_path(threshold, *dn))
+        t_up = crossing_near(path_model, threshold, t, *up)
+        t_dn = crossing_near(path_model, threshold, t, *dn)
         g[j] = (t_up - t_dn) / (2.0 * h)
     return g
 
@@ -127,7 +131,13 @@ def pseudo_time_variances(model: Any) -> npt.NDArray:
         x_unit = model.x[model.i == unit]
         J = np.atleast_2d(model.path_model.jacobian(x_unit, *theta))
         cov_theta = sigma2 * safe_inv(J.T @ J)
-        g = _inv_path_grad(model.path_model, model.threshold, theta, cov_theta)
+        g = _inv_path_grad(
+            model.path_model,
+            model.threshold,
+            theta,
+            cov_theta,
+            float(model.pseudo_failure_times[idx]),
+        )
         v[idx] = float(g @ cov_theta @ g)
     return v
 
@@ -474,7 +484,11 @@ def clock_first_stage(
         if model.c[idx] == 0:
             theta = np.asarray(model.path_params[idx], dtype=float)
             u = _inv_path_grad(
-                model.path_model, model.threshold, theta, sigma2 * P
+                model.path_model,
+                model.threshold,
+                theta,
+                sigma2 * P,
+                float(model.pseudo_failure_times[idx]),
             )
             own[idx] = float(u @ P @ u)
             E[idx] = B.T @ u

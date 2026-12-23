@@ -1800,10 +1800,18 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     warning that every refit is on one side of the estimate names only
     bounds that the call takes on this fit (#1949; principle 22). The name
     is read where the warning is decided, whether or not these five refits
-    set it off. A bound that is taken but says nothing (an infinite or
-    ``nan`` end) passes."""
+    set it off. So are the texts about refits that failed, that lack a
+    parameter or a value, or whose offset is past the data (#2010); one that
+    names a bound "where the model offers" it claims nothing of this fit. A
+    bound that is taken but says nothing (an infinite or ``nan`` end)
+    passes."""
     from surpyval import _bootstrap
-    from surpyval._bootstrap import Simulation
+    from surpyval._bootstrap import Refits, Simulation
+    from surpyval.univariate import _refit_bounds
+    from surpyval.univariate.parametric import _bootstrap as _parametric
+    from surpyval.univariate.parametric.parametric import Parametric
+    from surpyval.univariate.regression.frailty import _frailty_bounds
+    from surpyval.univariate.relative import _excess_bounds
 
     probe = _probe(case, name)
     if "bootstrap" not in probe.swept() | set(also_offered(case, name)):
@@ -1816,11 +1824,38 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
 
     named = []
 
-    def read(draws, estimate, nan_skip=False, alternative=None):
+    def read(draws, estimate, nan_skip=False, alternative=None, left_out=0):
         named.append(alternative or _bootstrap.NO_REFITS)
+
+    def failed(self, advice="", **kwargs):
+        # (the advice of the plain parametric models, one text for every
+        # way they are fitted)
+        if isinstance(probe.model, Parametric):
+            named.append(advice)
+
+    def absent(counts, n_refits, alternative=None):
+        named.append(alternative or _bootstrap.NO_REFITS)
+
+    refuse, beyond = _bootstrap.refuse_past_half, _parametric._offset_warning
+
+    def refused(draws, cb, bound, instead=_bootstrap.INSTEAD, *args, **kwargs):
+        if "where the model offers" not in instead:
+            named.append(instead)
+        return refuse(draws, cb, bound, instead, *args, **kwargs)
+
+    def offset(*args, **kwargs):
+        text = beyond(*args, **kwargs)
+        named.append(text or "")
+        return text
 
     monkeypatch.setattr(Simulation, "draw", simulated)
     monkeypatch.setattr(_bootstrap, "_warn_one_sided", read)
+    monkeypatch.setattr(Refits, "warn", failed)
+    for module in (_refit_bounds, _frailty_bounds, _excess_bounds):
+        monkeypatch.setattr(module, "warn_absent", absent)
+    for module in (_bootstrap, _refit_bounds):
+        monkeypatch.setattr(module, "refuse_past_half", refused)
+    monkeypatch.setattr(_parametric, "_offset_warning", offset)
     try:
         with _silenced():
             probe.call("bootstrap")
@@ -1837,8 +1872,8 @@ def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     )
     problems = _advice_problems(probe.call, named)
     assert not problems, (
-        f"{case.name}: {name}(method='bootstrap'): the warning of refits on "
-        "one side of the estimate " + "; ".join(problems)
+        f"{case.name}: {name}(method='bootstrap'): a warning about its "
+        "refits " + "; ".join(problems)
     )
 
 

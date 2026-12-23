@@ -146,7 +146,7 @@ def boot_param_cb(
     absent = sum(
         bool(np.isnan(f._param_vector()[idx])) for f in fits.fits
     ) - len(fits.fits) * bool(np.isnan(model._param_vector()[idx]))
-    warn_absent({name: absent}, len(fits.fits))
+    warn_absent({name: absent}, len(fits.fits), alternative or rb.alternative)
 
     def value(m: Any) -> Any:
         return [m._param_vector()[idx]]

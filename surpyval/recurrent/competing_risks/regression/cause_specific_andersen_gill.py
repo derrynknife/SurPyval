@@ -1154,6 +1154,7 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             percentile_interval,
         )
         from surpyval.univariate.regression.proportional_hazards._cox_bootstrap import (  # noqa: E501
+            WITHOUT_ALIASED,
             cox_resampling,
             curve_draws,
             last_time,
@@ -1215,15 +1216,16 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             ),
         )
         estimate = total([m.cox for m in models])
+        # (the robust bound is refused with an aliased column)
+        alternative = None if self.aliased.size else "method='wald'"
         return percentile_interval(
             draws,
             alpha_ci,
             bound,
             estimate,
             nan_skip=True,
-            instead="method='wald'",
-            # (the robust bound is refused with an aliased column)
-            alternative=None if self.aliased.size else "method='wald'",
+            instead=alternative or WITHOUT_ALIASED,
+            alternative=alternative,
         )
 
     # -- simulation --------------------------------------------------------
