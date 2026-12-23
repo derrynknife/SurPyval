@@ -194,3 +194,39 @@ def test_the_upper_bound_on_the_mean_is_finite_where_the_regions_is():
         warnings.simplefilter("error")
         upper = model.mean_cb(alpha_ci=0.01, method="lr")[1]
     assert upper == pytest.approx(42.01498, rel=1e-6)
+
+
+def test_a_bound_on_conditional_survival_asks_the_limits_too():
+    # It raised AttributeError: the limits' searches answered for the
+    # functions of a time, and not for those of a window
+    model = fresh_conformance_fit("ExpoWeibull")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # (from time 0 it is the survival function)
+        window = model.cs_cb([5.0], 0.0, method="lr")
+        sf = model.cb([5.0], on="sf", method="lr")
+        later = np.ravel(model.cs_cb([3.0], 2.0, method="lr"))
+    np.testing.assert_allclose(np.ravel(window), np.ravel(sf), rtol=1e-6)
+    # what 0.34 gave
+    np.testing.assert_allclose(later, [0.6734084, 0.94428303], rtol=1e-6)
+
+
+def test_the_limits_give_every_kind_of_function_a_bound_asks_for():
+    model = fresh_conformance_fit("ExpoWeibull")
+    asked = {
+        "_lr_plain_fns": ("qf", [0.1, 0.5]),
+        "_cs_plain_fns": (np.array([3.0, 6.0]), np.array([2.0, 2.0])),
+    }
+    kinds = {name for name in dir(type(model)) if name.endswith("_plain_fns")}
+    assert kinds == set(asked), "a new kind needs one in _NextToALimit too"
+    member = np.asarray(model.params)
+    for fit in model._lr_searches()._lr_limit_fits():
+        limit = fit.model._lr_searches().model
+        for name, args in asked.items():
+            pairs = getattr(limit, name)(*args)
+            assert len(pairs) == 2
+            for (of_limit, of_member), own in zip(
+                pairs, getattr(model, name)(*args)
+            ):
+                assert np.isfinite(of_limit(np.asarray(fit.model.params)))
+                assert of_member(member) == own(member)
