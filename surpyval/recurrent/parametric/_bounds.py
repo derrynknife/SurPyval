@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -104,6 +105,10 @@ def lr_region(
     )
     from surpyval.utils.warnings import ignoring_warnings
 
+    from ._change_point_region import change_point_region
+    from .clocks import ChangePoint
+    from .parametric_recurrence import ParametricRecurrenceModel
+
     params = np.asarray(model._mle if params is None else params, dtype=float)
     point = params.tobytes()
     kept = model.__dict__.get("_lr_region_kept")
@@ -115,7 +120,13 @@ def lr_region(
             cov = model.covariance()
         except ValueError:
             cov = None
-    region = LikelihoodRegion(
+    make: Any = LikelihoodRegion
+    if isinstance(model, ParametricRecurrenceModel) and isinstance(
+        model.dist, ChangePoint
+    ):
+        # (not a regression's or a shared frailty's likelihood)
+        make = partial(change_point_region, model)
+    region = make(
         lambda theta: float(neg_ll(theta)),
         params,
         list(model.parameter_names),
@@ -175,7 +186,10 @@ def _lr_function_cb(
     """``lr_function_cb`` with its region found."""
     from surpyval._likelihood_ratio.profile import profile_bounds
 
+    from ._change_point_region import warn_may_stop_short
+
     warn_limit_inside(model, alpha_ci, bound)
+    warn_may_stop_short(region, alpha_ci, bound)
     x = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
     width = 2 if bound == "two-sided" else 1
     out = np.empty((x.size, width))
@@ -702,7 +716,9 @@ def interval(
             )
     return refuse_past_half(
         draws,
-        np.array(out, dtype=float),
+        np.array(out, dtype=float).reshape(
+            estimate.shape + ((2,) if bound == "two-sided" else ())
+        ),
         bound,
         instead,
         estimate,

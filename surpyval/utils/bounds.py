@@ -31,6 +31,8 @@ from typing import Any, TypeVar
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import not_a_caller
+
 F = TypeVar("F", bound=Callable[..., Any])
 
 
@@ -154,6 +156,7 @@ def labels_two_sided(method: F) -> F:
     """
     signature = inspect.signature(method)
 
+    @not_a_caller
     @functools.wraps(method)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         out = method(*args, **kwargs)
@@ -166,4 +169,4 @@ def labels_two_sided(method: F) -> F:
             return out
         return ConfidenceBounds.wrap(out, bound_args.arguments.get("alpha_ci"))
 
-    return wrapper  # type: ignore[return-value]
+    return wrapper

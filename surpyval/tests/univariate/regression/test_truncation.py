@@ -17,14 +17,17 @@ import pytest
 from surpyval import (
     ExponentialPH,
     LogNormalPH,
+    LogNormalPO,
     Weibull,
     WeibullAFT,
     WeibullPH,
     WeibullPO,
 )
 from surpyval.tests._helpers import weibull_ph_data
-from surpyval.univariate.regression import AFT, AcceleratedLife
+from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
+from surpyval.univariate.regression._second_peak import in_logs
 from surpyval.univariate.regression.accelerated_life import Power
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 
 def _left_truncated_data(seed=0, n=1000, alpha=10.0, beta=2.0, tl=3.0):
@@ -351,6 +354,132 @@ def test_662_parametric_fits_take_tl_and_tr(make):
         make().fit(x, Z=stress, t=t, tl=1.0)
     with pytest.raises(ValueError, match="tl has 2 values"):
         make().fit(x, Z=stress, tl=[1.0, 2.0])
+
+
+# A likelihood with a higher peak than the fit's (``_second_peak.py``)
+
+PEAKS_X = [2.559282, 2.516295, 2.652767, 2.652767, 2.416575, 2.652767]
+PEAKS_X += [2.652767, 2.652767, 2.64159, 2.652767, 2.652767, 2.652767]
+PEAKS_X += [2.652767, 2.529364, 2.476674, 2.562434, 2.652767, 2.563357]
+PEAKS_X += [2.652767, 2.652767, 2.652767, 2.405493]
+PEAKS_C = [0, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0]
+PEAKS_Z = [-0.3964508, -0.1219629, 0.1145695, -0.02000151, 0.2653029]
+PEAKS_Z += [0.7950879, -0.1756102, -0.2471898, 0.7978938, -0.8781908]
+PEAKS_Z += [1.99919, -0.737531, 1.389305, 0.749978, 1.176864, 0.1556108]
+PEAKS_Z += [-0.7398635, 0.3152606, 0.9576715, -0.7616791, 1.011343]
+PEAKS_Z += [0.3893465]
+
+
+def _two_peaks(**options):
+    Z = np.array(PEAKS_Z)[:, None]
+    return LogNormalPO.fit(PEAKS_X, Z, c=PEAKS_C, tl=2.368952, **options)
+
+
+def test_issue_2101_a_fit_below_a_higher_peak_says_so():
+    with pytest.warns(UserWarning, match="A local maximum") as caught:
+        model = _two_peaks()
+    # The estimates are the lower peak's, as they were
+    assert model.maximum == "local maximum"
+    assert np.allclose(model.params, [0.985, 0.107, -0.417], atol=1e-3)
+    assert "From another start" in repr(model).replace("local. ", "")
+    # and the start it names leads to the higher one, which is silent
+    text = str(caught[0].message)
+    init = text.split("init=[")[1].split("]")[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        higher = _two_peaks(init=[float(v) for v in init.split(",")])
+    assert higher.maximum == "verified"
+    assert np.isclose(model.neg_ll() - higher.neg_ll(), 1.6856, atol=1e-3)
+
+
+def test_a_held_back_warning_costs_no_second_search(monkeypatch):
+    def refuse(*args):
+        raise AssertionError("searched again")
+
+    monkeypatch.setattr(_fit_skeleton, "higher_peak", refuse)
+    with quiet_maximum_warnings():
+        assert _two_peaks().maximum == "verified"
+
+
+def test_data_without_truncation_are_not_searched_again(monkeypatch):
+    def refuse(*args):
+        raise AssertionError("searched again")
+
+    monkeypatch.setattr(_fit_skeleton, "higher_peak", refuse)
+    x, Z = weibull_ph_data(40, seed=1)[:2]
+    assert WeibullPH.fit(x, Z).maximum == "verified"
+
+
+def test_a_well_determined_truncated_fit_is_silent():
+    x, Z, _, tl = _left_truncated_data(n=400)
+    Z = np.random.default_rng(3).normal(size=(x.size, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert WeibullPH.fit(x, Z, tl=tl).maximum == "verified"
+
+
+BOTH_X = [10.45, 6.24, 8.06, 6.43, 7.59, 10.46, 11.19, 11.74]
+BOTH_X += [11.61, 9.44, 7.06, 7.81, 7.41, 9.28, 7.31, 5.18]
+BOTH_Z = [-0.75, 1.33, -1.2, -0.51, -0.1, -0.85, 0.12, 0.67]
+BOTH_Z += [-0.09, 0.17, -1.57, -0.77, -0.41, 1.34, -0.4, 1.59]
+
+
+def test_a_window_lost_to_rounding_is_no_higher_peak():
+    # Where the survival at both ends is tiny, their difference in ff is
+    # floored, and the fit's likelihood read 1,555 for -279.29 (in exact
+    # arithmetic, at 60 digits): that place was called a higher peak
+    Z = np.array(BOTH_Z)[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = WeibullPH.fit(BOTH_X, Z, tl=5.0, tr=12.0)
+    assert model.maximum == "verified"
+    there = in_logs(model.model, model.data, 25.0475, 2.81153, 6.1997)
+    assert np.isclose(there, 279.288310, rtol=1e-8)
+
+
+@pytest.mark.parametrize("fitter", [WeibullPH, LogNormalPO, AFT(Weibull)])
+def test_the_likelihood_in_logs_is_the_fits_where_it_has_its_digits(fitter):
+    x = [[4.0, 4.0], [5.0, 7.0], [6.0, 6.0], [3.0, 3.0], [8.0, 9.0]]
+    x += [[5.0, 5.0], [7.0, 7.0], [4.5, 4.5]]
+    c = [0, 2, 1, -1, 2, 0, 0, 0]
+    t = [[1.0, 12.0], [2.0, np.inf], [1.0, 10.0], [1.0, 9.0]]
+    t += [[-np.inf, 11.0], [-np.inf, np.inf], [2.0, np.inf], [1.0, 9.0]]
+    Z = np.array([0.1, -0.5, 0.7, 0.2, -1.0, 0.4, 0.9, -0.3])[:, None]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(x, Z, c=c, t=t)
+    params = (1.6, 0.6, 0.3) if fitter is LogNormalPO else (6.0, 2.0, 0.3)
+    np.testing.assert_allclose(
+        in_logs(fitter, model.data, *params),
+        fitter.neg_ll(model.data, *params),
+        rtol=1e-12,
+    )
+
+
+def test_refits_whose_estimates_alone_are_used_are_not_searched_again(
+    monkeypatch,
+):
+    from surpyval import ParametricCompetingRisksRegression
+
+    Z = np.array(PEAKS_Z)[:, None]
+    model = LogNormalPH.fit(PEAKS_X, Z, c=PEAKS_C, tl=2.368952)
+    causes = [None if c else 1 + k % 2 for k, c in enumerate(PEAKS_C)]
+    risks = ParametricCompetingRisksRegression.fit(
+        PEAKS_X, Z, causes, tl=2.368952
+    )
+
+    # (counted: a refit that raises is only a failed one)
+    searched = []
+    monkeypatch.setattr(
+        _fit_skeleton, "higher_peak", lambda *args: searched.append(args)
+    )
+    model.maximum = "local maximum"
+    # it is diagnosed as a verified fit is
+    assert model.diagnose() is not None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        risks.cb(2.5, [0.0], 1, method="bootstrap", n_boot=3, random_state=1)
+    assert searched == []
 
 
 # Likelihood-ratio bounds whose region goes on past the first extreme that a
