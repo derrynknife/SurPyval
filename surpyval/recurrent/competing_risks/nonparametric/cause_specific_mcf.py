@@ -276,6 +276,7 @@ class CauseSpecificMCF(SerialisableMixin):
         naming ``'wald'``; ``'lr'`` (the estimate is non-parametric,
         with no likelihood to profile) is refused, with a
         ``ValueError`` that says what to use instead."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         model = self._model(event)
         bootstrap = (
             None

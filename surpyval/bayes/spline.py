@@ -59,6 +59,7 @@ from surpyval.bayes.target import (
 from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The Laplace engine's draws for a spline fit.
@@ -1082,6 +1083,7 @@ class BayesianRoystonParmar(BayesianResult):
         >>> model.cri([5.0, 10.0], on="Hf").shape
         (2, 2)
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -1125,6 +1127,7 @@ class BayesianRoystonParmar(BayesianResult):
         >>> bool(lo < model.qf(0.1) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)

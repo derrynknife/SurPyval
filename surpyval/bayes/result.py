@@ -50,6 +50,7 @@ from surpyval.serialisation import (
     stamp_schema,
 )
 from surpyval.utils.model_data import event_data
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 METHODS = ("auto", "grid", "conjugate", "laplace")
@@ -1065,6 +1066,7 @@ class BayesianResult(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         levels = interval_levels(alpha_ci, bound)
         values, w = self.function_draws(fn)
         shape = values.shape[1:]
@@ -1090,6 +1092,7 @@ class BayesianResult(SerialisableMixin):
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
     ) -> npt.NDArray:
         """A credible interval for a parameter, by its name."""
+        check_alpha_ci(alpha_ci)
         levels = interval_levels(alpha_ci, bound)
         out = np.asarray(self.posterior.quantile(name, levels), dtype=float)
         return out if len(levels) == 2 else out[0]
@@ -1116,6 +1119,7 @@ class BayesianResult(SerialisableMixin):
         interval) and the posterior of each free parameter, side by
         side.
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.bayes.model import Comparison, prior_interval_text
 
         interval_levels(alpha_ci, "two-sided")
@@ -1161,6 +1165,7 @@ class BayesianResult(SerialisableMixin):
         """The fit in words: the data, the priors (the defaults marked),
         the posterior of each parameter, how it was computed and where
         the data disagree with a prior."""
+        check_alpha_ci(alpha_ci)
         from surpyval.bayes.model import _how_computed, fmt
 
         lvl = f"{1 - alpha_ci:.0%}"
