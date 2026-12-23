@@ -3,6 +3,32 @@ Changelog
 v0.35 (unreleased)
 ------------------
 
+**Upgrading from 0.34.** Most of this release puts wrong bounds right, so some
+numbers change. These are the changes that can ask something of your code; each
+is described below.
+
+- A bound asked for past 99%, and an ``alpha_ci`` above 0.5 on more models, now
+  give a warning: code that turns warnings into errors should allow them
+  (#2067, #2043).
+- ``model.maximum`` can be ``"local maximum"``, or ``"no finite maximum"``, on
+  fits that said ``"verified"`` (additive hazards, ``ExpoWeibull`` and fits to
+  truncated data). ``fit_best`` sets some of these aside, so its choice can
+  change (#2083, #2098).
+- ``inv_cif`` of one number and one covariate row gives one number, where it
+  gave an array of one: drop the ``[0]``. A 3 x 1 column with 3 covariate rows
+  gives 3 x 1, not a 3 x 3 table (#2043).
+- Refused now: a prior made from a fit with an offset or a hazard ratio, and a
+  formula that does arithmetic on numbers held as text (#1906, #2043).
+- Estimates move, to a higher maximum, on some truncated ``BirnbaumSaunders``
+  fits and some ``GompertzGrowth`` and ``ModifiedGompertzGrowth`` fits, and
+  failure times on degradation paths that cross the threshold more than once
+  (#2043, #1794).
+- A 1-D ``Z`` of several values gave the distributional, cure and zero-inflated
+  regressions the answer at its first value for every row. Work out again
+  anything predicted that way (#2043).
+- The saved file of competing risks fitted together (Bayesian) now holds the
+  data (#1877).
+
 **Added.**
 
 - **A bound on a function can be confirmed** (#2064). ``bound_check`` took a
@@ -17,39 +43,46 @@ v0.35 (unreleased)
   limited-failure proportion or zero inflation too, and the parametric
   regressions; one time, probability or covariate row a call. ``rmst_cb``,
   ``mrl_cb``, ``cs_cb``, ``cb_tvc`` and a quantile of a discrete distribution
-  are not taken yet. A warning that a likelihood-ratio bound on one of these
-  functions may be wrong now gives the ``bound_check`` call that checks it.
-  On a ``Beta4`` with an end not held, ``bound_check`` no longer says that a
-  bound agrees, on a parameter either: it can miss what the search missed, so
-  it says "not confirmed", and the warning names the bootstrap.
-  See :doc:`Trusting a Bound`.
-- **An additive hazards model says where its likelihood has no highest
-  point.** The printed model then has one line more: "Maximum: local. The
-  likelihood has no highest point for this data, which is common for additive
-  hazards. These are the sensible estimates, and nothing is wrong with your
-  data." ``model.maximum`` is ``"local maximum"`` there, a new value, where it
-  was ``"verified"``. Nothing warns, and the estimates, standard errors and
-  bounds are unchanged. It is decided from the data, not from where the fit
-  stopped, for the Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and
-  Gompertz baselines; :doc:`regression/parametric` says why it happens. A
-  competing-risks or multi-state model on such a fit reports it too
-  (``combined_maximum`` ranks it below ``"verified"`` and above
-  ``"unverified"``), and ``prior.from_model`` and ``fit_bayes`` take such a
-  fit as they did. Code that compares ``maximum`` with ``"verified"`` should
-  allow it. A saved model that says ``"local maximum"`` is refused by SurPyval
-  0.34 and earlier.
+  are not taken yet. ``on="R"`` and ``on="F"`` are other names of ``"sf"`` and
+  ``"ff"``, as in ``cb``, and a bound below 1e-307 counts as 0. On an
+  ``ExpoWeibull`` it looks at both peaks that the likelihood can have (#2043).
+  A warning that a likelihood-ratio bound on one of these functions may be
+  wrong now gives the ``bound_check`` call that checks it. On a ``Beta4`` with
+  an end not held, ``bound_check`` no longer says that a bound agrees, on a
+  parameter either: it can miss what the search missed, so it says "not
+  confirmed", and the warning names the bootstrap. See :doc:`Trusting a Bound`.
+- **An additive hazards model says where its likelihood has no highest point.**
+  The printed model then has one line more: "Maximum: local. The likelihood has
+  no highest point for this data, which is common for additive hazards. These
+  are the sensible estimates, and nothing is wrong with your data."
+  ``model.maximum`` is ``"local maximum"`` there, a new value, where it was
+  ``"verified"``. Nothing warns, and the estimates, standard errors and bounds
+  are unchanged. It is decided from the data, not from where the fit stopped,
+  for every baseline of two parameters or more but the ``Beta4`` (#2043);
+  :doc:`regression/parametric` says why it happens. A competing-risks or
+  multi-state model on such a fit reports it too (``combined_maximum`` ranks it
+  below ``"verified"`` and above ``"unverified"``). Where the transitions of a
+  multi-state model are fitted together (interval-censored moves,
+  right-truncated units, visits) it says so if its likelihood is seen to rise
+  without limit; a climb that is not seen leaves ``"verified"``, and visits on
+  the reset clock, or to a model with a state on the way to another, are not
+  looked at. ``prior.from_model`` and ``fit_bayes`` take an additive hazards
+  fit of this kind as they did. Code that compares ``maximum`` with
+  ``"verified"`` should allow it. A saved model that says ``"local maximum"``
+  is refused by SurPyval 0.34 and earlier.
 
 **Changed.**
 
 - **How far a likelihood-ratio bound can be trusted is written down, and one
   past 99% says so (#2067).** From 80% to 99% confidence, a likelihood-ratio
   bound is right to within 0.1%, or it comes with a warning, apart from the
-  known limits listed in :doc:`Trusting a Bound`, of which truncated data are
-  the main one. Past 99% (``alpha_ci`` below 0.01, one-sided or two-sided) you
-  still get the bound, and now one warning a call: that these bounds are tested
-  up to 99%, and the ``bound_check`` call that checks this one, where there is
-  one. No bound changes, and Wald and bootstrap bounds do not give it. Code
-  that turns warnings into errors and asks for more than 99% should allow it.
+  known limits listed in :doc:`Trusting a Bound`: truncated data with an
+  offset, a limited-failure proportion or zero inflation, for one. Past 99%
+  (``alpha_ci`` below 0.01, one-sided or two-sided) you still get the bound,
+  and now one warning a call: that these bounds are tested up to 99%, and the
+  ``bound_check`` call that checks this one, where there is one. No bound
+  changes, and Wald and bootstrap bounds do not give it. Code that turns
+  warnings into errors and asks for more than 99% should allow it.
 - **A Uniform's likelihood-ratio bounds on complete data come from a formula,
   not a search (#2066).** The likelihood region of ``n`` exact times is a
   triangle in ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``),
@@ -67,25 +100,25 @@ v0.35 (unreleased)
 - **The cumulative incidence of a parametric competing-risks model at many
   times is much faster (#1898).** ``cif`` of ``ParametricCompetingRisks`` and
   ``ParametricCompetingRisksRegression``, and what is built on it
-  (``probability_of_cause``, ``cb(on="cif")`` by every method, ``rmtl``),
-  still integrate each time on its own, step for step as before, but evaluate
-  the causes' functions at every time's points in one call. On one machine
-  1001 times of a Weibull with a LogNormal cause took 0.24 s (32 s before),
-  and a regression's Wald ``cb`` at three times and rows 0.7 s (14 s). The
-  values are the same to the last bit, with one exception: a regression with
-  two or more covariates, asked for several times in one call, could differ
-  in the last digit from the same times asked one by one, and now gives those
-  values; its Wald bounds can move by about 3e-12 of their value. It is
-  faster where each cause is a common distribution
-  (``Weibull``, ``Exponential``, ``LogNormal``, ``Normal``, ``Gumbel``,
-  ``GumbelLEV``, ``Logistic``, ``LogLogistic``, ``Gamma`` with a shape below
-  100, ``Rayleigh``, ``Uniform``, ``Gompertz``, ``ExpoWeibull``,
+  (``probability_of_cause``, ``cb(on="cif")`` by every method, ``rmtl``), still
+  integrate each time on its own, step for step as before, but evaluate the
+  causes' functions at every time's points in one call. On one machine 1001
+  times of a Weibull with a LogNormal cause took 0.24 s (32 s before), and a
+  regression's Wald ``cb`` at three times and rows 0.7 s (14 s). This change
+  alone moves no value, not in the last bit (#1781, under **Fixed**, moves
+  some), with one exception: a regression with two or more covariates, asked
+  for several times in one call, could differ in the last digit from the same
+  times asked one by one, and now gives those values; its Wald bounds can move
+  by about 3e-12 of their value. It is faster where each cause is a common
+  distribution (``Weibull``, ``Exponential``, ``LogNormal``, ``Normal``,
+  ``Gumbel``, ``GumbelLEV``, ``Logistic``, ``LogLogistic``, ``Gamma`` with a
+  shape below 100, ``Rayleigh``, ``Uniform``, ``Gompertz``, ``ExpoWeibull``,
   ``BirnbaumSaunders``) with no hazard ratio, or a proportional hazards,
   accelerated failure time or proportional odds regression whose quantile is a
   formula. Any other cause, such as an ``InverseGaussian``, is asked for one
-  value at a time, as before. An integral that stops before its accuracy
-  target now warns, once a call, with the number of times and the first of
-  them; its value was returned with no word.
+  value at a time, as before (but for the two in the next entry). An integral
+  that stops before its accuracy target now warns, once a call, with the number
+  of times and the first of them; its value was returned with no word.
 - **The cumulative incidence of a competing-risks regression is much faster
   with an additive hazards or accelerated life cause (#1956).** ``cif`` of
   ``ParametricCompetingRisksRegression``, and the bounds built on it, now
@@ -102,9 +135,13 @@ v0.35 (unreleased)
   under half a second and later ones under a tenth. The values agree with the
   old ones to about 1e-7 or better, and are now exact to the search's own
   tolerance (1e-8).
-- Likelihood-ratio bounds of models with an offset or a limited failure
-  population are faster (#2135): about a quarter less time for a parameter's,
-  on 58 random fits, and a sixth less for a function's. No bound changes.
+- **Likelihood-ratio bounds of a model with an offset take about as long as in
+  0.34, but longer on truncated data (#2135).** They search further than they
+  did (#2074 and #2075, under **Fixed**), and each step is now quicker. On 58
+  random fits, a third with a limited-failure proportion, the bounds on the
+  parameters took 193 s where they took 179. With ``tl=`` as well, on ten small
+  fits, those on the parameters took about 1.5 times as long and those on
+  ``sf`` about 3.6 times.
 - **Gaussian and Student-t copulas of three or more series fit censored data 4
   to 9 times faster, standard errors included (#1900)** (three series, 200 to
   400 rows; one took 229 s and takes 24 s). The probabilities their likelihood
@@ -172,20 +209,22 @@ v0.35 (unreleased)
   minutes.
 - **A joint model's likelihood-ratio bounds on a parameter are about three to
   five times faster (#1775).** ``param_cb`` with ``method="lr"`` searches with
-  the exact gradient of the likelihood, the movement of each item's nodes
-  included. ``cb`` uses it too and gains less, 1.2 to 2.2 times on the fits
-  measured. Every end compared is the same to 1e-10 or better. A fit with a
-  spread at 0 or a correlation at ±1, and one made with
-  ``integration="laplace"``, search as before and are no faster. The BCa bound
-  is not faster either.
+  the exact gradient (slope) of the likelihood. ``cb`` uses it too and gains
+  less, 1.2 to 2.2 times on the fits measured. Every end compared is the same
+  to 1e-10 or better. A fit with a spread at 0 or a correlation at ±1, and one
+  made with ``integration="laplace"``, search as before and are no faster. The
+  BCa bound is not faster either.
 - **The warning of an additive hazards fit that ends on the edge of its support
   says that the fit may have stopped short of the maximum (#2190).** The guides
   said that such a fit is the best one on that edge. It can be below it: on 77
   of 200 random small data sets, by up to 8.3 in log-likelihood. The estimates
   are unchanged.
-- **The first likelihood-ratio bound of a parametric fit no longer loads pandas
-  and the regression models (#2043).** It takes about half a second and 95 MB
-  less. Nor do ``bound_check`` and ``coverage_check``.
+- **The first likelihood-ratio bound on a parameter of a fit no longer loads
+  pandas and the regression models (#2043).** It takes about half a second and
+  95 MB less. Nor do ``bound_check`` and ``coverage_check``.
+- **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
+  near the family's limits (#2043),** up to 40 times for one quantile: the
+  solver went on after it had its answer. No number changes.
 
 **Fixed.**
 
@@ -211,17 +250,17 @@ v0.35 (unreleased)
   it. The bounds on ``sf``, the quantiles and other functions that were
   ``nan`` at such a level, with a warning that the region reaches the first
   failure, are now numbers.
-- The same bounds of a fit whose offset runs off to minus infinity (it warns
-  "No finite maximum"). The bounds on ``sf`` and the quantiles could rest on an
-  offset so far from the data that the times all rounded to one number: 0 for
-  the 95% lower bound on a LogLogistic's 0.8 quantile where the region ends at
-  33.31, and 0.5 for one on its ``sf`` in place of 0.548. The search of a
-  function now stops short of that, and starts near the data as well as from
-  the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
-  for about 10, is searched along the way its parameters move together. The
-  bounds of the fit in #1926 whose offset runs off, which were 0.6% to 2.6%
-  short, are right too. A bound on a function of such a fit can take up to
-  about twice as long.
+- Likelihood-ratio bounds of a fit whose offset runs off to minus infinity (it
+  warns "No finite maximum") (#2075). The bounds on ``sf`` and the quantiles
+  could rest on an offset so far from the data that the times all rounded to
+  one number: 0 for the 95% lower bound on a LogLogistic's 0.8 quantile where
+  the region ends at 33.31, and 0.5 for one on its ``sf`` in place of 0.548.
+  The search of a function now stops short of that, and starts near the data as
+  well as from the fit; a Weibull's lower bound on ``beta``, which could be in
+  the thousands for about 10, is searched along the way its parameters move
+  together. The bounds of the fit in #1926 whose offset runs off, which were
+  0.6% to 2.6% short, are right too. A bound on a function of such a fit can
+  take up to about twice as long.
 - A bound on a parameter of a model with an offset and a limited-failure
   proportion that has no upper (or lower) end is now open. It could be a
   number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
@@ -232,10 +271,11 @@ v0.35 (unreleased)
   reach the first failure** (#2075). It can stop short there, and said nothing:
   a 99% lower bound on a LogNormal's ``mu`` was 1.71 with the region going on.
   The number is unchanged; the warning gives the ``bound_check`` call.
-- The same bounds where the first failure is known only to an interval: the
-  likelihood is bounded there, and the bounds are no longer the ends of the
-  parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
-  where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
+- Likelihood-ratio bounds of an offset model whose first failure is known only
+  to an interval (#2075): the likelihood is bounded there, and the bounds are
+  no longer the ends of the parameter's range (``alpha`` from 0 to infinity at
+  95%, on one data set, where the region is 0.0000672 to 7.21), nor ``nan`` for
+  a function.
 - **A fit to truncated data says when no estimate is best.** On truncated
   data some likelihoods keep rising as a rate, scale or shape falls to 0. The
   fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
@@ -279,12 +319,12 @@ v0.35 (unreleased)
   29.88. Each now says that it can be, and gives the ``bound_check`` call that
   shows whether it is. So does each bound of a fit that ran all the way to the
   power law ("No finite maximum"): on another 8 lives, the 95% upper bound on
-  the time by which 99% fail is 16.4, where the region reaches 26.5. Past the
-  last failure such a bound on ``sf`` can be 0 at both ends. ``bound_check``
-  cannot hold an upper bound of 0 itself. It called that side open, and now
-  says to hold values above it with ``values=``. ``fit_best`` sets a fit at a
-  local maximum aside, so its choice can change. See
-  :doc:`univariate/expo_weibull`.
+  the time by which 99% fail is 16.4, where the region reaches 26.5. (Two later
+  changes, #2084 and #2091 below, make fewer of them short.) Past the last
+  failure such a bound on ``sf`` can be 0 at both ends. ``bound_check`` cannot
+  hold an upper bound of 0 itself. It called that side open, and now says to
+  hold values above it with ``values=``. ``fit_best`` sets a fit at a local
+  maximum aside, so its choice can change. See :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
@@ -599,18 +639,13 @@ v0.35 (unreleased)
   or bound changes. Files saved by 0.34 load as before, and 0.34 reads the new
   ones; what an old file does not hold is listed in "Saving and Loading
   Models".
-- **Two warnings about likelihood-ratio bounds that came where they should not
-  (#2043).** A call past 99% with a wrong ``bound``, ``on`` or parameter name
-  gave the advice to check the bound before it was refused; it is refused alone
-  now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
-  ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
+- **An upper bound of 1 on** ``ff`` **or** ``sf`` **of a** ``Beta4`` **no
+  longer warns that it can be short (#2043).** It is the most the bound can be.
 - **``bound_check`` confirms more bounds that are right (#2043).** Where the
   best fit with a parameter held at its bound is infinitely far away, as for
   some bounds on a ``GeneralizedGamma``, an ``ExpoWeibull`` or a left-truncated
   ``Gamma``, it could answer "not confirmed". It now goes on to the level the
-  likelihood rises to, and judges the bound from there. A bound on a function
-  below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
-  are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
+  likelihood rises to, and judges the bound from there.
 - **Bootstrap bounds where a resample has no failure, and what their warnings
   say (#2043).** The bootstrap and BCa bounds of a ``DiscreteTimeRegression``
   with a constant or log baseline take a resample with no failure at a hazard
@@ -643,6 +678,12 @@ v0.35 (unreleased)
   fail. On one fit with a share of 0.95, the 95% upper bound on ``hf`` at a
   late time was 0.953 where it is 2.449, that on ``Hf`` 20.7 where it is 38.5,
   and the lower bound on ``sf`` 1e-9 where it is 1.9e-17.
+- **Limited-failure models: likelihood-ratio lower bounds of** ``cs_cb``
+  **and** ``quantile_cb`` **far in the tail (#2043).** They had the same fault
+  as ``cb``, in the entry before: on one window the bound on ``cs`` was 9.96e-8
+  where it is 1.8e-14, and that on a quantile, at a probability within about
+  1e-6 of 1, could be infinite where it is finite. Such a call takes up to
+  about 1 s longer, and an ``ExpoWeibull``'s up to about 80 s.
 - **Bayesian fits and priors (#2043).** A Bayesian fit's ``mrl`` warns where it
   is infinite, with the probability of an infinite mean, as ``mean()`` does,
   and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
@@ -650,9 +691,9 @@ v0.35 (unreleased)
   refuses it.
 - **Cure regressions, ``quantile_cb`` past the share of units estimated to fail
   (#2043).** The Wald bound is infinite, as the estimate is, and the
-  likelihood-ratio bound is found; both were ``nan``. So is the
+  likelihood-ratio bound is found; both were ``nan``. So is the upper
   likelihood-ratio bound of a zero-inflated regression at a probability below
-  the share failed at 0.
+  the share failed at 0 (its lower one is 0: #2082, above).
 - **A regression fitted from a DataFrame with a coefficient fixed by its
   column's name has bootstrap bounds (#2043).** Each refit raised an error
   about the name.
@@ -700,13 +741,6 @@ v0.35 (unreleased)
   accelerated failure time, proportional hazards or proportional odds model it
   left some sides open, with a warning, and once stopped short with none. They
   are found about the covariate means, where the fit ran.
-- **More additive hazards models say where their likelihood has no highest
-  point (#2043).** It is decided for every baseline SurPyval has of two
-  parameters or more but the ``Beta4``. A multi-state model whose transitions
-  are fitted together (interval-censored moves, right-truncated units, visits)
-  says it where its likelihood is seen to rise without limit; a climb that is
-  not seen leaves ``"verified"``, and visits on the reset clock, or to a model
-  with a state on the way to another, are not looked at.
 - **Likelihood-ratio bounds on truncated data no longer stop short (#2100,
   #2076).** With ``tl=`` or ``tr=`` the data can also allow a simpler model
   that the family only tends to, and the search could miss the values that
@@ -718,9 +752,6 @@ v0.35 (unreleased)
   takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
   additive hazards models, an offset, a limited-failure proportion and zero
   inflation. See :doc:`Trusting a Bound`.
-- **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
-  near the family's limits (#2043),** up to 40 times for one quantile: the
-  solver went on after it had its answer. No number changes.
 - **A prediction from a formula no longer takes a number for text that the fit
   coded as categories (#2043)** (``I(dose)`` of text): it went into the column
   of every level, and is now refused.
@@ -791,19 +822,12 @@ v0.35 (unreleased)
 - **Small fixes to bounds and what they say (#2043).** The likelihood-ratio
   bound on one end of a ``Uniform`` fitted with the other end fixed has both
   its ends: the inner one, at the last (or first) life, was ``nan``.
-  ``coverage_check`` takes ``on="R"`` and ``on="F"``, as ``cb`` does. A wrong
-  ``heuristic`` of ``plot`` and ``get_plot_data`` is refused before the warning
-  past 99%. A refused ``method`` lists ``"exact"`` only where the data allow
-  it. ``PanelCountMCF.mcf_cb``, ``PanelCountRegression.mcf_cb`` and the
+  ``coverage_check`` takes ``on="R"`` and ``on="F"``, as ``cb`` does. A refused
+  ``method`` lists ``"exact"`` only where the data allow it.
+  ``PanelCountMCF.mcf_cb``, ``PanelCountRegression.mcf_cb`` and the
   nonparametric ``cs_cb`` warn of few refits only of a bound they give.
   ``CoxPH`` and ``IntervalCoxPH`` on interval-censored data warn of their
   bootstrap refits on every call, not only the first with a seed.
-- **Limited-failure models: likelihood-ratio lower bounds of** ``cs_cb``
-  **and** ``quantile_cb`` **far in the tail (#2043).** They had the fault that
-  ``cb`` had, above: on one window the bound on ``cs`` was 9.96e-8 where it is
-  1.8e-14, and that on a quantile, at a probability within about 1e-6 of 1,
-  could be infinite where it is finite. Such a call takes up to about 1 s
-  longer, and an ``ExpoWeibull``'s up to about 80 s.
 - **Truncated fits that ran off, or stopped below a limit of their family, no
   longer say** ``"verified"`` **(#2043).** A ``Normal``, ``LogNormal``,
   ``Logistic``, ``LogLogistic``, ``Gumbel``, ``GumbelLEV`` or ``Weibull`` on
@@ -816,6 +840,12 @@ v0.35 (unreleased)
   none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
   searched again too, so bootstrap bounds can move, and a bootstrap on such
   data takes 2 to 5 times as long. No other family's estimates change.
+- **A truncated** ``BirnbaumSaunders`` **fit with an** ``alpha`` **above 1.2
+  goes to a higher maximum where there is one (#2043).** It is compared with
+  fits at larger values of ``alpha``. About 1 in 40 such samples had stopped at
+  the lower of two maxima and said ``"verified"``; **their estimates move**,
+  and their Wald bounds can get much wider, as so flat a likelihood asks: the
+  median's from 38.7 to 107 to 0.63 to 63 on one sample.
 - **The restricted mean time lost of a parametric competing-risks model is
   right at any horizon, and for a cause on counts (#2043).**
   ``ParametricCompetingRisks.rmtl`` came back as 0, or as a part of the answer,
@@ -824,15 +854,6 @@ v0.35 (unreleased)
   ...) it was off at any horizon, by 9% on one example. It is now as accurate
   as ``cif``, and faster. An unknown event is refused before anything is said
   of the level.
-- **A Bayesian competing-risks regression given several covariate rows says
-  what to call instead (#2043).** The refusal named the call that it had
-  refused.
-- **A truncated** ``BirnbaumSaunders`` **fit with an** ``alpha`` **above 1.2
-  goes to a higher maximum where there is one (#2043).** It is compared with
-  fits at larger values of ``alpha``. About 1 in 40 such samples had stopped at
-  the lower of two maxima and said ``"verified"``; **their estimates move**,
-  and their Wald bounds can get much wider, as so flat a likelihood asks: the
-  median's from 38.7 to 107 to 0.63 to 63 on one sample.
 - **Likelihood-ratio bounds on the functions of a** ``ChangePoint`` **reach the
   end of their region (#1922).** ``cif_cb``, ``iif_cb``, ``mtbf_cb``,
   ``expected_events_cb``, ``next_failure_sf_cb`` and the others could stop
@@ -859,11 +880,6 @@ v0.35 (unreleased)
   1 ``LogNormal`` fit in 40. It was mostly short by less than 1e-4 of itself,
   but with a limited share as well a quantile's lower bound was 0.398 where it
   is -2.372. Such a bound now reaches its end and is confirmed there.
-- **``bound_check`` of a bound on a function of an ``ExpoWeibull`` looks at
-  both peaks of its likelihood (#2043).** A value that the level allows could
-  be called "outside", a right bound could end in "refit failed", and a short
-  bound could be called right (0.107 on ``sf`` where the bound is 0.0683, on 13
-  lives), mostly on a fit that ran off to a power law.
 
 v0.34 (22 December 2026)
 ------------------------
