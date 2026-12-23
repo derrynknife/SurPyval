@@ -61,6 +61,9 @@ _LN_TINY = float(np.log(np.finfo(float).tiny))
 # How far from the middle of the data, on the log of time, a quantile's
 # bound is looked for in the band on ff (``_quantile_from_band``)
 _FARTHEST_LOG = 600.0
+# ... and how near ``p`` the band is at a bound it meets (it is found to a
+# relative 1e-10 in time, where a jump in the band leaves it 1e-3 off)
+_MEETS = 1e-6
 _FLOAT_MAX = float(np.finfo(float).max)
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
@@ -1815,9 +1818,15 @@ def _quantile_from_band(
     reaches ``p``, and its greatest (``upper``) the time at which the least
     does: infinite where that never happens (the region holds no share
     that can fail of ``p``), and the start of the support where it has at
-    the start (the region holds no share failed there below ``p``)."""
+    the start (the region holds no share failed there below ``p``).
+
+    Each point of the band is a search of its own, and one that stops
+    short leaves the band with a jump, which the root search takes for
+    its crossing. The bound is unsettled where the band does not meet
+    ``p`` there, or where any point the root search asked for is."""
     edge = float(search.dist.support[0])
     lost = unsure = False
+    met: list[bool] = []
 
     def above(y: float) -> float:
         """The band's side at the time ``edge + exp(y)``, less ``p``."""
@@ -1828,6 +1837,7 @@ def _quantile_from_band(
         value = float((lo if upper else hi)[0])
         lost = bool(bad) or not np.isfinite(value)
         unsure = bool(unsettled)
+        met.append(unsure)
         return value - p
 
     times = np.asarray(search.fitted.data.x, dtype=float) - edge
@@ -1841,6 +1851,7 @@ def _quantile_from_band(
         y = middle - step if at > 0 else middle + step
         beyond = above(y)
         ends = [ends[1], y]
+        met = met[-2:]
         if lost or (beyond > 0) != (at > 0):
             break
         step *= 2.0
@@ -1851,10 +1862,11 @@ def _quantile_from_band(
         return np.nan, True, False
     try:
         y = brentq(above, *sorted(ends), xtol=1e-10)
+        jumps = not abs(above(y)) <= _MEETS
     except ValueError:
         # (the band failed between two times where it had not)
         return np.nan, True, False
-    return edge + float(np.exp(y)), False, unsure
+    return edge + float(np.exp(y)), False, jumps or any(met)
 
 
 @reports

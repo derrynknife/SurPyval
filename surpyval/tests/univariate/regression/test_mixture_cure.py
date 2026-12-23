@@ -673,3 +673,38 @@ def test_2043_wald_quantile_past_the_share_that_fails(half_cured):
     assert np.all(np.isfinite(cb[0])) and np.all(np.isposinf(cb[1]))
     for bound in ("lower", "upper"):
         assert np.isposinf(model.quantile_cb(0.9, [[0.0]], bound=bound))
+
+
+@pytest.mark.parametrize("fault", [None, "jump", "unsettled"])
+def test_2043_a_quantile_read_from_a_band_that_jumps_is_not_confirmed(fault):
+    # A search that stops short leaves the band on ff with a jump, which the
+    # root search takes for its crossing: a bound was 1,080,197 where the
+    # region reaches 1,034,000, with no warning. So is a band that is not
+    # confirmed at a point the root search asked for, whatever its last one.
+    from types import SimpleNamespace
+
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    asked = []
+
+    def band(t, row, on, crit, want):
+        asked.append(float(t[0]))
+        top = -np.expm1(-t / 50.0)
+        if fault == "jump":
+            top = np.where(t < 100.0, 0.9 * top, top)
+        # (one point of the bracket, not the last)
+        unsure = [0] if fault == "unsettled" and len(asked) == 2 else []
+        return np.zeros(1), top, [], unsure
+
+    search = SimpleNamespace(
+        band=band,
+        dist=sp.Weibull,
+        fitted=SimpleNamespace(data=SimpleNamespace(x=np.array([60.0]))),
+    )
+    p = 0.85 if fault == "jump" else 0.8
+    bound, failed, unsettled = lr._quantile_from_band(
+        search, p, np.zeros((1, 1)), 3.84, False
+    )
+    assert not failed and unsettled == (fault is not None)
+    exact = 100.0 if fault == "jump" else -50 * np.log(0.2)
+    assert bound == pytest.approx(exact, rel=1e-8)
