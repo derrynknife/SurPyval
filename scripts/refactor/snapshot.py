@@ -1161,6 +1161,26 @@ def _part_file(parts: Path, task: tuple[str, str, bool]) -> Path:
     return parts / f"{section}--{safe}-{digest}.json"
 
 
+def _not_recorded(snapshot: dict) -> list[str]:
+    """What of ``snapshot`` holds an error in place of its record: cases
+    and extras, the API, the collected IDs (``_ids``) and the imports
+    (the error's text in place of the list)."""
+    out = [
+        name
+        for section in ("cases", "extras")
+        for name, value in snapshot[section].items()
+        if isinstance(value, dict) and "harness-error" in value
+    ]
+    if "harness-error" in snapshot.get("api", {}):
+        out.append("api")
+    for section in ("tests", "doctests"):
+        if "error" in snapshot.get(section, {}):
+            out.append(section)
+    if isinstance(snapshot.get("imports"), str):
+        out.append("imports")
+    return out
+
+
 def record(args: argparse.Namespace) -> int:
     import numpy as np
     import scipy
@@ -1254,11 +1274,7 @@ def record(args: argparse.Namespace) -> int:
                 dict(sorted(timings.items(), key=lambda kv: -kv[1])), indent=1
             )
         )
-    errors = [
-        k
-        for k, v in {**snapshot["cases"], **snapshot["extras"]}.items()
-        if isinstance(v, dict) and "harness-error" in v
-    ]
+    errors = _not_recorded(snapshot)
     print(
         f"recorded {len(snapshot['cases'])} cases and "
         f"{len(snapshot['extras'])} extras to {out} in "
