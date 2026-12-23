@@ -1234,6 +1234,19 @@ def test_lr_gradient_is_the_likelihoods(flat_alpha, family, theta, alpha):
         ), flat_alpha.parameter_names[j]
 
 
+def test_only_a_verified_fit_is_searched_by_the_gradient(flat_alpha):
+    # A fit of 20 units "unverified" at a terminal shape of 5862: its 80%
+    # lower end is 1.4938 by differences, as in 0.34 (139 s), and came out
+    # as 0, with a warning, by the gradient.
+    import pickle
+
+    assert flat_alpha.maximum == "verified"
+    assert flat_alpha._region().neg_ll_grad is not None
+    other = pickle.loads(pickle.dumps(flat_alpha))
+    other.maximum, other._lr_region = "unverified", None
+    assert other._region().neg_ll_grad is None
+
+
 def test_lr_bound_far_out_on_alpha_stays_open():
     # The review of #1837: with a step in theta that did not follow alpha
     # (above), alpha's upper end here was 1,016,928. Its profile levels off
@@ -1589,15 +1602,15 @@ def test_a_fit_that_meets_a_mode_not_found_says_so_once(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    "steps, kwargs",
     [
-        {"method": "lr", "bound": "upper"},
-        {"method": "bootstrap", "n_boot": 3, "random_state": 1},
+        (4, {"method": "lr", "bound": "upper"}),
+        (5, {"method": "bootstrap", "n_boot": 3, "random_state": 1}),
     ],
     ids=["lr", "bootstrap"],
 )
 def test_a_bound_that_meets_a_mode_not_found_says_so_once(
-    conformance_fit, monkeypatch, kwargs
+    conformance_fit, monkeypatch, steps, kwargs
 ):
     # param_cb says it once, at its end, however many evaluations of the
     # profile or the refits met one (#1985's review)
@@ -1607,7 +1620,7 @@ def test_a_bound_that_meets_a_mode_not_found_says_so_once(
 
     # (a copy: the searches keep the values they compute on the model)
     model = pickle.loads(pickle.dumps(conformance_fit))
-    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    monkeypatch.setattr(jf, "_MODE_STEPS", steps)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.param_cb("recurrent: coef_0", **kwargs)
@@ -1615,6 +1628,68 @@ def test_a_bound_that_meets_a_mode_not_found_says_so_once(
         w for w in caught if issubclass(w.category, jf.FrailtyIntegralWarning)
     ]
     assert len(said) == 1
+
+
+def test_a_trial_step_outside_the_level_is_not_said(
+    conformance_fit, monkeypatch
+):
+    # The modes that 5 steps do not find are at trial steps of a deviance of
+    # 8.7 and more, where the level allows 2.7: the bound does not rest on
+    # them, and is the same. (The warning named parameters that read as the
+    # bound's own: 0.34 against dev, a cif_cb.)
+    import pickle
+
+    from surpyval.recurrent import joint_frailty as jf
+
+    model = pickle.loads(pickle.dumps(conformance_fit))
+    monkeypatch.setattr(jf, "_MODE_STEPS", 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        upper = model.param_cb("recurrent: coef_0", method="lr", bound="upper")
+    assert upper == pytest.approx([0.9032382779], rel=1e-8)
+
+
+@pytest.mark.parametrize(
+    "shift, value, said",
+    [
+        # inside the level, its likelihood imprecise
+        ({}, "likelihood", True),
+        # outside it
+        ({"recurrent: coef_0": 5.0}, "likelihood", False),
+        # no likelihood, among the parameters the level allows, and far out
+        ({}, "nan", True),
+        ({"terminal_shape": 1e54}, "nan", False),
+        # a function of the parameters, not a likelihood
+        ({}, "function", True),
+    ],
+)
+def test_what_a_search_says_of_its_frailty_integrals(
+    conformance_fit, shift, value, said
+):
+    from surpyval.recurrent import joint_frailty as jf
+
+    region = conformance_fit._region()
+    region._lr_neg_ll(region.params)
+    at = np.array(region.params)
+    for name, by in shift.items():
+        at[list(conformance_fit.parameter_names).index(name)] += by
+
+    def imprecise(params):
+        jf._not_found(1, (1.0, 1.0, 1.0), 1.0, 1.0, resolved=False)
+        if value == "function":
+            return np.array([1.0])
+        return (
+            np.nan if value == "nan" else float(conformance_fit._lik(params))
+        )
+
+    heard = []
+    token = jf._NOT_FOUND.set(heard)
+    try:
+        with jf._said_of_the_region(region, 0.05, "two-sided"):
+            jf._at_trial(imprecise, at)
+    finally:
+        jf._NOT_FOUND.reset(token)
+    assert bool(heard) is said
 
 
 def test_a_divergent_unit_is_nan_alone():
