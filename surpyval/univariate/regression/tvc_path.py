@@ -203,8 +203,8 @@ class _Read:
             np.concatenate([u for u, _ in noted]), return_index=True
         )
         values = np.concatenate([v for _, v in noted])[at]
-        if self._known is not None:
-            old = self._known
+        old = self._known
+        if old is not None:
             _, i, j = np.intersect1d(
                 old[0], t, assume_unique=True, return_indices=True
             )
@@ -222,11 +222,12 @@ class _Read:
 
     def __call__(self, u: npt.NDArray, left: bool) -> npt.NDArray:
         """The function at ``u``, asked only for the times not known."""
-        if self._known is None:
+        known = self._known
+        if known is None:
             new = np.unique(u)
             t, values = self._add(new, self._evaluate(new, left))
         else:
-            t, values = self._known
+            t, values = known
             at = np.searchsorted(t, u)
             unread = t[np.minimum(at, t.size - 1)] != u
             if not unread.any():
@@ -477,14 +478,13 @@ class CovariatePath:
         where that differs. (The path keeps the values ``func`` gave there,
         so that a further call to the same time, or along a path that
         repeats, does not ask for them again: where ``func`` itself
-        changes, build a new path.) One briefer than about
-        1/2,500 of the time to there (of the period, for a path that
-        repeats, and for a mean of the time by which 95% have failed) can
-        still be missed with no warning, as can one that changes the answer
-        by less than a millionth. With
-        ``period`` the path at ``t`` is ``func(t mod period)``, so ``func``
-        need only describe one period, and ``breakpoints`` lie in
-        ``[0, period]``.
+        changes, build a new path.) One briefer than about 1/2,500 of the
+        time to there (of the period, for a path that repeats, and for a
+        mean of the time by which 95% have failed) can still be missed with
+        no warning, as can one that changes the answer by less than a
+        millionth. With ``period`` the path at ``t`` is
+        ``func(t mod period)``, so ``func`` need only describe one period,
+        and ``breakpoints`` lie in ``[0, period]``.
 
         Parameters
         ----------
