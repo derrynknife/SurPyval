@@ -134,6 +134,15 @@ class IndependenceCopula(Copula):
         return onp.asarray([], dtype=float), margin_models
 
 
+def _clayton_theta(theta: Any) -> Any:
+    """A Clayton's ``theta``, with 0 -- its independence copula, the limit
+    of its formulas, which divide by ``theta`` -- as 1e-300: the limit to
+    the last digit. (The smallest doubles too, whose reciprocal
+    overflows.) Any other value is returned as it is."""
+    small = abs(theta) < 1e-300
+    return np.where(small, 1e-300, theta) if onp.any(small) else theta
+
+
 class ClaytonCopula(Copula):
     """Clayton copula (lower-tail dependence), ``theta > 0``."""
 
@@ -171,9 +180,11 @@ class ClaytonCopula(Copula):
         return np.where(m > cap, large, moderate)
 
     def cdf(self, u: Any, v: Any, theta: Any) -> Any:
+        theta = _clayton_theta(theta)
         return np.exp(-self._log_base(u, v, theta) / theta)
 
     def du(self, u: Any, v: Any, theta: Any) -> Any:
+        theta = _clayton_theta(theta)
         return np.exp(
             (-theta - 1.0) * np.log(u)
             + (-1.0 / theta - 1.0) * self._log_base(u, v, theta)
@@ -193,7 +204,7 @@ class ClaytonCopula(Copula):
 
     @staticmethod
     def _log1p_w(u: Any, v: Any, theta: Any) -> Any:
-        u, v, theta = _frank_args(u, v, theta)
+        u, v, theta = _frank_args(u, v, _clayton_theta(theta))
         # (a missing u or v gives NaN, without numpy's warning about it)
         with onp.errstate(divide="ignore", invalid="ignore"):
             log_w = theta * onp.log(u) + _logexpm1(-theta * onp.log(v))
@@ -231,6 +242,7 @@ class ClaytonCopula(Copula):
         )
 
     def pdf(self, u: Any, v: Any, theta: Any) -> Any:
+        theta = _clayton_theta(theta)
         return np.exp(
             np.log1p(theta)
             + (-theta - 1.0) * (np.log(u) + np.log(v))
@@ -241,7 +253,7 @@ class ClaytonCopula(Copula):
         return theta / (theta + 2.0)
 
     def tail_dependence(self, theta: float) -> tuple:  # type: ignore[override]
-        return (float(2.0 ** (-1.0 / theta)), 0.0)
+        return (float(2.0 ** (-1.0 / _clayton_theta(theta))), 0.0)
 
     def _init_theta(self, dims: list) -> npt.NDArray:
         tau = onp.clip(self._emp_tau(dims), 1e-3, 0.95)
