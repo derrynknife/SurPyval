@@ -122,8 +122,8 @@ VERDICTS = {
     "not held": (
         "not confirmed: the bound is at the end of its space that has "
         "everything past it (0, for an upper bound), or on a mass at 0, and "
-        "cannot be held itself; hold values past it with values=, where one inside the "
-        "region shows that the bound is short"
+        "cannot be held itself; hold values past it with values=, where one "
+        "inside the region shows that the bound is short"
     ),
     "missing": "missing: the method gave no bound (nan) on this side",
     "better fit": (
