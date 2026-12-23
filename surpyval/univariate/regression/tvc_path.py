@@ -172,6 +172,8 @@ def _as_period(period: float | None) -> float | None:
 #: and the most it notes from the calls between two checks.
 _KEPT_TIMES = 50_000
 _NOTED_TIMES = 10_000
+#: At how many times of each a check asks the function again.
+_ASKED_AGAIN = 16
 
 
 class _Read:
@@ -185,32 +187,46 @@ class _Read:
         self._known: tuple[npt.NDArray, npt.NDArray] | None = None
         self._noted: list[tuple[npt.NDArray, npt.NDArray]] = []
         self._room = _NOTED_TIMES
+        #: Whether a check reads values kept from one before it
+        self.older = False
 
     def note(self, u: npt.NDArray, values: npt.NDArray) -> None:
         """Keep the ``values`` just read at ``u``, while there is room."""
-        if u.size <= self._room:
+        if 0 < u.size <= self._room:
             self._room -= u.size
             # (copies: the function may write to its arrays again)
             self._noted.append((u.copy(), values.copy()))
 
     def settle(self) -> None:
-        """Take in what was noted. A function that gives another value now
-        at a time already known has changed: the old values are dropped."""
+        """Take in what was noted, for a check. The function is asked again
+        at a few of the times kept and noted: one that gives another value
+        now has changed (a variable it uses, say), and all is dropped."""
         noted, self._noted, self._room = self._noted, [], _NOTED_TIMES
-        if not noted:
+        sets = [] if self._known is None else [self._known]
+        if noted:
+            # (in the order read, the oldest first)
+            u, v = zip(*noted)
+            sets.append((np.concatenate(u), np.concatenate(v)))
+        self.older = self._known is not None
+        if not sets:
             return
-        t, at = np.unique(
-            np.concatenate([u for u, _ in noted]), return_index=True
-        )
-        values = np.concatenate([v for _, v in noted])[at]
-        old = self._known
-        if old is not None:
-            _, i, j = np.intersect1d(
-                old[0], t, assume_unique=True, return_indices=True
-            )
-            if not np.array_equal(old[1][i], values[j]):
-                self._known = None
-        self._add(t, values)
+        few = [
+            np.unique(np.linspace(0, t.size - 1, _ASKED_AGAIN).astype(int))
+            for t, _ in sets
+        ]
+        t = np.concatenate([t[k] for (t, _), k in zip(sets, few)])
+        was = np.concatenate([v[k] for (_, v), k in zip(sets, few)])
+        now = self._evaluate(t, True)
+        # (a vectorised function may round a value by where it stands)
+        if np.max(np.abs(now - was)) > 1e-12 * np.max(np.abs(was)):
+            self.forget()
+        elif noted:
+            t, at = np.unique(sets[-1][0], return_index=True)
+            self._add(t, sets[-1][1][at])
+
+    def forget(self) -> None:
+        """Drop all that is kept."""
+        self._known, self.older = None, False
 
     def _add(self, t: npt.NDArray, values: npt.NDArray) -> tuple:
         known = self._known

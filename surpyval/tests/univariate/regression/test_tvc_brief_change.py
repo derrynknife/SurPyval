@@ -179,6 +179,42 @@ def test_issue_2043_a_function_that_changed_is_read_again(models):
     assert len(called(model.Hf_tvc, 80.0, path)[1]) == 1
 
 
+@pytest.mark.parametrize("period", [None, 24])
+@pytest.mark.parametrize("call", CALLS)
+def test_issue_2043_a_variable_changed_between_calls_warns_of_nothing(
+    models, call, period
+):
+    # The warning quoted the hazard along the path as it was: along one that
+    # repeats, whose reads are not noted, and from ``cb_tvc``, which reads
+    # the path on after its check.
+    model, now = models["WeibullPH"], {"level": 0.2}
+    path = CovariatePath.from_callable(
+        lambda t: now["level"] * (1 + np.sin(2 * np.pi * t / 24)),
+        period=period,
+    )
+    for level in (0.2, 0.9, 0.5):
+        now["level"] = level
+        out, said = called(CALLS[call], model, path)
+        assert not said
+        fresh = tvc_path.without_check(path)
+        np.testing.assert_array_equal(CALLS[call](model, fresh), out)
+
+
+@pytest.mark.parametrize("period", [None, 80.0])
+def test_issue_2043_a_pulse_taken_away_is_not_warned_of(models, period):
+    # A few times asked again cannot show it: the path is read anew before
+    # anything is said.
+    model, now = models["WeibullPH"], {"pulse": 3.0}
+
+    def func(t):
+        return 0.2 + now["pulse"] * ((t > 33.3) & (t <= 33.6))
+
+    path = CovariatePath.from_callable(func, period=period)
+    assert len(called(model.Hf_tvc, 80.0, path)[1]) == 1
+    now["pulse"] = 0.0
+    assert not called(model.Hf_tvc, 80.0, path)[1]
+
+
 def test_issue_2043_the_warning_names_a_jump_too(models):
     path = CovariatePath.from_callable(pulse)
     said = called(models["WeibullPH"].Hf_tvc, 80.0, path)[1]

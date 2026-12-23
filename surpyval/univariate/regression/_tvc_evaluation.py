@@ -692,23 +692,31 @@ class TVCEvaluationMixin:
         if period is not None and end > _CHECK_PERIODS * period:
             # The first periods stand for all of them
             end, given, found = _CHECK_PERIODS * period, None, None
-        try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                cut = finely_cut(path, max(low, 0.0), end, near)
-                if found is None:
-                    plain = as_cut(path, cut)
-                    H = self._hf_tvc([end], plain, None, given, theta)[0]
-                    found = float(H[0])
-                H = self._hf_tvc([end], cut, None, given, theta)[0]
-                read = float(H[0])
-        except Exception:
-            # (a path that cannot be read at the further times, say: the
-            # call's own answer stands)
-            return None
-        if not np.isfinite(found) or abs(read - found) <= _CHECK_RTOL * max(
-            abs(read), abs(found)
-        ):
-            return None
+        told = found
+        while True:
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    cut = finely_cut(path, max(low, 0.0), end, near)
+                    if told is None:
+                        plain = as_cut(path, cut)
+                        H = self._hf_tvc([end], plain, None, given, theta)[0]
+                        found = float(H[0])
+                    H = self._hf_tvc([end], cut, None, given, theta)[0]
+                    read = float(H[0])
+            except Exception:
+                # (a path that cannot be read at the further times, say: the
+                # call's own answer stands)
+                return None
+            assert found is not None
+            if not np.isfinite(found) or abs(
+                read - found
+            ) <= _CHECK_RTOL * max(abs(read), abs(found)):
+                return None
+            if not path._read.older:
+                break
+            # What a check before this one read may be of a function that
+            # has changed since: only what is read anew is told
+            path._read.forget()
         return end, found, read, cut
 
     def _hf_tvc(
