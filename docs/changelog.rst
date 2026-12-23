@@ -186,6 +186,11 @@ v0.35 (unreleased)
 - **The first likelihood-ratio bound of a parametric fit no longer loads pandas
   and the regression models (#2043).** It takes about half a second and 95 MB
   less. Nor do ``bound_check`` and ``coverage_check``.
+- **``ExpoWeibull`` and ``Beta4``: the restricted mean and mean residual life
+  (#2043)** no longer take an adaptive integral, so their likelihood-ratio
+  bounds (``rmst_cb``, ``mrl_cb``) take seconds where they took minutes. The
+  bounds are the same, but for one of 44 compared: on a fit next to a power law
+  the lower end was 6.8% short, with a warning, and is now the region's.
 
 **Fixed.**
 
@@ -351,7 +356,8 @@ v0.35 (unreleased)
   every distribution that takes ``hr``; a life past the largest float is
   still ``inf``. Where the power was just above 0 (below 2.2e-308) it had
   lost digits, and a finite life moves: at ``hr=0.001``, by less than 0.2%
-  for a ``Weibull`` or a ``Gamma``, and by more on a long tail
+  for a ``Gamma``, by up to 0.09% divided by its shape for a ``Weibull``
+  (0.18% at a shape of 0.5, 0.9% at 0.1), and by more on a long tail
   (``LogLogistic.from_params([100, 3], hr=0.001).isf(0.47468)`` was 5.87e109
   and is 7.35e109) (#1910).
 - **``qf_tvc`` of an additive hazards model whose hazard falls to 0.** Where
@@ -717,7 +723,12 @@ v0.35 (unreleased)
   is everything on data without truncation; the first bound of a truncated fit
   takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
   additive hazards models, an offset, a limited-failure proportion and zero
-  inflation. See :doc:`Trusting a Bound`.
+  inflation. A bound on a function (``cb``, ``quantile_cb``, ``mean_cb``) of a
+  distribution with two parameters that the search had carried over rejected
+  values, into another piece of the region, ends before them in about half of
+  the cases, where it was past them with no warning; in the others it can still
+  be past them. A warning says that the level also allows a separate range
+  further out, on a parameter's bound too. See :doc:`Trusting a Bound`.
 - **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
   near the family's limits (#2043),** up to 40 times for one quantile: the
   solver went on after it had its answer. No number changes.
@@ -815,7 +826,10 @@ v0.35 (unreleased)
   ``alpha`` of 1.67 and a median of 48.3 to 5.17 and 4.56), and where there is
   none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
   searched again too, so bootstrap bounds can move, and a bootstrap on such
-  data takes 2 to 5 times as long. No other family's estimates change.
+  data takes 2 to 5 times as long. A ``Gamma`` whose rate runs off to 0, seldom
+  called verified, warns so too: such a fit gave a variance of its shape 30
+  times too small. One that stopped short of a maximum just above that limit
+  goes to it. No other family's estimates change.
 - **The restricted mean time lost of a parametric competing-risks model is
   right at any horizon, and for a cause on counts (#2043).**
   ``ParametricCompetingRisks.rmtl`` came back as 0, or as a part of the answer,
@@ -864,6 +878,114 @@ v0.35 (unreleased)
   be called "outside", a right bound could end in "refit failed", and a short
   bound could be called right (0.107 on ``sf`` where the bound is 0.0683, on 13
   lives), mostly on a fit that ran off to a power law.
+- **A joint model's likelihood far from the fit (#2043).** With every spread at
+  0 it is a number, where it read as infinite. A 99% likelihood-ratio bound
+  (``param_cb``, ``cb``) that raised ``OverflowError`` on a small fit answers,
+  open and with a warning where the likelihood cannot be followed. A fit in
+  which an item's own path parameters were not found says so, and is
+  ``"unverified"``. Other bounds and fits are unchanged.
+- **``Gamma`` fits with a very small shape report nearer standard errors
+  (#2043).** Below a shape of about 0.05 the second derivatives of the
+  truncated likelihood were off by more than the curvature itself: a verified
+  left-truncated fit with a shape of 0.0008 reported a variance of the shape of
+  12.5 for 8.4. They are exact now. Below a shape of about 0.0007 the variance
+  reported can still be a tenth to two thirds too small, with no warning. A
+  ``GeneralizedGamma`` with a large ``Q`` has such a shape too: one
+  left-truncated fit that was called verified at a ``Q`` of 4232 now says that
+  it has no finite maximum. No other estimate moves, and nothing at a shape of
+  0.1 or more.
+- **No covariate rows with no times give an empty result (#2043).**
+  ``np.empty((0, p))``, or a DataFrame of no rows, gives one from ``qf``,
+  ``quantile_cb`` and ``cb`` of the regressions too, where it was numpy's
+  "cannot reshape array of size 0".
+- **A one-sided bound at a single time is a number in every model (#2043).** It
+  was an array of no dimensions from ``AalenAdditive``, ``CoxAalen``,
+  ``LandmarkCox``, ``GammaProcess``, the Bayesian regressions and a few others.
+- **``CompetingRisksProportionalHazards`` with one covariate reads a 1-D ``Z``
+  as a value a row (#2043)**, as ``CoxPH`` does. ``sf``, ``ff``, ``df``, ``hf``
+  and ``Hf`` gave numpy's matmul error, and ``cif`` refused it.
+- **Four findings of the reviews (#2043).**
+
+  - A Student-t copula of three or more series: a row with one series censored
+    to an interval and another observed far in the tail had the wrong
+    likelihood, by 0.76 beside a value at its 1e-15 quantile at ``nu = 1``, and
+    the floor of the logs further out or at a smaller ``nu``.
+  - A zero-inflated offset fit whose likelihood is unbounded says that it has
+    no finite maximum, as one without the zeros does. It said that it was not
+    verified, and could give the search's starting point.
+  - ``var()`` of a Bayesian fit warns where it is infinite though the mean is
+    not, and is ``inf`` where it was ``nan`` for want of a second moment.
+  - A formula term that compares text with a number (``dose == 4`` of ``"4"``)
+    is refused by name, at the fit and at a prediction. It was 0 at every row,
+    with no word. Write ``dose == "4"``, or make the column numeric.
+- **An ``ExpoWeibull``'s likelihood-ratio bound on a function reaches the far
+  end of its region next to a power law (#2091).** On few lives the level can
+  allow models far from the fit, and the bound could stop near it: on 20 units,
+  a 95% lower bound on reliability was 0.477 for 0.408, with no warning. A fit
+  that warned of a power law had the same fault. Such a fit still says that its
+  bounds can be short.
+- **The covariance of a truncated ``Gamma`` fit rests on a nearer curvature of
+  the distribution function (#2043),** where it was a second difference. The
+  variance of the shape was up to 0.8% off where the shape is fairly well
+  known, and 11% short on one verified fit of 54 lives seen between two times.
+  Wald bounds of such fits move, by at most 0.7% on 336 ordinary ones (0.01% if
+  truncated on the right alone) and by more where the data hardly tell the
+  shape. Those of interval-censored ``Gamma`` fits and of ``GammaPO`` move by
+  some 0.01%. No estimate moves by more than a small part of its standard
+  error, and nothing at a shape of 3,000 or more.
+- **``alpha_ci`` above 0.5 is warned of by every method that takes one
+  (#2043),** the Bayesian credible intervals included: ``alpha_ci=0.95`` gave
+  the 5% interval without a word in about 110 of them. A level outside (0, 1)
+  is refused by the few that answered it (the ``summary`` of the
+  Royston-Parmar, additive hazards and Buckley-James models and of two Bayesian
+  fits, and ``EquivalenceModel.reading``).
+- **A vine with a pair-copula at the independence end of its family is fitted
+  to its maximum (#2043).** The search could stay at a Clayton's ``theta = 0``
+  or a Gumbel's or Joe's 1 though the likelihood was higher inside (by up to
+  0.31 of log-likelihood in the fits tried), with the warning that the maximum
+  was not verified. The standard errors of such a vine's other pairs could be
+  wrong (0.010 for 0.096); a pair at its end now has none, and the others' are
+  right. A Clayton copula at ``theta = 0`` has a standard error of ``nan``, as
+  its warning says, and so has its Wald ``kendall_tau_cb``, which came from a
+  number with no meaning.
+- **``Hypoexponential``'s likelihood-ratio bounds no longer raise on ordinary
+  data (#1993).** ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and
+  ``cs_cb`` with ``method="lr"`` could stop with a ``ValueError`` about the
+  stage rates, most often with three or more stages and right-censored data,
+  because the search had taken a rate to 0 or infinity. The likelihood now has
+  its limit there, and an end that is open is ``inf`` or 0. With three stages
+  or more, the search also parts rates that are equal, and brings back a stage
+  that has run off, where it could stop short of the region's end (0.93% on one
+  99% bound). With an offset, a limited failure population or zero inflation it
+  does neither, and a bound on a function then warns and names ``bound_check``.
+  These bounds take about 1.5 times as long as before where they did not raise.
+- **A Student-t copula of three or more series at a ``nu`` below 0.5: the
+  probability of three censored series is far more accurate (#2043),** and no
+  longer depends on the order of the series. It was up to 1.3% off at ``nu`` =
+  0.1. From 0.5 up nothing changes.
+- **Beta, Beta4, Binomial, NegativeBinomial and GeneralizedF tails are quicker
+  at large shapes (#2043):** 20 to 60 times near the mean for one point or a
+  few, less for many at a time (about twice for 256), and the same to the last
+  bit. A quantile of a ``GeneralizedF`` with ``P`` next to 0 took up to 13 s;
+  it takes 0.12 s.
+- **An ExpoWeibull fit no longer stops short of a maximum on the way to its
+  Fréchet limit (#2043).** It said "No finite maximum" of some data that have
+  one, with a log-likelihood up to 0.1 below it. The search now goes on, and
+  says "No finite maximum" only where none is found.
+- **Clayton, Gumbel and Joe copulas that end at independence have joint Wald
+  bounds (#2043).** ``cb`` holds ``theta`` there and gives the independence
+  copula's bound, with a warning that it takes the lives as independent and is
+  too narrow where they are not. In 0.34 it was, for most, a number with no
+  meaning. ``theta`` and Kendall's tau have no Wald bound there.
+- **``ChangePoint.fit`` with ``tau`` given looks for the higher of two peaks of
+  the likelihood (#2043).** It could stop at the lower one and call it
+  verified, refuse the data as showing no growth, or return a fit with a
+  log-likelihood of minus infinity. Of 846 simulated samples 20 fits change,
+  each to a greater likelihood, and 17 that were refused have a fit; the others
+  are the same. A few fits of the plain intensity models that were refused
+  (``RayleighDefects``, ``GoelOkumoto``, ``InflectionS``) have a fit too. A fit
+  can still miss a higher peak, on some samples by 0.2 or more in
+  log-likelihood.
 
 v0.34 (22 December 2026)
 ------------------------

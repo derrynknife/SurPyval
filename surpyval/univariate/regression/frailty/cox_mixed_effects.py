@@ -1807,7 +1807,7 @@ class CoxMixedEffectsModel(
         ``coxme`` predicts)."""
         x, eta, var, H0, _ = self._H_parts(x, Z, group, marginal, stratum)
         s = np.asarray(eta * H0, dtype=float)
-        return self._cumulative(s, var * np.ones(s.shape))
+        return self._cumulative(s, var * np.ones(s.shape))[()]
 
     def sf(
         self,

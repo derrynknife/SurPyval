@@ -191,12 +191,20 @@ class ParameterLayout:
         return self.values.size
 
     def on_bound(self) -> npt.NDArray:
-        """Whether each entry is on (or beyond) a bound of its space."""
+        """Whether each entry is on (or beyond) a bound of its space, or
+        is a copula's at an end of its family (``Copula._at_an_end``):
+        inside it by so little no difference can be taken, and steps of
+        1e-14 gave a Gumbel's ``theta = 1 + 1.5e-9`` a standard error of
+        7e-10 and could spoil the other entries' (#2043)."""
         out = onp.zeros(self.size, dtype=bool)
         for i, (low, high) in enumerate(self.bounds):
             v = self.values[i]
             out[i] = (low is not None and v <= low) or (
                 high is not None and v >= high
+            )
+        if self.to_bounded is None:
+            out[: self.n_cop] |= self.copula._at_an_end(
+                self.values[: self.n_cop]
             )
         return out
 

@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.shapes import covariate_rows
+from surpyval.utils.validation import check_alpha_ci
 
 
 def _covariate_width(regression: Any) -> int:
@@ -222,6 +223,7 @@ class LifeAtCovariates:
         ``regression.cb(x, Z, **kwargs)`` (``on="sf"`` by default, and
         the regression's ``alpha_ci``, ``bound``, ``method`` and the
         rest)."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         method = getattr(self.regression, "cb", None)
         if method is None:
             raise ValueError(
@@ -236,6 +238,7 @@ class LifeAtCovariates:
     def quantile_cb(self, p: npt.ArrayLike, **kwargs: Any) -> npt.NDArray:
         """Confidence bounds on the quantile ``qf(p)``:
         ``regression.quantile_cb(p, Z, **kwargs)``."""
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         return self._call("quantile_cb", p, **kwargs)
 
     def __repr__(self) -> str:

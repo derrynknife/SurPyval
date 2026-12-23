@@ -1567,6 +1567,8 @@ class LogrankGroupSequentialDesign(GroupSequentialDesign):
         >>> round(est["estimate"], 3), round(est["upper"], 3)
         (0.706, 0.918)
         """
+        if alpha_ci is not None:
+            check_alpha_ci(alpha_ci)
         k, value = self._look_and_z(look, z)
         repeated = [
             self._to_hazard_ratio(x)

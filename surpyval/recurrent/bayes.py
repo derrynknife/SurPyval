@@ -50,6 +50,7 @@ from surpyval.utils.model_data import (
     event_data,
 )
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 _ON = ("cif", "iif", "mtbf")
@@ -694,6 +695,7 @@ class CountPrediction:
         """A predictive interval for the count: its ``alpha_ci / 2`` and
         ``1 - alpha_ci / 2`` points (it holds the count with at least
         ``1 - alpha_ci`` probability)."""
+        check_alpha_ci(alpha_ci)
         lo, hi = self.quantile(interval_levels(alpha_ci, "two-sided"))
         return float(lo), float(hi)
 
@@ -905,6 +907,7 @@ class BayesianRecurrence(BayesianResult):
         >>> model.cri([400.0, 800.0], on="mtbf").shape
         (2, 2)
         """
+        check_alpha_ci(alpha_ci)
         on = {"mcf": "cif", "intensity": "iif"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -918,7 +921,7 @@ class BayesianRecurrence(BayesianResult):
             np.reshape(self._quantile(on, np.asarray(x, float), level), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def mtbf_cri(
         self,
@@ -941,6 +944,7 @@ class BayesianRecurrence(BayesianResult):
         >>> now.shape, later.shape
         ((2,), (2,))
         """
+        check_alpha_ci(alpha_ci)
         at = self.end if x is None else x
         return self.cri(at, on="mtbf", alpha_ci=alpha_ci, bound=bound)
 
@@ -1392,7 +1396,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         covariates ``Z``: the posterior mean."""
         x = numeric_array(x, "x")
         v = self._values("cif", x, self._scale(Z))
-        return np.reshape(self.posterior.expectation(v), x.shape)
+        return np.reshape(self.posterior.expectation(v), x.shape)[()]
 
     mcf = cif
 
@@ -1401,7 +1405,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         ``Z``: the posterior mean."""
         x = numeric_array(x, "x")
         v = self._values("iif", x, self._scale(Z))
-        return np.reshape(self.posterior.expectation(v), x.shape)
+        return np.reshape(self.posterior.expectation(v), x.shape)[()]
 
     def mtbf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The instantaneous MTBF at ``x`` for a system with covariates
@@ -1409,7 +1413,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         x = numeric_array(x, "x")
         return np.reshape(
             self._quantile("mtbf", x, 0.5, self._scale(Z)), x.shape
-        )
+        )[()]
 
     def cri(  # type: ignore[override]
         self,
@@ -1436,6 +1440,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         on = {"mcf": "cif", "intensity": "iif"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -1452,7 +1457,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def mtbf_cri(  # type: ignore[override]
         self,
@@ -1464,6 +1469,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         """A credible interval for the instantaneous MTBF of a system
         with covariates ``Z``: now (``x`` left out: at :attr:`end`) or
         at a later ``x``."""
+        check_alpha_ci(alpha_ci)
         at = self.end if x is None else x
         return self.cri(at, Z, on="mtbf", alpha_ci=alpha_ci, bound=bound)
 
@@ -1719,6 +1725,7 @@ class BayesianCauseSpecific(SerialisableMixin):
         bound : {'two-sided', 'lower', 'upper'}, optional
             Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         if event is not None:
             return self._cause(event).cri(x, on, alpha_ci, bound)
         on = {"mcf": "cif", "intensity": "iif"}.get(on, on)
@@ -1733,7 +1740,7 @@ class BayesianCauseSpecific(SerialisableMixin):
             np.reshape(np.quantile(values, level, axis=0), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self,
@@ -1743,6 +1750,7 @@ class BayesianCauseSpecific(SerialisableMixin):
         bound: str = "two-sided",
     ) -> npt.NDArray:
         """A credible interval for a parameter of one cause's process."""
+        check_alpha_ci(alpha_ci)
         return self._cause(event).param_cri(name, alpha_ci, bound)
 
     def mtbf_probability(
@@ -1800,6 +1808,7 @@ class BayesianCauseSpecific(SerialisableMixin):
 
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each cause's fit in words, one after another."""
+        check_alpha_ci(alpha_ci)
         parts = []
         for cause, fit in self.models.items():
             parts.append(f"Cause {cause!r}\n" + fit.summary(alpha_ci))

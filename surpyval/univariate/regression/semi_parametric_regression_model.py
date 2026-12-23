@@ -481,6 +481,7 @@ class SemiParametricRegressionModel(
         >>> round(model.concordance(), 4)
         0.6058
         """
+        check_alpha_ci(alpha_ci)
         if not self.is_stratified:
             if strata is not None:
                 raise ValueError(
