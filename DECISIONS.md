@@ -22,6 +22,17 @@ Design decisions made while working on the open issues, with the reason for each
 | `JelinskiMoranda`'s bounds on `N`, `phi` and the rate now are exact for every whole `N`, and need no warning. | proposed | Shown, not measured alone. The profile over `N` rises and then falls (`N` less the harmonic mean of `N - i` falls as `N` grows, and crosses `K / T` once). Each `N`'s end `v(N)` turns only where it meets a curve `v*(N)` that is itself monotone, so it turns once. The hull's ends are found by narrowing a run of `N` around the extreme. On 213 ends of weak campaigns, 117 of them with `N` running 3e5 to 1e9 past its least, neither the grid before nor this differs from an independent reference by more than 5e-6; this takes about a twentieth of the time. | done |
 | `DiscreteTimeRegression`'s lower bound on `log H` (the upper on `sf`) is a convex problem, and so exact. Its upper one is the maximum of a convex function, which can have more than one: it is checked from the corners where the first and the last count have their greatest hazard, and goes on from one that reaches further. | proposed | `-log(1 - h(eta))` is convex in `eta` under the three links and the binomial region is convex. On 1,266 ends of 106 weak fits none was short, and on 540 more chosen to be hard no upper side had a second maximum. | done |
 | Either side whose deviance is not the critical value at the end found warns that it is not confirmed. | proposed | A probit hazard can underflow far out, and the held fit is then not solved. | done |
+### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio lower bound on a quantile of a zero-inflated regression is 0 where the region holds a share of zeros of `p` or more at the row, found before any search (`_zeros_reach`): the share is held at `p` and the rest refitted, and the first point inside the region settles it. Elsewhere the search is as it was. The upper end is the one-sided bound at the same critical value, as a cure model's lower end is. | proposed | The quantile falls to 0 ever more steeply as the share rises to `p`, so a search stops short. A point in the region proves the 0; where none is found nothing changes, so the test cannot give a wrong 0. Not chosen: the profile bound on `f0` (`_cured_quantile_lr`), which takes a search of its own. | done |
+
+### An adjusted survival curve over a negative additive hazard (23 Dec 2026, #2007)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `direct_adjustment`'s `sf`, `ff`, `cb`, `sf_diff` and `plot` on an additive hazards model are the average of the model's own `sf`: `nan` at a time at which that is `nan` at a row averaged (its hazard or cumulative hazard is negative), said in one warning a call that counts the rows. | principle | The rule of #376 and #828 for `sf`, and of #2003 for the adjusted restricted mean: an average over an undefined value is undefined. The two rules offered in the issue are one: `sf` is judged at the time asked, the restricted mean over `[0, tau]`. Leaving such rows out was not chosen: the levels would be averaged over different units. | done |
 
 ## 2026-12-22
 
