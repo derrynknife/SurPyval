@@ -232,9 +232,12 @@ class ChangePointRegion(LikelihoodRegion):
         unsure: set[float] = set()
         found = list(shared(want_lower, want_upper, [], unsure))
         psi_hat = float(psi_of(self.params))
-        lost = (want_lower and found[0] > psi_hat) or (
-            want_upper and found[1] < psi_hat
-        )
+        upper = found[1] if want_upper else np.inf
+        if want_lower and not want_upper and found[0] == -np.inf:
+            # (a lower end with no limit can be one that is lost too, which
+            # only the other side shows)
+            upper = shared(False, True, [], set())[1]
+        lost = (want_lower and found[0] > psi_hat) or upper < psi_hat
         if lost:
             # (an end on the other side of the estimate, as the shared search
             # can give where a parameter ran off: neither is one, and the
@@ -596,7 +599,11 @@ class ChangePointRegion(LikelihoodRegion):
             if found is None or not self._representable(found[0]):
                 return np.inf, None
             value = side * float(psi_of(found[0]))
-            return (np.inf, None) if np.isnan(value) else (-value, found[0])
+            if np.isnan(value) or (side < 0 and value == np.inf):
+                # (an intensity of 0, whose logarithm is -inf, is a curve that
+                # has overflowed, not a region with no lower end)
+                return np.inf, None
+            return -value, found[0]
 
         return furthest
 

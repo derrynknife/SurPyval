@@ -446,3 +446,43 @@ def test_a_fit_below_the_maximum_does_not_widen_the_interval():
     w = -np.exp(-1.0 - chi2.isf(0.2, 1) / 34.0)
     ends = -17.0 * lambertw(w, [0, -1]).real
     np.testing.assert_allclose(out, ends, rtol=1e-6)
+
+
+def test_a_lost_lower_end_asked_for_alone_warns():
+    # Musa-Okumoto, its first rate at 4e12 or more: the upper end is on the
+    # wrong side of the estimate, but a lower end asked for alone was 0,
+    # silently. By a separate likelihood it is 0.10739.
+    model = _of(
+        "MusaOkumoto",
+        25.7,
+        [
+            [8.19, 11.42, 23.67],
+            [8.93, 12.09, 15.45, 28.17, 39.79],
+            [11.83, 13.8],
+        ],
+        [60.0, 49.834, 59.025],
+        tl=[5.408, 8.037, 9.353],
+    )
+    with pytest.warns(RuntimeWarning, match="not confirmed"):
+        low = model.iif_cb(10.0, method="lr", alpha_ci=0.05, bound="lower")
+    assert low == pytest.approx(0.10739, rel=1e-3)
+
+
+def test_a_curve_that_overflows_does_not_end_the_search():
+    # Inflection S-shaped, its psi at 1e11 or more. At a psi of 1e154 the
+    # intensity overflows to 0, and the search for the lower end stopped
+    # there: it was 0.0251 at 95% and 0.0140 at 99%, silently. The values
+    # are from a separate likelihood, the intensity held and the rest
+    # refitted.
+    model = _of(
+        "InflectionS",
+        29.5,
+        [[4.68, 12.7, 18.56, 22.88, 27.36, 33.45, 49.13, 54.44]],
+        [60.0],
+        tl=[2.05596314209338],
+    )
+    for alpha_ci, end in ((0.05, 0.01304), (0.01, 0.004965)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            out = np.ravel(model.iif_cb(55.0, method="lr", alpha_ci=alpha_ci))
+        assert out[0] == pytest.approx(end, rel=2e-3)
