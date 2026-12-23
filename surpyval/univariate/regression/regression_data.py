@@ -487,6 +487,9 @@ def design_matrix_from_df(
             if text is None:
                 raise
             raise text from error
+        joined = _joined_text(model_matrix, model_spec, df)
+        if joined is not None:
+            raise _text_not_computed(*joined)
         return Z, list(model_matrix.columns), model_spec
 
     # Exactly one of Z_cols / formula is provided (validated above), so at
@@ -720,7 +723,9 @@ def object_columns_as_numbers(Z: pd.DataFrame, model_spec: Any) -> Any:
     Numbers (and booleans) are converted, with a missing value as
     ``nan``. A column the formula reads as a number itself (``load``) is
     refused by name where it holds anything else, text of digits
-    included; one it computes from (``I(group == "a")``) may hold text.
+    included, but for a pandas ``string`` column of numbers, which is read
+    as the fit reads one; one it computes from (``I(group == "a")``) may
+    hold text.
     """
     recast = {}
     bare, variables = _numeric_variables(model_spec)
@@ -733,7 +738,11 @@ def object_columns_as_numbers(Z: pd.DataFrame, model_spec: Any) -> Any:
         known = values[~missing]
         bad = [v for v in known if not isinstance(v, _NUMBERS)]
         if bad and column in bare:
-            raise _not_numbers(column, bad[0])
+            if not _is_pandas_string(Z[column]):
+                raise _not_numbers(column, bad[0])
+            words = [v for v in bad if not _spells_number(v)]
+            if words:
+                raise _not_numbers(column, words[0])
         if bad:
             continue
         logical = all(isinstance(v, (bool, np.bool_)) for v in values)
@@ -747,6 +756,15 @@ def object_columns_as_numbers(Z: pd.DataFrame, model_spec: Any) -> Any:
 
 #: What a column of numbers may hold (a numpy boolean is no ``Number``)
 _NUMBERS = (numbers.Real, decimal.Decimal, np.bool_)
+
+
+def _is_pandas_string(values: pd.Series) -> bool:
+    """Whether a column has the pandas ``string`` type, with ``pandas.NA``
+    for a missing value, which ``formulaic`` reads as numbers. It codes the
+    text of ``object`` and ``category`` columns, and of the ``str`` type
+    pandas 3 gives text by default, as categories."""
+    dtype = values.dtype
+    return isinstance(dtype, pd.StringDtype) and dtype.na_value is pd.NA
 
 
 def _is_time(values: pd.Series) -> bool:
@@ -776,12 +794,16 @@ def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
     def compute(rows: pd.DataFrame) -> npt.NDArray:
         nonlocal materialised
         materialised = False
-        model_matrix = formula_model_matrix(model_spec, rows)[0]
+        model_matrix, spec = formula_model_matrix(model_spec, rows)
         materialised = True
-        return np.asarray(drop_intercept(model_matrix), dtype=float)
+        out = np.asarray(drop_intercept(model_matrix), dtype=float)
+        joined.append(_joined_text(model_matrix, spec, rows))
+        return out
 
+    joined: list[tuple[str, dict[str, str], str] | None] = []
+    _refuse_numbers_for_categories(model_spec, Z)
     try:
-        return compute(Z)
+        out = compute(Z)
     except Exception as error:
         # A ValueError of the materialisation is an unknown level's, which
         # names its column; one after it is a text that is no number. An
@@ -800,10 +822,149 @@ def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
         for column in _numeric_variables(model_spec)[1]:
             if column not in Z.columns or _is_time(Z[column]):
                 continue
+            if _is_pandas_string(Z[column]) and all(
+                _spells_number(v) for v in Z[column].dropna()
+            ):
+                # (read as numbers, and not found to be the cause above)
+                continue
             for value in Z[column].dropna():
                 if not isinstance(value, _NUMBERS):
                     raise _not_numbers(column, value) from error
         raise
+    if joined[0] is not None:
+        raise _not_numbers(*next(iter(joined[0][1].items())))
+    return out
+
+
+def _joined_text(
+    model_matrix: pd.DataFrame, model_spec: Any, df: pd.DataFrame
+) -> tuple[str, dict[str, str], str] | None:
+    """The first term of a formula, materialised as ``model_matrix`` on
+    ``df``, that joined text where it was asked for arithmetic, the columns
+    of text it did so to, each with a value of it, and what came of one;
+    ``None`` if there is none.
+
+    A pandas ``string`` column is read as numbers, but only once the term is
+    computed: ``dose * 2`` of ``"2"`` is ``"22"``, read as 22. So a term
+    that is still text, and not a column as it is, is computed with the
+    numbers that its columns spell too, and must give the same. Where that
+    fails the term works on text as such (``dose.str.replace("kg", "")``),
+    and stands.
+    """
+    text = [
+        column
+        for column, dtype in model_matrix.dtypes.items()
+        if isinstance(dtype, pd.StringDtype) or dtype == object
+    ]
+    if not text:
+        return None
+    df = df.reset_index(drop=True)
+    for term, _, names in model_spec.structure:
+        if not set(names) & set(text) or all(
+            f.eval_method is Factor.EvalMethod.LOOKUP for f in term.factors
+        ):
+            continue
+        columns = _text_columns([str(f.expr) for f in term.factors], df)
+        numbers = {
+            c: pd.to_numeric(df[c], errors="coerce").astype(float)
+            for c in columns
+        }
+        if not columns or any(
+            (numbers[c].isna() & df[c].notna()).any() for c in columns
+        ):
+            continue
+        rows = df.dropna(subset=list(columns))
+        try:
+            with ignoring_warnings():
+                was, now = (
+                    Formula([term]).get_model_matrix(frame)
+                    for frame in (rows, rows.assign(**numbers))
+                )
+                same = np.array_equal(
+                    np.asarray(was, dtype=float),
+                    np.asarray(now, dtype=float),
+                    equal_nan=True,
+                )
+        except Exception:
+            continue
+        if not same:
+            first = next(iter(columns))
+            at = was.index[0]
+            columns[first] = str(rows.loc[at, first])
+            return (
+                str(term),
+                columns,
+                f"it joins text, so that {columns[first]!r} gives "
+                f"{str(was.iloc[0, 0])!r}",
+            )
+    return None
+
+
+def _refuse_numbers_for_categories(model_spec: Any, Z: pd.DataFrame) -> None:
+    """Refuse rows ``Z`` where a term that the fit coded as categories, as
+    it gave text (``I(site + "a")``), gives numbers: ``formulaic`` then
+    writes the number into the column of every level."""
+    for term, _, _ in model_spec.structure:
+        for factor in term.factors:
+            expr = str(factor.expr)
+            kind, state = model_spec.encoder_state.get(expr, (None, {}))
+            if (
+                kind is not Factor.Kind.CATEGORICAL
+                or factor.eval_method is not Factor.EvalMethod.PYTHON
+                or expr.startswith("C(")
+            ):
+                continue
+            columns = [
+                c
+                for c in _columns_named([expr], Z)
+                if pd.api.types.is_numeric_dtype(Z[c])
+            ]
+            if not columns:
+                continue
+            try:
+                with ignoring_warnings():
+                    matrix = Formula([Term([factor])]).get_model_matrix(
+                        Z.reset_index(drop=True)
+                    )
+            except Exception:
+                # (the prediction itself says what is wrong)
+                continue
+            ((now, _),) = matrix.model_spec.encoder_state.values()
+            if now is Factor.Kind.NUMERICAL and len(matrix):
+                levels = ", ".join(map(repr, state.get("categories", [])[:5]))
+                raise ValueError(
+                    f"The formula term {expr!r} was fitted as categories "
+                    f"(such as {levels}), but gives numbers at these rows, as "
+                    f"the column(s) {', '.join(map(repr, columns))} of Z hold "
+                    "numbers. Give the values as the fit had them."
+                )
+
+
+def _columns_named(expressions: list[str], df: pd.DataFrame) -> list[str]:
+    """The columns of ``df`` that ``expressions`` name."""
+    return [
+        column
+        for column in df.columns
+        if isinstance(column, str)
+        and df[column].ndim == 1
+        and any(
+            re.search(rf"(?<![\w.]){re.escape(column)}(?!\w)", e)
+            for e in expressions
+        )
+    ]
+
+
+def _text_columns(expressions: list[str], df: pd.DataFrame) -> dict[str, str]:
+    """The columns of ``df`` that ``expressions`` name and that hold text,
+    each with a value of it (one that spells no number, if there is one)."""
+    text = {}
+    for column in _columns_named(expressions, df):
+        strings = [v for v in df[column] if isinstance(v, str)]
+        if strings:
+            text[column] = next(
+                (v for v in strings if not _spells_number(v)), strings[0]
+            )
+    return text
 
 
 def _text_causes(
@@ -830,17 +991,7 @@ def _text_causes(
             return False
         return True
 
-    text = {}
-    for column in df.columns:
-        if not isinstance(column, str) or df[column].ndim > 1:
-            continue
-        named = rf"(?<![\w.]){re.escape(column)}(?!\w)"
-        if any(re.search(named, e) for e in expressions):
-            strings = [v for v in df[column] if isinstance(v, str)]
-            if strings:
-                text[column] = next(
-                    (v for v in strings if not _spells_number(v)), strings[0]
-                )
+    text = _text_columns(expressions, df)
     # (few different values, as a categorical term has a column for each, and
     # none that a formula is likely to name, as a reference level of 1)
     numbered = 1.0 + (np.arange(len(df)) % 16 + 0.5) / 16
@@ -889,21 +1040,23 @@ def _text_column_error(formula: Any, df: pd.DataFrame) -> ValueError | None:
             names = [factor.expr for factor in part.factors]
             columns = _text_causes(compute, names, df)
             if columns:
-                return _text_not_computed(str(part), columns, failure)
+                return _text_not_computed(
+                    str(part), columns, f"{type(failure).__name__}: {failure}"
+                )
     return None
 
 
 def _text_not_computed(
-    term: str, columns: dict[str, str], failure: BaseException
+    term: str, columns: dict[str, str], failure: str
 ) -> ValueError:
     has = ", ".join(f"{c!r} (it has {str(v)!r})" for c, v in columns.items())
     first = next(iter(columns))
     name = first if first.isidentifier() else f"`{first}`"
     return ValueError(
         f"The formula term {term!r} cannot be computed from the "
-        f"column(s) {has}, which hold text ({type(failure).__name__}: "
-        f"{failure}). Give a column of numbers as a numeric one (for text "
-        f"that spells numbers, df[{first!r}] = "
+        f"column(s) {has}, which hold text ({failure}). "
+        "Give a column of numbers as a numeric one (for text that spells "
+        f"numbers, df[{first!r}] = "
         f"pandas.to_numeric(df[{first!r}])), or enter a column of "
         f"categories as C({name})."
     )

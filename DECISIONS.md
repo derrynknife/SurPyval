@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Text that spells numbers, in a formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A pandas `string` column (missing values `pandas.NA`) that is a covariate by itself is numbers, at the fit as before and now at a prediction. Text of any other type (`object`, `category`, the `str` of pandas 3) is categories, as before. | proposed | The fit already read it so, and refused the rows it was fitted to at the prediction. Reading it as categories would have changed every such fit. | done |
+| A term that joins such text where it was asked for arithmetic (`dose * 2` of `"2"` is `"22"`) is refused by name, at the fit and at a prediction. It is one that is still text once computed, and that the numbers the text spells would make another number. | proposed | It was 22, with no word. A term that works on text as such (`dose.str.replace("kg", "")`, `dose == "2"`) stands: with numbers it fails, or gives no text. | done |
+| A number given at a prediction to a term the fit coded as categories (`I(dose)` of text) is refused. | proposed | It went into the column of every level. | done |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |

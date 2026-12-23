@@ -3,13 +3,20 @@ Tests for fitting and predicting parametric regression models directly from
 pandas DataFrames, retaining covariate names and supporting formulas.
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 
+import surpyval
 from surpyval import AFT, PO, AcceleratedLife, Weibull, WeibullPH
 from surpyval.life_models import Power
 from surpyval.univariate.regression import CoxPH
+from surpyval.univariate.regression.regression_data import (
+    design_matrix_from_df,
+    prepare_Z,
+)
 
 
 def _make_df(seed=0, n=200):
@@ -345,6 +352,8 @@ def test_a_formula_that_fails_on_something_else_says_so():
 )
 def test_prediction_names_the_text_column_a_formula_computes_from(formula):
     df = _text_frame("string")
+    # (fitted to numbers: a fit to text that joins it is refused)
+    df["dose"] = pd.to_numeric(df["dose"])
     model = WeibullPH.fit_from_df(df, x_col="t", formula=formula)
     rows = df.head(2).assign(dose=pd.Series(["2", "low"], dtype="string"))
     with pytest.raises(ValueError, match="Column 'dose' of Z .* has 'low'"):
@@ -410,3 +419,176 @@ def test_prediction_blames_the_text_that_fails():
         load = pd.Series(["2", "low", "3"], dtype=dtype)
         with pytest.raises(ValueError, match="Column 'load' of Z"):
             model.sf(5.0, df.head(3).assign(load=load))
+
+
+# -- text that spells numbers --------------------------------------------------
+
+
+def _spelt_frame():
+    """Lives, and a dose as a pandas ``string`` column of numbers."""
+    rng = np.random.default_rng(2)
+    n = 60
+    dead = rng.uniform(size=n) >= 0.2
+    t = np.round(8 * rng.weibull(1.6, n) + 0.2, 2)
+    return pd.DataFrame(
+        {
+            "t": t,
+            "count": np.ceil(t).astype(int),
+            "c": (~dead).astype(int),
+            "e": np.where(dead, np.where(np.arange(n) % 2, "a", "b"), None),
+            "dose": pd.Series(["1", "2", "4"] * 20, dtype="string"),
+            "load": rng.uniform(1, 2, n),
+            "group": np.repeat(np.arange(12), 5),
+            "id": np.arange(n),
+            "start": 0.0,
+        }
+    )
+
+
+_LIVES = {"x_col": "t", "c_col": "c"}
+_ROWS = {"i_col": "id", "xl_col": "start", "xr_col": "t", "c_col": "c"}
+# Each fit from a DataFrame that takes a formula (one name a definition)
+FITS = {
+    **{
+        name: ("fit_from_df", _LIVES)
+        for name in (
+            "WeibullPH",
+            "WeibullAFT",
+            "WeibullPO",
+            "WeibullAH",
+            "RoystonParmarPH",
+            "WeibullDistributional",
+            "WeibullMixtureCure",
+            "CoxPH",
+            "IntervalCoxPH",
+            "ProportionalOdds",
+            "BuckleyJames",
+            "RankAFT",
+            "QuantileRegression",
+            "AalenAdditive",
+            "AdditiveHazards",
+            "CoxAalen",
+        )
+    },
+    "DiscreteTimeRegression": (
+        "fit_from_df",
+        {"x_col": "count", "c_col": "c"},
+    ),
+    **{
+        name: ("fit_from_df", {**_LIVES, "group_col": "group"})
+        for name in ("WeibullFrailty", "CoxFrailty", "CoxMixedEffects")
+    },
+    **{
+        name: ("fit_from_df", {**_LIVES, "e_col": "e"})
+        for name in (
+            "CompetingRisksProportionalHazards",
+            "ParametricCompetingRisksRegression",
+        )
+    },
+    "WeibullPH[tvc]": ("fit_tvc_from_df", _ROWS),
+    "WeibullAFT[tvc]": ("fit_tvc_from_df", _ROWS),
+    "CoxPH[tvc]": ("fit_tvc_from_df", _ROWS),
+}
+
+
+@pytest.mark.parametrize("name", FITS)
+def test_issue_2043_every_fit_reads_text_that_spells_numbers_one_way(name):
+    # ``dose * 2`` of "2" was 22, with no word, and a model fitted to the
+    # column alone refused the very rows it was fitted to.
+    method, columns = FITS[name]
+    fit = getattr(getattr(surpyval, name.split("[")[0]), method)
+    df = _spelt_frame()
+    numbers = df.assign(dose=pd.to_numeric(df["dose"]).astype(float))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(
+            ValueError, match="'dose' \\(it has '1'\\)"
+        ) as said:
+            fit(df, formula="load + I(dose * 2)", **columns)
+        assert "it joins text, so that '1' gives '11'" in str(said.value)
+        assert "pandas.to_numeric(df['dose'])" in str(said.value)
+        spelt = fit(df, formula="load + dose", **columns)
+        plain = fit(numbers, formula="load + dose", **columns)
+        x = [2.0, 3.0, 6.0]
+        np.testing.assert_array_equal(
+            spelt.sf(x, df.head(3)), plain.sf(x, numbers.head(3))
+        )
+
+
+@pytest.mark.parametrize(
+    "formula, kept",
+    [
+        # the text as such, whatever it spells
+        ("C(dose)", [0, 1, 0]),
+        ("I(dose == '2')", [0, 1, 0]),
+        ("I(dose.str.len())", [1, 1, 1]),
+        ("I(dose.str.replace('4', '3'))", [1, 2, 3]),
+        ("I('1' + dose)", [11, 12, 14]),
+        # and the numbers it spells
+        ("dose", [1, 2, 4]),
+        ("I(dose)", [1, 2, 4]),
+        ("I(dose.astype(float) * 2)", [2, 4, 8]),
+        ("dose + I(dose == '2')", [1, 2, 4]),
+    ],
+)
+def test_issue_2043_what_a_string_column_gave_it_gives(formula, kept):
+    df = _spelt_frame()
+    Z, names, spec = design_matrix_from_df(df, None, formula)
+    np.testing.assert_array_equal(Z[:3, 0], kept)
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize("dtype", ["string", "object", "str", "category"])
+@pytest.mark.parametrize(
+    "formula",
+    ["I(load * 2)", "I(load + load)", "I(load.sum())", "I(np.round(load))"],
+)
+def test_issue_2043_a_prediction_joins_no_text(dtype, formula):
+    # Fitted to numbers: text of digits gave 22 for 2 * 2, or a number
+    # that was never rounded
+    df = _spelt_frame()
+    _, names, spec = design_matrix_from_df(df, None, formula)
+    rows = df.head(3).assign(load=pd.Series(["2", "2.5", "3"], dtype=dtype))
+    with pytest.raises(ValueError, match="Column 'load' of Z does not hold"):
+        prepare_Z(rows, names, spec)
+
+
+def test_issue_2043_a_string_column_is_named_only_for_what_it_did():
+    df = _spelt_frame()
+    _, names, spec = design_matrix_from_df(df, None, "dose + np.log(load)")
+    words = pd.Series(["2", "low", None], dtype="string")
+    with pytest.raises(ValueError, match="Column 'dose' .* has 'low'"):
+        prepare_Z(df.head(3).assign(dose=words), names, spec)
+    when = pd.Series(pd.date_range("2026-01-01", periods=3))
+    with pytest.raises(Exception) as said:
+        prepare_Z(df.head(3).assign(load=when), names, spec)
+    assert "'dose'" not in str(said.value)
+    # a missing value is a missing prediction
+    missing = pd.Series(["2", None, "4"], dtype="string")
+    got = prepare_Z(df.head(3).assign(dose=missing), names, spec)
+    assert np.isnan(got[1]).all() and np.array_equal(got[[0, 2], 0], [2, 4])
+
+
+@pytest.mark.parametrize("dtype", ["object", "str", "category"])
+@pytest.mark.parametrize("value", [2.0, 0.0])
+def test_issue_2043_numbers_are_not_taken_for_categories(dtype, value):
+    # Text of these types is coded as categories; a number then went into
+    # the column of every level (0: the first level).
+    df = _spelt_frame()
+    df["dose"] = df["dose"].astype(object).astype(dtype)
+    Z, names, spec = design_matrix_from_df(df, None, "I(dose)")
+    assert names == ["I(dose)[T.2]", "I(dose)[T.4]"]
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+    with pytest.raises(ValueError, match="'I\\(dose\\)' was .* 'dose' of Z"):
+        prepare_Z(df.head(3).assign(dose=value), names, spec)
+    rows = df.head(2).assign(dose=np.nan)
+    assert np.isnan(prepare_Z(rows, names, spec)).all()
+
+
+@pytest.mark.parametrize("dtype", ["Int64", "Float64", "int64"])
+def test_issue_2043_nullable_numbers_are_numbers(dtype):
+    df = _spelt_frame()
+    df["dose"] = pd.to_numeric(df["dose"]).astype(dtype)
+    Z, names, spec = design_matrix_from_df(df, None, "dose + I(dose * 2)")
+    np.testing.assert_array_equal(Z[:3], [[1, 2], [2, 4], [4, 8]])
+    np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
