@@ -1391,7 +1391,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         """The variance of a new unit's life (the predictive variance:
         the posterior mean of each variance plus the variance of the
         means), with the offset and the zero-inflation mass at 0 counted;
-        infinite where the mean is (a limited failure population)."""
+        infinite where the mean is (a limited failure population), and
+        with a warning where the mean is finite and it is not."""
         lomax = self._lomax()
         if lomax is not None:
             # The Exponential-Gamma predictive is a Lomax of shape a and
@@ -1401,7 +1402,12 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             if a <= 1:
                 return self.mean()  # infinite, and says why
             if a <= 2:
-                return float("inf")
+                return self._infinite_variance(
+                    f"the posterior of {self.dist.parameter_names[0]} is a "
+                    f"Gamma of shape {a:.3g} (the prior's plus the failures)"
+                    ", and the variance of 1 / rate is finite only for a "
+                    "shape above 2"
+                )
             return float(b**2 * a / ((a - 1) ** 2 * (a - 2)))
         closed = self._closed_predictive()
         if closed is not None:
@@ -1412,7 +1418,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not np.isfinite(m1):
             return float("inf")
         if not (self.offset or self.lfp or self.zi):
-            return float(self.moment(2) - m1**2)
+            # (a second moment that does not exist is nan in some families)
+            m2 = self._component_moment(2)
+            lost = float(self.posterior.weights[~np.isfinite(m2)].sum())
+            if lost > 1e-12:
+                return self._infinite_variance(
+                    f"the posterior gives probability {lost:.3g} to "
+                    "parameters whose variance is infinite"
+                )
+            return float(float(self.posterior.weights @ m2) - m1**2)
         # Each point's life is B (gamma + Y): B is 1 but for the mass f0
         # at 0, Y the base distribution. Its variance is
         # (1 - f0) var(Y) + f0 (1 - f0) (gamma + E[Y])^2 and its mean
@@ -1429,10 +1443,24 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             v = (1 - f0) * vy + f0 * (1 - f0) * (gamma + ey) ** 2
         w = self.posterior.weights
         ok = np.isfinite(v) & np.isfinite(means)
-        if float(w[~ok].sum()) > 1e-12:
-            return float("inf")
+        lost = float(w[~ok].sum())
+        if lost > 1e-12:
+            return self._infinite_variance(
+                f"the posterior gives probability {lost:.3g} to parameters "
+                "whose variance is infinite"
+            )
         w = w[ok] / w[ok].sum()
         return float(w @ v[ok] + w @ (means[ok] - m1) ** 2)
+
+    def _infinite_variance(self, why: str) -> float:
+        """Infinity, with a warning that says ``why`` the variance of a
+        new unit's life is, though its mean is finite (#2043)."""
+        warnings.warn(
+            f"The variance of a new unit's life is infinite: {why}. Its "
+            "mean is finite. Quote quantiles for the spread (qf) instead.",
+            stacklevel=caller_stacklevel(),
+        )
+        return float("inf")
 
     def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
         """The mean residual life of a new unit at ``x``: the expected
@@ -1628,6 +1656,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.cri(100).round(3)
         array([0.441, 0.878])
         """
+        check_alpha_ci(alpha_ci)
         if on not in _ON:
             raise ValueError(
                 f"on must be one of {', '.join(_ON)}; got {on!r}."
@@ -1735,6 +1764,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.quantile_cri(0.1).round(1)
         array([12.9, 81.1])
         """
+        check_alpha_ci(alpha_ci)
         u = np.asarray(p, dtype=float)
         levels = [0.5] if point else _levels(alpha_ci, bound)
         outside = warn_outside_unit_interval(u)
@@ -1780,6 +1810,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.mean_cri().round(0)
         array([122., 770.])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         exact = self._monotone(
             lambda pts: self._sub(pts)._component_means()[:, None], levels
@@ -1811,6 +1842,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.param_cri("failure_rate").round(5)
         array([0.0013 , 0.00819])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         if name is None:
             names = self.parameter_names + list(self.extras)
@@ -2347,6 +2379,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         medians and credible intervals, a B-life and the mean life, what
         the prior did against the maximum-likelihood fit, and how the
         posterior was computed."""
+        check_alpha_ci(alpha_ci)
         return _summary(self, alpha_ci)
 
     def __repr__(self) -> str:
@@ -2383,6 +2416,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> ax = model.plot()
         >>> plt.close("all")
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.bayes.plotting import probability_plot
 
         return probability_plot(

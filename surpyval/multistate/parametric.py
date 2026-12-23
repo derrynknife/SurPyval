@@ -32,6 +32,7 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
+    check_alpha_ci,
     check_bound_method,
     check_option,
     warn_past_tested,
@@ -1936,6 +1937,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.cb(240, "death").round(3)
         array([0.785, 0.829])
         """
+        check_alpha_ci(alpha_ci)
         method = self._bound_method("cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         warn_past_tested(alpha_ci, method)
@@ -2062,6 +2064,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         >>> model.length_of_stay_cb(240, "mgus").round(1)
         array([105.7, 115. ])
         """
+        check_alpha_ci(alpha_ci)
         method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")
         warn_past_tested(alpha_ci, method)
@@ -3010,6 +3013,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         >>> model.cb(240, [1], "death").round(3)
         array([0.807, 0.86 ])
         """
+        check_alpha_ci(alpha_ci)
         method = self._bound_method("cb", method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         warn_past_tested(alpha_ci, method)
@@ -3116,6 +3120,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         spent in the state). ``n_boot`` and ``random_state`` are the
         bootstrap's.
         """
+        check_alpha_ci(alpha_ci)
         method = self._bound_method("length_of_stay_cb", method)
         check_bound_args(alpha_ci, bound, "log-log")
         warn_past_tested(alpha_ci, method)

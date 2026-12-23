@@ -76,6 +76,8 @@ search for each item's mode take in place of these
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -127,6 +129,9 @@ def gh_grid(
     and ``points`` only, never on the data. The kept nodes are in the
     full grid's order and
     their weights are not rescaled."""
+    if dim == 0:
+        # (nothing varies: the integrand itself, at its one point)
+        return np.zeros((1, 0)), np.zeros(1)
     x, w = np.polynomial.hermite.hermgauss(points)
     grids = np.meshgrid(*([x] * dim), indexing="ij")
     z = np.stack([g.ravel() for g in grids], axis=-1)
@@ -2239,9 +2244,81 @@ def _newton_steps(H: npt.NDArray, g: npt.NDArray) -> npt.NDArray:
         return out
 
 
+#: How far (in nats of its objective) a search for a mode may end from the
+#: least its last step promises and still be settled: this much, and this
+#: share of the objective, whose round-off no step gets below. On fits and
+#: bounds of seven joint models, 6,700 searches, none was off by 1e-8.
+_SETTLED = 1e-6
+_SETTLED_SHARE = 1e-10
+
+#: Each thread's count of the searches for its items' modes that ended with
+#: an item away from its mode (:func:`unsettled_searches`).
+_UNSETTLED = threading.local()
+
+
+def unsettled_searches() -> int:
+    """How many searches by :func:`_far_modes` in this thread have ended
+    with an item away from its mode: at the limit of the steps, with a step
+    never accepted, or where its objective overflows at both of its starts.
+    The nodes are then not where the integrand is, and the likelihood may
+    be off: a likelihood-ratio search reads the count
+    (``LikelihoodRegion.guard_count``)."""
+    return getattr(_UNSETTLED, "count", 0)
+
+
+def _all_settled(f: npt.NDArray, g: npt.NDArray, H: npt.NDArray) -> bool:
+    """Whether every item is at its mode, by its objective, gradient and
+    curvature in the prior's own coordinates (:func:`_whitened_objective`):
+    Newton's decrement, what its next step promises to gain, is within what
+    is settled (:data:`_SETTLED`). (In the parameters themselves it is the
+    round-off of a near singular spread, near a correlation of +-1.)"""
+    with np.errstate(all="ignore"):
+        gain = -0.5 * np.sum(g * _newton_steps(H, g), axis=1)
+        settled = gain <= _SETTLED + _SETTLED_SHARE * np.abs(f)
+    return bool(np.all(settled & np.isfinite(f)))
+
+
 #: The most steps of a search for a mode far from the fit
 #: (:func:`_far_modes`).
 _FAR_STEPS = 1000
+
+
+def _whitened_objective(
+    theta: dict,
+    layout: Layout,
+    path: PathFunction,
+    arrays: JointArrays,
+    mean: npt.NDArray,
+    d: npt.NDArray,
+    t: npt.NDArray,
+    centre: float,
+    readings: bool,
+    upper: npt.NDArray | None,
+) -> Callable[[npt.NDArray], tuple]:
+    """The mode search's objective in the prior's own coordinates ``z``,
+    ``b = mean + L z``: ``(z, f, g, H)`` at ``z``, the derivatives in it."""
+    L = np.asarray(theta["L"], dtype=float)
+    eye = np.eye(L.shape[0])
+
+    def at(z: npt.NDArray) -> tuple:
+        f, g, H = _mode_objective(
+            theta,
+            layout,
+            path,
+            arrays,
+            mean + z @ L.T,
+            d,
+            t,
+            centre,
+            readings,
+            upper,
+            False,
+        )
+        with np.errstate(all="ignore"):
+            f = f + 0.5 * np.sum(z**2, axis=1)
+            return z, f, g @ L + z, L.T @ H @ L + eye
+
+    return at
 
 
 def _far_modes(
@@ -2271,25 +2348,9 @@ def _far_modes(
     marker dominates it, a step lowers its logarithm by about 1 only, and
     the logarithm of a double is up to 709."""
     L = np.asarray(theta["L"], dtype=float)
-    eye = np.eye(L.shape[0])
-
-    def at(z: npt.NDArray) -> tuple:
-        f, g, H = _mode_objective(
-            theta,
-            layout,
-            path,
-            arrays,
-            mean + z @ L.T,
-            d,
-            t,
-            centre,
-            readings,
-            upper,
-            False,
-        )
-        with np.errstate(all="ignore"):
-            f = f + 0.5 * np.sum(z**2, axis=1)
-            return z, f, g @ L + z, L.T @ H @ L + eye
+    at = _whitened_objective(
+        theta, layout, path, arrays, mean, d, t, centre, readings, upper
+    )
 
     def taken(where: npt.NDArray, new: tuple, old: tuple) -> tuple:
         """``new`` for the items in ``where``, ``old`` for the others."""
@@ -2337,6 +2398,8 @@ def _far_modes(
         done |= np.all(now[0] == z, axis=1)
         if np.all(np.abs(now[0] - z) <= 1e-10 * (1.0 + np.abs(now[0]))):
             break
+    if not _all_settled(*now[1:]):
+        _UNSETTLED.count = unsettled_searches() + 1
     return mean + now[0] @ L.T
 
 
@@ -2363,6 +2426,9 @@ def modes(
     theta = numeric_theta(theta)
     V = list(layout.varying)
     N = len(arrays.w)
+    if not V:
+        # every spread is 0: there is no mode to search for
+        return np.zeros((N, 0)), np.zeros((N, 0, 0))
     scale = _prior_scale(theta)
     prior_mean = np.asarray(theta["mu"], dtype=float)[V][None, :] + (
         arrays.Z @ np.asarray(theta["Delta"], dtype=float)[V].T
@@ -2594,9 +2660,9 @@ class Model:
         grid is cheap, and exact for an item with few readings or
         none); beyond ``MAX_VARYING`` varying parameters, Laplace's
         stencil (:mod:`._laplace`)."""
-        if self.layout.q in GH_PREDICT:
+        if self.layout.q in GH_PREDICT or not self.layout.q:
             return adaptive_nodes(
-                mode, root, GH_PREDICT[self.layout.q], self.prune
+                mode, root, GH_PREDICT.get(self.layout.q, 1), self.prune
             )
         from ._laplace import laplace_nodes
 
@@ -2721,13 +2787,42 @@ def find_modes(
     )
 
 
+def at_their_modes(
+    theta: dict, model: Model, arrays: JointArrays, modes_found: tuple
+) -> bool:
+    """Whether every item is at its mode at ``theta``, for ``modes_found``
+    ``(modes, entry modes)`` as :func:`place` returns them."""
+    layout = model.layout
+    if not layout.q:
+        return True
+    theta = numeric_theta(theta)
+    V = list(layout.varying)
+
+    def settled(items: JointArrays, b: npt.NDArray, *ages: Any) -> bool:
+        mean = theta["mu"][V][None, :] + items.Z @ theta["Delta"][V].T
+        at = _whitened_objective(theta, layout, model.path, items, mean, *ages)
+        z = np.linalg.solve(theta["L"], (b - mean).T).T
+        return _all_settled(*at(z)[1:])
+
+    own, entry = modes_found
+    if not settled(
+        arrays, own, arrays.d, arrays.T, model.centre, True, arrays.U
+    ):
+        return False
+    if entry is None:
+        return True
+    sub = arrays.take(arrays.truncated).of_any_cause()
+    none = np.zeros(len(sub.w))
+    return settled(sub, entry, none, sub.L, model.centre, False, sub.Rt)
+
+
 def nodes_at(
     theta: dict, model: Model, arrays: JointArrays, found: tuple
 ) -> tuple:
     """The nodes at the modes ``found`` at ``theta``
     (:func:`find_modes`), as :func:`neg_ll` takes them."""
     (mode, root), entry = found
-    if model.laplace:
+    if model.laplace and model.layout.q:
         from ._laplace import laplace_nodes
 
         stencils = laplace_nodes(

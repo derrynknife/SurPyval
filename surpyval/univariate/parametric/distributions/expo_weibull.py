@@ -221,6 +221,61 @@ def _log_forms(
     return out
 
 
+def _log_t_at(log_r: npt.NDArray) -> npt.NDArray:
+    r""":math:`\ln t` where :math:`-\ln F = \mu e^{\ln r}`: the log of
+    :math:`-\ln(1 - e^{-r})`."""
+    r = onp.exp(log_r)
+    return onp.asarray(_log_neg_log1mexp(r, _log1mexp(r, log_r, onp)[0], onp))
+
+
+def restricted_mean(y: float, alpha: float, beta: float, mu: float) -> float:
+    r"""
+    :math:`\int_0^y S(u)\,du` for one time ``y > 0``. By parts it is
+    :math:`y S(y) + \int_0^{F(y)} Q(p)\,dp`, and the integral over
+    :math:`p = F(y) v` has the fixed tanh-sinh rule of
+    ``_log_t_power_expectation``: one evaluation of 417 points in place of
+    a quadrature's calls of ``sf`` (126 on an ordinary fit), which were
+    nine tenths of the time of a likelihood-ratio bound (#2043). Every
+    term is positive and at most ``y``.
+    """
+    with onp.errstate(all="ignore"):
+        at = _log_forms(float(y), alpha, beta, mu, xp=onp)
+        # -ln p / mu = -ln F(y) / mu - ln v / mu
+        log_r = onp.logaddexp(at["log_nl"], _TS_LOG_NEG_LOG_P - onp.log(mu))
+        log_x = onp.log(alpha) + _log_t_at(log_r) / beta
+        below = onp.sum(onp.exp(log_x + _TS_LOG_WEIGHT))
+        return float(y * onp.exp(at["log_sf"]) + onp.exp(at["log_ff"]) * below)
+
+
+def residual_means(
+    x: npt.NDArray, alpha: float, beta: float, mu: float
+) -> npt.NDArray:
+    r"""
+    The mean residual lives at the times ``x > 0``, a 1-D array:
+    :math:`\int_0^1 (Q_S(S(x) v) - x)\,dv`, with :math:`Q_S` the inverse
+    of the survival function, by the rule of :func:`restricted_mean`. Each
+    life past ``x`` is :math:`x (e^{\delta / \beta} - 1)`, with
+    :math:`\delta` the rise of :math:`\ln t`, so it keeps its digits where
+    it is short beside ``x``.
+    """
+    x = x[:, None]
+    with onp.errstate(all="ignore"):
+        at = _log_forms(x, alpha, beta, mu, xp=onp)
+        # -ln s = -ln S(x) - ln v, and -ln F = -ln(1 - s)
+        log_a = onp.logaddexp(onp.log(-at["log_sf"]), _TS_LOG_NEG_LOG_P)
+        rise = _log_t_at(_log_t_at(log_a) - onp.log(mu))
+        rise = rise - beta * (at["log_x"] - onp.log(alpha))
+        # (far in the tail S is mu e^-t, so t rises by just -ln v)
+        in_tail = onp.log1p(onp.exp(_TS_LOG_NEG_LOG_P) / at["t"])
+        rise = onp.where(at["log_sf"] < -40.0, in_tail, rise) / beta
+        beyond = onp.where(
+            rise < 1.0,
+            x * onp.expm1(rise),
+            onp.exp(at["log_x"] + rise) - x,
+        )
+        return onp.sum(beyond * onp.exp(_TS_LOG_WEIGHT), axis=1)
+
+
 #: ``_log_forms``, public for the renewal likelihoods' hand-written
 #: derivatives (``surpyval.recurrent.renewal._derivatives``).
 log_forms = _log_forms
@@ -1453,6 +1508,16 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         2.8422622081888917
         """
         return self.moment(1, alpha, beta, mu)
+
+    def _mrl_inside(self, x: Any, *params: Any) -> Any:
+        """By the fixed rule of ``residual_means``, and by the integral
+        where that has no value (a cumulative hazard past a float)."""
+        x = onp.asarray(x, dtype=float)
+        out = residual_means(x, *params)
+        rest = ~onp.isfinite(out)
+        if rest.any():
+            out[rest] = super()._mrl_inside(x[rest], *params)
+        return out
 
     def entropy(self, alpha: Boxable, beta: Boxable, mu: Boxable) -> Boxable:
         r"""
