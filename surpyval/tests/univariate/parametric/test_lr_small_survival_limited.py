@@ -16,7 +16,11 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests._helpers import no_warnings, quietly
+from surpyval.univariate.parametric._likelihood_ratio_extended import (
+    ExtendedLikelihoodRatio,
+)
 
 
 @pytest.fixture(scope="module")
@@ -163,3 +167,20 @@ def test_a_value_not_confirmed_leaves_the_others_right():
     assert "not confirmed" in said[0]
     alone = no_warnings(model.quantile_cb, 1 - 1e-8, **kwds)
     np.testing.assert_allclose(alone[0], both[0, 0], rtol=1e-9)
+
+
+def test_a_band_end_not_confirmed_is_taken_and_warned_of(model, monkeypatch):
+    # (no fit is known whose band meets this, so the plain model's search is
+    # made to say it: its lower end was then dropped in silence)
+    right = no_warnings(model.cb, 42.0, method="lr")
+    search = LikelihoodRatioSearches._cb_lr_at
+
+    def not_confirmed(self, t, on, crit, bound, unsettled=None):
+        if not isinstance(self, ExtendedLikelihoodRatio):
+            unsettled.append((0, -1.0))
+        return search(self, t, on, crit, bound, unsettled)
+
+    monkeypatch.setattr(LikelihoodRatioSearches, "_cb_lr_at", not_confirmed)
+    with pytest.warns(RuntimeWarning, match=r"at t = \[42.0\].*not confirmed"):
+        band = model.cb(42.0, method="lr")
+    np.testing.assert_array_equal(band, right)

@@ -273,7 +273,9 @@ def test_function_intervals_and_probabilities():
     assert p == pytest.approx(exact.cdf(0.4), abs=2e-3)
     assert len(model.draw_models(5, random_state=1)) == 5
     assert model.at_params().rate == pytest.approx(model.params[0])
-    with pytest.raises(ValueError, match="alpha_ci must be between"):
+    with pytest.raises(
+        ValueError, match="'alpha_ci' must be strictly between"
+    ):
         model.function_cri(lambda m: m.rate, alpha_ci=2)
 
 
@@ -534,3 +536,25 @@ def test_no_new_warnings_from_a_plain_fit():
         warnings.simplefilter("error")
         fit_target(RateTarget(COUNTS, EXPOSURE), GAMMA)
         fit_target(RateTarget(COUNTS, EXPOSURE), method="grid")
+
+
+@pytest.mark.parametrize("alpha_ci", [0.95, 0.5])
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m, a: m.param_cri("alpha", alpha_ci=a),
+        lambda m, a: m.cri([3.0], alpha_ci=a),
+        lambda m, a: m.quantile_cri(0.5, alpha_ci=a),
+        lambda m, a: m.summary(alpha_ci=a),
+    ],
+    ids=["param_cri", "cri", "quantile_cri", "summary"],
+)
+def test_2043_a_level_above_one_half_is_warned_of_once(ask, alpha_ci):
+    # alpha_ci=0.95 gave the 5% credible interval with no word
+    model = sp.Weibull.fit_bayes([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        ask(model, alpha_ci)
+    level = [w for w in rec if "significance level" in str(w.message)]
+    assert len(level) == (alpha_ci > 0.5)
+    assert all(w.filename == __file__ for w in level)

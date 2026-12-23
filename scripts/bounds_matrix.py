@@ -44,7 +44,9 @@ by call):
     declarations) and the decisions of ``DECISIONS.md`` that close a bound
     (:data:`CLOSED_BY_DECISION`), classifies every cell, and writes
     ``docs/_data/bounds_matrix.json`` and the page. ``--commit`` names the
-    ``dev`` commit the calls were made on (on a branch, ``HEAD`` is not).
+    ``dev`` commit the data are given as of (on a branch, ``HEAD`` is not
+    ``dev``'s). The commits the calls were made on are recorded with them
+    (:func:`_emit`), as a cache can hold calls of several.
 ``annotate``
     marks every offered cell of the committed JSON with whether a user can
     check its coverage on their own fit (``coverage_check``; ``"check"``
@@ -90,6 +92,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, OrderedDict, defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -158,7 +161,22 @@ ALIASED_WARNING = (
 # ---------------------------------------------------------------------------
 # collect: the worker, in a subprocess of its own a case
 # ---------------------------------------------------------------------------
+@lru_cache(maxsize=1)
+def _code():
+    """The commit checked out, marked where the package has changes that
+    are not committed; "" where git cannot say."""
+    commit = _git("rev-parse", "HEAD")
+    changed = commit and _git("status", "--porcelain", "--", "surpyval")
+    return commit + (" with uncommitted changes" if changed else "")
+
+
+#: The records of a call made, which :func:`_emit` marks with its code.
+CALLS = ("call", "recheck", "recall", "retime")
+
+
 def _emit(handle, record):
+    if record["type"] in CALLS and _code():
+        record = {**record, "commit": _code()}
     handle.write(json.dumps(record, sort_keys=True) + "\n")
     handle.flush()
 
@@ -1390,9 +1408,12 @@ def _load_cache(cache):
         calls: dict[str, dict] = {}
         recalls: dict[str, dict] = {}
         retimes: dict[str, dict] = {}
+        commits: set[str | None] = set()
         with open(path) as handle:
             for line in handle:
                 record = json.loads(line)
+                if record["type"] in CALLS:
+                    commits.add(record.get("commit"))
                 if record["type"] == "case":
                     meta = record
                 elif record["type"] == "call":
@@ -1409,6 +1430,7 @@ def _load_cache(cache):
                 "calls": calls,
                 "recalls": recalls,
                 "retimes": retimes,
+                "commits": commits,
             }
     return cases
 
@@ -3364,6 +3386,7 @@ def build(args):
             "the last)."
         ),
         "commit": args.commit or _git("rev-parse", "HEAD"),
+        "calls_made_on": _made_on(builder.cache),
         "date": args.date or time.strftime("%Y-%m-%d"),
         "settings": {
             "timeout_seconds": TIMEOUT,
@@ -3408,6 +3431,15 @@ def build(args):
         )
         for item in sorted(builder.candidates):
             print("  " + " | ".join(item))
+
+
+def _made_on(cache):
+    """The commits the calls of ``cache`` were made on, None among them
+    where a call has none recorded."""
+    found: set = set()
+    for case in cache.values():
+        found |= (case or {}).get("commits", {None})
+    return sorted(found, key=str)
 
 
 def dump(data):
@@ -4425,6 +4457,79 @@ def _cases_text(cases, limit=6):
     return shown
 
 
+def _provenance(data):
+    """What the page can say of the code its calls were made on."""
+    text = (
+        "Written by ``scripts/bounds_matrix.py`` from "
+        "``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit "
+        f"``{data['commit'][:12]}``, {data['date']}. "
+    )
+    made_on = data.get("calls_made_on", [None])
+    known = [c for c in made_on if c]
+    if known:
+        # (the mark of uncommitted changes, if any, stays outside the hash)
+        parts = [c.partition(" ") for c in known]
+        names = [f"``{c[:12]}``{gap}{more}" for c, gap, more in parts]
+        text += (
+            f"The calls were made on the code of commit {', '.join(names)}"
+            + ("." if None not in made_on else ", and others not recorded.")
+        )
+    else:
+        text += (
+            "The calls can have been made on earlier code: the data do not "
+            "record the commit of each."
+        )
+    return text
+
+
+def _not_timed_alone(data):
+    """Which calls of the slow cells were not made again alone, counted
+    from the cells: a cell's ``seconds`` is its call's time alone."""
+    slow = [c for _, _, _, c in _iter_cells(data) if c["state"] == "slow"]
+    later = [c for c in slow if c["sub"].startswith("not called for")]
+    own = [c for c in slow if c not in later and "seconds" not in c]
+    resampled = [c for c in own if "n_boot" in c]
+    stopped = [c for c in later if "seconds" not in c]
+    cap = f"{data['settings']['retime_cap_seconds']:g} s"
+    text = (
+        f"A call still running at the limit was timed again alone, up to {cap}"
+    )
+    left = [
+        (len(own) - len(resampled), "still running at the limit"),
+        (
+            len(resampled),
+            "a bootstrap that ran out of time when it was called again with "
+            "more replicates",
+        ),
+        (
+            len(stopped),
+            "a ``param_cb`` stopped at the parameter that ran out of time",
+        ),
+    ]
+    if own or stopped:
+        text += (
+            f", except in {len(own) + len(stopped)} of the cells listed "
+            "below under that heading ("
+            + "; ".join(f"{n}: {what}" for n, what in left if n)
+            + ")"
+        )
+    text += "."
+    if later:
+        count = sum(len(c["refused_for"]) for c in later)
+        text += (
+            " After a parameter whose call ran out of time the later ones "
+            f"were not called at all, not even alone: {count} parameters in "
+            f"{len(later)} cells"
+        )
+        if len(later) > len(stopped):
+            text += (
+                " (the one that ran out was timed alone in "
+                f"{len(later) - len(stopped)})"
+            )
+        text += "."
+    return text
+
+
 def render(data):
     data = {**data, "lists": _lists(data), "totals": _totals(data)}
     out = []
@@ -4436,11 +4541,7 @@ def render(data):
     add(title)
     add("=" * len(title))
     add("")
-    add(
-        f"Generated from ``dev`` at commit ``{data['commit'][:12]}`` on "
-        f"{data['date']} by ``scripts/bounds_matrix.py`` (the data: "
-        "``docs/_data/bounds_matrix.json``)."
-    )
+    add(_provenance(data))
     add("")
     add(
         "Every model of the conformance registry, every bound method its "
@@ -4463,19 +4564,10 @@ def render(data):
         f"{data['settings']['n_boot']} replicates was called again at "
         f"{data['settings']['n_boot_recalled']}, and a call still running "
         "at the limit was timed again alone, up to "
-        f"{data['settings']['retime_cap_seconds']:g} s."
+        f"{data['settings']['retime_cap_seconds']:g} s (not every one: see "
+        "below)."
     )
     add("")
-    after_limit = sum(
-        1
-        for i in data["lists"]["slow"]
-        if "still running after" in i["what"] and "alone" not in i["what"]
-    )
-    uncalled = sum(
-        1
-        for i in data["lists"]["slow"]
-        if i["what"].startswith("not called for") and "alone" not in i["what"]
-    )
     add("What this page does not cover")
     add("-----------------------------")
     add("")
@@ -4493,14 +4585,8 @@ def render(data):
         "conformance suite's sweeps. A function is called at one time of "
         "the query, so a bound offered at some times and refused or NaN at "
         'others can show either way. "Still running at the limit" depends '
-        "on the machine and its load: the calls were made on a shared "
-        "machine, and the same call can finish under the limit elsewhere; "
-        "a call still running at the limit was timed again alone, up to "
-        f"{data['settings']['retime_cap_seconds']:g} s, except "
-        f"{after_limit + uncalled}: {after_limit} listed below as still "
-        f"running after the limit, and {uncalled} whose later parameters "
-        "were not called because an earlier one ran out of time (the "
-        "joint models', not timed again for want of machine time). "
+        "on the machine and its load: the same call can finish under the "
+        f"limit elsewhere. {_not_timed_alone(data)} "
         "The evidence marks (r, c) are recorded by hand, in the script's "
         "``REFERENCE_TESTS`` and ``COVERAGE_STUDIES``, and are filled in "
         "as references are added: a cell with none says that none is "
@@ -5092,7 +5178,7 @@ def main(argv=None):
     b.add_argument(
         "--commit",
         default="",
-        help="the dev commit the calls were made on (default: HEAD, "
+        help="the dev commit the data are given as of (default: HEAD, "
         "which on a branch is not dev's)",
     )
     b.add_argument("--date", default="", help="the date of the calls")
