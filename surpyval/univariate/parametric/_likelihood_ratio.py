@@ -41,7 +41,7 @@ from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
 from surpyval.utils.validation import BOUNDS, CB_ON
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -456,7 +456,7 @@ class ParametricSearches(EstimateAtOneHalf):
             if at is not None:
                 start = copy.copy(self.model)
                 start.params, start.hess_inv = at, None
-                at = InsideSearches(start)
+                at = InsideSearches(start, self)
                 at = at if at._lr_affordable(crit) else None
             kept[key] = at
         return kept[key]
@@ -489,16 +489,24 @@ class InsideSearches(ParametricSearches):
     and steps of the quantile's solver: for finding the region at a level,
     and again for each side of each function's bound. Past the first the
     bound is searched for from the fit, as without a member inside; past
-    the second that side is not found (``nan``, with the searches' warning).
+    the second that side is (``_from_the_fit``), and is ``nan``, with the
+    searches' warning, where that finds nothing either.
     What is counted is what is asked for, whether it has been computed
     before or not, so that a bound does not depend on the ones asked for
-    before it."""
+    before it.
 
-    def __init__(self, model: Any) -> None:
+    The start is one member. The limit can have several peaks inside the
+    region, and an end reached from another of them only is short, so with
+    a budget the bound's warning says that it can be."""
+
+    def __init__(self, model: Any, outside: ParametricSearches) -> None:
         super().__init__(model)
+        #: The searches from the fit
+        self._outside = outside
         self._budget: int | None = getattr(
             model.dist, "_LR_INSIDE_BUDGET", None
         )
+        self._lr_inside_can_be_short = self._budget is not None
 
     @contextmanager
     def _within_budget(self) -> Iterator[None]:
@@ -577,6 +585,54 @@ class InsideSearches(ParametricSearches):
             except _OverBudget:
                 continue
         return out[0], out[1]
+
+    def _from_the_fit(self, ask: Callable[[Any], Any], bound: str) -> Any:
+        """The bounds that ``ask`` has of these searches, with those not
+        found, where there is a budget, as it has them of the searches from
+        the fit."""
+        if self._budget is None:
+            return ask(super())
+        # (``EstimateAtOneHalf._told`` says that one can be ``nan``)
+        with ignoring_warnings():
+            found = np.asarray(ask(super()), dtype=float)
+        lost = np.isnan(found)
+        if not lost.any():
+            return found
+        theirs = self._lr_none_found(ask(self._outside), bound)
+        return np.where(lost, theirs, found)
+
+    def _cb_lr_at(
+        self,
+        t: Any,
+        on: str,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> Any:
+        """``ParametricSearches._cb_lr_at``, an end not found taken from
+        the searches from the fit."""
+        return self._from_the_fit(
+            lambda searches: searches._cb_lr_at(t, on, crit, bound, unsettled),
+            bound,
+        )
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> npt.NDArray:
+        """``ParametricSearches._summary_cb_lr_at``, an end not found
+        taken from the searches from the fit."""
+        return self._from_the_fit(
+            lambda searches: searches._summary_cb_lr_at(
+                fns, crit, bound, what, scale, unsettled
+            ),
+            bound,
+        )
 
 
 #: What ``ParametricSearches`` reads from its model: the fit the searches

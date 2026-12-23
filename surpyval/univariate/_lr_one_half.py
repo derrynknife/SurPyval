@@ -203,6 +203,10 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         with self._lr_reporting():
             return super()._param_cb_lr(name, alpha_ci, bound)
 
+    #: Whether a bound on a function from these searches, asked of them
+    #: from inside the region (``_lr_inside``), can still be short.
+    _lr_inside_can_be_short = False
+
     def _lr_leaves_fit_out(self, crit: float) -> bool:
         """Whether the fit itself is outside the region at ``crit``: a
         simpler model the family tends to fits better, by more than the
@@ -310,6 +314,16 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             out = asked._summary_cb_lr(*ask)
         return self._told(out, f"on {what}", alpha_ci, bound, asked)
 
+    @staticmethod
+    def _lr_none_found(found: Any, bound: str) -> npt.NDArray:
+        """The bounds ``found``, an end that is an empty range's
+        (``_past_the_fit``) made ``nan``."""
+        out = np.array(found, dtype=float)
+        ends = out.reshape(len(out), -1)
+        for k, side in enumerate(_SIDES[bound]):
+            ends[ends[:, k] == -side * np.inf, k] = np.nan
+        return out
+
     def _told(
         self,
         out: Any,
@@ -329,10 +343,7 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         if not self._lr_leaves_fit_out(crit):
             return out
         if asked is self:
-            out = np.array(out, dtype=float)
-            ends = out.reshape(len(out), -1)
-            for k, side in enumerate(_SIDES[bound]):
-                ends[ends[:, k] == -side * np.inf, k] = np.nan
+            out = self._lr_none_found(out, bound)
         over = (
             "over the parameters the level allows, near that model, and "
             "need not hold the value at the fit"
@@ -341,6 +352,11 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             over += (
                 ". The search for it starts at the fit, outside them, so it "
                 "can be short, and it is nan where nothing was found"
+            )
+        elif asked._lr_inside_can_be_short:
+            over += (
+                ". The search for it starts at one of them, so it can be "
+                "short, and it is nan where nothing was found"
             )
         warnings.warn(
             f"The likelihood-ratio bound {what} is at a level that rejects "
