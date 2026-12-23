@@ -374,3 +374,109 @@ def test_a_regressions_windows_lose_their_digits_near_1():
     one = np.ones(1)
     assert not subtraction_lost(low, high, 1 - low, 1 - high, one)
     assert subtraction_lost(low, high, None, None, one)
+
+
+def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none():
+    # No profile passes this one, and its deviance is 5.41 at any distance,
+    # below 6.63: there is no end, and 4.2e15 came with no warning
+    x = [
+        5.413,
+        26.348,
+        6.311,
+        7.156,
+        8.864,
+        1.67,
+        7.091,
+        5.369,
+        5.19,
+        12.248,
+        21.364,
+        5.901,
+        4.299,
+        5.397,
+        25.767,
+        5.828,
+        12.677,
+        6.791,
+        5.771,
+        6.568,
+        2.71,
+    ]
+    z = [
+        -0.609,
+        -1.38,
+        0.765,
+        -0.538,
+        -0.393,
+        -1.247,
+        -1.087,
+        0.682,
+        -1.383,
+        0.485,
+        1.23,
+        -1.617,
+        0.683,
+        0.011,
+        -1.349,
+        -2.592,
+        1.471,
+        0.275,
+        0.705,
+        0.682,
+        0.936,
+    ]
+    tl = [
+        3.423,
+        2.848,
+        1.267,
+        3.362,
+        2.255,
+        1.1,
+        2.45,
+        3.478,
+        4.947,
+        2.176,
+        3.543,
+        0.615,
+        0.019,
+        4.004,
+        2.966,
+        3.533,
+        3.366,
+        4.46,
+        1.194,
+        1.135,
+        2.006,
+    ]
+    tr = [
+        16.557,
+        37.239,
+        36.112,
+        50.415,
+        50.715,
+        20.293,
+        30.894,
+        43.706,
+        40.981,
+        13.452,
+        43.815,
+        28.437,
+        32.955,
+        26.129,
+        34.546,
+        38.569,
+        32.416,
+        16.505,
+        16.748,
+        24.592,
+        49.032,
+    ]
+    model = sp.LogNormalAFT.fit(x, np.c_[z], tl=tl, tr=tr)
+    with pytest.warns(RuntimeWarning, match="more than 1e\\+06 times"):
+        lower, upper = model.quantile_cb(
+            0.1, [-0.2], alpha_ci=0.01, method="lr"
+        )
+    assert lower == 0
+    assert upper > 1e6 * max(x)
+    # (an ordinary end says nothing)
+    silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
