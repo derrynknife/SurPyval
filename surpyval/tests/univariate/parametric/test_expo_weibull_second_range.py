@@ -159,6 +159,49 @@ def test_a_range_past_a_gap_is_said_and_not_taken(model):
     assert len(said) == 1 and "bound='upper'" in said[0]
 
 
+#: 21 lives; at 95% the level allows a power law that ends just past the last
+LIVES = [3.037, 8.638, 6.162, 14.951, 10.553, 1.252, 5.785, 1.959, 20.079]
+LIVES += [2.903, 3.657, 9.992, 4.466, 1.328, 10.061, 2.707, 12.013, 7.252]
+LIVES += [22.543, 11.796, 8.404]
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m: m.cb(28.0, on="sf", method="lr"),
+        lambda m: m.cb(28.0, on="Hf", method="lr"),
+        lambda m: m.cb(23.67, on="ff", method="lr"),
+        lambda m: m.cs_cb(3.626, 7.252, method="lr"),
+    ],
+    ids=["sf", "Hf", "ff", "cs_cb"],
+)
+def test_a_range_that_cannot_be_told_is_only_said_to_be_there(ask):
+    # sf is 0 all over the second range (and ff 1, Hf infinite), which no
+    # refit can hold: the warning said "from 0 to 0" and to check with
+    # values=[0], "refit failed". A window's range was given as a
+    # cumulative hazard for bounds on a survival
+    model = sp.ExpoWeibull.fit(LIVES)
+    assert model.maximum == "verified"
+    _, (text,) = _said(lambda: ask(model))
+    assert text.endswith(
+        "also allows a separate range further out, near a simpler model "
+        "that the family tends to."
+    )
+    assert "bound_check" not in text
+
+
+def test_the_range_told_is_one_that_can_be_checked():
+    # Of two times, the second range is 0 at the later one only; and one
+    # that runs to infinity is checked at its near end
+    model = sp.ExpoWeibull.fit(X)
+    ask = dict(on="sf", alpha_ci=0.2, method="lr")
+    _, (text,) = _said(lambda: model.cb([30.5, 25.0], **ask))
+    assert "on sf at 25 (one of 2 such ends)" in text
+    assert "values=[0]" not in text
+    _, (text,) = _said(lambda: model.cb(25.0, **{**ask, "on": "Hf"}))
+    assert "to inf" in text and "values=[inf]" not in text
+
+
 def test_nothing_is_asked_where_the_level_allows_no_limit():
     # A sample whose power law is far outside every level
     rng = np.random.default_rng(1)

@@ -617,10 +617,11 @@ class LikelihoodRatioMixin:
         that the level allows too, near a limit of the family, where the
         two overlap: the values not rejected are then one range (#2091).
         Where values between the two are rejected, or are not shown to be
-        allowed, the bound stays, and a warning gives the second range's
-        end and how to check it. ``ask(searches, crit)`` gives a limit's
-        own bounds; the family finds the second range
-        (``_lr_second_range``), and no other family has one."""
+        allowed, the bound stays, and a warning says so, with the second
+        range's ends and how to check it where they can be told.
+        ``ask(searches, crit)`` gives a limit's own bounds; the family finds
+        the second range (``_lr_second_range``), and no other family has one.
+        """
         find = getattr(self.dist, "_lr_second_range", None)
         if find is None or self._lr_extended() is not None:
             return out
@@ -656,12 +657,26 @@ class LikelihoodRatioMixin:
     ) -> None:
         """Warn that the level allows values past a bound that are not
         joined to its range (``apart``: the place of each, and the nearest
-        and the furthest of them)."""
+        and the furthest of them). They are given in numbers where one of
+        them, as it is written, is a value that a refit can hold the
+        function at, and not for a window's (``cs``): those are cumulative
+        hazards, whatever ``cs_cb`` was asked for."""
         kind, at = what
-        i, near, far = apart[0]
-        # (0 and infinity are the edges of a function's range, which no
-        # refit can hold it at)
-        hold = far if 0 < abs(far) < np.inf else near
+        # (the edges of a function's range, which no refit can hold it at)
+        edges = {0.0, np.inf, -np.inf}
+        if kind in ("sf", "ff", "R", "F"):
+            edges.add(1.0)
+
+        def told(end: tuple[int, float, float]) -> str | None:
+            for value in (end[2], end[1]):
+                text = f"{value:.6g}"
+                if kind != "cs" and float(text) not in edges:
+                    return text
+            return None
+
+        first_told = next((end for end in apart if told(end)), apart[0])
+        i, near, far = first_told
+        hold = told(first_told)
         where = f"on {kind}"
         point = ""
         if at is not None:
@@ -669,23 +684,24 @@ class LikelihoodRatioMixin:
             where += f" at {first:g}"
             point = f"{first:g}, "
         if len(apart) > 1:
-            where += f" (the first of {len(apart)} such ends)"
+            where += f" (one of {len(apart)} such ends)"
         on = {"R": "sf", "F": "ff", "qf": "quantile"}.get(kind, kind)
         if kind == "qf":
             point = "p, "
         side = "" if bound == "two-sided" else f", bound={bound!r}"
         check = (
             f"; bound_check({point}on={on!r}, alpha_ci={alpha_ci:g}{side}, "
-            f"values=[{hold:.6g}]) shows it"
-            if on in ("sf", "ff", "Hf", "hf", "df", "quantile", "mean")
+            f"values=[{hold}]) shows it"
+            if hold
+            and on in ("sf", "ff", "Hf", "hf", "df", "quantile", "mean")
             else ""
         )
+        ends = f" from {near:.6g} to {far:.6g}," if hold else ""
         warnings.warn(
             f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
             "is the end of the range of values around the estimate, and this "
-            "level also allows a separate range further out, from "
-            f"{near:.6g} to {far:.6g}, near a simpler model that the family "
-            f"tends to{check}.",
+            "level also allows a separate range further out,"
+            f"{ends} near a simpler model that the family tends to{check}.",
             RuntimeWarning,
             stacklevel=caller_stacklevel(),
         )
