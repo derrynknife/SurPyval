@@ -1214,12 +1214,9 @@ def test_a_quantiles_end_that_ran_away_is_walked_to(units, end, monkeypatch):
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
         upper = np.ravel(model.quantile_cb(0.5, [0.0], method="lr"))[1]
-    if end is None:
-        assert upper == 7.8e180
-        assert "on qf at p" in str(said[0].message)
-    else:
-        assert upper == pytest.approx(end, rel=1e-5)
-        assert said == []
+    assert upper == pytest.approx(7.8e180 if end is None else end, rel=1e-5)
+    # (an end that the second look brings nearer is not confirmed either)
+    assert "on qf at p" in str(said[0].message)
 
 
 #: 15 truncated units. The 0.1 quantile at Z = 0 has no lower end at 99%:
@@ -1315,6 +1312,36 @@ def test_a_quantile_with_no_lower_end_says_so(stop, monkeypatch):
             model.quantile_cb(0.1, [0.0], alpha_ci=0.01, method="lr")
         )[0]
     assert lower == stop
+
+
+@pytest.mark.slow
+def test_a_valley_across_from_the_refits_is_not_taken_for_a_gap(monkeypatch):
+    # 43 units in narrow windows. With the median held at 859.1 the refits
+    # by the slopes come to 1.0003 of the critical value, and another valley
+    # is at 0.931: the region has no upper end. 859.10 was given for it, with
+    # no warning, where the search had come to rest at 1.43e223.
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    r = np.random.default_rng(9014)
+    n = int(r.integers(40, 61))
+    Z = np.round(np.c_[r.normal(size=n), r.uniform(0, 1, n)], 3)
+    x = 10 * r.weibull(1.8, n) * np.exp(-Z @ [0.3, -0.4]) + 0.05
+    x = np.round(x, 4)
+    tl = np.round(x * r.uniform(0.4, 0.97, n), 3)
+    tr = np.round(x * r.uniform(1.02, 1.7, n), 3)
+
+    def ran_away(*args):
+        return np.array([7.279145]), np.array([1.43e223]), [], []
+
+    monkeypatch.setattr(
+        _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
+    )
+    model = sp.WeibullPH.fit(x, Z, tl=tl, tr=tr)
+    with pytest.warns(RuntimeWarning, match="on qf at p"):
+        upper = np.ravel(
+            model.quantile_cb(0.5, Z[:1], alpha_ci=0.01, method="lr")
+        )[1]
+    assert upper == 1.43e223
 
 
 def test_a_far_end_is_left_past_its_budget(monkeypatch):

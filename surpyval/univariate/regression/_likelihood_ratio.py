@@ -1191,7 +1191,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                         closes = closes and sure
                     if nearer is not None:
                         bounds[i] = value(nearer)
-                    elif not closes:
+                    if nearer is not None or not closes:
+                        # (a nearer end can be one that the refits did not
+                        # get past: it is said not to be confirmed)
                         unsettled = sorted({*unsettled, i})
         return lower, upper, failed, unsettled
 

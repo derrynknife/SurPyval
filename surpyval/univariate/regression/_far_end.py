@@ -26,6 +26,10 @@ WALK = np.concatenate([np.arange(0.5, 12.0, 0.5), np.arange(12.0, 41.0, 4.0)])
 #: settled: some 20 seconds. Six samples of 11 units took up to 11,000.
 _BUDGET = 30_000
 
+#: Where ``widely`` starts from: how far each coordinate is moved, in parts
+#: of its way from the estimate.
+_PARTS = (0.0, 1.0, -1.0, 0.5, -0.5, 2.0, -2.0, 4.0, -4.0)
+
 #: A deviance and the point it is at.
 _Refit = tuple[float, npt.NDArray]
 
@@ -169,7 +173,7 @@ class FarEnd:
 
         for j in rest:
             far = abs(u[j] - self.u_hat[j]) + abs(self.scale[j, j])
-            for part in (0.0, -1.0, -0.5, 0.5, 1.0):
+            for part in _PARTS:
                 start = u.copy()
                 start[j] += part * far
                 found = minimize(
