@@ -1351,6 +1351,7 @@ class CopulaModel(
         >>> model.kendall_tau_cb().round(3)
         array([0.487, 0.581])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "kendall_tau", alpha_ci, bound, method, n_boot, random_state
         )
@@ -1381,6 +1382,7 @@ class CopulaModel(
         >>> model.spearman_rho_cb().round(3)
         array([0.667, 0.768])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "spearman_rho", alpha_ci, bound, method, n_boot, random_state
         )
