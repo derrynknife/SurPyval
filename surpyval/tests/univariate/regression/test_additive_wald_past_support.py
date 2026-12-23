@@ -71,7 +71,8 @@ def test_a_wald_bound_that_can_reach_a_negative_hazard_warns(centred, name):
     assert "method='bootstrap'" in said
 
 
-@pytest.mark.parametrize("name", CALLS)
+# (rmst_cb asks from 0 on, not from -inf: test_additive_small_findings)
+@pytest.mark.parametrize("name", [k for k in CALLS if k != "rmst_cb"])
 @pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
 def test_it_counts_the_rows_at_the_level_asked(centred, name, bound):
     # rows from a protective one to a harmful one
