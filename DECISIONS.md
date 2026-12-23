@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `rmst_cb(method="lr")` of an additive hazards model with an Exponential baseline is read from the likelihood-ratio interval of its hazard `h` at the same level, as `df` is: `(1 - exp(-h tau)) / h` at each end, and `tau` where the end is 0 or below. A side of `h` that its search does not confirm is searched for on the restricted mean itself, as before; it is `tau` where the region is found to hold a hazard of 0. | coordinator | At a row `h` does not change with time and the restricted mean only falls as it rises, so this is exact. The search on the restricted mean had nothing to cross where the region reaches a hazard of 0 and did not end. A negative hazard counts as 0, as before (a survival above 1 counts as 1). | done |
+
 ### Two likelihood-ratio searches outside the shared one (23 Dec 2026, #1962, #1963)
 
 | Decision | By | Reason | Status |
@@ -99,6 +105,12 @@ Design decisions made while working on the open issues, with the reason for each
 | `cs_cb`, `rmst` and `rmst_diff` give the warning of `cb`, `quantile_cb` and `rmst_cb` by the same check (`_warn_wald_past_support`). `rmst` and `rmst_diff` take no `method=`, so theirs names `rmst_cb(method='bootstrap')`. | coordinator; proposed (the words) | One rule; principle 22: the advice can be followed. | done |
 | `cb_tvc` does not take the check, and stays silent. | proposed | The check takes the least baseline hazard over all times. Along a path a row is in force for part of the time only: on a `WeibullAH` with a protective row from age 8 on, it would warn where the hazard on that step is above 0 at every one of 20,000 draws of the parameters. A path needs a check of its own, over each step's own times. | open |
 
+### A bound of an offset model that its check did not confirm is searched for once more (23 Dec 2026, #1926)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A side of a function's bound that the check after the search did not confirm is searched for again with the offset moved as it is, not by the log of its distance to the first failure (`FarFitSearch._along_the_offset`). The further answer is kept where it is a point of the region joined to the estimate, and goes through the same check, so the warning stays where it is still not confirmed. The shared search is not changed. | proposed | An Exponential's fitted offset is at the first failure, where that log is without end, and the search stopped with the region going on. On 30 random data sets, 10 of 480 ends were short, by up to 3.5%, and each warned; all 480 now agree with the region's own ends to 1e-7. A side that was confirmed costs nothing more. | done |
+
 ### An ExpoWeibull fit below its power-law limit says so (22 Dec 2026, #2083)
 
 | Decision | By | Reason | Status |
@@ -119,6 +131,14 @@ Design decisions made while working on the open issues, with the reason for each
 | The likelihood is asked, not Newton's test (`_runaway`), which finds the parameters that run to infinity. | proposed | The curvature where the search stops can be rounding: at a `Gamma` shape of 2e-6 its entry of the Hessian, a difference, was 250 times too large, and Newton's test saw a maximum. | done |
 | Only at a verified point, and only in what the fit says: the checks inside the search are as they were, the answer still counts as a verified one where those of several starts are compared (`_better_fit`), and no estimate moves. | proposed (the comparison: in review) | Applied inside the search too, an earlier form of the rule ended two of the 701 searches sooner, at a likelihood lower by 0.003 and 0.05. Compared as one running off, a `LogLogistic` with a `beta` of 0.0012 lost to a start the user gave that led to an `alpha` of 1e21. | done |
 | A bootstrap refit whose parameter falls to 0 keeps its values, unlike one that runs to infinity (#1684). | proposed | Its limit is known, and the answer is at it to the search's tolerance. Left out, they moved an 11-value `Exponential`'s lower bound on the rate from 1e-6 to 0.0068, with a fifth of the refits at 0. | done |
+
+### ExpoWeibull bounds that end next to a limit of the family, and its mean there (23 Dec 2026, #2084, #2047)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The bound that each limit (`_lr_limit_fits`) gives on a function goes on from the limit to the members next to it (`_NextToALimit`), in coordinates in which the likelihood is smooth up to the limit. It is taken only where it is a point of the region joined to the limit's fit and further out than the family's own search. The shared search is not changed. | proposed | Such members can fit better than the limit and reach further: three ends were 0.1% to 0.2% short in silence, and on random fits that had run off to a Frechet up to 12%. It takes about 100 likelihoods an end. | done |
+| What it finds is given 1e-7 short, on the log or logit scale. | proposed | An end that the family's search has already found then stays as it is, to the last bit, and so does its warning. | done |
+| The moments are taken in logs where the expectation overflows or the scale's power underflows, and only there. The warning that an infinite bound on the mean can be wrong is gone. | proposed | That overflow made the infinite bounds. On 24 random fits the bound is now infinite just where the region holds a Frechet whose mean is. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
@@ -159,7 +179,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The seed is the ISO year and week, printed, and `--seed` runs one again, so each run is new data and still repeatable. A data set depends on the seed and its own number alone (`--only`). | proposed | A finding must be reproducible by one command, and no seed is chosen after its result is seen. | done |
 | The reference shares nothing with `surpyval._likelihood_ratio`: the likelihoods are written in the script; all parameters but one are scanned on a grid and the last one's slice is exact at each point (Lambert's W, or bisection); neighbouring points in the region are joined and the piece with the estimate kept; its extremes are polished, and no step leaves the piece. | proposed | The reference is always the value at a point of the piece, so a bound called short is short. | done |
 | 0.1% is of the region's end, or of its distance from the estimate where that is larger, for a value that can be negative (`mu`, `gamma`, a coefficient, a quantile). | proposed | 0.1% of an end that happens to be next to 0 is next to nothing. | done |
-| Of the known limits only the offset's (#1926) can be met by these models. It excuses a short end by up to 0.2%, or 3% where the fit says that it has no finite maximum, about what the page measured; a larger one, or one past the region, is a finding. | proposed | "Can stop short" without a size would hide any fault of an offset model. | done |
+| Of the known limits only the offset's (#1926) can be met by these models. It excuses a short end by up to 0.2%, or 3% where the fit says that it has no finite maximum, about what the page measured; a larger one, or one past the region, is a finding. | proposed | "Can stop short" without a size would hide any fault of an offset model. | superseded (23 Dec 2026: #1926 is cured, and nothing is excused for it) |
 | A fit that is not at a maximum (an offset that ran onto the first failure) is counted and its bounds are not asked for. A limited-failure Weibull on left-truncated data is left out. | proposed | The first has no region about it; the second's slices need not be one piece, which the method needs. | done |
 | The job stands beside the workflow's other three, which stay as they are, so a run by hand runs all four. | proposed | The script can be run on its own with one command. A schedule uses `main`'s copy of the workflow, so the job starts by itself only after the next release. | done |
 
