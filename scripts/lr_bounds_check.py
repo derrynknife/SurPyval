@@ -786,6 +786,15 @@ class SearchedSlices(Slices):
         steps = np.linspace(0.0, 1.0, 41)
         self.s = low[:, None] + (high - low)[:, None] * steps
         self.s[:, -1] = high
+        # Next to a shape of 0 a Gamma's rate can be anywhere over 1 / shape
+        # (its logarithm): steps that grow from the middle, 0.5 at first.
+        far = high - low > 100.0
+        if like.model == "Gamma" and far.any():
+            half = 0.5 * (high - low)[far, None]
+            t = np.linspace(-1.0, 1.0, 41)
+            grown = 0.5 * (2.0 * half) ** np.abs(t) - 0.5 * (1.0 - np.abs(t))
+            self.s[far] = (low[far, None] + half) + np.sign(t) * grown
+            self.s[far, 0], self.s[far, -1] = low[far], high[far]
         many = np.repeat(g, len(steps), axis=0)
         self.l = self.at(many, self.s.ravel()).reshape(self.s.shape)
         best = np.argmax(self.l, axis=1)
@@ -1146,6 +1155,8 @@ class Reference:
             q, top = self._tip(target, side, level, q, top, scale)
         if self.k == 3:
             q, top = self._face(target, side, level, g, q, top)
+        else:
+            q, top = self._corners(target, side, level, q, top)
         ridge = like.model in ("ExpoWeibull", "Weibull offset")
         if ridge and like.held(target, 0.0) is None:
             q, top = self._along(target, side, level, q, top, scale)
@@ -1414,6 +1425,26 @@ class Reference:
                 beyond = middle
             else:
                 q, top = point, middle
+        return q, top
+
+    def _corners(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        q: np.ndarray,
+        top: float,
+    ) -> tuple[np.ndarray, float]:
+        """``_face`` with two parameters, where a limit is one slice: a
+        truncated Gamma's likelihood can be level down to a shape of 0."""
+        limits = np.array([[v] for v in self._limits(0)])
+        for points in self.like.slices(limits).ends(level):
+            points = np.column_stack([limits, points])
+            value = side * self.like.scaled(target, points)
+            for point, v in zip(points, value, strict=True):
+                if np.isfinite(point).all() and np.isfinite(v) and v >= top:
+                    if self._joined(level, q, point):
+                        q, top = point, float(v)
         return q, top
 
     def _face(

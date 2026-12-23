@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq, minimize, minimize_scalar
+from scipy.special import exp1
 from scipy.stats import chi2, gumbel_r
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "lr_bounds_check.py"
@@ -265,6 +266,31 @@ def test_an_offset_models_ends_are_in_its_region(lr):
         end = reference.end(target, c, -1)
         assert 2 * (reference.best - like(end.q)[0]) <= c + 1e-6
     assert lr.is_right(23.366606, end, 46.017, -1)
+
+
+def test_a_truncated_gamma_whose_shape_may_be_0(lr):
+    # The likelihood of these 20 lives is level from the fit's shape, 1e-5,
+    # down to 0 (the density past each entry is then exp(-r x) / x over
+    # E1(r tl)), so 0 is the end. A climb stopped at 5e-8, and called it so.
+    case = lr.draw_case(202701, 121)
+    assert (case.model, case.kind) == ("Gamma", "truncated")
+    reference = lr.Reference(
+        lr.Likelihood(case), lr.estimates(case, lr.fit(case))
+    )
+    x, c, tl = case.lo, case.c, case.tl
+
+    def loss(log_rate):
+        r = np.exp(log_rate)
+        exact = (-np.log(x) - r * x)[c == 0].sum()
+        return np.log(exp1(r * tl)).sum() - (
+            exact + np.log(exp1(r * x))[c == 1].sum()
+        )
+
+    zero = minimize_scalar(loss, bounds=(-8, 0), method="bounded")
+    assert zero.fun == pytest.approx(-reference.best, abs=1e-4)
+    for target in (("param", "alpha"), ("sf", case.time)):
+        end = reference.end(target, float(chi2.ppf(0.8, 1)), -1)
+        assert end.open and lr.is_right(0.0, end, 1e-5, -1)
 
 
 def planted(lr, target, k, share, warn=None):
