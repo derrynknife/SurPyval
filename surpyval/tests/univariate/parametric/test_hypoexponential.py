@@ -10,22 +10,25 @@ import numpy as np
 import pandas as pd
 import pytest
 from autograd import grad, hessian
-from scipy import integrate
+from scipy import integrate, linalg, optimize, stats
 
 import surpyval
 from surpyval import (
     Exponential,
     Gamma,
+    GeneralizedF,
     Hypoexponential,
     Parametric,
     SurpyvalData,
     Weibull,
 )
 from surpyval.tests._helpers import json_round_trip
+from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate.parametric.distributions.hypoexponential import (
     Hypoexponential_,
     _slowest_first,
 )
+from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 
 RATES = (0.5, 1.5, 3.0)
 
@@ -532,6 +535,352 @@ def test_from_params_rejects_offset_on_top_of_invalid_rates_first():
         Hypoexponential.from_params([-1.0], gamma=1.0)
 
 
+# -- the likelihood where a rate has rounded to 0 or infinity (#1993) --------
+_CENSORED = SurpyvalData([1.0, 2.0, 4.0], c=[1, 1, 1], n=[1, 2, 1])
+_FAILED = {
+    "observed": SurpyvalData([1.0, 2.0, 4.0], c=[0, 1, 1]),
+    "left": SurpyvalData([1.0, 2.0, 4.0], c=[-1, 1, 1]),
+    "interval": SurpyvalData([[1.0, 2.0], [4.0, 4.0]], c=[2, 1]),
+}
+
+
+def _likelihood_at(data, *rates, gamma=0.0, f0=0.0, p=1.0):
+    return Hypoexponential._neg_ll_func(data, *rates, gamma, f0, p)
+
+
+def test_issue_1993_a_stage_of_rate_0_never_ends():
+    # No unit fails: the likelihood of data with a failure is 0, and of
+    # units that all outlived the test, 1; its limit from small rates.
+    for rates in ([0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [0.0, np.inf]):
+        for data in _FAILED.values():
+            assert _likelihood_at(data, *rates) == np.inf
+        assert _likelihood_at(_CENSORED, *rates) == pytest.approx(0, abs=1e-90)
+    # With a share at 0, the units that did not fail there never do
+    zeros = SurpyvalData([0.0, 1.0, 2.0], c=[0, 1, 1])
+    limit = _likelihood_at(zeros, 0.0, 1.0, f0=0.3)
+    assert limit == pytest.approx(-np.log(0.3) - 2 * np.log(0.7), rel=1e-14)
+
+
+def test_issue_1993_a_rate_of_0_under_right_truncation():
+    # A failure and a failure before the truncation time grow equally
+    # rare: f(x) / F(tr) has a limit. With one other stage of rate 1,
+    # f ~ lambda (1 - e^-x) and F ~ lambda (tr - 1 + e^-tr).
+    x, tr = np.array([2.0, 3.0]), np.array([5.0, 6.0])
+    F = tr - 1 + np.exp(-tr)
+    exact = -np.sum(np.log(-np.expm1(-x) / F))
+    for rates in ([0.0, 1.0], [1.0, 0.0]):
+        got = _likelihood_at(SurpyvalData(x, tr=tr), *rates)
+        assert got == pytest.approx(exact, rel=1e-12)
+    # One stage alone is uniform before the truncation time
+    got = _likelihood_at(SurpyvalData(x, tr=tr), 0.0)
+    assert got == pytest.approx(np.log(30.0), rel=1e-12)
+
+
+def test_issue_1993_a_stage_of_infinite_rate_takes_no_time():
+    for data in (*_FAILED.values(), _CENSORED):
+        for rates in ([np.inf, 0.4], [0.4, np.inf]):
+            got = _likelihood_at(data, *rates)
+            assert got == _likelihood_at(data, 0.4)
+            near = [1e200 if r == np.inf else r for r in rates]
+            assert got == pytest.approx(_likelihood_at(data, *near), rel=1e-12)
+        assert _likelihood_at(data, np.inf, np.inf) == np.inf
+        assert np.isnan(_likelihood_at(data, np.nan, 1.0))
+    # Every unit fails at once: certain for a left-censored row, and with
+    # a limited failure proportion a unit outlives any time with 1 - p
+    left = SurpyvalData([2.0, 3.0], c=[-1, -1])
+    assert _likelihood_at(left, np.inf, np.inf) == 0.0
+    right = SurpyvalData([1.0, 3.0], c=[1, 1])
+    got = _likelihood_at(right, np.inf, np.inf, p=0.6)
+    assert got == pytest.approx(-2 * np.log(0.4), rel=1e-14)
+
+
+def test_issue_1993_the_model_still_refuses_such_a_rate():
+    for rates in ([0.0, 1.0], [np.inf, 1.0]):
+        with pytest.raises(ValueError, match="strictly positive"):
+            Hypoexponential.from_params(rates)
+        with pytest.raises(ValueError, match="strictly positive"):
+            Hypoexponential.sf(1.0, *rates)
+    with pytest.raises(ValueError, match="strictly positive"):
+        _likelihood_at(_CENSORED, -1.0, 1.0)
+
+
+def _three_stages():
+    r = np.random.default_rng(1)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    return Hypoexponential.fit(x, c, stages=3), x, c
+
+
+def test_issue_1993_a_likelihood_ratio_search_passes_a_rate_of_0():
+    # The search for lambda_1's bounds goes to rates that have rounded to 0
+    # and infinity, and raised. The lower bound is where the likelihood,
+    # refitted with lambda_1 held there, has fallen by the chi-squared
+    # quantile; here by the matrix exponential of the stages' generator.
+    model, x, c = _three_stages()
+    lower, upper = model.param_cb("lambda_1", method="lr")
+
+    def neg_ll(rates):
+        T = np.diag(-rates) + np.diag(rates[:-1], 1)
+        P = linalg.expm(T * x[:, None, None])[:, 0, :]
+        return -np.sum(
+            np.log(np.where(c == 1, P.sum(1), P[:, -1] * rates[-1]))
+        )
+
+    best = neg_ll(np.asarray(model.params))
+    assert best == pytest.approx(model.neg_ll(), rel=1e-10)
+
+    def dropped(held):
+        return 2 * (
+            optimize.minimize(
+                lambda u: neg_ll(np.r_[held, np.exp(u)]),
+                np.log([1.0, 0.3]),
+                method="Nelder-Mead",
+                options={"xatol": 1e-7, "fatol": 1e-9},
+            ).fun
+            - best
+        )
+
+    assert dropped(lower) == pytest.approx(stats.chi2.ppf(0.95, 1), rel=1e-3)
+    # (a stage that takes no time is well inside the region)
+    assert upper == np.inf
+    assert dropped(1e4) < 2.0
+
+
+def test_issue_1993_what_a_search_asks_for_at_such_rates():
+    # Each function a likelihood-ratio search evaluates gives its limit
+    # where a rate has rounded to 0 or infinity, by the search's own road
+    # (it does not go through ``_neg_ll_func``).
+    model, _, _ = _three_stages()
+    problem = model._lr_searches()._lr_problem()
+    lean = problem.lean_data()
+    assert lean is not None
+    assert problem.lean_neg_ll(lean, np.array([0.0, 1.0, 1.0])) == np.inf
+    fewer = Hypoexponential._neg_ll_func(model.surv_data, 1.0, 0.3, 0, 0, 1)
+    at = np.array([np.inf, 1.0, 0.3])
+    assert problem.lean_neg_ll(lean, at) == fewer
+    np.testing.assert_array_equal(problem.lean_ll_gradient(at), 0.0)
+    two = Hypoexponential.from_params([1.0, 0.3])
+    t = np.array([2.0, 5.0])
+    np.testing.assert_allclose(problem.function("sf")(t, *at), two.sf(t))
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (median,) = model._lr_plain_fns("qf", [0.5])
+    (window,) = model._cs_plain_fns([2.0], [1.0])
+    assert mean(at) == pytest.approx(two.mean())
+    assert median(at) == pytest.approx(two.qf(0.5))
+    assert window(at) == pytest.approx(two.Hf(3.0) - two.Hf(1.0))
+    never = np.array([0.0, 1.0, 0.3])
+    np.testing.assert_allclose(problem.function("sf")(t, *never), 1.0)
+    assert mean(never) > 1e100
+
+
+def _zero_inflated():
+    _, x, c = _three_stages()
+    return Hypoexponential.fit(
+        np.r_[0.0, 0.0, x], np.r_[0, 0, c], stages=3, zi=True
+    )
+
+
+def test_issue_1993_a_function_with_equal_rates_warns_beyond_the_plain_model():
+    # The search of a plain model parts two equal rates; that of a model
+    # with an offset, a limited failure population or zero inflation does
+    # not, and its bounds on a function say so, not those on a rate.
+    says = Hypoexponential._lr_function_can_be_short
+    assert "equal rates" in says([0.355, 0.355, 0.355])
+    assert "equal rates" in says([0.24, 2.4, 0.24001])
+    assert says([0.2, 0.5, 1.4]) is None
+    assert says([0.2, 0.2]) is None
+    assert "no time" in says([0.2, 0.2, 1e6])
+    assert "no time" in says([5e5, 0.2])
+
+    out = np.array([[0.6, 0.8]])
+
+    def said(model, **kwargs):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model._warn_may_be_short(out, "on sf", 0.01, "two-sided", **kwargs)
+        return [str(w.message) for w in caught]
+
+    model = _zero_inflated()
+    assert says(model.params) is not None
+    (text,) = said(model)
+    assert "can be short of the region's extreme" in text
+    assert "equal rates" in text
+    assert said(model, function=False) == []
+    plain, _, _ = _three_stages()
+    assert says(plain.params) is not None
+    assert said(plain) == []
+
+
+def test_issue_1993_the_warning_reaches_the_user_with_bound_check(
+    monkeypatch,
+):
+    # (the search's own answer given: it takes a minute)
+    model = _zero_inflated()
+    monkeypatch.setattr(
+        type(model._lr_extended()),
+        "_summary_cb_lr",
+        lambda self, fns, *args, **kwargs: np.array([[7.1808, 11.5638]]),
+    )
+    with pytest.warns(RuntimeWarning, match="equal rates") as caught:
+        model.mean_cb(method="lr")
+    assert len(caught) == 1
+    assert "bound_check(on='mean', alpha_ci=0.05)" in str(caught[0].message)
+    assert caught[0].filename == __file__
+
+
+def test_issue_1993_a_bound_search_parts_equal_rates(monkeypatch):
+    # A fit with three equal rates, where a 99% lower bound on sf(5) was
+    # 0.61429 with nothing said: the search stayed where all three are
+    # equal. The region reaches 0.60864, at rates 0.2893, 0.2893 and 3.076.
+    r = np.random.default_rng(3)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    model = Hypoexponential.fit(x, c, stages=3)
+    assert np.ptp(model.params) < 1e-4
+
+    def sf(theta):
+        return float(Hypoexponential.sf(5.0, *theta))
+
+    region = model._lr_searches()
+    crit = stats.chi2.ppf(0.99, 1)
+    search = region._psi_search_class(
+        region, sf, [0, 1, 2], crit, (0.0, 1.0), [(None, None)] * 3
+    )
+    # (the shared search's answer given, for the time it takes)
+    monkeypatch.setattr(
+        EdgeStartSearch, "solve_side", lambda self, side: 0.61429
+    )
+    lower = search.solve_side(-1.0)
+    assert lower == pytest.approx(0.60864, abs=1e-5)
+    at = np.exp(search.settled_at)
+    assert sf(at) == pytest.approx(lower, rel=1e-9)
+    dropped = 2 * (region._lr_raw_neg_ll(at) - model.neg_ll())
+    assert dropped == pytest.approx(crit, abs=1e-5)
+    # An answer the region does not reach past is kept
+    monkeypatch.setattr(EdgeStartSearch, "solve_side", lambda self, side: 0.6)
+    assert search.solve_side(-1.0) == 0.6
+
+
+def test_issue_1993_which_rates_a_bound_search_parts():
+    splits = Hypoexponential._lr_splits
+    assert splits(np.array([0.3, 0.3])) == []
+    assert splits(np.array([0.2, 0.5, 1.4])) == []
+    parted = splits(np.array([0.3, 2.0, 0.3]))
+    assert len(parted) == 2
+    for rates in parted:
+        assert rates[1] == 2.0
+        assert rates[0] < 0.3 < rates[2]
+        assert rates[0] * rates[2] == pytest.approx(0.09)
+    assert len(splits(np.array([0.3, 0.3, 0.3]))) == 4
+    # A stage that takes no time is brought back, one at a time
+    back = splits(np.array([np.inf, 0.2]))
+    np.testing.assert_allclose(back, [[2.0, 0.2], [20.0, 0.2]])
+    back = splits(np.array([1e200, 0.2, 1e300]))
+    np.testing.assert_allclose(back, [[2.0, 0.2, 1e300], [20.0, 0.2, 1e300]])
+
+
+def test_issue_1993_a_bound_search_brings_a_stage_back(monkeypatch):
+    # A fit with a stage run off to a rate of 5e5: the search for the 95%
+    # upper bound on the mean stopped where that stage takes no time, at
+    # 10.98927, with nothing said. The region reaches 11.0222 (by a grid
+    # over the shares and a polish), at rates 0.1032, 0.795 and 12.70.
+    r = np.random.default_rng(29)
+    x = r.exponential([1, 2, 5], (60, 3)).sum(1)
+    end = r.uniform(3, 20, 60)
+    x, c = np.minimum(x, end).round(2), (x > end).astype(int)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # (no maximum)
+        model = Hypoexponential.fit(x, c, stages=3)
+    assert np.max(model.params) > 1e5
+    region = model._lr_searches()
+    crit = stats.chi2.ppf(0.95, 1)
+    (mean,) = model._lr_plain_fns("mean", [None])
+    search = region._psi_search_class(
+        region, mean, [0, 1, 2], crit, (0.0, np.inf), [(None, None)] * 3
+    )
+    # (the shared search's answer given, for the time it takes)
+    monkeypatch.setattr(
+        EdgeStartSearch, "solve_side", lambda self, side: 10.98927
+    )
+    upper = search.solve_side(1.0)
+    assert upper == pytest.approx(11.0222, abs=1e-4)
+    rates = np.sort(np.exp(search.settled_at))
+    assert rates == pytest.approx([0.1032, 0.795, 12.70], rel=2e-3)
+    dropped = 2 * (region._lr_raw_neg_ll(rates) - model.neg_ll())
+    assert dropped == pytest.approx(crit, abs=1e-5)
+
+
+def test_issue_1993_the_search_leaves_out_a_stage_that_takes_no_time():
+    # Rates (inf, r, r): the functions are those of the other stages, not
+    # those at a very large rate, which equal rates once gave wrongly
+    model, _, _ = _three_stages()
+    problem = model._lr_searches()._lr_problem()
+    x = np.array([0.5, 8.0, 40.0])
+    names = ("sf", "ff", "df", "hf", "Hf")
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (median,) = model._lr_plain_fns("qf", [0.5])
+    inf, r = np.inf, 0.19
+    for at in ([inf, r, r], [r, inf, r], [r, r, inf], [inf, inf, r]):
+        fewer = [rate for rate in at if rate < inf]
+        for name in names:
+            np.testing.assert_array_equal(
+                problem.function(name)(x, *at),
+                getattr(Hypoexponential, name)(x, *fewer),
+            )
+        assert mean(np.array(at)) == Hypoexponential.mean(*fewer)
+        assert median(np.array(at)) == Hypoexponential.qf(0.5, *fewer)
+    # sf(8) of two stages of rate r, (1 + 8 r) e^(-8 r)
+    got = problem.function("sf")(np.array([8.0]), inf, r, r)
+    assert got == pytest.approx((1 + 8 * r) * np.exp(-8 * r), rel=1e-12)
+    # No stage takes any time
+    assert np.all(problem.function("sf")(x, inf, inf, inf) == 0)
+    assert mean(np.array([inf, inf, inf])) < 1e-300
+
+
+def test_issue_1993_an_open_end_is_infinite_or_0():
+    # A search stops at the least rate a double holds, 2.2e-308, where the
+    # mean and the quantiles are finite in a double and hf is not 0: the
+    # region is open there, and the bound was given as 4.49e307 and 2.2e-308
+    model, _, _ = _three_stages()
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (last,) = model._lr_plain_fns("qf", [0.99])
+    least = np.array([np.finfo(float).tiny, 1.0, 1.0])
+    ends = np.array([[4.48, mean(least)], [5.0, last(least)]])
+    np.testing.assert_array_equal(
+        model._ends_at_an_edge(ends, "two-sided"),
+        [[4.48, np.inf], [5.0, np.inf]],
+    )
+    hf = model._lr_searches()._lr_problem().function("hf")
+    low = hf(np.array([5.0]), *least)
+    np.testing.assert_array_equal(model._ends_at_an_edge(low, "lower"), [0.0])
+    # (never an end moved into the region)
+    np.testing.assert_array_equal(model._ends_at_an_edge(low, "upper"), low)
+    np.testing.assert_array_equal(
+        model._ends_at_an_edge([mean(least)], "lower"), [mean(least)]
+    )
+    # A family that is not read off its edges keeps its bounds
+    other = Weibull.fit([1.0, 2.0, 3.0, 5.0])
+    np.testing.assert_array_equal(
+        other._ends_at_an_edge([1e301], "upper"), [1e301]
+    )
+
+
+def test_issue_1993_no_other_family_takes_the_search_off_its_edges():
+    # (GeneralizedF has an ``_at_an_edge`` of its own, on P alone)
+    problem = (
+        GeneralizedF.fit(Weibull.random(40, 10, 2, random_state=1))
+        ._lr_searches()
+        ._lr_problem()
+    )
+    theta = np.array(problem.model.params)
+    got = problem.lean_neg_ll(problem.lean_data(), theta)
+    assert got == pytest.approx(problem.model.neg_ll(), rel=1e-9)
+    assert not hasattr(GeneralizedF, "_lr_at_an_edge")
+    assert not hasattr(GeneralizedF, "_lr_off_the_edge")
+
+
 # -- a stage much faster than the others (#2160) -----------------------------
 
 
@@ -542,6 +891,9 @@ def test_from_params_rejects_offset_on_top_of_invalid_rates_first():
         (8.0, (1e14, 0.19, 0.19)),
         (8.0, (5.574e14, 0.186495, 0.190260)),
         (8.0, (1e200, 0.19, 0.19)),
+        # next to the largest double, where a power of 2 once overflowed
+        (8.0, (1e307, 0.19, 0.19)),
+        (8.0, (1.7e308, 0.19, 0.5)),
         (8.0, (1e16, 1e14, 0.19)),
         # the sizes of the coefficients sum to just below and just above 100,
         # where the partial fractions give way to the matrix exponential
@@ -567,6 +919,17 @@ def test_functions_with_a_very_fast_stage_are_exact_2160(x, rates):
             )
 
 
+def test_functions_where_the_steps_are_subnormal_2160():
+    # At this rate the first step of the matrix exponential, half of one
+    # over the rate, is below the least normal double and has fewer digits:
+    # df is off by 1.2e-12, where every function was nan
+    x, rates = 0.01, (1.7e308, 0.19, 0.19)
+    exact = _in_400_digits(x, rates)
+    for name in FUNCTIONS:
+        value = getattr(Hypoexponential, name)(x, *rates)
+        assert value == pytest.approx(exact[name], rel=1e-11, abs=0), name
+
+
 @pytest.mark.parametrize("name", ["log_sf", "log_ff", "log_df"])
 @pytest.mark.parametrize("x", [1e-3, 2.0, 40.0])
 def test_gradients_with_a_very_fast_stage_2160(name, x):
@@ -587,3 +950,96 @@ def test_gradients_with_a_very_fast_stage_2160(name, x):
         assert abs(got[at]) * 1e20 < 1e-12
         got_x = grad(lambda t: function(t, *rates))(x)
         assert got_x == pytest.approx(want_x, rel=1e-11)
+
+
+# -- the mean residual life in closed form (#2043) ---------------------------
+
+
+def _mrl_in_400_digits(x, rates):
+    """The integral of R past ``x`` over R(x), from the partial fractions,
+    equal rates moved apart by parts in 1e60 (as ``_in_400_digits``)."""
+    with localcontext() as context:
+        context.prec = 400
+        context.Emin, context.Emax = -(10**15), 10**15
+        x = Decimal(float(x))
+        r = [
+            Decimal(float(v)) * (1 + Decimal(i).scaleb(-60))
+            for i, v in enumerate(rates)
+        ]
+        area = sf = Decimal(0)
+        for i, own in enumerate(r):
+            term = (-(own - min(r)) * x).exp()
+            for j, other in enumerate(r):
+                if j != i:
+                    term *= other / (other - own)
+            area += term / own
+            sf += term
+        return float(area / sf)
+
+
+@pytest.mark.parametrize(
+    "rates",
+    [
+        (0.3,),
+        (0.2, 0.7),
+        (0.21, 0.21),
+        (0.2, 0.2 * (1 + 1e-9), 3.0),
+        (0.3, 0.3, 0.3),
+        (1e14, 0.19, 0.19),
+        (1e300, 0.19, 0.5),
+        (0.1, 0.3, 1.0, 4.0),
+    ],
+)
+def test_2043_the_mean_residual_life_is_exact(rates, monkeypatch):
+    # From the stages' probabilities, not the integral of 482 calls of the
+    # survival function, which a likelihood-ratio bound repeated for a minute
+    def integral(self, x, *params):
+        raise AssertionError("the integral was taken")
+
+    monkeypatch.setattr(ParametricFitter, "_mrl_inside", integral)
+    times = [1e-6, 0.5, 8.0, 40.0, 3000.0]
+    for order in itertools.permutations(rates):
+        got = Hypoexponential.mrl(times, *order)
+        want = [_mrl_in_400_digits(x, rates) for x in times]
+        np.testing.assert_allclose(got, want, rtol=1e-13)
+    # at 0 it is the mean, and past the support's end there is none
+    got = Hypoexponential.mrl([0.0, np.inf, np.nan], *rates)
+    assert got[0] == pytest.approx(Hypoexponential.mean(*rates), rel=1e-15)
+    assert np.isnan(got[1:]).all()
+
+
+def test_2043_a_likelihood_ratio_bound_on_the_mean_residual_life():
+    # The region's ends: held there, with the other rate refitted, the
+    # likelihood has fallen by the chi-squared quantile
+    x = Hypoexponential.random(60, 0.2, 0.5, random_state=4)
+    model = Hypoexponential.fit(x, stages=2)
+    ends = np.ravel(model.mrl_cb([8.0], method="lr"))
+    assert ends[0] < model.mrl([8.0])[0] < ends[1]
+
+    def dropped(share, held):
+        # (the scale, by bisection, that gives the mean residual life held)
+        shape = np.array([1.0, np.exp(share)])
+        scale = optimize.brentq(
+            lambda s: _mrl_in_400_digits(8.0, s * shape) - held, 1e-3, 1e2
+        )
+        fit = np.sum(Hypoexponential.log_df(x, *(scale * shape)))
+        return 2 * (-fit - model.neg_ll())
+
+    for end in ends:
+        best = min(
+            optimize.minimize_scalar(
+                dropped, bounds=(low, low + 3.0), args=(end,), method="bounded"
+            ).fun
+            for low in (0.0, 3.0)
+        )
+        assert best == pytest.approx(stats.chi2.ppf(0.95, 1), abs=1e-4)
+
+
+def test_2043_a_point_is_the_same_alone_and_among_others():
+    # The points of a call are squared together, each as often as it needs
+    x = np.array([40.0, 1.5, 900.0, 5.2, 1.5, 11.0, 7000.0, 0.2, 300.0])
+    for rates in ((0.21, 0.21), (0.2, 0.21, 6.0), (1e14, 0.19, 0.19)):
+        for name in FUNCTIONS:
+            function = getattr(Hypoexponential, name)
+            alone = [function(t, *rates) for t in x]
+            np.testing.assert_array_equal(function(x, *rates), alone)

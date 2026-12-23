@@ -200,7 +200,12 @@ def region(model: JointModel) -> Any:
     )
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
-    from ._likelihood import find_modes, neg_ll_at, nodes_at
+    from ._likelihood import (
+        find_modes,
+        neg_ll_at,
+        nodes_at,
+        unsettled_searches,
+    )
     from .joint_model import internal_theta
 
     params = np.asarray(model.params, dtype=float)
@@ -243,7 +248,7 @@ def region(model: JointModel) -> Any:
         try:
             own, entry = placement(fitted, estimate[mask], at_prior)[-1]
             at_fit = (own[0], None if entry is None else entry[0])
-        except (ValueError, np.linalg.LinAlgError, FloatingPointError):
+        except (ValueError, np.linalg.LinAlgError, ArithmeticError):
             # (no likelihood there: every search fails, and warns)
             pass
 
@@ -264,7 +269,9 @@ def region(model: JointModel) -> Any:
                 th, placed, found = placement(lik, theta[mask], start)
                 value = float(neg_ll_at(th, lik, arrays, placed))
                 last[0] = (theta.tobytes(), found)
-            except (ValueError, np.linalg.LinAlgError, FloatingPointError):
+            except (ValueError, np.linalg.LinAlgError, ArithmeticError):
+                # (an overflow or a division by 0 too: a noise sd whose
+                # square is no double, an alpha that underflows to 0)
                 return np.inf
         return value if np.isfinite(value) else np.inf
 
@@ -332,7 +339,7 @@ def region(model: JointModel) -> Any:
                 NoGradient,
                 ValueError,
                 np.linalg.LinAlgError,
-                FloatingPointError,
+                ArithmeticError,
             ):
                 pass
         which = np.flatnonzero(differenced)
@@ -350,6 +357,8 @@ def region(model: JointModel) -> Any:
         point,
         gradient,
     )
+    # (where an item's mode was not found, a crossing is not kept)
+    out.guard_count = unsettled_searches
     # Two kinds of fit whose searches keep taking differences. Laplace's
     # stencil has its own approximate gradient. And where a spread is
     # estimated at 0 or a correlation at +-1 (held there, or as near as the

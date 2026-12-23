@@ -665,7 +665,7 @@ class _Judge(NamedTuple):
             with np.errstate(all="ignore"):
                 f = float(self.fun(x, *self.args))
             return OptimizeResult(x=x, fun=f, success=False, message="")
-        gap = model.dist._first_failure_gap(model.surv_data)
+        gap = model.dist._first_failure_gap(model.surv_data, model.zi)
         if gap is None:
             return None
         x1, close = gap
@@ -893,7 +893,9 @@ def _space(model: "Parametric") -> tuple:
         with np.errstate(all="ignore"):
             values = natural(u)
         core = values[1 : 1 + len(model.dist.parameter_names)]
-        at = model.dist._offset_corner(model.surv_data, values[0], core)
+        at = model.dist._offset_corner(
+            model.surv_data, values[0], core, model.zi
+        )
         return (0,) if at is not None else ()
 
     return natural, model.bounds, free, edge, corner
@@ -949,6 +951,18 @@ def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
         return None if limit is None else float(limit._neg_ll)
 
     return neg_ll
+
+
+def offset_limit_fits(model: "Parametric", neg_ll: float) -> bool:
+    """Whether the family that the model's distribution tends to as its
+    offset runs to -inf fits the data at least as well as the model does,
+    with the negative log-likelihood ``neg_ll``. ``False`` where there is
+    none to compare (``offset_limit``): on truncated data it can have no
+    maximum of its own."""
+    limit = offset_limit(model)()
+    if limit is None:
+        return False
+    return bool(limit <= neg_ll + _LIMIT_RTOL * max(abs(limit), 1.0))
 
 
 def _at_corner(res: Any, judge: _Judge) -> bool:

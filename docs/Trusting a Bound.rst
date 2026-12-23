@@ -153,10 +153,11 @@ likelihood-ratio bound is the end of it.
        this one, and nothing showed whether it did here.
      - The same.
    * - ... *this level also allows a separate range further out* (an
-       ``ExpoWeibull``)
+       ``ExpoWeibull``, or a model with two parameters on truncated data)
      - The bound is the end of the range around the estimate, as it should be.
        Values past a gap are not rejected either: a simpler model that the
-       family tends to fits the data about as well.
+       family tends to (or, on truncated data, another shape of the same
+       model) fits the data about as well.
      - Where it gives a ``bound_check`` call, do it to see the range. If the
        further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
@@ -256,7 +257,12 @@ says less.
   behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
-  warning says that there is a second, and gives its ends where it can (#2091).
+  warning says that there is a second, and gives its ends where it can. A bound
+  on one of its parameters ends at the first value rejected as well (#2091).
+  On truncated data the same is said where the search had stepped over the
+  rejected values into a second range and was brought back. That finds about
+  half of such cases. A search that stops at the gap by itself has not seen a
+  second, and says nothing.
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
@@ -451,29 +457,41 @@ it can matter, unless its entry says otherwise:
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the
   data do allow a finite one.
-- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
-  likelihood-ratio bound on an end of the support or on a shape can stop short:
-  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
-  the region reaches 2.28. Unless both ends are held, every one says that it
-  can be short. ``bound_check`` can show that it is, but cannot confirm that
-  it is not: it can miss the same part of the region, so it says *not
+- *The 4-parameter Beta* (``Beta4``), *most often on interval-censored data.* A
+  likelihood-ratio bound on a function can stop short: on 60 values known to
+  0.1, whose likelihood is highest with the upper end at infinity, the 80%
+  upper bound on a survival was 0.747 where the region goes past 0.78. It can
+  on other data too, where fits with an end of the support near infinity go
+  further than those near the estimate: on 40 times censored on both sides, the
+  99% upper bound on the mean was 105.695 where the region goes to 105.702.
+  Or the other way round, where it is the estimate that has an end near
+  infinity: on 40 times, some left-censored, the 80% lower bound on ``beta`` was
+  1.68 where the region goes to 1.29.
+  Unless both ends are held, every likelihood-ratio bound of a ``Beta4`` says
+  that it can be short. ``bound_check`` can show that it is, but cannot confirm
+  that it is not: it can miss the same part of the region, so it says *not
   confirmed* there. Compare with ``method="bootstrap"`` (#1872).
 - *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
   likelihood is then unbounded, with an end of the support on the smallest or
-  the largest observation. The likelihood-ratio interval on that end can run
-  past the observation, to infinity. A bound on a function (``cb``,
-  ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
-  region: there is none. Hold the ends if you know them (#1872).
+  the largest observation. A bound on a function (``cb``, ``quantile_cb``,
+  ``mean_cb``) or on a parameter is then over the fits on the estimate's side of
+  that degenerate one, which is left out: values past the bound can fit as well.
+  Each of them says so. Hold the ends if you know them, or fit with
+  ``how="MPS"`` and use its bootstrap bounds. On truncated data (``tl=``,
+  ``tr=``) the degenerate fits are not left out: the interval on an end can run
+  past the observation, to infinity, and a bound on a function can be as far as
+  the search went (#1872).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
-  maximum"). The search for a likelihood-ratio bound starts at the fit, and can
-  miss a part of what the level allows. On 8 lives, the 95% upper bound on the
-  time by which 80% fail was 28.76, where the region reaches 29.88. A fit that ran all the way to the power
-  law ("No finite maximum") has the same fault from the other side: on another 8
-  lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
-  region reaches 26.5. Every such bound says that it can be short, and
-  ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
-  (``sf`` past the last failure): there, hold values above it with ``values=``
-  (:doc:`univariate/expo_weibull`).
+  maximum", or "No finite maximum" where it ran all the way there). A
+  likelihood-ratio bound on a function is searched for near the power law and far
+  from it, and can still miss a part of what the level allows. On random samples
+  of few lives, none of 576 ends was found short, and in a second study one of
+  546 was, an upper bound on a hazard, by 0.17%. With failures at 0, a
+  limited-failure share, a known hazard ratio or truncated data, less is
+  searched, and more can be missed. Every such bound says that it can be short,
+  and ``bound_check`` shows whether it is. It cannot hold an upper bound of 0
+  itself (``sf`` past the last failure): there, hold values above it with
+  ``values=`` (:doc:`univariate/expo_weibull`).
 
 **Slow:**
 

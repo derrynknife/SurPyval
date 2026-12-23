@@ -813,6 +813,7 @@ class RoystonParmarModel(
         >>> list(model.summary().index)
         ['gamma_0', 'gamma_1', 'gamma_2']
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.univariate.regression._summary import (
             coefficient_table,
         )

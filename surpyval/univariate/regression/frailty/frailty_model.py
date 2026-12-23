@@ -996,6 +996,7 @@ class FrailtyModel(_SharedFrailty):
         >>> model.param_cb("theta", method="lr").round(3)
         array([0.22 , 0.819])
         """
+        check_alpha_ci(alpha_ci)
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
         check_option("bound", bound, BOUNDS)
