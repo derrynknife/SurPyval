@@ -76,17 +76,22 @@ def _log_mass(rate: float, low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
     return -rate * end - np.log(size) + np.log(-np.expm1(-size * (high - low)))
 
 
-def exponential_limit(
-    data: Any, logs: bool, only: int = 0
-) -> tuple[float, int]:
+def exponential_limit(data: Any, logs: bool) -> tuple[float, int]:
     """``(neg_ll, side)`` of the best exponential law on truncated
     ``data`` (on the logs of the times with ``logs``: a power law), what a
     location-scale family tends to inside the windows as its location runs
     off. ``side`` is 1 for a density that falls (the windows see the
     family's upper tail) and -1 for one that rises. ``neg_ll`` is infinite
     where there is no such law: one that falls needs every unit truncated
-    on the left, and one that rises, on the right. ``only`` asks for the
-    laws of one side."""
+    on the left, and one that rises, on the right."""
+    return _exponential_law(data, logs)[:2]
+
+
+def _exponential_law(
+    data: Any, logs: bool, only: int = 0
+) -> tuple[float, int, float]:
+    """``exponential_limit``, of one side alone with ``only``, and the
+    law's rate: its density is as ``exp(-rate u)``."""
     with np.errstate(all="ignore"):
 
         def u(values: Any) -> npt.NDArray:
@@ -114,7 +119,7 @@ def exponential_limit(
             sides.append(-1)
         sides = [side for side in sides if only in (0, side)]
         if not wide > 0 or not sides:
-            return np.inf, 0
+            return np.inf, 0, 0.0
         # (in units of the spread, from its middle, for the digits)
         middle = float(np.min(seen)) + wide / 2.0
         x_o, low, high, tl, tr = (
@@ -134,11 +139,46 @@ def exponential_limit(
             )
 
         grid = np.linspace(-9.0, 9.0, 13)
-        found = [
-            (_least(lambda q: neg_ll(side * np.exp(q)), grid)[0], side)
-            for side in sides
-        ]
+        found = []
+        for side in sides:
+            least, q = _least(lambda q: neg_ll(side * np.exp(q)), grid)
+            found.append((least, side, side * float(np.exp(q)) / wide))
     return min(found)
+
+
+def _gamma_law(data: Any, neg_ll: float) -> tuple[float, float] | None:
+    """What a Gamma tends to on truncated ``data`` as ``beta`` falls to 0,
+    a density of ``x^(alpha - 1)`` inside the windows, where that is more
+    likely than a fit with ``neg_ll`` (else ``None``): its ``alpha``, and
+    the slope of the negative log-likelihood in ``beta`` there.
+
+    The slope is the sum of the times, a censored one's its mean by the law
+    over its interval, less the means over the windows. Below 0, there are
+    Gammas more likely than the law."""
+    limit, _, rate = _exponential_law(data, True, only=-1)
+    if not higher(limit, neg_ll):
+        return None
+    alpha = -rate
+    with np.errstate(all="ignore"):
+
+        def mean(low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
+            top = np.log(high)
+            low = np.log(np.maximum(low, 0.0)) - top
+            none = np.zeros(len(low))
+            return high * np.exp(
+                _log_mass(-alpha - 1.0, low, none)
+                - _log_mass(-alpha, low, none)
+            )
+
+        low, high, n_c = _intervals(data)
+        slope = (
+            float(np.sum(data.n_o * data.x_o))
+            + float(np.sum(n_c * mean(low, high)))
+            - float(
+                np.sum(data.n_t_unique * mean(data.tl_unique, data.tr_unique))
+            )
+        )
+    return alpha, slope
 
 
 def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
@@ -153,16 +193,19 @@ def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     maximum's: a Gumbel's fit was verified at a ``mu`` of -1678, 0.003
     below the constant failure rate it was on its way to.
 
-    A Gamma's density is ``x^(alpha - 1)`` inside the windows as ``beta``
-    falls to 0, an exponential law that rises on the logs. Its other limit,
-    ``alpha`` at 0, is left to ``_Judge.falling_to_0``: of 6,700 random
-    fits one was verified below it, by 7e-6."""
+    A Gamma's density is a power of the time inside the windows as ``beta``
+    falls to 0 (``_gamma_law``), an exponential law on the logs. A search can
+    stop below the law and short of a maximum that is above it, so ``beta``
+    runs off only where no Gamma beside the law is more likely than it
+    (``another_peak`` else). Its other limit, ``alpha`` at 0, is left to
+    ``_Judge.falling_to_0``: of 6,700 random fits one was verified below it,
+    by 7e-6."""
     name = type(dist).__name__
     if not len(data.n_t_unique):
         return ()
     if name == "Gamma_":
-        limit, _ = exponential_limit(data, True, only=-1)
-        return (1,) if higher(limit, neg_ll) else ()
+        law = _gamma_law(data, neg_ll)
+        return (1,) if law is not None and not law[1] < 0 else ()
     family = _LOCATION_SCALE.get(name)
     if family is None:
         return ()
@@ -318,6 +361,27 @@ def _birnbaum_saunders_neg_ll(data: Any) -> Callable[[float, float], float]:
     return neg_ll
 
 
+def _above_the_gamma_law(dist: Any, data: Any, alpha: float) -> npt.NDArray:
+    """The most likely Gamma along the ridge that leaves its law at ``beta =
+    0``, of index ``alpha`` (``_gamma_law``). The ridge is at an angle: the
+    best shape grows with ``beta`` by some mean of the times, which is
+    between 0 and the end of the last window."""
+    far = float(np.max(data.tr_unique))
+
+    def best(q: float) -> tuple[float, float]:
+        beta = np.exp(q) / far
+        return _least(
+            lambda more: dist._neg_ll_func(
+                data, alpha + more, beta, 0.0, 0.0, 1.0
+            ),
+            np.linspace(0.0, 1.0, 9) * np.exp(q),
+        )
+
+    with np.errstate(all="ignore"):
+        q = _least(lambda q: best(q)[0], np.linspace(-9.0, 9.0, 19))[1]
+        return np.array([alpha + best(q)[1], np.exp(q) / far])
+
+
 #: The least ``alpha`` of a fit that no limit is above for a higher peak to be
 #: looked for: the 19 found in 695 fits were all from above 1.37.
 _LARGE_ALPHA = 1.2
@@ -326,9 +390,16 @@ _LARGE_ALPHA = 1.2
 def another_peak(
     dist: Any, data: Any, neg_ll: float, params: npt.ArrayLike
 ) -> "npt.NDArray | None":
-    """Where to search again for a BirnbaumSaunders whose search verified
-    ``params``, with ``neg_ll``, on truncated ``data``, or ``None`` (always
-    for another family): the best place of the likelihood's profile in
+    """Where to search again for a fit whose search verified ``params``,
+    with ``neg_ll``, on truncated ``data``, or ``None`` (always for a family
+    but the BirnbaumSaunders and the Gamma).
+
+    For a Gamma, where the law it tends to as ``beta`` falls to 0 is more
+    likely than the fit and there is a maximum above that (``_gamma_law``),
+    that maximum: the likelihood is nearly level from the one to the other,
+    and the search had stopped short.
+
+    For a BirnbaumSaunders: the best place of the likelihood's profile in
     ``alpha`` that is higher than the fit and than the family's limits.
 
     Where a limit is higher than the fit, the likelihood may only rise
@@ -341,6 +412,11 @@ def another_peak(
     ``alpha`` of 1.4 to 5 times the fit's, which is large itself: with a true
     ``alpha`` of 0.4 to 3.5 one fit in 37 had one, up to 0.7 higher. One
     further out than that is not found."""
+    if type(dist).__name__ == "Gamma_":
+        law = _gamma_law(data, neg_ll)
+        if law is None or not law[1] < 0:
+            return None
+        return _above_the_gamma_law(dist, data, law[0])
     if type(dist).__name__ != "BirnbaumSaunders_":
         return None
     limit = birnbaum_saunders_limit(data)[0]
