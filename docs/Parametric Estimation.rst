@@ -914,6 +914,17 @@ worth knowing what they are, because they explain the warnings you may see.
    offset onto the first failure) is a maximum on the edge of the space,
    not a runaway.
 
+   A search can also stop, verified, at a peak that is not the highest,
+   with a limit of the family above it. Two families are known to do so,
+   and their fits are compared with that limit: an ExpoWeibull with the
+   power law it tends to as :math:`\beta` grows and :math:`\mu` falls to 0
+   (:doc:`univariate/expo_weibull`), and a GeneralizedF with an asymmetric
+   Laplace of the log time (:doc:`univariate/generalized_f`). Where the
+   limit is the more likely, the fit warns and names it, and the estimates
+   are those of the peak. The ExpoWeibull's warning is "A local maximum", and
+   ``maximum`` is ``'local maximum'``; the GeneralizedF, whose ``sigma`` and
+   ``P`` mean nothing there, warns "No finite maximum".
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without
@@ -993,8 +1004,9 @@ worth knowing what they are, because they explain the warnings you may see.
    meets an end point at the data's extreme. The optimiser that found the answer is recorded in
    ``model.optimizer`` (``'closed-form'`` for the exact solutions above),
    and what it reached in ``model.maximum``: ``'verified'`` (or exact),
-   ``'unverified'`` (the fit warned that it is not verifiably a maximum)
-   or ``'no finite maximum'`` (the fit warned "No finite maximum"); a fit
+   ``'local maximum'`` (the fit warned that a limit of the family fits
+   better), ``'unverified'`` (it warned that it is not verifiably a maximum)
+   or ``'no finite maximum'`` (it warned "No finite maximum"); a fit
    by another method, or a model built with ``from_params``, has
    ``'not applicable'``. ``fit_best`` reads it to set such fits aside.
 
@@ -1376,6 +1388,19 @@ is about :math:`10^{-8}`, and a few parts in :math:`10^{7}` for an
 ExpoWeibull's. Where a search is still moving out when it stops, the
 bound returned is the most extreme point of the region it found, with a
 warning saying so.
+
+Where such a simpler model fits better than the fit itself, the fit warns, and
+the deviance is measured from the simpler model (with zero inflation, a limited
+failure population or a known hazard ratio, from the fit). At a level whose
+critical value is below the fit's own deviance the data reject the fit itself. A
+parameter then has no interval around its estimate, and its bound is ``nan``. A
+bound on a function is over the members that the level does allow, near the
+simpler model, and can leave out the function's value at the fit. An
+ExpoWeibull's search starts among those members. Another family's starts at the
+fit, so its bound can be short, and is ``nan`` where the search finds nothing.
+All of these come with a warning. At a level that allows the fit too, the region
+holds both peaks and a search can stop at the lower: every bound of an
+ExpoWeibull below its power law says that it can be short.
 
 The coverage of the Wald, likelihood-ratio and bootstrap bounds measured
 in the release run's calibration studies, by family, kind of data and

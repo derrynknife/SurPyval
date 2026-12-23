@@ -20,6 +20,7 @@ import surpyval as surv
 from surpyval.tests.calibration._montecarlo import check_coverage
 from surpyval.univariate.parametric import _coverage_check
 from surpyval.utils._coverage import rate_se
+from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rng import as_generator
 
 #: Fixed before the first run (18 December 2026).
@@ -575,7 +576,8 @@ def test_random_censoring_respects_the_counts():
 def test_unverified_refits_are_counted():
     """An ExpoWeibull fit to ten points: some refits do not reach a
     verified maximum; the check counts them, as a loop over its own
-    replicates finds them."""
+    replicates finds them. One that a limit of the family fits better
+    than has reached a maximum, and is not among them."""
     x = [2.1, 3.4, 4.0, 5.5, 6.2, 7.9, 8.8, 9.6, 11.0, 13.5]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -591,7 +593,7 @@ def test_unverified_refits_are_counted():
             warnings.simplefilter("ignore")
             xs, cs, ns = _coverage_check._simulate(model, design, g)
             refit = _coverage_check._refit(model, xs, cs, ns)
-        unverified += refit.maximum != "verified"
+        unverified += refit.maximum not in AT_A_MAXIMUM
     print(f"unverified {check.unverified} of 20")
     assert check.unverified == unverified > 0
 

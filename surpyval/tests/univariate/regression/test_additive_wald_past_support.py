@@ -1,6 +1,7 @@
 """Bounds and averages of an additive hazards model that take in a negative
 failure rate, where the model is not a distribution, say so: the Wald
-``cb``, ``quantile_cb`` and ``rmst_cb`` (#1987) and the curves of
+``cb``, ``quantile_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and ``rmst_diff``
+(#1987) and the curves of
 ``direct_adjustment`` (#2007). They warn; no number moves."""
 
 import warnings
@@ -21,6 +22,7 @@ CALLS = {
     },
     "quantile_cb": lambda m, Z, **k: m.quantile_cb(0.5, Z, **k),
     "rmst_cb": lambda m, Z, **k: m.rmst_cb(X, Z, **k),
+    "cs_cb": lambda m, Z, **k: m.cs_cb(X, 1.0, Z, **k),
 }
 
 
@@ -158,7 +160,9 @@ def test_an_ordinary_row_is_silent(harmful, fitter, name):
         no_warnings(CALLS[name], harmful[fitter], row)
 
 
-@pytest.mark.parametrize("name", ["cb-sf", "cb-hf", "quantile_cb", "rmst_cb"])
+@pytest.mark.parametrize(
+    "name", ["cb-sf", "cb-hf", "quantile_cb", "rmst_cb", "cs_cb"]
+)
 def test_no_other_model_or_method_says_it(centred, name):
     Z = [0.0, 1.8]
     others = _all(
@@ -179,9 +183,116 @@ def test_the_warning_moves_no_bound(centred, name, monkeypatch):
     Z = CASE_BY_NAME["NormalAH"].data()["Z"]
     with_it = quietly(CALLS[name], centred, Z)
     monkeypatch.setattr(
-        type(centred), "_warn_wald_past_support", lambda *a: None
+        type(centred), "_warn_wald_past_support", lambda *a, **k: None
     )
     np.testing.assert_array_equal(quietly(CALLS[name], centred, Z), with_it)
+
+
+# ---------------------------------------------------------------------------
+# rmst and rmst_diff, whose interval is the Wald one alone
+# ---------------------------------------------------------------------------
+
+ROW, SAFE = [0.0, 1.8], [0.0, 4.0]
+
+
+def test_rmst_warns_as_rmst_cb_does(centred):
+    # The same rows, and the same interval as rmst_cb's; the text names
+    # calls that exist (rmst has no method=).
+    assert _q(centred, ROW, 0.05) < 0 < _q(centred, SAFE, 0.5)
+    said, out = _said(centred.rmst, X, ROW)
+    assert said.startswith("rmst: at 1 of the 1 covariate rows")
+    assert "compare it with rmst_cb(method='bootstrap')" in said
+    bound = quietly(centred.rmst_cb, X, ROW)
+    np.testing.assert_array_equal([out["lower"], out["upper"]], bound)
+    # (rows given again are counted once, and the one that is safe is not)
+    said, _ = _said(centred.rmst, X, [ROW, SAFE, ROW], alpha_ci=0.5)
+    assert said.startswith("rmst: at 1 of the 2 covariate rows")
+
+
+def test_rmst_diff_counts_the_two_rows(centred):
+    for a, b, k, n in ((ROW, SAFE, 1, 2), (SAFE, ROW, 1, 2), (ROW, ROW, 1, 1)):
+        said, _ = _said(centred.rmst_diff, X, a, b, alpha_ci=0.5)
+        assert said.startswith(f"rmst_diff: at {k} of the {n} covariate rows")
+        assert "each row's own with rmst_cb(method='bootstrap')" in said
+    no_warnings(centred.rmst_diff, X, SAFE, [0.0, 3.9], alpha_ci=0.5)
+
+
+def test_rmst_and_rmst_diff_with_no_interval_say_only_that(centred):
+    # At the estimate itself the hazard of this row is negative: the
+    # result is nan, with the one warning of that.
+    low = [0.0, 1.0]
+    for call in (
+        lambda: centred.rmst(X, low),
+        lambda: centred.rmst_diff(X, low, ROW),
+    ):
+        said, out = _said(call)
+        assert np.isnan(out["lower"]) and np.isnan(out["upper"])
+        assert "can reach" not in said
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [sp.WeibullAH, sp.ExponentialAH, sp.GammaAH],
+    ids=lambda f: f.name,
+)
+def test_rmst_and_rmst_diff_are_silent_at_ordinary_rows(harmful, fitter):
+    no_warnings(harmful[fitter].rmst, X, [1.0])
+    no_warnings(harmful[fitter].rmst_diff, X, [0.0], [1.0])
+
+
+def test_rmst_and_rmst_diff_of_another_family_are_silent():
+    model = _fit(sp.NormalPH)
+    no_warnings(model.rmst, X, ROW)
+    no_warnings(model.rmst_diff, X, ROW, SAFE)
+
+
+def test_rmst_of_a_fit_with_no_covariance_says_so_once():
+    # (the check is not asked where there is no interval, so the covariance
+    # is not worked out, and warned of, a second time)
+    model = quietly(sp.WeibullAH.fit, x=[1, 2, 3], Z=[[0], [0], [1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.rmst(2.0, [0.0])
+    assert np.isnan(out["lower"]) and np.isnan(out["upper"])
+    (said,) = [str(w.message) for w in caught]
+    assert "information matrix could not be evaluated" in said
+
+
+def test_the_life_at_a_row_warns_once(centred):
+    said, _ = _said(centred.at(ROW).rmst, X)
+    assert said.startswith("rmst: at 1 of the 1 covariate rows")
+
+
+def test_the_warning_moves_neither_rmst_nor_rmst_diff(centred, monkeypatch):
+    calls = [
+        lambda: centred.rmst(X, [ROW, SAFE, ROW]),
+        lambda: centred.rmst_diff(X, ROW, SAFE),
+    ]
+    with_it = [quietly(call) for call in calls]
+    monkeypatch.setattr(
+        type(centred), "_warn_wald_past_support", lambda *a, **k: None
+    )
+    for call, out in zip(calls, with_it):
+        np.testing.assert_equal(quietly(call), out)
+
+
+def test_a_path_does_not_take_the_check():
+    """The check reads the least baseline hazard over all times. Along a
+    path a row is in force for some of them only: here the protective row
+    from 8 on, where the hazard is above 0 at every one of 5,000 draws of
+    the parameters, though the check would call it negative. So ``cb_tvc``
+    does not warn by it."""
+    rng = np.random.default_rng(5)
+    z = rng.uniform(0, 1, 200)
+    b = 0.05 * z
+    x = 50 * (np.sqrt(b**2 + 0.04 * rng.exponential(size=200)) - b)
+    model = quietly(sp.WeibullAH.fit, x=x, Z=z[:, None])
+    assert _q(model, [-0.5], 0.05) < 0
+    params, _, cov = model._wald_state(False, None, "wald")
+    a, k, beta = rng.multivariate_normal(params, cov, 5000).T[..., None]
+    t = np.linspace(8, 12, 41)
+    assert np.min(k / a * (t / a) ** (k - 1) - 0.5 * beta) > 0
+    no_warnings(model.cb_tvc, [12.0], [[1.0], [-0.5]], xl=[0.0, 8.0])
 
 
 # ---------------------------------------------------------------------------

@@ -267,7 +267,8 @@ it:
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``,
        ``"local maximum"`` (an additive hazards fit whose likelihood has no
-       highest point), ``"unverified"``, ``"no finite maximum"`` or
+       highest point, or an ``ExpoWeibull`` that a limit of its family fits
+       better than), ``"unverified"``, ``"no finite maximum"`` or
        ``"not applicable"``. SurPyval 0.34 and earlier refuse a dictionary
        that says ``"local maximum"``.
    * - ``data_summary``
