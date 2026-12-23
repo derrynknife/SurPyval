@@ -303,8 +303,11 @@ def _H_terms(link: str, eta: npt.NDArray) -> npt.NDArray:
 def _H_at_inf(link: str, gamma: float) -> float:
     """``H(inf | z)`` of a baseline ``alpha + gamma log k`` (constant for
     ``gamma = 0``): infinite while the hazard falls no faster than ``1 /
-    k`` (``gamma >= -1``), else not worked out (``nan``)."""
-    return np.inf if gamma >= -1.0 else np.nan
+    k`` (``gamma >= -1``; ``gamma >= 0`` for the probit link, whose hazard
+    falls faster than any power of ``k`` once ``gamma < 0``), else not
+    worked out (``nan``)."""
+    slowest = 0.0 if link == "probit" else -1.0
+    return np.inf if gamma >= slowest else np.nan
 
 
 class _Curve:
