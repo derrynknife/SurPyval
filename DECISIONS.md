@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### An adjusted survival curve over a negative additive hazard (23 Dec 2026, #2007)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `direct_adjustment`'s `sf`, `ff`, `cb`, `sf_diff` and `plot` on an additive hazards model are the average of the model's own `sf`: `nan` at a time at which that is `nan` at a row averaged (its hazard or cumulative hazard is negative), said in one warning a call that counts the rows. | principle | The rule of #376 and #828 for `sf`, and of #2003 for the adjusted restricted mean: an average over an undefined value is undefined. The two rules offered in the issue are one: `sf` is judged at the time asked, the restricted mean over `[0, tau]`. Leaving such rows out was not chosen: the levels would be averaged over different units. | done |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)
