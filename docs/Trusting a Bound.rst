@@ -208,7 +208,13 @@ likelihood-ratio bound is the end of it.
      - Fit the simpler model that the warning describes, or one with fewer
        parameters, and compare. A Wald or a bootstrap bound describes the
        reported fit only. A likelihood-ratio bound says that it can be short:
-       check it with ``bound_check``.
+       check it with ``bound_check``. A regression on truncated data says
+       this where its likelihood is higher from another start, and names that
+       start. All its bounds are measured from the fit reported, and none of
+       them says so: fit it with that ``init=`` too, and compare. Such a fit
+       may not settle, as the likelihood can go on rising from there. Not
+       every higher place is found (8 of the 12 known were), so a fit that
+       does not say this can still have one.
    * - *The Wald bound on the quantile is not to be trusted at every p*
      - The model says that only a share of the units ever fails, or that a
        share failed at 0, and the ``p`` asked for is within that share's own
@@ -415,9 +421,9 @@ it can matter, unless its entry says otherwise:
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
   ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
-  short. With covariates and few subjects it is not: in 30 simulated studies of
-  25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
-  region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
+  short. With covariates and few subjects it is more common: in 42 simulated studies
+  of 25 to 45 subjects, 5 of 1,512 ends were short, one of them 0.540 where the
+  region reaches 0.572. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
 - *A distribution with an offset, at a level whose likelihood-ratio region
