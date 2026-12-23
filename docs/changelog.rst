@@ -750,6 +750,9 @@ v0.35 (unreleased)
   ``random`` and ``cb``. The distributional, mixture-cure, promotion-time-cure
   and zero-inflated models gave every row the answer at the first value, in
   silence: those numbers change.
+- ``Gamma``: **the derivative of** ``log_sf`` **in the shape is right at a
+  shape next to 0 and an** ``x`` **below 1 (#2043).** It could be 2% off at a
+  shape of 1e-14, and wholly wrong or ``nan`` from 1e-15 down.
 
 v0.34 (22 December 2026)
 ------------------------
