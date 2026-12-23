@@ -286,6 +286,13 @@ Design decisions made while working on the open issues, with the reason for each
 | No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
 | Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it, which holds a value well inside the range: on its edge the refit can stop short, and rounding step over it. There is no call where six digits hold no such value. Where the function is 0, 1 or infinite all over that range, which no refit can hold, and for `cs_cb`, whose search is in the cumulative hazard, it says only that there is one. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
 
+### An ExpoWeibull fit goes on along the ridge to its Frechet limit (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A maximum-likelihood search of the times alone that verified no maximum, with `mu` above 1, is followed by one more, from the best member in the ridge's own coordinates (`_best_on_the_ridge`), where that is better than both the search's answer and the Frechet limit. Its answer is taken only where it passes the check every fit does, and is no less likely. | coordinator (the rule), proposed (the details) | The likelihood is nearly level in `log(mu)`, so Newton's test on the way out read a parameter running off with the maximum still ahead. Of 45 random fits that said "No finite maximum", 12 have one; the best member of each of the other 24 on that ridge is below the limit. | done |
+| `_Judge.watch`, which ends such a search, is not changed. | proposed | It serves every family, and on the way out it is right far more often than not. | done |
+
 ### An ExpoWeibull's bounds far from a fit next to the power law (23 Dec 2026, #2091)
 
 | Decision | By | Reason | Status |
