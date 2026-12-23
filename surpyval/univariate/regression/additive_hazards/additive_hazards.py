@@ -75,7 +75,7 @@ from surpyval.utils.shapes import (
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import no_covariance_error
+from surpyval.utils.validation import check_alpha_ci, no_covariance_error
 
 from .._aliasing import aliased_columns, constant_columns, expand, warn_aliased
 from .._concordance import ConcordanceMixin
@@ -690,6 +690,7 @@ class AdditiveHazardsModel(
         fin       -0.0018    0.0011  0.0918
         age       -0.0003    0.0001  0.0002
         """
+        check_alpha_ci(alpha_ci)
         return coefficient_table(
             self.parameter_names,
             np.asarray(self.beta, dtype=float),

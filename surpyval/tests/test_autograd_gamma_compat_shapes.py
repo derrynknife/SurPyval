@@ -277,3 +277,106 @@ def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
         for a in (1e-30, 1e-250, 1e-281, 1e-300, 1e-307)
     ]
     assert held == pytest.approx([held[0]] * 5, rel=1e-11)
+
+
+@pytest.mark.parametrize(
+    "a, x",
+    [
+        (0.02, 0.5),
+        (0.5, 1.0),
+        (1.64, 0.4),
+        (9.7, 2.0),
+        (9.7, 14.0),
+        (150.0, 160.0),
+        (1000.0, 900.0),
+    ],
+)
+def test_the_second_shape_derivative_of_p(a, x):
+    # A second difference of P: 1.4% off at the first, 4e-4 at the second
+    # and 4e-6 at (9.7, 14) (#2043), and more of a truncated curvature
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(80):
+        h = mpmath.mpf(10) ** -20
+        low, at, high = (
+            mpmath.gammainc(mpmath.mpf(a) + k * h, 0, x, regularized=True)
+            for k in (-1, 0, 1)
+        )
+        exact = float((low - 2 * at + high) / h**2)
+    assert grad(grad(gammainc, 0), 0)(a, x) == pytest.approx(exact, rel=1e-8)
+
+
+def variance_of_the_shape(model, neg_ll):
+    """The exact one at a Gamma fit's parameters: the inverse of the second
+    differences of ``neg_ll`` in 50 digits."""
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(50):
+        a, b = (mpmath.mpf(float(v)) for v in model.params)
+        eps = mpmath.mpf(10) ** -12
+
+        def at(i, j):
+            return neg_ll(mpmath, a * (1 + i * eps), b * (1 + j * eps))
+
+        aa = (at(1, 0) - 2 * at(0, 0) + at(-1, 0)) / (a * eps) ** 2
+        bb = (at(0, 1) - 2 * at(0, 0) + at(0, -1)) / (b * eps) ** 2
+        corners = at(1, 1) - at(1, -1) - at(-1, 1) + at(-1, -1)
+        ab = corners / (4 * a * b * eps**2)
+        return float(bb / (aa * bb - ab**2))
+
+
+def window_neg_ll(x, tl, tr):
+    def neg_ll(mpmath, a, b):
+        times = [mpmath.mpf(float(v)) for v in x]
+        seen = mpmath.gammainc(a, b * tl, b * tr)
+        logs = (a - 1) * sum(map(mpmath.log, times)) - b * sum(times)
+        return len(x) * (mpmath.log(seen) - a * mpmath.log(b)) - logs
+
+    return neg_ll
+
+
+def test_the_covariance_of_a_doubly_truncated_gamma():
+    # Verified, without a warning, and the shape's variance 11% short
+    rng = np.random.default_rng(10064)
+    shape, n = 10 ** rng.uniform(-0.5, 1.5), int(rng.choice([30, 100, 300]))
+    x = rng.gamma(shape, 10, n)
+    tl, tr = np.quantile(
+        x, [0.05 + 0.25 * rng.random(), 0.75 + 0.2 * rng.random()]
+    )
+    x = x[(x > tl) & (x < tr)]
+    model = Gamma.fit(x, tl=tl, tr=tr)
+    assert model.maximum == "verified"
+    exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-3)
+
+
+@pytest.mark.parametrize("low", [True, False])
+def test_the_covariance_of_a_truncated_gamma_with_a_large_shape(low):
+    # The second difference of P is the nearer one there: from the exact
+    # first derivative the variance was 11% off with both ends
+    shape = 1e5
+    x = np.random.default_rng(0).gamma(shape, 1.0, 400)
+    tl = shape - shape**0.5 if low else 0.0
+    tr = shape + shape**0.5
+    x = x[(x > tl) & (x < tr)]
+    model = Gamma.fit(x, tr=tr, **({"tl": tl} if low else {}))
+    assert model.maximum == "verified"
+    exact = variance_of_the_shape(model, window_neg_ll(x, tl, tr))
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=3e-3)
+
+
+def test_the_covariance_of_an_interval_censored_gamma():
+    # Its likelihood is of P too: up to 6e-4 off
+    x = np.random.default_rng(3).gamma(12.0, 10, 100)
+    low = np.floor(x / 25) * 25
+    model = Gamma.fit(np.column_stack([low, low + 25]), c=np.full(100, 2))
+
+    def neg_ll(mpmath, a, b):
+        return -sum(
+            int(n)
+            * mpmath.log(
+                mpmath.gammainc(a, b * v, b * (v + 25), regularized=True)
+            )
+            for v, n in zip(*np.unique(low, return_counts=True))
+        )
+
+    exact = variance_of_the_shape(model, neg_ll)
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-6)
