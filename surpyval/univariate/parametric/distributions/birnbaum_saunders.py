@@ -194,7 +194,8 @@ class BirnbaumSaunders_(OptimisedFitMixin, ParametricFitter):
         parameter (``birnbaum_saunders_limit``). On random truncated
         samples about one verified fit in 17 was below one, by up to 0.4
         in log-likelihood. Where a member of the family is more likely
-        still, the fit has gone there already (``another_peak``)."""
+        still, the fit has gone there already (``another_peak``), and so
+        has each refit of a bootstrap."""
         if (
             estimates_only_active()
             or results.get("hr", 1.0) != 1
