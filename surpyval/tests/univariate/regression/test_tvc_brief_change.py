@@ -124,6 +124,103 @@ def test_a_mean_that_found_the_pulse_says_nothing(models):
     assert not said
 
 
+class Counted:
+    """A function of time that counts the times it is asked for."""
+
+    def __init__(self, func):
+        self.func, self.n = func, 0
+
+    def __call__(self, t):
+        self.n += np.size(t)
+        return self.func(t)
+
+    def reads_of(self, f, *args):
+        self.n = 0
+        f(*args)
+        return self.n
+
+
+def test_issue_2043_the_check_reads_no_time_twice(models):
+    # The check needs 256 panels of 15 nodes and 2 ends, 4,352 times. It
+    # took 5,300, and 39,000 along a path that repeats, at each call.
+    model = models["WeibullPH"]
+    for func, period in (
+        (lambda t: 0.5 + 0.4 * np.sin(t / 7), None),
+        (lambda t: 0.5 - 0.5 * np.cos(2 * np.pi * t / 24), 24),
+    ):
+        counted = Counted(func)
+        path = CovariatePath.from_callable(counted, period=period)
+        own = counted.reads_of(
+            model.Hf_tvc, [20.0, 800.0], tvc_path.without_check(path)
+        )
+        first = counted.reads_of(model.Hf_tvc, [20.0, 800.0], path)
+        assert 4000 < first - own < 5150
+        # A further call to the same time asks for none again.
+        again = counted.reads_of(model.sf_tvc, [20.0, 800.0], path)
+        assert again - own < 50
+
+
+def test_issue_2043_a_function_that_changed_is_read_again(models):
+    # What the check keeps of the path is dropped when the function gives
+    # other values: no warning of a change that is not there, and a pulse
+    # that is there now is found.
+    model = models["WeibullPH"]
+    now = {"level": 0.2, "pulse": 0.0}
+
+    def func(t):
+        inside = (t > 33.3) & (t <= 33.6)
+        return now["level"] + now["pulse"] * inside
+
+    path = CovariatePath.from_callable(func)
+    assert not called(model.Hf_tvc, 80.0, path)[1]
+    now["level"] = 0.7
+    assert not called(model.Hf_tvc, 80.0, path)[1]
+    now.update(level=0.2, pulse=3.0)
+    assert len(called(model.Hf_tvc, 80.0, path)[1]) == 1
+
+
+@pytest.mark.parametrize("period", [None, 24])
+@pytest.mark.parametrize("call", CALLS)
+def test_issue_2043_a_variable_changed_between_calls_warns_of_nothing(
+    models, call, period
+):
+    # The warning quoted the hazard along the path as it was: along one that
+    # repeats, whose reads are not noted, and from ``cb_tvc``, which reads
+    # the path on after its check.
+    model, now = models["WeibullPH"], {"level": 0.2}
+    path = CovariatePath.from_callable(
+        lambda t: now["level"] * (1 + np.sin(2 * np.pi * t / 24)),
+        period=period,
+    )
+    for level in (0.2, 0.9, 0.5):
+        now["level"] = level
+        out, said = called(CALLS[call], model, path)
+        assert not said
+        fresh = tvc_path.without_check(path)
+        np.testing.assert_array_equal(CALLS[call](model, fresh), out)
+
+
+@pytest.mark.parametrize("period", [None, 80.0])
+def test_issue_2043_a_pulse_taken_away_is_not_warned_of(models, period):
+    # A few times asked again cannot show it: the path is read anew before
+    # anything is said.
+    model, now = models["WeibullPH"], {"pulse": 3.0}
+
+    def func(t):
+        return 0.2 + now["pulse"] * ((t > 33.3) & (t <= 33.6))
+
+    path = CovariatePath.from_callable(func, period=period)
+    assert len(called(model.Hf_tvc, 80.0, path)[1]) == 1
+    now["pulse"] = 0.0
+    assert not called(model.Hf_tvc, 80.0, path)[1]
+
+
+def test_issue_2043_the_warning_names_a_jump_too(models):
+    path = CovariatePath.from_callable(pulse)
+    said = called(models["WeibullPH"].Hf_tvc, 80.0, path)[1]
+    assert "seems to jump, or to change briefly" in str(said[0].message)
+
+
 def test_a_path_that_cannot_be_read_again_keeps_its_answer(models):
     # The check reads the path at times of its own, where this one has no
     # value: the call answers as it did.

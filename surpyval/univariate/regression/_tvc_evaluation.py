@@ -684,7 +684,7 @@ class TVCEvaluationMixin:
         along the path finely cut: the time compared at, the two, and the
         cut path (cut as finely to ``near`` as to ``end``). ``None`` where
         they agree, or cannot be compared."""
-        from .tvc_path import _CHECK_PERIODS, _CHECK_RTOL, finely_cut
+        from .tvc_path import _CHECK_PERIODS, _CHECK_RTOL, as_cut, finely_cut
 
         # (the accelerated age at given depends on the path before it)
         low = 0.0 if given is None or self._tvc_scales_time() else given
@@ -692,22 +692,31 @@ class TVCEvaluationMixin:
         if period is not None and end > _CHECK_PERIODS * period:
             # The first periods stand for all of them
             end, given, found = _CHECK_PERIODS * period, None, None
-        try:
-            with ignoring_warnings(), np.errstate(all="ignore"):
-                if found is None:
-                    H = self._hf_tvc([end], path, None, given, theta)[0]
-                    found = float(H[0])
-                cut = finely_cut(path, max(low, 0.0), end, near)
-                H = self._hf_tvc([end], cut, None, given, theta)[0]
-                read = float(H[0])
-        except Exception:
-            # (a path that cannot be read at the further times, say: the
-            # call's own answer stands)
-            return None
-        if not np.isfinite(found) or abs(read - found) <= _CHECK_RTOL * max(
-            abs(read), abs(found)
-        ):
-            return None
+        told = found
+        while True:
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    cut = finely_cut(path, max(low, 0.0), end, near)
+                    if told is None:
+                        plain = as_cut(path, cut)
+                        H = self._hf_tvc([end], plain, None, given, theta)[0]
+                        found = float(H[0])
+                    H = self._hf_tvc([end], cut, None, given, theta)[0]
+                    read = float(H[0])
+            except Exception:
+                # (a path that cannot be read at the further times, say: the
+                # call's own answer stands)
+                return None
+            assert found is not None
+            if not np.isfinite(found) or abs(
+                read - found
+            ) <= _CHECK_RTOL * max(abs(read), abs(found)):
+                return None
+            if not path._read.older:
+                break
+            # What a check before this one read may be of a function that
+            # has changed since: only what is read anew is told
+            path._read.forget()
         return end, found, read, cut
 
     def _hf_tvc(
@@ -844,11 +853,11 @@ class TVCEvaluationMixin:
         H_x_low, H_at0, H_g_low = H_low[:n], H_low[n], H_low[n + 1]
         falls = falls_low[:n].copy()
         below_accuracy = None
-        T_err = 0.0
+        short: tuple[float, str] | None = None
         if self._tvc_real_line():
             # Before 0 along the path itself (#957), in place of the value
             # at 0 held there.
-            G_x, G_g, T, fell, below_accuracy, T_err = self._tvc_path_below(
+            G_x, G_g, T, fell, below_accuracy, short = self._tvc_path_below(
                 path, xe, missing, given, theta, frozen
             )
             neg = xe < 0
@@ -926,8 +935,9 @@ class TVCEvaluationMixin:
 
             from_0 = age(ex)
             beyond = 0.0
+            short_beyond = None
             if top.any():
-                beyond, fell_beyond = self._tvc_path_to_infinity(
+                beyond, fell_beyond, short_beyond = self._tvc_path_to_infinity(
                     path, t_top, theta, frozen
                 )
                 from_0 = np.where(top, from_0 + beyond, from_0)
@@ -968,12 +978,19 @@ class TVCEvaluationMixin:
                         edges, res["flag"], 0.0, ex, signed=False
                     )
                     falls |= fell > 0
-            accuracy = missed_target(
-                res, origin, reach, self._tvc_rtol, missing
+            accuracy = _worse(
+                missed_target(res, origin, reach, self._tvc_rtol, missing),
+                _short_of_tail(
+                    short_beyond,
+                    from_0 if aft else H,
+                    missing,
+                    self._tvc_rtol,
+                    top,
+                ),
             )
         accuracy = _worse(accuracy, below_accuracy)
         accuracy = _worse(
-            accuracy, _short_of_tail(T_err, H_full, missing, self._tvc_rtol)
+            accuracy, _short_of_tail(short, H_full, missing, self._tvc_rtol)
         )
         if self._is_additive():
             falls |= H_full < 0
@@ -1012,15 +1029,17 @@ class TVCEvaluationMixin:
         t_top: float,
         theta: tuple | None,
         frozen: dict | None,
-    ) -> tuple[float, bool]:
+    ) -> tuple[float, bool, tuple[float, str] | None]:
         r"""
         The hazard (for AFT and accelerated life, the rate of ageing)
         along ``path`` integrated from ``t_top`` to infinity, for a query
         at ``t = inf`` (#1652), by
         :func:`~.tvc_path.integrate_rate_to_infinity`: finite where it
         converges, ``inf`` where it diverges (``-inf`` for an additive
-        hazard that stays negative); and whether an additive hazard is
-        negative anywhere it was evaluated. A path along which it cannot
+        hazard that stays negative); whether an additive hazard is
+        negative anywhere it was evaluated; and, for a finite integral
+        that stopped short of the accuracy target, its estimated error and
+        the limit that stopped it (else ``None``). A path along which it cannot
         be told whether the integral converges is refused, naming why.
         ``frozen`` keeps the panels of a convergent integral, as for
         :meth:`_hf_tvc`.
@@ -1078,12 +1097,13 @@ class TVCEvaluationMixin:
             kept = frozen["to_inf"]
             if isinstance(kept, float):
                 # Not finite at the fitted parameters: held.
-                return kept, False
-            return integrate_on(integrand, t_top, kept), negative[0]
+                return kept, False, None
+            return integrate_on(integrand, t_top, kept), negative[0], None
 
         zc = self._centred(path._values(np.array([t_top]), left=False), center)
         scale = max(self._tvc_time_scale(t_top, zc, params), t_top)
         reached: list = []
+        short: list[tuple[float, str]] = []
         value, tail = integrate_rate_to_infinity(
             integrand,
             t_top,
@@ -1092,6 +1112,7 @@ class TVCEvaluationMixin:
             knots,
             reached,
             unmarked=path._unmarked and not periodic,
+            short=short,
         )
         if tail is not None:
             raise ValueError(
@@ -1117,7 +1138,8 @@ class TVCEvaluationMixin:
                 if np.isfinite(value)
                 else float(value)
             )
-        return float(value), negative[0]
+        missed = short[0] if short and np.isfinite(value) else None
+        return float(value), negative[0], missed
 
     def _tvc_path_below(
         self,
@@ -1136,9 +1158,9 @@ class TVCEvaluationMixin:
         hazards and odds without ``given``, the hazard integrated from
         ``-inf`` to 0 (0 otherwise, where it cancels); whether, for
         additive hazards, the hazard is negative between a time and 0;
-        the quadrature's accuracy, as for :meth:`_hf_tvc`; and the
-        estimated error of ``T`` where it stopped short of its target
-        (0 otherwise).
+        the quadrature's accuracy, as for :meth:`_hf_tvc`; and, where
+        ``T`` stopped short of its target, its estimated error and the
+        limit that stopped it (else ``None``).
 
         The part to a time before 0 is the panel quadrature of the part
         after 0 reflected (``s = -u``); the part from ``-inf`` the
@@ -1203,7 +1225,8 @@ class TVCEvaluationMixin:
                 # A negative hazard between the time and 0 (#376).
                 fell = sum_between(edges, res["flag"], 0.0, s_x, False) > 0
             accuracy = missed_target(res, 0.0, s_x, self._tvc_rtol, missing)
-        T, T_err = 0.0, 0.0
+        T = 0.0
+        short: list[tuple[float, str]] = []
         if self._tvc_from_minus_inf() and given is None:
             M = self.model
 
@@ -1241,9 +1264,11 @@ class TVCEvaluationMixin:
             if fast:
                 # A periodic path too fast for its breakpoints to be
                 # panel edges (#1664): one period at a time.
-                T, T_err = self._tvc_tail_by_periods(
+                T, by_periods = self._tvc_tail_by_periods(
                     path, mirror, scale, theta, frozen
                 )
+                if by_periods is not None:
+                    short.append(by_periods)
             elif frozen is not None and not refit:
                 T = integrate_on(hazard, 0.0, frozen["tail"])
             else:
@@ -1256,6 +1281,7 @@ class TVCEvaluationMixin:
                     knots,
                     reached,
                     unmarked=path._unmarked,
+                    short=short,
                 )
                 if frozen is not None and tail is None and np.isfinite(T):
                     frozen["tail"] = np.unique(np.concatenate(reached))
@@ -1270,7 +1296,7 @@ class TVCEvaluationMixin:
                     "covariate that grows without limit going back in "
                     "time does this; give the path a limit before 0."
                 )
-        return G_x, G_g, T, fell, accuracy, T_err
+        return G_x, G_g, T, fell, accuracy, short[0] if short else None
 
     def _tvc_tail_by_periods(
         self,
@@ -1279,7 +1305,7 @@ class TVCEvaluationMixin:
         scale: float,
         theta: tuple | None,
         frozen: dict | None,
-    ) -> tuple[float, float]:
+    ) -> tuple[float, tuple[float, str] | None]:
         r"""
         The hazard integrated from ``-inf`` to 0 along a periodic path
         (``mirror`` is its reflection, :func:`.tvc_path.mirrored`), one
@@ -1305,9 +1331,10 @@ class TVCEvaluationMixin:
         the time over which the hazard changes, which is small here: the
         path is fast because its period is short against that time. Where
         the last correction is above the accuracy target, ``J`` grows,
-        within the panel limit. Returns the integral, and the size of the
-        last correction where that limit stopped it above the target (0
-        otherwise), for the warning.
+        within the panel limit. Returns the integral, and, for the warning,
+        the size of the last correction where that limit stopped it above
+        the target, or the quadrature's estimated error where its own
+        limits did, with the limit's name (else ``None``).
 
         Memory and work grow with the breakpoints in one period, not with
         the number of periods. ``frozen`` keeps ``J`` and both meshes, as
@@ -1396,7 +1423,15 @@ class TVCEvaluationMixin:
                 "edges": res["edges"],
                 "period": res_one["edges"],
             }
-        return T, err if short else 0.0
+        if short:
+            return T, (err, "periods")
+        if plan is None:
+            # The first J periods' own quadrature
+            io = int(np.searchsorted(res["edges"], ends[0]))
+            left = float(np.sum(res["err"][:io]))
+            if left > max(rtol * abs(T), float(np.sum(res["noise"][:io]))):
+                return T, (left, res["limit"])
+        return T, None
 
     def _aft_H0(
         self, psi: npt.NDArray, theta: tuple | None = None
@@ -1427,9 +1462,9 @@ class TVCEvaluationMixin:
         (for AFT and accelerated life, the ageing rate ``phi(Z(u)) -
         phi(zbar)``) -- its size, for the rounding floor, and (for AH)
         whether the hazard is negative at a node. The correction is 0
-        where the path is flat. Along a function given with no breakpoints
-        the panels' :func:`~.tvc_path.hidden_error` follows, from the
-        correction just inside each panel's ends (#1918).
+        where the path is flat. Along a function of time the panels'
+        :func:`~.tvc_path.hidden_error` follows, from the correction just
+        inside each panel's ends (#1918).
         """
         from .tvc_path import _NODES, hidden_error, inside_ends
 
@@ -1446,13 +1481,19 @@ class TVCEvaluationMixin:
             return arr.reshape(n)
 
         def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
-            m = a.shape[0]
+            m, k = a.shape[0], _NODES.shape[0]
             mid, half = 0.5 * (a + b), 0.5 * (b - a)
             u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+            if path._unmarked:
+                # The panels' ends too, after the nodes
+                u = np.concatenate([u, inside_ends(a, b).ravel()])
             n = u.shape[0]
             zu = self._centred(path._values(u), center)
-            zbar = self._centred(path._values(mid), center)
-            zrep = np.repeat(zbar, _NODES.shape[0], axis=0)
+            # (the middle node is the midpoint)
+            zbar = zu[k // 2 : m * k : k]
+            zrep = np.repeat(zbar, k, axis=0)
+            if path._unmarked:
+                zrep = np.concatenate([zrep, np.repeat(zbar, 2, axis=0)])
             with np.errstate(all="ignore"):
                 if aft:
                     along = self._tvc_rate(zu, params)
@@ -1467,24 +1508,16 @@ class TVCEvaluationMixin:
                     hi = flat(M.Hf(b, zbar, *params), m)
                     lo = flat(M.Hf(np.where(first, b, a), zbar, *params), m)
                     exact = hi - np.where(first, 0.0, lo)
-                g = (along - frozen).reshape(m, -1)
-            scale = np.abs(along).reshape(m, -1)
+                both = along - frozen
+            g, ends = both[: m * k].reshape(m, k), both[m * k :]
+            along = along[: m * k].reshape(m, k)
+            scale = np.abs(along)
             if additive:
-                flag = (along < 0).reshape(m, -1).any(axis=1)
+                flag = (along < 0).any(axis=1)
             else:
                 flag = np.zeros(m, dtype=bool)
             if not path._unmarked:
                 return exact, g, scale, flag
-            v = inside_ends(a, b).ravel()
-            zv = self._centred(path._values(v), center)
-            zrep = np.repeat(zbar, 2, axis=0)
-            with np.errstate(all="ignore"):
-                if aft:
-                    ends = self._tvc_rate(zv, params)
-                    ends = ends - self._tvc_rate(zrep, params)
-                else:
-                    ends = flat(M.hf(v, zv, *params), v.shape[0])
-                    ends = ends - flat(M.hf(v, zrep, *params), v.shape[0])
             hidden = hidden_error(a, b, g, ends.reshape(m, 2))
             return exact, g, scale, flag, hidden
 
@@ -2883,21 +2916,30 @@ def _rise_end(
 
 
 def _short_of_tail(
-    err: float, H: npt.NDArray, missing: npt.NDArray, rtol: float
+    short: tuple[float, str] | None,
+    H: npt.NDArray,
+    missing: npt.NDArray,
+    rtol: float,
+    holds: npt.NDArray | None = None,
 ) -> tuple[int, int, float, str] | None:
     """The accuracy ``(missed, total, worst, limit)`` of the cumulative
-    hazards ``H``, each holding the part from ``-inf`` with an estimated
-    error ``err`` (0 where it met its target), as
+    hazards ``H`` (or accelerated ages), each of them, or those that
+    ``holds`` picks, holding a part from ``-inf`` or to ``inf`` that
+    stopped ``short`` of its target: its estimated error and the limit that
+    stopped it (``None`` where it met the target). As
     :func:`~.tvc_path.missed_target` gives it."""
-    if not err:
+    if short is None:
         return None
+    err, limit = short
     with np.errstate(divide="ignore", invalid="ignore"):
         rel = np.where(missing, 0.0, err / np.abs(H))
-    short = rel > rtol
-    if not short.any():
+    if holds is not None:
+        rel = np.where(holds, rel, 0.0)
+    missed = rel > rtol
+    if not missed.any():
         return None
     total = int((~missing).sum())
-    return int(short.sum()), total, float(rel[short].max()), "periods"
+    return int(missed.sum()), total, float(rel[missed].max()), limit
 
 
 def _worse(a: tuple | None, b: tuple | None) -> tuple | None:
