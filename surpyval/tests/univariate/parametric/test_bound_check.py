@@ -748,13 +748,16 @@ def test_an_aliased_column_does_not_take_the_place_of_the_one_held(columns):
         np.testing.assert_allclose(check.drop, want.drop, rtol=1e-5)
 
 
-def test_an_infinite_mean_of_an_expoweibull_says_it_can_be_finite(
+def test_an_infinite_mean_of_a_family_known_for_it_says_it_can_be_finite(
     monkeypatch,
 ):
-    # At 99% the search for the largest mean of the registry's fit ran off
-    # to shapes whose likelihood could not be computed: infinite, where the
-    # region's largest mean is 42.0. (The search is planted: it takes 12 s.)
+    # A family whose search can run off to an infinite mean says so with
+    # ``_lr_can_run_off``, as the ExpoWeibull did (#2047). (The search and
+    # the word are planted.)
     model = fresh_conformance_fit("ExpoWeibull")
+    monkeypatch.setattr(
+        type(model.dist), "_lr_can_run_off", "it can run off", raising=False
+    )
     out = np.array([[6.43, np.finfo(float).max]])
     monkeypatch.setattr(
         ParametricSearches, "_summary_cb_lr", lambda *a, **k: out
