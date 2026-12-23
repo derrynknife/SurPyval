@@ -509,18 +509,46 @@ def test_issue_1918_a_jump_before_0_reaches_the_target():
         assert _rel(got, ref) < RTOL, at
 
 
-def test_issue_1918_a_path_whose_changes_are_known_is_not_searched():
-    # Declared breakpoints, and a path through points, are integrated on
-    # the same nodes as before: nothing is sampled at the panels' ends.
-    known = CovariatePath.from_callable(np.sin, breakpoints=[1.0])
+def test_issue_1918_a_path_through_points_is_not_searched():
+    # A path through points is integrated on the same nodes as before:
+    # nothing is sampled at the panels' ends. A function's ends are, with
+    # breakpoints or none.
     points = CovariatePath.from_points([0, 1], [0.0, 1.0])
     model = _model(sp.WeibullPH, [10, 2, 0.7])
     a, b = np.array([0.0, 1.0]), np.array([1.0, 3.0])
-    for path in (known, points):
-        assert len(model._path_panel_terms(path)(a, b)) == 4
-    smooth = CovariatePath.from_callable(np.sin)
-    *_, scale, _, hidden = model._path_panel_terms(smooth)(a, b)
-    assert np.all(hidden < 1e-9 * scale.max())
+    assert len(model._path_panel_terms(points)(a, b)) == 4
+    for known in (None, [1.0]):
+        smooth = CovariatePath.from_callable(np.sin, breakpoints=known)
+        *_, scale, _, hidden = model._path_panel_terms(smooth)(a, b)
+        assert np.all(hidden < 1e-9 * scale.max())
+
+
+@pytest.mark.parametrize(
+    "fitter, params",
+    [
+        (sp.WeibullPH, [10, 2, 0.7]),
+        (sp.WeibullPO, [10, 2, 0.7]),
+        (sp.WeibullAFT, [10, 2, 0.7]),
+        (sp.WeibullAH, [10, 2, 0.7]),
+        (sp.NormalPH, [10.0, 6.0, 0.7]),
+    ],
+    ids=["PH", "PO", "AFT", "AH", "NormalPH"],
+)
+def test_issue_2043_a_jump_left_out_of_the_breakpoints_is_found(
+    fitter, params
+):
+    model = _model(fitter, params)
+    for at in np.random.default_rng(2043).uniform(8, 12.2, 60):
+
+        def two(u, at=at):
+            return np.where(u > at, 0.9, np.where(u > 5, 0.5, 0.1))
+
+        listed = CovariatePath.from_callable(two, breakpoints=[5, at])
+        partly = CovariatePath.from_callable(two, breakpoints=[5])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = model.Hf_tvc(12.3, partly)
+        assert got == pytest.approx(model.Hf_tvc(12.3, listed), rel=5e-10), at
 
 
 def test_from_points_jumps_equal_the_step_schedule():
@@ -606,6 +634,59 @@ def test_accuracy_warning_at_the_panel_limit(monkeypatch):
     assert "limit of 2,000 panels" in str(caught[0].message)
     assert "at 1 of the 2 query time(s)" in str(caught[0].message)
     assert np.isfinite(H).all()
+
+
+@pytest.mark.parametrize(
+    "fitter, params, x, counts",
+    [
+        (sp.NormalPH, [10.0, 6.0, 0.9], [-0.01, 0.0], "at 2 of the 2"),
+        (sp.WeibullPH, [10, 2, 0.9], [0.01, np.inf], "at 1 of the 2"),
+        (sp.WeibullAFT, [10, 2, 0.9], [0.01, np.inf], "at 1 of the 2"),
+    ],
+    ids=["from -inf", "to inf", "to inf, AFT"],
+)
+def test_issue_2043_an_infinite_part_that_misses_its_accuracy_warns(
+    fitter, params, x, counts, monkeypatch
+):
+    # The hazard dies away, so the integral converges, and an oscillation
+    # with no period takes more panels than the (lowered) limit.
+    model = _model(fitter, params)
+
+    def swinging(u):
+        return np.sin(50 * u) - np.maximum(u, 0) / 3
+
+    def run():
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            H = model.Hf_tvc(x, CovariatePath.from_callable(swinging))
+        return H, [w for w in caught if "accuracy" in str(w.message)]
+
+    exact, caught = run()
+    assert caught == []
+    monkeypatch.setattr(tvc_path, "_PANEL_CAP", 400)
+    H, caught = run()
+    assert len(caught) == 1 and caught[0].filename == __file__
+    message = str(caught[0].message)
+    assert counts in message and "limit of 400 panels" in message
+    # The stated error covers the real one.
+    stated = float(message.split("relative error ")[1].split(")")[0])
+    np.testing.assert_allclose(H, exact, rtol=stated)
+
+
+def test_issue_2043_an_endless_oscillation_to_inf_stops_early(monkeypatch):
+    # Each stretch of the integral to infinity is 16 times the one before,
+    # and all of them past the first at the limit took as many panels.
+    read = []
+
+    def swinging(u):
+        read.append(u.size)
+        return np.sin(u)
+
+    monkeypatch.setattr(tvc_path, "_PANEL_CAP", 60_000)
+    model = _model(sp.WeibullPH, [10, 2, 0.9])
+    H = model.Hf_tvc([10.0, np.inf], CovariatePath.from_callable(swinging))
+    assert H[1] == np.inf
+    assert sum(read) < 10e6
 
 
 def test_too_many_panels_raises():
