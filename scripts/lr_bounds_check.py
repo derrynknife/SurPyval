@@ -278,7 +278,7 @@ class Likelihood:
     Gamma                   log shape                      log rate
     Weibull offset          log(d), log(beta / (d + w))    r
     Weibull lfp             log alpha, log beta            p
-    WeibullPH, WeibullAFT   log beta, the AFT coefficient  log alpha
+    WeibullPH, WeibullAFT   log beta, the PH coefficient   log alpha
     ExpoWeibull             log(beta mu), log beta         log alpha
     ======================  =============================  ==========
 
@@ -287,6 +287,11 @@ class Likelihood:
     ``beta`` and ``mu``. The density of its log-lifetime is log-concave at
     any ``mu``, so without truncation a slice along ``log alpha``, which
     moves it, has one peak.
+
+    The coefficient is the PH one, ``beta`` times the AFT one, for both
+    regressions. On truncated data the region can run to a shape of 0,
+    where the AFT one has no limit: a grid wide enough for that was too
+    coarse at the estimate.
 
     With an offset, ``d = m - gamma``: ``m`` is the offset's largest value
     and ``w`` a typical time past it. ``log(alpha) = log(d + w) + r w / (d
@@ -318,6 +323,13 @@ class Likelihood:
         self.closed &= self.model != "Weibull lfp"
         # (the smallest offset past m is on an observed failure)
         self.spike = bool(ex.any() and lo[ex].min() <= self.m)
+        # Where the offset passes the lower end of an interval, a censoring or
+        # an entry time, all before the first failure, a unit starts to
+        # count: the likelihood has a kink there.
+        before = np.concatenate([lo[c != 0], tl[tr]])
+        self.kinked = self.model == "Weibull offset" and bool(
+            (before < self.m).any()
+        )
         failed = hi[c != 1]
         self.reach = (float(failed.min()), float(hi.max()))
         # Left truncation leaves a LogNormal free to run to a power law, of
@@ -349,7 +361,7 @@ class Likelihood:
             return np.array([math.log(v[0]), math.log(v[1]), v[2]])
         if self.model == "ExpoWeibull":
             return np.log([v[1] * v[2], v[1], v[0]])
-        slope = v[2] / (v[1] if self.model == "WeibullPH" else 1.0)
+        slope = v[2] * (v[1] if self.model == "WeibullAFT" else 1.0)
         return np.array([math.log(v[1]), slope, math.log(v[0])])
 
     def limits(self, at: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -365,7 +377,7 @@ class Likelihood:
         if self.model == "Weibull lfp":
             high[0], low[2], high[2] = at[0] + 16.0, 0.0, 1.0
         if self.model in ("WeibullPH", "WeibullAFT"):
-            wide = 40.0 / math.exp(at[0]) / np.ptp(self.z_reach)
+            wide = 40.0 / np.ptp(self.z_reach)
             low[1], high[1] = at[1] - wide, at[1] + wide
         if self.model != "Weibull lfp":
             low[-1], high[-1] = -np.inf, np.inf
@@ -381,7 +393,8 @@ class Likelihood:
             return s, np.exp(q[:, 1:2]) * far, 0.0
         if self.model == "Weibull lfp":
             return q[:, :1], np.exp(q[:, 1:2]), 0.0
-        return q[:, 2:3], np.exp(q[:, :1]), q[:, 1:2]
+        beta = np.exp(q[:, :1])
+        return q[:, 2:3], beta, q[:, 1:2] / beta
 
     def _expo_weibull(self, q: np.ndarray, t: np.ndarray) -> tuple:
         """``log w`` for ``w = (x / alpha)^beta`` and ``log(1 - exp(-w))``
@@ -568,10 +581,10 @@ class Likelihood:
         if self.model in ("WeibullPH", "WeibullAFT"):
             if name == "beta":
                 return 1, lambda f: np.full_like(f, v)
-            if name == "coef_0" and self.model == "WeibullAFT":
+            if name == "coef_0" and self.model == "WeibullPH":
                 return 0, lambda f: np.full_like(f, v)
             if name == "coef_0":
-                return 0, lambda f: v * np.exp(-f)
+                return 0, lambda f: v * np.exp(f)
         return None
 
     # -- slices
@@ -1069,9 +1082,10 @@ class Reference:
                 if side * (near.value - out.value) > 0:
                     continue
                 left.remove(piece)
+                joined = True  # (the others are looked at again)
                 far = piece._end(target, c, side)
                 if side * (far.value - out.value) > 0:
-                    out, joined = far, True
+                    out = far
                 break
         return out
 
@@ -1162,6 +1176,16 @@ class Reference:
         ridge = like.model in ("ExpoWeibull", "Weibull offset")
         if ridge and like.held(target, 0.0) is None:
             q, top = self._along(target, side, level, q, top, scale)
+            # (It can stall on a kink, with the region going on beside it. The
+            # values are what must join, not the way there: ``end``.)
+            for _ in range(5 if like.kinked else 0):
+                past = side * (top + 1e-4 * max(abs(top), 1.0))
+                point = self._nearby(target, past, level, q, g)
+                if point is None:
+                    break
+                q, top = self._along(
+                    target, side, level, point, side * past, scale
+                )
         edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
             q[:-1] >= self.high[:-1] - 1e-6
         )
@@ -1429,6 +1453,37 @@ class Reference:
                 q, top = point, middle
         return q, top
 
+    def _nearby(
+        self,
+        target: tuple[str, Any],
+        v: float,
+        level: float,
+        q: np.ndarray,
+        g: np.ndarray,
+    ) -> np.ndarray | None:
+        """The best point with the target at ``v``, looked for over two
+        steps of the region's grid ``g`` each way from ``q``, then on ever
+        smaller grids; None if it is not in the region."""
+        steps = [np.diff(np.unique(a)).max(initial=0.1) for a in g.T]
+        low = np.maximum(q[:2] - 2.0 * np.array(steps), self.low[:2])
+        high = np.minimum(q[:2] + 2.0 * np.array(steps), self.high[:2])
+        for _ in range(8):
+            axes = [np.linspace(a, b, 41) for a, b in zip(low, high)]
+            grid = np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1)
+            grid = grid.reshape(-1, 2)
+            with np.errstate(all="ignore"):
+                points = np.column_stack(
+                    [grid, self.like.place(target, v, grid)]
+                )
+            values = self.like(points)
+            best = points[int(np.argmax(values))]
+            if values.max() >= level:
+                return best
+            step = 2.0 * (high - low) / 40.0
+            low = np.maximum(best[:2] - step, self.low[:2])
+            high = np.minimum(best[:2] + step, self.high[:2])
+        return None
+
     def _corners(
         self,
         target: tuple[str, Any],
@@ -1683,15 +1738,48 @@ def warned_of(side: str, messages: list[str]) -> bool:
     return False
 
 
+def refused_as_unbounded(
+    case: Case, params: dict[str, float], like: Likelihood, error: Exception
+) -> bool:
+    """Whether a refusal is the right one for a fit whose likelihood has no
+    maximum: an offset's, with a shape below 1 and a failure whose time is
+    known at its first, where the density has no limit. The refusal must
+    say that the likelihood is unbounded. Any other is trouble."""
+    unbounded = isinstance(error, ValueError) and (
+        "likelihood of this offset fit is unbounded" in str(error)
+    )
+    offset = case.model == "Weibull offset" and like.spike
+    return unbounded and offset and params["beta"] < 1.0
+
+
 def ran_off(fit_said: list[str]) -> bool:
     return any("no finite maximum" in text.lower() for text in fit_said)
 
 
-def known_limit(case: Case, f: Finding, side: int) -> bool:
-    """The entry of ``docs/Trusting a Bound.rst``, "Known limits", that
-    these models can meet: "truncated data" (#2100), short by any
-    amount."""
-    return case.kind == "truncated" and side * (f.got - f.reference) < 0
+#: How far from the estimate, as a multiple of it (or a share), a number is
+#: read as "no end" by ``docs/Trusting a Bound.rst``.
+NO_END = 100.0
+
+
+def known_limit(
+    case: Case, f: Finding, side: int, end: End, at: float
+) -> bool:
+    """The entries of ``docs/Trusting a Bound.rst``, "Known limits", that
+    these models can meet, both on truncated data (#2100). A bound too short
+    by one of these is counted apart, and any other is a fault:
+
+    - with an offset, short by any amount: the second look at a bound on
+      truncated data is not taken there;
+    - where the region has no end, a tiny number in place of 0 or a huge one
+      in place of infinity, for a value that is above 0: a hundredth of the
+      estimate ``at`` or less, or a hundred times it or more."""
+    if case.kind != "truncated" or not side * (f.got - f.reference) < 0:
+        return False
+    if case.model == "Weibull offset":
+        return True
+    if not end.open or end.signed or f.target[0] == "sf":
+        return False
+    return f.got <= at / NO_END if side < 0 else f.got >= at * NO_END
 
 
 def check(case: Case, ask: Callable = surpyval_bound) -> Result:
@@ -1747,7 +1835,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                 if bound != "two-sided":
                     sides = [-1 if bound == "lower" else 1]
                 messages: list[str] = []
-                failed = ""
+                failed = refused = ""
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter("always")
                     try:
@@ -1762,11 +1850,28 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                         late += 1
                     except Exception as error:
                         failed = f"raised {error!r}"
+                        if refused_as_unbounded(case, params, like, error):
+                            failed, refused = "", str(error)
                     messages = own_messages(caught)
                 out.ends += len(sides)
                 if failed:
                     call = call_text(case, target, alpha, bound)
                     out.trouble.append(f"{call} {failed}")
+                    continue
+                if refused:
+                    out.findings += [
+                        Finding(
+                            "no number",
+                            target,
+                            alpha,
+                            bound,
+                            "lower" if side < 0 else "upper",
+                            math.nan,
+                            math.nan,
+                            [refused],
+                        )
+                        for side in sides
+                    ]
                     continue
                 for value, side in zip(got, sides, strict=True):
                     end = reference.end(target, c, side)
@@ -1798,7 +1903,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     )
                     if math.isnan(value) and messages:
                         f.verdict = "no number"
-                    elif known_limit(case, f, side):
+                    elif known_limit(case, f, side, end, at):
                         f.verdict = "known limit"
                     elif warned_of(name, messages):
                         f.verdict = "warned"
@@ -1873,7 +1978,7 @@ def print_result(result: Result) -> None:
         for f in nans:
             print(f"    {call_text(case, f.target, f.alpha, f.bound)}")
         for text in dict.fromkeys(t for f in nans for t in f.said):
-            print(f"    it warned: {text}")
+            print(f"    it said: {text}")
     for f in numbers:
         print(f"{f.verdict.upper()}: {f.side} end of")
         print(f"    {call_text(case, f.target, f.alpha, f.bound)}")
