@@ -21,6 +21,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | `lr_curve` (`competing_risks/parametric/_bounds.py`) searches every estimate strictly between 0 and 1 (0 and `inf` for a cumulative hazard). It no longer takes the model's own `cif(inf)` as the most the value can be. | proposed | `cif(inf)`, a cause's share of the failures in the end, is an estimate like any other. Once the other causes have ended every unit the incidence equals it to rounding, and the bound came back as the estimate, in silence, on 16 of 36 random samples. | done |
 | A bound that is the estimate itself is warned of where one standard error in some free parameter moves the value (`moves`): where a search did not leave the estimate, on the scale it searched (the logit or the log); and at an end of the scale, by more than 1e-9 from a 0 or 1e-3 from a 1, as a probability, as many standard errors away as the bound is. With one cause, an incidence that is 1 to rounding takes the bounds of the all-cause `ff`, which it is. The warning names a bound that the model has. The restricted mean time lost does the same. | proposed | An incidence of 0 at time 0, or of 1 with one cause at `inf`, is known and stays silent; an estimate that is 0 or 1 by rounding alone is not. | done |
+
 ### More additive hazards fits on a likelihood with no highest point (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
