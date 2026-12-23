@@ -1111,6 +1111,21 @@ v0.35 (unreleased)
   counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
   f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
   bounds of ``mrl_cb`` there.
+- **A likelihood-ratio bound on a function of a truncated regression
+  (``quantile_cb``, say) that has no end is infinity, or 0, where that can be
+  shown (#2100).** It could be a huge number such as 1.58e17, with no warning.
+  Where it cannot be shown, an upper bound on a quantile or the mean that is
+  more than a million times both the estimate and the largest value in the data
+  says that it may have no end.
+- **A zero-inflated ``ExpoWeibull``'s likelihood-ratio interval on a parameter
+  no longer goes over values that the level rejects (#2043),** as one without
+  zeros does not. On 15 lives and three zeros the 80% upper bound on ``alpha``
+  was 21.6 for 19.8, with no warning. The first such bound on a fit takes some
+  seconds longer (3.5 to 9.6 s on the fits measured).
+- **An upper likelihood-ratio bound on a quantile or the mean of truncated data
+  that has no end is infinite, or has a warning (#2043).** It could be a huge
+  number such as 2.1e162, with no warning, most of all on small samples
+  truncated on the right.
 
 v0.34 (22 December 2026)
 ------------------------
