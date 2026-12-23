@@ -184,7 +184,7 @@ was scrapped at its fourth failure, at 650 hours:
     pump_model = CrowAMSAA.fit(pumps)
     print(pump_model)
 
-Apart from the joint frailty model, none of the recurrent models models a
+Apart from the joint frailty model and ``TerminalMCF``, none of the recurrent models models a
 terminal event, so a unit that ended for good (``a = 1``) is fitted as an
 event followed by the end of its observation: what the arrays give for a unit with no ``c = 1`` row. The
 model's ``notes`` say so, and say where ``a`` was read rather than given
@@ -198,7 +198,9 @@ table and adds the same notes. Data without ``i``, in more than one state
 to use.
 
 The joint frailty model (``JointFrailty``, see :doc:`counting/joint_frailty`)
-does model the terminal event, so ``JointFrailty.fit(data)`` reads the event
+does model the terminal event, as does ``TerminalMCF`` (see
+:doc:`counting/terminal_mcf`), so ``JointFrailty.fit(data)`` and
+``TerminalMCF.fit(data)`` read the event
 with ``a = 1`` as the unit's terminal event and a ``c = 1`` row as the end of
 its record without one; where ``a`` was read rather than given, its notes say
 that the last event was taken as the terminal event, and to give ``a = 0`` on
@@ -456,6 +458,63 @@ Counts of events (``c=2`` or ``c=-1`` rows) are not yet supported by the
 non-parametric risk-set construction; SurPyval raises an error for these
 rather than return a wrong MCF. For such data use a parametric intensity
 model.
+
+Histories that end in a terminal event
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A machine is repaired until it is scrapped; a patient is readmitted until
+death. ``NonParametricCounting`` reads the end of every record as the end of
+watching, so it estimates how many events a unit *would* have if it could
+not be scrapped. To know how many events units *do* have, scrapped ones
+included, with no more after scrapping, use ``TerminalMCF``. It takes one
+more column, ``terminal``: 1 on the closing row (``c = 1``) of a unit the
+terminal event ended, 0 where watching simply stopped.
+
+Two hundred simulated machines, watched for up to 15 years, in which those
+that fail often are also scrapped sooner:
+
+.. jupyter-execute::
+
+    from surpyval.recurrent import JointFrailty, NonParametricCounting, TerminalMCF
+
+    truth = JointFrailty.from_params(
+        recurrent=(10.0, 1.2), terminal=(20.0, 1.5), theta=0.5, alpha=1.0
+    )
+    machines = truth.random(200, end=15.0, random_state=1)
+    actual = TerminalMCF.fit(**machines)
+    unscrapped = NonParametricCounting.fit(
+        machines["x"], i=machines["i"], c=machines["c"]
+    )
+    print("repairs per machine by 15        :", actual.mcf(15).round(2))
+    print("95% bounds                       :", actual.mcf_cb(15).round(2))
+    print("the model they were drawn from   :", truth.mcf(15).round(2))
+    print("treating scrapping as censoring  :", unscrapped.mcf(15).round(2))
+    print("machines not yet scrapped at 15  :", actual.terminal_survival.sf(15).round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    _b = actual.mcf_cb(15)
+    assert _b.lower < truth.mcf(15) < _b.upper < unscrapped.mcf(15)
+
+Which to use:
+
+- **``TerminalMCF``** for what happens to units as they are: the repairs a
+  fleet will need, the admissions a group of patients will have. A low
+  curve can mean few events or early terminal events, so read it with
+  ``terminal_survival``, the Kaplan-Meier estimate of the terminal event.
+- **``NonParametricCounting``** where records end for reasons unrelated to
+  the unit (the end of the study, units sold), or where the question is the
+  rate of events of a unit kept in service and scrapping is independent of
+  it.
+- **``JointFrailty``** (:doc:`counting/joint_frailty`) to say *how* the
+  terminal event depends on the recurrences, to include covariates or to
+  look past the data, given a Weibull form for both. It takes the same
+  arrays.
+
+``mcf_cb``, ``set_support``, ``plot``, delayed entry ``tl`` and saving work as
+for ``NonParametricCounting``. ``mcf_diff`` does not take a ``TerminalMCF``.
 
 Comparing two groups' MCFs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~

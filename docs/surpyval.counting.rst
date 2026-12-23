@@ -92,13 +92,15 @@ rate that is itself uncertain (Littlewood-Verrall).
 Non-Parametric Models
 ---------------------
 
-The mean cumulative function estimated without assuming a process, and
-the comparison of two groups' MCFs.
+The mean cumulative function estimated without assuming a process, the
+same where a terminal event can end the histories, and the comparison of
+two groups' MCFs.
 
 .. toctree::
     :maxdepth: 1
 
     counting/nonparametric_mcf
+    counting/terminal_mcf
     counting/mcf_diff
 
 Panel Counts

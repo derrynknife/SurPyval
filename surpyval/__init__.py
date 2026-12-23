@@ -343,6 +343,7 @@ _LAZY = {
             "ProportionalIntensityHPP",
             "ProportionalIntensityNHPP",
             "RayleighDefects",
+            "TerminalMCF",
             "WeiLinWeissfeld",
             "YamadaDelayedS",
         ),
@@ -589,6 +590,7 @@ if TYPE_CHECKING:
         ProportionalIntensityHPP,
         ProportionalIntensityNHPP,
         RayleighDefects,
+        TerminalMCF,
         WeiLinWeissfeld,
         YamadaDelayedS,
     )

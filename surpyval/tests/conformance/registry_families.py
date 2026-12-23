@@ -403,6 +403,9 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     "surpyval.recurrent.CauseSpecificMCF": (
         "the non-parametric mean cumulative function of each cause"
     ),
+    "surpyval.recurrent.TerminalMCF": (
+        "the non-parametric mean cumulative function with a terminal event"
+    ),
     "surpyval.recurrent.PanelCountMCF": (
         "a maximum of a working likelihood (Poisson, or the "
         "pseudo-likelihood) over step functions, with no AIC; its "

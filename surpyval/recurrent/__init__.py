@@ -27,7 +27,12 @@ from .maturity_projection import (
     ampm_projection,
     ampm_stein_projection,
 )
-from .nonparametric import MCFDiffResult, NonParametricCounting, mcf_diff
+from .nonparametric import (
+    MCFDiffResult,
+    NonParametricCounting,
+    TerminalMCF,
+    mcf_diff,
+)
 from .panel_count import PanelCountMCF, PanelCountRegression
 from .parametric import (
     HPP,

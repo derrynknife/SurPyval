@@ -162,6 +162,7 @@ _TAGGED_MODELS: dict[str, str] = {
         ".cause_specific_andersen_gill"
     ),
     "NonParametricCounting": "surpyval.recurrent.nonparametric.mcf",
+    "TerminalMCF": "surpyval.recurrent.nonparametric.terminal_mcf",
     "DiscreteGrowthModel": "surpyval.recurrent.discrete_growth",
     "BinomialRegressionModel": "surpyval.univariate.binomial_regression",
     "DiscreteTimeRegressionModel": (

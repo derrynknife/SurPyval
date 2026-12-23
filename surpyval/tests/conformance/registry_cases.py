@@ -111,6 +111,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     relative_reg_data,
     scattered_campaign_data,
     scramble,
+    terminal_mcf_data,
     uni_data,
     uni_exact_data,
     unit_interval_data,
@@ -2316,6 +2317,30 @@ def _recurrent():
             explicit_seed=True,
         )
     )
+    # The non-parametric mean of the same data, without its covariate.
+    out.append(
+        Case(
+            name="TerminalMCF",
+            fitters=("surpyval.recurrent.TerminalMCF",),
+            model_class="surpyval.recurrent.TerminalMCF",
+            interface=COUNTING,
+            data=terminal_mcf_data,
+            fit=_fit(rc.TerminalMCF),
+            functions=("mcf",),
+            x=X_JF,
+            paths={
+                "fit_from_df": lambda d: rc.TerminalMCF.fit_from_df(
+                    pd.DataFrame(d), "x", "i", "c", "terminal"
+                ),
+                "fit(data)": lambda d: rc.TerminalMCF.fit(**_joint_as_data(d)),
+                "fit_from_df(a_col)": lambda d: rc.TerminalMCF.fit_from_df(
+                    _joint_as_frame(d), "x", "i", "c", a_col="a"
+                ),
+            },
+            rows=("x", "i", "c", "terminal"),
+            rtol=1e-9,
+        )
+    )
     # The Poisson processes with a shared frailty (``frailty=``): each
     # item its own cluster.
     shared = "surpyval.recurrent.SharedFrailtyModel"
@@ -2455,7 +2480,7 @@ def _joint_as_frame(d):
             "i": d["i"],
             "c": c,
             "a": a,
-            "z": np.asarray(d["Z"])[:, 0],
+            **({"z": np.asarray(d["Z"])[:, 0]} if "Z" in d else {}),
         }
     )
 
@@ -7293,7 +7318,7 @@ def _bounds(case):
             replace(_PARAM_CB, nan_ok=case.name != "GeneralizedOneRenewal"),
             Bound("param_cb", kind="param", label="param_cb[lr]", **_LR_ONLY),
         )
-    if cls == "NonParametricCounting":
+    if cls in ("NonParametricCounting", "TerminalMCF"):
         return _mcf_bounds()
     if cls == "CauseSpecificMCF":
         return _mcf_bounds(per_cause=True)
@@ -7450,6 +7475,7 @@ _INTERP = {
     "Turnbull": _NP_INTERP,
     "NonParametricCounting": ("step", "linear"),
     "CauseSpecificMCF": ("step", "linear"),
+    "TerminalMCF": ("step", "linear"),
     "PanelCountMCF": ("step", "linear"),
     # Its baselines are steps: interp= takes "step" only (#416).
     "CompetingRisksProportionalHazards[Cox]": ("step",),
@@ -7942,6 +7968,7 @@ _NO_STARVE: dict[str, str] = {
     "CompetingRisks[Kaplan-Meier]": _EXACT,
     "CompetingRisks[tl]": _EXACT,
     "NonParametricCounting": _EXACT,
+    "TerminalMCF": _EXACT,
     "RelativeSurvival": _EXACT + " (observed less expected hazard)",
     "CauseSpecificMCF": _EXACT,
     "IndependenceCopula": "no dependence parameter: the margins are "
