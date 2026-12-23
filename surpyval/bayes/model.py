@@ -1307,7 +1307,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         The mean life of a new unit: the posterior mean of the mean.
         Infinite where any posterior point's mean is (a limited failure
         population, a LogLogistic's beta at or below 1), with a warning
-        that says how probable that is.
+        that says how probable that is; and for an Exponential whose
+        rate has a Gamma posterior of shape 1 or less, with a warning too.
 
         Examples
         --------
@@ -1321,7 +1322,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         lomax = self._lomax()
         if lomax is not None:
             a, b = lomax
-            return float(b / (a - 1)) if a > 1 else float("inf")
+            if a > 1:
+                return float(b / (a - 1))
+            warnings.warn(
+                f"The mean life of a new unit is infinite: "
+                f"{self._rate_too_loose(a)}. Quote a B-life (qf, "
+                f"quantile_cri) instead.",
+                stacklevel=caller_stacklevel(),
+            )
+            return float("inf")
         closed = self._closed_predictive()
         if closed is not None:
             return float(closed.mean())
@@ -1340,6 +1349,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             )
             return float("inf")
         return float(w[~bad] @ m[~bad] / w[~bad].sum())
+
+    def _rate_too_loose(self, a: float) -> str:
+        """Why a failure rate whose posterior is a Gamma of shape ``a``,
+        at or below 1, gives an infinite mean life."""
+        return (
+            f"the posterior of {self.dist.parameter_names[0]} is a Gamma of "
+            f"shape {a:.3g} (the prior's plus the failures), and the mean "
+            "of 1 / rate is finite only for a shape above 1"
+        )
 
     def _component_moment(self, k: int) -> npt.NDArray:
         th = self._theta()
@@ -1380,6 +1398,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             # scale b: its variance is b^2 a / ((a - 1)^2 (a - 2)), infinite
             # for a <= 2 (and its mean for a <= 1)
             a, b = lomax
+            if a <= 1:
+                return self.mean()  # infinite, and says why
             if a <= 2:
                 return float("inf")
             return float(b**2 * a / ((a - 1) ** 2 * (a - 2)))
@@ -1422,7 +1442,9 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         off): where the posterior gives more than 1e-12 to parameters
         whose mean is infinite, a LogLogistic's beta at or below 1 or a
         limited failure population. A warning then says how probable that
-        is, as :meth:`mean`'s does."""
+        is, as :meth:`mean`'s does. An Exponential's is infinite, with a
+        warning, where its rate has a Gamma posterior of shape 1 or
+        less."""
         xs = np.asarray(x, dtype=float).reshape(-1)
         out = np.empty(xs.shape)
         lomax = self._lomax()
@@ -1485,12 +1507,19 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                 out[i] = (self.mean() - xi + self._below(xi, scale)) / s
                 continue
             out[i] = scale * (near[0] + far[0]) / s
+        why = None
         if endless is not None and endless > 1e-12:
+            why = (
+                f"the posterior gives probability {endless:.3g} to "
+                "parameters whose mean is infinite"
+            )
+        elif lomax is not None and np.isposinf(out).any():
+            why = self._rate_too_loose(lomax[0])
+        if why is not None:
             warnings.warn(
-                f"The mean residual life of a new unit is infinite: the "
-                f"posterior gives probability {endless:.3g} to parameters "
-                f"whose mean is infinite. Quote a quantile of the further "
-                f"life instead: the median is qf(1 - 0.5 * sf(x)) - x.",
+                f"The mean residual life of a new unit is infinite: {why}. "
+                f"Quote a quantile of the further life instead: the median "
+                f"is qf(1 - 0.5 * sf(x)) - x.",
                 stacklevel=caller_stacklevel(),
             )
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))

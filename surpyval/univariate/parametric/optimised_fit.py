@@ -1408,8 +1408,12 @@ turnbull_estimator, hr
             "failure, and this data has no interior maximum short of it",
             "The reported gamma and parameters are where the search stopped, "
             "and their standard errors and bounds are meaningless",
-            "fit with how='MPS' (maximum product of spacings, the standard "
-            "remedy for an offset fit), or without an offset",
+            (
+                "fix the offset, fixed={'gamma': value}, or fit without one"
+                if lfp or zi
+                else "fit with how='MPS' (maximum product of spacings, the "
+                "standard remedy for an offset fit), or without an offset"
+            ),
         )
         return True
 

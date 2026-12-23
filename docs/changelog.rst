@@ -649,6 +649,12 @@ v0.35 (unreleased)
   ``nu`` of about 1e205, and a vine's was wrong from 1e40; there the copula is
   the Gaussian. A two-series fit does not search below ``nu`` = 0.0001. Values
   for ``nu`` from 0.25 to 1e17 are unchanged.
+- **Advice and warnings where a mean is infinite or a fit has no best offset
+  (#2043).** The advice on an offset fit with no finite maximum no longer names
+  ``how="MPS"`` where the fit has a limited-failure proportion or zero
+  inflation, which that method does not take: fix the offset instead.
+  ``mean()``, ``var()`` and ``mrl`` of a conjugate Bayesian ``Exponential``
+  warn where they are infinite because the rate's posterior shape is 1 or less.
 
 v0.34 (22 December 2026)
 ------------------------
