@@ -170,6 +170,14 @@ v0.35 (unreleased)
   Bounds on a parameter are the same to their last digits, and those on a curve
   to 2e-5 or better. A 99% bound on a parameter that has no end still takes
   minutes.
+- **A joint model's likelihood-ratio bounds on a parameter are about three to
+  five times faster (#1775).** ``param_cb`` with ``method="lr"`` searches with
+  the exact gradient of the likelihood, the movement of each item's nodes
+  included. ``cb`` uses it too and gains less, 1.2 to 2.2 times on the fits
+  measured. Every end compared is the same to 1e-10 or better. A fit with a
+  spread at 0 or a correlation at ±1, and one made with
+  ``integration="laplace"``, search as before and are no faster. The BCa bound
+  is not faster either.
 
 **Fixed.**
 
