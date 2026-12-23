@@ -1021,18 +1021,16 @@ class Copula:
         # One warning per fit: perfect dependence explains any runaway,
         # and a likelihood with no maximum why the search was not
         # verified.
-        if self._warn_if_perfectly_dependent(
-            data, theta
-        ) or self._warn_if_no_maximum(margin_models, data, theta):
+        fitted = [how == "MLE" or hasattr(m, "fit") for m in margins]
+        if self._warn_if_perfectly_dependent(data, theta):
             maximum = "no finite maximum"
+        elif self._warn_if_no_maximum(margin_models, data, theta):
+            maximum = "no finite maximum"
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif verified:
             maximum = "verified"
             self._warn_if_at_independence(data, theta)
-            self._warn_if_in_one_order(
-                data,
-                theta,
-                [how == "MLE" or hasattr(given, "fit") for given in margins],
-            )
+            self._warn_if_in_one_order(margin_models, data, theta, fitted)
         elif self._warn_if_unverified_dependence(data, theta):
             maximum = "no finite maximum"
         else:
@@ -1072,10 +1070,14 @@ class Copula:
         return False
 
     def _warn_if_in_one_order(
-        self, data: Any, theta: npt.NDArray, fitted: list
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
     ) -> None:
-        """Warn of a verified maximum that perfect dependence could have
-        given too (``fitted``: whether the fit estimated each margin); a
+        """Warn of an estimate that perfect dependence could have given
+        too (``fitted``: whether the fit estimated each margin); a
         family whose perfect-dependence check speaks first has nothing to
         say."""
 

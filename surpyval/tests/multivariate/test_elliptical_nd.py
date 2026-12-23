@@ -727,3 +727,33 @@ def test_1931_the_order_is_warned_of_where_a_margin_is_fitted():
     with pytest.warns(UserWarning, match="Series 0 and 1 are in the same"):
         model = Gaussian.fit(z, margins=[fitted, fitted, known])
     assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize("shift", [1e-4, 1e-3, 1e-2, 0.1])
+def test_1931_a_t_fit_of_a_series_and_its_shift_says_so_once(shift):
+    """Whatever the fit reports -- a maximum, no finite ``nu`` or a run to
+    the singular matrix -- it says once that the two series are in one
+    order."""
+    x = _fixed_by_another(lambda a: a + shift)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        StudentT.fit(x, margins=[sp.Weibull] * 3)
+    said = [
+        w
+        for w in caught
+        if "perfectly concordant" in str(w.message)
+        or "in the same order" in str(w.message)
+    ]
+    assert len(said) == 1
+
+
+def test_1931_the_order_is_said_beside_no_finite_nu(monkeypatch):
+    x = _fixed_by_another(lambda a: a + 0.01)
+    monkeypatch.setattr(
+        EllipticalCopulaND,
+        "_warn_if_no_maximum",
+        lambda self, *args: self.student,
+    )
+    with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
+        model = StudentT.fit(x, margins=[sp.Weibull] * 3)
+    assert model.maximum == "no finite maximum"

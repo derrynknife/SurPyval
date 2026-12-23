@@ -799,7 +799,11 @@ class EllipticalCopulaND(Copula):
         return self._warn_of_a_perfect_pair(data)
 
     def _warn_if_in_one_order(
-        self, data: Any, theta: npt.NDArray, fitted: list
+        self,
+        margin_models: list,
+        data: Any,
+        theta: npt.NDArray,
+        fitted: list,
     ) -> None:
         """Warn where two series are in one order in every row, near a
         singular matrix, and the fit estimated one of their margins. A
@@ -809,7 +813,10 @@ class EllipticalCopulaND(Copula):
         (#1931)."""
         from .copula import _perfect_dependence
 
-        if not self._nearly_singular(theta):
+        # (a fit that ran to a singular matrix has said so)
+        if not self._nearly_singular(theta) or self._runs_to_singular(
+            theta, margin_models, data
+        ):
             return
         for i, j in self.pairs:
             if not (fitted[i] or fitted[j]):
