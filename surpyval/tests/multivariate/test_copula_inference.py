@@ -607,3 +607,21 @@ def test_bca_refusals_are_unchanged_where_the_model_has_no_bootstrap():
         given.param_cb("theta", method="bca")
     with pytest.raises(ValueError, match=r"has no exact bound"):
         given.param_cb("theta", method="exact")
+
+
+def test_1900_the_likelihood_at_the_estimate_is_evaluated_once():
+    # (a Hessian's second differences ask for it twice per entry)
+    from surpyval.multivariate.parametric.copula._inference import _neg_ll_in
+
+    base, calls = np.array([0.5, 7.0, 2.0]), []
+
+    def rows(vector):
+        calls.append(vector.copy())
+        return -np.array([1.0, 3.0]) * np.sum((vector - 1.0) ** 2)
+
+    f = _neg_ll_in(rows, base, np.array([0, 2]), np.array([1.0, 2.0]))
+    first = f(np.array([0.5, 2.0]))
+    assert f(np.array([0.5, 2.0])) == first == 7.0 * (0.25 + 36.0 + 1.0)
+    assert len(calls) == 1
+    assert f(np.array([0.5, 3.0])) == 7.0 * (0.25 + 36.0 + 4.0)
+    assert len(calls) == 2

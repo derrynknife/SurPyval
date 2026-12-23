@@ -971,3 +971,69 @@ def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # the first search's upper side is the 5% quantile's at the first row
     assert found[1] is not None
     assert all(d <= sm._LR_NOISE for d in found if d is not None)
+
+
+@pytest.fixture(scope="module")
+def worn_out():
+    """A ``WeibullPH`` fit, its negative log-likelihood in ``(log(alpha),
+    log(beta), coef)``, and a function giving the time at which its ``Hf`` at a
+    covariate of 0.5 is what is asked."""
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=40)
+    x = 10 * rng.weibull(2, 40) * np.exp(-0.4 * z)
+    model = WeibullPH.fit(x, z[:, None])
+
+    def neg_ll(at):
+        log_H = np.exp(at[1]) * (np.log(x) - at[0]) + at[2] * z
+        return -np.sum(at[1] - np.log(x) + log_H - np.exp(log_H))
+
+    alpha, beta, coef = model.params
+
+    def when(H):
+        return alpha * (H * np.exp(-0.5 * coef)) ** (1 / beta)
+
+    return model, neg_ll, when
+
+
+@pytest.mark.parametrize("H", [600.0, 714.0, 760.0, 3000.0])
+def test_Hf_past_where_the_survival_is_a_double(worn_out, H):
+    # From Hf = 708.4 on the survival is below the smallest normal double:
+    # the upper end came back as 708.4 with no warning where only it is past
+    # there, and nan where the estimate is
+    model, neg_ll, when = worn_out
+    t = when(H)
+    start = np.array(model.params)
+    start[:2] = np.log(start[:2])
+    most = neg_ll(start) + chi2.ppf(0.95, 1) / 2
+
+    def log_H(at):
+        return np.exp(at[1]) * (np.log(t) - at[0]) + 0.5 * at[2]
+
+    want = [
+        np.exp(
+            sign
+            * minimize(
+                lambda at: sign * log_H(at),
+                start,
+                method="SLSQP",
+                constraints={
+                    "type": "ineq",
+                    "fun": lambda at: most - neg_ll(at),
+                },
+                options={"ftol": 1e-13, "maxiter": 300},
+            ).fun
+        )
+        for sign in (1, -1)
+    ]
+    assert want[1] > 2000
+    asked = {"on": "Hf", "method": "lr"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        both = model.cb(t, [0.5], **asked)
+        upper = model.cb(t, [0.5], alpha_ci=0.025, bound="upper", **asked)
+        lower = model.cb(t, [0.5], alpha_ci=0.025, bound="lower", **asked)
+        path = sp.CovariatePath.from_points([0.0], [[0.5]])
+        along = model.cb_tvc([t], path, **asked)
+    np.testing.assert_allclose(np.ravel(both), want, rtol=1e-6)
+    np.testing.assert_allclose(np.ravel([lower, upper]), want, rtol=1e-6)
+    np.testing.assert_allclose(np.ravel(along), want, rtol=1e-6)

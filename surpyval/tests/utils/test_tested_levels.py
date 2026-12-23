@@ -190,6 +190,25 @@ def test_a_level_that_is_refused_is_refused_alone(weibull, alpha):
     assert _said(call) == []
 
 
+@pytest.mark.parametrize(
+    "ask, words",
+    [
+        (lambda m, **k: m.param_cb("beta", bound="both", **k), "'bound'"),
+        (lambda m, **k: m.param_cb("nope", **k), "Unknown parameter 'nope'"),
+        (lambda m, **k: m.cb(50, on="nope", **k), "'on'"),
+        (lambda m, **k: m.cs_cb(-1, 50, **k), "a window x"),
+    ],
+    ids=["bound", "parameter", "on", "window"],
+)
+def test_a_wrong_argument_is_refused_alone(weibull, ask, words):
+    # (every model's: test_cb_method_lr_refuses_before_it_says_so)
+    def call():
+        with pytest.raises(ValueError, match=words):
+            ask(weibull, alpha_ci=0.001, method="lr")
+
+    assert _said(call) == []
+
+
 def _renewal_at_its_edge():
     x = [1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2]
     i = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3]

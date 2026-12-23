@@ -651,6 +651,19 @@ def test_a_function_at_time_0_is_known(rows):
     assert len(said) == 1
 
 
+def test_an_upper_bound_of_1_on_ff_cannot_be_short():
+    # It is the most ff can be, as 0 is the least sf can be
+    model = _quietly(RAN_OFF)
+    for on in ("ff", "F"):
+        found, said = _said(
+            lambda: model.cb(20.0, on=on, bound="upper", method="lr")
+        )
+        assert float(found) == 1 and said == [], on
+    # A lower bound of 1 is at the wrong end, and can be
+    found, said = _said(lambda: model.cb(20.0, on="ff", method="lr"))
+    assert found[1] == 1 and len(said) == 1
+
+
 def test_only_the_power_law_is_named_so():
     # Towards the family's other limit (as ``mu`` grows, a Frechet) the
     # bounds are right, or a little short (#2084)
