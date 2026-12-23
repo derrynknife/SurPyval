@@ -1623,15 +1623,18 @@ class _NextToALimit:
         """What a function's bounds are asked for with (``limit_fns``)."""
         return self
 
-    def _lr_plain_fns(self, kind: str, args: Any) -> list:
+    def _lr_plain_fns(self, *args: Any) -> list:
         """The functions of the limit's parameters, each with the same
         function of the member's."""
-        return list(
-            zip(
-                self._limit._lr_plain_fns(kind, args),
-                self._family._lr_plain_fns(kind, args),
-            )
-        )
+        return self._in_pairs("_lr_plain_fns", *args)
+
+    def _cs_plain_fns(self, *args: Any) -> list:
+        """``_lr_plain_fns``, of the hazard over a window (``cs_cb``)."""
+        return self._in_pairs("_cs_plain_fns", *args)
+
+    def _in_pairs(self, name: str, *args: Any) -> list:
+        models = self._limit, self._family
+        return list(zip(*(getattr(m, name)(*args) for m in models)))
 
     def _cb_lr_at(
         self,
