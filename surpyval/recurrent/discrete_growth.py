@@ -884,7 +884,9 @@ class _GompertzCurve:
     LAGS = (-6.0, -3.0, -1.5, -0.5, 0.5, 1.5, 3.0, 6.0)
     PACES = (0.001, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97)
     EDGE = 1e-9
-    FARTHEST = 15.0
+    #: How fast (``-log(c)``) a curve is that rises between two stages.
+    JUMPS = (0.7, 1.5, 3.0, 6.0)
+    FARTHEST = 200.0
     TRIES = 20
 
     def __init__(self, model: DiscreteGrowthModel) -> None:
@@ -907,10 +909,16 @@ class _GompertzCurve:
         #: The best curve at each node of the grid and its deviance.
         self.nodes: list[tuple[float, np.ndarray]] = []
         with np.errstate(all="ignore"), ignoring_warnings():
-            for lag in self.LAGS:
-                for c in self.PACES:
-                    q = self._node(lag, c)
-                    self.nodes.append((self.deviance(q), q))
+            slow = [(lag, c) for lag in self.LAGS for c in self.PACES]
+            halfway = np.linspace(self.first - 0.5, self.stage.max() + 0.5, 8)
+            fast = [
+                ((at - self.first) * jump, np.exp(-jump))
+                for at in halfway
+                for jump in self.JUMPS
+            ]
+            for lag, c in slow + fast:
+                q = self._node(lag, float(c))
+                self.nodes.append((self.deviance(q), q))
 
     def curve(self, q: np.ndarray, s: Any) -> tuple[Any, np.ndarray]:
         """The reliability at the stages ``s`` and its derivatives by
@@ -982,23 +990,30 @@ class _GompertzCurve:
         the peaks over the grid, the furthest three. (From a node's best
         curve a search can go nowhere: where that is flat, neither ``lag``
         nor ``c`` changes it.)"""
-        shape = (len(self.LAGS), len(self.PACES))
-        curves: dict = {}
-        far = np.full(shape, -np.inf)
-        for k, (dev, q) in enumerate(self.nodes):
-            if dev < crit:
-                at = np.unravel_index(k, shape)
-                far[at], curves[at] = self._furthest(q, stage, crit, sign, 2)
-        padded = np.pad(far, 1, constant_values=-np.inf)
-        peaks = [
-            at
-            for at in curves
-            if far[at]
-            >= np.max(padded[at[0] : at[0] + 3, at[1] : at[1] + 3]) - 1e-12
-            and np.isfinite(far[at])
-        ]
-        peaks.sort(key=lambda at: -far[at])
-        return [self.fit, *(curves[at] for at in peaks[:3])]
+        slow = len(self.LAGS) * len(self.PACES)
+        grids = (
+            (self.nodes[:slow], (len(self.LAGS), len(self.PACES))),
+            (self.nodes[slow:], (-1, len(self.JUMPS))),
+        )
+        peaks = []
+        for nodes, shape in grids:
+            found = [
+                (
+                    self._furthest(q, stage, crit, sign, 2)
+                    if dev < crit
+                    else (-np.inf, q)
+                )
+                for dev, q in nodes
+            ]
+            far = np.reshape([value for value, _ in found], shape)
+            padded = np.pad(far, 1, constant_values=-np.inf)
+            for k, (value, q) in enumerate(found):
+                i, j = np.unravel_index(k, far.shape)
+                around = padded[i : i + 3, j : j + 3]
+                if np.isfinite(value) and value >= np.max(around) - 1e-12:
+                    peaks.append((value, q))
+        peaks.sort(key=lambda peak: -peak[0])
+        return [self.fit, *(q for _, q in peaks[:3])]
 
     def _furthest(
         self,
