@@ -295,7 +295,7 @@ def incidence_with_failures(
 
 #: The probabilities another cause's fall is taken between, and how narrow
 #: it is, relative to F_k at its end, to be split at.
-_FALL = np.array([1e-13, 1 - 1e-13])
+FALL_BETWEEN = np.array([1e-13, 1 - 1e-13])
 _NARROW = 0.05
 
 
@@ -308,7 +308,7 @@ def narrow_falls(
     :func:`incidence_on_probability_scale`.
 
     ``falls`` are the times between which each other cause's survival falls
-    (from its quantiles at ``_FALL``) and ``failure`` the cause's
+    (from its quantiles at ``FALL_BETWEEN``) and ``failure`` the cause's
     :math:`F_k`. Where a fall is narrow on the probability scale the
     adaptive rule can settle on subintervals that hold it between their
     end and their outermost node, and report a small error. With a break

@@ -50,7 +50,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
-    _FALL,
+    FALL_BETWEEN,
     block_diagonal,
     delta_variance,
     first_failures,
@@ -2699,7 +2699,7 @@ def _fall(model: Any) -> tuple[float, float]:
     """The times between which the survival of a continuous cause falls,
     from its mass at 0 to its cure fraction, if any."""
     start = float(getattr(model, "f0", 0) or 0)
-    p = start + (_ff_limit(model) - start) * _FALL
+    p = start + (_ff_limit(model) - start) * FALL_BETWEEN
     lo, hi = np.asarray(model.qf(p), dtype=float).ravel()
     return float(lo), float(hi)
 

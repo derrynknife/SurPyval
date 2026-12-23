@@ -60,7 +60,7 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
-    _FALL,
+    FALL_BETWEEN,
     block_diagonal,
     delta_variance,
     first_failures,
@@ -1934,7 +1934,7 @@ def _incidence_at(
     with np.errstate(all="ignore"), ignoring_warnings():
         falls = []
         for m in others:
-            lo, hi = np.asarray(_quantile_at(m, at)(_FALL), dtype=float)
+            lo, hi = np.asarray(_quantile_at(m, at)(FALL_BETWEEN), dtype=float)
             falls.append((float(lo), float(hi)))
         return incidence_with_failures(
             np.asarray(upper, dtype=float),
