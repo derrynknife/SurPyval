@@ -308,9 +308,8 @@ def _univariate():
             fitters=(),
             data=beta4_interior_data,
             x=np.array([2.8, 3.1, 3.5, 3.9, 4.2]),
-            # (the Wald mrl_cb's checks take 100 to 150 s each on one
-            # core, the bootstrap and BCa sweeps 40 to 60 s, as the
-            # fixture's case is all slow)
+            # (the Wald mrl_cb's checks take 60 to 80 s each, the bootstrap
+            # and BCa sweeps 30 to 40 s; the fixture's case is all slow too)
             slow=frozenset({"*"}),
         )
     )
