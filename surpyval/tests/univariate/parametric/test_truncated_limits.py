@@ -185,6 +185,47 @@ def test_a_birnbaum_saunders_goes_to_the_maximum_above_the_limit():
     assert another_peak(sp.LogNormal, model.surv_data, *at) is None
 
 
+def test_a_birnbaum_saunders_above_its_limits_goes_to_the_higher_peak():
+    # No limit is above the first peak (alpha 3.42, beta 54.2), and the
+    # search from the ordinary start stopped there and said nothing
+    x = [65.488, 191.125, 1.871, 42.093, 5.654, 191.125, 191.125, 44.556]
+    c = [0, 1, 0, 0, 0, 1, 1, 0]
+    model, said = fitted(sp.BirnbaumSaunders, x=x, c=c, tl=1.021)
+    assert model.maximum == "verified" and said == []
+    np.testing.assert_allclose(model.params, [7.12, 5.80], rtol=2e-3)
+
+    def neg_ll(alpha, beta):
+        return model.dist._neg_ll_func(
+            model.surv_data, alpha, beta, 0.0, 0.0, 1.0
+        )
+
+    first = neg_ll(3.42, 54.2)
+    assert model.neg_ll() < first - 0.07
+    assert first < birnbaum_saunders_limit(model.surv_data)[0]
+    # The least over a grid of both is this fit's
+    least = min(
+        neg_ll(a, b)
+        for a in np.geomspace(0.5, 50, 60)
+        for b in np.geomspace(0.05, 5e3, 60)
+    )
+    assert model.neg_ll() <= least < model.neg_ll() + 0.01
+
+
+def test_a_higher_peak_at_five_times_the_alpha_is_found():
+    x = [9.407, 1.217, 4.506, 4.663, 1.974, 4.853, 3.658, 4.437, 1.071]
+    x += [37.423, 2.753, 2.515, 34.633, 0.367, 8.665, 6.019, 12.369, 26.713]
+    x += [1.172, 4.883, 2.493, 9.984, 5.788, 11.822, 1.338, 33.001, 7.959]
+    x += [4.528, 1.426, 0.252, 1.495, 4.95, 40.354, 2.403]
+    model, said = fitted(sp.BirnbaumSaunders, x=x, tr=53.11460997)
+    assert model.maximum == "verified" and said == []
+    # (the first peak is at alpha 1.562, beta 4.734)
+    first = model.dist._neg_ll_func(
+        model.surv_data, 1.562, 4.734, 0.0, 0.0, 1.0
+    )
+    assert model.params[0] == pytest.approx(5.2 * 1.562, rel=0.02)
+    assert first - model.neg_ll() == pytest.approx(0.0125, abs=1e-4)
+
+
 def test_the_birnbaum_saunders_limits_on_censored_rows():
     data = sp.SurpyvalData(
         x=[[3, 3], [4, 4], [5, 7], [6, 6], [2.5, 2.5], [8, 8], [2, 2]],

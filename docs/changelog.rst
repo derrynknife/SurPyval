@@ -813,6 +813,49 @@ v0.35 (unreleased)
   none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
   searched again too, so bootstrap bounds can move, and a bootstrap on such
   data takes 2 to 5 times as long. No other family's estimates change.
+- **The restricted mean time lost of a parametric competing-risks model is
+  right at any horizon, and for a cause on counts (#2043).**
+  ``ParametricCompetingRisks.rmtl`` came back as 0, or as a part of the answer,
+  with no warning, where ``tau`` was some hundreds of times the lives or more,
+  and ``rmtl_diff`` with it. For a cause on counts (``Geometric``, ``Poisson``,
+  ...) it was off at any horizon, by 9% on one example. It is now as accurate
+  as ``cif``, and faster. An unknown event is refused before anything is said
+  of the level.
+- **A Bayesian competing-risks regression given several covariate rows says
+  what to call instead (#2043).** The refusal named the call that it had
+  refused.
+- **A truncated** ``BirnbaumSaunders`` **fit with an** ``alpha`` **above 1.2
+  goes to a higher maximum where there is one (#2043).** It is compared with
+  fits at larger values of ``alpha``. About 1 in 40 such samples had stopped at
+  the lower of two maxima and said ``"verified"``; **their estimates move**,
+  and their Wald bounds can get much wider, as so flat a likelihood asks: the
+  median's from 38.7 to 107 to 0.63 to 63 on one sample.
+- **Likelihood-ratio bounds on the functions of a** ``ChangePoint`` **reach the
+  end of their region (#1922).** ``cif_cb``, ``iif_cb``, ``mtbf_cb``,
+  ``expected_events_cb``, ``next_failure_sf_cb`` and the others could stop
+  short, often with no warning: on 168 simulated fits 136 of 4,194 ends were
+  more than 0.1% short, and 51 did not warn. Some on left-truncated failures to
+  a power law, on right-truncated data and on a base model of your own may
+  still be short, and warn. The 99% upper bound on the expected events of the
+  issue's example is 1.4928; it was 1.1751. These bounds take about 1.7 times
+  as long, and the first on a fit, where it took 0.2 to 0.3 s, up to 3 s.
+- **A Student-t copula whose** ``nu`` **runs off to the Gaussian copula keeps
+  its other standard errors (#2043).** They, and the Wald bounds, are those
+  with ``nu`` held there; they could be ``nan``, or wrong (0.026 for 0.033 on
+  one fit). ``nu`` itself has none. A vine with a Student-t pair does the same,
+  and its warning names each ``nu`` that ran off.
+- **The mean of a regression whose lives are very close together is right
+  (#2043).** ``mean()``, and ``mean_tvc()`` at covariates that do not change,
+  could be off by up to the spread of the lives, with no warning, where nearly
+  all of them end next to a power of 2: 1024.000 for 1023.923 on 20 lives.
+  Other means do not change.
+- **Far bounds of an offset model are searched for along the family's ridge
+  (#2043).** On a ``LogNormal``, ``Weibull``, ``Gamma`` or ``LogLogistic`` with
+  an offset, a likelihood-ratio bound on a function (``cb``, ``cs_cb``,
+  ``quantile_cb``) could end short and warn that it was not confirmed, on about
+  1 ``LogNormal`` fit in 40. It was mostly short by less than 1e-4 of itself,
+  but with a limited share as well a quantile's lower bound was 0.398 where it
+  is -2.372. Such a bound now reaches its end and is confirmed there.
 
 v0.34 (22 December 2026)
 ------------------------
