@@ -239,6 +239,7 @@ class BayesianMultiState(SerialisableMixin):
         alpha_ci`` (equal-tailed, over the joint draws). Two-sided adds a
         last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         return self._summarise("P", x, state, s, from_state, levels)
 
@@ -266,6 +267,7 @@ class BayesianMultiState(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval on the population's expected time in
         ``state`` from ``s`` to ``x``."""
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         return self._summarise("los", x, state, s, from_state, levels)
 
@@ -293,6 +295,7 @@ class BayesianMultiState(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval for a parameter of one transition's
         distribution, the transition as ``(from, to)``."""
+        check_alpha_ci(alpha_ci)
         if transition not in self.models:
             raise ValueError(
                 f"No transition {transition!r}; the transitions are "
@@ -307,6 +310,7 @@ class BayesianMultiState(SerialisableMixin):
 
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each transition's fit in words, one after another."""
+        check_alpha_ci(alpha_ci)
         names = self.transitions.transition_names()
         return "\n\n".join(
             f"Transition {name}\n" + fit.summary(alpha_ci)
@@ -527,6 +531,7 @@ class BayesianMultiStateRegression(BayesianMultiState):
     ) -> npt.NDArray:
         """A credible interval on the state occupation probability at
         the covariate row ``Z``."""
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         return self._summarise(
             "P", x, state, s, from_state, levels, self._z(Z)
@@ -560,6 +565,7 @@ class BayesianMultiStateRegression(BayesianMultiState):
     ) -> npt.NDArray:
         """A credible interval on the expected time in ``state`` at the
         row ``Z``."""
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         return self._summarise(
             "los", x, state, s, from_state, levels, self._z(Z)
