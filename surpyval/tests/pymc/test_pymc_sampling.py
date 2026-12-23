@@ -114,6 +114,13 @@ def test_prior_from_model_refusals():
             )
 
 
+def test_issue_2043_prior_from_model_refuses_a_hazard_ratio():
+    old = sp.Weibull.fit([310, 520, 640, 790, 905, 1100, 1240], hr=2)
+    with pm.Model():
+        with pytest.raises(ValueError, match=r"hazard ratio \(hr = 2\)"):
+            prior_from_model(old)
+
+
 def test_prior_from_spec_uses_surpyval_parameter_order():
     with pm.Model() as m:
         prior_from_spec(

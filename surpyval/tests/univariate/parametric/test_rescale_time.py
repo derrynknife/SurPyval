@@ -270,6 +270,18 @@ def test_an_unfitted_mixture_refuses():
         surv.MixtureModel(surv.Weibull, 2).rescale_time(2.0)
 
 
+def test_a_restored_offset_moves_its_bound_and_names():
+    x = [22.0, 25.0, 27.0, 28.0, 30.0, 31.0, 34.0, 38.0]
+    model = surv.Weibull.fit(x, offset=True)
+    new = surv.from_dict(model.to_dict()).rescale_time(2.0)
+    with_data = model.rescale_time(2.0)
+    assert new.bounds == with_data.bounds == ((None, 11.0),) + model.bounds[1:]
+    assert (new.alpha, new.beta) == (with_data.alpha, with_data.beta)
+    # ... and a model from parameters names the new ones
+    given = surv.Weibull.from_params([100.0, 2.0]).rescale_time(2.0)
+    assert given.params[0] == 50.0 and given.alpha == 50.0
+
+
 # -- refusals ----------------------------------------------------------------
 
 

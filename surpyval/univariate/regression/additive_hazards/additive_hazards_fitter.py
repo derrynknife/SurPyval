@@ -51,6 +51,7 @@ keeps the hazard positive by construction, is the safer choice.
 
 from __future__ import annotations
 
+import functools
 import warnings
 from typing import Any
 
@@ -71,7 +72,10 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
 )
-from surpyval.univariate.regression._aliasing import dataframe_covariates
+from surpyval.univariate.regression._aliasing import (
+    collect_aliased,
+    dataframe_covariates,
+)
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.rng import as_generator
@@ -95,7 +99,7 @@ from .._fit_skeleton import (
     say_verdict,
     uniform_draws,
 )
-from .._prediction import ph_model_named
+from .._prediction import baseline_kind, ph_model_named
 from .._regression_fitter import RegressionFitter
 from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
@@ -156,8 +160,8 @@ class AdditiveHazardsFitter(
     by construction, is the safer choice for strongly protective
     covariates.
 
-    With a baseline that can concentrate at one time (every pre-built one
-    but the Exponential, and ``AH(Gompertz)``), the likelihood can have no
+    With a baseline that can concentrate at one time (every one of
+    SurPyval's of two parameters or more), the likelihood can have no
     highest point: see :doc:`/regression/parametric`. The fit is then the
     interior estimate, a local maximum, and the model's ``maximum`` is
     ``"local maximum"``.
@@ -663,6 +667,41 @@ class AdditiveHazardsFitter(
             )
         return (res, True) if verified else (None, False)
 
+    def _rate_absorbs(
+        self, center: bool, data: SurpyvalData, fixed: dict
+    ) -> bool:
+        """Whether the Exponential baseline's rate takes in a constant
+        among the covariates of ``data`` (#2049): whether the best fit
+        with the constant is one without it.
+
+        The hazard is ``rate + beta'Z``, and a constant moves the rate
+        alone, but the rate is above 0. The fit about the covariate means
+        has the mean hazard for its rate, which is above 0 whatever the
+        coefficients, so it always takes the constant in. It gives the
+        hazard at ``Z = 0``: above 0, that is the rate of the same fit
+        about ``Z = 0``. At or below 0 (covariates far from 0, say) no
+        rate is, and the constant's coefficient is needed. It is kept too
+        where the centred fit is not a verified maximum."""
+        if center:
+            return True
+        with ignoring_warnings(), collect_aliased():
+            try:
+                fit = self.fit(
+                    data.x,
+                    np.asarray(data.Z),
+                    c=data.c,
+                    n=data.n,
+                    t=data.t,
+                    fixed=dict(fixed) or None,
+                    center=True,
+                    w=data.w,
+                )
+            except ValueError:
+                return False
+        params = np.asarray(fit._eval_params(), dtype=float)
+        at_0 = params[0] - params[1:] @ np.asarray(fit.center, dtype=float)
+        return fit.maximum == "verified" and bool(at_0 > 0)
+
     # -- factory ----------------------------------------------------------
 
     @staticmethod
@@ -714,6 +753,12 @@ class AdditiveHazardsFitter(
         Z : array_like
             The covariate matrix (one row per observation). Rows with a
             missing or infinite covariate are dropped, with a warning.
+            On the Exponential baseline a constant column, or the last of
+            several that add up to one, is aliased, as in the other
+            regressions: the baseline's rate is a constant too. (Not
+            where the fit needs it, the hazard at ``Z = 0`` being
+            negative without it, nor where the fit without it is not a
+            verified maximum.)
         c : array_like, optional
             The censoring indicators (0 observed, 1 right, -1 left, 2
             interval).
@@ -785,6 +830,12 @@ class AdditiveHazardsFitter(
             LogLinearPhi.make_param_map,
             center=center,
             w=w,
+            absorbs=(
+                functools.partial(self._rate_absorbs, center)
+                if baseline_kind(self.dist) == "Exponential"
+                and self.dist.parameter_names[0] not in (fixed or {})
+                else None
+            ),
         )
         # Centred only with center=True (no ``kind``): the additive term
         # beta'Z does not reparameterise away from its origin, as the

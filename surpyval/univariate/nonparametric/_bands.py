@@ -131,10 +131,7 @@ def _critical_value(
 
         if standardized:
             # The standardized bridge as an Ornstein-Uhlenbeck process in
-            # log t, on a grid extrapolated in its spacing and its step
-            # (``_equal_precision_stays_below``). The grid in u = W(t) /
-            # (c sqrt(t)) used here before carried the chord's error and
-            # the grid's, about 3e-5 of c over some ranges.
+            # log t, by its eigenfunctions.
             return _equal_precision_stays_below(c, t_l, t_u, two_sided=True)
         # Hall-Wellner, u = W(t) / (c (1 + t)) = B(a) / c. Within
         # c^2 / 64 of either end of [0, 1] the bridge's standard
@@ -260,23 +257,42 @@ def _hall_wellner_stays_below(c: float, t_l: float, t_u: float) -> float:
     return _stays_below_line(c * (1 + t_l), c, t_l, t_u - t_l)
 
 
-# The ratio t_U / t_L up to which the equal precision band's boundary
-# c sqrt(t) is taken as its chord, which is within c sqrt(t) (r - 1)^2 / 32
-# of it: 1.3e-7 c sqrt(t) at r = 1.002, which moves P by about 3e-8. A
-# shorter range would need a grid finer than its steps' spread.
-_EP_CHORD = 1.002
+# The number of basis functions of the equal precision band's expansion
+# (``_equal_precision_stays_below``): 260 move P by under 2e-13, over
+# ranges t_U / t_L from 1 + 1e-10 to e^56.
+_EP_BASIS = 160
 
-# The equal precision grid's largest spacing (the coarser of the two).
-_EP_SPACING = 0.01
+# How far from the boundary a path can start and still reach it, in units
+# of sqrt(log(t_U / t_L)), its spread over the range: the chance of moving
+# further is below e^-70.
+_EP_REACH = 12.0
 
-# The equal precision grid's largest step, as the ratio t' / t (the
-# coarser of the two).
-_EP_STEP = 1.02
-# The grid's spacing as a part of a step's standard deviation, at most.
-_EP_PER_SD = 0.25
-# The fewest steps (the coarser of the two): with 2 and 4 the term after
-# the extrapolated one was about 3e-8 of P, with 8 and 16 below 3e-9.
-_EP_MIN_STEPS = 8
+
+@functools.lru_cache(maxsize=4)
+def _ep_basis(n: int) -> tuple[npt.NDArray, ...]:
+    """What the equal precision expansion needs of its ``n`` basis
+    functions f_k = (P_k - P_{k+2}) / sqrt(4 k + 6) on [-1, 1] (P the
+    Legendre polynomials; 0 at both ends, their derivatives orthonormal):
+    the Gauss-Legendre nodes z and w f_k(z), the same over [0, 1], and the
+    integrals of f_j f_k times 1, z and z^2. One set serves every range and
+    every critical value."""
+    z, w = np.polynomial.legendre.leggauss(n + 3)
+
+    def f(at: npt.NDArray) -> npt.NDArray:
+        P = np.polynomial.legendre.legvander(at, n + 1)
+        return (P[:, :-2] - P[:, 2:]) / np.sqrt(4 * np.arange(n) + 6)
+
+    F, half = f(z), (1 + z) / 2
+    weighted = F * w[:, None]
+    return (
+        z,
+        weighted,
+        half,
+        f(half) * (w[:, None] / 2),
+        F.T @ weighted,
+        (F * z[:, None]).T @ weighted,
+        (F * (z * z)[:, None]).T @ weighted,
+    )
 
 
 def _equal_precision_stays_below(
@@ -286,72 +302,66 @@ def _equal_precision_stays_below(
     ``two_sided`` P(\|B(a)\| / sqrt(a (1 - a)) <= c).
 
     With t = a / (1 - a) the standardized bridge is Y = W(t) / sqrt(t),
-    in log time s = log(t / t_l) a stationary Ornstein-Uhlenbeck process
-    (Y(s + h) given Y(s) = y is N(y / sqrt(q), (q - 1) / q), q = e^h),
-    which has no closed form for staying below a level. Its density on a
-    grid [min(c, 0) - 8.5, c] (below which a standard normal has 1e-17) is
-    propagated over n equal steps in log t, each weighted by the chance
-    that the Brownian motion between two grid points does not touch the
-    chord of the boundary c sqrt(t), 1 - exp(-2 sqrt(q) (c - y)(c - y') /
-    (q - 1)), as the two-sided band's search does. Its two errors are in
-    h^2, the grid spacing, and (q - 1)^2, the chord's, and each is
-    removed by Richardson extrapolation: spacings h and h / 2 (h at most a
-    quarter of a step's standard deviation, and 0.01), steps n and 2 n
-    (q at most 1.02, n at least 8). At c = 0 it reproduces Slepian's
-    (1962) arcsin(sqrt(t_l / t_u)) / pi to about 1e-10, and a grid four
-    times finer, in h and in q, agrees to about 3e-9. A range shorter than the
-    grid can resolve (t_u / t_l at most 1.002) is one chord, in closed
-    form (``_stays_below_line``).
+    in log time s = log(t / t_l) the stationary Ornstein-Uhlenbeck process
+    dY = -Y / 2 ds + dW, and the boundary is constant. So over a range of
+    length S = log(t_u / t_l) the chance is an eigenfunction sum,
 
-    Two-sided, the grid is [-c, c] and each step is weighted by the chance
-    of touching neither boundary, the product of the two (which neglects
-    touching both in one step: the steps keep q - 1 <= c^2 / 10, a step's
-    variance below a tenth of c^2, as the Hall-Wellner search does, and
-    the spacing at most c / 25). Over a range of one chord, where a path
-    has no time to reach -c from c (2 c at least ten of the range's
-    standard deviations), it is 1 - 2 (1 - the one-sided value).
+        sum_k (integral sqrt(phi) v_k)^2 e^{-lambda_k S},
+
+    v_k and lambda_k the solutions of -v'' / 2 + (y^2 / 8 - 1 / 4) v =
+    lambda v that are 0 at the boundaries (phi the normal density; the
+    generator made symmetric by v = sqrt(phi) times its eigenfunction).
+    There is no step in time. They are found by Galerkin's method on
+    polynomials (``_ep_basis``), whose error falls exponentially in their
+    number: at c = 0 the sum is Slepian's (1962) arcsin(sqrt(t_l / t_u)) /
+    pi to about 1e-14.
+
+    One-sided, the lower end is min(c, 0) - 8.5, below which a standard
+    normal has 1e-17. Over a short range only the paths that start within
+    d = ``_EP_REACH`` sqrt(S) of the boundary can reach it: those below
+    stay, and the sum is taken on [c - 2 d, c], over the starts in its
+    upper half. Two-sided, where no path can reach both boundaries
+    (c > d), it is 1 - 2 (1 - the one-sided value).
     """
-    from scipy.stats import norm
+    from scipy.linalg import eigh
+    from scipy.special import ndtr
 
-    r = t_u / t_l
-    if r <= _EP_CHORD and (not two_sided or 2 * c >= 10 * np.sqrt(1 - 1 / r)):
-        slope = c * (np.sqrt(t_u) - np.sqrt(t_l)) / (t_u - t_l)
-        one = _stays_below_line(c * np.sqrt(t_l), slope, t_l, t_u - t_l)
-        return 2.0 * one - 1.0 if two_sided else one
-    q_max = 1.0 + min(_EP_STEP - 1.0, 0.1 * c**2) if two_sided else _EP_STEP
-    # At least 8 steps: below that the next term after the extrapolated
-    # one is about 1e-7 (3e-8 at 8 and 16).
-    n = max(_EP_MIN_STEPS, int(np.ceil(np.log(r) / np.log(q_max))))
+    S = np.log(t_u / t_l)
+    reach = _EP_REACH * np.sqrt(S)
+    separate = two_sided and c > reach
+    if two_sided and not separate:
+        half_width, short = c, False
+    else:
+        half_width = (c - (min(c, 0.0) - 8.5)) / 2
+        short = half_width > reach
+        half_width = min(half_width, reach)
+    mid = c - half_width
+    z, weighted, z_up, weighted_up, one, first, second = _ep_basis(_EP_BASIS)
 
-    def on_grid(h: float, steps: int) -> float:
-        q = r ** (1.0 / steps)
-        lo = -c if two_sided else min(c, 0.0) - 8.5
-        y = np.linspace(lo, c, int(np.ceil((c - lo) / h)) + 1)
-        w = np.full(y.size, y[1] - y[0])
-        w[[0, -1]] *= 0.5
-        s = np.sqrt((q - 1.0) / q)
-        K = norm.pdf((y[None, :] - y[:, None] / np.sqrt(q)) / s) / s
-        A = 2.0 * np.sqrt(q) / (q - 1.0)
-        K *= -np.expm1(-A * np.outer(c - y, c - y))
-        if two_sided:
-            K *= -np.expm1(-A * np.outer(c + y, c + y))
-        K *= w[:, None]
-        g = norm.pdf(y)
-        for _ in range(steps):
-            g = g @ K
-        return float(g @ w)
+    def starts(at: npt.NDArray, basis: npt.NDArray) -> npt.NDArray:
+        """The integrals of sqrt(phi) times the basis functions."""
+        y = mid + half_width * at
+        return half_width * (
+            (np.exp(-(y**2) / 4) / (2 * np.pi) ** 0.25) @ basis
+        )
 
-    # The spacing from the smaller steps' standard deviation.
-    q2 = r ** (0.5 / n)
-    h = min(_EP_SPACING, _EP_PER_SD * np.sqrt((q2 - 1.0) / q2))
-    if two_sided:
-        h = min(h, c / 25.0)
-
-    def in_h(steps: int) -> float:
-        return (4.0 * on_grid(h / 2, steps) - on_grid(h, steps)) / 3.0
-
-    coarse, fine = in_h(n), in_h(2 * n)
-    return (4.0 * fine - coarse) / 3.0
+    # The energy with 1 / 4 added, which is positive definite and near a
+    # multiple of the identity: its eigenvalues against the mass matrix,
+    # inverted, are 1 / (lambda + 1 / 4), accurate where they matter.
+    energy = (half_width / 8) * (
+        mid**2 * one + 2 * mid * half_width * first + half_width**2 * second
+    )
+    energy[np.diag_indices_from(energy)] += 0.5 / half_width
+    nu, v = eigh(half_width * one, energy)
+    # The terms that are not 0 in double precision
+    kept = nu > S / 700
+    nu, v = nu[kept], v[:, kept]
+    ends = starts(z, weighted) @ v
+    begins = starts(z_up, weighted_up) @ v if short else ends
+    p = float(np.sum(begins * ends / nu * np.exp(-S * (1 / nu - 0.25))))
+    if short:
+        p += float(ndtr(mid))
+    return 2.0 * p - 1.0 if separate else p
 
 
 @functools.lru_cache(maxsize=256)
@@ -417,6 +427,7 @@ class BandsMixin:
         R: npt.NDArray
         model: str
         greenwood: npt.NDArray
+        support: tuple[float, float] | None
         data: dict[str, Any]
         _band_n: float | None
         _band_excluded: tuple[int, int] | None
@@ -1190,6 +1201,7 @@ class BandsMixin:
         alpha_ci: float,
         n_boot: int,
         random_state: Any,
+        asked: npt.ArrayLike,
     ) -> npt.NDArray:
         """The percentile bootstrap bounds of the survival function,
         ``[upper, lower]`` when two-sided (as ``_survival_cb`` gives
@@ -1202,7 +1214,14 @@ class BandsMixin:
         Hinkley 1997, section 5.2 and 3.5). With ``interp='step'`` the
         refits are read at ``x`` itself; otherwise at the estimate's own
         times, and the bounds interpolated between them as the Wald and
-        likelihood-ratio bounds are."""
+        likelihood-ratio bounds are. ``asked`` is the times the caller
+        asked for: before the first of the estimate's (a survival of 1 in
+        every refit) and past its range the refits are not read, and no
+        warning is of them."""
+        first, last = float(self.x[0]), float(self.x[-1])
+        upper = last if self.support is None else float(self.support[1])
+        times = np.atleast_1d(np.asarray(asked, dtype=float))
+        shown = np.minimum(times[(times >= first) & (times <= upper)], last)
         weighted = bool(getattr(self, "weighted", False))
         rs = self._case_resampling(weighted)
         rng = as_generator(random_state)
@@ -1217,7 +1236,10 @@ class BandsMixin:
             fits = bootstrap_draws(rs, at_x, n_boot, rng)
             fits.warn(likelihood=False, advice="treat the bounds as rough")
             draws = fits.values.reshape(-1, at.size)
-            out = percentile_interval(draws, alpha_ci, bound)
+            read = np.isin(at, shown) if interp == "step" else shown.size > 0
+            out = percentile_interval(
+                draws, alpha_ci, bound, read=np.broadcast_to(read, at.shape)
+            )
             if interp != "step" and draws.shape[0] < 2:
                 # No interval at the estimate's times (fewer than 2
                 # refits, said by percentile_interval): none between them.

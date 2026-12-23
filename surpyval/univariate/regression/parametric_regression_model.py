@@ -24,6 +24,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -339,7 +340,9 @@ class ParametricRegressionModel(
     #: maximum"``, each as the fit's warnings say (principles 12 and 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
-    #: last failure (``additive_hazards._ridge``);
+    #: last failure (``additive_hazards._ridge``), and for a fit to
+    #: truncated data whose likelihood is higher at another peak
+    #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
     #: Whether the model was fitted to time-varying covariates
@@ -797,6 +800,9 @@ class ParametricRegressionModel(
                         out.center.size, len(params) - k_dist
                     )
                 )
+        else:
+            # Fitted at Z = 0 always, one entry a stress column
+            out.center = np.zeros(out._n_covariates())
         restore_covariate_meta(out, model_dict)
 
         if "covariance" in model_dict:
@@ -842,6 +848,9 @@ class ParametricRegressionModel(
         """
         Zp = prepare_Z(Z, self.feature_names, self._model_spec)
         self._check_covariate_width(Zp)
+        if self._is_linear_predictor():
+            # (every function reads several values as rows, as qf does)
+            return one_value_per_row(Zp, self._n_covariates())
         return Zp
 
     def _check_covariate_width(self, Z: Any) -> None:
@@ -1303,7 +1312,13 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
-        if self.maximum == "local maximum":
+        if self.maximum == "local maximum" and not self._is_additive():
+            out += (
+                "\nMaximum             : local. From another start the "
+                "likelihood is higher"
+                "\n                      (see the fit's warning)."
+            )
+        elif self.maximum == "local maximum":
             out += (
                 "\nMaximum             : local. The likelihood has no "
                 "highest point for this data,"
@@ -1930,26 +1945,18 @@ class ParametricRegressionModel(
             u = np.tile(u, shape[0])
             rows = np.repeat(rows, shape[1], axis=0)
         else:
-            check_paired_rows(u.size, rows.shape[0])
+            check_paired_rows(u.size, rows.shape[0], at="probability")
             size = max(u.size, rows.shape[0])
             u = np.broadcast_to(u, (size,))
             rows = np.broadcast_to(rows, (size, rows.shape[1]))
+        params = self._eval_params()
         rows = np.asarray(self._centred(rows), dtype=float)
+        rows = self._without_rounding(rows, params)
         outside = warn_outside_unit_interval(u)
         u = np.where(outside, np.nan, u)
-        params = self._eval_params()
         out = times_at_probability(self, params, rows, u)
         if self._is_additive():
             finite = np.isfinite(out)
-            rounded = finite & self._rounded_below_0(
-                np.where(finite, out, 0.0), rows
-            )
-            if rounded.any():
-                # The baseline's own quantile, as for sf there
-                centre = np.zeros((int(rounded.sum()), rows.shape[1]))
-                out[rounded] = times_at_probability(
-                    self, params, centre, u[rounded]
-                )
             beyond = self._outside_support(
                 np.where(finite, out, 0.0), rows, finite, stacklevel=5
             )
@@ -2017,30 +2024,34 @@ class ParametricRegressionModel(
         else:
             from .tvc_schedule import StepSchedule
 
-            rows = self._rows_without_rounding(rows)
             for j in np.flatnonzero(known):
                 out[j] = self.mean_tvc(StepSchedule.constant(rows[j]))
         return out[0] if out.size == 1 else out
 
-    def _rows_without_rounding(self, rows: npt.NDArray) -> npt.NDArray:
-        """The covariate ``rows`` for :meth:`mean`, with each one of an
-        additive hazards model where ``beta'(Z - center)`` is below 0 by
-        no more than its rounding error (``_covariate_rounding``) taken as
-        the centre itself, where it is 0: a hazard read as negative by
-        rounding alone made the mean ``nan`` at the covariate means of a
-        centred fit. Not on a baseline whose least hazard is above 0,
+    def _without_rounding(
+        self, rows_c: npt.NDArray, params: Any, center: Any = None
+    ) -> npt.NDArray:
+        """The centred covariate rows ``rows_c`` (about ``center``, the
+        model's by default) with each one of an additive hazards model
+        where ``beta'(Z - center)`` is below 0 by no more than its rounding
+        error (``_covariate_rounding``) taken as the centre itself, where
+        it is 0. A hazard read as negative by rounding alone, where the
+        baseline's is smaller still, made what is read along a path, the
+        mean and a far quantile ``nan`` or ``-inf`` at the covariate means
+        of a centred fit. Not on a baseline whose least hazard is above 0,
         which the rounding cannot make negative."""
-        params = self._eval_params()
+        params = np.asarray(params, dtype=float)
         if not self._is_additive() or self._hazard_floor(params)[0] == "param":
-            return rows
-        rows_c = np.asarray(self._centred(rows), dtype=float)
+            return rows_c
+        rows_c = np.asarray(rows_c, dtype=float)
         with np.errstate(invalid="ignore"):
             b = rows_c @ params[self.k_dist :]
-            snap = (b < 0) & (b >= -self._covariate_rounding(rows_c, params))
-        if not snap.any():
-            return rows
-        at = np.zeros(rows.shape[1]) if self.center is None else self.center
-        return np.where(snap[:, None], at, rows)
+            snap = (b < 0) & (
+                b >= -self._covariate_rounding(rows_c, params, center)
+            )
+        if not np.any(snap):
+            return rows_c
+        return np.where(np.asarray(snap)[..., None], 0.0, rows_c)
 
     def likelihood_ratio_test(self) -> dict:
         """
@@ -2373,8 +2384,8 @@ class ParametricRegressionModel(
             What is bounded: ``"param"`` (:meth:`param_cb`, the default),
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
             (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
-            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
-            it.
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional

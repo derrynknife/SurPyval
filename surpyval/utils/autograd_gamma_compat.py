@@ -48,6 +48,7 @@ from autograd.tracer import getval
 from scipy.special import betainc as _sc_betainc
 from scipy.special import betaincc as _sc_betaincc
 from scipy.special import digamma as _sc_digamma
+from scipy.special import exp1 as _sc_exp1
 from scipy.special import gammainc as _sc_gammainc
 from scipy.special import gammaincc as _sc_gammaincc
 from scipy.special import gammaln as _sc_gammaln
@@ -154,6 +155,27 @@ _PQ_TERMS = 5000
 _PQ_TOL = 4e-16
 
 
+#: The shape below which ``d log Q / da`` is from its expansion at 0, whose
+#: error, of order ``(a log x)^2``, is below that of ``1 - P`` there.
+_SMALL_SHAPE = 1e-8
+
+
+def _d_log_q_small_shape(a: npt.NDArray, x: npt.NDArray) -> npt.NDArray:
+    """``d log Q / da`` at a shape ``a`` next to 0 and an ``x`` up to 1.
+
+    ``Gamma(a, x) = E1(x) + a J(x) + ...`` with ``J`` the integral of
+    ``log(t) e^-t / t`` from ``x`` up, and ``-psi(a) = 1 / a + gamma +
+    ...``, so it is ``1 / a + gamma + J / E1``. ``J`` is integrated term
+    by term, its constant the coefficient of ``a`` in ``Gamma(a)``."""
+    lx = np.log(x)
+    j = np.euler_gamma**2 / 2 + np.pi**2 / 12 - lx**2 / 2
+    term = np.ones(x.shape)
+    for k in range(1, 21):  # (x^k / k!, below 1e-18 at the last)
+        term = term * -x / k
+        j = j - term * (lx / k - 1.0 / k**2)
+    return 1.0 / a + (np.euler_gamma + j / _sc_exp1(x))
+
+
 def _log_pq_shape_derivatives(a: npt.NDArray, x: npt.NDArray) -> tuple:
     """``(d log P / da, d log Q / da, converged)`` of the regularised
     incomplete gamma at shapes ``a > 0`` and times ``0 < x < inf``,
@@ -207,7 +229,12 @@ def _log_pq_shape_derivatives(a: npt.NDArray, x: npt.NDArray) -> tuple:
             )
             p_val = np.exp(log_p)
             d_log_p[series] = dlp
-            d_log_q[series] = -p_val / (1.0 - p_val) * dlp
+            dlq = -p_val / (1.0 - p_val) * dlp
+            # (at a shape next to 0, P is 1 to rounding)
+            small = aa < _SMALL_SHAPE
+            if np.any(small):
+                dlq[small] = _d_log_q_small_shape(aa[small], xx[small])
+            d_log_q[series] = dlq
             converged[series] = done
         frac = ~series
         if np.any(frac):
@@ -533,6 +560,11 @@ defvjp(
 # ---------------------------------------------------------------------------
 
 
+#: The x from which the asymptotic series of log Q in ``_gammainccln_raw``
+#: settles to rounding within the terms it takes, whatever the shape.
+_SERIES_FROM = 50.0
+
+
 def _gammainccln_raw(a: Boxable, x: Boxable) -> Boxable:
     a_arr, x_arr = np.broadcast_arrays(
         np.asarray(a, dtype=float), np.asarray(x, dtype=float)
@@ -548,7 +580,15 @@ def _gammainccln_raw(a: Boxable, x: Boxable) -> Boxable:
     #   log Q = (a-1) log x - x - log Gamma(a)
     #           + log(1 + (a-1)/x + (a-1)(a-2)/x^2 + ...)
     # is accurate; it is summed until the terms stop shrinking.
+    #
+    # At a small x only a shape below about 1e-256 has a Q so small, and
+    # the series is no use there. Q is a * E1(x) to a relative error of the
+    # order of a, so its log is exact.
     tail = (q < 1e-280) & (x_arr > a_arr) & np.isfinite(x_arr)
+    near = tail & (x_arr < _SERIES_FROM)
+    if np.any(near):
+        out[near] = np.log(a_arr[near]) + np.log(_sc_exp1(x_arr[near]))
+        tail &= ~near
     if np.any(tail):
         at, xt = a_arr[tail], x_arr[tail]
         total = np.ones_like(xt)

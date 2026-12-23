@@ -1270,20 +1270,11 @@ def ran_off(fit_said: list[str]) -> bool:
     return any("no finite maximum" in text.lower() for text in fit_said)
 
 
-def known_limit(
-    case: Case, f: Finding, side: int, fit_said: list[str]
-) -> bool:
-    """The entries of ``docs/Trusting a Bound.rst``, "Known limits", that
-    these models can meet, no wider than they are written there: "truncated
-    data" (#2100), short by any amount; and "a distribution with an offset"
-    (#1926), short by up to 0.15% measured (0.2% here), and by up to 2.6%
-    (3% here) where the fit says that it has no finite maximum."""
-    short = side * (f.got - f.reference) < 0
-    if case.kind == "truncated" and short:
-        return True
-    if case.model != "Weibull offset" or not np.isfinite(f.off):
-        return False
-    return short and abs(f.off) <= (0.03 if ran_off(fit_said) else 0.002)
+def known_limit(case: Case, f: Finding, side: int) -> bool:
+    """The entry of ``docs/Trusting a Bound.rst``, "Known limits", that
+    these models can meet: "truncated data" (#2100), short by any
+    amount."""
+    return case.kind == "truncated" and side * (f.got - f.reference) < 0
 
 
 def check(case: Case, ask: Callable = surpyval_bound) -> Result:
@@ -1382,7 +1373,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     )
                     if math.isnan(value) and messages:
                         f.verdict = "no number"
-                    elif known_limit(case, f, side, out.fit_said):
+                    elif known_limit(case, f, side):
                         f.verdict = "known limit"
                     elif warned_of(name, messages):
                         f.verdict = "warned"

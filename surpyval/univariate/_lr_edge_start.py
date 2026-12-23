@@ -49,6 +49,12 @@ class EdgeStartSearch(PsiBoundSearch):
     on the way to the estimate is the bound where it is beyond the
     search's, and the side is then unsettled (``warn_unsettled``): it is a
     point of the region, not shown to be the extreme.
+
+    A function past the end of its scale at the estimate, short of the edge
+    (a survival of 1e-310, where the scale ends at the smallest normal
+    double, 2.2e-308), is at that edge as far as a search on the scale can
+    tell: where the usual one finds no answer there, this one looks from
+    elsewhere in the region too.
     """
 
     def run(
@@ -60,7 +66,15 @@ class EdgeStartSearch(PsiBoundSearch):
     ) -> tuple[float, float]:
         psi_hat = self.psi_of(self.theta_of(self.u_hat))
         if not np.isinf(psi_hat):
-            return super().run(want_lower, want_upper, seeds, trace)
+            usual = super().run(want_lower, want_upper, seeds, trace)
+            lost = (want_lower and np.isnan(usual[0])) or (
+                want_upper and np.isnan(usual[1])
+            )
+            if not lost or not (
+                psi_hat < self.ends[0] or psi_hat > self.ends[1]
+            ):
+                return usual
+            psi_hat = -np.inf if psi_hat < self.ends[0] else np.inf
         side = 1.0 if psi_hat > 0 else -1.0
         out = [psi_hat if want_lower else np.nan] + [
             psi_hat if want_upper else np.nan
@@ -108,7 +122,7 @@ class EdgeStartSearch(PsiBoundSearch):
         trace: list[npt.NDArray] | None,
     ) -> tuple[list[npt.NDArray], bool]:
         """The points of the region found so far to search from: of those
-        with the function inside its range, the one of least deviance, and
+        with the function inside its scale, the one of least deviance, and
         the one where it is furthest from the edge on ``side`` (1 upper, -1
         lower), if that is another; the latter alone where one parameter is
         free. And whether the function is at its other edge at one of them,
@@ -132,7 +146,7 @@ class EdgeStartSearch(PsiBoundSearch):
                     continue
                 if psi == -side * np.inf:
                     return [], True
-                if np.isfinite(psi):
+                if self.ends[0] <= psi <= self.ends[1]:
                     inside.append((float(deviance), side * float(psi), u))
         if not inside:
             return [], False

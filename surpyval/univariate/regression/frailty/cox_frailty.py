@@ -48,6 +48,7 @@ from scipy.optimize import minimize, minimize_scalar
 
 from surpyval._bootstrap import NO_REFITS
 from surpyval.serialisation import (
+    label_to_native,
     require_model_tag,
     stamp_schema,
     to_native,
@@ -1467,7 +1468,7 @@ class CoxFrailtyModel(_SharedFrailty):
             "h0": np.asarray(self.h0, float).tolist(),
             "H0": np.asarray(self.H0, float).tolist(),
             "parameter_names": list(self.parameter_names),
-            "group_labels": [str(g) for g in self.group_labels],
+            "group_labels": [label_to_native(g) for g in self.group_labels],
             "frailties": {str(k): float(v) for k, v in self.frailties.items()},
             "n_obs": int(self.n_obs),
             "n_events": int(self.n_events),

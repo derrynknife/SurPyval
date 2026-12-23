@@ -42,7 +42,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
 
 import autograd.numpy as np
 import numpy as onp
@@ -902,7 +902,8 @@ class ZeroInflatedModel(DistributionalRegressionModel):
     _repr_title = "Zero-Inflated Regression SurPyval Model"
 
     #: How the fit found its maximum: ``"two-stage"`` or ``"joint"``
-    #: (``None`` for a restored model).
+    #: (``None`` for a model restored from a file saved by SurPyval 0.34
+    #: or earlier, which does not say).
     fit_route: str | None = None
 
     @classmethod
@@ -937,7 +938,19 @@ class ZeroInflatedModel(DistributionalRegressionModel):
         return super().to_dict()
 
     def _subclass_dict_entries(self) -> dict:
-        return {"latency": self.latency.name}
+        out = {"latency": self.latency.name}
+        if self.fit_route is not None:
+            out["fit_route"] = self.fit_route
+        return out
+
+    @classmethod
+    def from_dict(cls, model_dict: dict) -> ZeroInflatedModel:
+        """Rebuild a model from its :meth:`to_dict` dictionary; it
+        predicts as the original did, and gives the same bounds where the
+        dictionary has a covariance."""
+        out = cast(ZeroInflatedModel, super().from_dict(model_dict))
+        out.fit_route = model_dict.get("fit_route")
+        return out
 
     @property
     def latency(self) -> Any:
