@@ -30,7 +30,7 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri, poch, stdtr
 
-from surpyval.utils.linalg import curvature_scales, numerical_hessian
+from surpyval.utils.linalg import _curvature_steps, numerical_hessian
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
@@ -56,6 +56,8 @@ _EDGE_EIGENVALUE = 1e-10
 #: How far below the maximum of its quadratic approximation the
 #: log-likelihood of a verified maximum may be (``_has_maximum``).
 _SHORT_OF_MAXIMUM = 1e-3
+#: The steps of that check, in standard errors of each coordinate alone
+_MAXIMUM_STEP = 0.1
 #: The most searches made on from an answer near a singular matrix that is
 #: not a maximum (``_search_theta``).
 _SEARCHES = 10
@@ -203,10 +205,26 @@ class EllipticalCopulaND(Copula):
     def _smallest_eigenvalue(self, theta: npt.NDArray) -> float:
         return float(onp.linalg.eigvalsh(self._split(theta)[0])[0])
 
-    def _runs_to_singular(self, theta: npt.NDArray) -> bool:
-        """Whether a fit without a maximum that reached ``theta`` ran to a
-        singular correlation matrix (rather than ``nu`` without bound)."""
+    def _nearly_singular(self, theta: npt.NDArray) -> bool:
         return self._smallest_eigenvalue(theta) < _NEARLY_SINGULAR
+
+    def _runs_to_singular(
+        self, theta: npt.NDArray, margin_models: list, data: Any
+    ) -> bool:
+        """Whether a fit that reached ``theta`` ran to a singular
+        correlation matrix: it is nearly one, and the search stopped at
+        the edge or the likelihood has no maximum in the correlations
+        there."""
+        smallest = self._smallest_eigenvalue(theta)
+        if smallest >= _NEARLY_SINGULAR:
+            return False
+        if smallest < _EDGE_EIGENVALUE:
+            return True
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        return not self._has_maximum(theta, dims, data.n, self.n_corr)
 
     def _has_maximum(
         self, theta: npt.NDArray, dims: list, weights: Any, entries: int
@@ -217,8 +235,10 @@ class EllipticalCopulaND(Copula):
         For a nearly singular correlation matrix, where the check of every
         fit (``verified_maximum``) cannot tell: its steps, a fixed part of
         each parameter, change the likelihood by less than its rounding.
-        The steps here are half of the change in a coordinate that lowers
-        the log-likelihood by one half, so far above the rounding. A
+        The steps here are a tenth (``_MAXIMUM_STEP``) of the change in a
+        coordinate that lowers the log-likelihood by one half, so above
+        the rounding, and short enough that the likelihood is quadratic
+        over them. A
         likelihood that keeps rising towards a singular matrix has no such
         step; one with a maximum has a positive-definite Hessian, and its
         quadratic approximation's maximum is at most ``_SHORT_OF_MAXIMUM``
@@ -236,12 +256,17 @@ class EllipticalCopulaND(Copula):
 
         centre = onp.zeros(entries)
         with onp.errstate(all="ignore"):
-            half = 0.5 * curvature_scales(f, centre)
-            if not onp.all(onp.isfinite(half)):
+            here = f(centre)
+            steps = (
+                _curvature_steps(f, centre, here, _MAXIMUM_STEP)
+                if onp.isfinite(here)
+                else None
+            )
+            if steps is None:
                 return False
-            H = numerical_hessian(f, centre, half) * onp.outer(half, half)
+            H = numerical_hessian(f, centre, steps) * onp.outer(steps, steps)
             g = onp.array(
-                [0.5 * (f(e) - f(-e)) for e in onp.diag(half)], dtype=float
+                [0.5 * (f(e) - f(-e)) for e in onp.diag(steps)], dtype=float
             )
             if not (onp.all(onp.isfinite(H)) and onp.all(onp.isfinite(g))):
                 return False
@@ -766,6 +791,28 @@ class EllipticalCopulaND(Copula):
         self, data: Any, theta: npt.NDArray
     ) -> bool:
         """Warn when two of the series are perfectly dependent in the
+        rows that observe both (:meth:`_warn_of_a_perfect_pair`), except
+        near a singular correlation matrix, where the likelihood is asked
+        first (:meth:`_warn_if_no_maximum`): a few rows of a pair with a
+        correlation that near 1 are often all in one order, and identify
+        it all the same (#1931)."""
+        if self._nearly_singular(theta):
+            return False
+        return self._warn_of_a_perfect_pair(data)
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Near a singular matrix, a maximum in the correlations that is
+        not one of the whole fit (margins fitted jointly can go on
+        mapping one series onto the other) does not overrule a perfectly
+        dependent pair."""
+        return self._nearly_singular(theta) and self._warn_of_a_perfect_pair(
+            data
+        )
+
+    def _warn_of_a_perfect_pair(self, data: Any) -> bool:
+        """Warn when two of the series are perfectly dependent in the
         rows that observe both (see the bivariate families): no
         correlation matrix with that pair's correlation short of +-1 has
         that dependence."""
@@ -804,17 +851,10 @@ class EllipticalCopulaND(Copula):
         there), or (the Student-t copula) when the Gaussian copula, the
         limit as ``nu`` grows, is at least as likely as the fit
         reached."""
-        smallest = self._smallest_eigenvalue(theta)
-        if smallest >= _NEARLY_SINGULAR and not self.student:
-            return False
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
-        if smallest < _NEARLY_SINGULAR and not (
-            smallest >= _EDGE_EIGENVALUE
-            and self._has_maximum(theta, dims, data.n, self.n_corr)
-        ):
+        if self._runs_to_singular(theta, margin_models, data):
+            if self._warn_of_a_perfect_pair(data):
+                return True
+            smallest = self._smallest_eigenvalue(theta)
             reported = "correlations, nu" if self.student else "correlations"
             warn_no_maximum(
                 "the correlation matrix runs to a singular one (its "
@@ -830,6 +870,10 @@ class EllipticalCopulaND(Copula):
             return True
         if not self.student:
             return False
+        dims = [
+            self._prepare_dim(margin_models[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
         nll_t = self.neg_ll(theta, dims, data.n)
         gaussian = EllipticalCopulaND("Gaussian", self.n_axes, self.structure)
         start = gaussian._just_inside(onp.asarray(theta[:-1], dtype=float))

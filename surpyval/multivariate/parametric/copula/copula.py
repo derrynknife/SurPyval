@@ -1028,6 +1028,8 @@ class Copula:
         elif verified:
             maximum = "verified"
             self._warn_if_at_independence(data, theta)
+        elif self._warn_if_unverified_dependence(data, theta):
+            maximum = "no finite maximum"
         else:
             maximum = "unverified"
             warn_unverified(f"The {self.name} copula fit")
@@ -1062,6 +1064,14 @@ class Copula:
         that are not perfectly dependent checks for it here (the Student-t
         copula's degrees of freedom), and says whether it warned; by
         default there is nothing to check."""
+        return False
+
+    def _warn_if_unverified_dependence(
+        self, data: Any, theta: npt.NDArray
+    ) -> bool:
+        """Warn of a perfect dependence that ``_warn_if_perfectly_dependent``
+        left to the likelihood, where the fit is not a verified maximum;
+        a family that leaves none has nothing to say."""
         return False
 
     def _warn_if_perfectly_dependent(

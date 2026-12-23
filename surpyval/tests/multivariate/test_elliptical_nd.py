@@ -617,3 +617,78 @@ def test_1931_no_standard_errors_without_a_maximum(family):
         with pytest.raises(ValueError, match="singular correlation matrix"):
             call()
     assert "covariance" not in model.to_dict()
+
+
+def _in_one_order(z):
+    """Whether every row orders series 0 and 1 the same way."""
+    return np.all(np.diff(z[np.argsort(z[:, 0]), 1]) > 0)
+
+
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_1931_a_concordant_pair_is_judged_by_its_likelihood(seed):
+    """So near a correlation of 1, the rows of a small sample are all in
+    one order (Kendall's tau of 1), which was taken for a series fixed by
+    another however well the rows identify the correlation."""
+    z = _nearly_equal_series(1e-9, 40, seed)
+    assert _in_one_order(z)
+    model = Gaussian.fit(z, margins=STANDARD)
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(
+        model.standard_errors(), _exact_errors(model.correlation, 40), rtol=0.5
+    )
+
+
+def _fixed_by_another(f):
+    """Three series, the third the function ``f`` of the first."""
+    z = np.random.default_rng(0).normal(size=(80, 2))
+    a = np.exp(2 + 0.5 * z[:, 0])
+    b = np.exp(1 + 0.4 * (0.5 * z[:, 0] + 0.8 * z[:, 1]))
+    return np.column_stack([a, b, f(a)])
+
+
+@pytest.mark.parametrize(
+    "f",
+    [lambda a: 3 * a, lambda a: a**1.7, lambda a: a + 5, lambda a: 1 / a],
+    ids=["multiple", "power", "shift", "reciprocal"],
+)
+def test_1931_a_series_fixed_by_another_still_says_so(f):
+    with pytest.warns(UserWarning, match="are perfectly (con|dis)cordant"):
+        model = Gaussian.fit(_fixed_by_another(f), margins=[sp.Weibull] * 3)
+    assert model.maximum == "no finite maximum"
+
+
+def test_1931_an_unverified_joint_fit_does_not_overrule_dependence(
+    monkeypatch,
+):
+    """A joint fit of the reciprocal ended (after 40 s) unverified at a
+    smallest eigenvalue of 3e-7, a maximum in the correlations with the
+    margins held: the margins go on mapping one series onto the other."""
+    copula = for_axes("Gaussian", 3, "unstructured")
+    theta = np.array([0.4, -(1 - 2e-7), -0.4])
+    monkeypatch.setattr(
+        EllipticalCopulaND,
+        "_fit_joint",
+        lambda self, margins, models, data, init: (theta, models, False),
+    )
+    monkeypatch.setattr(EllipticalCopulaND, "_has_maximum", lambda *args: True)
+    x = _fixed_by_another(lambda a: 1 / a)
+    with pytest.warns(UserWarning, match="are perfectly discordant"):
+        model = copula.fit(x, margins=[sp.Weibull] * 3, how="MLE")
+    assert model.maximum == "no finite maximum"
+
+
+def test_1931_no_singular_matrix_is_blamed_for_nu():
+    """Scores with no spread in their radius have lighter tails than any
+    t: the fit has no finite ``nu``, and its standard errors are not
+    refused for the nearly singular matrix."""
+    z = _nearly_equal_series(1e-7, 200, 1931)
+    L = np.linalg.cholesky(np.corrcoef(z.T))
+    e = np.linalg.solve(L, z.T).T
+    z = np.sqrt(3) * (e / np.linalg.norm(e, axis=1)[:, None]) @ L.T
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(z, margins=STANDARD)
+    assert model.maximum == "no finite maximum"
+    assert not model.copula._runs_to_singular(
+        model.params, model.margins, model.data
+    )

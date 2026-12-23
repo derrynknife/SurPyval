@@ -95,7 +95,9 @@ class MultivariateCopulaModel(CopulaModel):
             and self.data is not None
             and getattr(self, "maximum", None) == "no finite maximum"
             and hasattr(self.copula, "_runs_to_singular")
-            and self.copula._runs_to_singular(self.params)
+            and self.copula._runs_to_singular(
+                self.params, self.margins, self.data
+            )
         ):
             raise no_covariance_error(
                 "the fit ran to a singular correlation matrix, where the "
