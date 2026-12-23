@@ -664,6 +664,9 @@ class FunctionProblem:
         self._surface: _Surface | None = None
         #: The same function of the models the family tends to
         self.limits: list[FunctionProblem] = []
+        #: Whether it is the same whatever the parameters are: a function
+        #: of a time up to where the lives start (0, for a Weibull)
+        self.known = False
 
     @property
     def surface(self) -> _Surface:
@@ -1032,7 +1035,7 @@ def _problem(
 ) -> FunctionProblem:
     lo, hi = _range(on, low)
     positive = lo >= 0
-    return FunctionProblem(
+    problem = FunctionProblem(
         estimate,
         lo,
         hi,
@@ -1040,6 +1043,8 @@ def _problem(
         _held_function(on, x, call, positive),
         positive,
     )
+    problem.known = on not in ("quantile", "mean") and x <= low
+    return problem
 
 
 def regression_problem(

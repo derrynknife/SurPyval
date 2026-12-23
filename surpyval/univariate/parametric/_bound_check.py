@@ -1326,7 +1326,8 @@ def bound_check(
         elif side != "value" and not problem.low < value < problem.high:
             below = (side == "lower") != far
             near = value >= problem.high if below else value <= problem.low
-            state = "not held" if near else "open"
+            known = isinstance(problem, FunctionProblem) and problem.known
+            state = "not held" if near and not known else "open"
         else:
             held = _hold(problem, value)
             if np.isfinite(held.neg_ll):

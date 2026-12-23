@@ -631,6 +631,8 @@ def test_the_check_of_an_upper_bound_of_0_says_how_to_look():
     assert check.agrees is False
     assert "hold values past it with values=" in check.verdicts[1]
     assert model.bound_check(16.554, on="Hf").status == ["not held", "open"]
+    # Before the lives start it is 1 whatever the parameters are
+    assert model.bound_check(0.0, on="sf").status == ["open", "open"]
 
 
 @pytest.mark.parametrize("rows", [EIGHT, RAN_OFF], ids=["local", "ran off"])

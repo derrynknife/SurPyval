@@ -302,6 +302,24 @@ def test_a_density_at_its_highest_is_open():
     assert check.agrees is None
 
 
+def test_a_function_before_the_lives_start_is_open(weibull, ph):
+    # sf is 1 there whatever the parameters are, so its bound is exact and
+    # nothing holds it at another value
+    for t in (0.0, -1.0):
+        for on in ("sf", "ff", "Hf"):
+            check = weibull.bound_check(t, on=on)
+            assert check.status == ["open", "open"], (t, on)
+            assert check.agrees is None
+        assert ph.bound_check(t, on="sf", Z=[1.0]).status == ["open", "open"]
+
+
+def test_a_function_that_is_0_past_the_data_is_not_held(weibull):
+    # Here other parameters do bring it above 0
+    check = weibull.bound_check(1e6, on="sf")
+    assert list(check.held) == [0, 0]
+    assert check.status == ["open", "not held"] and check.agrees is False
+
+
 def test_an_end_on_the_data_is_open():
     model = surv.Uniform.fit([1.0, 2.0, 3.5, 4.0, 6.0])
     assert model.bound_check(3.0, on="df").status == ["agrees", "open"]
