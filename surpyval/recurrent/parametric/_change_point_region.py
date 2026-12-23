@@ -21,10 +21,15 @@ profile over the amplitude). A function's extreme over the region is then
 the extreme, over the shape alone, of the function at one of those two
 roots. It is smooth and has no constraint: at the edge of the region the
 two roots meet, and move apart as a square root inwards, so the extreme
-is inside. ``ChangePointRegion`` finds it by the simplex method
-of Nelder and Mead, and gives it to the shared search as one more point of
-the region's boundary to start from. The shared search, and the check
-after it, are as they are for every other model.
+is inside.
+
+Once a fit, ``ChangePointRegion`` follows the best shape at each value of
+each of the shape's parameters, outwards from the estimate. It works the
+function out along those paths and searches from its peaks by the simplex
+method of Nelder and Mead. Where that is further out than the shared
+search's own answer, the shared search runs once more from there. The
+further answer is the bound, and the check after the search is as it is
+for every other model.
 """
 
 from __future__ import annotations
@@ -39,6 +44,11 @@ from scipy.optimize import minimize
 from scipy.special import lambertw
 
 from surpyval._likelihood_ratio.check import instead_text, side_text
+from surpyval._likelihood_ratio.search import (
+    _lr_hair,
+    critical_value,
+    signed_side,
+)
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -59,16 +69,23 @@ _AMPLITUDE: dict[str, tuple[int, Callable[[npt.NDArray, float], Any]]] = {
 
 #: The simplex search is started again from where it ended, at most this
 #: many times, until that moves the function out by less than ``_GAIN``.
-_RESTARTS = 6
+_RESTARTS = 4
 _GAIN = 1e-6
 #: The point given to the shared search is this share of the critical
 #: value inside the region, so that rounding does not put it outside.
 _INSIDE = 1e-10
-#: The share of the critical value at which the region's ends in ``ratio``
-#: are taken as starts. At half, a start missed the end of the region
-#: where the base curve is a constant rate, which joins it only near its
-#: edge (0.461 for an upper bound of 0.502 on an intensity).
-_NEAR_END = 0.9
+#: The path along a coordinate of the shape (``_path``) goes this far from
+#: the estimate in it, and its steps grow from a third of the Wald standard
+#: error (at most ``_STEP``) by this factor past four of them.
+_REACH = 9.0
+_STEP = 0.25
+#: A search over the shape stays this near the estimate in each coordinate:
+#: further out the curve is its limit to 1e-8, and a difference of two
+#: cumulative intensities has lost its digits.
+_LIMIT = 20.0
+_GROWTH = 1.15
+#: How many points of a path a function is worked out at, at most.
+_LOOK = 14
 
 
 #: Lambert's function's branches of the two roots, below 1 and above it.
@@ -116,7 +133,11 @@ class _OverAmplitude:
         span = self.fitter.cif(self.ends, *theta) - self.fitter.cif(
             self.starts, *theta
         )
-        c = self.n / float(np.sum(span))
+        # (a curve that is flat over the whole observation has no amplitude)
+        mean = float(np.sum(span))
+        if not (np.isfinite(mean) and mean > 0):
+            return np.inf, np.nan
+        c = self.n / mean
         ll = float(np.sum(self.fitter.log_iif(self.x, *theta)))
         if self.counts.size:
             counted = span[: self.counts.size]
@@ -149,126 +170,324 @@ class ChangePointRegion(LikelihoodRegion):
         trace: list[npt.NDArray] | None = None,
         unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
-        """``LikelihoodRegion._cb_lr_psi_bounds``, with the extreme over
-        the shape on each side asked for added to the traced points."""
-        found = [
-            self._extreme_over_shape(psi_of, free, crit, side)
-            for side, want in ((-1.0, want_lower), (1.0, want_upper))
-            if want
-        ]
-        points = [u for u in found if u is not None]
-        return super()._cb_lr_psi_bounds(
-            psi_of,
-            free,
-            crit,
-            want_lower,
-            want_upper,
-            ends,
-            box,
-            seeds,
-            [*(trace or []), *points] if points else trace,
-            unsettled=unsettled,
-        )
+        """``LikelihoodRegion._cb_lr_psi_bounds``, and each side searched
+        once more from the extreme over the shape (``_extreme_over_shape``)
+        where that is further out, or where the side is not settled. The
+        further of the two answers is the bound, so none is nearer the
+        estimate than the shared search's own."""
+
+        def shared(low: bool, up: bool, points: list, unsure: set) -> tuple:
+            return super(ChangePointRegion, self)._cb_lr_psi_bounds(
+                psi_of,
+                free,
+                crit,
+                low,
+                up,
+                ends,
+                box,
+                seeds,
+                [*(trace or []), *points] if points else trace,
+                unsettled=unsure,
+            )
+
+        unsure: set[float] = set()
+        found = list(shared(want_lower, want_upper, [], unsure))
+        for k, (side, want) in enumerate(
+            ((-1.0, want_lower), (1.0, want_upper))
+        ):
+            if not (want and np.isfinite(found[k])):
+                continue
+            value, point = self._extreme_over_shape(psi_of, free, crit, side)
+            gain = side * (value - found[k])
+            if point is None or not (
+                gain > _lr_hair(found[k]) or side in unsure
+            ):
+                continue
+            again: set[float] = set()
+            end = shared(side < 0, side > 0, [point], again)[k]
+            # (the point is in the region itself, whatever the shared
+            # search makes of it)
+            end = side * np.fmax(side * end, side * value)
+            if side * (end - found[k]) >= 0:
+                found[k] = float(end)
+                unsure.discard(side)
+                unsure |= again
+        if unsettled is not None:
+            unsettled |= unsure
+        return found[0], found[1]
+
+    #: Whether the base curve is a power law.
+    _power_law = False
+
+    def runs_off(self, crit: float) -> str | None:
+        """What a bound at ``crit`` warns of where the region of a power
+        law runs on to a shape of 0 (``None`` where it does not): on
+        left-truncated data the likelihood levels off there, while the
+        scale runs to 0 or infinity, and a function's end can be at a limit
+        that no search reaches."""
+        if not self._power_law:
+            return None
+        with np.errstate(all="ignore"):
+            _, dev = self._paths()[1][0]
+        if not dev < crit:
+            return None
+        return "whose region runs on to a power law of shape 0"
 
     def _extreme_over_shape(
         self,
         psi_of: Callable[[npt.NDArray], float],
         free: list[int],
         crit: float,
-        direction: float,
-    ) -> npt.NDArray | None:
-        """The point of the region's boundary, in the search coordinates,
-        at which ``psi_of`` is most extreme on the side ``direction``;
-        ``None`` where there is none to find (a critical value of 0).
+        side: float,
+    ) -> tuple[float, npt.NDArray | None]:
+        """The most extreme value of ``psi_of`` over the region on ``side``,
+        and the point of the region's boundary, in the search coordinates,
+        it is at; ``nan`` and ``None`` where there is none to find (a
+        critical value of 0, or a function with no end on that side of the
+        region).
 
-        The search over the shape of the curve runs from the estimate and
-        from near each end of the region in ``ratio``
-        (``_shape_starts``): a function can have an extreme near each, as
-        the intensity before the change does."""
+        The function is worked out along the path of the best shape at
+        each ``ratio``, and at each value of the base curve's own shape
+        (``_paths``), where that is inside the region, and a
+        search over the shape runs from each of its peaks there. The
+        region can be in more than one piece: a further one counts where
+        its values and those found so far overlap, as the interval is the
+        values joined to the estimate's."""
+        nothing = (np.nan, None)
         if not crit > 0:
-            return None
-        with np.errstate(all="ignore"):
-            found = [
-                self._shape_search(psi_of, crit, direction, s)
-                for s in self._shape_starts(crit)
-            ]
-        theta = min(found, key=lambda f: f[0])[1]
-        if theta is None:
-            return None
+            return nothing
         coords, _ = self._lr_coords()
+        with np.errstate(all="ignore"):
+            furthest = self._furthest_of(psi_of, crit, side)
+            if furthest is None:
+                return nothing
+            best: tuple[float, npt.NDArray | None] = (np.inf, None)
+            for piece in self._pieces(crit):
+                losses = [furthest(s) for s, _ in piece]
+                if any(loss[0] == -np.inf for loss in losses):
+                    return nothing
+                here = min(
+                    (
+                        self._refined(furthest, *piece[k])
+                        for k in _peaks([-loss[0] for loss in losses])
+                    ),
+                    key=lambda f: f[0],
+                    default=best,
+                )
+                if here[0] == -np.inf:
+                    return nothing
+                if best[1] is not None and not here[0] < best[0]:
+                    continue
+                if best[1] is not None:
+                    # the piece's nearest value, on its other side
+                    other = self._furthest_of(psi_of, crit, -side)
+                    near = min(
+                        (other(s)[0] for s, _ in piece) if other else [np.inf]
+                    )
+                    if not near <= -best[0]:
+                        continue
+                best = here
+        loss, theta = best
+        if theta is None or not np.isfinite(loss):
+            return nothing
         u = np.array([coords[j].to_u(theta[j]) for j in free])
-        return u if np.all(np.isfinite(u)) else None
+        return (-side * loss, u) if np.all(np.isfinite(u)) else nothing
 
     def _shape(self) -> list[int]:
-        """The parameters of the curve's shape, by position."""
+        """The parameters of the curve's shape, by position; ``ratio`` is
+        the last."""
         at = self._scaling[0]
         return [j for j in range(len(self.params)) if j != at]
 
-    def _shape_starts(self, crit: float) -> list[npt.NDArray]:
-        """The shapes the searches at ``crit`` start from: the estimate's,
-        and where ``ratio`` is least and greatest over the region at
-        ``_NEAR_END`` of ``crit``, which is inside this one and reaches
-        nearly as far. Kept: they depend on the fit and the level
-        alone."""
-        kept = self.__dict__.setdefault("_lr_shape_starts", {})
-        if crit not in kept:
-            coords, _ = self._lr_coords()
-            shape = self._shape()
-            s_hat = np.array([coords[j].to_u(self.params[j]) for j in shape])
-            last = coords[-1]
-            starts = [s_hat]
-            for side in (-1.0, 1.0):
-                _, theta = self._shape_search(
-                    lambda theta: last.to_u(theta[-1]),
-                    _NEAR_END * crit,
-                    side,
-                    s_hat,
-                )
-                if theta is not None:
-                    starts.append(
-                        np.array([coords[j].to_u(theta[j]) for j in shape])
-                    )
-            kept[crit] = starts
-        return kept[crit]
+    def _at_shape(self, s: npt.NDArray) -> npt.NDArray:
+        """The parameters at the shape ``s`` (search coordinates), the
+        amplitude's the estimate's."""
+        coords, _ = self._lr_coords()
+        theta = self.params.copy()
+        for j, v in zip(self._shape(), s):
+            theta[j] = coords[j].from_u(v)
+        return theta
 
-    def _shape_search(
+    def _paths(self) -> list[list[tuple[npt.NDArray, float]]]:
+        """For ``ratio`` and then each other coordinate of the shape: the
+        shape of least deviance at each of a ladder of its values,
+        followed outwards from the estimate, each from the one before, and
+        its deviance. (The region of left-truncated failures of a power law
+        runs on in its shape at every ``ratio``.) Kept: they depend on the
+        fit alone."""
+        kept = self.__dict__.get("_lr_shape_paths")
+        if kept is None:
+            k = len(self._shape())
+            kept = [self._path(j) for j in (k - 1, *range(k - 1))]
+            self.__dict__["_lr_shape_paths"] = kept
+        return kept
+
+    def _path(self, j: int) -> list[tuple[npt.NDArray, float]]:
+        """The path along coordinate ``j`` of the shape (``_paths``)."""
+        coords, _ = self._lr_coords()
+        s_hat = np.array(
+            [coords[i].to_u(self.params[i]) for i in self._shape()]
+        )
+        nll_hat = self._lr_reference_nll()
+        size = self._shape_steps()
+        others = np.delete(np.arange(s_hat.size), j)
+        sides: list[list] = []
+        for way in (-1.0, 1.0):
+            out: list = []
+            s, gone = s_hat, 0.0
+            step = float(min(_STEP, size[j] / 3.0))
+            while gone < _REACH:
+                gone += step
+                if gone > 4.0 * size[j]:
+                    step = min(_STEP, _GROWTH * step)
+                at = s.copy()
+                at[j] = s_hat[j] + way * gone
+
+                def nll(v: npt.NDArray, at: npt.NDArray = at) -> float:
+                    x = at.copy()
+                    x[others] = v
+                    return self._amplitude.top(self._at_shape(x))[0]
+
+                v = at[others]
+                if v.size:
+                    v = minimize(
+                        nll,
+                        v,
+                        method="Nelder-Mead",
+                        options={
+                            "initial_simplex": np.vstack(
+                                [v, v + 0.5 * np.diag(size[others])]
+                            ),
+                            "xatol": np.inf,
+                            "fatol": 1e-3,
+                            "maxiter": 100 * v.size,
+                        },
+                    ).x
+                dev = 2.0 * (nll(v) - nll_hat)
+                s = at.copy()
+                s[others] = v
+                out.append((s, dev))
+                if not np.isfinite(dev):
+                    break
+            sides.append(out)
+        return [*sides[0][::-1], (s_hat, 0.0), *sides[1]]
+
+    def _pieces(self, crit: float) -> list[list[tuple]]:
+        """The runs of each path inside the region at ``crit``, those that
+        hold the estimate first: ``(shape, steps)`` for each point (at
+        most ``_LOOK`` a path), the steps a simplex starts with there: the
+        way to the next point, and the region's width across it in each
+        other coordinate."""
+        found = []
+        for path in self._paths():
+            inside = [dev < crit for _, dev in path]
+            runs: list[list[int]] = []
+            for k, there in enumerate(inside):
+                if there and k and inside[k - 1]:
+                    runs[-1].append(k)
+                elif there:
+                    runs.append([k])
+            middle = next(k for k, (_, dev) in enumerate(path) if dev == 0.0)
+            every = max(1, int(np.ceil(sum(map(len, runs)) / _LOOK)))
+            for run in runs:
+                some = {*run[::every], run[-1], *({middle} & set(run))}
+                points = [
+                    (path[k][0], self._steps(path, k, crit))
+                    for k in sorted(some)
+                ]
+                found.append((middle not in run, points))
+        return [points for _, points in sorted(found, key=lambda f: f[0])]
+
+    def _steps(self, path: list, k: int, crit: float) -> npt.NDArray:
+        """The first steps of a simplex at the path's point ``k``, one a
+        row (``_pieces``)."""
+        s, dev = path[k]
+        towards = path[k + 1] if k + 1 < len(path) else path[k - 1]
+        if k and not towards[1] < path[k - 1][1]:
+            towards = path[k - 1]
+        rows = [0.5 * (towards[0] - s)]
+        size = self._shape_steps()
+        nll_hat = self._lr_reference_nll()
+        along = int(np.argmax(np.abs(rows[0]) / size))
+        for j in np.delete(np.arange(s.size), along):
+            step = size[j]
+            for _ in range(30):
+                at = s.copy()
+                at[j] += step
+                nll = self._amplitude.top(self._at_shape(at))[0]
+                if 2.0 * (nll - nll_hat) < crit:
+                    break
+                step *= 0.5
+            rows.append(step * np.eye(s.size)[j])
+        return np.array(rows)
+
+    def _furthest_of(
         self,
         psi_of: Callable[[npt.NDArray], float],
         crit: float,
-        direction: float,
-        start: npt.NDArray,
-    ) -> tuple[float, npt.NDArray | None]:
-        """The extreme of ``psi_of`` over the region at ``crit`` on the
-        side ``direction``, searched for over the shape from ``start``:
-        how far out it is, negated (what is minimised), and its point
-        (``None``, and ``inf``, where the start has none)."""
-        coords, _ = self._lr_coords()
+        side: float,
+    ) -> Callable[[npt.NDArray], tuple] | None:
+        """The function of a shape that gives how far out on ``side``
+        ``psi_of`` is over the amplitudes inside the region there, negated
+        (what is minimised; ``inf`` where none is inside), and the point.
+
+        Every function bounded rises, or falls, with the amplitude at any
+        shape, so it is worked out at one of the two amplitudes only: the
+        one that is further out at the estimate's shape. ``None`` where it
+        is the same at both."""
         scaled = self._scaling[1]
-        shape = self._shape()
         nll_hat = self._lr_reference_nll()
         inside = crit * (1.0 - _INSIDE)
         top, n = self._amplitude.top, self._amplitude.n
 
-        def furthest(s: npt.NDArray) -> tuple[float, npt.NDArray | None]:
-            """The boundary's point further out at the shape ``s``."""
-            theta = self.params.copy()
-            theta[shape] = [coords[j].from_u(v) for j, v in zip(shape, s)]
+        def ends(theta: npt.NDArray, branches: Any) -> list | None:
             nll, c = top(theta)
             left = inside - 2.0 * (nll - nll_hat)
             if not left >= 0:
-                return np.inf, None
+                return None
             w = -np.exp(-1.0 - left / (2.0 * n))
-            pair = [
+            return [
                 np.array(scaled(theta, c * r), dtype=float)
-                for r in -lambertw(w, _BRANCHES).real
+                for r in -lambertw(w, branches).real
             ]
-            values = [direction * psi_of(theta) for theta in pair]
-            if not np.all(np.isfinite(values)):
-                return np.inf, None
-            k = int(np.argmax(values))
-            return -float(values[k]), pair[k]
 
-        s, size = start, self._shape_steps(shape, crit)
+        pair = ends(self.params, _BRANCHES)
+        if pair is None:
+            return None
+        low, high = (side * psi_of(theta) for theta in pair)
+        if low == high or np.isnan(low) or np.isnan(high):
+            return None
+        branch = _BRANCHES[[int(high > low)]]
+
+        coords, _ = self._lr_coords()
+        s_hat = np.array(
+            [coords[j].to_u(self.params[j]) for j in self._shape()]
+        )
+
+        def furthest(s: npt.NDArray) -> tuple[float, npt.NDArray | None]:
+            if np.max(np.abs(s - s_hat)) > _LIMIT:
+                return np.inf, None
+            found = ends(self._at_shape(s), branch)
+            if found is None or not self._representable(found[0]):
+                return np.inf, None
+            value = side * float(psi_of(found[0]))
+            return (np.inf, None) if np.isnan(value) else (-value, found[0])
+
+        return furthest
+
+    def _representable(self, theta: npt.NDArray) -> bool:
+        """Whether every parameter is a number inside its range: a power
+        law's scale overflows, or is 0, as its shape goes to 0, and a
+        function there is not the model's."""
+        return bool(np.all(np.isfinite(theta))) and all(
+            (lo is None or v > lo) and (hi is None or v < hi)
+            for v, (lo, hi) in zip(theta, self._bounds)
+        )
+
+    def _refined(
+        self, furthest: Callable, s: npt.NDArray, steps: npt.NDArray
+    ) -> tuple[float, npt.NDArray | None]:
+        """The least of ``furthest`` searched for from the shape ``s``."""
         best = furthest(s)
         for _ in range(_RESTARTS):
             res = minimize(
@@ -276,52 +495,76 @@ class ChangePointRegion(LikelihoodRegion):
                 s,
                 method="Nelder-Mead",
                 options={
-                    "initial_simplex": np.vstack([s, s + np.diag(size)]),
+                    "initial_simplex": np.vstack([s, s + steps]),
                     "xatol": 1e-4,
                     "fatol": 0.1 * _GAIN,
-                    "maxiter": 200 * len(shape),
+                    "maxiter": 200 * s.size,
                 },
             )
             if not res.fun < best[0]:
                 break
             gain = best[0] - res.fun
             s, best = np.asarray(res.x), furthest(res.x)
-            if gain < _GAIN:
+            if gain < _GAIN or best[0] == -np.inf:
                 break
         return best
 
-    def _shape_steps(self, shape: list[int], crit: float) -> npt.NDArray:
-        """The simplex's first steps: half of each coordinate's Wald
-        interval at ``crit``, at most 1 (1/2 without a covariance)."""
+    def _shape_steps(self) -> npt.NDArray:
+        """The Wald standard error of each coordinate of the shape, at most
+        1 (1/2 without a covariance)."""
+        shape = self._shape()
         cov = self._lr_wald_cov()
         steps = np.full(len(shape), 0.5)
         if cov is not None:
             coords, _ = self._lr_coords()
-            sd = np.sqrt(np.diag(cov))[shape] * np.abs(
+            wald = np.sqrt(np.diag(cov))[shape] * np.abs(
                 [1.0 / coords[j].slope(self.params[j]) for j in shape]
             )
-            wald = 0.5 * np.sqrt(crit) * sd
             fine = np.isfinite(wald) & (wald > 0)
             steps[fine] = np.minimum(wald[fine], 1.0)
         return steps
+
+
+def _peaks(values: list[float]) -> list[int]:
+    """The positions of the peaks of ``values``, the ends' included, the
+    highest three of them."""
+    padded = np.concatenate([[-np.inf], values, [-np.inf]])
+    at = [
+        k
+        for k in range(len(values))
+        if np.isfinite(values[k])
+        and padded[k + 1] >= padded[k]
+        and padded[k + 1] >= padded[k + 2]
+    ]
+    return sorted(at, key=lambda k: -values[k])[:3]
 
 
 def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
     """The searches over the likelihood of ``model``, a ``ChangePoint``
     fit (``LikelihoodRegion``'s arguments): a ``ChangePointRegion``, or
     the plain ``LikelihoodRegion`` where the log-likelihood is not ``n log
-    M - M`` in the amplitude (right-truncated data), whose bounds on a
+    M - M`` in the amplitude (right-truncated data) or the amplitude of the
+    base model is not known (one of the user's own), whose bounds on a
     function say that they can stop short (``warn_may_stop_short``)."""
     from surpyval.utils.model_data import event_data
 
     scaling = _AMPLITUDE.get(type(model.dist.base).__name__.rstrip("_"))
     s = event_data(model).split_for_nhpp_likelihood()
-    if scaling is None or np.size(s["sel_to"]) or np.size(s["gap_to"]):
+    why = None
+    if np.size(s["sel_to"]) or np.size(s["gap_to"]):
+        why = "to right-truncated data"
+    elif scaling is None:
+        why = f"on a base model of its own ({model.dist.base.name})"
+    if why is not None or scaling is None:
         plain: Any = LikelihoodRegion(*args, **kwargs)
-        plain.may_stop_short = True
+        plain.may_stop_short = why
         return plain
     region: Any = ChangePointRegion(*args, **kwargs)
     region._scaling = scaling
+    region._power_law = type(model.dist.base).__name__.rstrip("_") in (
+        "CrowAMSAA",
+        "Duane",
+    )
     with np.errstate(all="ignore"):
         region._amplitude = _OverAmplitude(
             model.dist, s, region.neg_ll, region.params
@@ -331,18 +574,21 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
 
 def warn_may_stop_short(region: Any, alpha_ci: float, bound: str) -> None:
     """Warn that a likelihood-ratio bound on a function of a change-point
-    fit found by the shared search alone (``change_point_region``) can
-    stop short of its region, which is long and curved: on fits whose
-    bounds could be compared, about one end in 40 did (#1922)."""
-    if not getattr(region, "may_stop_short", False):
-        return
+    fit can stop short of its region, which is long and curved (#1922):
+    where the shared search found it alone (``change_point_region`` gives
+    the reason), or where the region has no end in the curve's shape
+    (``ChangePointRegion.runs_off``)."""
     if bound != "two-sided" and alpha_ci == 0.5:
         # (the region is the fit)
         return
+    why = getattr(region, "may_stop_short", None)
+    if isinstance(region, ChangePointRegion):
+        why = region.runs_off(critical_value(*signed_side(alpha_ci, bound)))
+    if why is None:
+        return
     warnings.warn(
-        "The likelihood-ratio bound"
-        f"{side_text(alpha_ci, bound)} of this change-point fit to "
-        "right-truncated data can stop short of its region: the values "
+        f"The likelihood-ratio bound{side_text(alpha_ci, bound)} of this "
+        f"change-point fit {why} can stop short of its region: the values "
         "the data do not reject lie along a curve that the search does "
         f"not always follow to its end. {instead_text()}.",
         RuntimeWarning,

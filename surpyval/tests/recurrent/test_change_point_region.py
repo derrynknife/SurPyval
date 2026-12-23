@@ -227,3 +227,122 @@ def test_right_truncated_data_warn_that_the_bound_can_be_short():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model.iif_cb([10.0, 55.0])
+
+
+def _of(base, tau, events, ends, tl=None):
+    """The fit to the systems' failure times, each watched to its end."""
+    x = np.concatenate([np.r_[e, t] for e, t in zip(events, ends)])
+    i = np.concatenate([[k] * (len(e) + 1) for k, e in enumerate(events)])
+    c = np.concatenate([np.r_[np.zeros(len(e)), 1] for e in events])
+    kwargs = {} if tl is None else {"tl": np.array(tl)[i]}
+    return ChangePoint(getattr(recurrent, base), tau=tau).fit(
+        x, i=i, c=c.astype(int), **kwargs
+    )
+
+
+def _silent(call):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return call()
+
+
+def test_a_narrow_valley_is_followed_to_its_end():
+    # Upper 19.975 up to 0.34, silently: the region at 99% is a valley a
+    # hundredth as wide as it is long.
+    model = _of(
+        "CoxLewis",
+        34.0,
+        [
+            [10.35, 33.09, 36.57, 36.79, 40.19, 41.0, 45.03, 48.79, 52.23]
+            + [55.52, 58.08],
+            [20.87, 32.78, 33.1, 34.99, 36.08, 37.44, 39.72, 40.09, 44.39]
+            + [49.05, 53.03, 55.07, 55.62, 56.8, 59.58, 62.78, 64.15, 64.41]
+            + [66.2, 66.96, 67.43],
+        ],
+        [60.0, 67.76],
+    )
+    out = _silent(lambda: model.cif_cb(60.0, method="lr", alpha_ci=0.01))
+    assert np.ravel(out)[1] == pytest.approx(20.292, abs=1e-3)
+
+
+def test_left_truncated_ends_past_a_rise_in_the_deviance():
+    # Upper 4.875 and lower 0.0403 up to 0.34, silently.
+    model = _of(
+        "CoxLewis",
+        41.6,
+        [
+            [9.17, 11.2, 12.31, 13.44, 29.0, 30.73, 31.89, 34.66, 42.56]
+            + [45.46, 46.9],
+            [10.42, 10.74, 12.95, 23.02, 29.82, 30.52, 34.5, 38.25, 39.17]
+            + [40.09],
+        ],
+        [60.0, 55.2],
+        tl=[4.94, 8.76],
+    )
+    ask = {"method": "lr", "alpha_ci": 0.2}
+    upper = np.ravel(_silent(lambda: model.cif_cb(10.0, **ask)))[1]
+    assert upper == pytest.approx(5.7525, abs=1e-3)
+    lower = np.ravel(_silent(lambda: model.iif_cb(55.0, **ask)))[0]
+    assert lower == pytest.approx(0.00559, abs=2e-5)
+
+
+def test_no_end_is_nearer_than_the_shared_searchs():
+    # A search over the shape alone gave 15.4597 for this upper bound.
+    edges = [0, 15, 30, 32.1, 45, 60]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ChangePoint(GoelOkumoto, tau=32.1).fit(
+            [list(pair) for pair in zip(edges[:-1], edges[1:])],
+            c=[2] * 5,
+            n=[14, 7, 0, 2, 0],
+        )
+    for alpha_ci, upper in ((0.2, 15.9719), (0.05, 18.7213)):
+        out = model.cif_cb(10.0, method="lr", alpha_ci=alpha_ci)
+        assert np.ravel(out)[1] == pytest.approx(upper, abs=1e-3)
+
+
+def test_a_shape_that_is_flat_over_the_data_is_passed_over():
+    # It raised ZeroDivisionError in the search over the shape.
+    model = _of(
+        "InflectionS",
+        25.7,
+        [
+            [7.45, 23.99, 26.91, 27.62, 33.81, 40.78, 58.17],
+            [7.3, 10.34, 15.34, 26.31, 31.43, 34.81, 47.5, 53.88],
+            [33.35, 40.92, 46.75, 47.32],
+        ],
+        [60.0, 60.83, 47.85],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        low, high = np.ravel(model.iif_cb(10.0, method="lr"))
+    assert 0 < low < model.iif(10.0) < high
+
+
+def test_a_time_the_data_do_not_bound_stays_infinite():
+    # A constant rate, which never comes down to the target, is in the
+    # region.
+    model = _of(
+        "GoelOkumoto",
+        29.0,
+        [
+            [1.64, 5.5, 5.69, 8.51, 13.07, 20.96, 21.18, 23.52, 39.63]
+            + [39.85, 40.69],
+            [4.66, 8.46, 12.55, 14.1, 16.13, 23.81],
+        ],
+        [60.0, 62.55],
+    )
+    upper = _silent(
+        lambda: model.time_to_intensity_cb(0.03, method="lr", bound="upper")
+    )
+    assert np.isinf(upper)
+
+
+def test_a_base_model_of_the_users_own_says_what_it_is():
+    class Own(type(GoelOkumoto)):
+        pass
+
+    data = _data("GoelOkumoto", 0)
+    model = ChangePoint(Own(), tau=TAU).fit(data.x, i=data.i, c=data.c)
+    with pytest.warns(RuntimeWarning, match="a base model of its own"):
+        model.iif_cb(10.0, method="lr")
