@@ -733,19 +733,24 @@ def test_2043_a_quantile_bound_short_of_its_region_is_moved_out(
     assert_allclose(moved, right, rtol=1e-4)
 
 
-def test_2043_a_quantile_bound_where_the_band_jumps():
-    # The band on ff jumps from 0.846 to 0.857 near 1,080,197, which was
-    # returned as the bound with no warning.
-    rng = np.random.default_rng([201, 8, 0])
+def _simulated_cure(seed):
+    """A fit of 20 to 150 units, some of them cured, by its seed."""
+    rng = np.random.default_rng(seed)
     n = int(rng.integers(20, 150))
     z, share = rng.normal(size=n), rng.uniform(0.2, 0.8)
     b = rng.uniform(0.7, 3.5)
     life = rng.choice([1e-3, 10, 1e5]) * np.exp(-0.3 * z) * rng.weibull(b, n)
     end = np.quantile(life, rng.uniform(0.8, 1.0)) * 1.02
     c = ((rng.random(n) > share) | (life > end)).astype(int)
-    model = sp.WeibullMixtureCure.fit(
+    return sp.WeibullMixtureCure.fit(
         np.where(c == 1, end, life), z[:, None], c=c
     )
+
+
+def test_2043_a_quantile_bound_where_the_band_jumps():
+    # The band on ff jumps from 0.846 to 0.857 near 1,080,197, which was
+    # returned as the bound with no warning.
+    model = _simulated_cure([201, 8, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         bound = model.quantile_cb(
@@ -754,6 +759,20 @@ def test_2043_a_quantile_bound_where_the_band_jumps():
     # Parameters in the region (a drop of 1.579 for 1.6424) reach 0.85 at
     # 1,047,791, so the bound is below that.
     assert_allclose(bound, 1_032_104, rtol=1e-4)
+
+
+def test_2043_a_quantile_bound_with_another_part_of_the_region_is_warned():
+    # Parameters in the region reach 0.985 at 4,329,639, on a part of it
+    # that some of the band's searches meet. The refits follow the other
+    # part (to 17,319,739 or 26,569,691, by the build and its threads).
+    model = _simulated_cure([101, 0, 0])
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        bound = model.quantile_cb(
+            0.985, [[-0.25]], alpha_ci=0.05, bound="lower", method="lr"
+        )
+    said = any("not confirmed" in str(r.message) for r in rec)
+    assert said or np.ravel(bound)[0] <= 4_329_639
 
 
 @pytest.mark.parametrize("beyond", ["agrees", "other part"])
