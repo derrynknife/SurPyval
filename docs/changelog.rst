@@ -105,6 +105,12 @@ v0.35 (unreleased)
 - Likelihood-ratio bounds of models with an offset or a limited failure
   population are faster (#2135): about a quarter less time for a parameter's,
   on 58 random fits, and a sixth less for a function's. No bound changes.
+- **Gaussian and Student-t copulas of three or more series fit censored data 4
+  to 9 times faster, standard errors included (#1900)** (three series, 200 to
+  400 rows; one took 229 s and takes 24 s). The probabilities their likelihood
+  is made of come from formulas for whole arrays, where scipy was asked for a
+  point at a time. Log-likelihoods agree to 1e-12 and parameters to about 1e-7,
+  the search's own tolerance; fits of complete data are identical.
 
 **Fixed.**
 
