@@ -439,13 +439,13 @@ def _hold(region: Any) -> tuple[dict, dict]:
     container among them (a dict, list, set or tuple), one level deep:
     an array changed in place, or the state of an object an attribute
     holds, is not restored (every bound of the joint models compared
-    against the code without the check is bit-identical). The
-    likelihood can depend on it: a joint model's starts each
-    Gauss-Hermite placement from the last modes (``_lr_warm``), and the
-    searches keep each likelihood computed (``_lr_nll_memo``), so a
-    point the check evaluated changed the bounds searched after it (a
-    WeibullJointPH's 80% lower bound on sf(300), 0.82664849 after the
-    check at 100 against 0.77294776)."""
+    against the code without the check is bit-identical). A search can
+    depend on it: the searches keep each likelihood computed
+    (``_lr_nll_memo``), so a point the check evaluated changed the bounds
+    searched after it (a WeibullJointPH's 80% lower bound on sf(300),
+    0.82664849 after the check at 100 against 0.77294776, when its
+    likelihood also depended on the last point evaluated: it no longer
+    does, #1964)."""
     state = getattr(region, "__dict__", None)
     if state is None:
         return {}, {}
