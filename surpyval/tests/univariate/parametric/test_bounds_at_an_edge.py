@@ -225,8 +225,7 @@ def test_a_residual_life_that_is_infinite_at_the_estimate(loglogistic):
         whole = np.exp(betaln(p, q)) * beta.cdf(z, p, q)
         return alpha / k * whole / z
 
-    # (quietly: the integral does not settle at a shape the search tries)
-    lower, upper = quietly(model.mrl_cb, t, method="lr")
+    lower, upper = no_warnings(model.mrl_cb, t, method="lr")
     least = _least_over_the_region(model, x, 0.05, residual_life)
     np.testing.assert_allclose(lower, least, rtol=1e-4)
     assert upper == np.inf
@@ -236,6 +235,26 @@ def test_a_residual_life_that_is_infinite_at_the_estimate(loglogistic):
     assert 0.5 * least < boot[0, 0] < 2 * least
     assert boot[0, 1] == np.inf
     assert np.all(np.isnan(boot[1]))
+
+
+def test_a_residual_life_bound_from_shapes_near_1():
+    # The upper end is at a shape of 1.0005, where the integral of the slow
+    # tail did not settle (it warned); the lives are LogLogistic(10, 1.8)
+    u = np.random.default_rng(0).uniform(size=30)
+    model = sp.LogLogistic.fit(10 * (1 / u - 1) ** (1 / 1.8))
+    lower, upper = no_warnings(model.mrl_cb, 2.0, method="lr")
+    # (the region's extremes, found by a search round its boundary)
+    np.testing.assert_allclose(
+        [lower, upper], [12.35196096, 9934.436661], rtol=1e-7
+    )
+    # A zero-inflated model's mass at 0 is behind a survivor to t
+    x = np.concatenate([model.data["x"], np.zeros(3)])
+    inflated = sp.LogLogistic.fit(x, zi=True)
+    np.testing.assert_allclose(
+        no_warnings(inflated.mrl_cb, 2.0, method="lr"),
+        [lower, upper],
+        rtol=1e-6,
+    )
 
 
 @pytest.mark.parametrize("name", ["mean_cb", "mrl_cb"])
