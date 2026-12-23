@@ -13,6 +13,18 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### Panel multi-state regressions: likelihood-ratio bounds on a function start from the covariates' corners (23 Dec 2026, #2029)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| With covariates or periods, `cb` and `sojourn_cb` are searched again from each intensity near 0 at each corner the covariates' rows span (`_panel_bounds._corners`), in place of each intensity near 0 at the covariates' average. | proposed | The search vector's covariates are standardised, so an intensity near 0 in it is near 0 at their average. The ends that were short had an intensity near 0 at one extreme covariate value and ordinary at another, its coefficient as large as that takes. | done |
+| Each bound is also searched from the ends the same starts give for every other state (`_ends`). | proposed | The furthest place for one state is often one only another state's search is led to: it cures most of what the corners leave, and both short `sojourn_cb` ends of the issue's fit. | done |
+| The corners are kept on the model, and the ends by what was asked. A bound does not depend on what was asked before. | proposed | The corners depend on the fit alone. Asking for every state then costs less than before; the first call on a fit costs more. | done |
+| Every such bound still warns that it may stop short (`warn_may_stop_short`). | proposed | On 42 simulated regressions of 25 to 45 subjects (1,512 `cb` ends) 53 were short by more than 0.1% before and 8 are now, on 4 fits, so the search is still not known to find every end. None moved nearer the estimate. | done |
+| Fits without covariates or periods, and `ParametricPanelMultiState`, are as they were. | proposed | Two short ends are known there, in 696 that were not. | gap |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)

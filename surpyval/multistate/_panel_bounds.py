@@ -531,6 +531,18 @@ def sojourn_lr(
     found = _searched(
         model, psi, (off, ()), alpha_ci, bound, far=(log_m - _FAR, np.inf)
     )
+    if model._layout.P > model._layout.H:
+        found = _further_stay(
+            model,
+            found,
+            lambda theta, b: at_theta(model, theta)._sojourn(
+                model.transitions.states[b], rows
+            ),
+            alpha_ci,
+            bound,
+            a,
+            rows.tobytes(),
+        )
     # (a side at its limit is not a search's answer)
     warn_may_stop_short(
         "the mean time in a state", np.isfinite(found), alpha_ci, bound
@@ -585,15 +597,95 @@ def occupancy_lr(
     warn_may_stop_short(
         "a state occupation probability", inside, alpha_ci, bound
     )
-    b = model.transitions.index(state)
 
-    def value_of(theta: npt.NDArray, j: int) -> tuple:
+    def value_of(theta: npt.NDArray, j: int, b: int) -> tuple:
         p, G = at_theta(model, theta)._occ_gradient(
             model._u(rows[j : j + 1]), s, flat[j : j + 1], b, from_state
         )
         return float(p[0]), G[0]
 
-    return _further(model, est, out, value_of, crit, signed[1])
+    return _further(
+        model,
+        est,
+        out,
+        value_of,
+        crit,
+        signed[1],
+        model.transitions.index(state),
+        lambda j: (crit, s, from_state, float(flat[j]), rows[j].tobytes()),
+    )
+
+
+def _further_stay(
+    model: Any,
+    found: npt.NDArray,
+    value_of: Any,
+    alpha_ci: float,
+    bound: str,
+    state: int,
+    asked: bytes,
+) -> npt.NDArray:
+    """The bounds ``found`` on the log of the mean stay in ``state``
+    (``value_of(theta, state)``, with its gradient) of a fit with
+    covariates, each side that is a number taken further as a
+    probability's is (``_further``): from the estimate, from each
+    intensity near 0 at a corner of the covariates (``_corners``) and from
+    the ends of every other state's stay (``_ends``)."""
+    from surpyval._likelihood_ratio.search import (
+        critical_value,
+        signed_side,
+    )
+
+    signed = signed_side(alpha_ci, bound)
+    crit = critical_value(*signed)
+    if not crit > 0 or not np.any(np.isfinite(found)):
+        return found
+    signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
+    closed = _Closed(model)
+    level = crit + 2.0 * closed.fun(closed.start)
+    starts = [(closed, closed.start)]
+    starts += [
+        (closed, point) for dev, point in _corners(model) if dev <= crit
+    ]
+    left = np.unique(model.transitions.from_index())
+    out = np.array(found, dtype=float)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        ends = _ends(
+            model, starts, value_of, level, (crit, asked), left, chance=False
+        )
+        for k, sign in enumerate(signs[signed[1]]):
+            if np.isfinite(out[k]):
+                far = _furthest(
+                    closed, ends, value_of, sign, level, state, False
+                )
+                out[k] = sign * np.fmax(sign * out[k], sign * far)
+    return out
+
+
+def _furthest(
+    closed: _Closed,
+    ends: dict,
+    value_of: Any,
+    sign: float,
+    level: float,
+    state: int,
+    chance: bool = True,
+) -> float:
+    """The furthest of ``state``'s own end on the side ``sign`` in
+    ``ends`` (``_ends``) and those searched for from the other ends;
+    ``nan`` where there is none."""
+    far = ends[state, sign][0]
+    for point in _others(ends, state, sign):
+        end, _ = _extreme_from(
+            closed,
+            point,
+            lambda theta: value_of(theta, state),
+            sign,
+            level,
+            chance,
+        )
+        far = sign * np.fmax(sign * far, sign * end)
+    return float(far)
 
 
 def _further(
@@ -603,10 +695,13 @@ def _further(
     value_of: Any,
     crit: float,
     side: str,
+    state: int,
+    asked: Any,
 ) -> npt.NDArray:
-    """The bounds ``out`` on the probabilities ``est`` (``value_of(theta,
-    j)``, each with its gradient), taken further where a constrained
-    search from one of a few more starts reaches further in the region.
+    """The bounds ``out`` on the probabilities ``est`` of ``state``
+    (``value_of(theta, j, state)``, each with its gradient), taken further
+    where a constrained search from one of a few more starts reaches
+    further in the region.
 
     The shared search can stop at a nearer extreme than the region's: a
     probability of a chain that goes back and forth has several over the
@@ -614,10 +709,16 @@ def _further(
 
     - the estimate, whose own search can pass a nearer extreme that the
       parameters' profiles lead to;
-    - each intensity near 0, where the profile stays in the region as it
-      goes there (:class:`_Side`): the region runs on there, long and
-      flat, and nothing leads a search to it. The start is joined to the
-      estimate by the points followed.
+    - each intensity near 0, where the region holds it: the region runs on
+      there, long and flat, and nothing leads a search to it. Without
+      covariates that is each side of the intensities' profiles
+      (:class:`_Side`), joined to the estimate by the points followed;
+      with them, an intensity near 0 at one corner of the covariates and
+      as large as ever at another is another such place (``_corners``,
+      #2029);
+    - with covariates or periods, the ends the same searches find for
+      every other state (``_ends``): the furthest place for one state is
+      often one that only another state's search is led to.
 
     A bound is only ever replaced by a point of the region beyond it.
     The region can reach out in more directions than these starts cover,
@@ -625,54 +726,203 @@ def _further(
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
     fitted = _Closed(model)
     starts = [(fitted, fitted.start)]
-    # (without covariates or periods the retries of a rejected point found
-    # no more starts, at most of the cost of a fit with several states)
-    retry = model._layout.P > model._layout.H
-    for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
-        c = np.eye(model._theta.size)[h]
-        down = _Side(model, c, -1.0, crit, _NEAR, retry)
-        if down.open:
-            starts.append((down.closed, down.point(*down.path[-1])))
+    varied = model._layout.P > model._layout.H
+    if varied:
+        starts += [
+            (fitted, point) for dev, point in _corners(model) if dev <= crit
+        ]
+    else:
+        # (the retries of a rejected point found no more starts, at most
+        # of the cost of a fit with several states)
+        for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
+            c = np.eye(model._theta.size)[h]
+            down = _Side(model, c, -1.0, crit, _NEAR, False)
+            if down.open:
+                starts.append((down.closed, down.point(*down.path[-1])))
     found = np.array(out, dtype=float).reshape(est.size, -1)
+    level = crit + 2.0 * fitted.fun(fitted.start)
     with np.errstate(all="ignore"), ignoring_warnings():
         for j in np.flatnonzero((est > 0) & (est < 1)):
+
+            def value(
+                theta: npt.NDArray, b: int = state, j: int = int(j)
+            ) -> tuple:
+                return value_of(theta, j, b)
+
+            own: dict = {}
+            if varied:
+                states = range(len(model.transitions.states))
+                own = _ends(model, starts, value, level, asked(j), states)
             for k, sign in enumerate(signs[side]):
-                for closed, start in starts:
-                    value = _extreme_from(
-                        closed,
-                        start,
-                        lambda theta, j=j: value_of(theta, j),
-                        sign,
-                        crit + 2.0 * closed.fun(closed.start),
-                    )
+                if varied:
+                    ends = [_furthest(fitted, own, value, sign, level, state)]
+                else:
+                    ends = [
+                        _extreme_from(
+                            closed,
+                            start,
+                            value,
+                            sign,
+                            crit + 2.0 * closed.fun(closed.start),
+                        )[0]
+                        for closed, start in starts
+                    ]
+                for end in ends:
                     # (nan, a side the search did not find, stays so)
-                    if sign * (value - found[j, k]) > 0:
-                        found[j, k] = value
+                    if sign * (end - found[j, k]) > 0:
+                        found[j, k] = end
     return found.reshape(np.shape(out))
 
 
+#: The log rate (in units of the mean gap) at which an intensity is near 0
+#: at a corner of the covariates.
+_ABSENT = -25.0
+#: Two ends nearer than this in every parameter are one place to start.
+_SAME = 1e-2
+#: How many calls' ends are kept on a model.
+_ENDS_KEPT = 256
+
+
+def _corners(model: Any) -> list:
+    """For each intensity, at each corner of the covariates (and periods)
+    its rows in the data span: the least deviance with the intensity near
+    0 there, and where it is, searched from the estimate over every other
+    direction. An intensity can be near 0 at one corner and ordinary at
+    the others, its coefficients as large as that takes.
+
+    A corner is the row furthest out in a direction that takes each
+    column up or down: every such direction for up to two columns, and one
+    column at a time for more. Kept on the model: they depend on the fit
+    alone, not on the level or on what is asked."""
+    from itertools import product
+
+    from surpyval.multistate.panel import _pieces
+
+    kept = model.__dict__.get("_lr_corners")
+    if kept is not None and kept[0] == model._theta.tobytes():
+        return kept[1]
+    closed = _Closed(model)
+    lik = closed.lik
+    owner, _, _, period = _pieces(lik.t0, lik.t1, lik.engine.cuts)
+    D = lik.engine.layout.design(lik.U[owner], period)
+    hat = closed.start
+    nll_hat = closed.fun(hat)
+    cov = model._cov_theta
+    usable = cov is not None and np.all(np.isfinite(cov))
+    out: list = []
+    with np.errstate(all="ignore"), ignoring_warnings():
+        for h in range(D.shape[1]):
+            rows = np.unique(D[:, h, :], axis=0)
+            columns = np.flatnonzero(np.ptp(rows, axis=0) > 0)
+            if columns.size <= 2:
+                ways = np.array(
+                    list(product((-1.0, 1.0), repeat=columns.size))
+                )
+            else:
+                ways = np.vstack([np.eye(columns.size), -np.eye(columns.size)])
+            picked = {int(np.argmax(rows[:, columns] @ way)) for way in ways}
+            for row in rows[sorted(picked)]:
+                c = np.zeros(hat.size)
+                c[: row.size] = row
+                size = float(np.linalg.norm(c))
+                N = np.linalg.svd(c[None])[2][1:].T
+                v_hat = N.T @ hat
+                base = c * (_ABSENT / size**2)
+                H0 = None
+                if usable:
+                    try:
+                        H0 = np.linalg.inv(N.T @ np.linalg.inv(cov) @ N)
+                        H0 = 0.5 * (H0 + H0.T)
+                        np.linalg.cholesky(H0)
+                    except np.linalg.LinAlgError:
+                        H0 = None
+                nll, v = _held_minimum(closed, base, N, v_hat, H0)
+                if np.isfinite(nll):
+                    out.append((2.0 * (nll - nll_hat), base + N @ v))
+    model.__dict__["_lr_corners"] = (model._theta.tobytes(), out)
+    return out
+
+
+def _ends(
+    model: Any,
+    starts: list,
+    value: Any,
+    level: float,
+    asked: tuple,
+    states: Any,
+    chance: bool = True,
+) -> dict:
+    """The furthest end a constrained search finds from any of ``starts``
+    for each of ``states`` and side, ``{(state, sign): (probability, point)}``.
+    Kept on the model by what was ``asked``, for the next state asked
+    for."""
+    kept = model.__dict__.setdefault("_lr_ends", {})
+    key = (model._theta.tobytes(), chance, *asked)
+    if key not in kept:
+        out = {}
+        for b in states:
+            for sign in (-1.0, 1.0):
+                best: tuple[float, npt.NDArray | None] = (np.nan, None)
+                for closed, start in starts:
+                    end, x = _extreme_from(
+                        closed,
+                        start,
+                        lambda theta, b=b: value(theta, b),
+                        sign,
+                        level,
+                        chance,
+                    )
+                    if np.isfinite(end) and not sign * (end - best[0]) <= 0:
+                        best = (end, x)
+                out[b, sign] = best
+        while len(kept) >= _ENDS_KEPT:
+            kept.pop(next(iter(kept)))
+        kept[key] = out
+    return kept[key]
+
+
+def _others(ends: dict, state: int, sign: float) -> list:
+    """The points of ``ends`` other than the one of ``state`` on the side
+    ``sign``, each place once."""
+    mine = ends[state, sign][1]
+    places = [] if mine is None else [mine]
+    first = len(places)
+    for _, point in ends.values():
+        if point is not None and not any(
+            np.max(np.abs(point - place)) < _SAME for place in places
+        ):
+            places.append(point)
+    return places[first:]
+
+
 def _extreme_from(
-    closed: _Closed, start: Any, value_of: Any, sign: float, level: float
-) -> float:
-    """The probability ``value_of(theta)`` at the furthest point towards
-    ``sign`` that a constrained search (SLSQP, exact gradients, on its
-    logit) from ``start`` reaches with twice the negative log-likelihood
-    at most ``level``; ``nan`` where it reaches none."""
+    closed: _Closed,
+    start: Any,
+    value_of: Any,
+    sign: float,
+    level: float,
+    chance: bool = True,
+) -> tuple[float, npt.NDArray | None]:
+    """The probability ``value_of(theta)`` (another function where not
+    ``chance``) at the furthest point towards ``sign`` that a constrained
+    search (SLSQP, exact gradients, on a probability's logit) from
+    ``start`` reaches with twice the negative log-likelihood at most
+    ``level``, and the point; ``nan`` and ``None`` where it reaches
+    none."""
     from scipy.optimize import minimize
 
     kept: dict = {}
 
-    def logit(phi: npt.NDArray) -> tuple:
+    def scaled(phi: npt.NDArray) -> tuple:
         # (the search asks for the value and then for the gradient)
         key = phi.tobytes()
         if key not in kept:
             p, g = value_of(closed.theta(phi))
-            q = p * (1.0 - p)
+            g = closed.by_phi(phi, g)
+            if chance:
+                p, g = np.log(p) - np.log1p(-p), g / (p * (1.0 - p))
             kept.clear()
-            kept[key] = (
-                np.log(p) - np.log1p(-p),
-                closed.by_phi(phi, g) / q,
-            )
+            kept[key] = (p, g)
         return kept[key]
 
     def room(phi: npt.NDArray) -> float:
@@ -682,9 +932,9 @@ def _extreme_from(
     x = np.asarray(start, dtype=float)
     for _ in range(3):
         res = minimize(
-            lambda phi: -sign * logit(phi)[0],
+            lambda phi: -sign * scaled(phi)[0],
             x,
-            jac=lambda phi: -sign * logit(phi)[1],
+            jac=lambda phi: -sign * scaled(phi)[1],
             method="SLSQP",
             bounds=closed.bounds(),
             constraints=[
@@ -697,7 +947,7 @@ def _extreme_from(
             options={"ftol": 1e-10, "maxiter": 100},
         )
         if not np.all(np.isfinite(res.x)):
-            return np.nan
+            return np.nan, None
         x = np.asarray(res.x, dtype=float)
         if res.status == 0:
             break
@@ -711,7 +961,7 @@ def _extreme_from(
             else:
                 outer = mid
         x = start + inner * (x - start)
-    return float(value_of(closed.theta(x))[0])
+    return float(value_of(closed.theta(x))[0]), x
 
 
 # -- the bootstrap ----------------------------------------------------------
