@@ -511,6 +511,7 @@ class TimeVaryingCoefficientModel(SemiParametricRegressionModel):
         named ``<covariate>:<g>``. The row of an interaction is the Wald
         test of :math:`\\gamma = 0`: of proportional hazards for that
         covariate against the function of time."""
+        check_alpha_ci(alpha_ci)
         import pandas as pd
 
         table = super().summary(alpha_ci, robust, cluster)

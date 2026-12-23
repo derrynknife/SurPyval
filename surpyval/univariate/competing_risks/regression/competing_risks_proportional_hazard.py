@@ -78,6 +78,7 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+    one_value_per_row,
 )
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -651,6 +652,14 @@ class CompetingRisksProportionalHazards(
         beta = self._beta_sum()
         coef = np.where(np.isnan(beta), 0.0, beta)
         return np.exp(self._prepare_Z(Z) @ coef)
+
+    def _prepare_Z(self, Z: Any) -> npt.NDArray:
+        """``Z`` as numbers, by the names the model was fitted with; with
+        one covariate, several values in a 1-D array are one a row, as
+        ``CoxPH`` reads them (#2043)."""
+        return one_value_per_row(
+            super()._prepare_Z(Z), np.shape(self.betas)[1]
+        )
 
     def _log_phi_e(self, Z: Any, e_i: int) -> npt.NDArray:
         """The log of cause ``e_i``'s hazard multiplier ``phi_e``."""
