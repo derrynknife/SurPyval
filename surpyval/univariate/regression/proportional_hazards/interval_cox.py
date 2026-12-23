@@ -1194,6 +1194,7 @@ class IntervalCoxPHModel(
         self._lr_search = search
         return search
 
+    @keeps_query_shape
     def cb(
         self,
         x: npt.ArrayLike,

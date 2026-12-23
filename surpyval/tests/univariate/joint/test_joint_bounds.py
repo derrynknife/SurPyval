@@ -729,6 +729,8 @@ def test_a_search_without_end_stops_and_warns(monkeypatch):
     part, said = lower(model, 20)
     assert whole * (1 + 1e-6) < part < model.sf([300.0], Z)[0]
     assert len(said) == 1 and "not confirmed" in said[0]
+    # (naming a method that this model has: #2043)
+    assert said[0].endswith("Check it with method='bootstrap'.")
     # ... also where no straight line within the region joins the points it
     # met to the estimate: the bound came back as the estimate itself
     with monkeypatch.context() as patch:

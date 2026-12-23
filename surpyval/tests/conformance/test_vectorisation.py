@@ -9,7 +9,10 @@ A model's functions are elementwise in the query, and keep its shape
   every interface (with covariates, one row used at every time; for a
   copula, whose points are ``(x1, x2)`` pairs, a ``(2, 2, 2)`` query of
   four points gives ``(2, 2)``);
-- an empty query gives an empty result of its shape (not an error);
+- an empty query gives an empty result of its shape, from every function,
+  quantile and bound, with no warning (not an error, which numpy's was from
+  some of them with one covariate row, #2043); several covariate rows with
+  no time are refused, or give none;
 - permuting the query permutes the result (the input-order class of bugs:
   unsorted times broke competing-risks Cox, Cox predictions and the
   integrated Brier score);
@@ -329,3 +332,71 @@ def test_rows_that_do_not_pair(case):
 def test_rows_that_do_not_pair_bounds(case, spec):
     method, x, bound = _paired_bound(case, spec, fitted(case))
     _check_unpaired(spec.name, method, bound, x, case.Z)
+
+
+def _empty_calls(case, model):
+    """``(label, call, tail)`` of each function, quantile and bound of a
+    case: ``call(x, Z)`` calls it (``Z`` ``None`` where the model has no
+    covariates), and ``tail`` is what its result's shape has after the
+    query's."""
+    rows = case.interface in WITH_COVARIATES
+    kwargs = case.call_kwargs
+
+    def pair(x, Z):
+        return (x, Z) if rows else (x,)
+
+    for fname, event in calls(case):
+
+        def function(x, Z, fname=fname, event=event):
+            return call_native(case, model, fname, x, Z, event)
+
+        yield fname, function, ()
+    if "qf" not in case.functions and hasattr(model, "qf"):
+        takes = inspect.signature(model.qf).parameters
+        kw = {k: v for k, v in kwargs.items() if k in takes}
+        yield "qf", lambda p, Z: model.qf(*pair(p, Z), **kw), ()
+    for spec in case.bounds:
+        if spec.kind != "function" or spec.nightly:
+            continue
+        kw = dict(spec.kwargs)
+        if spec.on:
+            kw["on"] = spec.on[0]
+        if "stratum" in kwargs:
+            kw.setdefault("stratum", kwargs["stratum"])
+        cause = case.events[:1] if spec.per_cause else ()
+        for side in ("two-sided", "upper") if spec.sides else (None,):
+
+            def bound(x, Z, spec=spec, cause=cause, kw=kw, side=side):
+                more = {} if side is None else {"bound": side}
+                method = getattr(model, spec.method)
+                return method(*pair(x, Z), *cause, **kw, **more)
+
+            tail = () if side == "upper" else (2,)
+            yield f"{spec.name} {side}", bound, tail
+
+
+@pytest.mark.parametrize("case", cases_for("empty"))
+def test_empty_query_of_every_function_and_bound(case):
+    model = fitted(case)
+    points = np.shape(case.x)[1:]
+    # (no points of a copula say how many series a point has)
+    queries = [np.empty((0, *points))] if points else [[], np.array([])]
+    one_row = [None]
+    if case.interface in WITH_COVARIATES:
+        one_row = [case.Z[0], case.Z[:1]]
+    for label, call_it, tail in _empty_calls(case, model):
+        for x in queries:
+            for Z in one_row:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    got = np.asarray(call_it(x, Z))
+                assert got.shape == (0, *tail), (label, got.shape)
+        if case.interface not in WITH_COVARIATES:
+            continue
+        # Several rows pair with no time: refused in words, or none given
+        try:
+            got = np.asarray(call_it([], case.Z[:3]))
+        except ValueError as refusal:
+            assert re.search(REFUSED, str(refusal)), (label, refusal)
+        else:
+            assert got.shape[0] == 0, (label, got.shape)
