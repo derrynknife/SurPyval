@@ -1563,8 +1563,16 @@ def param_cb_lr(
     """``param_cb(method="lr")``: the profile-likelihood interval on the
     parameter ``name`` of ``model`` (already checked to be one it
     estimated or held), as the univariate ``param_cb(method="lr")``
-    defines it (``profile_bounds``)."""
-    search = lr_search(model, reported=True)
+    defines it (``profile_bounds``).
+
+    A coefficient of an additive hazards model whose rate took in a
+    constant column (#2049) is walked about the covariate means, where
+    the fit was made: the rate reported, at ``Z = 0``, stops at 0, which
+    is no edge of the model with the column, and would cut its interval
+    short."""
+    coefficient = name in list(model.parameter_names)[model.k_dist :]
+    centred = model._is_additive() and coefficient
+    search = lr_search(model, reported=not centred)
     return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 

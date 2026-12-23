@@ -385,7 +385,9 @@ it can matter, unless its entry says otherwise:
 - *ExponentialAH with a constant among its covariates* (an intercept, say, or an
   indicator for every group) *that the fit needs.* The baseline's rate is a
   constant too, so the column is left out of the fit, with a warning, wherever
-  the fit is the same without it. It is not the same where the failure rate at
+  the best fit is the same without it, and the bounds are right: those of the
+  model with the constant, which can be wider than those of a fit you make
+  without the column. The best fit is not the same where the failure rate at
   covariates of 0 would be negative: a covariate that runs from 5 to 10, say.
   The column is kept there, and where the fit is not a verified maximum, and the
   search for a likelihood-ratio bound can stop short. Every such bound says so.

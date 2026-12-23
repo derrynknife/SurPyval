@@ -909,9 +909,12 @@ def draws_by_row(
 class FixedWithAliased(dict):
     """The ``fixed`` of a fit, with the aliased coefficients (#476) held
     at 0 among them; ``aliased`` names those, which the fitted model
-    reports as ``nan`` rather than as fixed."""
+    reports as ``nan`` rather than as fixed. ``absorbed`` says that the
+    baseline's rate took in a constant among them (``absorbs`` of
+    :func:`alias_coefficients`)."""
 
     aliased: "tuple[str, ...]" = ()
+    absorbed: bool = False
 
 
 def alias_coefficients(
@@ -986,7 +989,15 @@ def alias_coefficients(
     held = tuple(names[j] for j in aliased.tolist())
     out = FixedWithAliased({**fixed, **{name: 0.0 for name in held}})
     out.aliased = held
+    out.absorbed = absorbs is not None and intercept
     return out
+
+
+def _rate_shift(p: Any, s: Any) -> list:
+    """The rate of an additive hazards model's Exponential baseline at
+    ``Z = 0``, from the one at the covariate means: the ``Centring`` map
+    where the rate has taken in a constant (:func:`alias_coefficients`)."""
+    return [p[0] - s]
 
 
 def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
@@ -1078,6 +1089,14 @@ def prepare_regression_fit(
         None if absorbs is None else functools.partial(absorbs, data, fixed),
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
+    if centring is None and getattr(fixed, "absorbed", False):
+        # The rate at Z = 0 stands for itself and the constant, which can
+        # take it below 0 though the best fit does not. Its range is not an
+        # edge of the model, so the fit, and the bounds after it, are
+        # worked out about the means, where the rate is the mean hazard.
+        mean = covariate_center(Z_data, data.n)
+        if np.any(mean):
+            centring = Centring(mean, fitter.k_dist, _rate_shift, (0,))
     if centring is not None:
         centring.raw = data
         data = centred_copy(data, centring.center)
