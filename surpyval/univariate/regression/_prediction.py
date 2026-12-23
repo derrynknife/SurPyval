@@ -1517,9 +1517,9 @@ class RestrictedMeanMixin:
         m int_0^1 S(lower + m s / (1 - s)) / (1 - s)^2 ds`` by one
         vector-valued adaptive quadrature,
         ``m`` each row's median at ``params`` (so the integrand's scale
-        is the row's own); ``S = 1`` below the support's start. The rows
-        that quadrature does not suit are integrated one by one, as
-        :meth:`mean` is (:meth:`_mean_to_infinity`)."""
+        is the row's own); ``S = 1`` below the support's start. A row
+        alone, and the rows that quadrature does not suit, are integrated
+        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`)."""
         from scipy.integrate import quad_vec
 
         out = np.full(rows_c.shape[0], np.nan)
@@ -1529,6 +1529,9 @@ class RestrictedMeanMixin:
         r_ok = rows_c[ok]
         lower = float(self.distribution.support[0])
         start = lower if np.isfinite(lower) else 0.0
+        if self._mean_alone(r_ok, params, start):
+            out[ok] = self._mean_to_infinity(r_ok, params, start)
+            return out
         with np.errstate(all="ignore"):
             median = np.asarray(
                 self._mean_scale(r_ok, params, start), dtype=float
@@ -1540,11 +1543,9 @@ class RestrictedMeanMixin:
         # cured fraction, a hazard that dies away), and a finite one if it
         # is only heavy-tailed (a log-logistic of shape 1.5); a median at
         # the start or before it (a Normal baseline of mean -40, more than
-        # half of the units failed at 0) gives no scale (#2040). A row
-        # alone, as the likelihood-ratio search asks for hundreds of times,
-        # is integrated on its own well before that (a tail that falls no
-        # faster than 1 / t ** 5): 2 ms where the quadrature takes 30 to
-        # 150, which it does once for any number of rows.
+        # half of the units failed at 0) gives no scale (#2040). (A row
+        # alone that comes here is integrated on its own from a tail that
+        # falls no faster than 1 / t ** 5.)
         gone = 1e-30 if r_ok.shape[0] == 1 else 1e-12
         with np.errstate(all="ignore"):
             far = np.asarray(
@@ -1617,6 +1618,28 @@ class RestrictedMeanMixin:
                 values[finite] = values[finite] - negative
         out[ok] = values
         return out
+
+    def _mean_alone(
+        self, rows_c: npt.NDArray, params: Any, start: float
+    ) -> bool:
+        """Whether :meth:`_mean_at` integrates ``rows_c`` on its own from
+        the first (:meth:`_mean_to_infinity`): one row, as the
+        likelihood-ratio search asks for hundreds of times, whose survival
+        is defined at ``params``. That asks for ``sf`` at many times a
+        call, where the median and the quadrature ask for one: 1 to 3 ms
+        for 15 to 190, to the same accuracy (and it holds at a Weibull
+        shape of 1000, where the quadrature steps over the time at which
+        nearly every unit fails). An additive hazards model on the whole
+        line has no such survival at a fixed row."""
+        if rows_c.shape[0] != 1:
+            return False
+        additive = cast(Any, self)._is_additive()
+        if additive and not np.isfinite(float(self.distribution.support[0])):
+            return False
+        t = start + 2.0 ** np.arange(-60, 61)
+        with np.errstate(all="ignore"):
+            S = np.asarray(self.model.sf(t, rows_c, *params), dtype=float)
+        return not np.isnan(S).any()
 
     def _mean_to_infinity(
         self, row_c: npt.NDArray, params: Any, start: float
