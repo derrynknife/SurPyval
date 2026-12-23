@@ -141,10 +141,8 @@ def _past_kinks(
     ``epsabs`` of 0 (of a survival that has underflowed, say) are left, as
     are those whose check takes more than ``_MOMENT_PANELS`` panels."""
     from surpyval.univariate.regression.tvc_path import (
-        _NODES,
-        hidden_error,
-        inside_ends,
         integrate_panels,
+        searched_panels,
     )
 
     finite = [i for i, part in enumerate(parts) if onp.isfinite(part).all()]
@@ -160,19 +158,17 @@ def _past_kinks(
 
     taken = 0
 
+    def outward(u: npt.NDArray) -> npt.NDArray:
+        return func(origin - u if down else origin + u)
+
+    panel_terms = searched_panels(outward)
+
     def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
         nonlocal taken
-        m = a.shape[0]
-        taken += m
+        taken += a.size
         if taken > _MOMENT_PANELS:
             raise _TooManyPanels
-        mid, half = 0.5 * (a + b), 0.5 * (b - a)
-        nodes = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
-        u = onp.concatenate([nodes, inside_ends(a, b).ravel()])
-        found = func(origin - u if down else origin + u)
-        g, ends = found[: nodes.size].reshape(m, -1), found[nodes.size :]
-        hidden = hidden_error(a, b, g, ends.reshape(m, 2))
-        return onp.zeros(m), g, onp.abs(g), onp.zeros(m, dtype=bool), hidden
+        return panel_terms(a, b)
 
     try:
         res = integrate_panels(terms, edges, 1e-10)
