@@ -459,6 +459,10 @@ v0.35 (unreleased)
   Where the level does not reach that far, such a refit is set aside; if no
   other refit reaches a maximum, the answer is "not confirmed". The p-value it
   gives can change with it.
+- **The moments of a** ``CustomDistribution`` **are right where its hazard
+  jumps (#2043).** ``moment``, ``mean`` and ``var`` could be off by up to 0.1%,
+  with no warning, where the jump fell between the quantiles the integral is
+  split at. Other moments are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
