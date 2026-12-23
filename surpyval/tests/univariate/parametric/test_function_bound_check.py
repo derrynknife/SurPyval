@@ -686,6 +686,15 @@ def test_issue_2043_a_regressions_windows_without_their_digits():
     with pytest.raises(ValueError, match="has lost its digits"):
         refits.fit(10.0, None)
     assert refits.fit(0.0, None).neg_ll() > base
+    # And with nothing left to fit
+    mu, sigma, beta = model.params
+    alone = surv.LogNormalAFT.fit(
+        x, Z, tl=tl, tr=tr, fixed={"mu": mu, "sigma": sigma}
+    )
+    refits = _bound_check._regression_problem(alone, "coef_0")
+    with pytest.raises(ValueError, match="has lost its digits"):
+        refits.fit(10.0, None)
+    assert refits.fit(beta, None).neg_ll() == pytest.approx(base, abs=1e-6)
 
 
 def test_issue_2043_the_error_of_a_regressions_windows():

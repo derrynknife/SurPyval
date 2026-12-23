@@ -1055,7 +1055,9 @@ def _regression_problem(model: Any, x: str) -> _Problem:
     def lost(found: Any) -> bool:
         """Whether the likelihood is not known at a fit's parameters."""
         rows_at = centred_copy(data, found.center) if centred else data
-        at = found._eval_params()
+        return unknown(rows_at, found._eval_params())
+
+    def unknown(rows_at: Any, at: Any) -> bool:
         return not rows_error(model.model, rows_at, at) <= KNOWN
 
     known_at_fit = not lost(model)
@@ -1071,6 +1073,8 @@ def _regression_problem(model: Any, x: str) -> _Problem:
             # (the fit refuses to hold every parameter: the likelihood
             # there, by the fitter's own)
             rows_at = centred_copy(data, model.center) if centred else data
+            if known_at_fit and unknown(rows_at, at):
+                raise ValueError(NO_DIGITS)
             return _Point(model.model.neg_ll(rows_at, *at))
         more = {} if start is None else {"init": at}
         with covariate_columns(
