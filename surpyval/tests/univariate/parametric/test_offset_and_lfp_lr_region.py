@@ -464,3 +464,77 @@ def test_a_side_the_walk_did_not_settle(
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=0.05, method="lr")
     assert got[side] == pytest.approx(expected, rel=1e-6)
+
+
+SHARE_OF_ONE_AT_THE_FIT = [
+    27.178, 23.437, 32.254, 37.309, 69.978, 19.614, 45.463, 50.006, 64.238,
+    36.702, 38.581, 39.894, 46.481, 35.933, 51.888, 27.977, 32.592, 58.198,
+    47.355, 42.088, 70.1, 37.129, 50.922, 41.247, 54.149, 65.201, 37.996,
+    45.358, 51.216, 53.585, 35.553, 26.806, 33.551, 23.269, 63.461, 53.515,
+    59.669, 69.203, 69.304, 48.492, 51.077, 40.121, 62.254, 46.798,
+]  # fmt: skip
+FAR_LOGLOGISTIC = [
+    21.112, 15.866, 15.389, 11.772, 15.541, 16.169, 20.806, 17.127, 18.633,
+    16.942, 20.879, 9.136, 15.291, 19.562, 15.309,
+]  # fmt: skip
+FAR_WEIBULL = [
+    14.919, 14.268, 14.672, 8.234, 12.539, 9.52, 14.95, 14.553, 13.847,
+    14.18, 13.53, 14.048, 15.38, 13.037, 9.566, 14.107, 15.293, 11.871,
+    13.855, 12.795, 11.967, 12.647, 13.587, 15.013, 11.463, 12.45, 12.823,
+    14.778, 16.128, 15.445, 8.87, 12.646, 14.528, 11.656, 14.618, 12.1,
+    13.582, 12.3, 15.27, 15.761, 14.028,
+]  # fmt: skip
+FEWER_AND_CLOSER = [
+    20.602, 20.47, 23.868, 30.058, 27.387, 26.815, 29.406, 28.337, 29.588,
+    25.071, 19.682, 21.736, 27.058, 28.37, 27.713, 24.92, 24.49, 29.489,
+    31.275, 21.171, 26.09, 24.253, 27.64, 27.569, 30.372, 22.256, 27.944,
+    26.886,
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "dist, failed, end, units, name, alpha_ci, side, expected",
+    [
+        # The fit's share is exactly 1, and its lower bound was 1 as well
+        (
+            sp.Gamma,
+            SHARE_OF_ONE_AT_THE_FIT,
+            71.336,
+            49,
+            "lfp_p",
+            0.2,
+            0,
+            0.92895912,
+        ),
+        # With the share held low the best offset is minus infinity
+        (
+            sp.LogLogistic,
+            FAR_LOGLOGISTIC,
+            22.116,
+            25,
+            "lfp_p",
+            0.01,
+            0,
+            0.37748378,
+        ),
+        # The highest deviance towards the first failure is 26.7. A search
+        # that stuck read 4.08 on the way, and the shape's end was 0
+        (sp.Weibull, FAR_WEIBULL, 16.15, 65, "beta", 0.2, 0, 3.57569),
+        # The second fit has a smaller share and a smaller spread: 17.06901
+        (sp.Weibull, FEWER_AND_CLOSER, 31.282, 46, "alpha", 0.2, 1, 17.45756),
+    ],
+    ids=["share of 1", "far offset", "highest deviance", "smaller spread"],
+)
+def test_a_limited_shares_fits_far_from_each_other(
+    dist, failed, end, units, name, alpha_ci, side, expected
+):
+    # The ends are a grid and a zoom's, on a likelihood apart from the
+    # package's.
+    still = units - len(failed)
+    x = failed + [end] * still
+    c = [0] * len(failed) + [1] * still
+    model = dist.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
+    assert got[side] == pytest.approx(expected, rel=1e-5)

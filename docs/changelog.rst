@@ -94,6 +94,9 @@ v0.35 (unreleased)
 - A bound on a parameter of a model with an offset and a limited-failure
   proportion that has no upper (or lower) end is now open. It could be a
   number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
+- The lower bound on a limited-failure proportion estimated at exactly 1 could
+  be 1 as well, with no warning (seen on models that also have an offset): 1 at
+  80% for a Gamma's where the region goes down to 0.929 (#2074).
 - **A bound on a parameter of an offset model now warns where the region does
   reach the first failure** (#2075). It can stop short there, and said nothing:
   a 99% lower bound on a LogNormal's ``mu`` was 1.71 with the region going on.
