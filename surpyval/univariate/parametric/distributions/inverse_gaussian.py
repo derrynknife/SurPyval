@@ -23,6 +23,11 @@ from ._stable import _erfcx, log1mexp, on_support, positive_or_one
 _LOG_2PI = float(onp.log(2.0 * onp.pi))
 _SQRT_HALF_PI = float(onp.sqrt(onp.pi / 2.0))
 _SQRT2 = float(onp.sqrt(2.0))
+#: Below this ``mu / lam`` a quantile is its expansion about the normal
+#: limit, to rounding (``_solve``). scipy's ``invgauss.ppf`` and ``isf`` are
+#: not asked there: below the least normal float they end the process, with
+#: a C++ exception that nothing catches (#2094).
+_NORMAL_RATIO = 1e-14
 
 
 def _mills(x: Boxable) -> Boxable:
@@ -484,15 +489,25 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
     def _solve(self, p: Any, s: Any, mu: Any, lam: Any) -> Any:
         """The time with ``F = p`` (``S = s``): scipy's quantile for a
         start, then Newton's method in ``ln x`` on the log of the smaller
-        tail."""
+        tail. Where ``r = mu / lam`` is below :data:`_NORMAL_RATIO`, the
+        Cornish-Fisher expansion ``mu (1 + z sqrt(r) + (z^2 - 1) r / 2)``,
+        ``z`` the normal quantile: the next term, about ``z^3 r^1.5``, is
+        below rounding for every ``p`` a float holds."""
         from scipy.stats import invgauss
 
         p = onp.asarray(p, dtype=float)
         s = onp.asarray(s, dtype=float)
         lower = p <= s
         target = onp.log(onp.where(lower, p, s))
-        dist = invgauss(mu / lam, scale=lam)
         with onp.errstate(all="ignore"), ignoring_warnings():
+            r = onp.asarray(mu / lam, dtype=float)
+            small = r < _NORMAL_RATIO
+            z = onp.where(lower, norm.ppf(p), -norm.ppf(s))
+            limit = mu * (1.0 + z * onp.sqrt(r) + 0.5 * (z * z - 1.0) * r)
+            # (the search runs on every entry: on a harmless pair there)
+            mu = onp.where(small, 1.0, mu)
+            lam = onp.where(small, 1.0, lam)
+            dist = invgauss(mu / lam, scale=lam)
             # Far in a tail, its asymptote: S ~ e^{-lam x / (2 mu^2)}
             # above, F ~ Phi(-sqrt(lam / x)) below; elsewhere scipy's.
             far = onp.where(lower, p, s) < 1e-8
@@ -540,7 +555,7 @@ class InverseGaussian_(OptimisedFitMixin, ParametricFitter):
                     lo = onp.where(above, lo, mid)
                 y = onp.where(missed, 0.5 * (lo + hi), y)
                 y = self._newton(y, lower, target, mu, lam, 4)
-            out = onp.exp(y)
+            out = onp.where(small, limit, onp.exp(y))
         out = onp.where(p <= 0, 0.0, onp.where(s <= 0, onp.inf, out))
         return onp.where(onp.isnan(p) | onp.isnan(s), onp.nan, out)
 
