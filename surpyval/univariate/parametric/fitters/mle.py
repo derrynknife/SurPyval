@@ -659,7 +659,7 @@ class _Judge(NamedTuple):
             with np.errstate(all="ignore"):
                 f = float(self.fun(x, *self.args))
             return OptimizeResult(x=x, fun=f, success=False, message="")
-        gap = model.dist._first_failure_gap(model.surv_data)
+        gap = model.dist._first_failure_gap(model.surv_data, model.zi)
         if gap is None:
             return None
         x1, close = gap
@@ -887,7 +887,9 @@ def _space(model: "Parametric") -> tuple:
         with np.errstate(all="ignore"):
             values = natural(u)
         core = values[1 : 1 + len(model.dist.parameter_names)]
-        at = model.dist._offset_corner(model.surv_data, values[0], core)
+        at = model.dist._offset_corner(
+            model.surv_data, values[0], core, model.zi
+        )
         return (0,) if at is not None else ()
 
     return natural, model.bounds, free, edge, corner
