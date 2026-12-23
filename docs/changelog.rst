@@ -145,6 +145,15 @@ v0.35 (unreleased)
   ``prior.from_params`` refuses a fitted model with an offset, a
   limited-failure proportion or zero inflation, and
   ``surpyval.pymc.prior_from_model`` one with a hazard ratio.
+- **Text that spells numbers in a formula is refused where the arithmetic would
+  join the text (#2043).** On a pandas ``string`` column ``I(dose * 2)`` read
+  "2" as 22, at the fit and at a prediction, with no word. It is now refused,
+  naming the column and what to do (``pandas.to_numeric``, or ``C(dose)``), as
+  is a term that compares such text with a number (``dose.replace(4, 3)``) or
+  takes its greatest (``dose.max()``) where the numbers give another answer. A
+  recode of the text (``dose.replace('4', '3')``) fits as before. A model
+  fitted to a ``string`` column of numbers by itself now predicts from such a
+  column, which it refused.
 
 **Fixed.**
 
@@ -681,6 +690,9 @@ v0.35 (unreleased)
 - **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
   near the family's limits (#2043),** up to 40 times for one quantile: the
   solver went on after it had its answer. No number changes.
+- **A prediction from a formula no longer takes a number for text that the fit
+  coded as categories (#2043)** (``I(dose)`` of text): it went into the column
+  of every level, and is now refused.
 
 v0.34 (22 December 2026)
 ------------------------
