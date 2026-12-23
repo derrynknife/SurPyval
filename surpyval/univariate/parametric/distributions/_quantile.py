@@ -8,6 +8,8 @@ from typing import Any
 import numpy as onp
 from autograd.tracer import getval
 
+from surpyval.univariate._search_budget import ON_STEP
+
 
 def broadcast_values(*values: Any) -> list:
     """``values`` (probabilities and parameters, each a scalar, an array
@@ -45,7 +47,11 @@ def solve_log_tails(
         start = onp.asarray(start, dtype=float)
         y = onp.log(onp.where(onp.isfinite(start) & (start > 0), start, 1.0))
 
+        on_step = ON_STEP.get()
+
         def tail(y: Any) -> Any:
+            if on_step is not None:
+                on_step()
             x = onp.exp(y)
             if onp.all(lower):
                 return onp.asarray(dist.log_ff(x, *params))
