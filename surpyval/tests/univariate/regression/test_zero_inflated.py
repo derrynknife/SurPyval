@@ -644,3 +644,52 @@ def test_two_sided_and_mixed_probabilities():
             p, ZEROS_ROW, alpha_ci=0.01, bound="upper", method="lr"
         )
         assert_allclose(both[i, 1], upper, rtol=1e-6)
+
+
+def test_2043_lr_quantile_below_the_share_failed_at_zero():
+    """The quantile is 0 at the fit, whose upper likelihood-ratio bound
+    was ``nan``. It is the time at which the likelihood, maximised with
+    ``ff(t) = p`` held, has fallen by half the chi-squared critical value:
+    by a likelihood written here."""
+    rng = np.random.default_rng(0)
+    z = rng.normal(size=120)
+    x = 10 * rng.weibull(2, 120) * np.exp(-0.3 * z)
+    x[rng.random(120) < 0.25] = 0.0
+    model = sp.WeibullZeroInflated.fit(x, z[:, None])
+    row = [[0.0]]
+    p = 0.95 * float(model.ff(0.0, row))
+    assert model.qf(p, row) == 0.0
+    lower, upper = model.quantile_cb(p, row, method="lr")
+    assert lower == 0.0 and 0.0 < upper < np.inf
+    dead = x == 0
+    t = np.where(dead, 1.0, x)
+
+    def neg_ll(log_a, log_b, g, eta, h):
+        b = np.exp(log_b)
+        H = (t / np.exp(log_a - g * z)) ** b
+        log_f0 = -np.logaddexp(0.0, -(eta + h * z))
+        log_works = -np.logaddexp(0.0, eta + h * z)
+        event = log_works + np.log(b / t) + np.log(H) - H
+        return -np.sum(np.where(dead, log_f0, event))
+
+    def held(q):
+        # (the share at Z = 0 that makes ff(upper) = p)
+        F = -np.expm1(-((upper / np.exp(q[0])) ** np.exp(q[1])))
+        f0 = (p - F) / (1 - F)
+        if not f0 > 0:
+            return 1e10
+        return neg_ll(q[0], q[1], q[2], np.log(f0 / (1 - f0)), q[3])
+
+    a, b, f0, g, h = model.params
+    best = neg_ll(np.log(a), np.log(b), g, np.log(f0 / (1 - f0)), h)
+    np.testing.assert_allclose(best, model.neg_ll(), rtol=1e-10)
+    start = [np.log(a), np.log(b), g, h]
+    tight = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 4000}
+    res = minimize(held, start, method="Nelder-Mead", options=tight)
+    np.testing.assert_allclose(
+        2 * (res.fun - best), stats.chi2.ppf(0.95, 1), rtol=1e-6
+    )
+    # far below the share the region holds no other answer than 0
+    np.testing.assert_array_equal(
+        model.quantile_cb(0.02, row, method="lr"), [0.0, 0.0]
+    )
