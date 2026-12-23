@@ -95,6 +95,13 @@ v0.35 (unreleased)
   before), and a Wald bound with ``AcceleratedLife(Weibull, Power)`` causes
   0.09 s (41 s). Bands on other causes take about a half to four fifths of the
   time. The values are the same to the last digits.
+- **An equal precision band takes milliseconds, not seconds or minutes**
+  (#1677). The critical value of ``band(method="nair")``
+  (``"equal-precision"``), one-sided or two-sided, is now computed from an
+  exact series in place of a grid in time. The first call in a session takes
+  under half a second and later ones under a tenth. The values agree with the
+  old ones to about 1e-7 or better, and are now exact to the search's own
+  tolerance (1e-8).
 
 **Fixed.**
 
