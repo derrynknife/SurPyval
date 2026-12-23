@@ -2222,6 +2222,9 @@ class Parametric(
         edge of its space (0, ``inf``, an end the data set, or the most
         or the least a function can be: an Exponential's density at a
         time has a highest value over its rate), which is not judged;
+        ``"not held"``, an upper bound of 0, or a lower one with all of
+        its space below it: it cannot be held itself, so hold ``values``
+        past it, where one inside the region shows that it is short;
         ``"better fit"``, the held refit fits better than the model, so
         the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.

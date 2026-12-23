@@ -69,6 +69,11 @@ class _Search(NamedTuple):
     #: by the family's limit fitting the data at least as well as the
     #: answer, rather than by Newton's test (see ``_search``, #616).
     by_limit: bool = False
+    #: The positions of the positive parameters falling to 0 at a verified
+    #: answer (``_Judge.falling_to_0``): the likelihood has no maximum
+    #: there. The answer is kept and compared as the verified one it is,
+    #: and the caller says what it is worth.
+    falling: tuple[int, ...] = ()
 
 
 def _negative_log_likelihood(model: "Parametric") -> Callable[..., Any]:
@@ -675,6 +680,51 @@ class _Judge(NamedTuple):
             return None
         return OptimizeResult(x=u, fun=f_u, success=False, message="")
 
+    def falling_to_0(self, x: npt.NDArray) -> tuple[int, ...]:
+        """The positive parameters on their way to 0 at ``x``, a point
+        that passed the verification: the data are fitted no worse, to
+        rounding, at a tenth and at a thousandth of the parameter, the
+        others as they are, and at 0 itself there is no likelihood.
+
+        The likelihood then has no maximum, as no member of the family has
+        a 0 there. Truncated data can ask for it: an Exponential's rate on
+        lives that are, on average, in the later half of their windows.
+        Where the likelihood is defined at 0, that is a maximum on the
+        edge of the space (a hazard term of a ``CustomDistribution`` that
+        the data do without).
+
+        The search follows such a rise until it is within the
+        verification's tolerance, and the curvature where it stops can be
+        rounding (a Gamma's in its shape, whose derivatives are
+        differences), so the likelihood itself is asked (#2098)."""
+        natural, bounds, free = self.space[:3]
+        offset, lfp, zi = self.args[:3]
+        with np.errstate(all="ignore"):
+            values = natural(x)
+
+        def at(i: int, value: float) -> float:
+            trial = values.copy()
+            trial[i] = value
+            with np.errstate(all="ignore"):
+                try:
+                    return float(self.fun(trial, offset, lfp, zi, False))
+                except (ArithmeticError, ValueError):
+                    return np.nan
+
+        found = []
+        for k, i in enumerate(free):
+            if tuple(bounds[i]) != (0, None):
+                continue
+            now = at(i, values[i])
+            level = now + 1e-12 * max(abs(now), 1.0)
+            if (
+                at(i, values[i] / 10.0) <= level
+                and at(i, values[i] / 1000.0) <= level
+                and not np.isfinite(at(i, 0.0))
+            ):
+                found.append(k)
+        return tuple(found)
+
     def on_bounds(self, x: npt.NDArray) -> _OnBounds:
         """The parameters at ``x`` on a bound of a range bounded at both
         ends (a limited-failure ``p`` of 1, a zero-inflation ``f0`` of 0),
@@ -1072,13 +1122,17 @@ def _search(
     if not (verified or runaway) and first_success is not None:
         best_result, best_method = first_success
     off_bound = None
+    falling: tuple[int, ...] = ()
     if best_result is not None:
         res = best_result
         # A verified answer stands whatever its rung reported: BFGS
         # often stops with "precision loss" at the maximum.
         res.success = res.success or verified
         if not runaway:
-            off_bound = judge.on_bounds(res.x).off
+            on = judge.on_bounds(res.x)
+            off_bound = on.off
+            if verified and not on.held:
+                falling = judge.falling_to_0(res.x)
     return _Search(
         res,
         best_method if best_method is not None else method,
@@ -1086,6 +1140,7 @@ def _search(
         runaway,
         off_bound,
         by_limit,
+        falling,
     )
 
 
@@ -1328,6 +1383,9 @@ def mle(model: "Parametric") -> Any:
         results["_runaway_limits"] = _runaway_limits(
             model, res.x, search.runaway
         )
+        # (With no limits of its own: the answer is at 0 to the search's
+        # tolerance, and a bootstrap keeps such a refit's values)
+        results["_falling_to_0"] = _runaway_names(model, search.falling)
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
         results["optimizer"] = search.optimizer
