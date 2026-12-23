@@ -158,8 +158,12 @@ def test_the_search_answers_where_the_formula_does_not_hold(monkeypatch, how):
     band = model.cb([4.0, 6.0], method="lr")
     quantile = model.quantile_cb(0.3, method="lr")
     mean = model.mean_cb(method="lr")
-    assert set(asked) == {"_param_cb_lr", "_cb_lr", "_summary_cb_lr"}
-    if "fixed" not in how:
+    searched = {"_param_cb_lr", "_cb_lr", "_summary_cb_lr"}
+    if "fixed" in how:
+        # (the other end has a formula of its own, _lr_other_end_fixed)
+        assert set(asked) == searched - {"_param_cb_lr"}
+    else:
+        assert set(asked) == searched
         # a window this wide leaves the region the triangle it is without
         # one, so the search and the formula are to give the same bounds
         exact = sp.Uniform.fit(x)
