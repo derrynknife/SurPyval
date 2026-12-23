@@ -286,11 +286,10 @@ class ChangePointRegion(LikelihoodRegion):
                 losses = [furthest(s) for s, _ in piece]
                 if any(loss[0] == -np.inf for loss in losses):
                     return nothing
+                starts = _peaks([-loss[0] for loss in losses])
+                starts += _over_the_flat(starts, piece, losses)
                 here = min(
-                    (
-                        self._refined(furthest, *piece[k])
-                        for k in _peaks([-loss[0] for loss in losses])
-                    ),
+                    (self._refined(furthest, *piece[k]) for k in starts),
                     key=lambda f: f[0],
                     default=best,
                 )
@@ -504,11 +503,11 @@ class ChangePointRegion(LikelihoodRegion):
         branch = _BRANCHES[[int(high > low)]]
 
         shapes = np.array([s for path in self._paths() for s, _ in path])
-        low = shapes.min(axis=0) - _LIMIT
-        high = shapes.max(axis=0) + _LIMIT
+        least = shapes.min(axis=0) - _LIMIT
+        most = shapes.max(axis=0) + _LIMIT
 
         def furthest(s: npt.NDArray) -> tuple[float, npt.NDArray | None]:
-            if np.any(s < low) or np.any(s > high):
+            if np.any(s < least) or np.any(s > most):
                 return np.inf, None
             found = ends(self._at_shape(s), branch)
             if found is None or not self._representable(found[0]):
@@ -580,6 +579,26 @@ def _peaks(values: list[float]) -> list[int]:
         and padded[k + 1] >= padded[k + 2]
     ]
     return sorted(at, key=lambda k: -values[k])[:3]
+
+
+def _over_the_flat(
+    peaks: list[int], piece: list[tuple], losses: list[tuple]
+) -> list[int]:
+    """The positions next to a peak that are more than 1 from it with
+    nearly its value: the other end of a stretch that is flat, where the
+    furthest place can be (from the peak's own end a simplex sees no way to
+    go)."""
+    out = []
+    for k in peaks:
+        for j in (k - 1, k + 1):
+            if (
+                0 <= j < len(piece)
+                and j not in (*peaks, *out)
+                and np.max(np.abs(piece[j][0] - piece[k][0])) > 1.0
+                and abs(losses[j][0] - losses[k][0]) < _FLAT
+            ):
+                out.append(j)
+    return out
 
 
 def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
