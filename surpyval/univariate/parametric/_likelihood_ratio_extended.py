@@ -40,6 +40,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
+from scipy.special import ndtr
 
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
@@ -50,7 +51,11 @@ from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_edge_start import EdgeStartSearch
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.validation import BOUNDS, CB_ON, check_option
-from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
+from surpyval.utils.warnings import (
+    caller_stacklevel,
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 #: A profile deviance at the closed edge of ``lfp_p`` or ``f0`` below this
 #: means the estimate is on the edge (``ExtendedLikelihoodRatio``): the
@@ -2243,6 +2248,53 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
         return ends if moved else out
+
+    def _summary_with_whole_share(
+        self,
+        out: npt.NDArray,
+        alpha_ci: float,
+        bound: str,
+        small: Callable[[Any], npt.NDArray],
+        theirs: Callable[[Any, npt.NDArray, float, str], npt.NDArray],
+    ) -> npt.NDArray:
+        """``_lr_with_whole_share`` for the bounds ``out`` on another
+        function (one row, or one value, for each query): on the hazard
+        over a window, or a quantile. ``small(model)`` says at which
+        queries the model without a limited share has little enough
+        survival left, and ``theirs(model, which, alpha_ci, bound)`` is
+        that model's own bounds at them, at a level of its own: the one
+        whose critical value is what its fit leaves."""
+        alpha_ci, bound = signed_side(alpha_ci, bound)
+        whole = self._lr_whole_share()
+        crit = critical_value(alpha_ci, bound)
+        if whole is None or not whole[1] < crit:
+            return out
+        model, d = whole
+        with np.errstate(all="ignore"):
+            which = small(model)
+        if not which.any() or (
+            self._lr_param_side(cast(int, self._p_idx), crit, 1.0) != 1.0
+        ):
+            return out
+        tail = float(ndtr(-onp.sqrt(crit - max(d, 0.0))))
+        level = 2 * tail if bound == "two-sided" else tail
+        with collecting_warnings() as said:
+            found = theirs(model, which, level, bound)
+        if said:
+            # (not confirmed: ``out`` stays)
+            return out
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        found = onp.reshape(found, (int(which.sum()), -1))
+        signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
+        for k, sign in enumerate(signs):
+            a, b = rows[which, k], found[:, k]
+            with np.errstate(invalid="ignore"):
+                further = sign * (b - a) > _LR_MOVED * onp.abs(a)
+            # (a quantile that no share short of 1 reaches)
+            further |= (a == -sign * onp.inf) & onp.isfinite(b)
+            rows[which, k] = onp.where(further, b, a)
+        return ends
 
     def _lr_whole_share(self) -> tuple[Any, float] | None:
         """The fit with every unit able to fail (a limited share of 1), and

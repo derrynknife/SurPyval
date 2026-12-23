@@ -3860,6 +3860,14 @@ class Parametric(
             scale,
             lambda limit: limit._cs_plain_fns(xs, gs),
         )
+        if extended is not None:
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
+                lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
+            )
         return np.reshape(out, (len(fns), -1))
 
     def _cs_plain_fns(
@@ -5597,6 +5605,16 @@ class Parametric(
         out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        if kind == "qf":
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                lambda m: np.asarray(args, dtype=float) > 0.95,
+                lambda m, at, a, side: m._lr_summary(
+                    kind, np.asarray(args, dtype=float)[at], a, side
+                ),
+            )
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
 

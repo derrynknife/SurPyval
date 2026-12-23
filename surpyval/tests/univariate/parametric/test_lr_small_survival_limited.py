@@ -93,6 +93,36 @@ def test_the_bounds_with_every_unit_failing(data, model, t):
     )
 
 
+def test_the_conditional_survival_and_the_quantile(data, model):
+    # The least survival over a window is that with a share of 1 too, and so
+    # is the least time by which all but 2e-10 have failed (it was infinite:
+    # no share 1e-9 short of 1 gets there)
+    def log_hazard_over(at):
+        log_H = at[1] * (np.log([22.0, 42.0]) - at[0])
+        return np.log(np.diff(np.exp(log_H))[0])
+
+    least = np.exp(-np.exp(_furthest(data, model, log_hazard_over)))
+    assert least < 1e-12
+    both = no_warnings(model.cs_cb, 20.0, 22.0, method="lr")
+    np.testing.assert_allclose(both[0], least, rtol=1e-5)
+    # (a one-sided level past one half is the other side's)
+    one = {"alpha_ci": 0.975, "bound": "upper", "method": "lr"}
+    np.testing.assert_allclose(
+        quietly(model.cs_cb, 20.0, 22.0, **one), least, rtol=1e-5
+    )
+
+    survivors = 2e-10
+
+    def sooner(at):
+        return -(at[0] + np.log(-np.log(survivors)) / at[1])
+
+    lower, upper = no_warnings(model.quantile_cb, 1 - survivors, method="lr")
+    np.testing.assert_allclose(
+        lower, np.exp(-_furthest(data, model, sooner)), rtol=1e-6
+    )
+    assert upper == np.inf
+
+
 def test_with_units_dead_on_arrival_and_with_the_share_held(data, model):
     x, c = data
     t = 42.0
