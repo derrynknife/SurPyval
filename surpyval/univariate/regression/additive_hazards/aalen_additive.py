@@ -1058,7 +1058,7 @@ class AalenAdditiveModel(
         out = _from_H(lo, hi, on, bound)
         if bound == "two-sided":
             return out.reshape(shape + (2,))
-        return out.reshape(shape)
+        return out.reshape(shape)[()]
 
     def _check_cb_method(self, method: Any, name: str = "cb") -> str:
         """The ``method`` of ``cb`` (or of the bound method ``name``):

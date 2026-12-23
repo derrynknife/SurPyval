@@ -377,3 +377,30 @@ def test_no_points_of_a_method_that_needs_one():
         model.band([], bound="middle")
     with pytest.raises(ValueError, match="broadcast"):
         model.band([], rows=3)
+
+
+def test_issue_2043_no_covariate_rows_and_no_times():
+    # numpy's "cannot reshape array of size 0 into shape (0,newaxis)"
+    import pandas as pd
+
+    import surpyval as sp
+
+    rng = np.random.default_rng(4)
+    x, z = 9 * rng.weibull(2, 40), rng.normal(size=40)
+    none = np.empty((0, 1))
+    for name in ("WeibullPH", "WeibullAFT", "ExponentialAH"):
+        model = getattr(sp, name).fit(x, z)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert model.qf([], none).shape == (0,)
+            assert model.quantile_cb([], Z=none).shape == (0, 2)
+            assert model.cb([], none, bound="upper").shape == (0,)
+        # A table of another width, and rows with no time, are refused
+        with pytest.raises(ValueError, match="1 covariate"):
+            model.qf([], np.empty((0, 3)))
+        with pytest.raises(ValueError, match="2 covariate rows for 0"):
+            model.qf([], np.ones((2, 1)))
+    df = pd.DataFrame({"t": x, "z": z, "g": ["a", "b"] * 20})
+    model = sp.WeibullPH.fit_from_df(df, x_col="t", formula="z + g")
+    assert model.qf([], df.head(0)).shape == (0,)
+    assert model.quantile_cb([], df.head(0)).shape == (0, 2)

@@ -1106,7 +1106,7 @@ class BayesianRoystonParmar(BayesianResult):
                 with np.errstate(divide="ignore"):
                     value = 1.0 - value if on == "ff" else -np.log(value)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -1141,7 +1141,7 @@ class BayesianRoystonParmar(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
         raise ValueError(

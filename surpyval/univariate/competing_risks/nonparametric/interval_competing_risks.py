@@ -595,7 +595,7 @@ class _IntervalCompetingRisks(CompetingRisks):
         )
         if bound == "two-sided":
             return out.reshape(np.shape(x) + (2,))
-        return out.reshape(np.shape(x))
+        return out.reshape(np.shape(x))[()]
 
     # -- plotting ------------------------------------------------------------
 

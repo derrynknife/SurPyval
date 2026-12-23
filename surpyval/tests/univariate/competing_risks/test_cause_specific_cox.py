@@ -529,3 +529,34 @@ def test_issue_1623_cause_hf_is_zero_after_the_last_time():
         np.testing.assert_array_equal(m.hf(after, [0.0], event=event), 0.0)
         np.testing.assert_array_equal(m.df(after, [0.0], event=event), 0.0)
     assert np.isnan(m.hf(np.nan, [0.0], event=cause))
+
+
+@pytest.mark.parametrize("model", ["Cox", "Fine-Gray"])
+def test_issue_2043_a_1d_z_of_one_covariate_is_a_value_a_row(model):
+    # sf, hf and Hf gave numpy's matmul "mismatch", and cif a refusal
+    rng = np.random.default_rng(5)
+    x, z = 9 * rng.weibull(2, 60), rng.normal(size=60)
+    e = np.array(["a", "b", None] * 20, dtype=object)
+    fit = CompetingRisksProportionalHazards.fit(x, z, e, model=model)
+    t, rows = [4.0, 6.0, 8.0], [0.3, -0.4, 1.2]
+    column = np.reshape(rows, (-1, 1))
+    names = ["sf", "ff", "Hf", "cif"]
+    for name in names + (["hf", "df"] if model == "Cox" else []):
+        call = getattr(fit, name)
+        got = call(t, rows, "a")
+        np.testing.assert_array_equal(got, call(t, column, "a"))
+        alone = [call(ti, [zi], "a") for ti, zi in zip(t, rows, strict=True)]
+        np.testing.assert_allclose(got, alone, rtol=1e-13)
+        # One value is one row, at every time
+        np.testing.assert_array_equal(
+            call(t, [0.3], "a"), call(t, [[0.3]], "a")
+        )
+        with pytest.raises(ValueError, match="2 (covariate )?rows for 3"):
+            call(t, [0.3, 0.4], "a")
+    # With two covariates a 1-D Z is one row, and a wrong width is refused
+    two = CompetingRisksProportionalHazards.fit(
+        x, np.column_stack([z, z**2]), e, model=model
+    )
+    assert np.shape(two.sf(t, [0.3, 0.1], "a")) == (3,)
+    with pytest.raises(ValueError, match="covariate"):
+        two.sf(t, rows, "a")

@@ -1943,7 +1943,7 @@ class BayesianCox(BayesianResult):
                     else (1.0 - sf if on == "ff" else 0.0 - np.log(sf))
                 )
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     @keeps_query_shape
     def quantile_cri(
@@ -1994,7 +1994,7 @@ class BayesianCox(BayesianResult):
             np.reshape(_draw_quantile(per_draw, level), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"

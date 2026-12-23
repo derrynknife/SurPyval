@@ -921,7 +921,7 @@ class BayesianRecurrence(BayesianResult):
             np.reshape(self._quantile(on, np.asarray(x, float), level), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def mtbf_cri(
         self,
@@ -1396,7 +1396,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         covariates ``Z``: the posterior mean."""
         x = numeric_array(x, "x")
         v = self._values("cif", x, self._scale(Z))
-        return np.reshape(self.posterior.expectation(v), x.shape)
+        return np.reshape(self.posterior.expectation(v), x.shape)[()]
 
     mcf = cif
 
@@ -1405,7 +1405,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         ``Z``: the posterior mean."""
         x = numeric_array(x, "x")
         v = self._values("iif", x, self._scale(Z))
-        return np.reshape(self.posterior.expectation(v), x.shape)
+        return np.reshape(self.posterior.expectation(v), x.shape)[()]
 
     def mtbf(self, x: npt.ArrayLike, Z: Any) -> npt.NDArray:
         """The instantaneous MTBF at ``x`` for a system with covariates
@@ -1413,7 +1413,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
         x = numeric_array(x, "x")
         return np.reshape(
             self._quantile("mtbf", x, 0.5, self._scale(Z)), x.shape
-        )
+        )[()]
 
     def cri(  # type: ignore[override]
         self,
@@ -1457,7 +1457,7 @@ class BayesianProportionalIntensity(BayesianRecurrence):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def mtbf_cri(  # type: ignore[override]
         self,
@@ -1740,7 +1740,7 @@ class BayesianCauseSpecific(SerialisableMixin):
             np.reshape(np.quantile(values, level, axis=0), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self,
