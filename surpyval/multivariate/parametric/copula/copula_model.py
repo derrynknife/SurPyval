@@ -926,7 +926,6 @@ class CopulaModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._check_method("param_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
@@ -935,6 +934,7 @@ class CopulaModel(
                     name, names
                 )
             )
+        warn_past_tested(alpha_ci, method)
         i = names.index(name)
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)

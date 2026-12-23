@@ -22,6 +22,8 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
 )
 from surpyval.utils.validation import (
+    BOUNDS,
+    check_option,
     warn_outside_unit_interval,
     warn_past_tested,
 )
@@ -649,7 +651,13 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         array([[1.15, 1.67],
                [2.36, 3.39]])
         """
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
+        if name in (
+            self.parameter_names
+            if Z is None
+            else self.distribution.parameter_names
+        ):  # (any other is refused below)
+            warn_past_tested(alpha_ci, method)
         if Z is None:
             return super().param_cb(
                 name,
@@ -696,13 +704,12 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         from surpyval.utils.validation import (
             check_alpha_ci,
             check_bound_method,
-            check_option,
         )
 
         from . import _links
 
         check_alpha_ci(alpha_ci)
-        check_option("bound", bound, ("two-sided", "lower", "upper"))
+        check_option("bound", bound, BOUNDS)
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )

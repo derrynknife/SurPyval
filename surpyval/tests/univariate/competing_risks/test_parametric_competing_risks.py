@@ -618,3 +618,17 @@ def test_standard_errors_used_as_a_value_say_to_call_it():
     np.testing.assert_array_equal(
         model.standard_errors(), np.sqrt(np.diag(model.covariance()))
     )
+
+
+def test_cif_of_one_time_is_a_numpy_scalar():
+    # As every other function of the model (#2043): it was a Python float,
+    # which has no .round, .shape or .item.
+    x, e, c = _simulate(60, 1)
+    model = ParametricCompetingRisks.fit(x, e, c=c)
+    for event in (1, 2, None):
+        for t in (5.0, np.array(5.0), np.inf):
+            assert type(model.cif(t, event)) is np.float64
+        assert model.cif(5.0, event) == model.cif([5.0], event)[0]
+    assert type(model.probability_of_cause(1)) is np.float64
+    assert model.cif([[5.0, 6.0]], 1).shape == (1, 2)
+    assert model.cif([], 1).shape == (0,)
