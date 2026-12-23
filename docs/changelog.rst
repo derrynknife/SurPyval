@@ -453,6 +453,12 @@ v0.35 (unreleased)
   dependence. Where there is no finite maximum, the standard errors and Wald
   bounds are refused with the reason, where a linear algebra error was raised.
   Other fits are unchanged.
+- **bound_check no longer calls a right bound "short" on an offset model**
+  (#2106). With a parameter held, its refit could slide to the first failure,
+  where the likelihood of such a model has no upper limit, and stop on the way.
+  Where the level does not reach that far, such a refit is set aside; if no
+  other refit reaches a maximum, the answer is "not confirmed". The p-value it
+  gives can change with it.
 
 v0.34 (22 December 2026)
 ------------------------
