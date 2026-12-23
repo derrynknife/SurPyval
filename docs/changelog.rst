@@ -353,6 +353,11 @@ v0.35 (unreleased)
   a survival above 1, with a warning. The adjusted ``sf``, ``ff``, ``cb``,
   ``sf_diff`` and plot are now ``nan`` at such a time, and one warning a call
   counts the rows. Wherever the curve is defined it is unchanged.
+- **The likelihood-ratio lower bound on a quantile of a zero-inflated
+  regression is 0 where it should be** (#2082): where the data allow a share of
+  zeros of ``p`` or more at the row. It stopped short of 0, with a warning
+  (0.03 for a median on one data set), after minutes; it now takes seconds.
+  Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
 
 v0.34 (22 December 2026)
 ------------------------
