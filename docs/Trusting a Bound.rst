@@ -374,9 +374,6 @@ it can matter, unless its entry says otherwise:
   ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
   ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
   with ``method="bootstrap"`` (#1987).
-- *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
-  can be above 1 where some of the rows averaged over have a negative cumulative
-  hazard. The curve and its bounds say how many do (#2007).
 - *A covariate path given as a function,* with a jump away and back that is very
   brief. Such a pulse can be missed whole, and its share of the cumulative
   hazard with it: on one example the 95% bounds moved by up to 0.9%. A
@@ -422,10 +419,6 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
-- *Zero-inflated regressions.* The likelihood-ratio lower bound on a quantile
-  can stop short of 0 where 0 is right: the data allow so many zeros at that row
-  that the quantile is one of them. On one data set the 99% lower bound on the
-  median was 0.03 (#2082).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the
