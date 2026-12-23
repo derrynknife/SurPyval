@@ -730,6 +730,43 @@ def _check_drawn_extras(extras: dict) -> None:
             )
 
 
+def _crossing_out(
+    past: Callable[[float], float], middle: float, up: bool
+) -> tuple[float, bool]:
+    """``(t, met)``: the time on one side of 0 (above it with ``up``) at
+    which ``past``, which rises on the way out, reaches 0, searched on
+    ``log |t|`` from ``middle``; 0 where it is not below 0 beside 0, and
+    infinite where it never gets there. ``met`` is whether ``past`` is 0
+    at the answer: a band can have a jump, and the side of it that is still
+    in the region is then given."""
+    from scipy.optimize import brentq
+
+    if not past(0.0 if up else float(onp.nextafter(0.0, -1.0))) < 0:
+        return 0.0, True
+    way = 1.0 if up else -1.0
+
+    def at(y: float) -> float:
+        return past(way * float(np.exp(y)))
+
+    low = high = middle
+    step = 1.0
+    if at(middle) < 0:
+        while at(high) < 0:
+            low, high, step = high, high + step, 2 * step
+            if high > _LN_MAX:
+                return way * np.inf, True
+    else:
+        while not at(low) < 0:
+            low, high, step = low - step, low, 2 * step
+            if low < _LN_TINY:
+                return 0.0, False
+    y = brentq(at, low, high, xtol=1e-8)
+    met = abs(at(y)) < 1e-6
+    if not met and not at(y) < 0:
+        y -= 1e-7
+    return way * float(np.exp(y)), met
+
+
 class Parametric(
     ParameterBoundsMixin,
     LikelihoodRatioMixin,
@@ -5624,8 +5661,10 @@ class Parametric(
         functions of every fitted parameter (``ExtendedLikelihoodRatio``),
         the model's own: a quantile can then be 0 (below ``f0``) or
         infinite (above ``lfp_p``), and its bound is that edge where the
-        region reaches it. An offset model's quantile and mean are bounded
-        on their own scale (the offset moves the support's start). The
+        region reaches it (and past 0, where some fail before the mass
+        there: ``_lr_past_the_mass``). An offset model's quantile and mean
+        are bounded on their own scale (the offset moves the support's
+        start). The
         mean and the mean residual life of a limited-failure model are
         infinite wherever ``lfp_p < 1``, so with ``lfp_p`` estimated (at 1:
         the callers return ``inf`` below it) their upper bound is
@@ -5727,8 +5766,57 @@ class Parametric(
                     kind, np.asarray(args, dtype=float)[at], a, side
                 ),
             )
+            if self._fails_early():
+                out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
+
+    def _lr_past_the_mass(
+        self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The likelihood-ratio bounds ``out`` on the quantiles at
+        ``probs`` of a model that fails before 0 beside its mass there,
+        with the ends that stopped at 0 taken past it where the region
+        goes past it.
+
+        The quantile is 0 all over the mass, so the search has nothing to
+        follow from there. The band on ``ff`` says where it goes: the
+        greatest quantile is above 0 where the least ``ff(0)`` is below
+        ``p``, and it is then the time at which the least ``ff`` reaches
+        ``p``; the least quantile is below 0 where the greatest ``ff``
+        just before 0 is above ``p``, and so on."""
+        from surpyval._likelihood_ratio.check import warn_unsettled
+
+        x = np.abs(onp.ravel(np.asarray(self.data["x"], dtype=float)))
+        x = x[np.isfinite(x) & (x > 0)]
+        middle = float(np.log(np.median(x))) if x.size else 0.0
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        signs = {"two-sided": (-1, 1), "lower": (-1,)}.get(bound, (1,))
+        side = {"upper": "lower", "lower": "upper"}.get(bound, bound)
+        unsure = []
+        for i, k in zip(*onp.nonzero(rows == 0.0)):
+            p, up = float(probs[i]), signs[k] > 0
+
+            def past(t: float, p: float = p, up: bool = up) -> float:
+                """How far ``p`` is past the band at ``t``, from 0 out:
+                below 0 while the quantile can be further out."""
+                band = onp.ravel(self._cb_lr([t], "ff", alpha_ci, side))
+                return float(band[0] - p if up else p - band[-1])
+
+            with collecting_warnings() as said:
+                found, met = _crossing_out(past, middle, up)
+            rows[i, k] = found
+            if said or not met:
+                unsure.append(p)
+        if unsure:
+            warn_unsettled(
+                f"on qf at p = {sorted(set(unsure))}",
+                alpha_ci,
+                bound,
+                self._lr_instead(),
+            )
+        return ends
 
     def _lr_plain_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
         """``_lr_summary``'s functions of the core parameters of a model
