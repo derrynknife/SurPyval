@@ -472,14 +472,6 @@ it can matter, unless its entry says otherwise:
   for 20 lives, and on one data set it was not back after an hour. A bound on
   a function at a time, or on a quantile, takes seconds.
 
-**Not checked after the search,** though no wrong number is known:
-
-- *DiscreteTimeRegression.* The likelihood-ratio bounds on ``sf``, ``ff`` and
-  ``Hf`` (#1962).
-- *JelinskiMoranda.* The likelihood-ratio bounds on ``N`` and the remaining
-  faults; and those on ``phi``, the current rate and the MTBF, where the bound
-  on ``N`` runs more than 100,000 past its lowest value (#1963).
-
 **Refused,** because the bound was found wrong, or could not be checked against
 an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.
 The widest case is the likelihood-ratio bounds of additive hazards regressions,

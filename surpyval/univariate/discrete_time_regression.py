@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import bound_as_asked, warn_unsettled
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
     FLOATS,
@@ -88,6 +89,11 @@ _ON_ALIASES = {"R": "sf", "F": "ff"}
 # A constrained fit (the profile of log H) stops when the squared step
 # in the Fisher metric is below this and the constraint holds.
 _STEP = 1e-20
+# A likelihood-ratio bound on log H is confirmed where its deviance is
+# within this of the critical value, and is taken further only where the
+# region reaches past it by more than ``_HAIR`` (relative, beyond 1).
+_CONFIRMED = 1e-6
+_HAIR = 1e-6
 
 
 # ---------------------------------------------------------------------------
@@ -390,11 +396,8 @@ class _Curve:
         H = float(np.sum(_H_terms(self.link, eta)))
         G = R.T @ _dH(self.link, e)
         Hess = R.T @ (R * _d2H(self.link, e)[:, None])
-        return (
-            float(np.log(H)),
-            G / H,
-            Hess / H - np.outer(G, G) / H**2,
-        )
+        slope = G / H
+        return float(np.log(H)), slope, Hess / H - np.outer(slope, slope)
 
     def _log_limit(
         self, z: npt.NDArray, b: npt.NDArray, H: npt.NDArray, k: npt.NDArray
@@ -1076,6 +1079,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "cb", method, _CB_METHODS)
         warn_past_tested(alpha_ci, method)
+        asked = (alpha_ci, bound)
         if method == "lr":
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)
@@ -1089,9 +1093,23 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
                 k, rows, tail, crit, method, bound, n_boot, random_state
             )
         else:
-            lo, hi = self._logH_bounds(
-                kk, rows, tail, crit, method, bound, n_boot, random_state
-            )
+            sides = {"two-sided": [0, 1], "lower": [0], "upper": [1]}[bound]
+            if on == "sf":
+                sides = [1 - side for side in sides]
+            with bound_as_asked(
+                asked[1], "Compare it with method='bootstrap'", asked[0]
+            ):
+                lo, hi = self._logH_bounds(
+                    kk,
+                    rows,
+                    tail,
+                    crit,
+                    method,
+                    bound,
+                    n_boot,
+                    random_state,
+                    sides,
+                )
             with np.errstate(over="ignore"):
                 Hlo, Hhi = np.exp(lo), np.exp(hi)
             if on == "Hf":
@@ -1133,6 +1151,9 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             value = A @ self._bs
             se = np.sqrt(np.einsum("ij,jk,ik->i", A, self._cov_s, A))
             e_lo, e_hi = value - q * se, value + q * se
+        elif method == "lr" and not crit > 0:
+            # (one side at a level of one half: the bound is the estimate)
+            e_lo = e_hi = A @ self._bs
         elif method == "lr":
             d = self._design
             e_lo = np.empty(idx.size)
@@ -1166,7 +1187,10 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         bound: str,
         n_boot: int,
         random_state: Any,
+        sides: list[int],
     ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The bounds on ``log H(k | z)``, of which the caller returns
+        those of ``sides`` (0 lower, 1 upper): what a warning is of."""
         from scipy import stats
 
         q = float(stats.norm.ppf(1.0 - tail))
@@ -1185,10 +1209,22 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             g = G[idx] / H[idx, None]
             se = np.sqrt(np.einsum("ij,jk,ik->i", g, self._cov_s, g))
             lo[idx], hi[idx] = L[idx] - q * se, L[idx] + q * se
-        elif method == "lr":
-            for i in idx:
-                lo[i], hi[i] = self._profile_logH(kk[i], zs[i], crit)
-        else:
+        elif method == "lr" and crit > 0:
+            # (at a critical value of 0, one side at a level of one half,
+            # the bound is the estimate, as ``lo`` and ``hi`` are)
+            sure = np.ones((idx.size, 2), dtype=bool)
+            # (a far point's hazard can underflow, and is then not solved)
+            with np.errstate(all="ignore"):
+                for j, i in enumerate(idx):
+                    (lo[i], hi[i]), sure[j] = self._profile_logH(
+                        kk[i], zs[i], crit
+                    )
+            if not np.all(sure[:, sides]):
+                warn_unsettled(
+                    "on the cumulative hazard or the survival function",
+                    found=["search"],
+                )
+        elif method != "lr":
             lo[idx], hi[idx] = self._boot_ends(
                 lambda c: _log(c.cumulative(kk[idx], c.d.at(rows[idx]))[0]),
                 curve,
@@ -1203,10 +1239,19 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
 
     def _profile_logH(
         self, k: float, z: npt.NDArray, crit: float
-    ) -> tuple[float, float]:
-        """The likelihood-ratio bounds on ``log H(k | z)``: the values at
+    ) -> tuple[tuple[float, float], tuple[bool, bool]]:
+        """The likelihood-ratio bounds on ``log H(k | z)``, the values at
         which twice the fall of the likelihood maximised with ``log H``
-        held is ``crit``."""
+        held is ``crit``, and whether each is confirmed.
+
+        ``H`` is a sum of ``-log(1 - h(eta))``, each convex in the
+        coefficients under the three links, and the region is convex (the
+        binomial log-likelihood is concave). So the lower bound is a
+        convex problem, with one minimum. The upper one is the maximum of
+        a convex function, which can have more than one: it is checked
+        from other corners of the region (:meth:`_other_corners`), and
+        goes on from one that reaches further. A side is confirmed where
+        its deviance is ``crit``."""
         from scipy.optimize import brentq
 
         d, link, curve = self._design, self.link, self._curve
@@ -1228,27 +1273,81 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             out = 2.0 * (ll_hat - ll) - crit
             return out if np.isfinite(out) else np.inf
 
-        ends = []
-        for side in (-1.0, 1.0):
-            start["b"] = self._bs
+        def walked(t: float, b: npt.NDArray, side: float) -> float:
+            """The crossing walked to from ``t``, inside the region at
+            ``b``, each step from the last point inside: shorter where
+            one is outside, or is not solved."""
+            step = se
+            while step > 1e-12 * (1.0 + abs(t)):
+                start["b"] = b
+                if gap(t + side * step) < 0:
+                    t, b = t + side * step, start["b"]
+                    step *= 2.0
+                else:
+                    step *= 0.5
+            start["b"] = b
+            return t
+
+        def crossing(side: float) -> float:
             step, inner = se, t_hat
+            start["b"] = self._bs
             for _ in range(_MAX_DOUBLINGS):
                 if gap(t_hat + side * step) >= 0:
                     break
                 inner = t_hat + side * step
                 step *= 2.0
             else:
-                ends.append(side * np.inf)
-                continue
+                return side * np.inf
             outer = t_hat + side * step
             start["b"] = self._bs
             lo, hi = sorted((inner, outer))
-            ends.append(
-                brentq(
-                    gap, lo, hi, xtol=1e-12 * (1.0 + abs(t_hat)), rtol=1e-14
-                )
-            )
-        return ends[0], ends[1]
+            xtol = 1e-12 * (1.0 + abs(t_hat))
+            try:
+                return brentq(gap, lo, hi, xtol=xtol, rtol=1e-14)
+            except ValueError:
+                # (from the estimate, a far point is not always solved)
+                return walked(t_hat, self._bs, side)
+
+        ends, sure = [], []
+        for side in (-1.0, 1.0):
+            t = crossing(side)
+            if np.isfinite(t) and not abs(gap(t)) < _CONFIRMED:
+                t = walked(t_hat, self._bs, side)
+            if side > 0 and np.isfinite(t):
+                further = t + _HAIR * (1.0 + abs(t))
+                for b in self._other_corners(k, z, crit):
+                    start["b"] = b
+                    if gap(further) < 0:
+                        t = walked(further, start["b"], side)
+                        further = t + _HAIR * (1.0 + abs(t))
+            ends.append(t)
+            sure.append(not np.isfinite(t) or abs(gap(t)) < _CONFIRMED)
+        return (ends[0], ends[1]), (sure[0], sure[1])
+
+    def _other_corners(
+        self, k: float, z: npt.NDArray, crit: float
+    ) -> list[npt.NDArray]:
+        """The points at which the first and the last count up to ``k``
+        whose hazard is estimated would each have its greatest hazard, by
+        the Wald approximation of the region at ``crit``: where ``H`` is
+        nearly all one count's, its maximum is at that count's. One count
+        (or a hazard constant over them) has one corner: none is
+        needed."""
+        d = self._design
+        if d.baseline == "constant":
+            return []
+        j = np.arange(1.0, (min(k, d.K) if d.baseline == "free" else k) + 1.0)
+        j = j[np.isnan(d.fixed_at(j))]
+        if j.size < 2:
+            return []
+        rows = self._curve.rows(j[[0, -1]], np.vstack([z, z]))
+        moves = rows @ self._cov_s
+        size = np.sqrt(np.einsum("ij,ij->i", moves, rows))
+        return [
+            self._bs + np.sqrt(crit) * move / s
+            for move, s in zip(moves, size)
+            if np.isfinite(s) and s > 0
+        ]
 
     def _boot_ends(
         self,
@@ -1444,17 +1543,14 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
             se = float(np.sqrt(a @ self._cov_s @ a))
             lo, hi = value - z * se, value + z * se
         elif method == "lr":
+            crit = critical_value(alpha_ci, bound)
             d = self._design
-            lo, hi = _profile(
-                d.y,
-                d.m,
-                d.X,
-                self.link,
-                self._bs,
-                self._cov_s,
-                a,
-                critical_value(alpha_ci, bound),
-            )
+            # (one side at a level of one half: the bound is the estimate)
+            lo, hi = (value, value)
+            if crit > 0:
+                lo, hi = _profile(
+                    d.y, d.m, d.X, self.link, self._bs, self._cov_s, a, crit
+                )
         else:
             ends = self._boot_ends(
                 lambda c: np.array([_named(c, self, index)]),
@@ -1711,6 +1807,9 @@ def _held(
             return b, -np.inf
         K = np.zeros((p + 1, p + 1))
         lagrangian = info + nu * Hg
+        if not np.all(np.isfinite(lagrangian)):
+            # (a hazard so small that it underflows)
+            return b, -np.inf
         if np.any(np.linalg.eigvalsh(lagrangian) <= 0):
             lagrangian = info
         K[:p, :p] = lagrangian
