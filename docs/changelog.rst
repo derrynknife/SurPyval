@@ -758,6 +758,13 @@ v0.35 (unreleased)
 - ``Gamma``: **the derivative of** ``log_sf`` **in the shape is right at a
   shape next to 0 and an** ``x`` **below 1 (#2043).** It could be 2% off at a
   shape of 1e-14, and wholly wrong or ``nan`` from 1e-15 down.
+- **Likelihood-ratio bounds of a** ``PanelMultiState`` **with covariates or
+  periods stop short far less often (#2029).** A bound on a probability
+  (``cb``) or a mean sojourn (``sojourn_cb``) starts its searches from each
+  corner of the covariates where an intensity can vanish too: 5 of 1,512 ends
+  on small simulated studies were short, from 52. The warning that such a bound
+  can stop short stays. One state's bounds take about twice as long, up to 3
+  times on some fits.
 
 v0.34 (22 December 2026)
 ------------------------

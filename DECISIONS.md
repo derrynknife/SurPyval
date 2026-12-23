@@ -15,6 +15,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Panel multi-state regressions: likelihood-ratio bounds on a function start from the covariates' corners (23 Dec 2026, #2029)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| With covariates or periods, `cb` and `sojourn_cb` are searched again from each intensity near 0 at each corner the covariates' rows span (`_panel_bounds._corners`), besides the ends of the intensities' own profiles towards 0, as before. | proposed | The search vector's covariates are standardised, so an intensity near 0 in it is near 0 at their average. The ends that were short had an intensity near 0 at one extreme covariate value and ordinary at another, its coefficient as large as that takes. The profiles' ends stay: a fast exchange between two states is at no corner, and without them three ends of 756 came out nearer than before. | done |
+| Each bound is also searched from the ends those starts give for every state at the nearest of a ladder of times, each 4 times the last (`_ends`). | proposed | The furthest place for one state is often one only another state's search is led to: it cures most of what the corners leave, and both short `sojourn_cb` ends of the issue's fit. At every time asked it made a curve cost 2 to 3 times as much. Times a factor of 2 apart were no more accurate. Points carried from one time asked to the next would make a bound depend on the other times. | done |
+| The corners and the profiles' ends are kept on the model, and every state's ends by the time on the ladder. A bound does not depend on what was asked before. | proposed | The corners depend on the fit alone. Asking for every state then costs less than before; the first call on a fit costs more. | done |
+| Every such bound still warns that it may stop short (`warn_may_stop_short`). | proposed | On 42 simulated regressions of 25 to 45 subjects (1,512 `cb` ends) 52 were short by more than 0.1% before and 5 are now, so the search is still not known to find every end. None moved nearer the estimate. | done |
+| Fits without covariates or periods, and `ParametricPanelMultiState`, are as they were. | proposed | Two short ends are known there, in 696 that were not. | gap |
+
 ### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |

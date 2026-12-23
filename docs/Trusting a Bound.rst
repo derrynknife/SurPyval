@@ -421,9 +421,9 @@ it can matter, unless its entry says otherwise:
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
   ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
-  short. With covariates and few subjects it is not: in 30 simulated studies of
-  25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
-  region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
+  short. With covariates and few subjects it is more common: in 42 simulated studies
+  of 25 to 45 subjects, 5 of 1,512 ends were short, one of them 0.540 where the
+  region reaches 0.572. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
 - *A distribution with an offset, at a level whose likelihood-ratio region
