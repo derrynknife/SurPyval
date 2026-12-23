@@ -702,8 +702,22 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         0) is the edge wherever the profile deviance there is within
         ``crit``: the plain model is not excluded. With the estimate on
         the edge (the deviance there below ``_LR_ON_EDGE``) the other side
-        is walked out in the parameter itself (``_lr_side_from_edge``)."""
-        with self._at_level(crit), self._short_of_rounding(idx):
+        is walked out in the parameter itself (``_lr_side_from_edge``).
+
+        A side not found with the offset kept near (``_short_of_rounding``)
+        is walked once more without that, and what it then finds is warned
+        of (``_warn_side_by_corner``)."""
+        with self._at_level(crit):
+            with self._short_of_rounding(idx):
+                value = self._lr_extended_side(idx, crit, direction)
+                kept_near = self.__dict__["_lr_offset_floor"] is not None
+            key = self._lr_key(idx, crit, direction)
+            twice = self.__dict__.setdefault("_lr_walked_twice", set())
+            if not (kept_near and onp.isnan(value)) or key in twice:
+                return value
+            for kept in ("_lr_sides", "_lr_open", "_lr_rejected"):
+                self.__dict__.get(kept, {}).pop(key, None)
+            twice.add(key)
             return self._lr_extended_side(idx, crit, direction)
 
     @contextmanager
@@ -755,19 +769,23 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         region reaches the first failure (``_lr_corner``), where it is a
         number and not the edge of the parameter's space: the likelihood is
         unbounded there, the searches refuse one above the fit's, and they
-        can stop at that wall with the region going on."""
+        can stop at that wall with the region going on. And of any side
+        found only with the offset let far out (``_lr_param_side``), where
+        the likelihood can be rounding."""
+        key = self._lr_key(idx, crit, direction)
+        twice = key in self.__dict__.get("_lr_walked_twice", set())
         coord = self._lr_coords()[0][idx]
-        if value in (coord.lo, coord.hi) or not onp.isfinite(value):
+        at_edge = value in (coord.lo, coord.hi) or not onp.isfinite(value)
+        if onp.isnan(value) or (at_edge and not twice):
             return
         if self.model.maximum == "local maximum":
             return  # ``_warn_may_be_short`` warns of every bound of the fit
-        key = self._lr_key(idx, crit, direction)
         warned = (
             key in self.__dict__.get("_lr_above", {})
             or key in self.__dict__.get("_lr_open", {})
             or self.__dict__.get("_lr_param_checked", {}).get(key) is not None
         )
-        if warned or not self._lr_corner(crit):
+        if warned or not (twice or self._lr_corner(crit)):
             return
         side = "upper" if direction > 0 else "lower"
         self.model._warn_doubt(
@@ -775,8 +793,13 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             None,
             side,
             f"short of the region's extreme at its {side} end",
-            "the region at this level reaches the first failure with the "
-            "offset, where the likelihood is unbounded",
+            (
+                "it was found only on a second search, with the offset let so "
+                "far out that the likelihood can be lost in rounding"
+                if twice
+                else "the region at this level reaches the first failure with "
+                "the offset, where the likelihood is unbounded"
+            ),
         )
 
     def _lr_region(self, free: list[int], crit: float) -> tuple:
@@ -845,7 +868,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         out = []
         share = self._lr_failed_share()
         for member in self._lr_ridge_starts(theta, idx):
-            shares = [None]
+            shares: list[float | None] = [None]
             if share is not None and idx != self._p_idx:
                 shares.append(share)
             for value in shares:
@@ -1053,7 +1076,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
 
         def solve(u: npt.NDArray) -> tuple[float, npt.NDArray]:
             best = solve_from(u)
-            if u_share is not None and near_one(best[1][q]):
+            if u_share is not None and near_one(float(best[1][q])):
                 at = u.copy()
                 at[q] = u_share
                 for start in (at, tighter(at)):

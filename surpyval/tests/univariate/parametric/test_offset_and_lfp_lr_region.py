@@ -571,3 +571,28 @@ def test_an_offset_whose_far_fits_share_is_below_one_is_open():
         warnings.simplefilter("error")
         got = model.param_cb("gamma", alpha_ci=0.05, method="lr")
     assert got[0] == -np.inf
+
+
+@pytest.mark.parametrize(
+    "alpha_ci, expected", [(0.2, 0.4834074), (0.05, 0.3901118)]
+)
+def test_a_share_found_only_on_a_second_walk_warns(alpha_ci, expected):
+    # With the offset kept near the data the walk did not settle, and gave
+    # nan. The expected ends are a grid and a zoom's.
+    failed = [
+        21.576, 20.705, 21.122, 17.643, 17.432, 19.75, 20.649, 22.487,
+        22.633, 16.557, 22.255, 20.399, 22.503, 21.556, 19.867, 18.17,
+        15.995, 20.897, 21.43, 20.131,
+    ]  # fmt: skip
+    still = 43 - len(failed)
+    x = failed + [22.767] * still
+    c = [0] * len(failed) + [1] * still
+    model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
+    with pytest.warns(RuntimeWarning) as caught:
+        got = model.param_cb("lfp_p", alpha_ci=alpha_ci, method="lr")
+    assert got[0] == pytest.approx(expected, rel=2e-5)
+    (warning,) = caught
+    text = str(warning.message)
+    assert "can be short of the region's extreme at its lower end" in text
+    assert "found only on a second search" in text
+    assert f"bound_check('lfp_p', alpha_ci={alpha_ci})" in text
