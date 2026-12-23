@@ -383,17 +383,53 @@ def _jackknife(model: Any) -> list:
     return fits
 
 
-#: What a bootstrap of a Uniform fit warns (the maintainer, 10 Dec 2026).
+#: What a bootstrap of a Uniform fit warns (the maintainer, 10 Dec 2026),
+#: before the bound to use instead (:func:`_uniform_warning`).
 UNIFORM_WARNING = (
     "The case bootstrap is inconsistent at a Uniform's ends (Bickel and "
     "Freedman, 1981): the estimates of a and b are the sample's minimum "
     "and maximum, a resample repeats each in about 63% of draws, so the "
     "refits never spread past them, and even the bounds of central "
     "quantities (the median, the restricted mean) cover less than their "
-    "level at any sample size. Use method='lr' or, on param_cb, cb, "
-    "quantile_cb and mean_cb, method='exact' (complete data, fitted by "
-    "maximum likelihood)."
+    "level at any sample size. "
 )
+
+
+#: The bound methods a Uniform's exact interval is built for (``cb`` on
+#: ``sf``, ``ff`` and ``Hf`` alone).
+_UNIFORM_EXACT = ("cb", "quantile_cb", "mean_cb", "param_cb")
+
+
+def _uniform_warning(
+    model: Any, name: str | None, alternative: str | None
+) -> str:
+    """:data:`UNIFORM_WARNING` with what to use on this fit: the exact
+    bound of its bound method ``name`` (``None`` where none is built), on
+    complete unweighted data fitted by maximum likelihood, and
+    ``alternative`` (:func:`_alternative`'s); where it has neither, a fit
+    by maximum likelihood, for data that one takes."""
+    from . import _exact
+
+    def complete(method: str) -> None:
+        _exact._complete(model, "cb")
+
+    def check(method: str) -> None:
+        model._bound_kind(name, method, bootstrap=True)
+        complete(method)
+
+    exact = None
+    if name in _UNIFORM_EXACT:
+        exact = offered_alternative(check, ("exact",))
+    if exact is not None:
+        exact += " (complete data, fitted by maximum likelihood)"
+    named = " or ".join(filter(None, [exact, alternative]))
+    if named:
+        return UNIFORM_WARNING + f"Use {named}."
+    out = UNIFORM_WARNING + "This fit has no bound that needs no refits"
+    if model.method != "MLE" and offered_alternative(complete, ("lr",)):
+        # (a Uniform's maximum likelihood takes no censored row)
+        out += ": refit by maximum likelihood (how='MLE') for one"
+    return out + "."
 
 
 def _estimated_offset(model: Any) -> bool:
@@ -526,18 +562,22 @@ def _warn(
     alternative: str | None,
     public: bool = False,
     note: str = "",
+    name: str | None = "cb",
 ) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
     happened to them (:meth:`Refits.warn`); and, for a Uniform or a fit
     with an estimated offset, that the case bootstrap is inconsistent at
-    its ends (:data:`UNIFORM_WARNING`, :func:`_offset_warning`). The
+    its ends (:func:`_uniform_warning`, :func:`_offset_warning`). The
     bound they say to use instead is ``alternative``
-    (:func:`_alternative`'s).
+    (:func:`_alternative`'s), and ``name`` the bound method
+    (:func:`_uniform_warning`'s).
     """
     if model.dist.name == "Uniform":
         warnings.warn(
-            UNIFORM_WARNING, UserWarning, stacklevel=caller_stacklevel()
+            _uniform_warning(model, name, alternative),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
         )
     offset = _offset_warning(model, fits, alternative)
     if offset is not None:
@@ -582,14 +622,16 @@ def _bounds(
     n_boot: Any,
     random_state: Any,
     name: str,
+    exact: bool = True,
 ) -> npt.NDArray:
     """The ``kind`` interval (``"bootstrap"``, the percentile interval, or
     ``"bca"``) of ``value(m)``, a function of a model with one value per
     query point, over the refits of ``model``, about its value at
-    ``model``, for its bound method ``name``."""
+    ``model``, for its bound method ``name`` (``exact`` false for a
+    function ``name`` has no exact bound of)."""
     fits = refits(model, n_boot, random_state)
     alternative = _alternative(model, name)
-    _warn(model, fits, alternative)
+    _warn(model, fits, alternative, name=name if exact else None)
     est = np.asarray(value(model), dtype=float)
     draws = np.empty((len(fits.fits),) + est.shape)
     with np.errstate(all="ignore"):
@@ -641,6 +683,7 @@ def cb_bootstrap(
         n_boot,
         random_state,
         "cb",
+        exact=fn == "Hf",
     )
     if on == "sf":
         if bound == "two-sided":
@@ -831,6 +874,7 @@ def param_cb_bootstrap(
             if missing and not past
             else ""
         ),
+        name="param_cb",
     )
     refused = refused_past_half(
         name, missing, draws.shape[0], bound, alternative
