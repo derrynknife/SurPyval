@@ -387,12 +387,14 @@ it can matter, unless its entry says otherwise:
   with none where it is a tiny number in place of 0. That second look is not
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
-  On a regression with two covariates or more the values the data allow can
-  also lie along a narrow ridge where the coefficients run off together, and
-  the search can miss it with no warning. A ``WeibullPO``'s 99% lower bound on
-  a quantile was 0.044 where there is none. On 20 random samples like it the
-  68 ends that came with no warning were all right. Compare such a bound with
-  ``method="bootstrap"`` where it matters.
+  A regression's bound can still stop short of the values the data allow, with
+  no warning, for example along a narrow ridge where the coefficients of two
+  covariates run off together. On 46 lives, a ``WeibullPO``'s 99% lower bound
+  on a quantile was 0.044 where there is none. On 20 other random samples like
+  it (26 to 85 lives) the 68 ends that came with no warning were all right, but
+  that is no promise. And on 45 lives, each seen only in a narrow window of its
+  own, a ``WeibullPH``'s 99% upper bound on a quantile was 11.05 where there is
+  none. Compare such a bound with ``method="bootstrap"`` where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
