@@ -144,3 +144,29 @@ def test_nothing_is_searched_where_the_level_allows_no_limit(monkeypatch):
     for alpha_ci in (0.2, 0.05, 0.01):
         _, said = _bound(model, "alpha", alpha_ci=alpha_ci)
         assert not said
+
+
+@pytest.mark.parametrize("name", ["alpha", "mu"])
+def test_a_zero_inflated_fit_ends_before_the_gap_too(name):
+    # The zeros say nothing of the lives' parameters: the interval is that
+    # of the lives alone. It went over the gap in silence
+    side, _, end, _ = CASES[name]
+    model = sp.ExpoWeibull.fit([0.0, 0.0, 0.0, *X], zi=True)
+    assert model.maximum == "verified"
+    found, (text,) = _bound(model, name, alpha_ci=0.2)
+    assert found[side] == pytest.approx(end, rel=1e-5)
+    call = re.search(r"bound_check\(.*?\]\)", text).group()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        check = eval(f"model.{call}", {"model": model})
+    assert check.status == ["agrees", "agrees", "inside, past the bound"]
+
+
+def test_zeros_that_the_lives_likelihood_shares_are_not_left_out():
+    # A life censored from the left can be a zero
+    x, c = [0.0, 0.0, 1.0, *X], [0, 0, -1, *[0] * len(X)]
+    model = sp.ExpoWeibull.fit(x, c=c, zi=True)
+    assert model._lr_without_zeros() is None
+    model = sp.ExpoWeibull.fit([0.0, *X], zi=True)
+    assert model._lr_without_zeros() is not None
+    assert sp.ExpoWeibull.fit(X)._lr_without_zeros() is None

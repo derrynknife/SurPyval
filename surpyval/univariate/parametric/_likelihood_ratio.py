@@ -49,6 +49,8 @@ from ._lr_split_start import SplitStartSearch
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
+    from .parametric import Parametric
+
 #: The most that rounding may move a log-likelihood the searches read
 #: (``ParametricProblem.full_neg_ll``): a tenth of their own noise.
 _LOST_TO_ROUNDING = 1e-7
@@ -1287,6 +1289,7 @@ class LikelihoodRatioMixin:
     if TYPE_CHECKING:
         params: npt.NDArray
         _is_fixed_param: Callable[[str], bool]
+        _user_fixed_idx: Callable[[], Any]
         _resolve_param_name: Callable[[str], tuple[bool, int]]
         gamma: float
         lfp_p: float
@@ -1396,6 +1399,9 @@ class LikelihoodRatioMixin:
         own = self._lr_closed_form("param", [name], alpha_ci, bound)
         if own is not None:
             return np.ravel(own)
+        rest = self._lr_rest_with_a_gap(name, alpha_ci, bound)
+        if rest is not None:
+            return rest._param_cb_lr(name, alpha_ci, bound)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
             out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
@@ -1494,6 +1500,76 @@ class LikelihoodRatioMixin:
             if self.maximum == "verified":
                 self._warn_apart(name, within, alpha_ci, bound)
         return ends
+
+    def _lr_rest_with_a_gap(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> Parametric | None:
+        """The fit of a zero-inflated model's lives without its zeros
+        (``_lr_without_zeros``), where the interval on the family's
+        parameter ``name`` has a gap that its walk steps over
+        (``_lr_up_to_a_gap``); else ``None``. The interval is the same:
+        the zeros' likelihood is one of the share ``f0`` alone."""
+        rest = self._lr_without_zeros()
+        if rest is None or name not in rest.param_map:
+            return None
+        level, side = signed_side(alpha_ci, bound)
+        crit = critical_value(level, side)
+        ends = {"two-sided": (0.0, np.inf), "lower": (0.0,)}
+        searches, idx = rest._lr_searches(), rest.param_map[name]
+        for end in ends.get(side, (np.inf,)):
+            way = 1.0 if end else -1.0
+            if searches._lr_gap(idx, crit, way, end) is None:
+                continue
+            end = float(searches._lr_param_side(idx, crit, way))
+            if searches._lr_gap(idx, crit, way, end) is not None:
+                return rest
+        return None
+
+    def _lr_without_zeros(self) -> Parametric | None:
+        """The fit of the lives above 0 of a zero-inflated model of a
+        family whose intervals can have a gap (``_lr_parameter_gap``),
+        kept; ``None`` for any other model, where the likelihood is not
+        that of the lives times that of the zeros (a life censored from the
+        left or truncated can be a zero), and where the two fits are not
+        one verified maximum."""
+        if (
+            not hasattr(self.dist, "_lr_parameter_gap")
+            or not self.zi
+            or self.offset
+            or self.lfp
+            or self._lr_hr() != 1
+            or self._user_fixed_idx()
+        ):
+            return None
+        kept = self._lr_extended().__dict__
+        if "_lr_without_zeros_kept" not in kept:
+            kept["_lr_without_zeros_kept"] = self._fit_the_rest()
+        return kept["_lr_without_zeros_kept"]
+
+    def _fit_the_rest(self) -> Parametric | None:
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
+        from surpyval.utils.surpyval_data import SurpyvalData
+
+        self._ensure_surv_data()
+        data = self.surv_data
+        lives = np.asarray(data.x) != 0
+        c = np.asarray(data.c)
+        if (
+            self.maximum != "verified"
+            or np.ndim(data.x) != 1
+            or not np.isin(c, (0, 1)).all()
+            or np.isfinite(np.asarray(data.t, dtype=float)).any()
+        ):
+            return None
+        try:
+            with ignoring_warnings(), quiet_maximum_warnings():
+                rest = self.dist._fit_from_surpyval_data(
+                    SurpyvalData(data.x[lives], c[lives], data.n[lives])
+                )
+        except (ValueError, ArithmeticError):
+            return None
+        same = np.allclose(rest.params, self.params, rtol=1e-3)
+        return rest if rest.maximum == "verified" and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
