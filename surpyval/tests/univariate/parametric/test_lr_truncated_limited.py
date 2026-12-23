@@ -1,0 +1,186 @@
+"""Likelihood-ratio bounds of a limited-failure model on left-truncated data.
+
+The likelihood is divided by the survival at the entry, 1 - p + p S(tl). Out
+where S(tl) is tiny (a LogNormal's mu far down, its sigma large) the best share
+of immune units is as small, and the profile levels off. The searches held the
+share of those able to fail 1e-9 below 1, which is not small against S(tl)
+there: the deviance rose, and an end was read from it, with no warning, where
+there is none.
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+from scipy.stats import gamma, norm
+
+import surpyval as surv
+from surpyval._likelihood_ratio.search import critical_value
+from surpyval.tests._helpers import no_warnings, quietly
+
+# The failures; the rest of the units were still running at the end
+
+LOGNORMAL = (
+    "10.267 8.2563 5.1701 7.146 5.7401 3.7329 4.5476 6.6955 6.2791 3.054 "
+    "3.2113 8.833 9.2984 13.1299 18.7945 3.1972 9.1643 17.5194 5.2861 "
+    "3.8645 5.3956 12.3083 9.8957 9.4239 8.5444 5.3952 14.1862 10.6457 "
+    "15.3194 10.4263"
+)
+WEIBULL = (
+    "4.3364 7.7226 8.4872 11.8183 13.7786 21.3299 12.1513 7.7078 11.9094 "
+    "4.3612 13.0373 3.9163 11.576 10.8527 14.4591 12.3338 5.9501 19.4187 "
+    "10.5189 21.0563 8.3663 19.4801 4.1643 14.2061 20.4789"
+)
+LOGNORMAL_IMMUNE = (
+    "5.7735 4.7437 11.8317 6.5647 10.2166 4.3079 4.7631 4.928 3.917 "
+    "6.3148 7.1243 8.6384 5.4705 10.5789 4.2474 6.2824 5.5885 8.1943 "
+    "4.8077 12.3281 5.0987 6.0379 4.5237 7.6091 6.6911 9.8398 4.1803 "
+    "7.6206 4.8921 4.1773 3.9962 5.0662"
+)
+
+
+def _data(failures, entry, end, running):
+    x = np.r_[np.array(failures.split(), dtype=float), np.full(running, end)]
+    return x, (x == end).astype(int), entry
+
+
+def _log_parts(family, x, core):
+    """The log density and log survival, exact however small they are."""
+    if family == "LogNormal":
+        z = (np.log(x) - core[0]) / core[1]
+        return norm.logpdf(z) - np.log(core[1] * x), norm.logsf(z)
+    if family == "Gamma":
+        lives = gamma(core[0], scale=1.0 / core[1])
+        return lives.logpdf(x), lives.logsf(x)
+    log_h = core[1] * (np.log(x) - np.log(core[0]))
+    return np.log(core[1] / x) + log_h - np.exp(log_h), -np.exp(log_h)
+
+
+def _held_deviance(family, data, model, spread):
+    """The least deviance with the second parameter at ``spread``, the immune
+    share moved in the log of its odds, which no size of it is lost in."""
+    x, c, entry = data
+
+    def neg_ll(v):
+        core = (v[0] if family == "LogNormal" else np.exp(v[0]), spread)
+        log_p, log_immune = -np.logaddexp(0, v[1]), -np.logaddexp(0, -v[1])
+        log_f, log_s = _log_parts(family, x, core)
+        at_entry = np.logaddexp(
+            log_immune, log_p + _log_parts(family, entry, core)[1]
+        )
+        alive = np.logaddexp(log_immune, log_p + log_s)
+        return -np.sum(np.where(c == 0, log_p + log_f, alive) - at_entry)
+
+    best = np.inf
+    for z in (0.0, 4.0, 12.0):
+        # (the entry z spreads into the tail)
+        if family == "LogNormal":
+            place = np.log(entry) - z * spread
+        elif family == "Gamma":
+            place = -z
+        else:
+            place = np.log(entry) - np.log(max(z, 0.1)) / spread
+        for odds in (-1.0, -20.0, -100.0):
+            found = minimize(
+                neg_ll,
+                [place, odds],
+                method="Nelder-Mead",
+                options={"xatol": 1e-9, "fatol": 1e-11, "maxiter": 1500},
+            )
+            best = min(best, found.fun)
+    return 2.0 * (best - model.neg_ll())
+
+
+@pytest.mark.parametrize(
+    "family, data, spreads, alpha_ci, wanted",
+    [
+        (
+            "LogNormal",
+            _data(LOGNORMAL, 2.98, 19.3029, 34),
+            (20.0, 200.0),
+            0.2,
+            {"mu": (0, -np.inf), "sigma": (1, np.inf)},
+        ),
+        (
+            "LogNormal",
+            _data(LOGNORMAL_IMMUNE, 3.76, 13.8796, 26),
+            (8.0, 200.0),
+            0.2,
+            {"mu": (0, -np.inf), "sigma": (1, np.inf)},
+        ),
+        (
+            "Weibull",
+            _data(WEIBULL, 3.89, 25.191, 40),
+            (0.05, 0.005),
+            0.05,
+            {"alpha": (0, 0.0), "beta": (0, 0.0)},
+        ),
+    ],
+    ids=["lognormal", "lognormal-immune", "weibull"],
+)
+def test_no_end_where_the_profile_levels_off(
+    family, data, spreads, alpha_ci, wanted
+):
+    x, c, entry = data
+    dist = getattr(surv, family)
+    model = quietly(dist.fit, x, c=c, tl=entry, lfp=True)
+    crit = critical_value(alpha_ci, "two-sided")
+    # (the first of them past the end that was read)
+    for spread in spreads:
+        assert _held_deviance(family, data, model, spread) < crit - 0.1
+    for name, (side, edge) in wanted.items():
+        with pytest.warns(RuntimeWarning, match="has no .* end short of"):
+            ends = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
+        assert ends[side] == edge
+        assert np.isfinite(ends[1 - side])
+
+
+def test_an_end_before_the_profile_levels_off():
+    data = x, c, entry = _data(WEIBULL, 3.89, 25.191, 40)
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    beta = no_warnings(model.param_cb, "beta", alpha_ci=0.2, method="lr")[0]
+    np.testing.assert_allclose(
+        _held_deviance("Weibull", data, model, beta),
+        critical_value(0.2, "two-sided"),
+        atol=1e-4,
+    )
+
+
+def test_an_end_out_where_the_survival_at_the_entry_is_lost():
+    # A Gamma whose best alpha goes to 0 on the way to the end, and the
+    # survival at the entry with it: the end is there all the same, and is
+    # not to be given up
+    rng = np.random.default_rng(37007)
+    n, share = int(rng.integers(30, 150)), rng.uniform(0.3, 0.95)
+
+    def lives(size):
+        k = rng.uniform(0.7, 5)
+        return rng.gamma(k, 10 / k, size)
+
+    x = lives(n)
+    end = np.quantile(lives(4000), rng.uniform(0.75, 0.995))
+    x = np.where(rng.uniform(size=n) < share, x, 1e9)
+    c = (x > end).astype(int)
+    x = np.round(np.minimum(x, end), 4)
+    entry = round(float(np.quantile(lives(4000), rng.uniform(0.05, 0.3))), 2)
+    data = x, c, entry = x[x > entry], c[x > entry], entry
+    model = quietly(surv.Gamma.fit, x, c=c, tl=entry, lfp=True)
+    beta = no_warnings(model.param_cb, "beta", method="lr")[0]
+    np.testing.assert_allclose(
+        _held_deviance("Gamma", data, model, beta),
+        critical_value(0.05, "two-sided"),
+        atol=2e-3,
+    )
+
+
+def test_a_band_over_that_region_warns():
+    # Along the ridge the survival goes to 0 at every time: the cumulative
+    # hazard has no upper end, and one of 20 was given in silence
+    x, c, entry = _data(LOGNORMAL, 2.98, 19.3029, 34)
+    model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        upper = model.cb([19.0], on="Hf", method="lr", bound="upper")
+    assert any("not confirmed" in str(w.message) for w in caught)
+    assert float(np.ravel(upper)[0]) > 30.0
