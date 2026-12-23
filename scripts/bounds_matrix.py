@@ -1314,6 +1314,7 @@ FAMILY = {
     "ProportionalIntensityModel": "recurrent",
     "RecurrentCoxModel": "recurrent",
     "RenewalModel": "recurrent",
+    "RenewalRegressionModel": "recurrent",
     "SharedFrailtyModel": "recurrent",
     "CompetingRisks": "multistate / competing risks",
     "CompetingRisksProportionalHazards": "multistate / competing risks",
@@ -1629,6 +1630,14 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         _RESTORATION_DOC,
         _WALD_PD.format(name="q"),
     ),
+    **{
+        (name, "param_cb", "wald"): (_RESTORATION_DOC, _WALD_PD.format(name=q))
+        for name, q in (
+            ("ProportionalIntensityRenewal", "q"),
+            ("ProportionalIntensityRenewal[kijima ii]", "q"),
+            ("ProportionalIntensityARA", "rho"),
+        )
+    },
     ("Weibull[offset]", "*", "lr"): _OFFSET_LR,
     ("Gamma[offset]", "*", "lr"): _OFFSET_LR,
 }

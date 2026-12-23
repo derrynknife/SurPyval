@@ -15,7 +15,8 @@ end of its observation. Import everything on these pages from
 Each fitter below returns one of three fitted-model classes: a
 :doc:`ParametricRecurrenceModel <counting/parametric_recurrence_model>`
 (the Poisson processes), a :doc:`RenewalModel <counting/renewal_model>`
-(the renewal and imperfect-repair models) or a
+(the renewal and imperfect-repair models; with covariates a
+:doc:`RenewalRegressionModel <counting/renewal_regression>`) or a
 :doc:`ProportionalIntensityModel <counting/proportional_intensity_models>`
 (the regression models; the semi-parametric ones return a
 :doc:`RecurrentCoxModel <counting/recurrent_cox>`). The non-parametric and cause-specific fitters
@@ -151,6 +152,7 @@ Intensities that depend on covariates.
     counting/proportional_intensity_models
     counting/hpp_pi
     counting/nhpp_pi
+    counting/renewal_regression
     counting/recurrent_cox
     counting/joint_frailty
     counting/shared_frailty

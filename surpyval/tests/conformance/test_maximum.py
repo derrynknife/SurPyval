@@ -1619,6 +1619,7 @@ SEARCHES: dict[str, Callable] = {
     "ProportionalIntensityModel": _search_recurrence,
     "RecurrentCoxModel": _search_recurrent_cox,
     "RenewalModel": _search_recurrence,
+    "RenewalRegressionModel": _search_recurrence,
     "CauseSpecificNHPP": _search_cause_specific_nhpp,
     # (each cause's own proportional-intensity model, as above)
     "CauseSpecificProportionalIntensity": _search_cause_specific_nhpp,

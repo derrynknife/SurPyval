@@ -366,6 +366,54 @@ fitted data and likelihood are not stored, so re-fit for the likelihood
     print(np.allclose(restored.cif(40, z), fleet.cif(40, z)))
     print(np.allclose(restored.cif_cb(40, z), fleet.cif_cb(40, z)))
 
+Imperfect repair with covariates
+--------------------------------
+
+The proportional-intensity models above assume minimal repair: a repair
+leaves the item as old as it was. Where repairs do better than that,
+``ProportionalIntensityRenewal`` (Kijima I and II) and
+``ProportionalIntensityARA`` estimate how good they are and the covariates'
+effects together. Here 40 pumps are repaired at each failure and watched to
+30 months; half of them carry an abrasive liquid, which doubles the
+intensity, and each repair takes away 60% of the age gained since the last
+one (``q = 0.4``):
+
+.. jupyter-execute::
+
+    import numpy as np
+    from surpyval.recurrent import ProportionalIntensityRenewal
+
+    truth = ProportionalIntensityRenewal.from_params(
+        [10.0, 2.0], [np.log(2)], q=0.4
+    )
+    parts = [
+        truth.time_terminated_simulation_data(
+            30.0, [z], items=20, random_state=1 + z
+        )
+        for z in (0, 1)
+    ]
+    x = np.concatenate([d.x for d in parts])
+    c = np.concatenate([d.c for d in parts])
+    i = np.concatenate([d.i + 100 * k for k, d in enumerate(parts)])
+    Z = np.repeat([0.0, 1.0], [len(d.x) for d in parts])
+
+    model = ProportionalIntensityRenewal.fit(x, Z, i, c)
+    print(model)
+
+``exp`` of the coefficient is the ratio of the intensities of two items of
+the same virtual age. ``model.param_cb("coef_0", method="lr")`` gives its
+likelihood-ratio bounds, and the simulated ``mcf`` the expected failures of
+an item with given covariates:
+
+.. jupyter-execute::
+
+    for z in (0, 1):
+        print(z, model.mcf([10, 20, 30], [z], random_state=1).round(2))
+
+``ProportionalIntensityARA.fit(x, Z, i, c, m=2)`` is the same for the
+arithmetic reduction of age. The covariates are fixed for each item. The
+ARI and G1 models take none; nor is there a Bayesian fit with covariates.
+
 Model checking
 --------------
 

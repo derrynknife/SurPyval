@@ -79,6 +79,7 @@ NOT_SAVED = {
         "bootstrap_indices": _DATA + " (the rows each tree drew)",
     },
     "RenewalModel": {"res": _SEARCH},
+    "RenewalRegressionModel": {"res": _SEARCH},
     "SemiParametricRegressionModel": {
         "tl": _DATA,
         "neg_ll_of": _SEARCH,
