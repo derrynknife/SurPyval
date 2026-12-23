@@ -444,6 +444,8 @@ def test_1959_bootstrap_refits_drop_the_columns_the_fit_dropped():
     for name in ("coef_0", "coef_1"):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            # (so few refits warn that they are few)
+            warnings.filterwarnings("ignore", message=".*refits are few")
             got = model.param_cb(name, **boot)
         # the repeated column changes nothing in the refits of the others
         np.testing.assert_array_equal(got, plain.param_cb(name, **boot))

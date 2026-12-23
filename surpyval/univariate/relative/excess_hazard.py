@@ -1072,12 +1072,12 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = _check_method(method, "param_cb")
-        warn_past_tested(alpha_ci, method)
         if name not in self._names:
             raise ValueError(
                 f"Unknown parameter {name!r}; the model's parameters are "
                 f"{self._names}."
             )
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,

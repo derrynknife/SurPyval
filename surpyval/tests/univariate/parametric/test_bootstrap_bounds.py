@@ -619,14 +619,15 @@ def test_1630_a_uniform_bootstrap_warns_it_is_inconsistent(method):
     x = np.random.default_rng(3).uniform(2.0, 15.0, 60)
     m = surv.Uniform.fit(x)
     more = {"method": method, "n_boot": 50, "random_state": 1}
-    for call in (
-        lambda: m.param_cb("b", **more),
-        lambda: m.cb([5.0, 8.0], **more),
-        lambda: m.quantile_cb([0.5], **more),
-        lambda: m.mrl_cb(5.0, **more),
-        lambda: m.rmst_cb(10.0, **more),
-        lambda: m.mean_cb(**more),
-        lambda: m.cs_cb(2.0, 5.0, **more),
+    # (each with whether it has an exact bound to name)
+    for call, exact in (
+        (lambda: m.param_cb("b", **more), True),
+        (lambda: m.cb([5.0, 8.0], **more), True),
+        (lambda: m.quantile_cb([0.5], **more), True),
+        (lambda: m.mrl_cb(5.0, **more), False),
+        (lambda: m.rmst_cb(10.0, **more), False),
+        (lambda: m.mean_cb(**more), True),
+        (lambda: m.cs_cb(2.0, 5.0, **more), False),
     ):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -636,7 +637,8 @@ def test_1630_a_uniform_bootstrap_warns_it_is_inconsistent(method):
         ]
         assert len(said) == 1, said
         assert "Bickel and Freedman" in said[0] and "63%" in said[0]
-        assert "method='exact'" in said[0] and "method='lr'" in said[0]
+        assert ("method='exact'" in said[0]) is exact
+        assert "method='lr'" in said[0]
         assert all(w.filename == __file__ for w in caught), [
             w.filename for w in caught
         ]

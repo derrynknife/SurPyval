@@ -60,11 +60,13 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
+    FALL_BETWEEN,
     block_diagonal,
     delta_variance,
     first_failures,
     incidence_with_failures,
     integrand_function,
+    narrow_falls,
     shares_evaluations,
     summed_ic_terms,
     wald_all_cause_bound,
@@ -477,12 +479,11 @@ class ParametricCompetingRisksRegression(
         at the ends of the range on the log of the distance from the end,
         so that mass decades of :math:`p` from an end (where the other
         causes have ended) or a steep fall just inside one is not missed.
+        Where another cause has nearly all its failures in a short time,
+        the range is split on each side of that fall.
         The integrand is bounded by 1 and monotone, so the result is as
         accurate for a cause whose density is infinite at 0 (a Weibull
-        shape below 1) or heavy-tailed as for any other. Where the incidence
-        is tiny next to the cause's own failure probability and the other
-        causes fall steeply in between, it can be less accurate and can fall
-        slightly in ``t`` (mostly less than before; #1781).
+        shape below 1) or heavy-tailed as for any other.
 
         Parameters
         ----------
@@ -1926,12 +1927,22 @@ def _incidence_at(
     whether each one's integral stopped before its target."""
     at = np.asarray(row, dtype=float).reshape(1, -1)
     # (no regression family has a cure fraction, an offset or an f0: no
-    # known kink is passed; a kink where another cause's support starts
-    # within the cause's, as a positive-support cause against one on the
-    # whole line, is left to the rule)
+    # known kink is passed but the sides of another cause's narrow fall; a
+    # kink where another cause's support starts within the cause's, as a
+    # positive-support cause against one on the whole line, is left to the
+    # rule)
     with np.errstate(all="ignore"), ignoring_warnings():
+        falls = []
+        for m in others:
+            lo, hi = np.asarray(_quantile_at(m, at)(FALL_BETWEEN), dtype=float)
+            falls.append((float(lo), float(hi)))
         return incidence_with_failures(
             np.asarray(upper, dtype=float),
             _quantile_at(own, at),
             [_survival_at(m, at) for m in others],
+            kinks=(
+                narrow_falls(lambda t: own.ff(t, at), falls, upper)
+                if falls
+                else None
+            ),
         )

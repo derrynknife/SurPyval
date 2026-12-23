@@ -374,6 +374,8 @@ def test_a_column_the_model_itself_cannot_estimate_is_taken_as_0():
     assert np.isnan(model.params[2])
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
+        # (so few refits warn that they are few)
+        warnings.filterwarnings("ignore", message=".*refits are few")
         got = model.cb(
             30.0, [1, 3, 2], method="bootstrap", n_boot=30, random_state=1
         )
