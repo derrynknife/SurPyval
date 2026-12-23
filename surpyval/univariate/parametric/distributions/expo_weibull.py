@@ -1681,6 +1681,8 @@ class _NextToALimit:
     #: again: the likelihood falls off a cliff beside the last failure, and
     #: a longer step went over it and did not come back.
     _REACH = 1.0
+    #: Below this it is not made shorter.
+    _LEAST_REACH = 0.05
 
     def __init__(self, limit: Any, family: Any, place: Callable) -> None:
         from surpyval.univariate.parametric._likelihood_ratio import (
@@ -1981,11 +1983,14 @@ class _NextToALimit:
         SLSQP can stop short on the way, and say that it converged. An
         answer that is not ``joined`` is not taken; infinite where there is
         none. Each search goes no further than ``reach`` from where it
-        starts in any coordinate."""
+        starts in any coordinate, and one whose answer is outside the
+        region, over a cliff of the likelihood, is started again with less
+        of it."""
         from scipy.optimize import minimize
 
         value = onp.inf
-        for _ in range(self._AGAIN):
+        left = self._AGAIN
+        while left:
             again = minimize(
                 cost,
                 z,
@@ -2002,9 +2007,14 @@ class _NextToALimit:
                 onp.isfinite(again.x).all()
                 and room(again.x) >= -1e-8
                 and joined(again.x)
-                and again.fun < value
             ):
+                if not self._LEAST_REACH < reach < onp.inf:
+                    break
+                reach *= 0.3
+                continue
+            if not again.fun < value:
                 break
+            left -= 1
             gain, z, value = value - again.fun, again.x, float(again.fun)
             if gain < 1e-7:
                 break

@@ -452,9 +452,9 @@ it can matter, unless its entry says otherwise:
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum", or "No finite maximum" where it ran all the way there). A
   likelihood-ratio bound on a function is searched for near the power law and far
-  from it, and can still miss a part of what the level allows: of 288 pairs of
-  bounds measured on random samples of few lives, one upper bound on a hazard was
-  short, 0.2042 where the region reaches 0.2057. With failures at 0, a
+  from it, and can still miss a part of what the level allows. On random samples
+  of few lives, none of 576 ends was found short, and in a second study one of
+  546 was, an upper bound on a hazard, by 0.17%. With failures at 0, a
   limited-failure share, a known hazard ratio or truncated data, less is
   searched, and more can be missed. Every such bound says that it can be short,
   and ``bound_check`` shows whether it is. It cannot hold an upper bound of 0

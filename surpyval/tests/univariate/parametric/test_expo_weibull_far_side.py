@@ -28,11 +28,18 @@ NEXT_TO_IT = dict(
 #: 8 failures, a local maximum below the law; and 8 whose fit runs off to it
 BELOW = dict(x=[20.86, 17.32, 11.2, 3.46, 4.8, 18.86, 10.16, 28.33])
 RAN_OFF = dict(x=[14.58, 9.25, 6.87, 9.03, 8.61, 12.1, 13.78, 4.29])
+#: 13 failures whose fit runs off too, and where a search's first step from
+#: far along the region went over a cliff beside the last failure
+CLIFF = dict(
+    x=[8.647, 9.142, 7.965, 7.824, 9.337, 4.147, 10.21, 3.933, 8.193]
+    + [6.038, 3.104, 1.886, 7.135]
+)
 #: The data, what is asked at 95%, the side, what was given, and the end
 CASES = {
     "verified": (NEXT_TO_IT, "sf", 5.68, 0, 0.4768825, 0.4080338),
     "local maximum": (BELOW, "quantile", 0.8, 1, 28.75911, 29.87579),
     "ran off": (RAN_OFF, "quantile", 0.99, 1, 16.42192, 26.47833),
+    "over a cliff": (CLIFF, "sf", 9.18, 0, 0.10702, 0.06833774),
 }
 
 
@@ -77,18 +84,19 @@ def _psi(on, at, theta):
 
 def _reference(data, on, at, side, least):
     """The function's end over the region, by a search from a ``beta`` of
-    1 to 3."""
+    1 to 6, a step at a time."""
     sign = 1 if side else -1
     most = least + chi2.ppf(0.95, 1) / 2
     best = -np.inf
     with np.errstate(all="ignore"):
-        for beta, mu in ((3.0, 1.0), (2.0, 1.0), (1.0, 3.0)):
+        for beta, mu in ((3.0, 1.0), (2.0, 1.0), (1.0, 3.0), (6.0, 0.3)):
             v = np.log([np.median(data["x"]), beta, mu])
-            for _ in range(4):
-                v = minimize(
+            for reach in (1.0, 1.0, 1.0, 0.3, 0.3, 0.3, 0.1, 0.1):
+                found = minimize(
                     lambda v: -sign * _psi(on, at, v),
                     v,
                     method="SLSQP",
+                    bounds=[(k - reach, k + reach) for k in v],
                     constraints=[
                         {
                             "type": "ineq",
@@ -97,6 +105,8 @@ def _reference(data, on, at, side, least):
                     ],
                     options={"ftol": 1e-12, "maxiter": 200},
                 ).x
+                if _neg_ll(found, data) <= most + 1e-8:
+                    v = found
             if _neg_ll(v, data) <= most + 1e-8:
                 best = max(best, sign * _psi(on, at, v))
     value = sign * best
@@ -107,8 +117,8 @@ def _reference(data, on, at, side, least):
 def test_a_bound_reaches_the_far_side_of_the_region(name):
     data, on, at, side, was, reaches = CASES[name]
     model = _fit(data)
-    said = "verified" if name == "verified" else model.maximum
-    assert model.maximum == said
+    said = {"verified": name, "local maximum": name}
+    assert model.maximum == said.get(name, "no finite maximum")
     least = model.neg_ll() if "c" in data else _law_neg_ll(data)
     assert _reference(data, on, at, side, least) == pytest.approx(
         reaches, rel=1e-5
