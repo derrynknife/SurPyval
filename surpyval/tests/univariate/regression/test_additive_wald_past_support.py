@@ -246,6 +246,18 @@ def test_rmst_and_rmst_diff_of_another_family_are_silent():
     no_warnings(model.rmst_diff, X, ROW, SAFE)
 
 
+def test_rmst_of_a_fit_with_no_covariance_says_so_once():
+    # (the check is not asked where there is no interval, so the covariance
+    # is not worked out, and warned of, a second time)
+    model = quietly(sp.WeibullAH.fit, x=[1, 2, 3], Z=[[0], [0], [1]])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = model.rmst(2.0, [0.0])
+    assert np.isnan(out["lower"]) and np.isnan(out["upper"])
+    (said,) = [str(w.message) for w in caught]
+    assert "information matrix could not be evaluated" in said
+
+
 def test_the_life_at_a_row_warns_once(centred):
     said, _ = _said(centred.at(ROW).rmst, X)
     assert said.startswith("rmst: at 1 of the 1 covariate rows")

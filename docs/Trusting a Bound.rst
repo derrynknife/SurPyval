@@ -304,8 +304,8 @@ it can matter, unless its entry says otherwise:
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
   ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
-  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare with ``method="bootstrap"``
-  (#1987).
+  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
+  with ``method="bootstrap"`` (#1987).
 - *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
   can be above 1 where some of the rows averaged over have a negative cumulative
   hazard. The curve and its bounds say how many do (#2007).

@@ -969,7 +969,7 @@ class RestrictedMeanMixin:
         undefined = self._rmst_checked("rmst", t, rows)
         value, se = self._rmst_wald(t, rows, robust, cluster, undefined)
         cb = self._rmst_logit_cb(value, se, t, alpha_ci, "two-sided")
-        if self._is_additive():
+        if self._is_additive() and not np.isnan(cb).all():
             params, center, cov = self._wald_state(robust, cluster, "wald")
             self._warn_wald_past_support(
                 "rmst",
