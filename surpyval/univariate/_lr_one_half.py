@@ -425,7 +425,9 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         found: tuple[float, float],
         sides: set[float],
     ) -> tuple[float, float]:
-        """The bounds ``found`` on ``psi_of``, each taken out to the
+        """The bounds ``found`` on ``psi_of``, each brought back to before a
+        gap that the search stepped over
+        (``RegionOutline.function_before_a_gap``), or taken out to the
         region's ``outline`` where that goes further. Such a side is
         settled, unless the outline did not close there (``sides``, the
         unsettled ones)."""
@@ -434,9 +436,18 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             # (held to its scale's ends, as the searches hold it)
             return min(max(float(psi_of(theta)), ends[0]), ends[1])
 
-        out = list(found)
         with np.errstate(all="ignore"):
+            if isinstance(outline, RegionOutline):
+                back = outline.function_before_a_gap(psi, crit, found)
+                for side, end in zip((-1.0, 1.0), back):
+                    if end is not None:
+                        sides.discard(side)
+                found = (
+                    found[0] if back[0] is None else back[0],
+                    found[1] if back[1] is None else back[1],
+                )
             further = outline.beyond(psi, crit, found)
+        out = list(found)
         for k, side in enumerate((-1.0, 1.0)):
             at = further[k]
             if at is None:

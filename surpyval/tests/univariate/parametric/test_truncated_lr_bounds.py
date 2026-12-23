@@ -304,3 +304,56 @@ def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     assert look.before_a_gap(1, 1, 1 + other, crit) is None
     # and a bound that is where the near disc ends is let be
     assert look.before_a_gap(0, 1, root, crit) is None
+
+
+# 10 lives in one window. At this level `beta`'s profile rises to 1.755
+# between two pieces, where 1.735 is allowed
+TEN = [80.22521, 48.65821, 76.54869, 76.14525, 45.76515, 82.76776, 43.69887]
+TEN += [24.83593, 103.3286, 33.60549]
+
+
+def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
+    # The search had stepped over the gap: 2.2e-308 for the median and 10.10
+    # for the mean, with no warning
+    model = sp.BirnbaumSaunders.fit(TEN, tl=24.31058)
+    level = {"alpha_ci": 0.1877957392485511, "method": "lr"}
+    beta = silent(lambda: model.param_cb("beta", **level))
+    median = np.ravel(silent(lambda: model.quantile_cb(0.5, **level)))
+    np.testing.assert_allclose(median, beta, rtol=1e-5)
+    np.testing.assert_allclose(median[0], 17.5706, rtol=1e-4)
+    # (30.345 by a likelihood written separately)
+    mean = np.ravel(silent(lambda: model.mean_cb(**level)))
+    np.testing.assert_allclose(mean[0], 30.3450, rtol=1e-4)
+    # A little past it no member with that mean is inside the region: with
+    # alpha given, beta is the mean over 1 + alpha^2 / 2
+    crit = chi2.isf(level["alpha_ci"], 1)
+    for value, inside in ((mean[0] * 0.999, False), (mean[0] * 1.001, True)):
+        least = min(
+            model.dist._neg_ll_func(
+                model.surv_data, a, value / (1 + a**2 / 2), 0.0, 0.0, 1.0
+            )
+            for a in np.exp(np.linspace(-3, 7, 4001))
+        )
+        assert (2 * (least - model.neg_ll()) < crit) == inside
+
+
+def test_a_function_that_stepped_over_a_gap_ends_before_it():
+    look = RegionOutline(TwoPieces(), [0, 1])
+    crit = 3.841458820694124
+    root, other = np.sqrt(crit), np.sqrt(crit - 0.5)
+    # as for the parameters themselves, on either side
+    for sign in (1.0, -1.0):
+        bounds = (np.nan, 6 + other) if sign > 0 else (-6 - other, np.nan)
+        ends = look.function_before_a_gap(
+            lambda theta, sign=sign: sign * theta[0], crit, bounds
+        )
+        k = 1 if sign > 0 else 0
+        assert np.isclose(ends[k], sign * root, rtol=1e-6)
+        assert ends[1 - k] is None
+    # where the pieces' values join, and at the near disc's end
+    assert look.function_before_a_gap(
+        lambda theta: theta[1], crit, (-root, 1 + other)
+    ) == (None, None)
+    assert look.function_before_a_gap(
+        lambda theta: theta[0], crit, (-root, root)
+    ) == (None, None)
