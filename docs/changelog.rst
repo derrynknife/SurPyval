@@ -388,6 +388,13 @@ v0.35 (unreleased)
   of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
   more series could meet both, in rows with two or three censored series.
   Values at any other correlation and probability are unchanged.
+- **An ``ExponentialAH`` with a constant among its covariates** (an intercept,
+  or an indicator for every group) has right likelihood-ratio bounds (#2049):
+  those of the model with the constant. They could stop short, with a warning.
+  The column is aliased, as in the other regressions, wherever the best fit is
+  the same without it. Where the fit needs the column (the failure rate at
+  covariates of 0 would be negative), or is not a verified maximum, it is kept
+  and the bounds still warn; ``center=True`` never needs it.
 
 v0.34 (22 December 2026)
 ------------------------
