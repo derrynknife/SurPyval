@@ -455,8 +455,10 @@ class EllipticalCopulaND(Copula):
             if C.size > _most_censored(self):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
-            out = self._log_density(z, R[onp.ix_(O, O)], nu)
             far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
+            if far.any():
+                z = onp.where(far[:, None], 0.0, z)
+            out = self._log_density(z, R[onp.ix_(O, O)], nu)
             if far.any():
                 # (a t quantile whose square overflows: in logs, and with a
                 # censored series beside it, not computed)
