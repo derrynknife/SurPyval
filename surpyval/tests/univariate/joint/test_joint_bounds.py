@@ -909,3 +909,25 @@ def test_a_likelihood_ratio_bound_takes_the_gradient():
     ends = _quiet(model.param_cb, "alpha", method="lr")
     assert ends == pytest.approx([809.27997315, 3181.60968995], rel=1e-8)
     assert 0 < asked["neg_ll_grad"] < asked["neg_ll"] < 3000
+
+
+def test_a_settled_items_steps_are_not_halved_with_the_others(monkeypatch):
+    # #1775: a point the check after a search asks for. An item at the
+    # limit of its rounding had its step halved about 35 times at every
+    # pass the other items had left, and moved nothing: 25,033 evaluations
+    # of the modes' objective. The likelihood is the same to the last bit.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    region = _bounds.region(fresh_conformance_fit("WeibullJointPH"))
+    objective, asked = lk._mode_objective, []
+
+    def counted(*args):
+        asked.append(1)
+        return objective(*args)
+
+    monkeypatch.setattr(lk, "_mode_objective", counted)
+    far = [48.0051, 44.8778, -49024.9, -49022.4, 2.26463, 40581200.0]
+    far += [-0.99725, 4.85557e-06, 2.77506e181, 1.62346e47, -224.592, -176.204]
+    value = region.neg_ll(np.array(far))
+    assert value == pytest.approx(1.805112596338512e51, rel=1e-8)
+    assert len(asked) < 10_000, len(asked)

@@ -2307,6 +2307,13 @@ def _far_modes(
     other = at(np.where(np.isfinite(z), z, 0.0))
     finite = np.isfinite(other[1]) & ~np.isfinite(now[1])
     now = taken((other[1] < now[1]) | finite, other, now)
+    # The items a pass left where they were, to the last bit: every later
+    # pass would be the same for them, so they are done, and the others'
+    # steps are not halved with theirs. (At the limit of its rounding an
+    # item's step is halved about 35 times, until it moves nothing and is
+    # taken for no worse: one search of 40 items took 21,900 evaluations
+    # of the objective while the last of them settled, #1775.)
+    done = np.zeros(len(mean), dtype=bool)
     for _ in range(_FAR_STEPS):
         z, f, g, H = now
         step = _newton_steps(H, g)
@@ -2314,18 +2321,20 @@ def _far_modes(
         size = np.ones(len(z))
         for _ in range(40):
             new = at(z + size[:, None] * step)
-            worse = ~(new[1] <= f + 1e-12 * np.abs(f))
+            worse = ~(new[1] <= f + 1e-12 * np.abs(f)) & ~done
             if not worse.any():
                 break
             size = np.where(worse, size / 2, size)
-        now = taken(~worse, new, now)
+        moved = ~worse & ~done
+        now = taken(moved, new, now)
         with np.errstate(invalid="ignore"):
-            growing = ~worse & (size == 1.0) & (f - now[1] > 1.0)
+            growing = moved & (size == 1.0) & (f - now[1] > 1.0)
         while growing.any():
             new = at(z + 2.0 * size[:, None] * step)
             growing = growing & (new[1] < now[1])
             size = np.where(growing, 2.0 * size, size)
             now = taken(growing, new, now)
+        done |= np.all(now[0] == z, axis=1)
         if np.all(np.abs(now[0] - z) <= 1e-10 * (1.0 + np.abs(now[0]))):
             break
     return mean + now[0] @ L.T
