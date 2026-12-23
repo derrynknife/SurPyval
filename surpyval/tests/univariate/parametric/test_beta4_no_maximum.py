@@ -758,6 +758,33 @@ def test_a_region_that_reaches_an_observation_is_said_so_on_every_bound():
     assert got < x.min() and said == []
 
 
+def test_the_ridge_is_that_of_the_best_fits_not_of_those_that_ran_off():
+    # The fit has a at -221000. Those with a near the data fit better as b
+    # nears the largest observation, and their deviance peaks at 2.854. The
+    # walk followed the others, past 6.6: the regions at 95% and 99% were not
+    # said to reach the observation, and gave an upper bound on a, 0.539 at
+    # 95%, that is outside them.
+    rng = np.random.default_rng([2037, 88])
+    p, q = rng.uniform(1.2, 6, 2)
+    x = rng.beta(p, q, int(rng.choice([40, 60, 100, 200])))
+    low = np.quantile(x, 0.15)
+    c = np.where(x < low, -1, 0)
+    x = np.maximum(x, low)
+    model, _ = _fit(x=x, c=c)
+    assert model.params[2] < -1e4
+    near = model.with_params([1.48, 1.0, 0.41, 0.9692775187])
+    exact = c == 0
+    log_l = np.log(near.df(x[exact])).sum() + np.log(near.ff(x[~exact])).sum()
+    assert 2 * (-log_l - model.neg_ll()) == pytest.approx(2.854, abs=1e-2)
+    got, said = _side(model, "b", "lower", 0.025)
+    assert got == x.max() and "is the largest observation" in said[0]
+    got, said = _side(model, "a", "upper", 0.025)
+    assert got == pytest.approx(0.50626, abs=1e-3)
+    assert "reaches 'b' on the largest observation, where" in said[0]
+    # (at 80% the region ends before it)
+    assert _side(model, "b", "lower", 0.1)[1] == []
+
+
 def test_a_bound_is_that_of_the_limit_the_best_fits_run_off_to():
     # With b held near this bound the best a is at minus infinity, a
     # reflected gamma: the shapes that doubles allow stop short of it, and

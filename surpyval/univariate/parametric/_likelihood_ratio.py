@@ -457,20 +457,42 @@ class ParametricSearches(EstimateAtOneHalf):
             # (the walk to a ridge reads the limits without them)
             kept[key] = {}
             if getattr(self.dist, "_lr_unbounded", None) is not None:
+                found: dict[int, tuple[float, float]] = {}
+                # (one whose other end has run off needs that one's first)
+                order = sorted(self._lr_able_ends(), key=self._lr_other_is_off)
                 with ignoring_warnings(), np.errstate(all="ignore"):
-                    kept[key] = {
-                        idx: self._lr_ridge(idx)
-                        for idx in self._lr_able_ends()
-                    }
+                    for idx in order:
+                        found[idx] = self._lr_ridge(idx, found)
+                kept[key] = found
         return kept[key]
 
-    def _lr_ridge(self, idx: int) -> tuple[float, float]:
+    def _lr_other_is_off(self, idx: int) -> bool:
+        """Whether the estimate has the end of the support that is not
+        ``idx`` further than 100 ranges of the data from it: on its way to
+        infinity."""
+        ends = self.dist.support_param_index
+        theta = np.asarray(self.params, dtype=float)
+        far = abs(theta[ends[1]] - theta[ends[0]])
+        other = ends[1] if idx == ends[0] else ends[0]
+        return other not in self._user_fixed_idx() and bool(
+            far > 100.0 * np.ptp(self.surv_data.x)
+        )
+
+    def _lr_ridge(
+        self, idx: int, ridges: dict[int, tuple[float, float]]
+    ) -> tuple[float, float]:
         """The ridge of the end ``idx`` (``_lr_ridges``): its profile is
         followed from the estimate towards the observation, in steps of a
         factor of ``exp(0.5)`` in the distance, each minimum over the other
         parameters found from the last (``_lr_least_near``). A search free
         to go further finds the unbounded likelihood of the other end, or
-        that past the ridge."""
+        that past the ridge.
+
+        From an estimate whose other end has run off, the fits with that
+        end near the data are followed too, no nearer than its own ridge
+        (``ridges``), and the profile is the lower of the two: near the
+        observation they can fit better, and be lower at their highest (2.84
+        for more than 3.84 on 40 left-censored draws)."""
         theta = np.asarray(self.params, dtype=float)
         lo, hi = self._problem.support_limits()[idx]
         at, inward = (hi, -1.0) if np.isfinite(hi) else (lo, 1.0)
@@ -481,16 +503,46 @@ class ParametricSearches(EstimateAtOneHalf):
         def value(gap: float) -> float:
             return at + inward * float(np.exp(gap))
 
-        def least(gap: float, u: npt.NDArray) -> tuple[float, npt.NDArray]:
+        other = self.dist.support_param_index[1 - idx % 2]
+        limits: dict[int, tuple[float, float]] = {}
+
+        def least(gap: float, u: tuple) -> tuple[float, tuple]:
+            """The lowest of the paths from ``u``, and all of them;
+            ``inf`` where one is below the fit itself, which the
+            likelihood does not give: it is past its ridge."""
             th = theta.copy()
             th[idx] = value(gap)
-            return self._lr_least_near(th, free, u)
+            found = [
+                self._lr_least_near(th, free, v, limits if k else {})
+                for k, v in enumerate(u)
+            ]
+            f = [f for f, _ in found]
+            f_min = min(f) if np.all(np.isfinite(f)) else np.inf
+            return f_min, tuple(v for _, v in found)
 
         gap = float(np.log(abs(at - theta[idx])))
         # (nearer, the distance is a few doubles)
         last = float(np.log(8.0 * np.spacing(max(abs(at), abs(theta[idx])))))
-        u = np.array([coords[j].to_u(theta[j]) for j in free], dtype=float)
-        f, u = least(gap, u)
+        start = [coords[j].to_u(theta[j]) for j in free]
+        u: tuple = (np.array(start, dtype=float),)
+        if idx in self.dist.support_param_index and self._lr_other_is_off(idx):
+            near = theta.copy()
+            near[[j for j in free if j != other]] = 1.5
+            lo, hi = self._problem.support_limits()[other]
+            spread = 0.5 * float(np.ptp(self.surv_data.x))
+            near[other] = hi - spread if np.isfinite(hi) else lo + spread
+            u += (np.array([coords[j].to_u(near[j]) for j in free]),)
+            if other in ridges:
+                edge = coords[other].to_u(ridges[other][0])
+                inside = coords[other].to_u(near[other]) < edge
+                limits[free.index(other)] = (
+                    (-np.inf, edge) if inside else (edge, np.inf)
+                )
+        f, v = least(gap, u)
+        if not np.isfinite(f):
+            u = u[:1]
+            f, v = least(gap, u)
+        u = v
         walked = [(gap, f, u)]
         top = 0
         while gap > last:
@@ -515,12 +567,17 @@ class ParametricSearches(EstimateAtOneHalf):
         return nearest, 2.0 * (f - self._lr_reference_nll())
 
     def _lr_least_near(
-        self, theta: npt.NDArray, free: list[int], u: npt.NDArray
+        self,
+        theta: npt.NDArray,
+        free: list[int],
+        u: npt.NDArray,
+        limits: dict[int, tuple[float, float]],
     ) -> tuple[float, npt.NDArray]:
         """The least negative log-likelihood over the parameters ``free``,
         the others held at ``theta``, on the slope down from ``u`` (their
         search coordinates), and where it is: found in moves of at most
-        one unit of each, so that it does not step across a rise."""
+        one unit of each, so that it does not step across a rise, and
+        within ``limits``, by position in ``free``."""
         if not free:
             return float(self._lr_neg_ll(theta)), u
         coords, _ = self._lr_coords()
@@ -530,13 +587,17 @@ class ParametricSearches(EstimateAtOneHalf):
             nll = float(self._lr_neg_ll(theta))
             return nll if np.isfinite(nll) else np.inf
 
+        box = [limits.get(k, (-np.inf, np.inf)) for k in range(len(free))]
         f = np.inf
         for _ in range(_RIDGE_MOVES):
             res = minimize(
                 obj,
                 u,
                 method="L-BFGS-B",
-                bounds=[(v - 1.0, v + 1.0) for v in u],
+                bounds=[
+                    (max(v - 1.0, lo), min(v + 1.0, hi))
+                    for v, (lo, hi) in zip(u, box)
+                ],
                 options={"ftol": 1e-12, "gtol": 1e-5},
             )
             moved = float(np.max(np.abs(res.x - u)))
