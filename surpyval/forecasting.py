@@ -924,7 +924,8 @@ def _renewal_forecast(
 ) -> Forecast:
     """:func:`forecast` for a renewal model: each unit simulated forward
     from its current state."""
-    if Z is not None:
+    regression = hasattr(model, "coeffs")
+    if Z is not None and not regression:
         raise ValueError(
             "A renewal model takes no covariates, so Z cannot be used"
         )
@@ -936,7 +937,9 @@ def _renewal_forecast(
     items = 1000 if items is None else int(items)
     if items < 2:
         raise ValueError(f"items must be at least 2; got {items}")
-    states = model._states(None if age is None else _ages(age))
+    states = model._states(
+        None if age is None else _ages(age), **({"Z": Z} if regression else {})
+    )
     k = states.now.size
     end_limit = _limits(limit, k)
     span = np.clip(

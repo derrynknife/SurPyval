@@ -66,6 +66,13 @@ _REPAIR_VALUES: dict[str, dict[str, Any]] = {
         "label": "maximal",
     },
 }
+# With covariates (``renewal_regression``) the repair is the same one
+_REPAIR_VALUES.update(
+    {
+        f"Proportional Intensity {kind}": _REPAIR_VALUES[kind]
+        for kind in ("Generalized Renewal", "ARA Renewal")
+    }
+)
 #: The public name of the repair values (``diagnose()``'s repair checks).
 REPAIR_VALUES = _REPAIR_VALUES
 
@@ -1151,6 +1158,9 @@ class UnitStates:
     scale: np.ndarray
     #: The intensity reduction in force (ARI), 0 otherwise.
     reduction: np.ndarray
+    #: The factor each unit's covariates multiply its intensity by
+    #: (``exp(beta'Z)``), or ``None`` for a model without covariates.
+    intensity_ratio: "np.ndarray | None" = None
 
     @property
     def failure_count(self) -> np.ndarray:
@@ -1169,6 +1179,11 @@ class UnitStates:
             age=self.age[rows],
             scale=self.scale[rows],
             reduction=self.reduction[rows],
+            intensity_ratio=(
+                None
+                if self.intensity_ratio is None
+                else self.intensity_ratio[rows]
+            ),
         )
 
 
@@ -1349,6 +1364,10 @@ class RenewalModel(
         --------
         from_dict, to_json, from_json
         """
+        return stamp_schema(self._dict_entries())
+
+    def _dict_entries(self) -> dict:
+        """What :meth:`to_dict` stores, before its schema stamp."""
         out: dict = {
             "model": "RenewalModel",
             "family": self._family(),
@@ -1365,7 +1384,7 @@ class RenewalModel(
             out["kijima_type"] = self.kijima_type
         if getattr(self, "m", None) is not None:
             out["m"] = self.m
-        return stamp_schema(out)
+        return out
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> "RenewalModel":
@@ -1380,19 +1399,8 @@ class RenewalModel(
         --------
         to_dict, to_json, from_json
         """
-        import surpyval.recurrent as recurrent
-
         require_model_tag(model_dict, "RenewalModel", "a renewal model")
-        family = model_dict["family"]
-        fitters: "dict[str, Any]" = {
-            "GeneralizedRenewal": recurrent.GeneralizedRenewal,
-            "GeneralizedOneRenewal": recurrent.GeneralizedOneRenewal,
-            "ARA": recurrent.ARA,
-            "ARI": recurrent.ARI,
-        }
-        if family not in fitters:
-            raise ValueError(f"Unknown renewal family {family!r}")
-        out = cls._rebuild(fitters[family], family, model_dict)
+        out = RenewalModel._plain_from_dict(model_dict)
         # A reloaded fit still says it was fitted by MLE (it carries no
         # likelihood, as a reloaded parametric model does not).
         out.how = model_dict.get("how", "from_params")
@@ -1402,6 +1410,22 @@ class RenewalModel(
             np.r_[float(out.restoration), np.asarray(out.model.params)],
         )
         return out
+
+    @staticmethod
+    def _plain_from_dict(model_dict: dict) -> "RenewalModel":
+        """The family's model at the parameters of a dictionary."""
+        import surpyval.recurrent as recurrent
+
+        family = model_dict["family"]
+        fitters: "dict[str, Any]" = {
+            "GeneralizedRenewal": recurrent.GeneralizedRenewal,
+            "GeneralizedOneRenewal": recurrent.GeneralizedOneRenewal,
+            "ARA": recurrent.ARA,
+            "ARI": recurrent.ARI,
+        }
+        if family not in fitters:
+            raise ValueError(f"Unknown renewal family {family!r}")
+        return RenewalModel._rebuild(fitters[family], family, model_dict)
 
     def _covariance_entry(self) -> "list | None":
         """The covariance as ``to_dict`` saves it: the fit's
@@ -1461,6 +1485,21 @@ class RenewalModel(
 
     def _new_batch_sampler(self, n: int) -> Callable:
         return self._sampler_factory(self, n)
+
+    def _state_sampler(self, n: int, states: UnitStates) -> Callable:
+        """The sampler of ``n`` sequences that go on from ``states``."""
+        return self._sampler_factory(self, n, states)
+
+    def _items_sampler(self, n: int) -> Callable:
+        """The sampler of the ``n`` items of the fitted data, each from
+        new, in the sorted order of their ids (the parametric
+        bootstrap's)."""
+        return self._new_batch_sampler(n)
+
+    def _items_covariates(self) -> "np.ndarray | None":
+        """The covariate row of each item of the fitted data, in the
+        sorted order of their ids; ``None`` without covariates."""
+        return None
 
     @property
     def params(self) -> np.ndarray:
@@ -2074,6 +2113,15 @@ class RenewalModel(
     ) -> np.ndarray:
         """``(units, len(x))``: the cumulative intensity each unit
         accumulates over ``(now, now + x]`` if it does not fail."""
+        baseline = self._baseline_next_hazard(states, x)
+        if states.intensity_ratio is None:
+            return baseline
+        return states.intensity_ratio[:, None] * baseline
+
+    def _baseline_next_hazard(
+        self, states: UnitStates, x: np.ndarray
+    ) -> np.ndarray:
+        """:meth:`_next_failure_hazard` without the units' covariates."""
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             if self._family() == "ARI":
                 now = states.now[:, None]
@@ -2202,6 +2250,8 @@ class RenewalModel(
                     )
                     / scale
                 )
+        if states.intensity_ratio is not None:
+            out = states.intensity_ratio[:, None] * out
         return out[:, 0] if values.ndim == 0 else out
 
     def next_failure_qf(
@@ -2370,6 +2420,8 @@ class RenewalModel(
             return out
         rows = np.nonzero(inside)[0]
         energy = -np.log1p(-p[inside])
+        if states.intensity_ratio is not None:
+            energy = energy / states.intensity_ratio[rows]
         if self._family() == "ARI":
             from .ari import ari_gaps
 
@@ -2410,7 +2462,7 @@ class RenewalModel(
         k = len(states.now)
         rows = np.repeat(np.arange(k), items)
         run = simulate_sequences(
-            self._sampler_factory(self, rows.size, states.take(rows)),
+            self._state_sampler(rows.size, states.take(rows)),
             rows.size,
             as_generator(random_state),
             close=np.full(rows.size, float(until)),
@@ -2452,9 +2504,7 @@ class RenewalModel(
             # Built from parameters (or restored): no standard errors.
             param_string = "\n".join(
                 f"{name:>10}" + ": " + str(p)
-                for p, name in zip(
-                    self.model.params, self.model.dist.parameter_names
-                )
+                for name, p in self._given_params()
             )
             return (
                 "\n".join(lines)
@@ -2471,6 +2521,11 @@ class RenewalModel(
             lines.append(note)
         lines.append(self._repair_line())
         return "\n".join(lines) + notes_text(self)
+
+    def _given_params(self) -> list:
+        """The names and values the printed model lists where it has no
+        standard errors (the restoration parameter has its own line)."""
+        return list(zip(self.model.dist.parameter_names, self.model.params))
 
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """
@@ -2703,6 +2758,7 @@ class RenewalModel(
         >>> model.param_cb("alpha").round(3)
         array([1.898, 3.033])
         """
+        from surpyval._bootstrap import check_refits
         from surpyval.recurrent.parametric._bounds import (
             ONE_SYSTEM,
             ONE_SYSTEM_BCA,
@@ -2711,6 +2767,7 @@ class RenewalModel(
             interval,
             one_system,
         )
+        from surpyval.univariate.regression._aliasing import aliased_bound
         from surpyval.utils.model_data import event_data
 
         one = event_data(self) is not None and one_system(self)
@@ -2748,6 +2805,19 @@ class RenewalModel(
             )
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        # A coefficient the data cannot determine, in a regression
+        aliased = aliased_bound(
+            self,
+            name,
+            bound,
+            check=(
+                None
+                if method in ("wald", "lr")
+                else lambda: check_refits(n_boot, random_state)
+            ),
+        )
+        if aliased is not None:
+            return aliased
         idx = names.index(name)
         edge = self._edge_value()
         if method == "wald":
@@ -2875,10 +2945,11 @@ class RenewalModel(
         neg_ll = self._neg_ll
         region = LikelihoodRegion(
             lambda theta: float(neg_ll(theta)),
-            self._mle,
+            self._mle_values(),
             list(self.parameter_names),
             self._parameter_bounds(),
-            set(),
+            # (an aliased coefficient, held at 0 as the fit holds it)
+            set(np.flatnonzero(~self._estimated()).tolist()),
             cov,
             point=point,
         )
@@ -2899,7 +2970,7 @@ class RenewalModel(
         cache = self.__dict__.setdefault("_profile_cache", {})
         if value in cache:
             return cache[value][0]
-        starts = [np.asarray(self._mle[1:], dtype=float)]
+        starts = [self._mle_values()[1:]]
         if cache:
             # The nearest value's maximum is the best start.
             near = min(cache, key=lambda v: abs(v - value))
@@ -3198,7 +3269,7 @@ class RenewalModel(
         ``value`` and test the full fit against it (see
         :meth:`repair_test`)."""
         name = self._restoration_param_name
-        mle = np.asarray(self._mle, dtype=float)
+        mle = self._mle_values()
         lower, upper = self._restoration_bounds
         boundary = value == lower or value == upper
         fun, best_params = self._restricted_maximum(

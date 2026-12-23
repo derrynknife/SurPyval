@@ -183,6 +183,9 @@ _TAGGED_MODELS: dict[str, str] = {
     ),
     "RecurrentCoxModel": "surpyval.recurrent.regression.recurrent_cox",
     "RenewalModel": "surpyval.recurrent.renewal.renewal_model",
+    "RenewalRegressionModel": (
+        "surpyval.recurrent.renewal.renewal_regression"
+    ),
     "DegradationModel": "surpyval.degradation.degradation_model",
     "InducedFailureDistribution": "surpyval.degradation.rul",
     "WienerProcessModel": "surpyval.degradation.process_models",
