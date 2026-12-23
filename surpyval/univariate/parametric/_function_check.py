@@ -82,6 +82,9 @@ PLACES, FARTHEST, WORSE = 41, 14.0, 1.0
 #: than ``BEYOND`` from the estimate in a coordinate that is a log (a factor
 #: of 1e43), where a family's own formulas can overflow.
 KNOWN, BEYOND = 1e-5, 100.0
+#: Above this a likelihood's error is no longer a size to compare with: the
+#: windows it comes from have next to no digits (:class:`Margins`).
+GUESSED = 0.1
 #: The finite-difference steps, in the same units: of a gradient and of a
 #: second derivative.
 FIRST, SECOND = 1e-4, 1e-2
@@ -154,6 +157,27 @@ class NotMet(Exception):
 class NotKnown(NotMet):
     """No refit was found with the function at its value where the
     likelihood is known (``KNOWN``)."""
+
+
+@dataclass
+class Margins:
+    """Whether the verdict on a refit is safe from the error its likelihood
+    can hold. ``levels`` are the ``neg_ll`` a verdict turns on (the model's
+    own, and the one at the drop expected), and ``tol`` how near one counts
+    as on it. With no levels set, no error above ``KNOWN`` is safe."""
+
+    levels: tuple = ()
+    tol: float = 0.0
+
+    def unsafe(self, neg_ll: float, error: float) -> bool:
+        """Whether a ``neg_ll`` that can be off by ``error`` may be on the
+        other side of a level (twice the error is allowed for)."""
+        if error <= KNOWN:
+            return False
+        if not error <= GUESSED or not self.levels:
+            return True
+        near = 2.0 * error + self.tol
+        return any(abs(neg_ll - level) <= near for level in self.levels)
 
 
 @dataclass
@@ -740,10 +764,11 @@ class FunctionProblem:
         self.known = False
         #: How far off the likelihood can be at given parameters
         self.error: Callable[[npt.NDArray], float] = lambda theta: 0.0
-        #: Whether a refit that ends where it is not known is made again
-        #: where it is (a regression's, whose windows are taken from ``ff``
-        #: alone, and are lost much nearer the estimate)
+        #: Whether a refit whose verdict that can change is made again where
+        #: the likelihood is known (a regression's, whose windows are taken
+        #: from ``ff`` alone, and are lost much nearer the estimate)
         self.guarded = False
+        self.margins = Margins()
 
     @property
     def surface(self) -> _Surface:
@@ -787,20 +812,21 @@ class FunctionProblem:
         return best
 
     def _where_known(self, search: Callable[[], Refit | None]) -> Refit | None:
-        """The refit that ``search`` finds; where the likelihood is not
-        known there (``KNOWN``), of a ``guarded`` problem, the one it finds
-        with no likelihood at such places. That one is no verified maximum,
+        """The refit that ``search`` finds; where the error of the
+        likelihood there can change the verdict (``margins``), of a
+        ``guarded`` problem, the one it finds with no likelihood at places
+        where it is not known (``KNOWN``). That one is no verified maximum,
         as a better can be among them."""
         surface, found = self.surface, search()
 
         def lost(theta: npt.NDArray) -> bool:
             return not self.error(theta) <= KNOWN
 
-        if (
-            not self.guarded
-            or found is None
-            or not lost(surface.theta(found.z))
-            or lost(surface.theta(surface.start))
+        if not self.guarded or found is None:
+            return found
+        error = self.error(surface.theta(found.z))
+        if not self.margins.unsafe(found.neg_ll, error) or lost(
+            surface.theta(surface.start)
         ):
             return found
         plain = surface.neg_ll

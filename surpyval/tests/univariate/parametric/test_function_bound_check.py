@@ -697,6 +697,65 @@ def test_issue_2043_a_regressions_windows_without_their_digits():
     assert refits.fit(beta, None).neg_ll() == pytest.approx(base, abs=1e-6)
 
 
+def test_issue_2043_an_error_that_cannot_change_the_verdict(monkeypatch):
+    # With alpha held at 1e6 the likelihood of these 46 truncated lives can
+    # be off by 9e-5, and its drop of 4.8997 is 1.7 from the 6.635 allowed:
+    # inside, whatever the error.
+    r = np.random.default_rng([34, 2])
+    p, n = int(r.integers(1, 4)), int(r.integers(25, 90))
+    rows = np.round(r.normal(size=(6 * n, p)), 3)
+    phi = np.exp(rows @ r.normal(0, 0.5, p))
+    u = r.random(6 * n)
+    H = np.log1p((1 / u - 1) / phi)
+    x = np.maximum(np.round(10 * H ** (1 / r.uniform(0.8, 2.5)), 3), 1e-3)
+    q = np.quantile(x, [0.05, 0.35, 0.65, 0.95])
+    tl = np.round(r.uniform(0, q[1], x.size), 3)
+    tr = np.round(r.uniform(q[2], 1.6 * q[3], x.size), 3)
+    k = np.flatnonzero((x > tl + 1e-3) & (x < tr - 1e-3))[:n]
+    x, rows, tl, tr = x[k], rows[k], tl[k], tr[k]
+    model = surv.WeibullPO.fit(x, rows, tl=tl, tr=tr)
+    held = surv.WeibullPO.fit(x, rows, tl=tl, tr=tr, fixed={"alpha": 1e6})
+    at = held._eval_params()
+    error = _function_check.rows_error(model.model, model.data, at)
+    assert 1e-5 < error < 1e-3
+
+    def exact(theta):
+        # (sf is 1 / (1 + odds), so a window is a difference of odds, taken
+        # by expm1, over a product)
+        (alpha, beta), coefs = theta[:2], theta[2:]
+        log_phi = -rows @ coefs  # (of the odds of failure)
+        H, low, high = ((v / alpha) ** beta for v in (x, tl, tr))
+        gap = high - low
+        window = log_phi + low + np.log(np.expm1(gap))
+        window -= np.logaddexp(0, log_phi + np.log(np.expm1(low)))
+        window -= np.logaddexp(0, log_phi + np.log(np.expm1(high)))
+        density = np.log(beta / x) + np.log(H) + H + log_phi
+        density -= 2 * np.logaddexp(0, log_phi + np.log(np.expm1(H)))
+        return -np.sum(density - window)
+
+    assert exact(model.params) == pytest.approx(model.neg_ll(), abs=1e-8)
+    drop = 2 * (exact(at) - exact(model.params))
+    ask = {"alpha_ci": 0.01, "method": "wald", "values": [1e6]}
+    problem = _bound_check._regression_problem(model, "alpha")
+    base = model.neg_ll()
+    problem.margins.levels = (base, base + 6.634897 / 2)
+    fit = problem.fit(1e6, None)
+    assert 2 * (fit.neg_ll() - base) == pytest.approx(drop, abs=1e-3)
+    assert drop == pytest.approx(4.8997, abs=1e-3)
+    # Where the error could change it there is no telling
+    problem.margins.levels = (base, fit.neg_ll() + error)
+    with pytest.raises(ValueError, match="has lost its digits"):
+        problem.fit(1e6, None)
+    check = model.bound_check("alpha", **{**ask, "method": "lr"})
+    assert check.status[-1].startswith("inside")
+    assert check.drop[-1] == pytest.approx(drop, abs=1e-3)
+    # The model's own fit 5 short of its maximum: a better fit it is
+    monkeypatch.setattr(model, "neg_ll", lambda: base + 5.0)
+    check = model.bound_check("alpha", **ask)
+    assert check.status[-1] == "better fit"
+    assert check.drop[-1] == pytest.approx(drop - 10.0, abs=1e-3)
+
+
 def test_issue_2043_the_error_of_a_regressions_windows():
     # Against the windows' exact probabilities, truncated and interval rows
     x = np.array([[3.0, 3.0], [4.0, 5.0], [6.0, 6.0], [2.0, 2.0], [5.0, 7.0]])
