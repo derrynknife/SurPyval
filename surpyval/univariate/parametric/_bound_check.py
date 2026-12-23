@@ -779,13 +779,14 @@ def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
 
 def _doubt(model: Any, regression: bool) -> str | None:
     """Why no drop confirms a likelihood-ratio bound of ``model``, though
-    it is the one expected: its family says that a refit started around
-    the estimate can miss a part of the region (``_lr_check_can_miss``).
-    ``None`` for the other families."""
+    it is the one expected: its family says that the search for one can
+    miss a part of the region (``_lr_can_be_short``), and a refit that is
+    started around the same estimate can miss the same part. ``None`` for
+    the other families."""
     from . import _bootstrap
 
     family = model.distribution if regression else model.dist
-    says = getattr(family, "_lr_check_can_miss", None)
+    says = getattr(family, "_lr_can_be_short", None)
     if says is None:
         return None
     return says(set(model.fixed) if regression else _bootstrap._fixed(model))
@@ -797,8 +798,8 @@ def _doubted(state: str, message: str, doubt: str | None) -> tuple[str, str]:
     if doubt is None or state not in ("agrees", "on the edge"):
         return state, message if state == "refit failed" else ""
     return "not confirmed", (
-        "the drop is the one expected, but this check can miss a part of the "
-        f"region: {doubt}. Compare with method='bootstrap'"
+        "the drop is the one expected, but this check can miss what the "
+        f"search missed: {doubt}. Compare with method='bootstrap'"
     )
 
 

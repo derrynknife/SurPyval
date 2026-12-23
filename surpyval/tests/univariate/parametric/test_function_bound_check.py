@@ -269,13 +269,14 @@ def test_a_beta4s_bound_is_never_confirmed(monkeypatch):
     with monkeypatch.context() as patch:
         short = np.array([0.53892957])
         patch.setattr(ParametricSearches, "_cb_lr", lambda *a: short)
-        check = model.bound_check(at, **asked)
+        with pytest.warns(RuntimeWarning, match="can be short"):
+            check = model.bound_check(at, **asked)
     assert drop < check.expected
     assert other.sf(at) > check.held[0] + 0.004
     assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
     assert check.status == ["not confirmed"], check
     assert check.agrees is False
-    assert "with a shape below 1" in str(check)
+    assert "allow a shape below 1" in str(check)
     assert "did not reach" not in str(check)
 
 

@@ -119,9 +119,12 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        The bounds that this concerns warn (#1872): one on a function is then
        as far as the search went, not the end of a region. Hold the ends if
        you know them, or use ``how="MPS"`` and its bootstrap bounds.
-       ``bound_check`` can show that a likelihood-ratio bound is short; it
-       can miss the same place itself, so it does not confirm one unless
-       both ends are held.
+
+       Any other can still be short of its region, above all where the data
+       are interval-censored (#1872), and says so unless both ends are held.
+       ``bound_check`` can show that one is short; it cannot confirm that
+       one is not, and does not say so. Compare with
+       ``method="bootstrap"``.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -161,16 +164,17 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         to, its shape grows without limit."""
         return 4.0 * float(np.finfo(float).eps) * float(params[0] + params[1])
 
-    def _lr_check_can_miss(self, fixed: Any) -> str | None:
-        """Why ``bound_check`` cannot confirm a likelihood-ratio bound
-        (#1872); ``None`` where both ends are among the parameters
-        ``fixed``: that is the two-parameter Beta."""
+    def _lr_can_be_short(self, fixed: Any) -> str | None:
+        """When a likelihood-ratio bound can be short of its region with
+        nothing else to say so (#1872), which every one then warns of;
+        ``None`` where both ends are among the parameters ``fixed``: that
+        is the two-parameter Beta."""
         if {"a", "b"} <= set(fixed):
             return None
         return (
-            "a Beta4's likelihood is unbounded where an end of its support "
-            "meets the extreme observation with a shape below 1, and a refit "
-            "can stop short of that"
+            "the search can miss a part of a Beta4's region where the data "
+            "are interval-censored, and where they allow a shape below 1, at "
+            "which the likelihood is unbounded"
         )
 
     def __init__(self, name: str) -> None:

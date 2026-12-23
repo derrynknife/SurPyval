@@ -382,6 +382,11 @@ def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
     )
 
 
+# What every finite likelihood-ratio bound of a Beta4 says while its ends are
+# not both held. The tests below are of what a bound says besides.
+_GENERAL = ".* can be short of the region's extreme"
+
+
 def _least_neg_ll(x, end, value, width=0.0, n=1):
     """The least negative log-likelihood of ``x`` with the end ``end``
     held at ``value``, over the shapes and the other end. With a
@@ -481,6 +486,7 @@ def test_an_end_can_be_inside_the_extreme_interval():
     for end, side, near in (("a", "upper", 0.0), ("b", "lower", 0.85)):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            warnings.filterwarnings("ignore", message=_GENERAL)
             (got,) = model.param_cb(
                 end, alpha_ci=0.025, bound=side, method="lr"
             )
@@ -528,6 +534,7 @@ def test_a_function_warns_where_the_region_reaches_an_extreme_observation():
         )
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            warnings.filterwarnings("ignore", message=_GENERAL)
             bound(short_of)
 
 
@@ -541,6 +548,7 @@ def test_a_crossing_is_kept_where_another_parameter_has_run_off():
     model, _ = _fit(x=np.minimum(x, last), c=(x > last).astype(int))
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", message=_GENERAL)
         (got,) = model.param_cb("a", alpha_ci=0.05, bound="lower", method="lr")
 
     # The deviance there, from the gamma's own likelihood
@@ -598,7 +606,8 @@ def _side(model, name, bound, alpha_ci):
         (got,) = model.param_cb(
             name, alpha_ci=alpha_ci, bound=bound, method="lr"
         )
-    return got, [str(w.message) for w in rec]
+    said = [str(w.message) for w in rec]
+    return got, [s for s in said if not re.match(_GENERAL, s)]
 
 
 def test_the_other_parameters_warn_where_the_region_reaches_an_observation():

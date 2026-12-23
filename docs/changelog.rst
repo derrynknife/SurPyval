@@ -20,7 +20,7 @@ v0.35 (unreleased)
   are not taken yet. A warning that a likelihood-ratio bound on one of these
   functions may be wrong now gives the ``bound_check`` call that checks it.
   On a ``Beta4`` with an end not held, ``bound_check`` no longer says that a
-  bound agrees, on a parameter either: it can miss a part of the region, so
+  bound agrees, on a parameter either: it can miss what the search missed, so
   it says "not confirmed", and the warning names the bootstrap.
   See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
@@ -81,9 +81,9 @@ v0.35 (unreleased)
     observation, as the extreme of a function over it is not defined; and the
     bounds on the parameters that such a fit leaves free, as other values fit
     as well.
-  - Every finite bound of a ``Beta4`` said in 0.34 that it can be short of its
-    region. That general warning is gone; the ones above come only where they
-    apply.
+  - A bound on a function can still be short on interval-censored data, so
+    every finite likelihood-ratio bound of a ``Beta4`` with an end not held
+    still says that it can be. See "Known limits" in :doc:`Trusting a Bound`.
 
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
