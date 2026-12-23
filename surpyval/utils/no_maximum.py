@@ -491,13 +491,14 @@ def warn_bootstrap_refits(
     "refits",
     what: str = "bounds",
     causes: dict | None = None,
-    at_limit: bool = False,
+    at_limit: bool | int = False,
 ) -> None:
     """One :class:`BootstrapRefitWarning` for the refits of a bootstrap
     that reached no verified maximum of the likelihood: always where any
     had no finite maximum (``no_maximum`` kept at the estimate it
     reached, or, with ``at_limit``, where the caller moves such a refit
-    onto its limit, at the limit it ran to; ``no_estimate`` left out),
+    onto its limit, at the limit it ran to, or, where it moves only some,
+    ``at_limit`` the count of those; ``no_estimate`` left out),
     and where more than :data:`FAILED_SHARE` of the ``n_boot`` stopped
     at an unverified
     maximum or failed for another reason (``unverified``, kept;
@@ -522,14 +523,18 @@ def warn_bootstrap_refits(
         return
     parts = []
     if no_maximum:
+        moved = no_maximum if at_limit is True else int(at_limit)
+        limit = f"kept at the limit {_plural(moved, 'it', 'they')} ran to"
+        short = no_maximum - moved
+        reached = (
+            f"kept at the estimate {_plural(short, 'it', 'they')} reached"
+        )
         parts.append(
-            f"{no_maximum} with no finite maximum, kept at the "
+            f"{no_maximum} with no finite maximum, "
             + (
-                "limit " + _plural(no_maximum, "it", "they") + " ran to"
-                if at_limit
-                else "estimate "
-                + _plural(no_maximum, "it", "they")
-                + " reached"
+                f"{moved} {limit} and {short} {reached}"
+                if moved and short
+                else limit if moved else reached
             )
             + " (a parameter running off to its limit), so that "
             + _plural(no_maximum, "it counts", "they count")

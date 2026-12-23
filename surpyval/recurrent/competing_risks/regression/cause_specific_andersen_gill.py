@@ -1200,6 +1200,8 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             )
 
         p = rows.shape[1]
+        # (the robust bound is refused with an aliased column)
+        alternative = None if self.aliased.size else "method='wald'"
         draws = curve_draws(
             Resampling(counts, refit, units=units.ravel()),
             q,
@@ -1216,10 +1218,9 @@ class CauseSpecificAndersenGill(SummedCriteriaMixin, SerialisableMixin):
             np.concatenate(
                 [np.isnan(np.asarray(m.cox.params, float)) for m in models]
             ),
+            alternative=alternative,
         )
         estimate = total([m.cox for m in models])
-        # (the robust bound is refused with an aliased column)
-        alternative = None if self.aliased.size else "method='wald'"
         return percentile_interval(
             draws,
             alpha_ci,
