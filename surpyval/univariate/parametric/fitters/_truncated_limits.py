@@ -303,42 +303,59 @@ def _birnbaum_saunders_neg_ll(data: Any) -> Callable[[float, float], float]:
     return neg_ll
 
 
+#: The least ``alpha`` of a fit that no limit is above for a higher peak to be
+#: looked for: the 19 found in 695 fits were all from above 1.37.
+_LARGE_ALPHA = 1.2
+
+
 def another_peak(
     dist: Any, data: Any, neg_ll: float, params: npt.ArrayLike
 ) -> "npt.NDArray | None":
     """Where to search again for a BirnbaumSaunders whose search verified
-    ``params``, with ``neg_ll``, on truncated ``data`` where a limit of the
-    family is more likely: the best peak of the likelihood's profile in
-    ``alpha``, where that is higher than the limit; ``None`` where none is
-    (or for another family), and the limit is the most likely.
+    ``params``, with ``neg_ll``, on truncated ``data``, or ``None`` (always
+    for another family): the best place of the likelihood's profile in
+    ``alpha`` that is higher than the fit and than the family's limits.
 
-    On the way to the limit there can be a second maximum, with an ``alpha``
-    from twice the fit's to thirty times. Of the fits below a limit one in
-    ten had one on random samples, and one in four with a true ``alpha`` of
-    2.2, up to 0.8 higher in log-likelihood."""
+    Where a limit is higher than the fit, the likelihood may only rise
+    towards it, so the place has to be a peak above the limit. It has an
+    ``alpha`` from twice the fit's to thirty times. Of the fits below a limit
+    one in ten had one on random samples, and one in four with a true
+    ``alpha`` of 2.2, up to 0.8 higher in log-likelihood.
+
+    Where none is, any place higher than the fit has a peak by it. It has an
+    ``alpha`` of 1.4 to 4 times the fit's, which is large itself: with a true
+    ``alpha`` of 0.4 to 3.5 one fit in 37 had one, up to 0.7 higher."""
     if type(dist).__name__ != "BirnbaumSaunders_":
         return None
     limit = birnbaum_saunders_limit(data)[0]
-    if not higher(limit, neg_ll):
-        return None
     log_alpha, log_beta = np.log(np.asarray(params, dtype=float))
-    alphas = log_alpha + np.log(2.0) * np.arange(-3, 22) / 3.0
+    below = higher(limit, neg_ll)
+    if not below and not log_alpha > np.log(_LARGE_ALPHA):
+        return None
+    steps = np.arange(-3, 22) if below else np.arange(1, 7)
+    alphas = log_alpha + np.log(2.0) * steps / 3.0
+    # (the best beta can be a multiple of alpha squared from the times,
+    # either way)
+    points, least = (33, 4.0) if below else (17, 2.0)
     with np.errstate(all="ignore"):
         value_at = _birnbaum_saunders_neg_ll(data)
-        # (the best beta can be a multiple of alpha squared from the times,
-        # either way)
         found = [
             _least(
                 lambda q: value_at(a, q),
                 log_beta
-                + np.linspace(-1.0, 1.0, 33) * (4 + 2 * np.logaddexp(0, a)),
+                + np.linspace(-1.0, 1.0, points)
+                * (least + 2 * np.logaddexp(0, a)),
             )
             for a in alphas
         ]
     value = np.array([f[0] for f in found])
-    inner = (value[1:-1] < value[:-2]) & (value[1:-1] < value[2:])
-    peaks = [k for k in np.flatnonzero(inner) + 1 if higher(value[k], limit)]
-    if not peaks:
+    k = int(np.argmin(value))
+    if below:
+        inner = (value[1:-1] < value[:-2]) & (value[1:-1] < value[2:])
+        peaks = np.flatnonzero(inner) + 1
+        if not peaks.size:
+            return None
+        k = int(peaks[np.argmin(value[peaks])])
+    if not higher(value[k], min(limit, neg_ll)):
         return None
-    k = min(peaks, key=lambda k: value[k])
     return np.exp([alphas[k], found[k][1]])
