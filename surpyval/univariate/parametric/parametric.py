@@ -2238,10 +2238,11 @@ class Parametric(
         followed there in steps and started from points around the
         estimate too, and is a verified maximum where no step along the
         parameters that keep the function at its value finds a better fit.
-        With a value held the likelihood can have two maxima, so a refit
-        whose drop is too large, and on truncated data one whose drop
-        agrees, is made again, followed there or from further out, and the
-        better kept.
+        With something held the likelihood can have two maxima, so a refit
+        whose drop is too large is made again, followed there or started
+        further out, and the better kept. On truncated data and with two
+        parameters to fit, one whose drop agrees is questioned too, and
+        everywhere else that the likelihood is as high is looked at.
 
         A drop agrees within 1e-4 of the one expected (and 1e-6 beyond
         it). A bound short of its region, or past it, by 1% of its
