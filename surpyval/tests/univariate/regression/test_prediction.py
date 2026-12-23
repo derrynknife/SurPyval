@@ -436,3 +436,38 @@ def test_2043_quantiles_name_probabilities_not_times(name):
         with pytest.raises(ValueError, match=message) as refused:
             f([0.1, 0.2, 0.3], [0.2, 0.9])
         assert "times" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WeibullDistributional",
+        "WeibullMixtureCure",
+        "WeibullPromotionTimeCure",
+        "WeibullZeroInflated",
+    ],
+)
+def test_2043_a_1d_z_is_not_read_at_its_first_value_alone(name):
+    # These models answered, with every row evaluated at the first value:
+    # sf([4, 4], [0.3, 1.4]) gave the same number twice.
+    rng = np.random.default_rng(5)
+    z = rng.uniform(0, 1.5, 150)
+    x = 10 * np.exp(-0.6 * z) * rng.weibull(1.5, 150)
+    c = ((x > 15) | (rng.random(150) < 0.2)).astype(int)
+    if name == "WeibullZeroInflated":
+        x, c = np.where(rng.random(150) < 0.2, 0.0, x), None
+    model = getattr(sp, name).fit(x, z, c=c)
+    times, rows = [4.0, 4.0], [0.3, 1.4]
+    column = np.reshape(rows, (-1, 1))
+    for fn in ("sf", "ff", "df", "hf", "Hf", "cb"):
+        got = np.asarray(getattr(model, fn)(times, rows))
+        assert not np.allclose(got[0], got[1])
+        np.testing.assert_array_equal(got, getattr(model, fn)(times, column))
+        np.testing.assert_allclose(
+            got[1], np.ravel(getattr(model, fn)([4.0], [[1.4]]))
+        )
+    lives = [
+        np.asarray(model.random(20, Z, random_state=1)[0])
+        for Z in (rows, column)
+    ]
+    np.testing.assert_array_equal(*lives)
