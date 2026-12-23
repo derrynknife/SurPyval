@@ -697,3 +697,14 @@ def test_only_a_nu_that_ran_off_is_held():
     )
     params = np.array([0.1, 1e10, 2.0, 0.1, 4.0])
     assert vine.copula._run_off(params).tolist() == [False, True] + [False] * 3
+
+
+def test_a_nu_that_ran_off_leaves_the_rank_based_variance():
+    x, _ = _no_tail_dependence(1, 2, -0.4, False)
+    margins = [KaplanMeier] * 2
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(x, margins=margins)
+    limit = Gaussian.fit(x, margins=margins)
+    se = model.standard_errors()
+    np.testing.assert_allclose(se[0], limit.standard_errors()[0], rtol=1e-3)
+    assert np.isnan(se[1])

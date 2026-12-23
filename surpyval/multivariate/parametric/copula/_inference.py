@@ -618,7 +618,7 @@ def pseudo_likelihood_covariance(
     copula = layout.copula
     size = layout.size
     cov = onp.zeros((size, size))
-    boundary = layout.on_bound()
+    boundary = layout.on_bound() | layout.run_off
     free = onp.flatnonzero(~boundary)
     cov[boundary, :] = onp.nan
     cov[:, boundary] = onp.nan
