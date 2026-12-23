@@ -2809,7 +2809,7 @@ class TVCEvaluationMixin:
             return function_bounds(
                 self, fits, H_of, on, alpha_ci, bound, method
             )
-        return self._sf_bounds(
+        out = self._sf_bounds(
             H_of,
             lambda p: np.exp(-H_of(p)),
             params,
@@ -2819,6 +2819,24 @@ class TVCEvaluationMixin:
             alpha_ci,
             bound,
         )
+        if self._is_additive():
+            from .additive_hazards._path_support import warn_path_past_support
+
+            warn_path_past_support(
+                self,
+                xq,
+                Z,
+                xl,
+                g,
+                frozen.get("edges"),
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+            )
+        return out
 
 
 def _rise_end(
