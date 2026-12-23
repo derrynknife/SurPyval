@@ -864,6 +864,12 @@ v0.35 (unreleased)
   be called "outside", a right bound could end in "refit failed", and a short
   bound could be called right (0.107 on ``sf`` where the bound is 0.0683, on 13
   lives), mostly on a fit that ran off to a power law.
+- **A joint model's likelihood far from the fit (#2043).** With every spread at
+  0 it is a number, where it read as infinite. A 99% likelihood-ratio bound
+  (``param_cb``, ``cb``) that raised ``OverflowError`` on a small fit answers,
+  open and with a warning where the likelihood cannot be followed. A fit in
+  which an item's own path parameters were not found says so, and is
+  ``"unverified"``. Other bounds and fits are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
