@@ -35,8 +35,10 @@ from surpyval.utils.no_maximum import maximum_entry, restored_maximum
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.recurrent_data import notes_text
 from surpyval.utils.validation import (
+    BOUNDS,
     ask_for_99_percent,
     check_bound_method,
+    check_option,
     warn_outside_unit_interval,
     warn_past_tested,
 )
@@ -2735,7 +2737,6 @@ class RenewalModel(
             + (("parametric_bootstrap",) if simulated is None else ()),
             **refusals,
         )
-        warn_past_tested(alpha_ci, method)
         self._check_inference()
         check_alpha_ci(alpha_ci)
         names = self.parameter_names
@@ -2745,6 +2746,8 @@ class RenewalModel(
                     name, names
                 )
             )
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         idx = names.index(name)
         edge = self._edge_value()
         if method == "wald":
