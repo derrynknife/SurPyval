@@ -124,6 +124,37 @@ def test_a_run_off_that_was_verified_says_so(name):
     assert limit - 1e-9 < best.fun < model.neg_ll() - 1e-5
 
 
+def test_a_gamma_whose_rate_runs_off_to_0_says_so():
+    # Verified at a rate of 7.6e-5, and a variance of the shape of 1.18
+    # where the curvature gives 37
+    rng = np.random.default_rng(10130)
+    shape, n = 10 ** rng.uniform(-0.5, 1.5), int(rng.choice([30, 100, 300]))
+    x = rng.gamma(shape, 10, n)
+    tl, tr = np.quantile(
+        x, [0.05 + 0.25 * rng.random(), 0.75 + 0.2 * rng.random()]
+    )
+    x = x[(x > tl) & (x < tr)]
+    model, said = fitted(sp.Gamma, x=x, tl=tl, tr=tr)
+    assert model.maximum == "no finite maximum"
+    assert len(said) == 1 and said[0].startswith("No finite maximum")
+    assert "as beta (" in said[0]
+
+    # At a rate of 0 the density is a power of the time inside the window
+    def neg_ll(a):
+        mass = (tr**a - tl**a) / a
+        return len(x) * np.log(mass) - (a - 1) * np.sum(np.log(x))
+
+    best = minimize_scalar(neg_ll, bounds=(1e-3, 5.0), method="bounded")
+    limit = exponential_limit(model.surv_data, True, only=-1)[0]
+    np.testing.assert_allclose(limit, best.fun, rtol=1e-11)
+    assert model.neg_ll() > limit + 1e-5
+    # and there the likelihood still rises as the rate falls past 0: its
+    # slope is the mean of the times less their mean by that law
+    a = best.x
+    mean = a / (a + 1) * (tr ** (a + 1) - tl ** (a + 1)) / (tr**a - tl**a)
+    assert np.mean(x) > mean
+
+
 @pytest.mark.parametrize(
     "data, params, how",
     [
@@ -246,15 +277,22 @@ def test_the_birnbaum_saunders_limits_on_censored_rows():
 
 
 @pytest.mark.parametrize(
-    "name", ["Normal", "Gumbel", "GumbelLEV", "Logistic", "BirnbaumSaunders"]
+    "name",
+    ["Normal", "Gumbel", "GumbelLEV", "Logistic", "BirnbaumSaunders", "Gamma"],
 )
 def test_an_ordinary_truncated_fit_says_nothing(name):
     dist = getattr(sp, name)
     p = (np.arange(200) + 0.5) / 200
-    x = dist.qf(p, *((0.5, 10.0) if name[0] == "B" else (50.0, 5.0)))
-    low = float(x[20])
+    params = {"BirnbaumSaunders": (0.5, 10.0), "Gamma": (2.0, 0.1)}
+    x = dist.qf(p, *params.get(name, (50.0, 5.0)))
+    low, high = float(x[20]), float(x[190])
     model, said = fitted(dist, x=x[21:], tl=low)
     assert model.maximum == "verified" and said == []
+    if name == "Gamma":  # (whose limit needs an end on the right)
+        for ends in ({"tr": high}, {"tl": low, "tr": high}):
+            seen = x[21:190] if "tl" in ends else x[:190]
+            model, said = fitted(dist, x=seen, **ends)
+            assert model.maximum == "verified" and said == []
 
 
 def test_there_is_no_limit_without_the_truncation_it_needs():
@@ -262,9 +300,15 @@ def test_there_is_no_limit_without_the_truncation_it_needs():
     whole = sp.SurpyvalData(x)
     assert birnbaum_saunders_limit(whole)[0] == np.inf
     assert past_the_family(sp.Gumbel, whole, 1e9) == ()
+    assert past_the_family(sp.Gamma, whole, 1e9) == ()
     # One unit seen from the start is enough to rule the limit out
     some = sp.SurpyvalData(x, tl=[0.5, 0.5, 0.5, -np.inf])
     assert exponential_limit(some, False)[0] == np.inf
+    # A Gamma's rate cannot fall to 0 with the truncation on the left alone
+    left = sp.SurpyvalData(x, tl=0.5)
+    assert np.isfinite(exponential_limit(left, True)[0])
+    assert past_the_family(sp.Gamma, left, 1e9) == ()
+    assert past_the_family(sp.Gamma, sp.SurpyvalData(x, tr=5.0), 1e9) == (1,)
     # Seen in its window's far half on average: the density rises
     rises = sp.SurpyvalData(x, tr=5.0)
     limit, side = exponential_limit(rises, False)

@@ -76,14 +76,17 @@ def _log_mass(rate: float, low: npt.NDArray, high: npt.NDArray) -> npt.NDArray:
     return -rate * end - np.log(size) + np.log(-np.expm1(-size * (high - low)))
 
 
-def exponential_limit(data: Any, logs: bool) -> tuple[float, int]:
+def exponential_limit(
+    data: Any, logs: bool, only: int = 0
+) -> tuple[float, int]:
     """``(neg_ll, side)`` of the best exponential law on truncated
     ``data`` (on the logs of the times with ``logs``: a power law), what a
     location-scale family tends to inside the windows as its location runs
     off. ``side`` is 1 for a density that falls (the windows see the
     family's upper tail) and -1 for one that rises. ``neg_ll`` is infinite
     where there is no such law: one that falls needs every unit truncated
-    on the left, and one that rises, on the right."""
+    on the left, and one that rises, on the right. ``only`` asks for the
+    laws of one side."""
     with np.errstate(all="ignore"):
 
         def u(values: Any) -> npt.NDArray:
@@ -109,6 +112,7 @@ def exponential_limit(data: Any, logs: bool) -> tuple[float, int]:
             sides.append(1)
         if every and np.all(np.isfinite(tr)):
             sides.append(-1)
+        sides = [side for side in sides if only in (0, side)]
         if not wide > 0 or not sides:
             return np.inf, 0
         # (in units of the spread, from its middle, for the digits)
@@ -139,17 +143,28 @@ def exponential_limit(data: Any, logs: bool) -> tuple[float, int]:
 
 def past_the_family(dist: Any, data: Any, neg_ll: float) -> tuple[int, ...]:
     """The positions of the parameters of ``dist``, a location-scale family
-    of two parameters, that run off on truncated ``data`` whose fit has
-    ``neg_ll``: those that do on the way to the exponential law the family
-    tends to, where that law is more likely than the fit; else none.
+    of two parameters or the Gamma, that run off on truncated ``data`` whose
+    fit has ``neg_ll``: those that do on the way to the exponential law the
+    family tends to, where that law is more likely than the fit; else none.
 
     The likelihood closes on the law as 1 over the location, so it is
     level to the verification's tolerance long before it is there, and its
     Newton step along a parameter can be small enough to pass for a
     maximum's: a Gumbel's fit was verified at a ``mu`` of -1678, 0.003
-    below the constant failure rate it was on its way to."""
-    family = _LOCATION_SCALE.get(type(dist).__name__)
-    if family is None or not len(data.n_t_unique):
+    below the constant failure rate it was on its way to.
+
+    A Gamma's density is ``x^(alpha - 1)`` inside the windows as ``beta``
+    falls to 0, an exponential law that rises on the logs. Its other limit,
+    ``alpha`` at 0, is left to ``_Judge.falling_to_0``: of 6,700 random
+    fits one was verified below it, by 7e-6."""
+    name = type(dist).__name__
+    if not len(data.n_t_unique):
+        return ()
+    if name == "Gamma_":
+        limit, _ = exponential_limit(data, True, only=-1)
+        return (1,) if higher(limit, neg_ll) else ()
+    family = _LOCATION_SCALE.get(name)
+    if family is None:
         return ()
     logs, upper, lower = family
     limit, side = exponential_limit(data, logs)
