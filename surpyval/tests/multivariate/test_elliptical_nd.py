@@ -7,6 +7,7 @@ seen.
 
 import json
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -692,3 +693,37 @@ def test_1931_no_singular_matrix_is_blamed_for_nu():
     assert not model.copula._runs_to_singular(
         model.params, model.margins, model.data
     )
+
+
+@pytest.mark.parametrize("margin", [sp.Weibull, sp.LogNormal])
+@pytest.mark.parametrize(
+    "f",
+    [
+        lambda a: a + 0.001,
+        lambda a: a + 0.01,
+        lambda a: a * (1 + 1e-4 * a),
+        lambda a: np.sqrt(a**2 + 0.01),
+    ],
+    ids=["shift-0.001", "shift-0.01", "square", "root"],
+)
+def test_1931_fitted_margins_that_nearly_map_one_series_onto_another(
+    f, margin
+):
+    """The likelihood has a maximum, set only by how nearly the fitted
+    margins make the exact map: it is not to be reported without a word."""
+    with pytest.warns(UserWarning, match="Series 0 and 2 are in the same"):
+        model = Gaussian.fit(_fixed_by_another(f), margins=[margin] * 3)
+    assert model.maximum == "verified"
+    assert np.all(model.standard_errors() > 0)
+
+
+def test_1931_the_order_is_warned_of_where_a_margin_is_fitted():
+    z = _nearly_equal_series(1e-9, 40, 1)
+    known, fitted = STANDARD[0], sp.Normal
+    # (of the pair: the third series' margin says nothing of it)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Gaussian.fit(z, margins=[known, known, fitted])
+    with pytest.warns(UserWarning, match="Series 0 and 1 are in the same"):
+        model = Gaussian.fit(z, margins=[fitted, fitted, known])
+    assert model.maximum == "verified"

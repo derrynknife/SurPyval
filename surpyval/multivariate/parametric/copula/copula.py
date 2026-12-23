@@ -1028,6 +1028,11 @@ class Copula:
         elif verified:
             maximum = "verified"
             self._warn_if_at_independence(data, theta)
+            self._warn_if_in_one_order(
+                data,
+                theta,
+                [how == "MLE" or hasattr(given, "fit") for given in margins],
+            )
         elif self._warn_if_unverified_dependence(data, theta):
             maximum = "no finite maximum"
         else:
@@ -1065,6 +1070,14 @@ class Copula:
         copula's degrees of freedom), and says whether it warned; by
         default there is nothing to check."""
         return False
+
+    def _warn_if_in_one_order(
+        self, data: Any, theta: npt.NDArray, fitted: list
+    ) -> None:
+        """Warn of a verified maximum that perfect dependence could have
+        given too (``fitted``: whether the fit estimated each margin); a
+        family whose perfect-dependence check speaks first has nothing to
+        say."""
 
     def _warn_if_unverified_dependence(
         self, data: Any, theta: npt.NDArray

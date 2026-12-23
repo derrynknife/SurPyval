@@ -24,6 +24,7 @@ likelihood is smooth in the parameters). Truncation is refused.
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as onp
@@ -35,6 +36,7 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import check_option
+from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
@@ -795,6 +797,41 @@ class EllipticalCopulaND(Copula):
         if self._nearly_singular(theta):
             return False
         return self._warn_of_a_perfect_pair(data)
+
+    def _warn_if_in_one_order(
+        self, data: Any, theta: npt.NDArray, fitted: list
+    ) -> None:
+        """Warn where two series are in one order in every row, near a
+        singular matrix, and the fit estimated one of their margins. A
+        series that is an exact function of the other then has a maximum
+        too, set only by how nearly the fitted margins map one onto the
+        other; with both margins known the likelihood tells the two apart
+        (#1931)."""
+        from .copula import _perfect_dependence
+
+        if not self._nearly_singular(theta):
+            return
+        for i, j in self.pairs:
+            if not (fitted[i] or fitted[j]):
+                continue
+            sign, rows = _perfect_dependence(_pair_view(data, i, j))
+            if sign:
+                order = "the same order" if sign > 0 else "opposite orders"
+                warnings.warn(
+                    f"Series {i} and {j} are in {order} in every one of the "
+                    f"{rows} rows that observe both, so the data cannot "
+                    "tell their dependence from a perfect one. With margins "
+                    "fitted to the same data the reported correlation "
+                    f"({float(self.correlation(*theta)[i, j])!r}) may say "
+                    "only how nearly those margins map one series onto the "
+                    "other, and its standard error does not allow for that. "
+                    f"If series {j} is a function of series {i}, model that "
+                    "relationship directly and fit the copula to the other "
+                    "series; if not, pass margins fitted to other data.",
+                    UserWarning,
+                    stacklevel=caller_stacklevel(),
+                )
+                return
 
     def _warn_if_unverified_dependence(
         self, data: Any, theta: npt.NDArray
