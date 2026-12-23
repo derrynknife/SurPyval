@@ -95,6 +95,13 @@ v0.35 (unreleased)
   before), and a Wald bound with ``AcceleratedLife(Weibull, Power)`` causes
   0.09 s (41 s). Bands on other causes take about a half to four fifths of the
   time. The values are the same to the last digits.
+- **An equal precision band takes milliseconds, not seconds or minutes**
+  (#1677). The critical value of ``band(method="nair")``
+  (``"equal-precision"``), one-sided or two-sided, is now computed from an
+  exact series in place of a grid in time. The first call in a session takes
+  under half a second and later ones under a tenth. The values agree with the
+  old ones to about 1e-7 or better, and are now exact to the search's own
+  tolerance (1e-8).
 
 **Fixed.**
 
@@ -367,6 +374,27 @@ v0.35 (unreleased)
   zeros of ``p`` or more at the row. It stopped short of 0, with a warning
   (0.03 for a median on one data set), after minutes; it now takes seconds.
   Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
+- **A time-varying prediction says when the hazard before time 0 was not summed
+  to its accuracy** (#1866). For a baseline defined below 0 (``Normal``,
+  ``Gumbel``, ``Logistic``) under proportional hazards or odds, the hazard
+  along a fast periodic ``CovariatePath`` is integrated from ``-inf`` a period
+  at a time. ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc``
+  now warn, with the estimated error and what to do, where that stops at its
+  limit before the target is met. No value changes.
+- **A Student-t copula with a correlation of exactly 0 is no longer taken as
+  independent** (#1900). Its lives still tend to be extreme together, but its
+  CDF, and with it the joint ``sf`` and ``ff``, was ``u * v``:
+  ``StudentT.cdf(0.1, 0.3, 0, 4)`` gave 0.0300 and is 0.0349. At a probability
+  of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
+  more series could meet both, in rows with two or three censored series.
+  Values at any other correlation and probability are unchanged.
+- **An ``ExponentialAH`` with a constant among its covariates** (an intercept,
+  or an indicator for every group) has right likelihood-ratio bounds (#2049):
+  those of the model with the constant. They could stop short, with a warning.
+  The column is aliased, as in the other regressions, wherever the best fit is
+  the same without it. Where the fit needs the column (the failure rate at
+  covariates of 0 would be negative), or is not a verified maximum, it is kept
+  and the bounds still warn; ``center=True`` never needs it.
 
 v0.34 (22 December 2026)
 ------------------------
