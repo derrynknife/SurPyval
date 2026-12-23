@@ -557,10 +557,14 @@ def mrl(model: Any, x: Any) -> Any:
         h_at = float(model.Hf(ti)) if not onp.isnan(ti) else onp.nan
         if not onp.isfinite(h_at):
             continue
-        # Nothing fails before the support starts
+        # Nothing fails before the support starts, but the units dead on
+        # arrival of a zero-inflated model: those fail at 0
         start = max(float(ti), lo)
+        wait = start - ti
+        if model.f0 > 0 and ti < 0 < start:
+            wait = start * float(model.sf(0.0)) - ti
         # int R(s) / R(ti) ds, from the cumulative hazards
-        out.flat[i] = (start - ti) + _from(
+        out.flat[i] = wait + _from(
             lambda s, h_at=h_at: onp.exp(h_at - model.Hf(s)), start, model
         )
     return out

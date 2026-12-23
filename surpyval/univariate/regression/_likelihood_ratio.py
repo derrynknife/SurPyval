@@ -76,6 +76,9 @@ _MEETS = 1e-6
 # ... and how far out on that log an infinite bound is held to check it
 _HELD_FAR = 100.0
 _FLOAT_MAX = float(np.finfo(float).max)
+# How many times the largest value in the data an upper bound on a time is
+# said to be so far out that it may have no end (``_may_have_no_end``)
+_HUGE = 1e6
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
 #: found (``found_so_far``).
@@ -638,8 +641,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         return subtraction_lost(
             model.ff(low, rows, *theta),
             model.ff(high, rows, *theta),
-            model.sf(low, rows, *theta),
-            model.sf(high, rows, *theta),
+            # (a regression's likelihood takes a window from ``ff`` alone)
+            None,
+            None,
             n[inside],
         )
 
@@ -2235,6 +2239,17 @@ def quantile_cb_lr(
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
+    told = unsettled + read
+    with np.errstate(all="ignore"):
+        edge = float(search.dist.support[0])
+        out = np.log(upper - edge) - np.log(t_hat - edge)
+    if np.isfinite(edge) and _closed_quantile(search.fitted.model):
+        # (``quantiles`` looked at these again, and has shown the end)
+        told += [int(i) for i in np.flatnonzero(out > WALK[-1])]
+    huge = _may_have_no_end(search, upper, t_hat, told)
+    if huge:
+        at = sorted({float(p[i]) for i in huge})
+        _warn_may_have_no_end(f"on qf at p = {at}")
     if read:
         at = sorted({float(p[i]) for i in read})
         warn_read_from(
@@ -2256,6 +2271,36 @@ def quantile_cb_lr(
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
+
+
+def _may_have_no_end(
+    search: RegressionLikelihoodRatio,
+    upper: npt.NDArray,
+    at: npt.NDArray,
+    told: list[int],
+) -> list[int]:
+    """The positions of the bounds ``upper`` on a time, of truncated data,
+    that are finite but more than ``_HUGE`` times both the largest in the
+    data and the estimate ``at`` (which can be a far extrapolation), and
+    not among those a warning was given for (``told``): the search can
+    stop there where the region has no end."""
+    if not search._lr_truncated():
+        return []
+    x = np.abs(np.asarray(search.surv_data.x, dtype=float))
+    size = np.maximum(float(np.max(x[np.isfinite(x)])), np.abs(at))
+    huge = np.isfinite(upper) & (upper > _HUGE * size)
+    return [int(i) for i in np.flatnonzero(huge) if int(i) not in told]
+
+
+def _warn_may_have_no_end(where: str) -> None:
+    warnings.warn(
+        f"The likelihood-ratio upper bound {where} is more than {_HUGE:.0e} "
+        "times both the estimate and the largest value in the data. On "
+        "truncated data a bound that far out can stand for one with no end: "
+        "read it as no upper bound, or compare it with method='bootstrap'.",
+        RuntimeWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 class _Jump(Exception):
@@ -2522,6 +2567,9 @@ def mean_cb_lr(
             asked_alpha,
             asked,
         )
+    huge = _may_have_no_end(search, upper, at, unsettled)
+    if huge:
+        _warn_may_have_no_end(f"on the mean at the covariate rows {huge}")
     if failed:
         warnings.warn(
             "The likelihood-ratio bound on the mean could not be found at "
