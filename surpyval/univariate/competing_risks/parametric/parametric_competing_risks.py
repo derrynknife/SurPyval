@@ -54,6 +54,7 @@ from surpyval.univariate.competing_risks._assembly import (
     delta_variance,
     first_failures,
     incidence_on_probability_scale,
+    integrand_function,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
@@ -881,18 +882,18 @@ class ParametricCompetingRisks(
             upper = top[todo]
             # The survival of the other causes at the far end of a cause's
             # support, used where its quantile is infinite.
-            quantile = _formula(model, "qf")
-            survivals = [_formula(m, "sf") for m in others]
+            quantile = integrand_function(model, _formula(model, "qf"))
+            survivals = [
+                integrand_function(m, _formula(m, "sf")) for m in others
+            ]
             ends = [1.0 - _ff_limit(m) for m in others]
             known = _known_points(model, others)
-            # Each time on its own, as a call with that time alone: a
+            # Each time integrated on its own, as a call with that time
+            # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
-            out[todo] = [
-                incidence_on_probability_scale(
-                    np.array([u]), quantile, survivals, ends, known
-                )[0]
-                for u in upper
-            ]
+            out[todo] = incidence_on_probability_scale(
+                upper, quantile, survivals, ends, known, times=flat[todo]
+            )
         if np.ndim(x) == 0:
             return float(out[0])
         return out.reshape(x_arr.shape)

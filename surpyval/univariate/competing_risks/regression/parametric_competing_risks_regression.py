@@ -63,10 +63,13 @@ from surpyval.univariate.competing_risks._assembly import (
     block_diagonal,
     delta_variance,
     first_failures,
-    incidence_on_probability_scale,
+    incidence_with_failures,
+    integrand_function,
+    shares_evaluations,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
+    warn_unsettled_incidence,
 )
 from surpyval.univariate.competing_risks.labels import (
     label_from_native,
@@ -80,6 +83,7 @@ from surpyval.univariate.regression._aliasing import (
     dataframe_covariates,
     warn_collected,
 )
+from surpyval.univariate.regression._closed_form_qf import closed_form_times
 from surpyval.univariate.regression.parametric_regression_model import (
     ParametricRegressionModel,
 )
@@ -511,6 +515,9 @@ class ParametricCompetingRisksRegression(
             return np.asarray(self.ff(x, Z))
         self._check_event(event)
         t, rows = self._pairs(x, Z)
+        # (row by row in memory, as one pair's row is: a row's product with
+        # the coefficients can round differently where its values lie apart)
+        rows = np.array(rows, dtype=float, order="C")
         own = self.models[event]
         others = [self.models[k] for k in self.causes if k != event]
         # F_k for each (time, row) pair on its own, as a call with that
@@ -528,12 +535,21 @@ class ParametricCompetingRisksRegression(
         out = np.where(missing, np.nan, 0.0)
         todo = (top > 0) & ~missing
         if todo.any():
-            # Each (time, row) pair on its own, as a call with that pair
-            # alone: a vector call gives each the same value, bit for bit.
-            out[todo] = [
-                _incidence_at(own, others, u, row)
-                for u, row in zip(top[todo], rows[todo])
-            ]
+            # Each (time, row) pair integrated on its own, as a call with
+            # that pair alone: a vector call gives each the same value, bit
+            # for bit. The pairs of one row share the integrand's
+            # evaluations (the row's linear predictor computed once, as for
+            # the pair alone); rows are not evaluated together.
+            groups: dict[bytes, list[int]] = {}
+            for i in np.flatnonzero(todo):
+                groups.setdefault(rows[i].tobytes(), []).append(int(i))
+            failed = np.zeros(len(t), dtype=bool)
+            for members in groups.values():
+                out[members], failed[members] = _incidence_at(
+                    own, others, top[members], rows[members[0]]
+                )
+            # one warning for the call, over every row (principle 22)
+            warn_unsettled_incidence(failed[todo], t[todo])
         return out
 
     def probability_of_cause(self, Z: Any, event: Any) -> Any:
@@ -1798,29 +1814,70 @@ class ParametricCompetingRisksRegression(
         )
 
 
-def _incidence_at(
-    own: Any, others: list[Any], upper: float, row: Any
-) -> float:
-    """A cause's incidence at one (time, row) pair, from its own F_k(t)."""
-    at = np.asarray(row, dtype=float).reshape(1, -1)
+def _quantile_at(own: Any, at: npt.NDArray) -> Any:
+    """``own.qf(p, at)`` of a cause at the one covariate row ``at``, for
+    many probabilities a call, each the value it has asked alone, bit for
+    bit, where the cause shares its evaluations
+    (:func:`~.._assembly.shares_evaluations`).
 
-    def quantile(p: npt.NDArray) -> npt.NDArray:
+    ``qf`` pairs the row with every probability and multiplies them all by
+    the coefficients, and a row's product with others beside it can differ
+    in its last bit. So the product is taken once, of the row alone, and
+    given to the same closed form as a covariate with a coefficient of 1.
+    What the closed form leaves (a time past the floats) is asked of
+    ``qf``, one probability a call."""
+
+    def qf(p: npt.NDArray) -> npt.NDArray:
         with ignoring_warnings():
             return own.qf(p, at)
+
+    one_a_call = integrand_function(None, qf)
+    if not shares_evaluations(own):
+        return one_a_call
+    k = int(own.k_dist)
+    params = np.asarray(own._eval_params(), dtype=float)
+    row = np.asarray(own._centred(own._prepare_Z(at)), dtype=float)
+    eta = float((row.reshape(1, -1) @ params[k:])[0])
+    params = np.append(params[:k], 1.0)
+    lower, upper = (float(v) for v in own.distribution.support)
+
+    def quantile(p: npt.NDArray) -> npt.NDArray:
+        p = np.asarray(p, dtype=float).ravel()
+        with np.errstate(all="ignore"):
+            H = -np.log1p(-p)
+        t = closed_form_times(own.model, params, np.full((p.size, 1), eta), H)
+        if t is None:  # (not where the evaluations are shared)
+            return np.asarray(one_a_call(p), dtype=float)
+        t = np.where(H == 0, lower, np.where(H == np.inf, upper, t))
+        left = np.flatnonzero(np.isnan(t))
+        if left.size:
+            t[left] = one_a_call(p[left])
+        return t
+
+    return quantile
+
+
+def _incidence_at(
+    own: Any, others: list[Any], upper: npt.NDArray, row: Any
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """A cause's incidence at times of one covariate row, from its own
+    F_k(t) at each (``upper``), each as a call with that time alone, and
+    whether each one's integral stopped before its target."""
+    at = np.asarray(row, dtype=float).reshape(1, -1)
 
     def survival(m: Any) -> Any:
         def sf(t: npt.NDArray) -> npt.NDArray:
             with ignoring_warnings():
                 return m.sf(t, at)
 
-        return sf
+        return integrand_function(m, sf)
 
     # (no regression family has a cure fraction, an offset or an f0: no
     # known kink is passed; a kink where another cause's support starts
     # within the cause's, as a positive-support cause against one on the
     # whole line, is left to the rule)
-    return float(
-        incidence_on_probability_scale(
-            np.array([upper]), quantile, [survival(m) for m in others]
-        )[0]
+    return incidence_with_failures(
+        np.asarray(upper, dtype=float),
+        _quantile_at(own, at),
+        [survival(m) for m in others],
     )
