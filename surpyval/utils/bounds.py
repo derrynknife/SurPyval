@@ -169,4 +169,4 @@ def labels_two_sided(method: F) -> F:
             return out
         return ConfidenceBounds.wrap(out, bound_args.arguments.get("alpha_ci"))
 
-    return wrapper  # type: ignore[return-value]
+    return wrapper
