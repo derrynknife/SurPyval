@@ -17,6 +17,9 @@ from scipy.optimize import minimize
 from scipy.stats import chi2, weibull_min
 
 import surpyval as sp
+from surpyval.univariate.parametric._likelihood_ratio_extended import (
+    ExtendedLikelihoodRatio,
+)
 
 # 20 failures among 56 units, 36 of them running at 234.93
 FAILED = [
@@ -489,15 +492,22 @@ def test_a_side_the_walk_did_not_settle(
     # The LogLogistic's two fits are close in deviance, and the walk's
     # profile went from one to the other (15.17, or left open). The
     # LogNormal's offset levels off at 3.863, just above 3.841, and was read
-    # as level: minus infinity. The ends are a grid and a zoom's.
+    # as level: minus infinity, in silence. The ends are a grid and a zoom's.
+    # (On a processor without AVX-512 the LogNormal's walk stops on the way,
+    # and says so.)
     still = units - len(failed)
     x = failed + [end] * still
     c = [0] * len(failed) + [1] * still
     model = dist.fit(x, c=c, offset=True, lfp=True)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         got = model.param_cb(name, alpha_ci=0.05, method="lr")
-    assert got[side] == pytest.approx(expected, rel=1e-6)
+    if caught and name == "gamma":
+        assert "has no lower end" in str(caught[0].message)
+        assert got[side] == -np.inf
+    else:
+        assert not caught
+        assert got[side] == pytest.approx(expected, rel=1e-6)
 
 
 SHARE_OF_ONE_AT_THE_FIT = [
@@ -571,7 +581,9 @@ def test_a_limited_shares_fits_far_from_each_other(
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
-    assert got[side] == pytest.approx(expected, rel=1e-5)
+    # (the far offset's is 8e-5 off on a processor without AVX-512)
+    rel = 1e-4 if dist is sp.LogLogistic else 1e-5
+    assert got[side] == pytest.approx(expected, rel=rel)
 
 
 def test_an_offset_whose_far_fits_share_is_below_one_is_open():
@@ -598,9 +610,13 @@ def test_an_offset_whose_far_fits_share_is_below_one_is_open():
 @pytest.mark.parametrize(
     "alpha_ci, expected", [(0.2, 0.4834074), (0.05, 0.3901118)]
 )
-def test_a_share_found_only_on_a_second_walk_warns(alpha_ci, expected):
+def test_a_share_found_only_on_a_second_walk_warns(
+    alpha_ci, expected, monkeypatch
+):
     # With the offset kept near the data the walk did not settle, and gave
-    # nan. The expected ends are a grid and a zoom's.
+    # nan. The expected ends are a grid and a zoom's. Whether it settles
+    # depends on the processor, as the fifth digit found does, so the warning
+    # is looked for with a first walk that does not.
     failed = [
         21.576, 20.705, 21.122, 17.643, 17.432, 19.75, 20.649, 22.487,
         22.633, 16.557, 22.255, 20.399, 22.503, 21.556, 19.867, 18.17,
@@ -610,9 +626,27 @@ def test_a_share_found_only_on_a_second_walk_warns(alpha_ci, expected):
     x = failed + [22.767] * still
     c = [0] * len(failed) + [1] * still
     model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.param_cb("lfp_p", alpha_ci=alpha_ci, method="lr")
+    assert got[0] == pytest.approx(expected, rel=1e-4)
+
+    walk = ExtendedLikelihoodRatio._lr_extended_side
+    failed_walks = []
+
+    def first_walk_fails(self, idx, crit, direction):
+        if direction < 0 and not failed_walks:
+            failed_walks.append(idx)
+            return np.nan
+        return walk(self, idx, crit, direction)
+
+    monkeypatch.setattr(
+        ExtendedLikelihoodRatio, "_lr_extended_side", first_walk_fails
+    )
+    model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
     with pytest.warns(RuntimeWarning) as caught:
         got = model.param_cb("lfp_p", alpha_ci=alpha_ci, method="lr")
-    assert got[0] == pytest.approx(expected, rel=2e-5)
+    assert got[0] == pytest.approx(expected, rel=1e-4)
     (warning,) = caught
     text = str(warning.message)
     assert "can be short of the region's extreme at its lower end" in text
