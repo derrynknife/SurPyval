@@ -147,8 +147,7 @@ likelihood-ratio bound is the end of it.
        too close to the estimate; the warning does not say by how much.
      - Do the check the warning names: a ``bound_check`` call, wherever it
        takes the bound. Elsewhere, compare the bound with the method named.
-   * - ... *can be short of the region's extreme*, or *can be infinite where the
-       region's extreme is not*
+   * - ... *can be short of the region's extreme*
      - The search is known to go wrong at times on this model, or on a fit like
        this one, and nothing showed whether it did here.
      - The same.
@@ -444,9 +443,6 @@ it can matter, unless its entry says otherwise:
   past the observation, to infinity. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
   region: there is none. Hold the ends if you know them (#1872).
-- *ExpoWeibull,* the mean. The likelihood-ratio upper bound can be infinite
-  where the right one is not: on one data set it is infinite at 96% and above,
-  and the right one at 99% is 42.0. An infinite one says so (#2047).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum"). The search for a likelihood-ratio bound starts at the fit, and can
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
@@ -459,10 +455,6 @@ it can matter, unless its entry says otherwise:
   ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
   (``sf`` past the last failure): there, hold values above it with ``values=``
   (:doc:`univariate/expo_weibull`).
-- *ExpoWeibull,* where the data allow one of its two limits, a Fréchet
-  distribution or a power law that ends. A likelihood-ratio bound on a function
-  that ends there can be a little short, with no warning: by up to 0.23% of its
-  value on the bounds measured (#2084).
 
 **Slow:**
 
