@@ -346,13 +346,23 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
 }
 
 
