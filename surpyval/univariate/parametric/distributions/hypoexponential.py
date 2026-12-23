@@ -223,11 +223,12 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     most = int(steps[0]) if len(steps) else 0
     squared = np.arange(1, most + 1)
     left = np.searchsorted(-steps, -squared, side="right")
-    with np.errstate(over="ignore"):
-        kept = np.exp(-decay * np.ldexp(h, squared[:, None])[..., None])
-    for k, n in enumerate(left):
+    for k, n in zip(squared, left):
         E[:n] = E[:n] @ E[:n]
-        E[:n, diagonal, diagonal] = kept[k, :n]
+        # (one squaring's at a time: a fast stage takes a thousand)
+        with np.errstate(over="ignore"):
+            kept = np.exp(-decay * np.ldexp(h[:n], k)[:, None])
+        E[:n, diagonal, diagonal] = kept
     out = np.empty(x.shape + (size,))
     out[order] = E[:, 0, :]
     return out
