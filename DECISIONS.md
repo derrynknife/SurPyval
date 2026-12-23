@@ -15,6 +15,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Small findings on additive hazards models (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The Wald warning that the failure rate can be negative is given only where it can be so at a time the bound depends on: up to the time asked (`cb`, `cs_cb`), the bound itself (`quantile_cb`), from 0 to `tau` (`rmst`, `rmst_cb`, `rmst_diff`), and while any life is left, a survival of 1e-15 (`mean_cb`). It is the check over all times and then, where that warns, the one of `cb_tvc` over those times (`least_between`). On a baseline on the whole line the times start at minus infinity, but for the restricted means. A bound that is exact (`tau = 0`, a window of 0) is not warned of. | coordinator; proposed (the times) | The least baseline hazard over all times is often reached long after, or before, the times that matter. Warnings are only taken away: none is added. | done |
+| Where the hazard is negative at the estimate itself at such a time and the bound is a number all the same (`cs_cb`), the warning says so. | proposed | "Can reach" was too little said. | done |
+| A covariate effect negative by no more than its rounding is 0 in `qf`, along a path and in `mean_tvc`, as in `mean` (`_without_rounding`). | principle | One rule for one row: `sf` and `mean` had it, and `sf_tvc` was `nan` there. | done |
+| A mean whose hazard is below 0 at the first time is `nan`, whatever the integral reads. | principle | As `sf` is there (#828). The integral does not read the first time itself. | done |
+| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | gap |
+| Not changed: `cb` at 0 on `hf` and `df` is `nan` on some LogNormalAH fits with covariates in the millions. | proposed | Those fits have no finite maximum and no covariance, so their Wald bounds are `nan` at every other time too. | closed (23 Dec 2026) |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |

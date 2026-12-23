@@ -110,6 +110,10 @@ class TVCEvaluationMixin:
             self, Z: npt.ArrayLike, center: npt.NDArray | None = None
         ) -> Any: ...
 
+        def _without_rounding(
+            self, rows_c: npt.NDArray, params: Any, center: Any = None
+        ) -> npt.NDArray: ...
+
         def _warn_negative_hazard(
             self, count: int, size: int, stacklevel: int
         ) -> None: ...
@@ -202,6 +206,20 @@ class TVCEvaluationMixin:
         if theta is None:
             return self._eval_params(), self.center
         return theta
+
+    def _tvc_rows(self, params: Any, Z: npt.ArrayLike, center: Any) -> Any:
+        """The covariate rows ``Z`` of a path about ``center``, as the
+        hazard at ``params`` reads them: an additive effect negative by
+        rounding alone is none (``_without_rounding``)."""
+        return self._without_rounding(self._centred(Z, center), params, center)
+
+    def _starts_below_0(self, origin: float, zc: npt.NDArray) -> bool:
+        """Whether an additive hazard is below 0 at ``origin``, for the
+        covariate row ``zc`` there: one just below it is above 0 again
+        before the first time an integral from there reads."""
+        with np.errstate(all="ignore"):
+            h = self.model.hf(np.array([origin]), zc, *self._eval_params())
+        return bool(np.any(np.asarray(h, dtype=float) < 0))
 
     def _tvc_rate(self, Zc: npt.NDArray, params: npt.NDArray) -> npt.NDArray:
         """The rate at which a covariate row (already centred) ages a unit:
@@ -902,7 +920,7 @@ class TVCEvaluationMixin:
                 # however far out the query is.
                 params, center = self._tvc_theta(theta)
                 scale = self._tvc_time_scale(
-                    0.0, self._centred(z0, center), params
+                    0.0, self._tvc_rows(params, z0, center), params
                 )
                 mesh, rounds = path_mesh(path, np.unique(inner), scale), None
             res = integrate_panels(
@@ -1004,7 +1022,9 @@ class TVCEvaluationMixin:
             return float(np.max(known))
         params, center = self._tvc_theta(theta)
         z0 = path._values(np.zeros(1), left=False)
-        return self._tvc_time_scale(0.0, self._centred(z0, center), params)
+        return self._tvc_time_scale(
+            0.0, self._tvc_rows(params, z0, center), params
+        )
 
     def _tvc_path_to_infinity(
         self,
@@ -1051,7 +1071,9 @@ class TVCEvaluationMixin:
             # At the times u, with the covariate read at the times at
             # (the same, or the phase in the period).
             u = np.asarray(u, dtype=float)
-            zc = self._centred(path._values(u if at is None else at), center)
+            zc = self._tvc_rows(
+                params, path._values(u if at is None else at), center
+            )
             if aft:
                 f = self._tvc_rate(zc, params)
             else:
@@ -1081,7 +1103,9 @@ class TVCEvaluationMixin:
                 return kept, False
             return integrate_on(integrand, t_top, kept), negative[0]
 
-        zc = self._centred(path._values(np.array([t_top]), left=False), center)
+        zc = self._tvc_rows(
+            params, path._values(np.array([t_top]), left=False), center
+        )
         scale = max(self._tvc_time_scale(t_top, zc, params), t_top)
         reached: list = []
         value, tail = integrate_rate_to_infinity(
@@ -1170,7 +1194,7 @@ class TVCEvaluationMixin:
             points = np.append(points, s_g)
         params, center = self._tvc_theta(theta)
         z0 = np.asarray(path._values(np.zeros(1), left=False), dtype=float)
-        zc0 = self._centred(z0, center)
+        zc0 = self._tvc_rows(params, z0, center)
         scale = self._tvc_time_scale(0.0, zc0, params)
         mirror = mirrored(path)
         G_x, G_g = np.zeros(n), 0.0
@@ -1212,7 +1236,9 @@ class TVCEvaluationMixin:
                 u = -np.asarray(s, dtype=float)
                 with np.errstate(all="ignore"):
                     h = M.hf(
-                        u, self._centred(path._values(u), center), *params
+                        u,
+                        self._tvc_rows(params, path._values(u), center),
+                        *params,
                     )
                 return np.broadcast_to(np.asarray(h, float).ravel(), u.shape)
 
@@ -1346,7 +1372,9 @@ class TVCEvaluationMixin:
             def held(u: npt.NDArray) -> npt.NDArray:
                 with np.errstate(all="ignore"):
                     H = M.Hf(
-                        u, self._centred(path._values(u), center), *params
+                        u,
+                        self._tvc_rows(params, path._values(u), center),
+                        *params,
                     )
                 H = np.broadcast_to(np.asarray(H, float).ravel(), u.shape)
                 return H.reshape(m, -1)
@@ -1450,8 +1478,8 @@ class TVCEvaluationMixin:
             mid, half = 0.5 * (a + b), 0.5 * (b - a)
             u = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
             n = u.shape[0]
-            zu = self._centred(path._values(u), center)
-            zbar = self._centred(path._values(mid), center)
+            zu = self._tvc_rows(params, path._values(u), center)
+            zbar = self._tvc_rows(params, path._values(mid), center)
             zrep = np.repeat(zbar, _NODES.shape[0], axis=0)
             with np.errstate(all="ignore"):
                 if aft:
@@ -1476,7 +1504,7 @@ class TVCEvaluationMixin:
             if not path._unmarked:
                 return exact, g, scale, flag
             v = inside_ends(a, b).ravel()
-            zv = self._centred(path._values(v), center)
+            zv = self._tvc_rows(params, path._values(v), center)
             zrep = np.repeat(zbar, 2, axis=0)
             with np.errstate(all="ignore"):
                 if aft:
@@ -1514,8 +1542,8 @@ class TVCEvaluationMixin:
             )
         H = np.zeros(xq.shape[0], dtype=float)
         for i, (a, b, z) in enumerate(zip(starts, ends, Zseg)):
-            zrow = self._centred(
-                np.asarray(z, dtype=float).reshape(1, -1), center
+            zrow = self._tvc_rows(
+                params, np.asarray(z, dtype=float).reshape(1, -1), center
             )
             # Query times before 0 fall in the first segment when the
             # baseline is defined there.
@@ -1597,8 +1625,10 @@ class TVCEvaluationMixin:
         if not linear or self._is_accelerated_life():
             return None
         params = np.asarray(params, dtype=float)
-        rows = self._centred(
-            np.asarray(Zseg, dtype=float).reshape(len(Zseg), -1), center
+        rows = self._tvc_rows(
+            params,
+            np.asarray(Zseg, dtype=float).reshape(len(Zseg), -1),
+            center,
         )
         beta = np.array(tuple(params[self.k_dist :]))
         if rows.shape[1] != beta.shape[0]:
@@ -1677,8 +1707,8 @@ class TVCEvaluationMixin:
         total = np.zeros(xq.shape[0], dtype=float)
         H0 = None
         for a, b, z in zip(starts, ends, Zseg):
-            zrow = self._centred(
-                np.asarray(z, dtype=float).reshape(1, -1), center
+            zrow = self._tvc_rows(
+                params, np.asarray(z, dtype=float).reshape(1, -1), center
             )
             # The part of this segment between 0 and each query time.
             at_x = np.clip(xq, a, b)
@@ -1736,8 +1766,8 @@ class TVCEvaluationMixin:
             if linear is not None:
                 rate = float(rates[i])
             else:
-                zrow = self._centred(
-                    np.asarray(z, dtype=float).reshape(1, -1), center
+                zrow = self._tvc_rows(
+                    params, np.asarray(z, dtype=float).reshape(1, -1), center
                 )
                 rate = float(self._tvc_rate(zrow, params)[0])
             # Query times before 0 fall in the first segment when the
@@ -2019,8 +2049,10 @@ class TVCEvaluationMixin:
                 return np.exp(-H)
 
         params, center = self._tvc_theta(None)
-        zc = self._centred(
-            path._values(np.array([max(origin, 0.0)]), left=False), center
+        zc = self._tvc_rows(
+            params,
+            path._values(np.array([max(origin, 0.0)]), left=False),
+            center,
         )
         scale = self._tvc_time_scale(origin, zc, params)
 
@@ -2069,6 +2101,7 @@ class TVCEvaluationMixin:
                 # F does not fall away before 0: an additive hazard that
                 # is negative there (#376) makes it grow without limit.
                 value = np.nan
+        seen["falls"] += int(additive and self._starts_below_0(origin, zc))
         if seen["falls"]:
             # Somewhere along the path the model is outside its support
             # (nan there, #828): it is not a distribution, and has no mean.
@@ -2268,8 +2301,8 @@ class TVCEvaluationMixin:
         """The model's time scale at ``origin`` (a first horizon) and the
         path's value there, centred, and the model's parameters."""
         params, center = self._tvc_theta(None)
-        zc = self._centred(
-            path._values(np.array([origin]), left=False), center
+        zc = self._tvc_rows(
+            params, path._values(np.array([origin]), left=False), center
         )
         return self._tvc_time_scale(origin, zc, params), zc, params
 
@@ -2576,7 +2609,7 @@ class TVCEvaluationMixin:
 
         def h(t: npt.NDArray, left: bool) -> npt.NDArray:
             # The hazard along the path, before (``left``) or after a jump
-            zc = self._centred(path._values(t, left=left), center)
+            zc = self._tvc_rows(params, path._values(t, left=left), center)
             with np.errstate(all="ignore"):
                 out = np.asarray(self.model.hf(t, zc, *params), dtype=float)
             return np.broadcast_to(out.ravel(), t.shape)
