@@ -17,17 +17,15 @@ from surpyval.tests.conformance.registry import cases_for, fitted
 
 _DATA = "the data fitted, which a dictionary leaves out by default"
 _SEARCH = "the optimiser's result or the function it searched"
-_MLE = "the maximum-likelihood fit the posterior started from"
+_MLE = "the maximum-likelihood fit to the same data"
+_TURNBULL = "Turnbull's fitting diagnostic (to_dict's documentation)"
 
 # The public attributes a restored model lacks, or has as None, by class
 # and why. A class met only as a base of another's is not looked up: each
 # names its own.
 NOT_SAVED = {
     "BayesianCauseSpecific": {"mle": _MLE},
-    "BayesianCompetingRisks": {
-        "mle": _MLE,
-        "result": "the joint posterior, read back as one per cause",
-    },
+    "BayesianCompetingRisks": {"mle": _MLE},
     "BayesianCompetingRisksRegression": {"mle": _MLE},
     "CauseSpecificMCF": {"x": _DATA, "r": _DATA},
     "CompetingRisksProportionalHazards": {
@@ -49,6 +47,13 @@ NOT_SAVED = {
         "R_lower": "Turnbull's plotting arrays (to_dict's documentation)",
         "R_upper": "Turnbull's plotting arrays (to_dict's documentation)",
         "bounds": "the intervals Turnbull's data were cut into",
+        "converged": _TURNBULL,
+        "degenerate": _TURNBULL,
+        "exploitable_mass": _TURNBULL,
+        "iters": _TURNBULL,
+        "npmle": _TURNBULL,
+        "turnbull_algorithm": 'saved, and read back as data["algorithm"]',
+        "turnbull_estimator": 'saved, and read back as data["estimator"]',
     },
     "NonParametricCounting": {"d": _DATA, "r": _DATA},
     "Parametric": {
@@ -88,22 +93,14 @@ NOT_SAVED = {
 # Lost or altered with nothing in the documentation to say so: faults or
 # decisions still to be made, not a place for a new attribute.
 LOST = {
+    "BayesianCompetingRisks": {
+        "result": "the joint fit (its diagnostics, waic and loo); its "
+        "posterior is read back, as the model's own"
+    },
     "FrailtyModel": {"group_labels": "a label that is a number becomes text"},
     "CoxFrailtyModel": {
         "group_labels": "a label that is a number becomes text"
     },
-    "NonParametric": dict.fromkeys(
-        (
-            "converged",
-            "degenerate",
-            "exploitable_mass",
-            "iters",
-            "npmle",
-            "turnbull_algorithm",
-            "turnbull_estimator",
-        ),
-        "how Turnbull's algorithm ended is not saved",
-    ),
     "ParametricRecurrenceModel": dict.fromkeys(
         ("name", "bounds", "support"), "set by HPP's fit alone"
     ),
