@@ -1489,7 +1489,10 @@ class CoxNPMLEModel(
         ):
             key = (n_boot, int(random_state))
             if key in self._boot:
-                return self._boot[key]
+                res, fits = self._boot[key]
+                # (the refits are kept; what they were is said each time)
+                fits.warn(advice=advice)
+                return res
         fits = bootstrap_draws(
             self._resampling(),
             lambda m: at_limit(m.params, m._runaway),
@@ -1505,7 +1508,7 @@ class CoxNPMLEModel(
             models[b] = m
         res = (out, models)
         if key is not None:
-            self._boot[key] = res
+            self._boot[key] = (res, fits)
         return res
 
     def param_cb(
