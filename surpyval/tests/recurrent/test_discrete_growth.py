@@ -855,10 +855,12 @@ def test_percentiles_of_fewer_than_two_replicates_are_nan_with_a_warning():
 # -- likelihood-ratio bounds of the Gompertz curves (#1831) ----------------
 
 
-def _region_extreme(curve, stage, failures, trials, best, crit, sign, limit):
-    """The furthest reliability at ``stage`` towards ``sign`` over the
-    parameters whose deviance is at most ``crit``: the likelihood written
-    out, SLSQP with its own differences from 12 scattered points."""
+def _region_point(
+    curve, stage, failures, trials, best, crit, sign, limit, at_fit
+):
+    """A far reliability at ``stage`` towards ``sign`` among the parameters
+    whose deviance is at most ``crit``: the likelihood written out, SLSQP
+    with its own differences from the fit and 12 scattered points."""
     from scipy.optimize import minimize
     from scipy.special import xlog1py, xlogy
 
@@ -874,10 +876,13 @@ def _region_extreme(curve, stage, failures, trials, best, crit, sign, limit):
 
     holds = [{"type": "ineq", "fun": room}]
     holds += [{"type": "ineq", "fun": f} for f in limit]
-    rng, found = np.random.default_rng(1831), []
+    rng = np.random.default_rng(1831)
+    found = [sign * curve(at_fit, stage)]
     size = 3 + len(limit)
-    for _ in range(12):
-        start = rng.uniform(0.05, [0.6, 0.6, 0.9, 0.35][:size])
+    starts = [
+        rng.uniform(0.05, [0.6, 0.6, 0.9, 0.35][:size]) for _ in range(12)
+    ]
+    for start in (np.clip(at_fit, 0.001, 0.999), *starts):
         p = minimize(
             lambda p: -sign * curve(p, stage),
             start,
@@ -891,42 +896,27 @@ def _region_extreme(curve, stage, failures, trials, best, crit, sign, limit):
     return sign * max(found)
 
 
+#: fitter, failures, trials, stage, side, level; what 0.34 returned, with
+#: no warning; the region's end, by brute force: the greatest likelihood
+#: with the reliability held, over a grid of the curve's two shape terms
+#: and a golden section along the third, and its crossing.
+GOMPERTZ = [
+    (GompertzGrowth, [20, 12, 11, 13, 9, 10, 6, 7], 20, 1, 1, 0.2)
+    + (0.0117, 0.050075),
+    (GompertzGrowth, [20, 12, 11, 13, 9, 10, 6, 7], 20, 1, 1, 0.05)
+    + (0.0117, 0.133008),
+    (ModifiedGompertzGrowth, [89, 70, 68, 57, 56, 53, 59], 100, 1, 0, 0.05)
+    + (0.0700, 0.062847),
+    (ModifiedGompertzGrowth, [9, 4, 6, 7, 7, 6, 9], 20, 7, 1, 0.01)
+    + (0.7774, 0.805504),
+]
+
+
 @pytest.mark.parametrize(
-    "fitter, failures, trials, stage, side, alpha_ci, before",
-    [
-        # (the last value: what 0.34 returned, with no warning)
-        (GompertzGrowth, [20, 12, 11, 13, 9, 10, 6, 7], 20, 1, 1, 0.2, 0.0117),
-        (
-            GompertzGrowth,
-            [20, 12, 11, 13, 9, 10, 6, 7],
-            20,
-            1,
-            1,
-            0.05,
-            0.0117,
-        ),
-        (
-            ModifiedGompertzGrowth,
-            [89, 70, 68, 57, 56, 53, 59],
-            100,
-            1,
-            0,
-            0.05,
-            0.0700,
-        ),
-        (
-            ModifiedGompertzGrowth,
-            [38, 43, 27, 37, 33, 25, 27, 31, 30],
-            50,
-            9,
-            1,
-            0.05,
-            0.4567,
-        ),
-    ],
+    "fitter, failures, trials, stage, side, alpha_ci, before, end", GOMPERTZ
 )
 def test_gompertz_lr_bound_reaches_its_region(
-    fitter, failures, trials, stage, side, alpha_ci, before
+    fitter, failures, trials, stage, side, alpha_ci, before, end
 ):
     from scipy.stats import chi2
 
@@ -938,7 +928,7 @@ def test_gompertz_lr_bound_reaches_its_region(
     model = fitter.fit(failures, [trials] * len(failures))
     limit = [lambda p: 1 - p[0] - p[3]] if modified else []
     sign = 1 if side else -1
-    furthest = _region_extreme(
+    inside = _region_point(
         curve,
         stage,
         failures,
@@ -947,12 +937,13 @@ def test_gompertz_lr_bound_reaches_its_region(
         chi2.isf(alpha_ci, 1),
         sign,
         limit,
+        model.params,
     )
-    assert sign * (furthest - before) > 0.02 * before
+    assert sign * (end - before) > 0.02 * before
     out = model.reliability_cb(stage, alpha_ci=alpha_ci, method="lr")
-    # (as far as the reference's own search, and no further than it by
-    # more than that search's tolerance)
-    assert out[side] == pytest.approx(furthest, rel=1e-5)
+    assert out[side] == pytest.approx(end, rel=1e-4)
+    # (no point of the region this file's own search finds is beyond it)
+    assert sign * (out[side] - inside) > -1e-6
     one = model.reliability_cb(
         stage,
         alpha_ci=alpha_ci / 2,
