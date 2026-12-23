@@ -2156,8 +2156,8 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
-        warn_past_tested(alpha_ci, method)
         i = self._index(name)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
             return out if bound == "two-sided" else out[0]
@@ -2431,9 +2431,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             method,
             ("wald", "lr", "bootstrap", "bca"),
         )
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         pb, rb, shape = _broadcast(p, rate)
         two = bound == "two-sided"
         if pb.size == 0:

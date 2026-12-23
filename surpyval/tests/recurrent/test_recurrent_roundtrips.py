@@ -238,3 +238,32 @@ def test_proportional_intensity_covariate_monotonicity(fitter):
     z1, z2 = np.array([0.2]), np.array([0.7])
     ratio = model.cif(xs, z2) / model.cif(xs, z1)
     assert np.allclose(ratio, np.exp((z2 - z1) @ model.coeffs))
+
+
+@pytest.mark.parametrize("fitter", [CoxLewis, CrowAMSAA, HPP])
+def test_inv_cif_has_the_shape_of_its_query(fitter):
+    # As cif has (#2043): one number was a 0-d array on some models.
+    model = fitter.fit(X, i=I, c=C)
+    one = model.inv_cif(1.5)
+    assert type(one) is type(model.cif(1.5)) is np.float64
+    for query in ([1.5], [1.0, 1.5], [[1.0, 1.5], [0.5, 2.0]], []):
+        assert model.inv_cif(query).shape == np.shape(query)
+    assert model.inv_cif([1.5])[0] == one
+
+
+@pytest.mark.parametrize(
+    "fitter", [ProportionalIntensityHPP, ProportionalIntensityNHPP]
+)
+def test_proportional_intensity_inv_cif_has_the_shape_of_its_query(fitter):
+    # One number and one covariate row was an array of one, where cif gives
+    # a scalar (#2043).
+    model = fitter.fit(X, Z, i=I, c=C)
+    for row in ([0.4], [[0.4]]):
+        one = model.inv_cif(1.5, row)
+        assert type(one) is type(model.cif(1.5, row)) is np.float64
+        for query in ([1.5], [1.0, 1.5], [[1.0, 1.5], [0.5, 2.0]], []):
+            assert model.inv_cif(query, row).shape == np.shape(query)
+        assert model.inv_cif([1.5], row)[0] == one
+    # one number and several rows: one time a row, as cif
+    rows = [[0.4], [1.0], [0.0]]
+    assert model.inv_cif(1.5, rows).shape == model.cif(1.5, rows).shape == (3,)

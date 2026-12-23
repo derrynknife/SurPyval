@@ -181,8 +181,12 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     ``T + lambda_max I``) and ``c`` its shift, and ``B`` has no negative
     entry. So ``e^{B h}`` at ``h = x / 2^s`` (with ``lambda_max h <= 1/2``) is
     a Taylor sum of non-negative terms, and squaring it ``s`` times adds
-    and multiplies non-negative numbers only: nothing cancels, and every
-    entry keeps its relative precision, however close the rates.
+    and multiplies non-negative numbers only: nothing cancels, however
+    close the rates. The diagonal is not squared but set at each step from
+    what it is, the exponential of its own rate over the step: a stage much
+    slower than the fastest has one next to 1, whose rounding error
+    ``s`` squarings multiply by ``2^s``, about ``2 lambda_max x`` (#2160).
+    So every entry keeps its relative precision, however far apart the rates.
     """
     m = len(rates)
     size = m + 1 if absorbing else m
@@ -197,6 +201,10 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     else:
         B[index[:-1], index[:-1] + 1] = rates[:-1]
     identity = np.eye(size)
+    diagonal = np.arange(size)
+    # (the rates the entries of the diagonal decay at; 0 is the absorbing
+    # state's)
+    decay = np.append(rates, 0.0) if absorbing else rates - np.min(rates)
     with np.errstate(divide="ignore"):
         steps = np.ceil(np.log2(2.0 * r_max * x))
     steps = np.maximum(steps, 0).astype(int)
@@ -209,8 +217,10 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
         for k in range(_TAYLOR_TERMS - 1, 0, -1):
             E = identity + (A @ E) / k
         E = E * np.exp(-shift * h)[:, None, None]
-        for _ in range(s):
+        for k in range(s):
             E = E @ E
+            step = h * 2.0 ** (k + 1)
+            E[:, diagonal, diagonal] = np.exp(-decay * step[:, None])
         out[chosen] = E[:, 0, :]
     return out
 
@@ -231,7 +241,8 @@ def _pieces(x: Numeric, rates: Any) -> dict[str, npt.NDArray]:
       as ``log1p(-F)``) while ``F < 1/2``, and the hazard as ``f / R`` from
       the scaled sums beyond, which is not 0 / 0 where both underflow
       (#444);
-    - elsewhere, for rates close together or equal, ``R`` and ``f`` from the
+    - elsewhere, for rates close together or equal, and at a time where the
+      partial fractions cancel in ``F`` or ``f``, ``R`` and ``f`` from the
       scaled stage probabilities of ``_first_row`` and ``F``, while it is below
       1/2, from its absorbing form.
     """
@@ -277,28 +288,40 @@ def _pieces(x: Numeric, rates: Any) -> dict[str, npt.NDArray]:
         for name, value in parts.items():
             out[name][series] = value
     if np.any(direct):
+        cancels = np.ones(int(np.sum(direct)), dtype=bool)
         if _partial_fractions_hold(r):
-            parts = _partial_fraction_parts(x_flat[direct], r)
-        else:
-            parts = _matrix_parts(x_flat[direct], r)
-        for name, value in parts.items():
-            out[name][direct] = value
+            parts, cancels = _partial_fraction_parts(x_flat[direct], r)
+            for name, value in parts.items():
+                out[name][direct] = value
+        if np.any(cancels):
+            at = np.flatnonzero(direct)[cancels]
+            for name, value in _matrix_parts(x_flat[at], r).items():
+                out[name][at] = value
     return {
         name: value.reshape(x_arr.shape)[()] for name, value in out.items()
     }
 
 
-def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
+def _partial_fraction_parts(
+    x_d: npt.NDArray, r: npt.NDArray
+) -> tuple[dict, npt.NDArray]:
     """The functions at ``x_d`` (away from the origin) from the partial
-    fractions (see ``_pieces``)."""
+    fractions (see ``_pieces``), and at which of ``x_d`` their terms cancel:
+    where ``F`` or ``f`` is less than ``1 / PARTIAL_FRACTION_LIMIT`` of the
+    sum of its terms' sizes, as at a time long for a fast stage and short
+    for the slow ones (#2160)."""
     r_min = float(np.min(r))
     coef = _coefficients(r)
     e = np.exp(-x_d[:, None] * (r - r_min))
     scaled_sf = np.sum(coef * e, axis=-1)
-    scaled_df = np.sum(coef * r * e, axis=-1)
-    ff = np.clip(
-        -np.sum(coef * np.expm1(-x_d[:, None] * r), axis=-1), 0.0, 1.0
-    )
+    terms_df = coef * r * e
+    scaled_df = np.sum(terms_df, axis=-1)
+    terms_ff = -coef * np.expm1(-x_d[:, None] * r)
+    ff = np.clip(np.sum(terms_ff, axis=-1), 0.0, 1.0)
+    cancels = np.zeros(len(x_d), dtype=bool)
+    for value, terms in ((ff, terms_ff), (scaled_df, terms_df)):
+        size = np.sum(np.abs(terms), axis=-1)
+        cancels |= ~(value * PARTIAL_FRACTION_LIMIT >= size)
     low = ff < 0.5
     with np.errstate(divide="ignore", invalid="ignore"):
         # the sums are clipped at 0 against the cancellation of their
@@ -312,7 +335,7 @@ def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
             np.log1p(-np.exp(np.minimum(log_sf_d, np.log(0.5)))),
         )
         hf = np.where(low, np.exp(log_df - log_sf), scaled_df / scaled_sf)
-    return {
+    parts = {
         "ff": ff,
         "sf": np.where(low, 1.0 - ff, np.minimum(np.exp(log_sf_d), 1.0)),
         "log_ff": log_ff,
@@ -321,6 +344,7 @@ def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
         "df": np.exp(log_df),
         "hf": hf,
     }
+    return parts, cancels
 
 
 def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
@@ -339,6 +363,7 @@ def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
         # F below 1/2 from the absorbing state's probability, which does
         # not cancel as 1 - R does
         ff[low] = _first_row(x_d[low], r, absorbing=True)[:, -1]
+        log_sf[low] = np.log1p(-ff[low])
     with np.errstate(divide="ignore"):
         log_ff = np.where(low, np.log(ff), np.log1p(-np.minimum(sf, 0.5)))
     return {
@@ -400,16 +425,19 @@ def _x_vjp(ans: Any, x: Any, rates: Any, kind: str) -> Any:
     r"""
     The derivative in ``x`` (an offset fit's): ``-h`` for ``log_sf``,
     ``f / F`` for ``log_ff``, and for ``log_df``
-    :math:`\lambda_m (f_{-m}(x) / f(x) - 1)`, from
-    :math:`f(x) = \lambda_m (F_{-m}(x) - F(x))`, :math:`F_{-m}` the CDF of
-    the sum without its last stage.
+    :math:`\lambda_j (f_{-j}(x) / f(x) - 1)`, from
+    :math:`f(x) = \lambda_j (F_{-j}(x) - F(x))`, :math:`F_{-j}` the CDF of
+    the sum without stage ``j``: the slowest, as the difference of a fast
+    one cancels (its stage changes ``f`` by little).
     """
     if kind == "log_df":
         if len(rates) == 1:
             derivative = -rates[0] * np.ones(np.shape(ans))
         else:
-            rest = _log_function(x, rates[:-1], kind)
-            derivative = rates[-1] * np.expm1(_difference(rest, ans))
+            j = int(np.argmin(getval(rates)))
+            others = np.concatenate([rates[:j], rates[j + 1 :]])
+            rest = _log_function(x, others, kind)
+            derivative = rates[j] * np.expm1(_difference(rest, ans))
     else:
         density = _log_function(x, rates, "log_df")
         ratio = np.exp(_difference(density, ans))
