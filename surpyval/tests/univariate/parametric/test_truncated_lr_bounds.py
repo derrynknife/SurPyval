@@ -608,3 +608,34 @@ def test_a_function_that_stepped_over_a_gap_ends_before_it():
     assert look.function_before_a_gap(
         lambda theta: theta[0], crit, (-root, root)
     ) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "out, closed, warns",
+    [(30, True, True), (45, True, False), (45, False, True)],
+)
+def test_a_far_end_looked_at_again_is_not_said_to_be_none(
+    out, closed, warns, monkeypatch
+):
+    # More than e^40 from the estimate `quantiles` shows an end or says that
+    # it is not settled, where the quantile has a closed form
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    model = sp.WeibullPH.fit(x, np.c_[[0, 1, 0, 1, 1, 0]], tl=0.5)
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio,
+        "quantiles",
+        lambda self, p, rows, t_hat, *_: (t_hat, t_hat * np.exp(out), [], []),
+    )
+    if not closed:
+        monkeypatch.setattr(lr, "_closed_quantile", lambda model: None)
+
+    def ask():
+        return model.quantile_cb(0.5, [0.0], method="lr")
+
+    if warns:
+        with pytest.warns(RuntimeWarning, match="with no end"):
+            ask()
+    else:
+        silent(ask)

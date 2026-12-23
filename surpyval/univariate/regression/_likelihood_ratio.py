@@ -2242,7 +2242,14 @@ def quantile_cb_lr(
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
-    huge = _may_have_no_end(search, upper, t_hat, unsettled + read)
+    told = unsettled + read
+    with np.errstate(all="ignore"):
+        edge = float(search.dist.support[0])
+        out = np.log(upper - edge) - np.log(t_hat - edge)
+    if np.isfinite(edge) and _closed_quantile(search.fitted.model):
+        # (``quantiles`` looked at these again, and has shown the end)
+        told += [int(i) for i in np.flatnonzero(out > WALK[-1])]
+    huge = _may_have_no_end(search, upper, t_hat, told)
     if huge:
         at = sorted({float(p[i]) for i in huge})
         _warn_may_have_no_end(f"on qf at p = {at}")
