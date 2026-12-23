@@ -3875,7 +3875,7 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return self._off_the_edge(
+        return self._lr_off_the_edge(
             [
                 lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
                 for a, g in zip(xs, gs)
@@ -5606,14 +5606,14 @@ class Parametric(
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
-        return self._off_the_edge(self._lr_fitted_fns(kind, args))
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
 
-    def _off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
         """Functions of the core parameters for a likelihood-ratio search,
         which can reach one the distribution's functions refuse (a
         Hypoexponential's rate rounded to 0 or infinity): there, at the
-        nearest they take (``dist._off_the_edge``)."""
-        inside = getattr(self.dist, "_off_the_edge", None)
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
         if inside is None:
             return fns
         return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]

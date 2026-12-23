@@ -121,15 +121,15 @@ class ParametricProblem(LikelihoodProblem):
         return self.model.dist
 
     def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
-        if self._at_an_edge(theta):
+        if self._lr_at_an_edge(theta):
             return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
 
-    def _at_an_edge(self, theta: npt.NDArray) -> bool:
+    def _lr_at_an_edge(self, theta: npt.NDArray) -> bool:
         """Whether ``theta`` is where the distribution's own likelihood
         takes a limit its functions refuse to give (a Hypoexponential's
         rate rounded to 0 or infinity), which the lean one has not."""
-        edge = getattr(self.model.dist, "_at_an_edge", None)
+        edge = getattr(self.model.dist, "_lr_at_an_edge", None)
         return edge is not None and edge(theta)
 
     def limit_fits(self) -> list[LimitFit]:
@@ -187,7 +187,7 @@ class ParametricProblem(LikelihoodProblem):
         (``_PsiBoundSearch.dev_grad_u``); only where there is a lean
         likelihood (``_lr_lean_data``)."""
         m = self.model
-        if self._at_an_edge(theta):
+        if self._lr_at_an_edge(theta):
             # (level there, or the likelihood is 0)
             return np.zeros(np.size(theta))
         return np.asarray(
@@ -239,7 +239,7 @@ class ParametricProblem(LikelihoodProblem):
         raw = _unguarded(dist, name)
         lo, hi = (float(v) for v in dist.support)
 
-        inside = getattr(dist, "_off_the_edge", None)
+        inside = getattr(dist, "_lr_off_the_edge", None)
 
         def f(x: npt.NDArray, *theta: Any) -> Any:
             if inside is not None:
@@ -574,6 +574,7 @@ class LikelihoodRatioMixin:
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            out = self._ends_at_an_edge(out, bound)
             # Up to where the lives start (time 0) the function is known
             start = np.nan if self.offset else float(self.dist.support[0])
             asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
@@ -593,7 +594,25 @@ class LikelihoodRatioMixin:
         out = self._lr_searches()._summary_cb_lr(
             fns, alpha_ci, bound, what, *args, **kwargs
         )
+        out = self._ends_at_an_edge(out, bound)
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        return out
+
+    def _ends_at_an_edge(self, out: Any, bound: str) -> Any:
+        """``out``, a bound on a function, with an upper end above 1e300 as
+        infinite and a lower one below 1e-300 as 0, for a family whose
+        functions are read just off the edges of its parameters
+        (``dist._lr_off_the_edge``): the region is open there, and its end is
+        the function's at the least rate a double holds."""
+        if out is None or not hasattr(self.dist, "_lr_off_the_edge"):
+            return out
+        out = np.array(out, dtype=float)
+        lower = out[..., 0] if bound == "two-sided" else out
+        upper = out[..., 1] if bound == "two-sided" else out
+        if bound != "upper":
+            lower[(lower > 0) & (lower < 1e-300)] = 0.0
+        if bound != "lower":
+            upper[upper > 1e300] = np.inf
         return out
 
     def _warn_may_be_short(

@@ -14,6 +14,7 @@ import surpyval
 from surpyval import (
     Exponential,
     Gamma,
+    GeneralizedF,
     Hypoexponential,
     Parametric,
     SurpyvalData,
@@ -684,3 +685,72 @@ def test_issue_1993_the_warning_reaches_the_user_with_bound_check(
     assert len(caught) == 1
     assert "bound_check(on='mean', alpha_ci=0.05)" in str(caught[0].message)
     assert caught[0].filename == __file__
+
+
+def test_issue_1993_the_search_leaves_out_a_stage_that_takes_no_time():
+    # Rates (inf, r, r): the functions are those of the other stages, not
+    # those at a very large rate, which equal rates once gave wrongly
+    model, _, _ = _three_stages()
+    problem = model._lr_searches()._lr_problem()
+    x = np.array([0.5, 8.0, 40.0])
+    names = ("sf", "ff", "df", "hf", "Hf")
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (median,) = model._lr_plain_fns("qf", [0.5])
+    inf, r = np.inf, 0.19
+    for at in ([inf, r, r], [r, inf, r], [r, r, inf], [inf, inf, r]):
+        fewer = [rate for rate in at if rate < inf]
+        for name in names:
+            np.testing.assert_array_equal(
+                problem.function(name)(x, *at),
+                getattr(Hypoexponential, name)(x, *fewer),
+            )
+        assert mean(np.array(at)) == Hypoexponential.mean(*fewer)
+        assert median(np.array(at)) == Hypoexponential.qf(0.5, *fewer)
+    # sf(8) of two stages of rate r, (1 + 8 r) e^(-8 r)
+    got = problem.function("sf")(np.array([8.0]), inf, r, r)
+    assert got == pytest.approx((1 + 8 * r) * np.exp(-8 * r), rel=1e-12)
+    # No stage takes any time
+    assert np.all(problem.function("sf")(x, inf, inf, inf) == 0)
+    assert mean(np.array([inf, inf, inf])) < 1e-300
+
+
+def test_issue_1993_an_open_end_is_infinite_or_0():
+    # A search stops at the least rate a double holds, 2.2e-308, where the
+    # mean and the quantiles are finite in a double and hf is not 0: the
+    # region is open there, and the bound was given as 4.49e307 and 2.2e-308
+    model, _, _ = _three_stages()
+    (mean,) = model._lr_plain_fns("mean", [None])
+    (last,) = model._lr_plain_fns("qf", [0.99])
+    least = np.array([np.finfo(float).tiny, 1.0, 1.0])
+    ends = np.array([[4.48, mean(least)], [5.0, last(least)]])
+    np.testing.assert_array_equal(
+        model._ends_at_an_edge(ends, "two-sided"),
+        [[4.48, np.inf], [5.0, np.inf]],
+    )
+    hf = model._lr_searches()._lr_problem().function("hf")
+    low = hf(np.array([5.0]), *least)
+    np.testing.assert_array_equal(model._ends_at_an_edge(low, "lower"), [0.0])
+    # (never an end moved into the region)
+    np.testing.assert_array_equal(model._ends_at_an_edge(low, "upper"), low)
+    np.testing.assert_array_equal(
+        model._ends_at_an_edge([mean(least)], "lower"), [mean(least)]
+    )
+    # A family that is not read off its edges keeps its bounds
+    other = Weibull.fit([1.0, 2.0, 3.0, 5.0])
+    np.testing.assert_array_equal(
+        other._ends_at_an_edge([1e301], "upper"), [1e301]
+    )
+
+
+def test_issue_1993_no_other_family_takes_the_search_off_its_edges():
+    # (GeneralizedF has an ``_at_an_edge`` of its own, on P alone)
+    problem = (
+        GeneralizedF.fit(Weibull.random(40, 10, 2, random_state=1))
+        ._lr_searches()
+        ._lr_problem()
+    )
+    theta = np.array(problem.model.params)
+    got = problem.lean_neg_ll(problem.lean_data(), theta)
+    assert got == pytest.approx(problem.model.neg_ll(), rel=1e-9)
+    assert not hasattr(GeneralizedF, "_lr_at_an_edge")
+    assert not hasattr(GeneralizedF, "_lr_off_the_edge")

@@ -446,9 +446,9 @@ def _moments(k: int, rates: npt.NDArray) -> Any:
     return factorial(k) * v[0]
 
 
-#: What a rate of 0 and one of infinity are held at where a function of
-#: the distribution is asked for there (``_off_the_edge``).
-_OFF_EDGE = (1e-200, 1e200)
+#: The rates a likelihood-ratio search's functions are read within
+#: (``_lr_off_the_edge``): past them a mean or a quantile can overflow.
+_OFF_EDGE = (1e-304, 1e304)
 
 
 def _least_gap(data: SurpyvalData, gamma: float) -> float:
@@ -1061,7 +1061,7 @@ turnbull_estimator, hr, stages
         return 0.0 - _pieces(x, rates)["log_sf"]
 
     @staticmethod
-    def _at_an_edge(rates: Any) -> bool:
+    def _lr_at_an_edge(rates: Any) -> bool:
         """Whether a rate has rounded to 0 or infinity (or is ``nan``),
         where a search far from the fit can go and no model is: the
         likelihood has its limit there (:meth:`_neg_ll_func`)."""
@@ -1082,23 +1082,29 @@ turnbull_estimator, hr, stages
             "search can stop where they part"
         )
 
-    def _off_the_edge(self, rates: tuple) -> tuple:
-        """``rates`` with one of 0 or infinity (:meth:`_at_an_edge`) held
-        just off it, where every function has its limit to rounding: for a
-        search that asks for one there."""
-        if not self._at_an_edge(rates):
+    def _lr_off_the_edge(self, rates: tuple) -> tuple:
+        """``rates`` for a search that asks for a function at 0, at
+        infinity or next to them (``_OFF_EDGE``). A stage of infinite rate
+        takes no time and is left out (of a sum with no other, one is
+        held at the largest rate); one of rate 0 never ends, and is held
+        at the smallest, whose mean and quantiles a bound gives as infinite
+        (``_ends_at_an_edge``)."""
+        least, most = _OFF_EDGE
+        at = np.array([float(getval(rate)) for rate in rates])
+        if ((at >= least) & (at <= most)).all():
             return rates
-        return tuple(np.clip([float(getval(r)) for r in rates], *_OFF_EDGE))
+        kept = at[~(at > most)]
+        return tuple(np.maximum(kept, least)) if kept.size else (most,)
 
     def _neg_ll_func(
         self, data: SurpyvalData, *params: Any, hr: float = 1.0
     ) -> Any:
         """The negative log-likelihood, with its limit where a rate is 0 or
-        infinite (:meth:`_at_an_edge`): a stage of infinite rate takes no
+        infinite (:meth:`_lr_at_an_edge`): a stage of infinite rate takes no
         time, and one whose rate falls to 0 never ends."""
         m = len(params) - 3  # (then the offset, f0 and p)
         rates, extra = params[:m], params[m:]
-        if not self._at_an_edge(rates):
+        if not self._lr_at_an_edge(rates):
             return super()._neg_ll_func(data, *params, hr=hr)
         at = np.array([float(getval(rate)) for rate in rates])
         if np.isnan(at).any() or (at < 0).any():
