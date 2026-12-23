@@ -405,8 +405,10 @@ it can matter, unless its entry says otherwise:
   short. With covariates and few subjects it is not: in 30 simulated studies of
   25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
   region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
-- *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
-  can be a fifth too small (#1922).
+- *ChangePoint, on right-truncated data* (``tr=``). A likelihood-ratio bound on
+  a function can stop short, and every one says that it may: compare it with
+  another method. On other data the model's own search of the curve's shape
+  finds the end (#1922).
 - *An Exponential with an offset.* A likelihood-ratio bound on a function
   can stop short: by 0.06% and 0.15% on two bounds measured, and by 0.1% to
   0.8% on 7 of the 840 ends of 20 simulated data sets. Each of those 7 warned

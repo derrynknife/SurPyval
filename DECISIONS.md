@@ -13,6 +13,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### ChangePoint: likelihood-ratio bounds on a function (23 Dec 2026, #1922)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The shared search is not changed. A `ChangePoint` fit's region (`ChangePointRegion`) gives it one more point of the region's boundary to start from: the function's extreme found over the shape of the curve alone, with the amplitude solved in closed form (Lambert's W). | proposed | At a shape the likelihood is `n log M - M` in the expected failures `M`, so the extreme over three or four parameters is a smooth extreme over two or three, with no constraint. The region is a long curve that the shared search's straight rays leave: on 84 random fits (2,016 ends) 54 ends were over 0.1% short, 18 with no warning; none is now, but for two in a second piece of the region, apart from the estimate's, which no interval reports. | done |
+| That search starts from the estimate and from near each end of the region in `ratio`, at 90% of the critical value. | proposed | A function can have an extreme near each end. From the estimate alone 7 of the first 1,080 ends stayed short; from the ends at half the critical value, 1 did, where the base curve is a constant rate, which joins the region only near its edge. | done |
+| A fit to right-truncated data keeps the shared search alone, and every such bound warns that it can stop short. | proposed | The amplitude has no closed form there. | gap |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)
