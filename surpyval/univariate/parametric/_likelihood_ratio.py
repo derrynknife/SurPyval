@@ -583,8 +583,7 @@ class ParametricSearches(EstimateAtOneHalf):
 
         def least(gap: float, u: tuple) -> tuple[float, tuple]:
             """The lowest of the paths from ``u``, and all of them;
-            ``inf`` where one is below the fit itself, which the
-            likelihood does not give: it is past its ridge."""
+            ``inf`` where the likelihood is not defined on one."""
             th = theta.copy()
             th[idx] = value(gap)
             found = [
@@ -659,7 +658,9 @@ class ParametricSearches(EstimateAtOneHalf):
 
         def obj(v: npt.NDArray) -> float:
             theta[free] = [coords[j].from_u(x) for j, x in zip(free, v)]
-            nll = float(self._lr_neg_ll(theta))
+            # (not ``_lr_neg_ll``, which gives none below the fit's own: from
+            # a fit short of its maximum the walk has to go there)
+            nll = float(self._lr_raw_neg_ll(theta))
             return nll if np.isfinite(nll) else np.inf
 
         box = [limits.get(k, (-np.inf, np.inf)) for k in range(len(free))]
@@ -792,6 +793,16 @@ class ParametricSearches(EstimateAtOneHalf):
         coords, _ = self._lr_coords()
         held = self._user_fixed_idx()
         free = [j for j in range(len(theta)) if j != idx and j not in held]
+        # An end held on its ridge, which is above ``crit``: no point of the
+        # estimate's piece of the region has it there. (Where the region
+        # reaches an observation, the bound says so.)
+        nearest = path.u[int(np.argmin(np.abs(np.array(path.w) - w)))]
+        reached = self._lr_reached_ends(crit)
+        for end, (ridge, _) in self._lr_ridges().items():
+            if end in free and not reached:
+                gap = nearest[free.index(end)] - coords[end].to_u(ridge)
+                if abs(gap) < 0.05:
+                    return "guard", float("nan"), None
         points = [path.u[k] for k in np.argsort(np.abs(np.array(path.w) - w))]
         points.append(np.array([coords[j].to_u(theta[j]) for j in free]))
         theta[idx] = value
