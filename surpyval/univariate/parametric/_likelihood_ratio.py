@@ -762,7 +762,10 @@ class ParametricSearches(EstimateAtOneHalf):
         """The engine's, and those of a family whose likelihood is
         unbounded where an end of its support meets an observation
         (``_lr_unbounded``, the 4-parameter Beta's), where the region
-        reaches one."""
+        reaches one. Nothing of an end that is brought back from over a
+        gap (``_lr_gap``): it is not the end given."""
+        if self._lr_gap(idx, crit, float(direction), float(value)) is not None:
+            return
         why = getattr(self.dist, "_lr_unbounded", None)
         limits = self._problem.support_limits()
         if (
@@ -1026,14 +1029,6 @@ class ParametricSearches(EstimateAtOneHalf):
         if key not in kept:
             kept[key] = find(self.model, idx, crit, way, end)
         return kept[key]
-
-    def _lr_side_warnings(
-        self, name: str, idx: int, crit: float, direction: Any, value: float
-    ) -> None:
-        """What the walk says of its end, but of one that is brought back
-        from over a gap (``_lr_gap``): it is not the end given."""
-        if self._lr_gap(idx, crit, float(direction), float(value)) is None:
-            super()._lr_side_warnings(name, idx, crit, direction, value)
 
     def _lr_inside(self, crit: float) -> ParametricSearches | None:
         """The searches of the same model at a member well inside the
