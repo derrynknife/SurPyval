@@ -916,6 +916,15 @@ v0.35 (unreleased)
   a 95% lower bound on reliability was 0.477 for 0.408, with no warning. A fit
   that warned of a power law had the same fault. Such a fit still says that its
   bounds can be short.
+- **The covariance of a truncated ``Gamma`` fit rests on a nearer curvature of
+  the distribution function (#2043),** where it was a second difference. The
+  variance of the shape was up to 0.8% off where the shape is fairly well
+  known, and 11% short on one verified fit of 54 lives seen between two times.
+  Wald bounds of such fits move, by at most 0.7% on 336 ordinary ones (0.01% if
+  truncated on the right alone) and by more where the data hardly tell the
+  shape. Those of interval-censored ``Gamma`` fits and of ``GammaPO`` move by
+  some 0.01%. No estimate moves by more than a small part of its standard
+  error, and nothing at a shape of 3,000 or more.
 
 v0.34 (22 December 2026)
 ------------------------
