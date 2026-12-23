@@ -347,6 +347,17 @@ v0.35 (unreleased)
   past the largest float (1.8e308) is ``inf``, where a very small draw (any
   such draw, for a mixture) gave a number near 1e308. One between 9e307 and
   that float is found (#1912).
+- **The adjusted survival of an additive hazards regression could be above 1**
+  (#2007). Where the failure rate of a row that ``direct_adjustment`` averages
+  over is negative, the model's own ``sf`` is ``nan``, but the average took in
+  a survival above 1, with a warning. The adjusted ``sf``, ``ff``, ``cb``,
+  ``sf_diff`` and plot are now ``nan`` at such a time, and one warning a call
+  counts the rows. Wherever the curve is defined it is unchanged.
+- **The likelihood-ratio lower bound on a quantile of a zero-inflated
+  regression is 0 where it should be** (#2082): where the data allow a share of
+  zeros of ``p`` or more at the row. It stopped short of 0, with a warning
+  (0.03 for a median on one data set), after minutes; it now takes seconds.
+  Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
 
 v0.34 (22 December 2026)
 ------------------------

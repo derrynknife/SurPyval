@@ -20,6 +20,17 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | The column (or the last of several that add up to a constant) is aliased in `alias_coefficients`, as the other regressions' are, wherever the fit without it is the same fit; elsewhere it is kept, with the warning on its likelihood-ratio bounds. Whether it is the same fit is read from the fit about the covariate means, whose rate is the mean hazard and so takes any constant in: a verified maximum, whose hazard at `Z = 0` is above 0. `center=True` always aliases. | proposed; coordinator (only where the fit loses nothing) | The hazard is `rate + beta'Z` with the rate above 0, so a constant is not always absorbed: on 200 lives with a covariate from 5 to 10 the fit has a negative log-likelihood of 811.5 with the column and 869.2 without it. There is no tolerance: at any hazard at 0 above 0 the maximum is inside the model without the column. | done |
+### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio lower bound on a quantile of a zero-inflated regression is 0 where the region holds a share of zeros of `p` or more at the row, found before any search (`_zeros_reach`): the share is held at `p` and the rest refitted, and the first point inside the region settles it. Elsewhere the search is as it was. The upper end is the one-sided bound at the same critical value, as a cure model's lower end is. | proposed | The quantile falls to 0 ever more steeply as the share rises to `p`, so a search stops short. A point in the region proves the 0; where none is found nothing changes, so the test cannot give a wrong 0. Not chosen: the profile bound on `f0` (`_cured_quantile_lr`), which takes a search of its own. | done |
+
+### An adjusted survival curve over a negative additive hazard (23 Dec 2026, #2007)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `direct_adjustment`'s `sf`, `ff`, `cb`, `sf_diff` and `plot` on an additive hazards model are the average of the model's own `sf`: `nan` at a time at which that is `nan` at a row averaged (its hazard or cumulative hazard is negative), said in one warning a call that counts the rows. | principle | The rule of #376 and #828 for `sf`, and of #2003 for the adjusted restricted mean: an average over an undefined value is undefined. The two rules offered in the issue are one: `sf` is judged at the time asked, the restricted mean over `[0, tau]`. Leaving such rows out was not chosen: the levels would be averaged over different units. | done |
 
 ## 2026-12-22
 
