@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### ChangePoint fits: the higher of two peaks, and never a likelihood of 0 (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A maximum likelihood fit of `ChangePoint` with `tau` given looks at a coarse grid of the base curve's shapes and of `ratio`, each at its best amplitude (`best_on_grid`), and is run again from the best of them where that is more likely by 1e-6 than the fit. | proposed | The search starts from no change, and the likelihood can have two peaks. @FIG@ With the amplitude in closed form the grid takes 10 to 20 ms. A fit that is not beaten by the grid keeps every bit; a peak a little higher than the fit's that the grid does not show is still missed. | done |
+| A search of an intensity model's likelihood that ends at a likelihood of 0 is run again from the start itself (`NHPPFitter`). | proposed | The search starts from the least-squares curve, which can level off before the last failures: they cannot happen under it, the likelihood is 0 all around, and that curve was returned. No other fit takes this path. | done |
+
 ### ChangePoint: likelihood-ratio bounds on a function (23 Dec 2026, #1922)
 
 | Decision | By | Reason | Status |

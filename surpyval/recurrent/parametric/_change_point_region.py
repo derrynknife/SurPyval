@@ -188,6 +188,68 @@ class _OverAmplitude:
         return self.constant - ll - self.n * np.log(c) + self.n, c
 
 
+def _shapes(kind: str, last: float) -> list[tuple]:
+    """A coarse grid of the base model ``kind``'s parameters over the
+    shapes of its curve, its amplitude at 1, for data that run to
+    ``last``."""
+    times = np.geomspace(0.03, 30.0, 13)
+    if kind == "CrowAMSAA":
+        return [(1.0, b) for b in np.geomspace(0.1, 10.0, 13)]
+    if kind == "Duane":
+        return [(b, 1.0) for b in np.geomspace(0.1, 10.0, 13)]
+    if kind == "CoxLewis":
+        rates = np.geomspace(0.3, 30.0, 7)
+        return [(0.0, b / last) for b in (*-rates[::-1], *rates)]
+    if kind == "RayleighDefects":
+        return [(1.0, last / b) for b in times]
+    if kind == "MusaOkumoto":
+        return [(b / last, 1.0) for b in times]
+    if kind == "InflectionS":
+        late = (0.0, 3.0, 30.0, 1000.0)
+        return [(1.0, b / last, psi) for b in times[::2] for psi in late]
+    if kind == "HPP":
+        return [(1.0,)]
+    return [(1.0, b / last) for b in times]
+
+
+def best_on_grid(fitter: Any, data: Any) -> tuple | None:
+    """``(log-likelihood, parameters)`` of the most likely curve over a
+    coarse grid of the base curve's shapes (``_shapes``) and of ``ratio``,
+    each at its best amplitude; ``None`` where that has no closed form
+    (right-truncated data, or a base model of the user's own)."""
+    kind = _kind(fitter.base)
+    split = data.split_for_nhpp_likelihood()
+    if (
+        kind not in _AMPLITUDE
+        or np.size(split["sel_to"])
+        or np.size(split["gap_to"])
+    ):
+        return None
+    neg_ll = fitter.create_negll_func(data)
+    last = max(
+        float(np.max(split[k]))
+        for k in ("x_left", "x_i_r", "x_o", "x_right")
+        if np.size(split[k])
+    )
+    grid = [
+        np.array([*shape, ratio])
+        for shape in _shapes(kind, last)
+        for ratio in np.exp(np.linspace(-4.0, 4.0, 17))
+    ]
+    with np.errstate(all="ignore"):
+        over = _OverAmplitude(fitter, split, lambda theta: 0.0, grid[0])
+        over.constant = 0.0
+        tops = [over.top(theta) for theta in grid]
+        nlls = [nll if np.isfinite(nll) else np.inf for nll, _ in tops]
+        best = int(np.argmin(nlls))
+        scaled = _AMPLITUDE[kind][1]
+        params = np.array(scaled(grid[best], tops[best][1]), dtype=float)
+        value = -float(neg_ll(params))
+    if not (np.isfinite(value) and np.all(np.isfinite(params))):
+        return None
+    return value, params
+
+
 class ChangePointRegion(LikelihoodRegion):
     """``LikelihoodRegion`` of a ``ChangePoint`` fit whose bounds on a
     function of the parameters also start from the function's extreme over
