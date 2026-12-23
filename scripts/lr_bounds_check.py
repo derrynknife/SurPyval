@@ -1274,13 +1274,15 @@ def known_limit(
     case: Case, f: Finding, side: int, fit_said: list[str]
 ) -> bool:
     """The entries of ``docs/Trusting a Bound.rst``, "Known limits", that
-    these models can meet, no wider than they are written there: "a
-    distribution with an offset" (#1926), short by up to 0.15% measured
-    (0.2% here), and by up to 2.6% (3% here) where the fit says that it
-    has no finite maximum."""
+    these models can meet, no wider than they are written there: "truncated
+    data" (#2100), short by any amount; and "a distribution with an offset"
+    (#1926), short by up to 0.15% measured (0.2% here), and by up to 2.6%
+    (3% here) where the fit says that it has no finite maximum."""
+    short = side * (f.got - f.reference) < 0
+    if case.kind == "truncated" and short:
+        return True
     if case.model != "Weibull offset" or not np.isfinite(f.off):
         return False
-    short = side * (f.got - f.reference) < 0
     return short and abs(f.off) <= (0.03 if ran_off(fit_said) else 0.002)
 
 
