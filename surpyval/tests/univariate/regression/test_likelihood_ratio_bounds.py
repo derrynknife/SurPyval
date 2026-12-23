@@ -1050,30 +1050,176 @@ def test_a_quantile_bound_uses_the_closed_form(fitter, monkeypatch):
     assert asked
 
 
-def test_a_quantiles_upper_end_far_out_says_it_did_not_settle(monkeypatch):
-    # Where the region has no upper end (a WeibullPH on 11 truncated units)
-    # the search came to rest at 7.8e180 and called it settled.
+# 11 truncated units each. On the first the region of the median at Z = 0
+# has a gap past 331.8 and goes on without end beyond it; on the second it
+# has no end; on the third it ends at 182.9.
+_PAST_A_GAP = {
+    "x": [
+        3.9905,
+        3.9784,
+        7.4271,
+        4.4712,
+        5.5573,
+        2.3988,
+        3.5133,
+        5.0621,
+        1.7826,
+        2.8114,
+        1.0378,
+    ],
+    "z": [
+        -0.652,
+        0.659,
+        -0.623,
+        0.242,
+        0.317,
+        2.253,
+        -0.33,
+        1.483,
+        -0.892,
+        -0.344,
+        0.985,
+    ],
+    "tr": [
+        9.857,
+        6.259,
+        9.23,
+        6.863,
+        9.905,
+        9.574,
+        8.229,
+        7.001,
+        5.343,
+        9.635,
+        9.579,
+    ],
+}
+_NO_END = {
+    "x": [
+        2.5035,
+        1.2943,
+        3.1189,
+        5.0593,
+        2.3981,
+        4.7465,
+        5.7151,
+        5.0516,
+        0.9005,
+        1.9951,
+        5.0126,
+    ],
+    "z": [
+        0.346,
+        0.905,
+        0.581,
+        0.028,
+        -0.163,
+        0.04,
+        1.294,
+        -1.889,
+        0.647,
+        -1.648,
+        0.036,
+    ],
+    "tr": [
+        9.692,
+        8.966,
+        4.165,
+        5.978,
+        6.721,
+        5.221,
+        9.77,
+        5.661,
+        7.172,
+        7.848,
+        8.918,
+    ],
+}
+_FAR_END = {
+    "x": [
+        5.5086,
+        2.3424,
+        3.9955,
+        6.9499,
+        5.7135,
+        4.8604,
+        5.0462,
+        5.7092,
+        4.1857,
+        3.7417,
+        4.5199,
+    ],
+    "z": [
+        -0.802,
+        1.136,
+        0.749,
+        0.203,
+        -1.048,
+        0.225,
+        -1.998,
+        0.044,
+        0.962,
+        -0.607,
+        0.189,
+    ],
+    "tl": [
+        2.061,
+        1.634,
+        1.74,
+        1.57,
+        3.225,
+        1.794,
+        3.2,
+        0.058,
+        1.472,
+        0.428,
+        3.194,
+    ],
+    "tr": [
+        5.715,
+        4.272,
+        9.845,
+        6.958,
+        5.899,
+        8.794,
+        7.042,
+        9.599,
+        9.706,
+        8.153,
+        5.164,
+    ],
+}
+
+
+@pytest.mark.parametrize(
+    "units, end",
+    [(_PAST_A_GAP, 331.822), (_NO_END, None), (_FAR_END, 182.905)],
+    ids=["a gap", "no end", "a far end"],
+)
+def test_a_quantiles_end_that_ran_away_is_walked_to(units, end, monkeypatch):
+    # Where a search comes to rest beyond 1e100 times the estimate (it can
+    # step over a gap, and with no end it stops at any number on its way),
+    # the values nearer are looked at one by one, and an end that is not
+    # among them says that it did not settle.
     from surpyval.univariate.regression import _likelihood_ratio
 
-    x, Z = [3.0, 5.0, 4.0, 7.0, 6.0, 9.0], [[0], [1], [0], [1], [0], [1]]
-    model = sp.WeibullPH.fit(x, Z)
+    def ran_away(*args):
+        return np.array([1.0]), np.array([7.8e180]), [], []
 
-    def ending_at(end):
-        def rows(*args):
-            return np.array([1.0]), np.array([end]), [], []
-
-        monkeypatch.setattr(
-            _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", rows
-        )
-        with warnings.catch_warnings(record=True) as said:
-            warnings.simplefilter("always")
-            bound = model.quantile_cb(0.5, [0.0], method="lr")
-        assert np.ravel(bound)[1] == end
-        return [str(w.message) for w in said]
-
-    assert "on qf at p" in ending_at(7.8e180)[0]
-    assert ending_at(1e90) == []
-    assert ending_at(np.inf) == []
+    monkeypatch.setattr(
+        _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
+    )
+    given = dict(units)
+    model = sp.WeibullPH.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        upper = np.ravel(model.quantile_cb(0.5, [0.0], method="lr"))[1]
+    if end is None:
+        assert upper == 7.8e180
+        assert "on qf at p" in str(said[0].message)
+    else:
+        assert upper == pytest.approx(end, rel=1e-5)
+        assert said == []
 
 
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):

@@ -1174,10 +1174,108 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             # A search with no end can come to rest at any number on its
             # way: one this far out says so
             far = (upper - lower_edge) / _FAR_QUANTILE > t_hat - lower_edge
-            unsettled = sorted(
-                {*unsettled, *np.flatnonzero(far & np.isfinite(upper))}
-            )
+            for i in map(int, np.flatnonzero(far & np.isfinite(upper))):
+                nearer = None
+                if closed is not None:
+                    nearer = self._first_end_above(
+                        lambda theta, i=i: psi_of(i, theta), free, crit
+                    )
+                if nearer is None:
+                    unsettled = sorted({*unsettled, i})
+                else:
+                    upper[i] = value(nearer)
+                    unsettled = [j for j in unsettled if j != i]
         return lower, upper, failed, unsettled
+
+    def _first_end_above(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+    ) -> float | None:
+        """The first value of ``psi_of`` above the estimate's that the
+        region at ``crit`` does not reach, or ``None`` where it reaches
+        every one looked at.
+
+        For a side whose search ended nowhere. The region can go on
+        without end past a gap, values that are rejected, that the search
+        stepped over: a bound ends at the gap (an interval is one piece).
+        The function is held at values ``_WALK`` out from the estimate and
+        the other parameters refitted, from the refit before and from the
+        estimate; the crossing is then solved for."""
+        from scipy.optimize import brentq, minimize
+
+        coords, _ = self._lr_coords()
+        _, u_hat, _ = self._lr_ray_excess(free, crit)
+        L = self._lr_wald_factor(free)
+        if L is None:
+            return None
+        nll_hat = self._lr_reference_nll()
+
+        def theta_of(u: npt.NDArray) -> npt.NDArray:
+            theta = np.array(self.params, dtype=float)
+            theta[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
+            return theta
+
+        def deviance(u: npt.NDArray) -> float:
+            return 2.0 * (self._lr_neg_ll(theta_of(u)) - nll_hat)
+
+        def psi(u: npt.NDArray) -> float:
+            return psi_of(theta_of(u))
+
+        def refit(at: float, start: npt.NDArray) -> tuple[float, npt.NDArray]:
+            def f(z: npt.NDArray) -> float:
+                return deviance(start + L @ z)
+
+            def held(z: npt.NDArray) -> float:
+                return psi(start + L @ z) - at
+
+            found = minimize(
+                f,
+                np.zeros(len(free)),
+                jac=lambda z: central_gradient(f, z),
+                method="SLSQP",
+                constraints={
+                    "type": "eq",
+                    "fun": held,
+                    "jac": lambda z: central_gradient(held, z),
+                },
+                options={"maxiter": 200, "ftol": 1e-9},
+            )
+            u = start + L @ found.x
+            ok = np.isfinite(found.fun) and abs(held(found.x)) < 1e-6
+            return (float(found.fun) if ok else np.inf), u
+
+        psi_hat = psi(u_hat)
+        path = [(psi_hat, 0.0, u_hat)]
+
+        def best(at: float) -> tuple[float, npt.NDArray]:
+            near = min(path, key=lambda p: abs(p[0] - at))
+            starts = [near[2]]
+            if len(path) > 1:
+                (a, _, ua), (b, _, ub) = path[-2:]
+                starts.append(ub + (ub - ua) * (at - b) / (b - a))
+            tries = [refit(at, start) for start in starts]
+            low = min(tries, key=lambda t: t[0])
+            if not low[0] <= crit:
+                low = min(low, refit(at, u_hat), key=lambda t: t[0])
+            return low
+
+        with np.errstate(all="ignore"):
+            for step in _WALK:
+                at = psi_hat + float(step)
+                d, u = best(at)
+                if not np.isfinite(d):
+                    return None
+                if d > crit:
+                    inside = path[-1][0]
+                    return float(
+                        brentq(
+                            lambda v: best(v)[0] - crit, inside, at, xtol=1e-9
+                        )
+                    )
+                path.append((at, d, u))
+        return None
 
     def windows(
         self,
@@ -1582,6 +1680,9 @@ def _survival_scale(
 #: An upper bound on a quantile this many times the estimate is given with
 #: the warning that its search did not settle.
 _FAR_QUANTILE = 1e100
+#: The values of the log quantile, from the estimate's, that a search with
+#: no end is walked over again at (``_first_end_above``).
+_WALK = np.concatenate([np.arange(0.5, 12.0, 0.5), np.arange(12.0, 41.0, 4.0)])
 
 
 def _closed_quantile(
