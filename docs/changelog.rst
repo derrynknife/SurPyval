@@ -145,6 +145,15 @@ v0.35 (unreleased)
   ``prior.from_params`` refuses a fitted model with an offset, a
   limited-failure proportion or zero inflation, and
   ``surpyval.pymc.prior_from_model`` one with a hazard ratio.
+- **Text that spells numbers in a formula is refused where the arithmetic would
+  join the text (#2043).** On a pandas ``string`` column ``I(dose * 2)`` read
+  "2" as 22, at the fit and at a prediction, with no word. It is now refused,
+  naming the column and what to do (``pandas.to_numeric``, or ``C(dose)``), as
+  is a term that compares such text with a number (``dose.replace(4, 3)``) or
+  takes its greatest (``dose.max()``) where the numbers give another answer. A
+  recode of the text (``dose.replace('4', '3')``) fits as before. A model
+  fitted to a ``string`` column of numbers by itself now predicts from such a
+  column, which it refused.
 
 **Fixed.**
 
@@ -667,6 +676,30 @@ v0.35 (unreleased)
   says it where its likelihood is seen to rise without limit; a climb that is
   not seen leaves ``"verified"``, and visits on the reset clock, or to a model
   with a state on the way to another, are not looked at.
+- **Likelihood-ratio bounds on truncated data no longer stop short (#2100,
+  #2076).** With ``tl=`` or ``tr=`` the data can also allow a simpler model
+  that the family only tends to, and the search could miss the values that
+  adds, with no warning: on 8 lives a 95% lower bound on ``sf`` was 0.126 where
+  it is 0.050. The likelihood is now followed out to there on the plain
+  distributions and the parametric regressions, and a bound that was short is
+  taken out to where it belongs. Bounds that were right are unchanged, and so
+  is everything on data without truncation; the first bound of a truncated fit
+  takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
+  additive hazards models, an offset, a limited-failure proportion and zero
+  inflation. See :doc:`Trusting a Bound`.
+- **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
+  near the family's limits (#2043),** up to 40 times for one quantile: the
+  solver went on after it had its answer. No number changes.
+- **A prediction from a formula no longer takes a number for text that the fit
+  coded as categories (#2043)** (``I(dose)`` of text): it went into the column
+  of every level, and is now refused.
+- **A likelihood-ratio bound on a cumulative incidence that has levelled off is
+  no longer the estimate itself (#2167).** Once the other causes had ended
+  nearly every unit, ``cb(method="lr")`` of ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression`` could give the estimate as both
+  bounds, with no width and no warning. The bounds there are now the right
+  ones, and a bound that is the estimate where the data do not fix the value is
+  warned of.
 
 v0.34 (22 December 2026)
 ------------------------
