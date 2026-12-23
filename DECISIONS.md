@@ -21,6 +21,14 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The Wald `cb_tvc` warns, once a call with the count of times, where the lower end of the hazard's own interval at the level asked goes below 0 at a time between 0 (or `given`) and the time bounded, each covariate row taken only while it is in force (`_path_support.py`). This replaces "`cb_tvc` does not take the check, and stays silent" (22 Dec 2026). The bound is unchanged. | coordinator; proposed (the details) | The check of the bounds at a row takes the least baseline hazard over all times, and would warn along a path where the hazard is well above 0 at every draw of the parameters. | done |
 | The interval of `h_0(t) + beta'(Z - center)` takes `h_0`'s lower end on its log (on itself for the Exponential, as at a row) and puts the two parts together with their correlation (the MOVER interval of a sum). A stretch is checked at its two ends, where the least hazard of nearly every baseline is; along a continuous path, and on a baseline whose hazard can be a bathtub, on at least 64 stretches. The first is checked just after 0 too. | proposed | `h_0` cannot be negative, and near 0 its symmetric interval goes below 0 whatever the covariates do. On 274 simulated fits and paths it warned at all 108 where at least 2.5% of the parameters' draws had a negative hazard on the way, and at 1 of the 107 where none did. | done |
+### A regression's cumulative incidence on additive hazards and accelerated life causes (23 Dec 2026, #1956)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An additive hazards regression on the Exponential and an accelerated life model on a listed distribution share their evaluations (`shares_evaluations`). At one covariate row the first has a formula for its quantile, and the second is the distribution with the life there as a parameter, so its quantile is the distribution's own (`_quantile_at`), not the inversion `qf` makes. | proposed | Each was asked for one value a call, and an accelerated life model's `qf` solved for each: 0.25 s and 2 s an incidence, 200 s a likelihood-ratio band. The values are `dev`'s to 2e-16. | done |
+| A cause's survival inside the integral is read through the row's prepared covariates and parameters, taken once (`_survival_at`). | proposed | `sf` prepares and checks them again at each of the integral's 27 or so calls, about half its time. The same values, bit for bit. | done |
+| Not done: reusing the quadrature's subintervals between the parameters a search visits, or a closed form where every cause's hazard is constant. | proposed | Either gives a bound a second way to compute the incidence, for a band that now takes seconds. | closed (23 Dec 2026) |
+
 ### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
 
 | Decision | By | Reason | Status |
