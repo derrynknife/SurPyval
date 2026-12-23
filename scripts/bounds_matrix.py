@@ -1578,6 +1578,10 @@ _AMH_CB_DOC = (
     "CopulaModel.cb's docstring (a delta-method variance that is not "
     "positive gives nan, with a warning)"
 )
+_T_NU_DOC = (
+    "CopulaModel.param_cb's warning (a Student-t's nu that ran off to its "
+    "limit, the Gaussian copula, has no Wald interval)"
+)
 _WALD_PD = (
     r"The Wald confidence bound on the parameter '{name}' is undefined: "
     r"its variance from the inverse observed information is \S+, so the "
@@ -1614,6 +1618,15 @@ DOCUMENTED_NAN: dict[tuple[str, str, str], tuple[str, str]] = {
         r"The Wald confidence bound on \w+ at x = .* is undefined: its "
         r"delta-method variance is negative or not finite",
     ),
+    # a Student-t's nu that ran off, where the copula is the Gaussian
+    **{
+        (case, "param_cb", "wald"): (
+            _T_NU_DOC,
+            r"The Wald confidence bound on the parameter 'nu' is undefined: "
+            r"it ran off to its limit",
+        )
+        for case in ("StudentTCopula", "StudentTCopula[D=3]")
+    },
     # the restoration parameter at the edge of its range: its variance
     # from the inverse information is not finite
     ("ARA", "param_cb", "wald"): (

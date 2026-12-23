@@ -13,6 +13,7 @@ import sys
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -847,6 +848,21 @@ def test_the_wald_entries_match_the_packages_own_words(matrix):
             )
         text = f"RuntimeWarning: {caught[0].message}"[:300]
         assert matrix.re.search(matrix.DOCUMENTED_NAN[key][1], text), key
+
+
+def test_the_student_t_entry_matches_the_packages_own_words(matrix):
+    """The warning of the case's own fit, whose nu ran off (#1945)."""
+    from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+
+    model = fitted(CASE_BY_NAME["StudentTCopula"])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        bound = model.param_cb("nu", method="wald")
+    assert np.isnan(bound).all()
+    text = f"RuntimeWarning: {caught[0].message}"
+    for case in ("StudentTCopula", "StudentTCopula[D=3]"):
+        entry = matrix.DOCUMENTED_NAN[(case, "param_cb", "wald")]
+        assert matrix.re.search(entry[1], text)
 
 
 def test_a_documented_cell_counts_with_the_refusals_by_design(matrix, data):
