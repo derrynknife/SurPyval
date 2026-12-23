@@ -264,7 +264,10 @@ def residual_means(
         # -ln s = -ln S(x) - ln v, and -ln F = -ln(1 - s)
         log_a = onp.logaddexp(onp.log(-at["log_sf"]), _TS_LOG_NEG_LOG_P)
         rise = _log_t_at(_log_t_at(log_a) - onp.log(mu))
-        rise = (rise - beta * (at["log_x"] - onp.log(alpha))) / beta
+        rise = rise - beta * (at["log_x"] - onp.log(alpha))
+        # (far in the tail S is mu e^-t, so t rises by just -ln v)
+        in_tail = onp.log1p(onp.exp(_TS_LOG_NEG_LOG_P) / at["t"])
+        rise = onp.where(at["log_sf"] < -40.0, in_tail, rise) / beta
         beyond = onp.where(
             rise < 1.0,
             x * onp.expm1(rise),
@@ -1468,12 +1471,11 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         return self.moment(1, alpha, beta, mu)
 
     def _mrl_inside(self, x: Any, *params: Any) -> Any:
-        """By the fixed rule of ``residual_means``. (Further out than
-        ``S(x) = e^-10000`` a residual life is too short beside ``x`` for
-        it, and has the integral.)"""
+        """By the fixed rule of ``residual_means``, and by the integral
+        where that has no value (a cumulative hazard past a float)."""
         x = onp.asarray(x, dtype=float)
         out = residual_means(x, *params)
-        rest = ~(onp.isfinite(out) & (self.log_sf(x, *params) > -1e4))
+        rest = ~onp.isfinite(out)
         if rest.any():
             out[rest] = super()._mrl_inside(x[rest], *params)
         return out

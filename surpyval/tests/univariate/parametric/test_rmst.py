@@ -309,3 +309,70 @@ def test_1632_distributional_rmst_lr_is_the_groups_own():
     for g in (0, 1):
         own = sp.Weibull.fit(x[Z == g], c=c[Z == g])
         assert_allclose(got[g], own.rmst_cb(8.0, method="lr"), rtol=1e-6)
+
+
+# ``(time, params, int_0^time S, mean residual life at time)``, by mpmath at
+# 40 digits: the ExpoWeibull's over the probability and the cumulative
+# hazard (0.9 is exact: S is 1 - t / 5 to 1e-15 there), the Beta4's from
+# incomplete beta functions.
+_EXACT_MEANS = [
+    ("ExpoWeibull", 8.0, (10, 1.5, 2), 7.3704475040525243, 6.7643321053640183),
+    ("ExpoWeibull", 3.0, (14, 2.3, 0.3), 2.3878986678918, 6.6154461315306343),
+    (
+        "ExpoWeibull",
+        40.0,
+        (3.6, 0.5, 5.9),
+        20.376937155105612,
+        32.7629779343542,
+    ),
+    ("ExpoWeibull", 1.0, (5, 20, 0.05), 0.9, 2.0107079853670603),
+    ("ExpoWeibull", 60.0, (10, 1.5, 2), 12.367964665138052, 2.664795647279986),
+    ("Beta4", 3.0, (0.8, 1, 0, 20), 2.6346393620945187, 8.0102212553699841),
+    ("Beta4", 6.0, (2.5, 3.5, 1, 9), 4.2219795751709276, 0.742891127517275),
+    ("Beta4", 8.9999, (2.5, 30, 1, 9), 1.6153846153846, 3.22580828077716e-6),
+]
+
+
+@pytest.mark.parametrize("name, at, params, area, life", _EXACT_MEANS)
+def test_2043_means_by_a_rule_or_a_closed_form(name, at, params, area, life):
+    dist = getattr(sp, name)
+    model = dist.from_params(params)
+    np.testing.assert_allclose(
+        model._rmst_values(np.array([at])), area, rtol=1e-12
+    )
+    np.testing.assert_allclose(model.mrl(at), life, rtol=1e-10)
+
+
+def test_2043_a_beta4_that_starts_below_0():
+    # The area from 0 is a small difference there, and keeps the quadrature
+    params = (0.14, 22.5, -3.0, 0.9)
+    model = sp.Beta4.from_params(params)
+    exact, _ = quad(lambda t: model.sf(t), 0, 0.7, epsabs=0, epsrel=1e-11)
+    np.testing.assert_allclose(
+        model._rmst_values(np.array([0.7])), exact, rtol=1e-9
+    )
+
+
+@pytest.mark.parametrize("bound", ["lower", "upper"])
+def test_2043_lr_bounds_on_an_expo_weibulls_means_take_no_quadrature(
+    monkeypatch, bound
+):
+    # Each of the thousands of means a search asks for was a quadrature of
+    # about 126 calls of sf: 7 to 85 s a bound on this fit, for 2 to 4 s.
+    x = sp.ExpoWeibull.random(60, 10.0, 1.5, 2.0, random_state=1)
+    model = sp.ExpoWeibull.fit(x)
+
+    def refused(*args, **kwargs):
+        raise AssertionError("a quadrature")
+
+    monkeypatch.setattr("scipy.integrate.quad", refused)
+    ask = dict(bound=bound, method="lr")
+    exact = {
+        "lower": (9.56128181, 5.74648802),
+        "upper": (10.62697136, 8.06688037),
+    }
+    np.testing.assert_allclose(
+        [model.rmst_cb(12.0, **ask), model.mrl_cb(8.0, **ask)],
+        exact[bound],
+        rtol=1e-6,
+    )
