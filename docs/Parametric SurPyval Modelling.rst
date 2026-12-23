@@ -2448,9 +2448,7 @@ beyond 1), or where it cannot be run at all, the bound is returned as it was,
 with a ``RuntimeWarning`` that it is not confirmed as the region's extreme.
 The warning names the level and the side you asked for, and what to use
 instead on this fit. A bound on a parameter (``param_cb``) is checked the
-same way. For example, an Exponential with an offset, fitted to 15 units
-whose first failure is at 7.411 (two of them censored), has a 95% lower bound
-on ``sf(9)`` of 0.682055, where the region reaches 0.681674: the bound warns.
+same way.
 :doc:`Trusting a Bound` has the main warnings, what they mean and what the
 check cannot see.
 
