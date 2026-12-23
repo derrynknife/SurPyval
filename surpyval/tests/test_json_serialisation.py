@@ -1642,3 +1642,135 @@ def test_model_functions_read_strings_of_numbers():
     np.testing.assert_array_equal(model.ff(["5", "10"]), model.ff([5.0, 10.0]))
     with pytest.raises(ValueError, match="'x' must be numbers"):
         model.sf("ten")
+
+
+# -- what a restored model has beside its predictions -----------------------
+
+
+def _saved_by_034(name):
+    """A model's dictionary written by SurPyval 0.34 from PyPI, with a
+    prediction that version made: ``(dict, method, arguments, value)``."""
+    page = Path(__file__).parent / "reference" / "data" / "saved_by_0_34.json"
+    saved = json.loads(page.read_text(encoding="utf-8"))
+    assert saved["surpyval_version"] == "0.34"
+    entry = saved["models"][name]
+    return entry["dict"], entry["call"], entry["args"], entry["value"]
+
+
+@pytest.mark.parametrize(
+    "name, attribute, expected",
+    [
+        # what 0.34 did not write stays as 0.34 read it
+        ("frailty", "group_labels", [str(j) for j in range(8)]),
+        ("cox_frailty", "group_labels", [str(j) for j in range(8)]),
+        ("zero_inflated", "fit_route", None),
+        ("offset", "bounds", ((None, None), (0, None), (0, None))),
+        # and what follows from the rest is there
+        ("uniform", "hess_inv", None),
+        ("uniform", "a", 1.0),
+        ("accelerated_life", "center", [0.0]),
+        ("hpp", "name", "Homogeneous Poisson Process"),
+        ("hpp", "bounds", ((0, None),)),
+        ("hpp", "support", (-np.inf, np.inf)),
+        ("proportional_intensity", "name", "Homogeneous Poisson Process"),
+        ("bayesian_hpp", "log_evidence", np.nan),
+    ],
+)
+def test_a_file_saved_by_034_loads(name, attribute, expected):
+    d, call, args, value = _saved_by_034(name)
+    model = surpyval.from_dict(d)
+    got = np.asarray(getattr(model, call)(*args), dtype=float).ravel()[0]
+    assert got == pytest.approx(value, rel=1e-12)
+    np.testing.assert_equal(getattr(model, attribute), expected)
+    # and is saved again as it was, or with what it has gained
+    again = surpyval.from_dict(json.loads(model.to_json()))
+    np.testing.assert_equal(getattr(again, attribute), expected)
+
+
+@pytest.mark.parametrize("how", ["MLE", "MPP"])
+def test_a_restored_parametric_names_its_parameters(how):
+    model = Weibull.fit([1.0, 2.0, 3.0, 4.0, 6.0], how=how)
+    restored = surpyval.from_dict(model.to_dict())
+    assert (restored.alpha, restored.beta) == (model.alpha, model.beta)
+
+
+def test_a_restored_offset_keeps_the_bound_its_data_set():
+    x = [22.0, 25.0, 27.0, 28.0, 30.0, 31.0, 34.0, 38.0]
+    model = Weibull.fit(x, offset=True)
+    assert model.bounds[0] == (None, 22.0)
+    restored = surpyval.from_dict(json.loads(model.to_json()))
+    assert restored.bounds == model.bounds
+    assert surpyval.from_dict(restored.to_dict()).bounds == model.bounds
+    # a model from parameters has no data to set one
+    given = Weibull.from_params([10.0, 2.0], gamma=20.0)
+    assert "offset_bound" not in given.to_dict()
+
+
+@pytest.mark.parametrize(
+    "labels, expected",
+    [
+        ([3, 1, 2], [1, 2, 3]),
+        ([0.5, 1.5, 2.5], [0.5, 1.5, 2.5]),
+        (["b", "a", "c"], ["a", "b", "c"]),
+        (["1", "2", "3"], ["1", "2", "3"]),
+        # (its text is not its value's as a Python float)
+        ([np.float32(0.1), np.float32(0.2), np.float32(0.3)], None),
+    ],
+)
+@pytest.mark.parametrize("fitter", [WeibullFrailty, surpyval.CoxFrailty])
+def test_frailty_group_labels_keep_their_type(fitter, labels, expected):
+    rng = np.random.default_rng(0)
+    groups = [label for label in labels for _ in range(12)]
+    x = rng.weibull(2, 36) * 10
+    model = fitter.fit(x, rng.normal(size=(36, 1)), groups=groups)
+    restored = surpyval.from_dict(json.loads(model.to_json()))
+    if expected is not None:
+        assert restored.group_labels == expected
+        assert [type(v) for v in restored.group_labels] == [
+            type(v) for v in expected
+        ]
+    for label in restored.group_labels:
+        assert restored.sf(5.0, [0.0], group=label) == model.sf(
+            5.0, [0.0], group=label
+        )
+
+
+def _causes_fitted_together():
+    return surpyval.ParametricCompetingRisks.fit_bayes(
+        [12, 25, 31, 40, 44, 52, 60, 71, 80, 80],
+        [1, 2, 1, 1, 2, 1, 2, None, None, None],
+        c=[0, -1, 0, 0, 0, 0, 0, -1, 1, 1],
+        dist=surpyval.Exponential,
+        tl=[0, 0, 0, 10, 0, 0, 0, 0, 0, 0],
+    )
+
+
+def test_causes_fitted_together_keep_their_joint_fit():
+    model = _causes_fitted_together()
+    d = json.loads(model.to_json())
+    restored = surpyval.from_dict(d)
+    fit, back = model.result, restored.result
+    np.testing.assert_equal(back.diagnostics, fit.diagnostics)
+    assert back.priors.to_dict() == fit.priors.to_dict()
+    assert back.default_priors == fit.default_priors
+    assert back.summary() == fit.summary()
+    assert back.waic().elpd == fit.waic().elpd
+    assert back.loo().elpd == fit.loo().elpd
+    np.testing.assert_array_equal(back.mle.params, fit.mle.params)
+    np.testing.assert_array_equal(restored.mle.params, model.mle.params)
+    assert surpyval.from_dict(restored.to_dict()).to_dict() == d
+
+    # A file saved by 0.34 has all of it but the joint fit's entry
+    d = surpyval.serialisation.decode_non_finite(d)
+    del d["joint"]["fit"]
+    old = surpyval.from_dict(d)
+    assert old.result is None and old.mle is None
+    assert old.sf(30.0) == model.sf(30.0)
+    assert "fit" not in old.to_dict()["joint"]
+
+
+def test_an_undefined_log_evidence_is_read_back_as_nan():
+    model = surpyval.HPP.fit_bayes([3.0, 8.0, 20.0, 31.0])
+    assert np.isnan(model.log_evidence)
+    restored = surpyval.from_dict(json.loads(model.to_json()))
+    assert np.isnan(restored.log_evidence)
