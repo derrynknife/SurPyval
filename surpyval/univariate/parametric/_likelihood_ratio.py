@@ -498,6 +498,8 @@ class LikelihoodRatioMixin:
 
     if TYPE_CHECKING:
         params: npt.NDArray
+        _is_fixed_param: Callable[[str], bool]
+        _resolve_param_name: Callable[[str], tuple[bool, int]]
         gamma: float
         lfp_p: float
         f0: float
@@ -608,6 +610,7 @@ class LikelihoodRatioMixin:
             return np.ravel(own)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
+            out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
             self._warn_may_be_short(out, f"on '{name}'", alpha_ci, bound)
         return out
 
@@ -669,6 +672,52 @@ class LikelihoodRatioMixin:
             )
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
         return out
+
+    def _lr_up_to_a_gap(
+        self, out: Any, name: str, alpha_ci: float, bound: str
+    ) -> Any:
+        """The bounds ``out`` on parameter ``name``, an end that went over
+        values that the level rejects brought back to the first of them: the
+        walk out from the estimate goes in steps, and can step over a gap to a
+        second range, near a limit of the family. A warning says that there is
+        one. A walk that stopped at the gap itself is left as it is, and says
+        no more than it did. The family finds the gap (``_lr_parameter_gap``),
+        and no other family has one."""
+        find = getattr(self.dist, "_lr_parameter_gap", None)
+        if find is None or self._lr_extended() is not None:
+            return out
+        level, side = signed_side(alpha_ci, bound)
+        crit = critical_value(level, side)
+        if self._is_fixed_param(name):
+            return out
+        ends = np.array(out, dtype=float)
+        sides = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(side, (1.0,))
+        _, idx = self._resolve_param_name(name)
+        found = find(self, idx, crit, dict(zip(sides, ends)))
+        if found is None:
+            return out
+        way, end, within = found
+        ends[sides.index(way)] = end
+        if self.maximum == "verified":
+            self._warn_apart(name, within, alpha_ci, bound)
+        return ends
+
+    def _warn_apart(
+        self, name: str, within: float, alpha_ci: float, bound: str
+    ) -> None:
+        """Warn that the level allows values of parameter ``name`` past its
+        bound that are not joined to its range, ``within`` one of them."""
+        side = "" if bound == "two-sided" else f", bound={bound!r}"
+        warnings.warn(
+            f"The likelihood-ratio bound on '{name}'"
+            f"{side_text(alpha_ci, bound)} is the end of the range of values "
+            "around the estimate, and this level also allows a separate "
+            f"range further out, with {within:.6g} in it, near a simpler "
+            f"model that the family tends to; bound_check({name!r}, "
+            f"alpha_ci={alpha_ci:g}{side}, values=[{within:.6g}]) shows it.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _lr_out_to_a_second_range(
         self,
