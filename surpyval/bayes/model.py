@@ -2468,7 +2468,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             diagnostics=saved_diagnostics(model_dict.get("diagnostics")),
             exact=model_dict.get("exact"),
         )
-        lz = model.diagnostics.get("log_z")
+        # (saved among the diagnostics, but not one of the fit's)
+        lz = model.diagnostics.pop("log_z", None)
         model._log_z = None if lz is None else float(lz)
         model.unit = model_dict.get("unit")
         return model
