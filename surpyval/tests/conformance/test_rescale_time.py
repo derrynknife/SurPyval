@@ -46,7 +46,7 @@ FACTORS = (0.37, 24.0)  # a duty cycle, and hours to days
 RTOL = 1e-13
 #: The rounding allowed in the time and the parameters, in units in the
 #: last place, where a function is steep (see :func:`_tolerance`).
-ULPS = 8
+ULPS = 4
 
 #: The model classes that have ``rescale_time``.
 CLASSES = frozenset(
@@ -110,7 +110,7 @@ def _tolerance(model, fname, t):
     from the model's own functions, and ``df = h sf`` has that of ``sf``
     besides the hazard's. A Gumbel's ``sf`` is ``exp(-e^z)``: 3,100 where
     it is 1.3e-145. The tolerance is ``RTOL``, or ``ULPS`` such units times
-    the condition number where that is more (above 56)."""
+    the condition number where that is more (above 113)."""
     if fname == "hf":
         return np.full(t.shape, RTOL)
     H, h = np.asarray(model.Hf(t), float), np.asarray(model.hf(t), float)
