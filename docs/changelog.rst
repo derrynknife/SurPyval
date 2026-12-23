@@ -20,7 +20,7 @@ v0.35 (unreleased)
   are not taken yet. A warning that a likelihood-ratio bound on one of these
   functions may be wrong now gives the ``bound_check`` call that checks it.
   On a ``Beta4`` with an end not held, ``bound_check`` no longer says that a
-  bound agrees, on a parameter either: it can miss what the search missed, so
+  bound agrees, on a parameter either: it can miss a part of the region, so
   it says "not confirmed", and the warning names the bootstrap.
   See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
@@ -57,6 +57,33 @@ v0.35 (unreleased)
   ``rmst_cb``.
 
 **Fixed.**
+
+- **A Beta4's likelihood-ratio bounds.** They limit the ends of its support by
+  what the data say of them, no more and no less (#1872):
+
+  - The interval on an end stops at its extreme observation, which the end
+    cannot pass. Where the region reaches it, the interval on ``a`` ran to
+    ``inf`` and that on ``b`` to ``-inf``. The warning now says that the
+    likelihood is unbounded there and what to use instead.
+  - On interval-censored data the bounds on the ends and the shapes could be
+    short of their region: the start of the first interval was taken for a
+    limit on ``a``, and the end of the last for one on ``b``, where the end can
+    be inside the interval. On 200 draws known to 0.05 the 95% upper bound on
+    ``a`` was 0 and is 0.042, and the 95% lower bound on ``alpha`` was 2.31 and
+    is 2.00.
+  - A right-censored time below ``a``, or a left-censored one above ``b``,
+    limits nothing. It was taken to, and no bound was found in a minute.
+  - Where the data do not rule out an end at infinity, bounds that were not
+    found in minutes are found in seconds: the search read a likelihood that
+    rounding decides.
+  - A bound that the unbounded likelihood concerns says so: ``cb``,
+    ``quantile_cb`` and ``mean_cb`` where the region reaches an extreme
+    observation, as the extreme of a function over it is not defined; and the
+    bounds on the parameters that such a fit leaves free, as other values fit
+    as well.
+  - Every finite bound of a ``Beta4`` said in 0.34 that it can be short of its
+    region. That general warning is gone; the ones above come only where they
+    apply.
 
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
@@ -659,31 +686,6 @@ for an option's value.
   old value and its replacement share.
 
 **Fixed.**
-
-- The likelihood-ratio bounds of a ``Beta4`` limit the ends of its support
-  by what the data say of them, no more and no less (#1872):
-
-  - The interval on an end stops at its extreme observation, which the end
-    cannot pass. Where the region reaches it, the interval on ``a`` ran to
-    ``inf`` and that on ``b`` to ``-inf``, each with a warning. The warning
-    now says that the likelihood is unbounded there and what to use
-    instead, as an offset's does at the first failure.
-  - On interval-censored data the bounds on the ends and the shapes could be
-    short of their region with no warning: the start of the first interval
-    was taken for a limit on ``a``, and the end of the last for one on
-    ``b``, where the end can be inside the interval. On 200 draws known to
-    0.05 the 95% upper bound on ``a`` was 0 and is 0.042, and the 95% lower
-    bound on ``alpha`` was 2.31 and is 2.00.
-  - A right-censored time below ``a``, or a left-censored one above ``b``,
-    limits nothing. It was taken to, and no bound was found in a minute.
-  - Where the data do not rule out an end at infinity, bounds that were not
-    found in a minute are found in seconds: the search read a likelihood
-    that rounding decides.
-  - ``cb``, ``quantile_cb`` and ``mean_cb`` by ``method='lr'`` warn where
-    the region reaches the extreme observation: the likelihood is unbounded
-    there, and the extreme of a function over the region is not defined.
-    So do the bounds on the parameters that such a fit leaves free
-    (``param_cb``): they said nothing, and other values fit as well.
 
 - ``mean_cb`` of a regression whose life has a heavy tail (a log-logistic
   with a shape below 2, a log-normal with a sigma above about 2, a Weibull

@@ -122,8 +122,8 @@ likelihood-ratio bound is the end of it.
        too close to the estimate; the warning does not say by how much.
      - Do the check the warning names: a ``bound_check`` call, wherever it
        takes the bound. Elsewhere, compare the bound with the method named.
-   * - ... *can be short of the region's extreme*, or *can be infinite where the
-       region's extreme is not*
+   * - ... *can be short*, or *can be infinite where the region's extreme is
+       not*
      - The search is known to go wrong at times on this model, and nothing showed
        whether it did here.
      - The same.
@@ -357,19 +357,16 @@ it can matter, unless its entry says otherwise:
 - *CrowAMSAA with an inverse Gaussian frailty.* Above 99%, the likelihood-ratio
   upper bound on the cumulative incidence can be a number like 1e151. Read it
   as "no upper bound" (#1863).
-- *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
-  likelihood-ratio bound on an end of the support or on a shape can stop short:
-  on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where
-  the region reaches 2.28. Unless both ends are held, every one says that it
-  can be short. ``bound_check`` can show that it is, but cannot confirm that
-  it is not: it can miss the same part of the region, so it says *not
-  confirmed* there. Compare with ``method="bootstrap"`` (#1872).
-- *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
-  likelihood is then unbounded, with an end of the support on the smallest or
-  the largest observation. The likelihood-ratio interval on that end can run
-  past the observation, to infinity. A bound on a function (``cb``,
+- *The 4-parameter Beta* (``Beta4``), where the data cannot rule out a shape
+  below 1. The likelihood is then unbounded, with an end of the support on the
+  smallest or the largest observation. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
-  region: there is none. Hold the ends if you know them (#1872).
+  region: there is none. A bound on a parameter that such a fit leaves free is
+  where the profile followed from the estimate ends, and values past it fit as
+  well. Each of them says so. Hold the ends if you know them, or fit with
+  ``how="MPS"`` and use its bootstrap bounds (#1872). ``bound_check`` can miss
+  that place too, so it says *not confirmed*, never *agrees*, of a
+  likelihood-ratio bound of any ``Beta4`` unless both ends are held.
 - *ExpoWeibull.* The likelihood-ratio upper bound on the mean can be infinite
   where the right one is not: on one data set it is infinite at 96% and above,
   and the right one at 99% is 42.0. An infinite one says so (#2047).

@@ -104,9 +104,7 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        its functions (``cb``, ``quantile_cb``, ``mean_cb``) covered 0.90
        to 0.96: use those. Its likelihood-ratio bounds on the parameters
        were not studied; the interval on an end of the support stops at
-       its extreme observation, with a warning where the region reaches it
-       (the likelihood is unbounded there). Those on the other
-       parameters and on its functions warn there too.
+       its extreme observation.
 
        On a fit with no finite maximum (an end run onto
        its extreme observation) every bound is refused, whatever its
@@ -116,11 +114,14 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        (#1862). A plot of it draws no band. Refit with ``how="MPS"`` and
        use its bootstrap bounds, or fix the ends where they are known.
 
-       A likelihood-ratio bound can be short of its region, where the data
-       are interval-censored or allow a shape below 1 (#1872). Each one says
-       so unless both ends are held. ``bound_check`` can show that one is
-       short; it cannot confirm that one is not, and does not say so.
-       Compare with ``method="bootstrap"``.
+       A fit with a maximum can still have a likelihood-ratio region that
+       reaches an extreme observation, where the likelihood is unbounded.
+       The bounds that this concerns warn (#1872): one on a function is then
+       as far as the search went, not the end of a region. Hold the ends if
+       you know them, or use ``how="MPS"`` and its bootstrap bounds.
+       ``bound_check`` can show that a likelihood-ratio bound is short; it
+       can miss the same place itself, so it does not confirm one unless
+       both ends are held.
     """
 
     # The Parameters entries the method docstrings below repeat. Edit them
@@ -160,17 +161,16 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
         to, its shape grows without limit."""
         return 4.0 * float(np.finfo(float).eps) * float(params[0] + params[1])
 
-    def _lr_can_be_short(self, fixed: Any) -> str | None:
-        """When a likelihood-ratio bound can be short of its region with
-        nothing else to say so (#1872), which every one then warns of;
-        ``None`` where both ends are among the parameters ``fixed``: that
-        is the two-parameter Beta."""
+    def _lr_check_can_miss(self, fixed: Any) -> str | None:
+        """Why ``bound_check`` cannot confirm a likelihood-ratio bound
+        (#1872); ``None`` where both ends are among the parameters
+        ``fixed``: that is the two-parameter Beta."""
         if {"a", "b"} <= set(fixed):
             return None
         return (
-            "the search can miss a part of a Beta4's region where the data "
-            "are interval-censored, and where they allow a shape below 1, at "
-            "which the likelihood is unbounded"
+            "a Beta4's likelihood is unbounded where an end of its support "
+            "meets the extreme observation with a shape below 1, and a refit "
+            "can stop short of that"
         )
 
     def __init__(self, name: str) -> None:

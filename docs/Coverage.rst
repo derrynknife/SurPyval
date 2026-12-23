@@ -308,8 +308,8 @@ What each verdict means:
 - **not confirmed**, **model not at a maximum** or **refit failed**: the held
   refit, or the model's own fit, reached no verified maximum, or the held
   refit raised, so the check cannot confirm the bound. On a ``Beta4`` with an end not
-  held, a drop that is as expected is *not confirmed* too: the search can miss a
-  part of the region there, and so can the check.
+  held, a drop that is as expected is *not confirmed* too: the check can miss a
+  part of the region there.
 
 A drop agrees when it is within 1e-4 of the one expected, as a share of it. A
 bound short of its region, or past it, by 1% of its distance from the estimate

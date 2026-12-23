@@ -673,43 +673,26 @@ def beta4():
     )
 
 
-def test_a_beta4s_short_bound_is_shown_here(beta4):
-    # Its search stops short on a shape or an end where the data are
-    # interval-censored, and the check after it does not see that (#1872).
-    # When that is mended, this is "agrees" and the warning can go.
-    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
-        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
-    assert check.status == ["short"]
-
-
-def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
-    # (the searches are planted: what is tested is what is said of them)
-    out = np.array([[1.2, 3.4]])
-    for name in ("_param_cb_lr", "_cb_lr", "_summary_cb_lr"):
-        monkeypatch.setattr(ParametricSearches, name, lambda *a, **k: out)
-    says = "can be short of the region's extreme"
-    with pytest.warns(RuntimeWarning, match=says) as said:
-        beta4.param_cb("alpha", method="lr")
-    assert "bound_check(" not in str(said[0].message)
-    assert "method='bootstrap'" in str(said[0].message)
-    for call in (
-        lambda: beta4.cb([0.5], method="lr"),
-        lambda: beta4.quantile_cb(0.5, method="lr"),
-        lambda: beta4.mean_cb(method="lr"),
-    ):
-        with pytest.warns(RuntimeWarning, match=says) as said:
-            call()
-        assert len(said) == 1
-        assert "bound_check(" not in str(said[0].message)
-        assert "method='bootstrap'" in str(said[0].message)
-
-
-def test_an_open_beta4_bound_is_not_said_to_be_short(beta4, monkeypatch):
-    out = np.array([0.0, np.inf])
-    monkeypatch.setattr(ParametricSearches, "_param_cb_lr", lambda *a: out)
+def test_a_beta4s_interval_censored_bound_is_the_regions(beta4):
+    # It was 1.4303, short of the region, as the start of the first interval
+    # was taken for a limit on "a" (#1872). The drop is the one expected and
+    # nothing warns; the check does not confirm it, as it can miss a part of
+    # a Beta4's region itself.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        beta4.param_cb("alpha", method="lr")
+        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.held[0] == pytest.approx(1.365734, rel=1e-5)
+    assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
+    assert check.status == ["not confirmed"], check
+    assert "can miss a part of the region" in str(check)
+
+
+def test_a_short_beta4_bound_is_shown(beta4, monkeypatch):
+    monkeypatch.setattr(
+        ParametricSearches, "_param_cb_lr", lambda *a: np.array([1.43028])
+    )
+    check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.status == ["short"], check
 
 
 def test_a_beta4_with_its_ends_held_is_a_beta_and_says_nothing():

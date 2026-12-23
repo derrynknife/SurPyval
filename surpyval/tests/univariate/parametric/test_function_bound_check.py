@@ -22,6 +22,9 @@ import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
 from surpyval.tests._helpers import fresh_conformance_fit
 from surpyval.univariate.parametric import _bound_check, _function_check
+from surpyval.univariate.parametric._likelihood_ratio import (
+    ParametricSearches,
+)
 
 X = np.array([2.9, 4.4, 5.8, 6.7, 8.1, 9.0, 10.4, 11.9, 13.6, 17.2])
 C = np.array([0, 0, 1, 0, 0, 0, 1, 0, 0, 1])
@@ -253,28 +256,40 @@ def test_an_additive_fit_with_a_redundant_column():
     assert check.status == ["short", "agrees"], check
 
 
-def test_a_beta4s_bound_is_never_confirmed():
-    # The search misses a part of the region near the poles of the
-    # likelihood, and so does the check: the drop at this bound is as
-    # expected, and a point of the region goes past it.
+def test_a_beta4s_bound_is_never_confirmed(monkeypatch):
+    # The refits miss a part of the region near the poles of the
+    # likelihood: the drop at this bound (0.34's) is as expected, and a
+    # point of the region goes past it.
     x = np.random.default_rng(11).beta(3, 4, 60) * 5 + 1
     model = surv.Beta4.fit(x)
     at, inside = 3.2159152585757536, [0.97919, 0.85694, 1.633688, 4.787615]
     other = model.with_params(inside)
     drop = 2 * (-np.log(other.df(x)).sum() - model.neg_ll())
-    with pytest.warns(RuntimeWarning, match="can be short") as said:
-        check = model.bound_check(at, on="sf", bound="upper", alpha_ci=0.025)
+    asked = {"on": "sf", "bound": "upper", "alpha_ci": 0.025}
+    with monkeypatch.context() as patch:
+        short = np.array([0.53892957])
+        patch.setattr(ParametricSearches, "_cb_lr", lambda *a: short)
+        check = model.bound_check(at, **asked)
     assert drop < check.expected
     assert other.sf(at) > check.held[0] + 0.004
+    assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
     assert check.status == ["not confirmed"], check
     assert check.agrees is False
-    assert "allow a shape below 1" in str(check)
+    assert "with a shape below 1" in str(check)
     assert "did not reach" not in str(check)
+
+
+def test_a_beta4s_bound_at_the_corner_warns_and_names_no_check():
+    # (the bound itself says that the region reaches the poles)
+    x = np.random.default_rng(11).beta(3, 4, 60) * 5 + 1
+    model = surv.Beta4.fit(x)
+    with pytest.warns(RuntimeWarning, match="likelihood is unbounded") as said:
+        model.cb(
+            3.2159152585757536, bound="upper", alpha_ci=0.025, method="lr"
+        )
     text = " ".join(str(w.message) for w in said)
     assert "bound_check" not in text and "status this check" not in text
-    assert "method='bootstrap'" in text
-    # (nor is one on a parameter)
-    with pytest.warns(RuntimeWarning, match="can be short"):
+    with pytest.warns(RuntimeWarning, match="likelihood is unbounded"):
         check = model.bound_check("alpha")
     assert "agrees" not in check.status, check
 
