@@ -1068,6 +1068,20 @@ turnbull_estimator, hr, stages
         at = np.array([float(getval(rate)) for rate in rates])
         return not np.isfinite(at).all() or bool((at == 0).any())
 
+    def _lr_function_can_be_short(self, rates: Any) -> str | None:
+        """When a likelihood-ratio bound on a function (``cb``,
+        ``quantile_cb``, ``mean_cb``, ...) can be short of its region:
+        three stages or more, two of them fitted equal. (Equal ones agree
+        to 5e-5 in the fits measured, and the others differ by over half.)
+        The bounds on a rate were not short in any."""
+        ordered = np.sort(np.asarray(rates, dtype=float))
+        if ordered.size < 3 or np.min(np.diff(ordered) / ordered[1:]) > 1e-3:
+            return None
+        return (
+            "two of the fit's three or more stages have equal rates, and the "
+            "search can stop where they part"
+        )
+
     def _off_the_edge(self, rates: tuple) -> tuple:
         """``rates`` with one of 0 or infinity (:meth:`_at_an_edge`) held
         just off it, where every function has its limit to rounding: for a

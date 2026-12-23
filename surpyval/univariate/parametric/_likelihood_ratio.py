@@ -556,7 +556,9 @@ class LikelihoodRatioMixin:
             return np.ravel(own)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
-            self._warn_may_be_short(out, f"on '{name}'", alpha_ci, bound)
+            self._warn_may_be_short(
+                out, f"on '{name}'", alpha_ci, bound, function=False
+            )
         return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
@@ -595,7 +597,12 @@ class LikelihoodRatioMixin:
         return out
 
     def _warn_may_be_short(
-        self, out: Any, where: str, alpha_ci: float, bound: str
+        self,
+        out: Any,
+        where: str,
+        alpha_ci: float,
+        bound: str,
+        function: bool = True,
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
@@ -603,9 +610,11 @@ class LikelihoodRatioMixin:
         and on a fit that a limit of the family is better than, or that ran
         off to one (``_below_a_limit``): the check after a search looks
         near the bound and within the limits the search had, so it cannot
-        see it. An end at the edge of its space (``_short_of_its_edge``) is
-        not one that can be short, nor is a one-sided bound at one half,
-        the estimate."""
+        see it. A family whose bounds on a ``function`` alone can be short,
+        by the fit's parameters, and on which ``bound_check`` sees it, says
+        so by ``_lr_function_can_be_short``. An end at the edge of its space
+        (``_short_of_its_edge``) is not one that can be short, nor is a
+        one-sided bound at one half, the estimate."""
         from ._bootstrap import _fixed
 
         if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
@@ -615,6 +624,9 @@ class LikelihoodRatioMixin:
         how = "short of the region's extreme"
         says = getattr(self.dist, "_lr_can_be_short", None)
         why = None if says is None else says(_fixed(self))
+        says = getattr(self.dist, "_lr_function_can_be_short", None)
+        if why is None and function and says is not None:
+            why = says(self.params)
         if why is None:
             how, why = self._below_a_limit(alpha_ci, bound, how)
         if why is not None:

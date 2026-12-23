@@ -641,3 +641,46 @@ def test_issue_1993_what_a_search_asks_for_at_such_rates():
     never = np.array([0.0, 1.0, 0.3])
     np.testing.assert_allclose(problem.function("sf")(t, *never), 1.0)
     assert mean(never) > 1e100
+
+
+def test_issue_1993_a_bound_on_a_function_with_equal_rates_warns():
+    # A sample whose fit has three equal rates gave a 99% lower bound on
+    # sf(5) 0.93% short of its region with nothing said; bound_check sees
+    # it. Every bound on a function says so there, none on a rate, nor any
+    # of a fit whose rates differ or that has two stages.
+    says = Hypoexponential._lr_function_can_be_short
+    assert "equal rates" in says([0.355, 0.355, 0.355])
+    assert "equal rates" in says([0.24, 2.4, 0.24001])
+    assert says([0.2, 0.5, 1.4]) is None
+    assert says([0.2, 0.2]) is None
+
+    model, _, _ = _three_stages()
+    out = np.array([[0.6, 0.8]])
+
+    def said(**kwargs):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model._warn_may_be_short(out, "on sf", 0.01, "two-sided", **kwargs)
+        return [str(w.message) for w in caught]
+
+    (text,) = said()
+    assert "can be short of the region's extreme" in text
+    assert "equal rates" in text
+    assert said(function=False) == []
+
+
+def test_issue_1993_the_warning_reaches_the_user_with_bound_check(
+    monkeypatch,
+):
+    # (the search's own answer given: it takes a minute)
+    model, _, _ = _three_stages()
+    monkeypatch.setattr(
+        type(model._lr_searches()),
+        "_summary_cb_lr",
+        lambda self, fns, *args, **kwargs: np.array([[7.1808, 11.5638]]),
+    )
+    with pytest.warns(RuntimeWarning, match="equal rates") as caught:
+        model.mean_cb(method="lr")
+    assert len(caught) == 1
+    assert "bound_check(on='mean', alpha_ci=0.05)" in str(caught[0].message)
+    assert caught[0].filename == __file__
