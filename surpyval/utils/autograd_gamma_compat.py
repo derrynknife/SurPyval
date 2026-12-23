@@ -987,6 +987,64 @@ def _beta_b_sum_log(
     return log_t0 + log_total
 
 
+#: ``_sum_down`` takes its terms in blocks for this many rows or fewer; for
+#: more a step of all of them at once is as quick, and needs no block.
+_B_SUM_ROWS = 256
+#: The most terms in a block.
+_B_SUM_BLOCK = 2048
+
+
+def _sum_down(
+    a: npt.NDArray, beta: npt.NDArray, y: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    r"""The sum :math:`1 + r(\beta) + r(\beta) r(\beta - 1) + \dots`,
+    :math:`r(\beta) = \beta / (y (a + \beta - 1))`, over the shapes
+    :math:`\beta \geq 1`, for the 1-D ``a``, ``beta`` and ``y``: the shape
+    each stopped at, its sum, and whether its terms had died out (within
+    ``_B_SUM_TERMS`` terms). For a few rows the terms are taken in blocks,
+    by cumulative products and sums, which go in order and so round as
+    the steps one by one do: those took 0.2 s for 20,000 terms (#2043)."""
+    beta, total = np.array(beta, dtype=float), np.ones(a.shape)
+    term, done = np.ones(a.shape), np.zeros(a.shape, dtype=bool)
+    taken, size = 0, 32
+    going = beta >= 1.0
+    while taken < _B_SUM_TERMS and np.count_nonzero(going) > _B_SUM_ROWS:
+        ratio = np.where(going, beta / (y * (a + beta - 1.0)), 1.0)
+        term = np.where(going, term * ratio, term)
+        beta = np.where(going, beta - 1.0, beta)
+        total = np.where(going, total + term, total)
+        done |= going & (term <= 1e-17 * total)
+        going = ~done & (beta >= 1.0)
+        taken += 1
+    live = np.flatnonzero(going)
+    while live.size and taken < _B_SUM_TERMS:
+        size = min(size, _B_SUM_TERMS - taken)
+        betas = np.ones((live.size, size + 1))
+        betas[:, 0] = beta[live]
+        betas = np.subtract.accumulate(betas, axis=1)
+        now = betas[:, :-1]
+        terms, totals = np.empty_like(betas), np.empty_like(betas)
+        terms[:, 0], totals[:, 0] = term[live], total[live]
+        # (the shapes past a row's last are worked out too, and not used)
+        with np.errstate(all="ignore"):
+            terms[:, 1:] = now / (y[live, None] * (a[live, None] + now - 1.0))
+            terms = np.multiply.accumulate(terms, axis=1)
+            totals[:, 1:] = terms[:, 1:]
+            totals = np.add.accumulate(totals, axis=1)
+            died = terms[:, 1:] <= 1e-17 * totals[:, 1:]
+        stop = died | ~(betas[:, 1:] >= 1.0)
+        stopped = stop.any(axis=1)
+        last = np.where(stopped, stop.argmax(axis=1), size - 1)
+        row = np.arange(live.size)
+        beta[live] = betas[row, last + 1]
+        term[live], total[live] = terms[row, last + 1], totals[row, last + 1]
+        done[live] = died[row, last]
+        live = live[~stopped]
+        taken += size
+        size = min(4 * size, _B_SUM_BLOCK)
+    return beta, total, done
+
+
 def beta_b_sum_parts(
     a: npt.NDArray, b: npt.NDArray, x: npt.NDArray, y: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -996,19 +1054,7 @@ def beta_b_sum_parts(
     :math:`y (a + b - 1) / a` over the sum (``NegativeBinomial.hf``)."""
     beta = b - 1.0
     log_t0 = np.log(a / (a + beta)) + log_binomial_mass(a, beta, x, y)
-    total = np.ones_like(a)
-    term = np.ones_like(a)
-    done = np.zeros(a.shape, dtype=bool)
-    for _ in range(_B_SUM_TERMS):
-        # the next term, at beta - 1, while that is a shape (>= 0)
-        live = ~done & (beta >= 1.0)
-        if not np.any(live):
-            break
-        ratio = np.where(live, beta / (y * (a + beta - 1.0)), 1.0)
-        term = np.where(live, term * ratio, term)
-        beta = np.where(live, beta - 1.0, beta)
-        total = np.where(live, total + term, total)
-        done |= live & (term <= 1e-17 * total)
+    beta, total, done = _sum_down(a, beta, y)
     # the terms ran out (beta below 1) before they died out: the rest is
     # I_x(a, beta), 0 at beta = 0 (a whole b)
     log_total = np.log(total)
