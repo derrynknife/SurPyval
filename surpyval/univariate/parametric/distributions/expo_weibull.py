@@ -863,6 +863,127 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         found = min(found, (float(past.fun), *at))
         return limit(*found)
 
+    def _fit_numerically(
+        self,
+        model: Any,
+        fitting_info: Any,
+        surv_data: SurpyvalData,
+        tl: Any,
+        tr: Any,
+        how: str,
+        offset: bool,
+        zi: bool,
+        lfp: bool,
+        fixed: dict[str, float] | None,
+        heuristic: str,
+        init: Any,
+        rr: str,
+        on_d_is_0: bool,
+        turnbull_estimator: str,
+    ) -> dict:
+        """The base's; and where a maximum-likelihood search of the times
+        alone verified no maximum with ``mu`` above 1, one more from the
+        best member on the ridge to the Frechet limit
+        (``_best_on_the_ridge``). Its answer is taken where it is a
+        verified maximum, and no less likely."""
+
+        def search(info: dict, start: Any) -> dict:
+            return super(ExpoWeibull_, self)._fit_numerically(
+                model,
+                info,
+                surv_data,
+                tl,
+                tr,
+                how,
+                offset,
+                zi,
+                lfp,
+                fixed,
+                heuristic,
+                start,
+                rr,
+                on_d_is_0,
+                turnbull_estimator,
+            )
+
+        results = search(fitting_info, init)
+        neg_ll = float(results.get("_neg_ll", onp.nan))
+        if (
+            how != "MLE"
+            or offset
+            or zi
+            or lfp
+            or fixed
+            or results.get("_verified", True)
+            or not onp.isfinite(neg_ll)
+            or not results["params"][2] > 1.0
+        ):
+            return results
+        start = self._best_on_the_ridge(surv_data, float(model.hr), neg_ll)
+        if start is None:
+            return results
+        info: dict = {}
+        again = search(info, start)
+        better = again.get("_neg_ll", onp.inf) <= neg_ll
+        if again.get("_verified", False) and better:
+            fitting_info.clear()
+            fitting_info.update(info)
+            results = again
+        model.fitting_info = fitting_info
+        return results
+
+    def _best_on_the_ridge(
+        self, data: SurpyvalData, hr: float, reached: float
+    ) -> npt.NDArray | None:
+        """The parameters of the best member on the ridge to the Frechet
+        limit, at a hazard ratio ``hr``, or ``None`` where its negative
+        log-likelihood is no lower than ``reached``, a search's own, and
+        than the limit's.
+
+        A search that goes out along the ridge can have its maximum ahead
+        of it, at a ``mu`` of 1e4 to 1e30: the likelihood is so nearly
+        level in ``log(mu)`` that Newton's test on the way reads a
+        parameter running off, and the search ends (``_Judge.watch``). On
+        28 lives it stopped at ``mu`` = 8e5, 0.0018 below a maximum at
+        4.6e7 that the same search verifies when it starts beside it. In
+        the ridge's own coordinates (``_to_the_frechet``) the maximum is
+        an ordinary one."""
+        from scipy.optimize import minimize
+
+        with ignoring_warnings(), onp.errstate(all="ignore"):
+            try:
+                limit = _Frechet._fit_from_surpyval_data(data)
+            except (ValueError, ArithmeticError):
+                return None
+            at = onp.asarray(limit.params, dtype=float)
+            if hr == 1:
+                # (no lower than the limit itself, there is no maximum on
+                # the way to it)
+                reached = min(reached, float(limit._neg_ll))
+            if not onp.isfinite(at).all():
+                return None
+
+            def on_the_ridge(z: npt.NDArray) -> npt.NDArray:
+                return _to_the_frechet(at, onp.array([*z[:2], onp.exp(z[2])]))
+
+            def neg_ll(z: npt.NDArray) -> float:
+                theta = on_the_ridge(z)
+                value = float(
+                    self._neg_ll_func(data, *theta, 0.0, 0.0, 1.0, hr=hr)
+                )
+                return value if onp.isfinite(value) else 1e300
+
+            found = minimize(
+                neg_ll,
+                [0.0, 0.0, onp.log(0.04)],
+                method="Nelder-Mead",
+                options={"xatol": 1e-4, "fatol": 1e-8, "maxfev": 600},
+            )
+            if not found.fun < reached - 1e-9 * max(1.0, abs(reached)):
+                return None
+            best = on_the_ridge(found.x)
+        return best if onp.isfinite(best).all() and (best > 0).all() else None
+
     def _parameter_initialiser(
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
