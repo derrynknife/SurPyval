@@ -36,6 +36,7 @@ from surpyval.utils.warnings import ignoring_warnings
 from ._accelerated_analysis import AcceleratedLifeAnalysisMixin
 from ._concordance import ConcordanceMixin
 from ._covariate_link import CovariateLink
+from ._discrete_baseline import is_discrete
 from ._inference import InferenceMixin
 from ._partial_effects import PartialEffectsMixin
 from ._penalised import PenalisedModelMixin
@@ -2021,6 +2022,9 @@ class ParametricRegressionModel(
             for j in np.flatnonzero(known):
                 dist_params = self.model._dist_params_at(rows[j], params)
                 out[j] = float(dist.mean(*(float(v) for v in dist_params)))
+        elif is_discrete(self.distribution):
+            rows_c = np.asarray(self._centred(rows[known]), dtype=float)
+            out[known] = self._mean_at(rows_c, self._eval_params())
         else:
             from .tvc_schedule import StepSchedule
 

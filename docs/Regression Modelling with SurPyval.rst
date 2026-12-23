@@ -2121,6 +2121,62 @@ global generator, so ``np.random.seed`` reproduces it):
     assert np.allclose(demo.phi([[0.0], [1.0]]), [1, np.exp(demo.params[2])])
     assert sim_Z.ravel().tolist() == [0.0] * 5 + [1.0] * 5
 
+A discrete baseline: lives in whole counts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Lives counted in cycles, landings or shifts can take a discrete baseline:
+``PH`` and ``PO`` accept ``DiscreteWeibull``, ``Geometric``,
+``NegativeBinomial``, ``BetaGeometric``, ``Poisson`` and
+``Discretize(distribution)``. A failure at count :math:`k` then has the
+probability
+
+.. math::
+
+   P(T = k \mid Z) = S(k - 1 \mid Z) - S(k \mid Z),
+   \qquad S(k \mid Z) = S_0(k)^{e^{\beta'Z}} \text{ for PH},
+
+and ``df`` is that probability, ``hf`` the chance of failing at a count
+having survived the ones before it, ``qf`` the first count by which the
+fraction ``p`` has failed, and ``random`` draws whole counts.
+
+.. jupyter-execute::
+
+    from surpyval import PH, DiscreteWeibull
+
+    rng = np.random.default_rng(1)
+    hot = rng.integers(0, 2, 300)
+    # S(k | Z) = 0.9 ** (exp(0.6 Z) k ** 1.4)
+    H = -np.log(rng.random(300)) * np.exp(-0.6 * hot)
+    cycles = np.ceil((H / -np.log(0.9)) ** (1 / 1.4))
+
+    counts = PH(DiscreteWeibull).fit(cycles, Z=hot)
+    print('q, beta, coef_0:', counts.params.round(3))
+    print('P(T = 1..4 | hot):', counts.df([1, 2, 3, 4], Z=[1]).round(3))
+    print('median life, hot:', counts.qf(0.5, Z=[1]),
+          'cycles, 95% bounds', counts.quantile_cb(0.5, Z=[1]))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose(counts.params, [0.919, 1.494, 0.615], atol=2e-3)
+    assert np.isclose(counts.df(np.arange(1, 200), Z=[1]).sum(), 1.0)
+
+It is the *cumulative* hazard that :math:`e^{\beta'Z}` multiplies: the
+probability of failing at a count, :math:`1 - (1 - h_0(k))^{e^{\beta'Z}}`,
+cannot be multiplied and stay below 1. So ``PH(DiscreteWeibull)`` is
+``WeibullPH`` fitted with each failure at count :math:`k` as the interval
+:math:`(k - 1, k]`, and ``PH(Geometric)`` is ``DiscreteTimeRegression`` with
+``baseline="constant"``; use :doc:`Discrete-Time Hazard Regression` for a
+baseline left free.
+
+The data must be whole numbers, and so must the times at which a covariate
+changes in ``fit_tvc`` and the ``_tvc`` predictions. Every bound (Wald,
+``"lr"``, ``"bootstrap"``) is available; those on ``qf`` are the counts at
+which the bounds on ``ff`` reach ``p``. The other families (AFT, additive
+hazards, shared frailty) refuse a discrete baseline, as do ``fit_bayes``,
+``diagnose``, ``mean_tvc`` and ``qf_tvc``, each saying what to use instead.
+
 A custom covariate function
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

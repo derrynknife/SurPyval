@@ -195,8 +195,9 @@ What it does not do
 - Covariates that change from count to count (natural on person-period
   rows) are not taken yet: each unit has one row of covariates.
 - The discrete Weibull with covariates (a hazard ratio on its
-  :math:`q^{k^\beta}`) is not a binomial regression and is not built; the
-  log baseline is the smooth alternative here.
+  :math:`q^{k^\beta}`) is not a binomial regression: it is
+  ``PH(DiscreteWeibull)``, which also takes left- and interval-censored
+  and truncated counts (:doc:`Regression Modelling with SurPyval`).
 - With separation (a covariate level with no failure) the fit refuses; a
   penalised (Firth) fit is not built.
 

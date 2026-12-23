@@ -86,6 +86,7 @@ from surpyval.univariate.regression._aliasing import (
     warn_collected,
 )
 from surpyval.univariate.regression._closed_form_qf import closed_form_times
+from surpyval.univariate.regression._discrete_baseline import refuse_on_counts
 from surpyval.univariate.regression.kinds import (
     ACCELERATED_LIFE,
     ADDITIVE_HAZARD,
@@ -167,6 +168,13 @@ def _cause_fitters(model: Any, causes: list) -> dict:
                 "(Cox) model of each cause use "
                 "CompetingRisksProportionalHazards.".format(fitter, k)
             )
+        refuse_on_counts(
+            getattr(fitter, "dist", None),
+            f"Competing risks regression (cause {k!r})",
+            "two causes can tie at a count, and the incidence of each is a "
+            "sum over the counts, where this model integrates. Use a "
+            "continuous baseline, such as WeibullPH.",
+        )
     return fitters
 
 

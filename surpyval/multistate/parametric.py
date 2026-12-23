@@ -182,6 +182,9 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )
+    from surpyval.univariate.regression._discrete_baseline import (
+        refuse_on_counts,
+    )
     from surpyval.univariate.regression.regression_data import (
         DataFrameRegressionMixin,
     )
@@ -220,6 +223,13 @@ def _fitters(dist: Any, tm: TransitionMatrix, regression: bool) -> list:
             raise ValueError(
                 f"'{arg}' must be {what} (for every transition, or one per "
                 f"transition in a dict); got {fitter!r} for {pair!r}."
+            )
+        if regression:
+            refuse_on_counts(
+                getattr(fitter, "dist", None),
+                f"Multi-state regression (transition {pair!r})",
+                "its state probabilities integrate a continuous hazard. "
+                "Use a continuous baseline, such as WeibullPH.",
             )
     return out
 
