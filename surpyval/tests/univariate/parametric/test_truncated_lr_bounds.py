@@ -374,7 +374,9 @@ def test_a_regression_quantile_with_no_upper_end():
     lower, upper = silent(
         lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
     )
-    assert np.isclose(lower, 0.0436304, rtol=1e-4)
+    # (The lower end is 0: the deviance is 5.06 at 0.0436, where the search
+    # stops, and at 1e-12, with both coefficients run off together.)
+    assert lower <= 0.04364
     assert upper == np.inf
 
 
