@@ -32,13 +32,24 @@ FITTERS = {
     "Logistic": sp.LogisticAH,
     "Gamma": sp.GammaAH,
     "Gompertz": sp.AH(sp.Gompertz),
+    "LogLogistic": sp.AH(sp.LogLogistic),
+    "GumbelLEV": sp.AH(sp.GumbelLEV),
+    "InverseGaussian": sp.AH(sp.InverseGaussian),
+    "BirnbaumSaunders": sp.AH(sp.BirnbaumSaunders),
+    "ExpoWeibull": sp.AH(sp.ExpoWeibull),
+    "GeneralizedGamma": sp.AH(sp.GeneralizedGamma),
+    "GeneralizedF": sp.AH(sp.GeneralizedF),
 }
+#: Baselines whose fit to the fixture runs off, and so is not verified:
+#: only the limit of their likelihood is tested on it.
+RUN_OFF = ("ExpoWeibull", "GeneralizedGamma", "GeneralizedF")
+FITTED = [name for name in FITTERS if name not in RUN_OFF]
 #: A spread at which each baseline is at its limit in doubles, and how
 #: close its log-likelihood then is to the limit's. (A Gamma's mean,
 #: alpha / beta, is x* to 1e-16 of it, and a Gompertz's cumulative hazard
 #: overflows past a shape of 709 / x*.)
 FAR = {name: (1e-8, 1e-6) for name in FITTERS}
-FAR["Gamma"] = (1e-6, 1e-4)
+FAR["Gamma"] = FAR["InverseGaussian"] = (1e-6, 1e-4)
 
 
 def _quiet(fit, *args, **kwargs):
@@ -139,7 +150,7 @@ def test_the_weibull_ridge_is_the_closed_forms():
 # ---------------------------------------------------------------------------
 # Every baseline, on the package's own likelihood
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("name", [k for k in FITTERS if k != "Gompertz"])
+@pytest.mark.parametrize("name", [k for k in FITTED if k != "Gompertz"])
 def test_the_likelihood_is_higher_along_the_ridge_than_at_the_fit(name):
     model = _fit_with(name)
     ridge = _ridge(model)
@@ -188,7 +199,9 @@ def _every_kind_of_row():
 @pytest.mark.parametrize("name", list(FITTERS))
 def test_the_limit_is_the_packages_on_every_kind_of_row(name):
     fitter, data = FITTERS[name], _every_kind_of_row()
-    ridge = find_ridge(fitter, data, [1.0, 1.0, -0.3, -0.3], set())
+    ridge = find_ridge(
+        fitter, data, [1.0] * fitter.k_dist + [-0.3, -0.3], set()
+    )
     assert ridge.failures == 2
     eps, close = (1 / 650, 0.02) if name == "Gompertz" else FAR[name]
     nll = fitter.neg_ll(data, *ridge.path.params(1.0, eps), *ridge.coef)
@@ -215,14 +228,15 @@ def test_the_limit_is_a_model_where_the_last_failures_effect_is_negative(
     data = SurpyvalData(x, c)
     data.add_covariates(z[:, None])
     fitter = FITTERS[name]
-    ridge = find_ridge(fitter, data, [1.0, 1.0, 0.1], set())
+    k = fitter.k_dist
+    ridge = find_ridge(fitter, data, [1.0] * k + [0.1], set())
     lowest = np.min(z[x == x[last]])
     assert ridge.path.H + x[last] * lowest * ridge.coef[0] >= 0
     eps, close = (x[last] / 650, 0.02) if name == "Gompertz" else FAR[name]
     nll = fitter.neg_ll(data, *ridge.path.params(x[last], eps), *ridge.coef)
     assert -float(nll) == pytest.approx(ridge.log_likelihood(eps), abs=close)
     # Held where it does so, there is a ridge still, of a height not known
-    held = find_ridge(fitter, data, [1.0, 1.0, 2.0], {2})
+    held = find_ridge(fitter, data, [1.0] * k + [2.0], {k})
     assert np.isnan(held.level) and held.coef[0] == 2.0
 
 
@@ -268,13 +282,38 @@ def test_the_allowed_coefficients_are_a_linear_programmes(center):
     assert 50 < found < 450
 
 
-@pytest.mark.parametrize("name", list(FITTERS))
+@pytest.mark.parametrize("name", FITTED)
 def test_a_fit_with_a_ridge_is_a_local_maximum(name):
     model = _fit_with(name)
     assert model.maximum == "local maximum"
     assert (
         "Maximum             : local. The likelihood has no highest point"
     ) in repr(model)
+
+
+def _on_the_unit_interval():
+    # 60 lives between 0 and 1, of a hazard that a covariate adds to
+    rng = np.random.default_rng(3)
+    z = rng.uniform(0.2, 1.5, 60)
+    x = np.minimum(rng.beta(3, 2, 60), rng.exponential(1 / (0.8 * z)))
+    return x, z[:, None]
+
+
+def test_a_beta_baseline_has_a_ridge():
+    x, Z = _on_the_unit_interval()
+    model = _quiet(sp.AH(sp.Beta).fit, x, Z)
+    ridge = _ridge(model)
+    nll = [
+        float(
+            model.model.neg_ll(
+                model.data, *ridge.path.params(x.max(), e), *ridge.coef
+            )
+        )
+        for e in (1e-4, 1e-5)
+    ]
+    assert nll[0] - nll[1] == pytest.approx(np.log(10.0), abs=1e-3)
+    assert -nll[1] == pytest.approx(ridge.log_likelihood(1e-5), abs=1e-3)
+    assert model.maximum == "local maximum"
 
 
 @pytest.mark.parametrize("name", ["Gumbel", "Weibull", "Logistic"])

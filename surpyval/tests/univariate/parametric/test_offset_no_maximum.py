@@ -492,3 +492,32 @@ def test_630_ordinary_mps_fits_are_verified_and_silent():
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             sp.Weibull.fit(x, how="MPS", **kwargs)
+
+
+@pytest.mark.parametrize("form", ["lfp", "zi"])
+def test_issue_2043_no_spacings_for_a_share_or_zeros(form):
+    # how='MPS' takes neither, so neither the fit's warning nor the
+    # likelihood-ratio refusal may send there
+    x = 5 + 10 * np.random.default_rng(1).weibull(0.6, 12)
+    c = np.zeros(12)
+    if form == "lfp":
+        x, c = np.r_[x, np.full(5, x.max())], np.r_[c, np.ones(5)]
+    else:
+        x, c = np.r_[np.zeros(3), x], np.zeros(15)
+    kwargs = {"c": c, "offset": True, form: True}
+    with pytest.raises(ValueError, match="only be made with MLE"):
+        sp.Weibull.fit(x, how="MPS", **kwargs)
+    with pytest.warns(UserWarning) as rec:
+        fit = sp.Weibull.fit(x, **kwargs)
+    with pytest.raises(ValueError, match="unbounded") as no:
+        fit.param_cb("beta", method="lr")
+    # (a zero-inflated fit's own warning is that it is not verified)
+    if form == "lfp":
+        assert "No finite maximum" in str(rec[0].message)
+        assert "fixed={'gamma': value}" in str(rec[0].message)
+    assert "fixed={'gamma': value}" in str(no.value)
+    assert not any("MPS" in str(w.message) for w in rec)
+    assert "MPS" not in str(no.value)
+    # which does
+    held = sp.Weibull.fit(x, fixed={"gamma": 4.9}, **kwargs)
+    assert np.all(np.isfinite(held.param_cb("beta", method="lr")))

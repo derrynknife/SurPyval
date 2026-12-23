@@ -33,6 +33,7 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
+from types import FunctionType
 from typing import Any, cast
 
 import autograd.numpy as np
@@ -95,6 +96,12 @@ _LR_LEVEL = 0.05
 #: How far below 1 the searches take the limited share.
 _LR_SHARE_HAIR = 1e-9
 
+#: The survival, with every unit able to fail, below which that hair can
+#: show in a bound (``ExtendedLikelihoodRatio._lr_with_whole_share``), and
+#: the least share of a bound that it is then moved by.
+_LR_SMALL_SURVIVAL = 0.05
+_LR_MOVED = 1e-6
+
 #: How many times smaller a spread the searches that start from the limited
 #: share that failed also start from: where fewer units fail, those that do
 #: are closer together.
@@ -141,6 +148,159 @@ _RIDGES: dict[str, tuple[Callable, Callable, tuple[Callable, Callable]]] = {
 }
 
 
+def _untraced(fn: Any, made: dict[int, Any]) -> Any:
+    """The formula ``fn`` as it runs on inputs that autograd is not
+    tracing (``parametric_fitter._plain_numpy_clone``), with the package's
+    helpers it calls taken so too: each is the same code with autograd's
+    primitives unwrapped, so the values are the same to the bit. ``made``
+    holds those done, by the function."""
+    from .parametric_fitter import _plain_numpy_clone
+
+    if id(fn) not in made:
+        made[id(fn)] = clone = _plain_numpy_clone(fn)
+        names = clone.__globals__
+        for key in fn.__code__.co_names:
+            helper = names.get(key)
+            if (
+                isinstance(helper, FunctionType)
+                and helper.__module__.startswith("surpyval.")
+                and helper.__closure__ is None
+            ):
+                names[key] = _untraced(helper, made)
+    return made[id(fn)]
+
+
+class _QuickLikelihood:
+    """The log-likelihood of exact, right- and left-censored times under
+    an offset or a limited failure population (or both), without the
+    checks that cannot change its value.
+
+    The searches take tens of thousands of likelihoods, and three
+    quarters of each one's time went on wrappers: every function's look
+    for missing times, for times outside the support and for autograd's
+    boxes. This evaluates the terms of ``ParametricFitter.ll_observed``,
+    ``ll_right_censored`` and ``ll_left_censored`` as they do, in the same
+    order, by the functions inside those wrappers, so its value is theirs
+    to the last bit. Where a check could matter (an exact time at or
+    outside the support's edge once the offset is taken off, a parameter
+    that is not a number) it gives ``None``, and the distribution's own
+    likelihood is asked."""
+
+    def __init__(self, dist: Any, data: Any) -> None:
+        self.dist = dist
+        self.low, self.high = (float(v) for v in dist.support)
+
+        def term(x: Any, n: Any) -> tuple | None:
+            x = onp.atleast_1d(onp.array(x))
+            return None if x.size == 0 else (x, onp.asarray(n))
+
+        self.exact = term(data.x_o, data.n_o)
+        self.right = term(data.x_r, data.n_r)
+        self.left = term(data.x_l, data.n_l)
+        terms = [t for t in (self.exact, self.right, self.left) if t]
+        self.last = max(float(x.max()) for x, _ in terms)
+        self.first = onp.inf if not self.exact else float(self.exact[0].min())
+        self.fns = {
+            name: self._inside(dist, name)
+            for name in ("log_df", "log_sf", "log_ff", "ff")
+        }
+
+    @staticmethod
+    def _inside(dist: Any, name: str) -> Callable[..., Any]:
+        """The function ``name`` of ``dist`` inside its checks, called as
+        ``f(dist, x, *params)``."""
+        own = getattr(type(dist), name)
+        checked = getattr(own, "_unchecked", None)
+        inside = None
+        if checked is not None and checked[0] is own:
+            inside = getattr(checked[1], "_inside", None)
+        if inside is None:
+            return own
+        if getattr(inside, "_untraced_plain", False):
+            return _untraced(inside.__wrapped__, {})
+        return inside
+
+    @classmethod
+    def of(cls, searches: Any) -> _QuickLikelihood | None:
+        """That of the model of ``searches``, or ``None`` where it has a
+        hazard ratio, zero inflation, intervals or truncation, or a
+        likelihood that is not ``ParametricFitter``'s own of a fixed
+        support."""
+        from .parametric_fitter import ParametricFitter
+
+        dist, data = searches.dist, searches.surv_data
+        if (
+            not isinstance(dist, ParametricFitter)
+            or dist.discrete
+            or searches.hr != 1
+            or searches._f0_idx is not None
+            or len(data.n_i)
+            or len(data.n_t_unique)
+            or onp.isnan(onp.asarray(dist.support, dtype=float)).any()
+            or any(
+                getattr(getattr(dist, name), "__func__", None)
+                is not getattr(ParametricFitter, name)
+                for name in _LIKELIHOOD_PARTS
+            )
+        ):
+            return None
+        x = onp.concatenate(
+            [
+                onp.ravel(v).astype(float)
+                for v in (data.x_o, data.x_r, data.x_l)
+            ]
+        )
+        if x.size == 0 or not onp.isfinite(x).all():
+            return None
+        return cls(dist, data)
+
+    def __call__(self, core: npt.NDArray, gamma: Any, p: Any) -> Any:
+        if not (
+            self.low < self.first - gamma
+            and self.last - gamma <= self.high
+            and onp.isfinite(core).all()
+        ):
+            return None
+        dist, fns = self.dist, self.fns
+        ll: Any = 0
+        with onp.errstate(over="ignore", divide="ignore"):
+            if self.exact is not None:
+                x, n = self.exact
+                total = (n * fns["log_df"](dist, x - gamma, *core)).sum()
+                ll = total + 0 + onp.sum(n) * onp.log(p - 0.0)
+            if self.right is not None:
+                x, n = self.right
+                x = self._held(x - gamma)
+                if p == 1:
+                    log_sf = fns["log_sf"](dist, x, *core)
+                    ll = ll + onp.sum(n * (onp.log1p(-0.0) + log_sf))
+                else:
+                    F = fns["ff"](dist, x, *core)
+                    ll = ll + onp.sum(n * onp.log(1 - 0.0 - (p - 0.0) * F))
+            if self.left is not None:
+                x, n = self.left
+                log_ff = fns["log_ff"](dist, self._held(x - gamma), *core)
+                ll = ll + (onp.sum(n * log_ff) + n.sum() * onp.log(p))
+        return ll
+
+    def _held(self, x: npt.NDArray) -> npt.NDArray:
+        """A censored time held at the support's lower edge
+        (``ParametricFitter._shifted_censored``)."""
+        return onp.maximum(x, self.low) if onp.isfinite(self.low) else x
+
+
+#: The parts of ``ParametricFitter``'s likelihood that ``_QuickLikelihood``
+#: writes out: a family with its own of any keeps to its own.
+_LIKELIHOOD_PARTS = (
+    "_neg_ll_func",
+    "_log_likelihood",
+    "ll_observed",
+    "ll_right_censored",
+    "ll_left_censored",
+    "_shifted_censored",
+)
+
+
 class ExtendedProblem(LikelihoodProblem):
     """The likelihood an ``ExtendedLikelihoodRatio``'s searches move
     over: the model's, as a function of the vector ``phi`` of every
@@ -159,6 +319,14 @@ class ExtendedProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         e = self.searches
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
+        kept = self.__dict__.get("_quick")
+        if kept is None or kept[0] is not e.surv_data:
+            kept = (e.surv_data, _QuickLikelihood.of(e))
+            self._quick = kept
+        if kept[1] is not None:
+            ll = kept[1](core, gamma, p)
+            if ll is not None:
+                return float(-ll)
         return float(
             e.dist._neg_ll_func(e.surv_data, *core, gamma, f0, p, hr=e.hr)
         )
@@ -283,6 +451,15 @@ class ExtendedProblem(LikelihoodProblem):
         return f
 
 
+#: Where the search along the offset itself starts
+#: (``FarFitSearch._along_the_offset``), as shares of the way from its
+#: upper bound to its lower one.
+_LR_OFFSET_STARTS = (0.1, 0.5, 0.75)
+#: How much further than the answer it had, of the answer beyond 1, what
+#: that search finds must be to be taken.
+_LR_FURTHER = 1e-7
+
+
 class FarFitSearch(EdgeStartSearch):
     """``EdgeStartSearch``, which for an offset fit that ran far below the
     data also searches from a point of the region near them
@@ -304,6 +481,10 @@ class FarFitSearch(EdgeStartSearch):
         trace: list[npt.NDArray] | None,
     ) -> tuple[float, float]:
         first = super().run(want_lower, want_upper, seeds, trace)
+        first = (
+            self._along_the_offset(-1.0, first[0]),
+            self._along_the_offset(1.0, first[1]),
+        )
         start = None
         if onp.array_equal(self.u_hat, self._u_fit()):
             start = self.model._lr_near_start(self.free, self.crit)
@@ -330,6 +511,78 @@ class FarFitSearch(EdgeStartSearch):
             if side in again.unsettled_sides:
                 self.unsettled_sides.add(side)
         return out[0], out[1]
+
+    def _along_the_offset(self, side: float, answer: float) -> float:
+        """``answer``, the bound on ``side``, or the further one found with
+        the offset moved as it is; the answer as it is on a side that the
+        check after the search confirmed.
+
+        The searches move the log of the offset's distance to the first
+        failure. Where the fit is at the first failure (an Exponential's
+        always is) that log is without end there, and a search can stop
+        with the region going on: the 99% lower bound on a median was
+        10.0422, where the region reaches 10.0274 (#1926). What is found is
+        a point of the region, joined to the estimate, and is checked as
+        any other answer is."""
+        from surpyval._likelihood_ratio.check import side_confirmed
+
+        at = self.model._gamma_idx
+        if (
+            side not in self.unsettled_sides
+            or at not in self.free
+            or not onp.isfinite(answer)
+        ):
+            return answer
+        k = self.free.index(at)
+        offset, (low, high) = self.free_coords[k], self.box[k]
+        if low is None or high is None:
+            return answer
+        near = offset.from_u(high)
+        width = near - offset.from_u(low)
+        if not (onp.isfinite(width) and width > 0):
+            return answer
+        others = onp.arange(len(self.free)) != k
+        scale = 1.0 if self.scale is None else self.scale
+
+        def to_u(z: npt.NDArray) -> npt.NDArray:
+            u = self.u_hat + scale * z
+            u[k] = offset.to_u(near - width * float(onp.clip(z[k], 0, 1)))
+            return self.model._lr_start(u, self.box)
+
+        best, best_u = answer, None
+        for share in _LR_OFFSET_STARTS:
+            start = onp.where(others, 0.0, share)
+            found = minimize(
+                lambda z: -side * self.psi_u(to_u(z)),
+                start,
+                method="SLSQP",
+                bounds=[(None, None) if o else (0.0, 1.0) for o in others],
+                constraints=[
+                    {
+                        "type": "ineq",
+                        "fun": lambda z: self.crit - self.dev_u(to_u(z)),
+                    }
+                ],
+                options={"ftol": 1e-12, "maxiter": 100},
+            )
+            u = to_u(found.x)
+            if not self.dev_u(u) <= self.crit:
+                back = self.onto_boundary(to_u(start), u, self.crit)
+                u = u if back is None else back
+            psi = self.psi_u(u)
+            if (
+                side * (psi - best) > _LR_FURTHER * max(1.0, abs(best))
+                and self.dev_u(u) <= self.crit
+                and self.joined(u, self.crit)
+            ):
+                best, best_u = psi, u
+        if best_u is None:
+            return answer
+        self.known.append((best, best_u))
+        best = self.settle(side, best)
+        if side_confirmed(self, side, best):
+            self.unsettled_sides.discard(side)
+        return best
 
     def _u_fit(self) -> npt.NDArray:
         """The fit, in the search coordinates."""
@@ -1769,14 +2022,20 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if theory is None
             else "for every sample, along a path to it"
         )
+        # (spacings are not offered with a limited-failure share or zero
+        # inflation)
+        use = (
+            "Fix the offset with fixed={'gamma': value}."
+            if self.model.lfp or self.model.zi
+            else "Fit with how='MPS' (maximum product of spacings, Cheng and "
+            "Amin 1983) and use method='bootstrap', or fix the offset with "
+            "fixed={'gamma': value}."
+        )
         raise ValueError(
             "method='lr': the likelihood of this offset fit is unbounded "
             f"as the offset approaches the first failure ({hi:.6g}; {why}), "
             "so there is no maximum-likelihood estimate and no "
-            f"likelihood-ratio interval ({theory or 'Smith 1985'}). Fit "
-            "with how='MPS' (maximum product of spacings, Cheng and Amin "
-            "1983) and use method='bootstrap', or fix the offset with "
-            "fixed={'gamma': value}."
+            f"likelihood-ratio interval ({theory or 'Smith 1985'}). {use}"
         )
 
     # -- the offset's corner ------------------------------------------------
@@ -1932,7 +2191,94 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             shape = (t.size, 2) if bound == "two-sided" else (t.size,)
             return onp.full(shape, onp.nan)
         with self._at_level(crit):
-            return super()._cb_lr(t, on, alpha_ci, bound)
+            out = super()._cb_lr(t, on, alpha_ci, bound)
+        if on == "df":
+            # (the density is the share times the lives' own)
+            return out
+        return self._lr_with_whole_share(out, t, on, alpha_ci, bound)
+
+    def _lr_with_whole_share(
+        self, out: npt.NDArray, t: Any, on: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The band ``out`` taken out to the one with a limited share of 1,
+        where that is within the level.
+
+        The searches hold the share ``p`` at most ``_LR_SHARE_HAIR`` below
+        1, which adds as much to a survival of ``1 - p + p S(t)``: a lower
+        bound of 4.5e-10 was 1.45e-9. The models with ``p`` = 1 are those
+        without a limited share, whose own band at what their best fit
+        leaves of the critical value is the region's there. Asked only of
+        times at which their survival is small enough for it to show."""
+        whole = self._lr_whole_share()
+        crit = critical_value(alpha_ci, bound)
+        if whole is None or not whole[1] < crit:
+            return out
+        model, d = whole
+        t = onp.atleast_1d(onp.asarray(t, dtype=float))
+        with np.errstate(all="ignore"):
+            small = onp.asarray(model.sf(t), float) < _LR_SMALL_SURVIVAL
+        if not small.any():
+            return out
+        if self._lr_param_side(cast(int, self._p_idx), crit, 1.0) != 1.0:
+            # (that model is not in the part of the region that holds the fit)
+            return out
+        left = crit - max(d, 0.0)
+        theirs = model._lr_extended()
+        unsure: list[tuple[int, float]] = []
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            if theirs is None:
+                theirs = model._lr_searches()
+                found = theirs._cb_lr_at(t[small], on, left, bound, unsure)
+            elif theirs._lr_corner(left):
+                return out
+            else:
+                with theirs._at_level(left):
+                    found = theirs._cb_lr_at(t[small], on, left, bound, unsure)
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        found = onp.reshape(found, (int(small.sum()), -1))
+        signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
+        moved = False
+        for k, sign in enumerate(signs):
+            a, b = rows[small, k], found[:, k]
+            with np.errstate(invalid="ignore"):
+                further = sign * (b - a) > _LR_MOVED * onp.abs(a)
+            further &= ~onp.isin(
+                onp.arange(a.size), [i for i, side in unsure if side == sign]
+            )
+            rows[small, k] = onp.where(further, b, a)
+            moved = moved or bool(further.any())
+        return ends if moved else out
+
+    def _lr_whole_share(self) -> tuple[Any, float] | None:
+        """The fit with every unit able to fail (a limited share of 1), and
+        its deviance from the reference, kept; ``None`` for a model with no
+        estimated share, or whose estimate is by 1: the searches reach 1
+        itself there (``_lr_edges``)."""
+        if "_lr_whole_share_kept" not in self.__dict__:
+            self.__dict__["_lr_whole_share_kept"] = self._fit_whole_share()
+        return self.__dict__["_lr_whole_share_kept"]
+
+    def _fit_whole_share(self) -> tuple[Any, float] | None:
+        q = self._p_idx
+        if q is None or q in self._held or self._lr_edges()[q][1] is not None:
+            return None
+        model = self.model
+        fixed = {self.names[j]: float(self.params[j]) for j in self._held}
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                fit = model.dist._fit_from_surpyval_data(
+                    self.surv_data,
+                    offset=model.offset,
+                    zi=model.zi,
+                    fixed=fixed or None,
+                    hr=None if self.hr == 1 else self.hr,
+                )
+                fit._ensure_surv_data()
+                d = 2.0 * (float(fit.neg_ll()) - self._lr_reference_nll())
+        except (ValueError, ArithmeticError, onp.linalg.LinAlgError):
+            return None
+        return (fit, d) if onp.isfinite(d) else None
 
     def _summary_cb_lr(
         self,

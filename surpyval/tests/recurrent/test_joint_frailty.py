@@ -18,6 +18,7 @@ from surpyval.recurrent import (
     ProportionalIntensityNHPP,
 )
 from surpyval.recurrent.joint_frailty import log_frailty_integral
+from surpyval.tests._helpers import fresh_conformance_fit
 
 
 def _truth():
@@ -1700,3 +1701,24 @@ def test_a_mode_not_found_is_said_and_has_no_value(monkeypatch):
     assert np.isnan(both[1])
     want = _mp_log_integral(0.0, 1.0, 4.79e-8, 109.5, 0.069, "gamma")
     assert both[0] == pytest.approx(want, abs=1e-10)
+
+
+def test_2043_an_unconfirmed_bound_names_the_bootstrap(monkeypatch):
+    # The warning named no method to check the bound with. (The check after
+    # each search is made to fail, which leaves its bound unconfirmed.)
+    from surpyval._likelihood_ratio import check
+
+    def fails(*args):
+        raise check.Unchecked
+
+    model = fresh_conformance_fit("JointFrailty")
+    monkeypatch.setattr(check, "check_side", fails)
+    for bound in (
+        lambda: model.param_cb("theta", method="lr", bound="upper"),
+        lambda: model.sf_cb([3.0], [0.0], method="lr", bound="upper"),
+    ):
+        with pytest.warns(RuntimeWarning, match="not confirmed") as rec:
+            bound()
+        assert len(rec) == 1
+        said = str(rec[0].message)
+        assert said.endswith("Check it with method='bootstrap'.")

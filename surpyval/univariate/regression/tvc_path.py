@@ -168,6 +168,91 @@ def _as_period(period: float | None) -> float | None:
     return value
 
 
+#: The most times whose values a path keeps for its check (:class:`_Read`),
+#: and the most it notes from the calls between two checks.
+_KEPT_TIMES = 50_000
+_NOTED_TIMES = 10_000
+#: At how many times of each a check asks the function again.
+_ASKED_AGAIN = 16
+
+
+class _Read:
+    """What has been read of a path's function, so that the check for a
+    brief change (:func:`finely_cut`) asks it only for the times it has not
+    given: those the call itself read (:meth:`note`), and those of the
+    checks before. A call's own answer never comes from here."""
+
+    def __init__(self, evaluate: Callable) -> None:
+        self._evaluate = evaluate
+        self._known: tuple[npt.NDArray, npt.NDArray] | None = None
+        self._noted: list[tuple[npt.NDArray, npt.NDArray]] = []
+        self._room = _NOTED_TIMES
+        #: Whether a check reads values kept from one before it
+        self.older = False
+
+    def note(self, u: npt.NDArray, values: npt.NDArray) -> None:
+        """Keep the ``values`` just read at ``u``, while there is room."""
+        if 0 < u.size <= self._room:
+            self._room -= u.size
+            # (copies: the function may write to its arrays again)
+            self._noted.append((u.copy(), values.copy()))
+
+    def settle(self) -> None:
+        """Take in what was noted, for a check. The function is asked again
+        at a few of the times kept and noted: one that gives another value
+        now has changed (a variable it uses, say), and all is dropped."""
+        noted, self._noted, self._room = self._noted, [], _NOTED_TIMES
+        sets = [] if self._known is None else [self._known]
+        if noted:
+            # (in the order read, the oldest first)
+            u, v = zip(*noted)
+            sets.append((np.concatenate(u), np.concatenate(v)))
+        self.older = self._known is not None
+        if not sets:
+            return
+        few = [
+            np.unique(np.linspace(0, t.size - 1, _ASKED_AGAIN).astype(int))
+            for t, _ in sets
+        ]
+        t = np.concatenate([t[k] for (t, _), k in zip(sets, few)])
+        was = np.concatenate([v[k] for (_, v), k in zip(sets, few)])
+        now = self._evaluate(t, True)
+        # (a vectorised function may round a value by where it stands)
+        if np.max(np.abs(now - was)) > 1e-12 * np.max(np.abs(was)):
+            self.forget()
+        elif noted:
+            t, at = np.unique(sets[-1][0], return_index=True)
+            self._add(t, sets[-1][1][at])
+
+    def forget(self) -> None:
+        """Drop all that is kept."""
+        self._known, self.older = None, False
+
+    def _add(self, t: npt.NDArray, values: npt.NDArray) -> tuple:
+        known = self._known
+        if known is not None:
+            t, at = np.unique(np.concatenate([known[0], t]), return_index=True)
+            values = np.concatenate([known[1], values])[at]
+        self._known = (t, values) if t.size <= _KEPT_TIMES else None
+        return t, values
+
+    def __call__(self, u: npt.NDArray, left: bool) -> npt.NDArray:
+        """The function at ``u``, asked only for the times not known."""
+        known = self._known
+        if known is None:
+            new = np.unique(u)
+            t, values = self._add(new, self._evaluate(new, left))
+        else:
+            t, values = known
+            at = np.searchsorted(t, u)
+            unread = t[np.minimum(at, t.size - 1)] != u
+            if not unread.any():
+                return values[at]
+            new = np.unique(u[unread])
+            t, values = self._add(new, self._evaluate(new, left))
+        return values[np.searchsorted(t, u)]
+
+
 class CovariatePath:
     r"""
     A continuously varying covariate path ``Z(t)``: for evaluating a model
@@ -252,12 +337,11 @@ class CovariatePath:
         self._knots = np.asarray(knots, dtype=float)
         self.period = period
         self._kind = kind
-        # Whether its kinks and jumps are looked for though it has knots
-        # (``finely_cut``)
-        self._looked_for = False
         # Whether a call along it looks for a brief change it missed
-        # (``without_check``)
+        # (``without_check``), and what it has read of the function, for
+        # that check not to read it again
         self._checked = kind == "callable"
+        self._read = _Read(evaluate) if self._checked else None
         # Where the path starts: the first point of a path through points
         # (it gives no value before it); a function, or a pattern that
         # repeats, has a value at every time.
@@ -400,20 +484,23 @@ class CovariatePath:
         finite. List the times of its kinks and jumps in ``breakpoints``:
         the quadrature's panels then line up with them, and only then is a
         path made of flat stretches integrated exactly (to rounding).
-        With none given a jump or kink is looked for: a jump is reached to
-        about ``1e-10`` of the cumulative hazard and a kink to a few
+        A jump or kink that is not listed is looked for: a jump is reached
+        to about ``1e-10`` of the cumulative hazard and a kink to a few
         ``1e-9``. A brief change, one that comes and goes between a few of
         the times sampled (a short pulse on an otherwise flat path), can be
         missed whole. Each call along the path looks for one, listed
         breakpoints or not: it computes the cumulative hazard at the last
         time asked again, at several thousand times spread evenly, and warns
-        where that differs. One briefer than about 1/2,500 of the time to
-        there (of the period, for a path that repeats, and for a mean of the
-        time by which 95% have failed) can still be missed with no warning,
-        as can one that changes the answer by less than a millionth. With
-        ``period`` the path at ``t`` is ``func(t mod period)``, so ``func``
-        need only describe one period, and ``breakpoints`` lie in
-        ``[0, period]``.
+        where that differs. (The path keeps the values ``func`` gave there,
+        so that a further call to the same time, or along a path that
+        repeats, does not ask for them again: where ``func`` itself
+        changes, build a new path.) One briefer than about 1/2,500 of the
+        time to there (of the period, for a path that repeats, and for a
+        mean of the time by which 95% have failed) can still be missed with
+        no warning, as can one that changes the answer by less than a
+        millionth. With ``period`` the path at ``t`` is
+        ``func(t mod period)``, so ``func`` need only describe one period,
+        and ``breakpoints`` lie in ``[0, period]``.
 
         Parameters
         ----------
@@ -422,8 +509,8 @@ class CovariatePath:
         p : int, optional
             Number of covariates. Default 1.
         breakpoints : array_like, optional
-            Times at which ``func`` has a kink or a jump: all of them, as
-            with any given the others are not looked for as closely.
+            Times at which ``func`` has a kink or a jump. List all you
+            know: the others are looked for, which takes longer.
         period : float, optional
             The repetition period, if the path repeats.
 
@@ -513,7 +600,11 @@ class CovariatePath:
                 # for the value before a jump at a multiple of the period.
                 r = np.where(r == 0, self.period, r)
             u = r
-        return self._evaluate(u, left)
+        out = self._evaluate(u, left)
+        if self._read is not None and self.period is None:
+            # (the check of a path that repeats reads it on a grid)
+            self._read.note(u, out)
+        return out
 
     def __call__(self, t: npt.ArrayLike) -> npt.NDArray:
         """
@@ -540,12 +631,10 @@ class CovariatePath:
 
     @property
     def _unmarked(self) -> bool:
-        """Whether the path is a function given with no breakpoints: its
-        kinks and jumps, if it has any, are then for the quadrature to
+        """Whether the path is a function of time: its kinks and jumps, or
+        those not among its breakpoints, are then for the quadrature to
         find (:func:`hidden_error`, #1918)."""
-        return self._kind == "callable" and (
-            self._knots.size == 0 or self._looked_for
-        )
+        return self._kind == "callable"
 
     def _n_breakpoints(self, t_max: float) -> int:
         """How many breakpoints :meth:`breakpoints` would return up to
@@ -766,6 +855,25 @@ def hidden_error(
     return np.where(np.isfinite(out), out, 0.0)
 
 
+def searched_panels(
+    func: Callable[[npt.NDArray], npt.NDArray],
+) -> Callable[[npt.NDArray, npt.NDArray], tuple]:
+    """The ``panel_terms`` (:func:`integrate_panels`) of the integral of a
+    vectorised ``func`` whose kinks and jumps are to be looked for
+    (:func:`hidden_error`)."""
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        m = a.shape[0]
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        nodes = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        found = func(np.concatenate([nodes, inside_ends(a, b).ravel()]))
+        g, ends = found[: nodes.size].reshape(m, -1), found[nodes.size :]
+        hidden = hidden_error(a, b, g, ends.reshape(m, 2))
+        return np.zeros(m), g, np.abs(g), np.zeros(m, dtype=bool), hidden
+
+    return terms
+
+
 def _evaluate_panels(
     panel_terms: Callable, a: npt.NDArray, b: npt.NDArray
 ) -> tuple[npt.NDArray, ...]:
@@ -864,6 +972,7 @@ def integrate_panels(
     edges: npt.NDArray,
     rtol: float,
     max_rounds: int | None = None,
+    cap: int | None = None,
 ) -> dict[str, Any]:
     """
     Integrate over the panels between ``edges``, refining until the error
@@ -877,14 +986,15 @@ def integrate_panels(
     none does, every panel there above the rounding floor. The share is
     ``cumulative * width / end``, so the panels graded towards 0 get
     their proportion. Refinement stops after ``max_rounds`` rounds
-    (default ``_MAX_ROUNDS``) or before it would pass ``_PANEL_CAP``
-    panels; ``limit`` then says which, for the warning.
+    (default ``_MAX_ROUNDS``) or before it would pass ``cap`` panels
+    (default ``_PANEL_CAP``); ``limit`` then says which, for the warning.
 
     Returns the final ``edges`` and, per panel, the integral ``value``, the
     error estimate ``err``, the rounding floor ``noise`` and the ``flag``
     from ``panel_terms``.
     """
     rounds = _MAX_ROUNDS if max_rounds is None else max_rounds
+    cap = _PANEL_CAP if cap is None else cap
     a, b = edges[:-1], edges[1:]
     value, err, noise, flag = _evaluate_panels(panel_terms, a, b)
     limit = "rounds"
@@ -902,7 +1012,7 @@ def integrate_panels(
                 bad = before & (err > noise)
         if not bad.any():
             break
-        if a.size + int(bad.sum()) > _PANEL_CAP:
+        if a.size + int(bad.sum()) > cap:
             limit = "panels"
             break
         mid = 0.5 * (a[bad] + b[bad])
@@ -999,20 +1109,33 @@ def warn_missed_target(
     """One warning for the query times whose quadrature missed ``rtol``."""
     import warnings
 
-    stopped = (
-        f"{_MAX_ROUNDS} rounds of refinement"
-        if limit == "rounds"
-        else f"reaching the limit of {_PANEL_CAP:,} panels"
+    advice = (
+        "If the path has kinks or jumps, pass their times as "
+        "CovariatePath.from_callable(..., breakpoints=[...]) or build it "
+        "with CovariatePath.from_points; a path that oscillates without "
+        "limit cannot be integrated to the target."
     )
+    if limit == "rounds":
+        stopped = f"{_MAX_ROUNDS} rounds of refinement"
+    elif limit == "panels":
+        stopped = f"reaching the limit of {_PANEL_CAP:,} panels"
+    else:
+        # The part from -inf (``_tvc_tail_by_periods``)
+        stopped = (
+            "summing as many periods before 0 as the limit of "
+            f"{_PANEL_CAP // 4:,} panels allows"
+        )
+        advice = (
+            "Give the path a longer period, or ask at a later time, where "
+            "the part from -inf is a smaller share of the cumulative hazard."
+        )
     warnings.warn(
         "The quadrature along the CovariatePath missed its {:.0e} "
         "relative accuracy target on the cumulative hazard at {} of the "
         "{} query time(s) (worst estimated relative error {:.2g}) after "
-        "{}. The values are returned as computed. If the path has kinks "
-        "or jumps, pass their times as CovariatePath.from_callable(..., "
-        "breakpoints=[...]) or build it with CovariatePath.from_points; a "
-        "path that oscillates without limit cannot be integrated to the "
-        "target.".format(rtol, missed, total, worst, stopped),
+        "{}. The values are returned as computed. {}".format(
+            rtol, missed, total, worst, stopped, advice
+        ),
         RuntimeWarning,
         stacklevel=stacklevel,
     )
@@ -1057,7 +1180,8 @@ def finely_cut(
     ``start`` to ``end`` (or over each period), and as many to ``near`` where
     that is after ``start``, to begin the quadrature from:
     a brief change that the nodes of its usual, wider panels all miss is
-    read on these."""
+    read on these. The function is asked only for the times it has not been
+    read at (:class:`_Read`)."""
     if path.period is None:
         cuts = np.linspace(start, end, _CHECK_CUTS + 1)
         if start < near < end:
@@ -1066,9 +1190,52 @@ def finely_cut(
     else:
         cuts = np.linspace(0.0, path.period, _CHECK_CUTS + 1)
     knots = np.union1d(path._knots, cuts[1:-1])
-    out = CovariatePath(path._evaluate, path.p, knots, path.period, path._kind)
-    out._looked_for, out._checked = True, False
+    read = path._read
+    assert read is not None
+    read.settle()
+    evaluate: Callable[[npt.NDArray, bool], npt.NDArray] = read
+    if path.period is not None:
+        evaluate = _on_one_grid(read, np.union1d(cuts, knots), path.period)
+    return _unchecked(evaluate, path, knots)
+
+
+def _unchecked(
+    evaluate: Callable[[npt.NDArray, bool], npt.NDArray],
+    path: CovariatePath,
+    knots: npt.NDArray,
+) -> CovariatePath:
+    """``path`` with ``knots`` for its own, read by ``evaluate``, and no
+    check of its own."""
+    out = CovariatePath(evaluate, path.p, knots, path.period, path._kind)
+    out._checked, out._read = False, None
     return out
+
+
+def as_cut(path: CovariatePath, cut: CovariatePath) -> CovariatePath:
+    """``path`` with its own breakpoints only, read as ``cut``
+    (:func:`finely_cut`) reads it."""
+    return _unchecked(cut._evaluate, path, path._knots)
+
+
+def _on_one_grid(
+    read: Callable[[npt.NDArray, bool], npt.NDArray],
+    cuts: npt.NDArray,
+    period: float,
+) -> Callable[[npt.NDArray, bool], npt.NDArray]:
+    """``read`` at times in ``[0, period]`` each moved to the next of a fine
+    grid (1e-12 of the period) laid out from the nearest of ``cuts``, away
+    from it: the same time in two periods agrees to rounding only, and is
+    then read once. A time on one side of a cut stays there."""
+    middle = 0.5 * (cuts[1:] + cuts[:-1])
+    grid = period * 2.0**-40
+
+    def evaluate(r: npt.NDArray, left: bool) -> npt.NDArray:
+        cut = cuts[np.searchsorted(middle, r)]
+        off = r - cut
+        at = cut + np.sign(off) * np.ceil(np.abs(off) / grid) * grid
+        return read(np.clip(at, 0.0, period), left)
+
+    return evaluate
 
 
 def without_check(path: Any) -> Any:
@@ -1077,7 +1244,7 @@ def without_check(path: Any) -> Any:
     if not isinstance(path, CovariatePath):
         return path
     out = copy.copy(path)
-    out._checked = False
+    out._checked, out._read = False, None
     return out
 
 
@@ -1089,11 +1256,11 @@ def warn_brief_change(what: str, found: float, read: float) -> None:
     from surpyval.utils.warnings import caller_stacklevel
 
     warnings.warn(
-        "The covariate path seems to change briefly between the times it was "
-        "read at, and this answer missed that change: {} is {:.6g} as this "
-        "call computed it, and {:.6g} with the path read at more times. The "
-        "answer is returned as computed. "
-        "List the times at which the path jumps, in "
+        "The covariate path seems to jump, or to change briefly, between the "
+        "times it was read at, and this answer missed that change: {} is "
+        "{:.6g} as this call computed it, and {:.6g} with the path read at "
+        "more times. The answer is returned as computed. List the times at "
+        "which the path jumps, in "
         "CovariatePath.from_callable(..., breakpoints=[...]), and the change "
         "is counted.".format(what, found, read),
         RuntimeWarning,
@@ -1145,6 +1312,9 @@ _TAIL_STEP = 4
 #: Breakpoints of the path within a stretch of the outer integral are
 #: panel edges there, up to this many (a fast cycle is left to refinement).
 _TAIL_KNOTS = 10_000
+#: The most panels of a stretch after one that needed more than
+#: ``_PANEL_CAP``.
+_TAIL_CAP = 2 * _TAIL_KNOTS
 #: The first stretch of the integral to infinity ends at ``scale *
 #: 2**_TAIL_FIRST``.
 _TAIL_FIRST = 6
@@ -1219,6 +1389,7 @@ def integrate_to_infinity(
     edges_out: list | None = None,
     unmarked: bool = False,
     settled: float | None = None,
+    short: list | None = None,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a vectorised ``func``
@@ -1240,6 +1411,12 @@ def integrate_to_infinity(
     when given, to integrate on again with no refinement
     (:func:`integrate_on`). ``unmarked`` says that ``f`` may jump at times
     ``knots`` does not list, which are looked for (:func:`hidden_error`).
+
+    Where the refinement stops short of ``rtol`` over what was integrated,
+    the estimated error and the limit that stopped it are appended to
+    ``short``, when given. A stretch that needs more than ``_PANEL_CAP``
+    panels (an oscillation with no end) is one the longer ones after it
+    could not follow either: those stop at ``_TAIL_CAP``.
 
     ``settled`` is given for a survival function, whose integral can be
     finite though it falls no faster than a power of ``t`` (what is left of
@@ -1315,10 +1492,25 @@ def integrate_to_infinity(
     seen[0] = edges
     total = 0.0
     adds: list[float] = []
+    # The error estimate, the integral of |f| and its rounding floor so far
+    error = size = noise = 0.0
+    limit = "rounds"
+    cap: int | None = None
+
+    def shortfall() -> None:
+        if short is not None and error > max(rtol * size, noise):
+            short.append((error, limit))
+
     while True:
         with np.errstate(invalid="ignore", over="ignore"):
             # inf - inf where f has overflowed; caught below.
-            res = integrate_panels(terms, edges, rtol)
+            res = integrate_panels(terms, edges, rtol, cap=cap)
+            if short is not None:
+                error += float(np.sum(res["err"]))
+                size += float(np.sum(np.abs(res["value"])))
+                noise += float(np.sum(res["noise"]))
+        if res["limit"] == "panels":
+            limit, cap = "panels", min(_TAIL_CAP, _PANEL_CAP)
         if edges_out is not None:
             edges_out.append(res["edges"])
         adds.append(float(np.sum(res["value"])))
@@ -1331,6 +1523,7 @@ def integrate_to_infinity(
             return total, (origin + end, f_end)
         with np.errstate(invalid="ignore", over="ignore"):
             if f_end * end <= rtol * abs(total):
+                shortfall()
                 return total, None
         beyond = end >= scale * 2.0**_TAIL_DOUBLINGS
         if (
@@ -1343,8 +1536,10 @@ def integrate_to_infinity(
             if rest is None:
                 beyond = end >= 2.0**_TAIL_LAST
             elif np.isfinite(rest):
+                shortfall()
                 return total + rest, None
         if beyond:
+            shortfall()
             return total, (origin + end, f_end)
         edges = stretch(end, end * 2.0 ** np.arange(0, _TAIL_STEP + 1))
 
@@ -1468,6 +1663,7 @@ def integrate_rate_to_infinity(
     knots: Callable[[float], npt.NDArray] | None = None,
     edges_out: list | None = None,
     unmarked: bool = False,
+    short: list | None = None,
 ) -> tuple[float, tuple[float, float] | None]:
     r"""
     :math:`\int_{\text{origin}}^\infty f(t)\,dt` for a hazard, or a rate
@@ -1484,11 +1680,12 @@ def integrate_rate_to_infinity(
     integral that is not finite already is returned as it is. Otherwise
     ``f`` is still falling, too slowly to tell whether its integral
     converges: the integral so far is returned with ``(T, f(T))``.
-    ``edges_out`` and ``unmarked`` are as for
+    ``edges_out``, ``unmarked`` and ``short`` are as for
     :func:`integrate_to_infinity`.
     """
+    short = [] if short is None else short
     value, tail = integrate_to_infinity(
-        func, origin, scale, rtol, knots, edges_out, unmarked
+        func, origin, scale, rtol, knots, edges_out, unmarked, short=short
     )
     if tail is None:
         return value, None
@@ -1510,8 +1707,10 @@ def integrate_rate_to_infinity(
         values = np.asarray(func(origin + u), dtype=float).reshape(m, -1)
         return np.zeros(m), values, np.abs(values), np.zeros(m, dtype=bool)
 
+    # (as the last stretches were)
+    cap = _TAIL_CAP if any(why == "panels" for _, why in short) else None
     with np.errstate(invalid="ignore", over="ignore"):
-        res = integrate_panels(terms, edges, rtol)
+        res = integrate_panels(terms, edges, rtol, cap=cap)
     later = res["edges"][:-1] >= split
     before = float(np.sum(res["value"][~later]))
     after = float(np.sum(res["value"][later]))
