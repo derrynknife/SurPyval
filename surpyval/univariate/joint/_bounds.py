@@ -197,7 +197,12 @@ def region(model: JointModel) -> Any:
     )
 
     from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
-    from ._likelihood import find_modes, neg_ll_at, nodes_at
+    from ._likelihood import (
+        find_modes,
+        neg_ll_at,
+        nodes_at,
+        unsettled_searches,
+    )
     from .joint_model import internal_theta
 
     params = np.asarray(model.params, dtype=float)
@@ -358,6 +363,8 @@ def region(model: JointModel) -> Any:
         # keep taking differences)
         None if fitted.laplace else gradient,
     )
+    # (where an item's mode was not found, a crossing is not kept)
+    out.guard_count = unsettled_searches
     out.likelihoods_left = left
     out._psi_search_class = _LimitedSearch
     model.__dict__["_lr_region"] = out

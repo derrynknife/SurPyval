@@ -277,6 +277,41 @@ def test_the_gradient_on_an_edge_is_into_the_range(spread_at_zero):
         ), name
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WeibullJointPH",
+        "WeibullJointAFT",
+        "WeibullJointPH[causes]",
+        "WeibullJointPH[markers]",
+    ],
+)
+def test_the_likelihood_with_every_spread_at_zero(name):
+    # #2043: with nothing varying there is no mode to search for, and the
+    # search for one failed: the likelihood read as infinite. It is what
+    # the likelihood comes to as the spreads fall to 0.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit(name)
+    region = _bounds.region(model)
+    spreads = [f"sd_{v}" for v in model.varying]
+    at = np.array(region.params)
+    k = [list(model.parameter_names).index(s) for s in spreads]
+
+    def neg_ll(share):
+        there = at.copy()
+        there[k] *= share
+        return region.neg_ll(there)
+
+    # (it rises by the spreads' squares)
+    near = neg_ll(1e-4), neg_ll(2e-4)
+    limit = near[0] + (near[0] - near[1]) / 3
+    assert neg_ll(0.0) == pytest.approx(limit, rel=1e-8)
+    there = at.copy()
+    there[k] = 0.0
+    assert np.all(np.isfinite(region.neg_ll_grad(there)))
+
+
 # -- the edge parameter's own interval ------------------------------------
 
 

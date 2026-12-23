@@ -56,6 +56,7 @@ from ._likelihood import (
     path_jacobian,
     place,
     several_markers,
+    unsettled_searches,
     varying_jacobian,
 )
 from ._markers import (
@@ -3333,6 +3334,11 @@ def _maximise(
     )
     if verified and runaway:
         verified = False
+    # The nodes at the answer are where each item's integrand is
+    before = unsettled_searches()
+    evaluated(u, starts)
+    settled = unsettled_searches() == before
+    verified = verified and settled
     if not verified:
         reason = None
         if runaway:
@@ -3347,6 +3353,11 @@ def _maximise(
             reason = "the Hessian is not positive definite there"
         elif not flat:
             reason = "the gradient is not zero there"
+        elif not settled:
+            reason = (
+                "the search for an item's own path parameters did not "
+                "settle, so its part of the likelihood may be off"
+            )
         warn_unverified("The joint fit", reason)
     return u, value, cov_u, "verified" if verified else "unverified"
 
