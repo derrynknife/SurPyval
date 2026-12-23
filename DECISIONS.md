@@ -15,6 +15,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### The cumulative incidence's vector calls share the causes' evaluations (18 to 22 Dec 2026, #1898, #1802)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `incidence_on_probability_scale` integrates each point as a one-point call did: scipy's `quad_vec`, rebuilt in `_quad_vec_points` with the same subdivisions, sums, error estimates and stopping rule, and the same work at each piece's ends. Only the evaluations of the integrand are shared, one call a step over every point's nodes, 256 points at a time. Not a cumulative integral over the sorted times, as the issue suggested. | proposed | A cumulative integral moves values at the quadrature's tolerance and makes a time's value depend on the other times asked, against the 13 Dec 2026 ruling ("Exact will do"). | done |
+| No distribution's code changes. A cause's functions are asked for many nodes at once only where each is known to give a value the same, bit for bit, whatever is asked with it (`shares_evaluations`: a list of families, checked by a test of each); any other cause is asked for one value a call, as before. | proposed | An earlier version made every solver stop value by value instead. That touched the incomplete gamma, five distributions and the gradients that fits use, for the sake of a few slow causes. | done |
+| A regression's quantile is taken from its closed form with the row's product with the coefficients worked out once, from the row alone (`_quantile_at`). | proposed | With two or more covariates that product rounds differently when the row is repeated beside itself, as `qf` does for many probabilities. | done |
+| An integral that stops at the integrator's limit (2,000 subintervals) or on a value that is not finite warns once a call, over all its times and rows. Stopping at the rounding floor does not. The class is `RuntimeWarning`, as in `_residual_life.py`. | principle 13 | The status was not read, and such a value came back with no word. | done |
+| `_gk21` and `_quad_vec_points` are adapted from SciPy's `_quad_vec.py` (BSD-3-Clause); its copyright notice and licence stand in a comment beside them. | proposed | The licence asks that redistributed source keep the notice. | done |
+
 ### A check of one bound on a function (22 Dec 2026, #2064)
 
 | Decision | By | Reason | Status |

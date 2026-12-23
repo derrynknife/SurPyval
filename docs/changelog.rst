@@ -55,6 +55,28 @@ v0.35 (unreleased)
   took 13 to 94; a band at 20 times took 650. Truncated data and a fit with an
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
+- **The cumulative incidence of a parametric competing-risks model at many
+  times is much faster (#1898).** ``cif`` of ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression``, and what is built on it
+  (``probability_of_cause``, ``cb(on="cif")`` by every method, ``rmtl``),
+  still integrate each time on its own, step for step as before, but evaluate
+  the causes' functions at every time's points in one call. On one machine
+  1001 times of a Weibull with a LogNormal cause took 0.24 s (32 s before),
+  and a regression's Wald ``cb`` at three times and rows 0.7 s (14 s). The
+  values are the same to the last bit, with one exception: a regression with
+  two or more covariates, asked for several times in one call, could differ
+  in the last digit from the same times asked one by one, and now gives those
+  values; its Wald bounds can move by about 3e-12 of their value. It is
+  faster where each cause is a common distribution
+  (``Weibull``, ``Exponential``, ``LogNormal``, ``Normal``, ``Gumbel``,
+  ``GumbelLEV``, ``Logistic``, ``LogLogistic``, ``Gamma`` with a shape below
+  100, ``Rayleigh``, ``Uniform``, ``Gompertz``, ``ExpoWeibull``,
+  ``BirnbaumSaunders``) with no hazard ratio, or a proportional hazards,
+  accelerated failure time or proportional odds regression whose quantile is a
+  formula. Any other cause, such as an ``InverseGaussian``, is asked for one
+  value at a time, as before. An integral that stops before its accuracy
+  target now warns, once a call, with the number of times and the first of
+  them; its value was returned with no word.
 
 **Fixed.**
 
