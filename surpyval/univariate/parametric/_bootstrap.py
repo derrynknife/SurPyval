@@ -390,8 +390,9 @@ UNIFORM_WARNING = (
     "and maximum, a resample repeats each in about 63% of draws, so the "
     "refits never spread past them, and even the bounds of central "
     "quantities (the median, the restricted mean) cover less than their "
-    "level at any sample size. Use method='exact' (complete data, fitted "
-    "by maximum likelihood) or method='lr'."
+    "level at any sample size. Use method='lr' or, on param_cb, cb, "
+    "quantile_cb and mean_cb, method='exact' (complete data, fitted by "
+    "maximum likelihood)."
 )
 
 

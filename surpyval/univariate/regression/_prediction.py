@@ -1109,11 +1109,11 @@ class RestrictedMeanMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "rmst_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         t, rows = self._rmst_pairs(tau, Z, "rmst_cb")
         undefined = self._rmst_checked(f"rmst_cb(method={method!r})", t, rows)
         if method == "lr":
@@ -1676,12 +1676,16 @@ class RestrictedMeanMixin:
     ) -> npt.NDArray:
         """Each row's median above ``start`` at ``params``: the time where
         the cumulative hazard reaches ``log 2``, by bisection on the log
-        scale (a typical life, to scale the integral of the mean)."""
+        scale (a typical life, to scale the integral of the mean), until
+        no number is left between the two ends of any row."""
         lo = np.full(rows_c.shape[0], -50.0)
         hi = np.full(rows_c.shape[0], 50.0)
         target = np.log(2.0)
         for _ in range(200):
             mid = 0.5 * (lo + hi)
+            if np.all((mid == lo) | (mid == hi)):
+                # Every later step would leave both ends' midpoint here
+                break
             H = np.asarray(
                 self.model.Hf(start + np.exp(mid), rows_c, *params),
                 dtype=float,
@@ -2580,12 +2584,12 @@ class ConditionalBoundsMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "cs_cb", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         xs, gs, rows, shape = self._window_pairs(x, given, Z)
         if np.any(xs < 0):
             raise ValueError(

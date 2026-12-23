@@ -797,6 +797,9 @@ class ParametricRegressionModel(
                         out.center.size, len(params) - k_dist
                     )
                 )
+        else:
+            # Fitted at Z = 0 always, one entry a stress column
+            out.center = np.zeros(out._n_covariates())
         restore_covariate_meta(out, model_dict)
 
         if "covariance" in model_dict:
