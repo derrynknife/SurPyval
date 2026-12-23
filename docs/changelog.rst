@@ -1021,6 +1021,16 @@ v0.35 (unreleased)
   (``RayleighDefects``, ``GoelOkumoto``, ``InflectionS``) have a fit too. A fit
   can still miss a higher peak, on some samples by 0.2 or more in
   log-likelihood.
+- **A ``GeneralizedF``'s likelihood-ratio bounds at a level that rejects the
+  fit itself are searched for from inside the region (#2043).** Where a limit
+  of the family fits better, a bound on ``sf``, a quantile or a mean at a low
+  confidence level could be up to 17% short, or ``nan``; each came with a
+  warning that it could be. The search started at the fit, outside the region,
+  and now starts inside it: nearly all of these bounds are right, and the
+  warning stays, as a few can still be short. Such a call can take several
+  minutes (15 on the slowest sample tried, where it took 9 before). On a few
+  samples, whose limit is a power law with an end, the bound is ``nan`` as
+  before.
 
 v0.34 (22 December 2026)
 ------------------------
