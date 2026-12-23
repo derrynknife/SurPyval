@@ -37,6 +37,15 @@ def silent(ask):
         return np.ravel(ask())
 
 
+def past_a_gap(ask):
+    """The bounds, and that one warning says that there is a second range."""
+    with pytest.warns(RuntimeWarning) as caught:
+        found = np.ravel(ask())
+    (said,) = (str(w.message) for w in caught)
+    assert "also allows a separate range further out" in said
+    return found
+
+
 def test_issue_2100_a_weibull_quantile_past_the_nearer_extreme():
     x = [14.35938, 5.29379, 11.15654, 14.90296, 9.88154, 21.47183]
     model = sp.Weibull.fit(x, tr=28.95773)
@@ -101,7 +110,7 @@ def test_a_piece_with_a_rejected_value_before_it_does_not_count():
     # alpha between it and the estimate's piece are rejected, so the
     # interval on alpha ends at the first crossing.
     model = sp.BirnbaumSaunders.fit(LIVES, tl=STARTS)
-    bound = silent(lambda: model.param_cb("alpha", method="lr"))
+    bound = past_a_gap(lambda: model.param_cb("alpha", method="lr"))
     # (infinity, with a warning)
     assert np.allclose(bound, [0.433235, 1.582241], rtol=1e-6)
     crit = chi2.isf(0.05, 1)
@@ -122,7 +131,9 @@ def test_issue_2100_a_second_piece_on_sixty_lives():
     bound = silent(lambda: model.quantile_cb(0.1, alpha_ci=0.2, method="lr"))
     assert np.allclose(bound, [0.1880950, 0.4758933], rtol=1e-6)
     # Its values of beta start past others that are rejected (73.29)
-    bound = silent(lambda: model.param_cb("beta", alpha_ci=0.2, method="lr"))
+    bound = past_a_gap(
+        lambda: model.param_cb("beta", alpha_ci=0.2, method="lr")
+    )
     assert np.allclose(bound, [1.130551, 2.787356], rtol=1e-6)
 
 
@@ -250,7 +261,7 @@ def test_a_gap_between_two_points_of_a_profile_is_a_gap():
     mean = silent(lambda: model.mean_cb(**level))
     assert np.isclose(np.ravel(mean)[1], 47.922, rtol=1e-4)
     # alpha's own interval ends where the gap begins, not at infinity
-    alpha = silent(lambda: model.param_cb("alpha", **level))
+    alpha = past_a_gap(lambda: model.param_cb("alpha", **level))
     assert np.isclose(alpha[1], 1.4273, rtol=1e-4)
 
     def least(value):
@@ -317,12 +328,19 @@ def test_a_functions_bound_ends_before_a_gap_as_a_parameters_does():
     # for the mean, with no warning
     model = sp.BirnbaumSaunders.fit(TEN, tl=24.31058)
     level = {"alpha_ci": 0.1877957392485511, "method": "lr"}
-    beta = silent(lambda: model.param_cb("beta", **level))
-    median = np.ravel(silent(lambda: model.quantile_cb(0.5, **level)))
+    beta = past_a_gap(lambda: model.param_cb("beta", **level))
+    median = past_a_gap(lambda: model.quantile_cb(0.5, **level))
+    # (kept from the first call, and said again; not of the side that the
+    # search ended itself)
+    np.testing.assert_array_equal(
+        past_a_gap(lambda: model.quantile_cb([0.5, 0.4], **level))[:2], median
+    )
+    one_sided = {**level, "alpha_ci": level["alpha_ci"] / 2}
+    silent(lambda: model.quantile_cb(0.5, bound="upper", **one_sided))
     np.testing.assert_allclose(median, beta, rtol=1e-5)
     np.testing.assert_allclose(median[0], 17.5706, rtol=1e-4)
     # (30.345 by a likelihood written separately)
-    mean = np.ravel(silent(lambda: model.mean_cb(**level)))
+    mean = past_a_gap(lambda: model.mean_cb(**level))
     np.testing.assert_allclose(mean[0], 30.3450, rtol=1e-4)
     # A little past it no member with that mean is inside the region: with
     # alpha given, beta is the mean over 1 + alpha^2 / 2
@@ -345,7 +363,7 @@ def test_a_gap_whose_far_piece_the_outline_lacks_ends_a_bound():
     x += [39.03016, 50.28548, 82.74124]
     model = sp.BirnbaumSaunders.fit(x, tl=30.68639, tr=85.25757)
     level = 0.33239008525300495
-    mean = np.ravel(model.mean_cb(alpha_ci=level, method="lr"))
+    mean = past_a_gap(lambda: model.mean_cb(alpha_ci=level, method="lr"))
     np.testing.assert_allclose(mean, [39.93080, 83.96972], rtol=1e-5)
 
 
