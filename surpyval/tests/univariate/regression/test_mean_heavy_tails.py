@@ -333,3 +333,67 @@ def test_a_mean_along_a_path_of_a_heavy_tailed_life(heavy, infinite):
     with pytest.warns(UserWarning, match="falls no faster than 1 / t") as seen:
         assert infinite[0].mean_tvc(path) == np.inf
     assert len(seen) == 1
+
+
+# -- the typical life that scales the integral --------------------------------
+
+
+def _two_hundred_halvings(model, rows, params, start):
+    """The median by the 200 halvings that every row was given."""
+    lo, hi = np.full(len(rows), -50.0), np.full(len(rows), 50.0)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        above = model.model.Hf(start + np.exp(mid), rows, *params) >= np.log(2)
+        hi = np.where(above, mid, hi)
+        lo = np.where(above, lo, mid)
+    return np.exp(0.5 * (lo + hi))
+
+
+@pytest.mark.parametrize(
+    "alpha, shape, most",
+    [
+        (10.0, 1.5, 65),
+        (1e-9, 1.5, 65),
+        (1e60, 1.5, 65),  # past the bracket's upper end
+        (1e-60, 1.5, 65),  # past its lower end
+        (10.0, np.nan, 65),
+        (np.log(2) ** -0.5, 2.0, 200),  # a median of 1: a bracket about 0
+    ],
+)
+def test_the_median_stops_where_its_bracket_closes(
+    monkeypatch, alpha, shape, most
+):
+    # to the last bit, and in the calls that takes: 200 were made
+    model = sp.WeibullPH.fit([1.0, 2.0, 3.0, 4.0], Z=[0, 1, 0, 1])
+    params = np.array([alpha, shape, 0.5])
+    for rows in (np.array([[0.0]]), np.array([[0.0], [2.0], [-9.0]])):
+        with np.errstate(all="ignore"):
+            want = _two_hundred_halvings(model, rows, params, 0.0)
+        asked = []
+        Hf = type(model.model).Hf
+
+        def counted(self, *args):
+            asked.append(1)
+            return Hf(self, *args)
+
+        with monkeypatch.context() as patched, np.errstate(all="ignore"):
+            patched.setattr(type(model.model), "Hf", counted)
+            got = model._mean_scale(rows, params, 0.0)
+        np.testing.assert_array_equal(got, want)
+        assert 0 < len(asked) <= most
+
+
+def test_the_spline_asks_for_its_slope_only_where_it_is_used(monkeypatch):
+    from surpyval.univariate.regression import royston_parmar_regression
+
+    x, Z = _regression_data(1.4)
+    x_at = np.array([1.0, 5.0, 40.0])
+    for name in ("RoystonParmarPH", "RoystonParmarPO"):
+        baseline = getattr(sp, name).fit(x, Z=Z).distribution
+        gamma_ = np.linspace(-1.0, 0.5, baseline.k)
+        eta = baseline._eta_and_slope(x_at, gamma_)[0]
+        with monkeypatch.context() as patched:
+            patched.delattr(royston_parmar_regression, "rcs_deriv")
+            np.testing.assert_array_equal(baseline._eta(x_at, gamma_), eta)
+            for f in ("Hf", "sf", "ff", "log_sf", "log_ff"):
+                getattr(baseline, f)(x_at, *gamma_)

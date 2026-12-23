@@ -71,6 +71,7 @@ of the copula's parameters alone.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable
 from typing import Any
 
@@ -83,6 +84,10 @@ from .copula import _LOG_FLOOR, _ff_where_finite, _is_nonparametric
 
 #: The finite-difference scale of every derivative here.
 _H = onp.finfo(float).eps ** (1.0 / 3.0)
+#: Below this smallest eigenvalue of a correlation matrix the covariance
+#: is worked out in the coordinates of the fit's search
+#: (``ParameterLayout.in_search_space``).
+_WELL_INSIDE = 1e-3
 
 
 class ParameterLayout:
@@ -134,6 +139,52 @@ class ParameterLayout:
         self.bounds = bounds
         self.names = names
         self.estimated = onp.asarray(estimated, dtype=bool)
+        # The copula's parameters the likelihood no longer depends on
+        self.run_off = onp.zeros(self.size, dtype=bool)
+        self.run_off[: self.n_cop] = copula._run_off(self.values[: self.n_cop])
+        # The map from the copula's entries to its parameters, where the
+        # entries are not the parameters (``in_search_space``)
+        self.to_bounded: Callable[..., npt.NDArray] | None = None
+        # The steps of the scores' and the Hessians' differences, as parts
+        # of an entry's scale (``scale_free_hessian``'s default)
+        self.score_step = float(_H)
+        self.hessian_step = 3e-3
+
+    def in_search_space(self) -> tuple[ParameterLayout, npt.NDArray] | None:
+        """The layout with the copula's entries in the coordinates of its
+        fit's search, and the derivative of this layout's entries in that
+        one's; ``None`` where the parameters themselves serve.
+
+        For a nearly singular correlation matrix (an elliptical copula of
+        three or more series), whose correlations are confined to a sliver:
+        inverted in them, the information lost its digits, and the
+        standard errors were 11% short at ``1 - rho = 1e-5`` and 16 times
+        too small at 1e-8 (#1931). The differences' steps are longer, as
+        the rounding of ``1 - rho`` shows in the likelihood there."""
+        smallest = getattr(self.copula, "_smallest_eigenvalue", None)
+        theta = self.values[: self.n_cop]
+        if self.to_bounded is not None or smallest is None:
+            return None
+        if not smallest(theta) < _WELL_INSIDE:
+            return None
+        to_unbounded, to_bounded = self.copula._bounds_transforms()
+        with onp.errstate(all="ignore"):
+            phi = onp.asarray(to_unbounded(theta), dtype=float)
+        if not onp.all(onp.isfinite(phi)):
+            return None
+        out = copy.copy(self)
+        out.values = onp.concatenate([phi, self.values[self.n_cop :]])
+        out.bounds = [(None, None)] * self.n_cop + self.bounds[self.n_cop :]
+        out.to_bounded = to_bounded
+        out.score_step, out.hessian_step = 1e-3, 0.1
+        change = onp.eye(self.size)
+        for k in range(self.n_cop):
+            e = onp.zeros(self.n_cop)
+            e[k] = _H
+            change[: self.n_cop, k] = (
+                to_bounded(phi + e) - to_bounded(phi - e)
+            ) / (2.0 * _H)
+        return out, change
 
     @property
     def size(self) -> int:
@@ -156,18 +207,20 @@ class ParameterLayout:
         ``eps**(1/3) * max(|p|, 1e-2)``; or ``eps**(1/3)`` times its
         distance from a bound closer than ten such steps (the regression
         models' rule), so no difference leaves the parameter's space."""
-        step = _H * onp.maximum(onp.abs(self.values), 1e-2)
+        step = self.score_step * onp.maximum(onp.abs(self.values), 1e-2)
         if scale is not None:
             scale = onp.asarray(scale, dtype=float)
             usable = onp.isfinite(scale) & (scale > 0)
-            step = onp.where(usable, _H * onp.where(usable, scale, 1.0), step)
+            step = onp.where(
+                usable, self.score_step * onp.where(usable, scale, 1.0), step
+            )
         for i, (low, high) in enumerate(self.bounds):
             gap = min(
                 self.values[i] - low if low is not None else onp.inf,
                 high - self.values[i] if high is not None else onp.inf,
             )
             if 0 < gap < 10 * step[i]:
-                step[i] = _H * gap
+                step[i] = self.score_step * gap
         return step
 
     def build(self, vector: npt.NDArray) -> tuple[npt.NDArray, list] | None:
@@ -175,6 +228,8 @@ class ParameterLayout:
         ``vector``, or ``None`` where a margin's parameters are outside
         its space."""
         theta = onp.asarray(vector[: self.n_cop], dtype=float)
+        if self.to_bounded is not None:
+            theta = onp.asarray(self.to_bounded(theta), dtype=float)
         margins = []
         for m, sl in zip(self.margins, self.slices):
             if sl is None:
@@ -290,11 +345,31 @@ def joint_covariance(
 ) -> tuple[npt.NDArray, bool]:
     """``(covariance, ok)``: the covariance of every entry of ``layout``
     (see the module docstring), and whether the information could be
-    evaluated and inverted (where not, the estimated block is ``nan``)."""
+    evaluated and inverted (where not, the estimated block is ``nan``).
+    A parameter that has run off (``ParameterLayout.run_off``) is held at
+    its value for the others' block and has none itself: ``nan`` row and
+    column."""
+    searched = layout.in_search_space()
+    if searched is not None:
+        inner, change = searched
+        cov, ok = _covariance_held(inner, data, how)
+        cov = change @ cov @ change.T
+    else:
+        cov, ok = _covariance_held(layout, data, how)
+    cov[layout.run_off, :] = onp.nan
+    cov[:, layout.run_off] = onp.nan
+    return cov, ok
+
+
+def _covariance_held(
+    layout: ParameterLayout, data: Any, how: str
+) -> tuple[npt.NDArray, bool]:
+    """:func:`joint_covariance` in the coordinates of ``layout``, with a
+    zero row and column for a parameter that has run off."""
     n_all = layout.size
     cov = onp.zeros((n_all, n_all))
     boundary = layout.on_bound() & layout.estimated
-    free = onp.flatnonzero(layout.estimated & ~boundary)
+    free = onp.flatnonzero(layout.estimated & ~boundary & ~layout.run_off)
     cov[boundary, :] = onp.nan
     cov[:, boundary] = onp.nan
     if free.size == 0:
@@ -318,9 +393,15 @@ def _neg_ll_in(
     weights: npt.NDArray,
 ) -> Callable[[npt.NDArray], float]:
     """The weighted negative log-likelihood of ``rows`` as a function of
-    the ``free`` entries of ``base``."""
+    the ``free`` entries of ``base``. Its value at ``base`` is kept: the
+    second differences of a Hessian ask for it twice per entry."""
+    at_base: list[float] = []
 
     def f(values: npt.NDArray) -> float:
+        if onp.array_equal(values, base[free]):
+            if not at_base:
+                at_base.append(-float(onp.sum(weights * rows(base))))
+            return at_base[0]
         vector = base.copy()
         vector[free] = values
         return -float(onp.sum(weights * rows(vector)))
@@ -340,7 +421,9 @@ def _inverse_hessian(
     f = _neg_ll_in(
         lambda v: _copula_rows(layout, data, v), layout.values, free, weights
     )
-    H = scale_free_hessian(f, layout.values[free], fallback_step=step[free])
+    H = scale_free_hessian(
+        f, layout.values[free], layout.hessian_step, step[free]
+    )
     return _scaled_inverse(H, step[free])
 
 
@@ -421,7 +504,9 @@ def _godambe(
     # and the margins', which carry the margins' uncertainty).
     if cop.size:
         f = _neg_ll_in(copula_rows, base, free, weights)
-        full = scale_free_hessian(f, base[free], fallback_step=step[free])
+        full = scale_free_hessian(
+            f, base[free], layout.hessian_step, step[free]
+        )
         rows_c = [pos[int(k)] for k in cop]
         H[rows_c, :] = full[rows_c, :]
         scores[:, rows_c] = _row_scores(copula_rows, base, cop, step)
@@ -533,7 +618,7 @@ def pseudo_likelihood_covariance(
     copula = layout.copula
     size = layout.size
     cov = onp.zeros((size, size))
-    boundary = layout.on_bound()
+    boundary = layout.on_bound() | layout.run_off
     free = onp.flatnonzero(~boundary)
     cov[boundary, :] = onp.nan
     cov[:, boundary] = onp.nan

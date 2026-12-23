@@ -2031,14 +2031,14 @@ class BayesianRegression(BayesianResult):
         return self._predict("Hf", x, Z, grid)
 
     def _paired(
-        self, values: npt.NDArray, Z: Any
+        self, values: npt.NDArray, Z: Any, at: str = "time"
     ) -> tuple[npt.NDArray, npt.NDArray]:
         """The flat times (or probabilities) and the covariate rows of a
         query, a single value being every row's (#1997), as a single row
         is every value's. For the methods with no ``grid``, which the
         refusal of rows that do not pair does not name (#2002)."""
         rows = covariate_rows(self._point._prepare_Z(Z), self._n_covariates())
-        check_paired_rows(values.size, len(rows), grid=False)
+        check_paired_rows(values.size, len(rows), grid=False, at=at)
         if values.size == 1:
             values = np.broadcast_to(values, (len(rows),))
         return values, rows
@@ -2095,7 +2095,7 @@ class BayesianRegression(BayesianResult):
 
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
-        p, rows = self._paired(p, Z)
+        p, rows = self._paired(p, Z, "probability")
         per_draw = self._draw_quantiles(p, rows)
         rows = np.broadcast_to(rows, (len(p), rows.shape[1]))
         out = np.full(len(p), np.nan)
@@ -2263,7 +2263,7 @@ class BayesianRegression(BayesianResult):
             else:
                 value = self._point._eval(at_level, flat, rows, below)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -2294,7 +2294,7 @@ class BayesianRegression(BayesianResult):
         levels = interval_levels(alpha_ci, bound)
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
-        flat, rows = self._paired(flat, Z)
+        flat, rows = self._paired(flat, Z, "probability")
         shape = paired_shape(p, flat.size)
         per_draw = self._draw_quantiles(flat, rows)
         out = [
@@ -2303,7 +2303,7 @@ class BayesianRegression(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
@@ -2519,6 +2519,7 @@ class BayesianRegression(BayesianResult):
     def from_dict(cls, model_dict: dict) -> BayesianRegression:
         """Rebuild a model from :meth:`to_dict`."""
         import surpyval
+        from surpyval.bayes.model import saved_diagnostics
 
         require_model_tag(model_dict, cls.model_tag, "a Bayesian regression")
         with ignoring_warnings():
@@ -2528,7 +2529,7 @@ class BayesianRegression(BayesianResult):
             Posterior.from_dict(model_dict["posterior"]),
             PriorSpec.from_dict(model_dict["priors"]),
             model_dict.get("default_priors", {}),
-            model_dict.get("diagnostics", {}),
+            saved_diagnostics(model_dict.get("diagnostics")),
             data=SurpyvalData.from_dict(model_dict["data"]),
         )
         model.unit = model_dict.get("unit", model.unit)

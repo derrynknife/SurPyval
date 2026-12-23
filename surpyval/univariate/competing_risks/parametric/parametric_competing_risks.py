@@ -50,11 +50,14 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
+    FALL_BETWEEN,
     block_diagonal,
     delta_variance,
     first_failures,
     incidence_on_probability_scale,
+    incidence_over_counts,
     integrand_function,
+    narrow_falls,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
@@ -76,7 +79,7 @@ from surpyval.univariate.competing_risks.parametric import (
 )
 from surpyval.univariate.competing_risks.rmtl import rmtl_result
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
-from surpyval.univariate.parametric import Weibull
+from surpyval.univariate.parametric import Uniform, Weibull
 from surpyval.univariate.parametric.parametric import Parametric
 from surpyval.utils import check_e_and_x, is_missing_event, xcnt_handler
 from surpyval.utils._value_method import value_method
@@ -828,21 +831,25 @@ class ParametricCompetingRisks(
         (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
         relative accuracy of about :math:`10^{-11}`. The range is split
         where the integrand jumps or kinks at a known time (a cause's
-        ``f0``, an offset ``gamma``, the end of a bounded support), and
+        ``f0``, an offset ``gamma``, the end of a bounded support, up to
+        256 counts of a Poisson) and on each side of a steep fall, where
+        another cause has nearly all its failures in a short time, and
         the subintervals at each piece's ends are taken on the log of the
         distance from the end, so that mass decades of :math:`p` from an
         end (where the other causes have ended) or a steep fall just
         inside one is not missed. The integrand is bounded by 1 and
         monotone, so the result is accurate also where a cause's density
-        is infinite (a Weibull shape below 1) or very heavy-tailed. A
-        discrete cause's jumps, at every count, are not split at and can
-        be missed between the rule's nodes (#1781). Where a cause's
-        incidence is tiny next to its own failure probability and the other
-        causes fall steeply in between, the incidence can be less accurate
-        than :math:`10^{-11}` and can fall slightly in ``t`` (mostly less
-        than before; #1781). Each time is computed on its own, so a vector
-        call gives each time its single-call value. The causes' CIFs sum to the
-        all-cause ``ff`` to that accuracy. Each cause's model needs a
+        is infinite (a Weibull shape below 1) or very heavy-tailed. The
+        incidence of a cause on counts (a Geometric, a Poisson) is the sum
+        :math:`\\sum_x f_k(x) \\prod_{j \\neq k} S_j(x)` instead. Each
+        time is computed on its own, so a vector call gives each time its
+        single-call value. The causes' CIFs sum to the
+        all-cause ``ff`` to that accuracy. The rule can still miss, with
+        no warning, a sharp fall it is not told of: one part of a mixture,
+        or a Poisson's steps where it has more than 256 counts. Beside a
+        LogLogistic that ends early in the cause's life it can be a few
+        parts in :math:`10^{9}` off. Where that
+        is in doubt, compare that sum with ``ff``. Each cause's model needs a
         quantile function ``qf``.
 
         Parameters
@@ -858,15 +865,25 @@ class ParametricCompetingRisks(
         -------
         numpy array or float
             The cumulative incidence at each time, in the shape of ``x`` (a
-            float for a scalar ``x``).
+            numpy scalar for a scalar ``x``).
         """
         if event is None:
             return self.ff(x)
         self._check_event(event)
         x_arr = numeric_array(x, "x")
-        flat = np.atleast_1d(x_arr).ravel()
+        out = self._incidence(np.atleast_1d(x_arr).ravel(), event)
+        if np.ndim(x) == 0:
+            return np.float64(out[0])
+        return out.reshape(x_arr.shape)
+
+    def _incidence(
+        self, flat: npt.NDArray, event: Any, beside: tuple = ()
+    ) -> npt.NDArray:
+        """:meth:`cif` of cause ``event`` at the times ``flat``, with the
+        models ``beside`` as further causes."""
         model = self.models[event]
         others = [self.models[j] for j in self.causes if j != event]
+        others.extend(beside)
 
         # F_k(x): the upper limit of the integral on the probability scale.
         # A time outside a model's support can give NaN (a Weibull's
@@ -888,16 +905,33 @@ class ParametricCompetingRisks(
                 integrand_function(m, _formula(m, "sf")) for m in others
             ]
             ends = [1.0 - _ff_limit(m) for m in others]
-            known = _known_points(model, others)
+            known = _break_points(model, others, upper)
             # Each time integrated on its own, as a call with that time
             # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
-            out[todo] = incidence_on_probability_scale(
-                upper, quantile, survivals, ends, known, times=flat[todo]
-            )
-        if np.ndim(x) == 0:
-            return float(out[0])
-        return out.reshape(x_arr.shape)
+            value = np.full(upper.shape, np.nan)
+            if type(model) is Parametric and getattr(
+                model.dist, "discrete", False
+            ):
+                # (a sum over its counts; ``nan`` where there are too many)
+                with np.errstate(all="ignore"), ignoring_warnings():
+                    first = float(np.ravel(model.qf(np.array([1e-300])))[0])
+                    if np.isfinite(first):
+                        value = incidence_over_counts(
+                            upper, first, model.ff, survivals
+                        )
+            left = np.isnan(value)
+            if left.any():
+                value[left] = incidence_on_probability_scale(
+                    upper[left],
+                    quantile,
+                    survivals,
+                    ends,
+                    known[left],
+                    times=flat[todo][left],
+                )
+            out[todo] = value
+        return out
 
     def probability_of_cause(self, event: Any) -> Any:
         """
@@ -1469,7 +1503,7 @@ class ParametricCompetingRisks(
         >>> e = ['a', 'b', 'a', None, 'a', 'b', 'a', 'b'] * 2
         >>> model = ParametricCompetingRisks.fit(x, e, dist=Weibull)
         >>> round(model.cif(5, 'a'), 4)
-        0.1598
+        np.float64(0.1598)
         >>> model.cb(5, 'a').round(4)
         array([0.0566, 0.3762])
         >>> model.cb(5, 'a', bound='upper').round(4)
@@ -1593,7 +1627,16 @@ class ParametricCompetingRisks(
         (:func:`_bounds.lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, event), dtype=float)
-            ceiling = np.full(t.shape, float(self.cif(np.inf, event)))
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = _bounds.sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.cif(t[j : j + 1], event))[0])
@@ -1603,17 +1646,15 @@ class ParametricCompetingRisks(
                 (lambda m: m) if event is None else (lambda m: m.models[event])
             )
             est = np.asarray(of(self).Hf(t), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(of(m).Hf(t[j : j + 1]))[0])
 
         return _bounds.lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,
@@ -1758,22 +1799,15 @@ class ParametricCompetingRisks(
 
     def _rmtl_at(self, event: Any, tau: float) -> float:
         """The area under cause ``event``'s cumulative incidence from 0
-        to ``tau``: ``tau CIF(0) + int_0^tau (tau - u) iif(u) du`` (by
-        parts), by adaptive quadrature."""
+        to ``tau``, which is ``E[max(tau - max(T, 0), 0)]`` over the units
+        that fail of it: ``tau`` times its incidence by ``tau`` beside one
+        more cause, uniform on ``(0, tau)``, whose survival is
+        ``1 - t / tau``. So it is as accurate as :meth:`cif`, however long
+        ``tau`` is beside the lives, and a sum for a cause on counts."""
         if tau == 0:
             return 0.0
-        start = float(self.cif(0.0, event))
-
-        def integrand(u: float) -> float:
-            with np.errstate(all="ignore"):
-                v = float(self.iif(np.asarray([u]), event)[0])
-            return (tau - u) * v if np.isfinite(v) else 0.0
-
-        with ignoring_warnings(IntegrationWarning):
-            area, _ = quad(
-                integrand, 0.0, tau, limit=400, epsabs=0.0, epsrel=1e-10
-            )
-        return tau * start + float(area)
+        end = Uniform.from_params([0.0, tau])
+        return tau * float(self._incidence(np.array([tau]), event, (end,))[0])
 
     def _rmtl_estimate(
         self, event: Any, tau: float, who: str = "the model"
@@ -1796,7 +1830,9 @@ class ParametricCompetingRisks(
         mu = self._rmtl_at(event, tau)
 
         def rmtl_of(values: npt.NDArray) -> npt.NDArray:
-            return np.array([self.with_params(values)._rmtl_at(event, tau)])
+            with ignoring_warnings():
+                fit = self.with_params(values)
+                return np.array([fit._rmtl_at(event, tau)])
 
         var = float(delta_variance(rmtl_of, self._estimates(), cov, 1)[0])
         return mu, max(var, 0.0)
@@ -1818,7 +1854,8 @@ class ParametricCompetingRisks(
         .. math::
             \text{RMTL}_k(\tau) = \int_0^\tau \text{CIF}_k(t)\,dt,
 
-        by adaptive quadrature (to about :math:`10^{-10}`, relative). The
+        to the accuracy of :meth:`cif` (about :math:`10^{-11}`, relative),
+        however long ``tau`` is beside the lives. The
         standard error is the delta method's over every cause's
         parameters (:meth:`covariance`), with the gradient by central
         differences, and the interval is that Wald bound on the logit of
@@ -1881,20 +1918,20 @@ class ParametricCompetingRisks(
         2.0452 0.7458
         """
         method = check_bound_method(self, "rmtl", method, _CB_METHODS)
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
+        validate_cif_event(event)
+        self._check_event(event)
         if tau is None:
             tau = self._rmtl_default_tau("rmtl")
         tau = float(tau)
-        if method == "wald":
-            mu, var = self._rmtl_estimate(event, tau)
-            return rmtl_result(mu, var, tau, alpha_ci, "logit")
-        validate_cif_event(event)
-        self._check_event(event)
         if not np.isfinite(tau) or tau < 0:
             raise ValueError(
                 f"tau must be a finite number at least 0; got {tau!r}."
             )
+        warn_past_tested(alpha_ci, method)
+        if method == "wald":
+            mu, var = self._rmtl_estimate(event, tau)
+            return rmtl_result(mu, var, tau, alpha_ci, "logit")
         if method == "lr":
             region = self._lr_region()
         else:
@@ -1908,6 +1945,19 @@ class ParametricCompetingRisks(
         if not 0 < mu < tau:
             # No time can be lost yet (or all of it): nothing to bound.
             out["lower"] = out["upper"] = mu
+            if (
+                method == "lr"
+                and tau > 0
+                and _bounds.share_missed(
+                    self.with_params,
+                    region,
+                    lambda m: m._rmtl_at(event, tau) / tau,
+                    mu / tau,
+                    alpha_ci,
+                    "two-sided",
+                )
+            ):
+                _bounds.warn_not_searched(self)
             return out
         if method == "lr":
 
@@ -2193,7 +2243,7 @@ class ParametricCompetingRisks(
         >>> model.cif([5, 10], 'a').round(4)
         array([0.323 , 0.4791])
         >>> round(model.probability_of_cause('a'), 4)
-        0.625
+        np.float64(0.625)
 
         With failures found at inspections -- a window ``[xl, xr]``
         flagged 2, or one found at the first inspection flagged -1 -- the
@@ -2647,20 +2697,75 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
     return rebuild(values)
 
 
+#: The most counts of another cause the incidence's integral is split at.
+_MOST_SPLITS = 256
+
+
+def _counts(model: Any) -> npt.NDArray:
+    """The counts at which the survival of the cause ``model`` steps, all
+    but 1e-16 of its probability between the first and the last: none
+    where it is not a distribution on counts, where its survival does not
+    step (a Geometric's formula falls between the counts too), or where
+    there are more than :data:`_MOST_SPLITS`."""
+    none = np.empty(0)
+    if type(model) is not Parametric or not getattr(
+        model.dist, "discrete", False
+    ):
+        return none
+    with np.errstate(all="ignore"), ignoring_warnings():
+        ends = np.array([1e-16, 0.5, 1 - 1e-16])
+        lo, mid, hi = np.asarray(model.qf(ends), dtype=float).ravel()
+        if not (np.isfinite([lo, mid, hi]).all() and hi - lo < _MOST_SPLITS):
+            return none
+        s = np.asarray(model.sf(np.array([mid, mid + 0.5])), dtype=float)
+    return lo + np.arange(hi - lo + 1) if s[0] == s[1] else none
+
+
+def _fall(model: Any) -> tuple[float, float]:
+    """The times between which the survival of a continuous cause falls,
+    from its mass at 0 to its cure fraction, if any."""
+    start = float(getattr(model, "f0", 0) or 0)
+    p = start + (_ff_limit(model) - start) * FALL_BETWEEN
+    lo, hi = np.asarray(model.qf(p), dtype=float).ravel()
+    return float(lo), float(hi)
+
+
 def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
     """F_k at the times where the integrand of the incidence can jump or
     kink: the cause's own support start (its quantile is flat below a
     mass there, an ``f0``), each other cause's finite support ends (an
-    offset ``gamma``, a bounded support's end), and 0 where another cause
-    has a mass ``f0`` there (its survival jumps)."""
+    offset ``gamma``, a bounded support's end), 0 where another cause
+    has a mass ``f0`` there (its survival jumps), and the counts of another
+    cause on counts (:func:`_counts`)."""
     times = [getattr(model, "support", (-np.inf, np.inf))[0]]
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
         if getattr(m, "f0", 0):
             times.append(0.0)
+        times.extend(_counts(m))
     finite = np.array([float(t) for t in times if np.isfinite(t)])
     if finite.size == 0:
         return np.empty(0)
     with np.errstate(all="ignore"), ignoring_warnings():
         p = np.asarray(model.ff(finite), dtype=float).ravel()
     return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])
+
+
+def _break_points(
+    model: Any, others: list[Any], upper: npt.NDArray
+) -> npt.NDArray:
+    """The probabilities at which the incidence's integral is split, a row
+    for each point of ``upper`` (the cause's F_k at its time): the known
+    points, and each side of another continuous cause's fall where that is
+    narrow in the point's range (:func:`narrow_falls`)."""
+    known = _known_points(model, others)
+    known = np.broadcast_to(known, (upper.size, known.size))
+    with np.errstate(all="ignore"), ignoring_warnings():
+        falls = [
+            _fall(m)
+            for m in others
+            if type(m) is Parametric and not getattr(m.dist, "discrete", False)
+        ]
+        if not falls:
+            return known
+        return np.hstack([known, narrow_falls(model.ff, falls, upper)])

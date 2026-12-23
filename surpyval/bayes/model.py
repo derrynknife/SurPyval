@@ -1307,7 +1307,8 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         The mean life of a new unit: the posterior mean of the mean.
         Infinite where any posterior point's mean is (a limited failure
         population, a LogLogistic's beta at or below 1), with a warning
-        that says how probable that is.
+        that says how probable that is; and for an Exponential whose
+        rate has a Gamma posterior of shape 1 or less, with a warning too.
 
         Examples
         --------
@@ -1321,7 +1322,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         lomax = self._lomax()
         if lomax is not None:
             a, b = lomax
-            return float(b / (a - 1)) if a > 1 else float("inf")
+            if a > 1:
+                return float(b / (a - 1))
+            warnings.warn(
+                f"The mean life of a new unit is infinite: "
+                f"{self._rate_too_loose(a)}. Quote a B-life (qf, "
+                f"quantile_cri) instead.",
+                stacklevel=caller_stacklevel(),
+            )
+            return float("inf")
         closed = self._closed_predictive()
         if closed is not None:
             return float(closed.mean())
@@ -1340,6 +1349,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             )
             return float("inf")
         return float(w[~bad] @ m[~bad] / w[~bad].sum())
+
+    def _rate_too_loose(self, a: float) -> str:
+        """Why a failure rate whose posterior is a Gamma of shape ``a``,
+        at or below 1, gives an infinite mean life."""
+        return (
+            f"the posterior of {self.dist.parameter_names[0]} is a Gamma of "
+            f"shape {a:.3g} (the prior's plus the failures), and the mean "
+            "of 1 / rate is finite only for a shape above 1"
+        )
 
     def _component_moment(self, k: int) -> npt.NDArray:
         th = self._theta()
@@ -1373,15 +1391,23 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         """The variance of a new unit's life (the predictive variance:
         the posterior mean of each variance plus the variance of the
         means), with the offset and the zero-inflation mass at 0 counted;
-        infinite where the mean is (a limited failure population)."""
+        infinite where the mean is (a limited failure population), and
+        with a warning where the mean is finite and it is not."""
         lomax = self._lomax()
         if lomax is not None:
             # The Exponential-Gamma predictive is a Lomax of shape a and
             # scale b: its variance is b^2 a / ((a - 1)^2 (a - 2)), infinite
             # for a <= 2 (and its mean for a <= 1)
             a, b = lomax
+            if a <= 1:
+                return self.mean()  # infinite, and says why
             if a <= 2:
-                return float("inf")
+                return self._infinite_variance(
+                    f"the posterior of {self.dist.parameter_names[0]} is a "
+                    f"Gamma of shape {a:.3g} (the prior's plus the failures)"
+                    ", and the variance of 1 / rate is finite only for a "
+                    "shape above 2"
+                )
             return float(b**2 * a / ((a - 1) ** 2 * (a - 2)))
         closed = self._closed_predictive()
         if closed is not None:
@@ -1392,7 +1418,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         if not np.isfinite(m1):
             return float("inf")
         if not (self.offset or self.lfp or self.zi):
-            return float(self.moment(2) - m1**2)
+            # (a second moment that does not exist is nan in some families)
+            m2 = self._component_moment(2)
+            lost = float(self.posterior.weights[~np.isfinite(m2)].sum())
+            if lost > 1e-12:
+                return self._infinite_variance(
+                    f"the posterior gives probability {lost:.3g} to "
+                    "parameters whose variance is infinite"
+                )
+            return float(float(self.posterior.weights @ m2) - m1**2)
         # Each point's life is B (gamma + Y): B is 1 but for the mass f0
         # at 0, Y the base distribution. Its variance is
         # (1 - f0) var(Y) + f0 (1 - f0) (gamma + E[Y])^2 and its mean
@@ -1409,10 +1443,24 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             v = (1 - f0) * vy + f0 * (1 - f0) * (gamma + ey) ** 2
         w = self.posterior.weights
         ok = np.isfinite(v) & np.isfinite(means)
-        if float(w[~ok].sum()) > 1e-12:
-            return float("inf")
+        lost = float(w[~ok].sum())
+        if lost > 1e-12:
+            return self._infinite_variance(
+                f"the posterior gives probability {lost:.3g} to parameters "
+                "whose variance is infinite"
+            )
         w = w[ok] / w[ok].sum()
         return float(w @ v[ok] + w @ (means[ok] - m1) ** 2)
+
+    def _infinite_variance(self, why: str) -> float:
+        """Infinity, with a warning that says ``why`` the variance of a
+        new unit's life is, though its mean is finite (#2043)."""
+        warnings.warn(
+            f"The variance of a new unit's life is infinite: {why}. Its "
+            "mean is finite. Quote quantiles for the spread (qf) instead.",
+            stacklevel=caller_stacklevel(),
+        )
+        return float("inf")
 
     def mrl(self, x: npt.ArrayLike) -> npt.NDArray:
         """The mean residual life of a new unit at ``x``: the expected
@@ -1421,11 +1469,14 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         predictive survival then falls no faster than ``1 / t``, or levels
         off): where the posterior gives more than 1e-12 to parameters
         whose mean is infinite, a LogLogistic's beta at or below 1 or a
-        limited failure population."""
-        xs = np.atleast_1d(np.asarray(x, dtype=float))
+        limited failure population. A warning then says how probable that
+        is, as :meth:`mean`'s does. An Exponential's is infinite, with a
+        warning, where its rate has a Gamma posterior of shape 1 or
+        less."""
+        xs = np.asarray(x, dtype=float).reshape(-1)
         out = np.empty(xs.shape)
         lomax = self._lomax()
-        endless: bool | None = None
+        endless: float | None = None
         for i, xi in enumerate(xs):
             s = float(self.sf(xi))
             if lomax is not None and s > 0:
@@ -1455,8 +1506,10 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             if endless is None:
                 far_out = 2.0**200
                 left = float(self.sf(xi + scale * far_out)) * far_out
-                endless = left > 1e-14 * s and self._mean_is_infinite()
-            if endless:
+                endless = 0.0
+                if left > 1e-14 * s:
+                    endless = self._infinite_mean_mass()
+            if endless > 1e-12:
                 out[i] = np.inf
                 continue
 
@@ -1482,13 +1535,29 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                 out[i] = (self.mean() - xi + self._below(xi, scale)) / s
                 continue
             out[i] = scale * (near[0] + far[0]) / s
+        why = None
+        if endless is not None and endless > 1e-12:
+            why = (
+                f"the posterior gives probability {endless:.3g} to "
+                "parameters whose mean is infinite"
+            )
+        elif lomax is not None and np.isposinf(out).any():
+            why = self._rate_too_loose(lomax[0])
+        if why is not None:
+            warnings.warn(
+                f"The mean residual life of a new unit is infinite: {why}. "
+                f"Quote a quantile of the further life instead: the median "
+                f"is qf(1 - 0.5 * sf(x)) - x.",
+                stacklevel=caller_stacklevel(),
+            )
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))
 
-    def _mean_is_infinite(self) -> bool:
-        """Whether the posterior gives probability to parameters whose
-        mean is infinite, by the rule of :meth:`mean`."""
+    def _infinite_mean_mass(self) -> float:
+        """The posterior probability of the parameters whose mean is
+        infinite; more than 1e-12 makes a new unit's infinite, the rule
+        of :meth:`mean`."""
         endless = np.isposinf(self._component_means())
-        return float(self.posterior.weights[endless].sum()) > 1e-12
+        return float(self.posterior.weights[endless].sum())
 
     def _below(self, x: float, scale: float) -> float:
         """The integral of the predictive ``ff`` up to ``x``,
@@ -2465,13 +2534,24 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             fixed=model_dict.get("fixed"),
             method=model_dict["method"],
             log_evidence=float("nan") if ev is None else float(ev),
-            diagnostics=model_dict.get("diagnostics"),
+            diagnostics=saved_diagnostics(model_dict.get("diagnostics")),
             exact=model_dict.get("exact"),
         )
-        lz = model.diagnostics.get("log_z")
+        # (saved among the diagnostics, but not one of the fit's)
+        lz = model.diagnostics.pop("log_z", None)
         model._log_z = None if lz is None else float(lz)
         model.unit = model_dict.get("unit")
         return model
+
+
+def saved_diagnostics(diagnostics: dict | None) -> dict:
+    """A fit's saved ``diagnostics``. SurPyval 0.34 and earlier wrote a
+    ``log_evidence`` that is not defined (``nan``: a prior is flat) as a
+    plain ``null``, which is read as the ``nan`` it was."""
+    out = dict(diagnostics or {})
+    if "log_evidence" in out and out["log_evidence"] is None:
+        out["log_evidence"] = float("nan")
+    return out
 
 
 def _jsonable(v: Any) -> Any:
@@ -2482,8 +2562,8 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, np.ndarray):
         return _jsonable(v.tolist())
     if isinstance(v, (np.floating, float)):
-        f = float(v)
-        return f if np.isfinite(f) else None
+        # (a non-finite one is recorded by ``stamp_schema``)
+        return float(v)
     if isinstance(v, (np.integer,)):
         return int(v)
     if isinstance(v, np.bool_):

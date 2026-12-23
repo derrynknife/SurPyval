@@ -427,6 +427,7 @@ class BandsMixin:
         R: npt.NDArray
         model: str
         greenwood: npt.NDArray
+        support: tuple[float, float] | None
         data: dict[str, Any]
         _band_n: float | None
         _band_excluded: tuple[int, int] | None
@@ -1203,6 +1204,7 @@ class BandsMixin:
         alpha_ci: float,
         n_boot: int,
         random_state: Any,
+        asked: npt.ArrayLike,
     ) -> npt.NDArray:
         """The percentile bootstrap bounds of the survival function,
         ``[upper, lower]`` when two-sided (as ``_survival_cb`` gives
@@ -1215,7 +1217,14 @@ class BandsMixin:
         Hinkley 1997, section 5.2 and 3.5). With ``interp='step'`` the
         refits are read at ``x`` itself; otherwise at the estimate's own
         times, and the bounds interpolated between them as the Wald and
-        likelihood-ratio bounds are."""
+        likelihood-ratio bounds are. ``asked`` is the times the caller
+        asked for: before the first of the estimate's (a survival of 1 in
+        every refit) and past its range the refits are not read, and no
+        warning is of them."""
+        first, last = float(self.x[0]), float(self.x[-1])
+        upper = last if self.support is None else float(self.support[1])
+        times = np.atleast_1d(np.asarray(asked, dtype=float))
+        shown = np.minimum(times[(times >= first) & (times <= upper)], last)
         weighted = bool(getattr(self, "weighted", False))
         rs = self._case_resampling(weighted)
         rng = as_generator(random_state)
@@ -1230,7 +1239,10 @@ class BandsMixin:
             fits = bootstrap_draws(rs, at_x, n_boot, rng)
             fits.warn(likelihood=False, advice="treat the bounds as rough")
             draws = fits.values.reshape(-1, at.size)
-            out = percentile_interval(draws, alpha_ci, bound)
+            read = np.isin(at, shown) if interp == "step" else shown.size > 0
+            out = percentile_interval(
+                draws, alpha_ci, bound, read=np.broadcast_to(read, at.shape)
+            )
             if interp != "step" and draws.shape[0] < 2:
                 # No interval at the estimate's times (fewer than 2
                 # refits, said by percentile_interval): none between them.
