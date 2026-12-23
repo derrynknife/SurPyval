@@ -20,10 +20,12 @@ import pytest
 
 import surpyval as sp
 from surpyval.multivariate import (
+    AMH,
     Clayton,
     Frank,
     Gaussian,
     Gumbel,
+    Joe,
     StudentT,
     Vine,
 )
@@ -226,3 +228,88 @@ def test_the_families_are_chosen_on_the_censored_likelihood():
         candidates=[Gaussian, Clayton, Gumbel, Frank],
     )
     assert model.edges[0]["family"] == "Clayton"
+
+
+# Fits with a pair-copula at or near independence: ``(family, seed,
+# standard errors)``, by v0.34, which had no such test.
+_NEAR_INDEPENDENCE = [
+    (Clayton, 9, [0.13074770, 0.13330280, 0.21067929]),
+    (Clayton, 0, [0.09410047, 0.10405031, 0.00000000]),
+    pytest.param(
+        Clayton,
+        1,
+        [0.14470652, 0.09242574, 0.00000000],
+        marks=pytest.mark.slow,
+    ),
+    pytest.param(
+        Clayton,
+        3,
+        [0.11677084, 0.12752338, 0.14173273],
+        marks=pytest.mark.slow,
+    ),
+    pytest.param(
+        Clayton,
+        11,
+        [0.09762714, 0.13820218, 0.13371991],
+        marks=pytest.mark.slow,
+    ),
+    (Gumbel, 0, [0.09569859, 0.10677858, 0.11260633]),
+    pytest.param(
+        Gumbel, 3, [0.11425659, 0.12459284, 0.08716428], marks=pytest.mark.slow
+    ),
+    pytest.param(
+        Gumbel, 4, [0.15196978, 0.09570735, 0.09457846], marks=pytest.mark.slow
+    ),
+    pytest.param(
+        Gumbel, 7, [0.11493923, 0.15323443, 0.15120707], marks=pytest.mark.slow
+    ),
+    pytest.param(
+        Gumbel, 8, [0.07543505, 0.11607760, 0.09619809], marks=pytest.mark.slow
+    ),
+    (Joe, 3, [0.11290964, 0.12576538, 0.13222952]),
+]
+
+
+@pytest.mark.parametrize("family, seed, expected", _NEAR_INDEPENDENCE)
+def test_a_covariance_whose_steps_leave_a_familys_range(
+    family, seed, expected
+):
+    """A difference step of the covariance's takes a theta near
+    independence past the end of its family's range (a Clayton's below 0),
+    where the test for a nearly degenerate pair-copula asked for its
+    Kendall's tau, which is refused there."""
+    rng = np.random.default_rng(seed)
+    z = rng.normal(size=(60, 3))
+    z[:, 1] += 0.5 * z[:, 0]
+    x = np.exp(0.4 * z + 2).round(4)
+    c = (rng.uniform(size=x.shape) < 0.12).astype(int)
+    model = Vine.fit(
+        x,
+        c=c,
+        margins=[sp.LogNormal] * 3,
+        families=[[Gaussian] * 2, [family]],
+        order=[0, 1, 2],
+    )
+    se = model.standard_errors()
+    np.testing.assert_allclose(se, expected, rtol=1e-4, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "family, theta, near",
+    [
+        (Clayton, [-0.2], False),
+        (Gumbel, [0.9], False),
+        (Joe, [0.9], False),
+        (AMH, [1.1], False),
+        (Frank, [2.0], False),
+        (Gaussian, [1.001], True),
+        (StudentT, [-1.001, 4.0], True),
+        (Gaussian, [0.5], False),
+        (Clayton, [400.0], True),
+    ],
+)
+def test_a_theta_outside_the_range_is_near_the_end_it_passed(
+    family, theta, near
+):
+    vine = VineCopula("d", [0, 1], [[family]])
+    assert vine._nearly_degenerate(np.array(theta)) is near

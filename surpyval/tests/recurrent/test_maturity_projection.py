@@ -442,6 +442,10 @@ def test_bootstrap_is_refused_naming_the_parametric_bootstrap(which):
     np.testing.assert_array_equal(
         new, _cb(fit, method="parametric_bootstrap", **kw)
     )
+    # ... read as every bound method's name is: in any case (#2043)
+    np.testing.assert_array_equal(
+        new, _cb(fit, method="Parametric_Bootstrap", **kw)
+    )
     names = [
         name
         for name in dir(type(fit))
