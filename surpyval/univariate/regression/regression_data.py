@@ -16,7 +16,7 @@ import inspect
 import numbers
 import re
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -840,16 +840,19 @@ def _joined_text(
     model_matrix: pd.DataFrame, model_spec: Any, df: pd.DataFrame
 ) -> tuple[str, dict[str, str], str] | None:
     """The first term of a formula, materialised as ``model_matrix`` on
-    ``df``, that joined text where it was asked for arithmetic, the columns
+    ``df``, that took text for the numbers it was asked for, the columns
     of text it did so to, each with a value of it, and what came of one;
     ``None`` if there is none.
 
     A pandas ``string`` column is read as numbers, but only once the term is
     computed: ``dose * 2`` of ``"2"`` is ``"22"``, read as 22. So a term
     that is still text, and not a column as it is, is computed with the
-    numbers that its columns spell too, and must give the same. Where that
-    fails the term works on text as such (``dose.str.replace("kg", "")``),
-    and stands.
+    numbers that its columns spell too. It stands where that gives the same,
+    or fails, as it then works on text as such
+    (``dose.str.replace("kg", "")``). Where the two differ it is refused if
+    it joined text (:func:`_joins`), or if it names no text of its own, as
+    the numbers were then meant (``dose.max()``, "9" over "10"). Any other
+    may be a recode of text (``dose.replace("4", "3")``), and stands.
     """
     text = [
         column
@@ -880,24 +883,69 @@ def _joined_text(
                     Formula([term]).get_model_matrix(frame)
                     for frame in (rows, rows.assign(**numbers))
                 )
-                same = np.array_equal(
-                    np.asarray(was, dtype=float),
-                    np.asarray(now, dtype=float),
-                    equal_nan=True,
-                )
+                given = was.iloc[:, 0]
+                read = given.astype(float)
+                meant = now.iloc[:, 0].astype(float)
+                every = read.index.union(meant.index)
+                read, meant = read.reindex(every), meant.reindex(every)
+                moved = every[
+                    ~((read == meant) | (read.isna() & meant.isna()))
+                ]
         except Exception:
             continue
-        if not same:
-            first = next(iter(columns))
-            at = was.index[0]
-            columns[first] = str(rows.loc[at, first])
-            return (
-                str(term),
-                columns,
-                f"it joins text, so that {columns[first]!r} gives "
-                f"{str(was.iloc[0, 0])!r}",
-            )
+        if not len(moved):
+            continue
+        joins = _joins(term, rows, columns)
+        if not joins and any(q in str(term) for q in "'\""):
+            continue
+        first, at = next(iter(columns)), moved[0]
+        columns[first] = str(rows.loc[at, first])
+        gives = f"{str(given[at])!r}" if at in given.index else "nothing"
+        return (
+            str(term),
+            columns,
+            f"it {'joins' if joins else 'compares'} text, so that "
+            f"{columns[first]!r} gives {gives}"
+            + ("" if joins else f", where the number gives {meant[at]:g}"),
+        )
     return None
+
+
+# Ends the text of a number in _joins: below every digit, so that marked
+# text sorts as it did
+_MARK = "\x1f"
+
+
+def _joins(term: Any, rows: pd.DataFrame, columns: Iterable[str]) -> bool:
+    """Whether a formula term joins the text of ``columns``: with a mark at
+    the end of each number that they, and the term itself, spell, a value of
+    it has two. A recode (``dose.replace("4", "3")``) has one."""
+
+    def mark(literal: re.Match) -> str:
+        quote, value = literal.groups()
+        end = _MARK if _spells_number(value) else ""
+        return f"{quote}{value}{end}{quote}"
+
+    marked = Term(
+        [
+            Factor(
+                re.sub(r"(['\"])([^'\"\\]*)\1", mark, str(factor.expr)),
+                eval_method=factor.eval_method,
+            )
+            for factor in term.factors
+        ]
+    )
+    try:
+        with ignoring_warnings():
+            matrix = Formula([marked]).get_model_matrix(
+                rows.assign(**{c: rows[c] + _MARK for c in columns})
+            )
+    except Exception:
+        return False
+    return any(
+        isinstance(value, str) and value.count(_MARK) > 1
+        for value in np.asarray(matrix, dtype=object).flat
+    )
 
 
 def _refuse_numbers_for_categories(model_spec: Any, Z: pd.DataFrame) -> None:
@@ -936,7 +984,9 @@ def _refuse_numbers_for_categories(model_spec: Any, Z: pd.DataFrame) -> None:
                     f"The formula term {expr!r} was fitted as categories "
                     f"(such as {levels}), but gives numbers at these rows, as "
                     f"the column(s) {', '.join(map(repr, columns))} of Z hold "
-                    "numbers. Give the values as the fit had them."
+                    "numbers. Give the values as the fit had them; where the "
+                    "term gives text at some rows only, give these together "
+                    "with one of those."
                 )
 
 

@@ -524,6 +524,17 @@ def test_issue_2043_every_fit_reads_text_that_spells_numbers_one_way(name):
         ("I(dose.str.len())", [1, 1, 1]),
         ("I(dose.str.replace('4', '3'))", [1, 2, 3]),
         ("I('1' + dose)", [11, 12, 14]),
+        # recodes, which with numbers would match nothing
+        ("dose.replace('4', '3')", [1, 2, 3]),
+        ("dose.replace({'1': '10', '2': '20', '4': '40'})", [10, 20, 40]),
+        ("dose.replace('^4$', '3', regex=True)", [1, 2, 3]),
+        ("dose.where(dose != '4', '3')", [1, 2, 3]),
+        ('I(dose.mask(dose == "4", "3"))', [1, 2, 3]),
+        ("I(dose.mask((load * 2 > 0) & (dose == '4'), '3'))", [1, 2, 3]),
+        ("dose.case_when([(dose == '4', '3')])", [1, 2, 3]),
+        ("dose.mask(dose == '4')", [1, 2, np.nan]),
+        ("dose.where(dose != '4')", [1, 2, np.nan]),
+        ("I(dose.shift(1).fillna('1'))", [1, 1, 2]),
         # and the numbers it spells
         ("dose", [1, 2, 4]),
         ("I(dose)", [1, 2, 4]),
@@ -536,6 +547,58 @@ def test_issue_2043_what_a_string_column_gave_it_gives(formula, kept):
     Z, names, spec = design_matrix_from_df(df, None, formula)
     np.testing.assert_array_equal(Z[:3, 0], kept)
     np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize(
+    "formula, why",
+    [
+        (
+            "I(dose.replace('4', '3') * 2)",
+            "joins text, so that '1' gives '11'",
+        ),
+        (
+            "I(dose.where(dose != '4', dose + dose))",
+            "joins text, so that '4' gives '44'",
+        ),
+        ("I(dose.fillna('0') + dose)", "joins text, so that '1' gives '11'"),
+        ("I(dose.sum())", "joins text"),
+        # no text of the formula's own: the numbers were meant
+        (
+            "I(dose.replace(4, 3))",
+            "compares text, so that '4' gives '4', where the number gives 3",
+        ),
+        (
+            "I(dose.mask(dose == 4))",
+            "'4' gives '4', where the number gives nan",
+        ),
+        ("I((dose + load).max())", "TypeError"),
+    ],
+)
+def test_issue_2043_a_term_that_misreads_text_says_how(formula, why):
+    with pytest.raises(ValueError, match="'dose' \\(it has") as said:
+        design_matrix_from_df(_spelt_frame(), None, formula)
+    assert why in str(said.value)
+
+
+def test_issue_2043_the_greatest_of_text_is_not_that_of_numbers():
+    df = _spelt_frame().assign(
+        dose=pd.Series(["9", "10"] * 30, dtype="string")
+    )
+    with pytest.raises(
+        ValueError, match="gives '9', where the number gives 10"
+    ):
+        design_matrix_from_df(df, None, "I(dose.max())")
+
+
+def test_issue_2043_a_recode_of_text_fits_in_rows_of_a_path_too():
+    df = _spelt_frame()
+    formula = "dose.replace('4', '3')"
+    recoded = df.assign(dose=df["dose"].replace("4", "3").astype(float))
+    model, plain = (
+        WeibullPH.fit_tvc_from_df(d, formula=f, **_ROWS)
+        for d, f in ((df, formula), (recoded, "dose"))
+    )
+    np.testing.assert_array_equal(model.params, plain.params)
 
 
 @pytest.mark.parametrize("dtype", ["string", "object", "str", "category"])
