@@ -121,7 +121,7 @@ def _moves(
     return Moves(Z[moved & ~here], Z[at_risk], last, float(np.sum(n[here])))
 
 
-def _climbs(joint: Any, h: int, moves: Any, neg_ll: Any) -> bool:
+def _climbs(joint: Any, h: int, moves: Any, neg_lls: Any) -> bool:
     """Whether the likelihood rises without limit as the baseline of the
     ``h``-th transition concentrates at its last move."""
     from surpyval.univariate.regression._prediction import baseline_kind
@@ -164,33 +164,38 @@ def _climbs(joint: Any, h: int, moves: Any, neg_ll: Any) -> bool:
         if most > 0 and last != 0:
             coef = coef * (_ADDED / (most * abs(last)))
     size = path.hazard(last) * last
-    read = neg_ll(h, last)
-    values = []
     pair = _HAZARDS.get(kind, _HAZARDS_ELSE)
-    for hazard in pair:
-        models = list(joint.models)
-        at = np.array([*path.params(last, size / hazard), *coef])
-        at[np.isnan(np.asarray(model.params, dtype=float))] = np.nan
-        with np.errstate(all="ignore"), ignoring_warnings():
-            try:
-                models[h] = model.with_params(at)
-                values.append(-float(read(models)))
-            except (ValueError, ArithmeticError):
-                return False
     rise = found.units * float(np.log(pair[1] / pair[0]))
-    return bool(abs(values[1] - values[0] - rise) <= _NEAR * rise)
+
+    def rises(read: Any) -> bool:
+        values = []
+        for hazard in pair:
+            models = list(joint.models)
+            at = np.array([*path.params(last, size / hazard), *coef])
+            at[np.isnan(np.asarray(model.params, dtype=float))] = np.nan
+            with np.errstate(all="ignore"), ignoring_warnings():
+                try:
+                    models[h] = model.with_params(at)
+                    values.append(-float(read(models)))
+                except (ValueError, ArithmeticError):
+                    return False
+        return bool(abs(values[1] - values[0] - rise) <= _NEAR * rise)
+
+    return any(rises(read) for read in neg_lls(h, last))
 
 
-def flag_ridge(joint: Any, moves: Any, neg_ll: Any) -> Any:
+def flag_ridge(joint: Any, moves: Any, neg_lls: Any) -> Any:
     """The joint fit, its ``maximum`` ``"local maximum"`` in place of
     ``"verified"`` where the likelihood of one of its additive hazards
     transitions has no highest point; ``moves(h)`` gives the ``h``-th
-    transition's (:class:`Moves`), and ``neg_ll(h, last)`` the likelihood
-    to read for it, a function of the transitions' models: one that is no
-    higher than the fit's (:func:`up_to`). Its estimates and covariance are of
-    the peak it found, as they were."""
+    transition's (:class:`Moves`), and ``neg_lls(h, last)`` the
+    likelihoods to read for it in turn, until one rises: functions of the
+    transitions' models, none higher than the fit's (:func:`up_to`). Its
+    estimates and covariance are of the peak it found, as they were."""
     if joint.maximum != "verified":
         return joint
-    if any(_climbs(joint, h, moves, neg_ll) for h in range(len(joint.models))):
+    if any(
+        _climbs(joint, h, moves, neg_lls) for h in range(len(joint.models))
+    ):
         return replace(joint, maximum="local maximum")
     return joint

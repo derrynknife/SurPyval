@@ -541,7 +541,7 @@ class _PanelFit:
             from surpyval.multistate._ridge import flag_ridge, visit_moves
 
             joint = flag_ridge(
-                joint, visit_moves(pdata, clock), lambda h, last: lik.neg_ll
+                joint, visit_moves(pdata, clock), lambda h, last: [lik.neg_ll]
             )
         return joint
 

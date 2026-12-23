@@ -71,13 +71,18 @@ def test_interval_censored_moves(name, clock):
 
 @pytest.mark.parametrize(
     "name, clock",
-    [("Weibull", "forward"), ("Weibull", "reset"), ("Gumbel", "forward")],
+    [
+        ("Weibull", "forward"),
+        ("Weibull", "reset"),
+        ("Gumbel", "forward"),
+        ("LogNormal", "forward"),
+    ],
 )
 @pytest.mark.parametrize("none_added", [False, True])
 def test_an_interval_past_the_last_known_move(name, clock, none_added):
-    # The hazard past that move is without limit on the way, and the
-    # likelihood with it not a number: it is read with the interval ended
-    # at the move
+    # The hazard past that move is without limit on the way. Where the
+    # likelihood with it is not a number (a Weibull, a Gumbel), it is read
+    # with the interval ended at the move
     spells = _spells(past=True, none_added=none_added)
     exact = spells[0][:, 0] == spells[0][:, 1]
     assert spells[0][:, 1].max() > spells[0][exact, 1].max()
