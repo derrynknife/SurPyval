@@ -1222,6 +1222,113 @@ def test_a_quantiles_end_that_ran_away_is_walked_to(units, end, monkeypatch):
         assert said == []
 
 
+#: 15 truncated units. The 0.1 quantile at Z = 0 has no lower end at 99%:
+#: the deviance never passes 5.47, and 6.63 is allowed.
+_NO_LOWER_END = {
+    "x": [
+        8.9416,
+        3.7813,
+        3.4485,
+        5.2705,
+        5.6056,
+        4.5928,
+        1.6103,
+        6.485,
+        1.5709,
+        4.9433,
+        2.9879,
+        5.0051,
+        4.7087,
+        3.0392,
+        5.5554,
+    ],
+    "z": [
+        0.1161,
+        2.037,
+        -0.8585,
+        0.5135,
+        0.5827,
+        -1.5135,
+        -0.5819,
+        1.2557,
+        0.3722,
+        0.4818,
+        0.9147,
+        0.5024,
+        -0.5204,
+        0.373,
+        0.5069,
+    ],
+    "tr": [
+        16.187,
+        5.454,
+        13.515,
+        6.422,
+        15.055,
+        15.304,
+        5.506,
+        11.56,
+        4.183,
+        13.484,
+        5.293,
+        7.25,
+        13.922,
+        10.511,
+        9.898,
+    ],
+    "tl": [
+        4.928,
+        1.969,
+        1.267,
+        3.094,
+        3.602,
+        2.447,
+        1.191,
+        0.856,
+        0.175,
+        3.526,
+        1.384,
+        3.54,
+        2.821,
+        1.476,
+        0.307,
+    ],
+}
+
+
+@pytest.mark.parametrize("stop", [2.4e-29, 1e-60, 4.5e-81])
+def test_a_quantile_with_no_lower_end_says_so(stop, monkeypatch):
+    # The search came to rest at 2.4e-29 (at 3.0e-23 in half the unit of
+    # time) with no warning; dev's at 4.5e-81 with one.
+    from surpyval.univariate.regression import _likelihood_ratio
+
+    def ran_away(*args):
+        return np.array([stop]), np.array([9.0]), [], []
+
+    monkeypatch.setattr(
+        _likelihood_ratio.RegressionLikelihoodRatio, "_lr_band_rows", ran_away
+    )
+    given = dict(_NO_LOWER_END)
+    model = sp.WeibullPO.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+    with pytest.warns(RuntimeWarning, match="on qf at p"):
+        lower = np.ravel(
+            model.quantile_cb(0.1, [0.0], alpha_ci=0.01, method="lr")
+        )[0]
+    assert lower == stop
+
+
+def test_a_far_end_is_left_past_its_budget(monkeypatch):
+    from surpyval.univariate.regression import _far_end
+    from surpyval.univariate.regression._likelihood_ratio import lr_search
+
+    given = dict(_FAR_END)
+    model = sp.WeibullPH.fit(given.pop("x"), np.c_[given.pop("z")], **given)
+    searches = lr_search(model, False)
+    ask = (searches, lambda theta: float(np.log(theta[0])), [0, 1, 2], 3.84)
+    monkeypatch.setattr(_far_end, "_BUDGET", 50)
+    assert _far_end.FarEnd(*ask, 1.0).find(100.0) == (None, False)
+
+
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region
