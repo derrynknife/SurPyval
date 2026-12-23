@@ -3868,8 +3868,8 @@ model's hazard is integrated,
 :math:`H(t) = \int_0^t h\bigl(u \mid Z(u)\bigr)\, du`, by adaptive
 Gauss-Kronrod quadrature to a relative error of about :math:`10^{-10}` on
 :math:`H`. If that target is missed (a path that oscillates without limit,
-say), one ``RuntimeWarning`` says at how many of the query times. With no
-``breakpoints`` given for a function, its jumps and kinks are looked for: a
+say), one ``RuntimeWarning`` says at how many of the query times. The jumps
+and kinks of a function that are not in ``breakpoints`` are looked for: a
 jump is reached to about :math:`10^{-10}` and a kink to a few
 :math:`10^{-9}`. A brief change, one that comes and goes between a few of the
 times the quadrature samples (an hour's pulse in a year of steady load), can be

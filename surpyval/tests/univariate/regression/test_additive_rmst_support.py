@@ -185,8 +185,12 @@ def test_rmst_diff_with_one_row_outside():
         assert np.isnan(res[key]), key
     assert np.isnan(res["rmst_b"]) and res["rmst_a"] == inside
     assert len(said) == 1
+    # Both rows have one. Here the hazard is negative before 0 alone, but
+    # for 0.6% of the parameters' draws, which is no part of the mean ...
     res, said = _said(lambda: model.rmst_diff(5.0, [1.0, 1.5], [1.0, 1.2]))
-    # (both rows have one, and the interval can reach a negative hazard)
+    assert np.isfinite(res["se"]) and said == []
+    # ... and here it is negative at 0 for 26% and 19% of them
+    res, said = _said(lambda: model.rmst_diff(5.0, [0.0, 1.8], [0.0, 2.2]))
     assert np.isfinite(res["se"]) and len(said) == 1
     assert said[0].startswith("rmst_diff: at 2 of the 2 covariate rows")
 
