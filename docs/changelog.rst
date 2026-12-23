@@ -86,6 +86,15 @@ v0.35 (unreleased)
   value at a time, as before. An integral that stops before its accuracy
   target now warns, once a call, with the number of times and the first of
   them; its value was returned with no word.
+- **The cumulative incidence of a competing-risks regression is much faster
+  with an additive hazards or accelerated life cause (#1956).** ``cif`` of
+  ``ParametricCompetingRisksRegression``, and the bounds built on it, now
+  evaluate an ``ExponentialAH`` and an ``AcceleratedLife`` cause at many points
+  in one call, as they do a proportional hazards one. On one machine a
+  likelihood-ratio band with an ``ExponentialAH`` cause took 7.5 s (199 s
+  before), and a Wald bound with ``AcceleratedLife(Weibull, Power)`` causes
+  0.09 s (41 s). Bands on other causes take about a half to four fifths of the
+  time. The values are the same to the last digits.
 
 **Fixed.**
 
@@ -358,6 +367,20 @@ v0.35 (unreleased)
   zeros of ``p`` or more at the row. It stopped short of 0, with a warning
   (0.03 for a median on one data set), after minutes; it now takes seconds.
   Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
+- **A time-varying prediction says when the hazard before time 0 was not summed
+  to its accuracy** (#1866). For a baseline defined below 0 (``Normal``,
+  ``Gumbel``, ``Logistic``) under proportional hazards or odds, the hazard
+  along a fast periodic ``CovariatePath`` is integrated from ``-inf`` a period
+  at a time. ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc``
+  now warn, with the estimated error and what to do, where that stops at its
+  limit before the target is met. No value changes.
+- **A Student-t copula with a correlation of exactly 0 is no longer taken as
+  independent** (#1900). Its lives still tend to be extreme together, but its
+  CDF, and with it the joint ``sf`` and ``ff``, was ``u * v``:
+  ``StudentT.cdf(0.1, 0.3, 0, 4)`` gave 0.0300 and is 0.0349. At a probability
+  of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
+  more series could meet both, in rows with two or three censored series.
+  Values at any other correlation and probability are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
