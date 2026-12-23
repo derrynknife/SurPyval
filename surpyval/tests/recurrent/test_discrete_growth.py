@@ -287,9 +287,13 @@ SMALL = {
 BEFORE_1827 = {
     "lloyd-lipow": (0.6331209715077833, 0.8484353451244072, 0.704757931988516),
     "gompertz": (0.6316226210293591, 0.8353397280381135, 0.6831175287564276),
+    # (the two-sided one was 0.454258 to 0.808978, short of its region: the
+    # curves at its ends have a b far below the least double, about
+    # 1e-7559 at the lower. A search of the curve's own terms by
+    # differential evolution gives 0.4484941046 and 0.8137234)
     "modified-gompertz": (
-        0.4542576173868649,
-        0.8089781402833084,
+        0.44849410456289796,
+        0.8137251850018246,
         0.5799409908323259,
     ),
     "crow-amsaa-discrete": (
@@ -900,3 +904,140 @@ def test_gompertz_peaks_are_peaks_of_the_likelihood():
     assert max(values) <= model.log_likelihood + 1e-9
     # (this one's highest is the fit's own)
     assert max(values) > model.log_likelihood - 0.05
+
+
+# -- likelihood-ratio bounds of the Gompertz curves (#1831) ----------------
+
+
+def _region_point(
+    curve, stage, failures, trials, best, crit, sign, limit, at_fit
+):
+    """A far reliability at ``stage`` towards ``sign`` among the parameters
+    whose deviance is at most ``crit``: the likelihood written out, SLSQP
+    with its own differences from the fit and 12 scattered points."""
+    from scipy.optimize import minimize
+    from scipy.special import xlog1py, xlogy
+
+    at = np.arange(1.0, len(failures) + 1)
+    failures = np.asarray(failures, dtype=float)
+
+    def room(p):
+        r = curve(p, at)
+        if np.any(r < 0) or np.any(r > 1):
+            return -1e6
+        ll = np.sum(xlogy(trials - failures, r) + xlog1py(failures, -r))
+        return crit - 2 * (best - ll) if np.isfinite(ll) else -1e6
+
+    holds = [{"type": "ineq", "fun": room}]
+    holds += [{"type": "ineq", "fun": f} for f in limit]
+    rng = np.random.default_rng(1831)
+    found = [sign * curve(at_fit, stage)]
+    size = 3 + len(limit)
+    starts = [
+        rng.uniform(0.05, [0.6, 0.6, 0.9, 0.35][:size]) for _ in range(12)
+    ]
+    for start in (np.clip(at_fit, 0.001, 0.999), *starts):
+        p = minimize(
+            lambda p: -sign * curve(p, stage),
+            start,
+            method="SLSQP",
+            bounds=[(1e-9, 1 - 1e-9)] * size,
+            constraints=holds,
+            options={"ftol": 1e-13, "maxiter": 500},
+        ).x
+        if room(p) >= -1e-7 and all(f(p) >= -1e-9 for f in limit):
+            found.append(sign * curve(p, stage))
+    return sign * max(found)
+
+
+#: fitter, failures, trials, stage, side, level; what 0.34 returned, with
+#: no warning; the region's end, by brute force: the greatest likelihood
+#: with the reliability held, over a grid of the curve's two shape terms
+#: and a golden section along the third, and its crossing.
+GOMPERTZ = [
+    (GompertzGrowth, [20, 12, 11, 13, 9, 10, 6, 7], 20, 1, 1, 0.2)
+    + (0.0117, 0.050075),
+    (GompertzGrowth, [20, 12, 11, 13, 9, 10, 6, 7], 20, 1, 1, 0.05)
+    + (0.0117, 0.133008),
+    (ModifiedGompertzGrowth, [89, 70, 68, 57, 56, 53, 59], 100, 1, 0, 0.05)
+    + (0.0700, 0.062847),
+    (ModifiedGompertzGrowth, [9, 4, 6, 7, 7, 6, 9], 20, 7, 1, 0.01)
+    + (0.7774, 0.805504),
+]
+
+
+@pytest.mark.parametrize(
+    "fitter, failures, trials, stage, side, alpha_ci, before, end", GOMPERTZ
+)
+def test_gompertz_lr_bound_reaches_its_region(
+    fitter, failures, trials, stage, side, alpha_ci, before, end
+):
+    from scipy.stats import chi2
+
+    modified = fitter is ModifiedGompertzGrowth
+
+    def curve(p, s):
+        return p[0] * p[1] ** (p[2] ** s) + (p[3] if modified else 0.0)
+
+    model = fitter.fit(failures, [trials] * len(failures))
+    limit = [lambda p: 1 - p[0] - p[3]] if modified else []
+    sign = 1 if side else -1
+    inside = _region_point(
+        curve,
+        stage,
+        failures,
+        trials,
+        model.log_likelihood,
+        chi2.isf(alpha_ci, 1),
+        sign,
+        limit,
+        model.params,
+    )
+    assert sign * (end - before) > 0.02 * before
+    out = model.reliability_cb(stage, alpha_ci=alpha_ci, method="lr")
+    assert out[side] == pytest.approx(end, rel=1e-4)
+    # (no point of the region this file's own search finds is beyond it)
+    assert sign * (out[side] - inside) > -1e-6
+    one = model.reliability_cb(
+        stage,
+        alpha_ci=alpha_ci / 2,
+        bound=("lower", "upper")[side],
+        method="lr",
+    )
+    assert one == pytest.approx(out[side], rel=1e-6)
+
+
+def test_gompertz_lr_bounds_widen_with_the_level():
+    # The upper bound at stage 1 was the same at 80%, 95% and 99%.
+    model = GompertzGrowth.fit([20, 12, 11, 13, 9, 10, 6, 7], [20] * 8)
+    upper = [
+        model.reliability_cb(1, alpha_ci=a, method="lr")[1]
+        for a in (0.2, 0.05, 0.01)
+    ]
+    assert upper == pytest.approx([0.0501, 0.1330, 0.2244], abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "failures, trials, stage, side, alpha_ci, before, end",
+    [
+        ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.05, 0.776388, 0.78016),
+        ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.2, 0.756983, 0.759683),
+        ([42, 46, 43, 32, 32, 27], 100, 7, 1, 0.01, 0.996522, 1.0),
+        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.43245),
+    ],
+)
+def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
+    failures, trials, stage, side, alpha_ci, before, end
+):
+    # The furthest curve is a step with one stage part of the way up: that
+    # one, the level before it and the level after it are free, and each is
+    # its own binomial. (``before`` is what a search with no start there
+    # gave, silently.)
+    model = ModifiedGompertzGrowth.fit(failures, [trials] * len(failures))
+    ask = {"alpha_ci": alpha_ci, "method": "lr"}
+    if stage > len(failures):
+        out = np.ravel(model.next_reliability_cb(**ask))
+    else:
+        out = np.ravel(model.reliability_cb(stage, **ask))
+    assert abs(end - before) > 1e-3 * before
+    assert out[side] == pytest.approx(end, abs=2e-6)
