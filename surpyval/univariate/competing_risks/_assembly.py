@@ -179,19 +179,24 @@ def shares_evaluations(model: Any) -> bool:
     alone, bit for bit, as the incidence integral needs (#1898).
 
     It is so for a distribution of :data:`_ELEMENTWISE` with no hazard
-    ratio, and for a proportional hazards, accelerated failure time or
-    proportional odds regression whose quantile is a formula, at one
-    covariate row. Any other cause is taken not to be, whether it is or
-    not: one whose quantile is solved for (an InverseGaussian, a
-    GeneralizedGamma, a Hypoexponential, an accelerated life model, a small
-    hazard ratio), a subclass or a distribution with a function of its own
-    set on it, an additive hazards regression, a mixture, and whatever else
-    a caller brings."""
+    ratio, and for a regression on one at one covariate row: a
+    proportional hazards, accelerated failure time or proportional odds
+    regression whose quantile is a formula, an additive hazards regression
+    on the Exponential, and an accelerated life model, which at one row is
+    the distribution itself. Any other cause is taken not to be, whether it
+    is or not: one whose quantile is solved for (an InverseGaussian, a
+    GeneralizedGamma, a Hypoexponential, a small hazard ratio, an additive
+    hazards regression on any other baseline), a subclass or a distribution
+    with a function of its own set on it, a mixture, and whatever else a
+    caller brings."""
     import surpyval
     from surpyval.univariate.parametric.parametric import Parametric
     from surpyval.univariate.regression import kinds
     from surpyval.univariate.regression._closed_form_qf import (
         has_closed_form,
+    )
+    from surpyval.univariate.regression.accelerated_life import (
+        parameter_substitution,
     )
     from surpyval.univariate.regression.parametric_regression_model import (
         ParametricRegressionModel,
@@ -202,9 +207,12 @@ def shares_evaluations(model: Any) -> bool:
             return False
         dist = model.dist
     elif type(model) is ParametricRegressionModel:
-        if model.kind == kinds.ADDITIVE_HAZARD or not has_closed_form(
-            model.model
-        ):
+        if model.kind == kinds.ACCELERATED_LIFE:
+            if type(model.model) is not (
+                parameter_substitution.ParameterSubstitutionFitter
+            ):
+                return False
+        elif not has_closed_form(model.model):
             return False
         dist = model.distribution
     else:
@@ -718,18 +726,16 @@ def _gk21(
     error's power in Python floats, as there)."""
     x, _, h = _nodes(a, b)
     fv = f(np.tile(job, 21), x.ravel()).reshape(21, -1)
-    s_k: Any = 0.0
-    s_k_abs: Any = 0.0
-    for k, v in enumerate(_GK21_WEIGHTS):
-        s_k = s_k + v * fv[k]
-        s_k_abs = s_k_abs + v * np.abs(fv[k])
-    s_g: Any = 0.0
-    for k, w in enumerate(_GAUSS_10_WEIGHTS):
-        s_g = s_g + w * fv[2 * k + 1]
+    # (np.add.accumulate adds one node after another, as scipy's loop
+    # does; a sum can add them in another order)
+    weights = np.array(_GK21_WEIGHTS)[:, None]
+    s_k = np.add.accumulate(weights * fv, axis=0)[-1]
+    s_k_abs = np.add.accumulate(weights * np.abs(fv), axis=0)[-1]
+    s_g = np.add.accumulate(
+        np.array(_GAUSS_10_WEIGHTS)[:, None] * fv[1::2], axis=0
+    )[-1]
     y0 = s_k / 2.0
-    s_k_dabs: Any = 0.0
-    for k, v in enumerate(_GK21_WEIGHTS):
-        s_k_dabs = s_k_dabs + v * np.abs(fv[k] - y0)
+    s_k_dabs = np.add.accumulate(weights * np.abs(fv - y0), axis=0)[-1]
     raw = np.abs((s_k - s_g) * h).tolist()
     dabs = np.abs(s_k_dabs * h).tolist()
     rounding = np.abs(50 * _EPS * h * s_k_abs).tolist()

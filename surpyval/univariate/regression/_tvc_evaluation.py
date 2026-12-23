@@ -844,10 +844,11 @@ class TVCEvaluationMixin:
         H_x_low, H_at0, H_g_low = H_low[:n], H_low[n], H_low[n + 1]
         falls = falls_low[:n].copy()
         below_accuracy = None
+        T_err = 0.0
         if self._tvc_real_line():
             # Before 0 along the path itself (#957), in place of the value
             # at 0 held there.
-            G_x, G_g, T, fell, below_accuracy = self._tvc_path_below(
+            G_x, G_g, T, fell, below_accuracy, T_err = self._tvc_path_below(
                 path, xe, missing, given, theta, frozen
             )
             neg = xe < 0
@@ -971,6 +972,9 @@ class TVCEvaluationMixin:
                 res, origin, reach, self._tvc_rtol, missing
             )
         accuracy = _worse(accuracy, below_accuracy)
+        accuracy = _worse(
+            accuracy, _short_of_tail(T_err, H_full, missing, self._tvc_rtol)
+        )
         if self._is_additive():
             falls |= H_full < 0
         falls &= ~missing
@@ -1132,7 +1136,9 @@ class TVCEvaluationMixin:
         hazards and odds without ``given``, the hazard integrated from
         ``-inf`` to 0 (0 otherwise, where it cancels); whether, for
         additive hazards, the hazard is negative between a time and 0;
-        and the quadrature's accuracy, as for :meth:`_hf_tvc`.
+        the quadrature's accuracy, as for :meth:`_hf_tvc`; and the
+        estimated error of ``T`` where it stopped short of its target
+        (0 otherwise).
 
         The part to a time before 0 is the panel quadrature of the part
         after 0 reflected (``s = -u``); the part from ``-inf`` the
@@ -1197,7 +1203,7 @@ class TVCEvaluationMixin:
                 # A negative hazard between the time and 0 (#376).
                 fell = sum_between(edges, res["flag"], 0.0, s_x, False) > 0
             accuracy = missed_target(res, 0.0, s_x, self._tvc_rtol, missing)
-        T = 0.0
+        T, T_err = 0.0, 0.0
         if self._tvc_from_minus_inf() and given is None:
             M = self.model
 
@@ -1235,7 +1241,7 @@ class TVCEvaluationMixin:
             if fast:
                 # A periodic path too fast for its breakpoints to be
                 # panel edges (#1664): one period at a time.
-                T = self._tvc_tail_by_periods(
+                T, T_err = self._tvc_tail_by_periods(
                     path, mirror, scale, theta, frozen
                 )
             elif frozen is not None and not refit:
@@ -1264,7 +1270,7 @@ class TVCEvaluationMixin:
                     "covariate that grows without limit going back in "
                     "time does this; give the path a limit before 0."
                 )
-        return G_x, G_g, T, fell, accuracy
+        return G_x, G_g, T, fell, accuracy, T_err
 
     def _tvc_tail_by_periods(
         self,
@@ -1273,7 +1279,7 @@ class TVCEvaluationMixin:
         scale: float,
         theta: tuple | None,
         frozen: dict | None,
-    ) -> float:
+    ) -> tuple[float, float]:
         r"""
         The hazard integrated from ``-inf`` to 0 along a periodic path
         (``mirror`` is its reflection, :func:`.tvc_path.mirrored`), one
@@ -1299,7 +1305,9 @@ class TVCEvaluationMixin:
         the time over which the hazard changes, which is small here: the
         path is fast because its period is short against that time. Where
         the last correction is above the accuracy target, ``J`` grows,
-        within the panel limit.
+        within the panel limit. Returns the integral, and the size of the
+        last correction where that limit stopped it above the target (0
+        otherwise), for the warning.
 
         Memory and work grow with the breakpoints in one period, not with
         the number of periods. ``frozen`` keeps ``J`` and both meshes, as
@@ -1376,12 +1384,10 @@ class TVCEvaluationMixin:
                 np.diff(at), float(np.sum(res_one["value"])) / period
             )
             T = float(at[0]) + rest
+            # (on a kept plan the call that made it has said so)
+            short = plan is None and err > rtol * abs(T)
             grown = (4 * J + k + 1) * per_period
-            if (
-                plan is not None
-                or not err > rtol * abs(T)
-                or grown > _PANEL_CAP // 4
-            ):
+            if not short or grown > _PANEL_CAP // 4:
                 break
             J *= 4
         if frozen is not None and plan is None:
@@ -1390,7 +1396,7 @@ class TVCEvaluationMixin:
                 "edges": res["edges"],
                 "period": res_one["edges"],
             }
-        return T
+        return T, err if short else 0.0
 
     def _aft_H0(
         self, psi: npt.NDArray, theta: tuple | None = None
@@ -2077,7 +2083,7 @@ class TVCEvaluationMixin:
             limit = (
                 "panels"
                 if any(w[1] == "panels" for w in worst)
-                else ("rounds")
+                else max(worst)[1]
             )
             warn_missed_target(
                 seen["missed"],
@@ -2858,10 +2864,30 @@ def _rise_end(
     return None
 
 
+def _short_of_tail(
+    err: float, H: npt.NDArray, missing: npt.NDArray, rtol: float
+) -> tuple[int, int, float, str] | None:
+    """The accuracy ``(missed, total, worst, limit)`` of the cumulative
+    hazards ``H``, each holding the part from ``-inf`` with an estimated
+    error ``err`` (0 where it met its target), as
+    :func:`~.tvc_path.missed_target` gives it."""
+    if not err:
+        return None
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel = np.where(missing, 0.0, err / np.abs(H))
+    short = rel > rtol
+    if not short.any():
+        return None
+    total = int((~missing).sum())
+    return int(short.sum()), total, float(rel[short].max()), "periods"
+
+
 def _worse(a: tuple | None, b: tuple | None) -> tuple | None:
     """The worse of two quadrature accuracies ``(missed, total, worst,
     limit)`` of the same query times (None where the target was met)."""
     if a is None or b is None:
         return a if b is None else b
-    limit = "panels" if "panels" in (a[3], b[3]) else a[3]
+    limit = max(a, b, key=lambda accuracy: accuracy[2])[3]
+    if "panels" in (a[3], b[3]):
+        limit = "panels"
     return (max(a[0], b[0]), a[1], max(a[2], b[2]), limit)
