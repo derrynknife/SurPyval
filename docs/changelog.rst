@@ -801,6 +801,18 @@ v0.35 (unreleased)
   1.8e-14, and that on a quantile, at a probability within about 1e-6 of 1,
   could be infinite where it is finite. Such a call takes up to about 1 s
   longer, and an ``ExpoWeibull``'s up to about 80 s.
+- **Truncated fits that ran off, or stopped below a limit of their family, no
+  longer say** ``"verified"`` **(#2043).** A ``Normal``, ``LogNormal``,
+  ``Logistic``, ``LogLogistic``, ``Gumbel``, ``GumbelLEV`` or ``Weibull`` on
+  its way to an exponential law (a power law, for those on the log of the time)
+  warns "No finite maximum". A ``BirnbaumSaunders`` whose limit as ``alpha``
+  grows is more likely than the fit, about 1 in 17 truncated fits on random
+  samples, is searched again. **Its estimates can move:** where there is a
+  maximum above the limit the fit now goes there (on one sample from an
+  ``alpha`` of 1.67 and a median of 48.3 to 5.17 and 4.56), and where there is
+  none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
+  searched again too, so bootstrap bounds can move, and a bootstrap on such
+  data takes 2 to 5 times as long. No other family's estimates change.
 
 v0.34 (22 December 2026)
 ------------------------
