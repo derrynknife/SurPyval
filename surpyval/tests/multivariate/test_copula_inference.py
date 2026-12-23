@@ -759,27 +759,37 @@ def test_the_bootstrap_covariance_leaves_out_what_ran_off():
 
     from surpyval.multivariate.parametric.copula._bootstrap import Refits
 
-    def refit(rho, nu, theta):
-        values, off = np.array([rho, nu, theta]), np.array([0, nu > 1e9, 0])
-        layout = SimpleNamespace(values=values, run_off=off.astype(bool))
-        return SimpleNamespace(_parameter_layout=lambda: layout)
+    def covariance(rows, finite, *run_off):
+        models = [
+            SimpleNamespace(
+                _parameter_layout=lambda row=row: SimpleNamespace(
+                    values=row, run_off=row > 1e9
+                )
+            )
+            for row in rows
+        ]
+        refits = Refits(models, np.array(finite), len(rows), 0, 0, 0)
+        return refits.covariance(np.array(run_off))
 
-    models = [
-        refit(0.1, 4.0, 1.0),
-        refit(0.4, 6.0, 3.0),
-        refit(0.2, 1e14, 2.0),
-        refit(0.9, 5.0, 9.0),
-    ]
-    refits = Refits(models, np.array([True, True, True, False]), 4, 1, 0, 0)
-    rows = np.array([[0.1, 4.0, 1.0], [0.4, 6.0, 3.0], [0.2, 1e14, 2.0]])
-    # nu inside in the fit: a refit where it ran off would swamp it
-    cov, off = refits.covariance(np.zeros(3, dtype=bool))
-    assert not off.any()
-    np.testing.assert_allclose(cov, np.cov(rows[:2], rowvar=False))
-    # nu ran off in the fit: that refit is as good as the others
-    cov, off = refits.covariance(np.array([False, True, False]))
-    assert off.tolist() == [False, True, False]
-    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
-    np.testing.assert_allclose(
-        cov[np.ix_([0, 2], [0, 2])], np.cov(rows[:, [0, 2]], rowvar=False)
+    # rho, nu, and another pair's nu
+    rows = np.array(
+        [
+            [0.1, 4.0, 1.0],
+            [0.4, 6.0, 3.0],
+            [0.2, 1e14, 2.0],
+            [0.3, 1e13, 1e14],
+            [0.9, 5.0, 9.0],
+        ]
     )
+    finite = [True, True, False, True, False]
+    # No nu ran off in the fit: the refits where one did are left out
+    cov = covariance(rows, finite, False, False, False)
+    np.testing.assert_array_equal(cov, np.cov(rows[:2], rowvar=False))
+    # The first did: those refits are as good as the others, but for one
+    # where the second, inside in the fit, ran off
+    cov = covariance(rows, finite, False, True, False)
+    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
+    want = np.cov(rows[:3, [0, 2]], rowvar=False)
+    np.testing.assert_allclose(cov[np.ix_([0, 2], [0, 2])], want)
+    # Fewer than two refits left
+    assert np.isnan(covariance(rows[2:4], [True] * 2, *[False] * 3)).all()

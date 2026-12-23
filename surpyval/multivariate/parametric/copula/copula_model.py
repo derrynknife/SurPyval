@@ -797,9 +797,8 @@ class CopulaModel(
         )
         n_cop = len(self.parameter_names)
         if method == "bootstrap":
-            cov, off = self._refits(n_boot, random_state).covariance(
-                self._parameter_layout().run_off
-            )
+            off = self._parameter_layout().run_off
+            cov = self._refits(n_boot, random_state).covariance(off)
             if off.any():
                 self._warn_ran_off(
                     off, "that of the refits, those where {it} ran off too"
