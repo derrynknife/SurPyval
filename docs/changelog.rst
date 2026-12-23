@@ -626,6 +626,17 @@ v0.35 (unreleased)
   were wrong at times long for the fast stage and short for the others. Fits
   and likelihood-ratio bounds reach such rates by themselves, so a bound could
   be wrong too, and with three stages many raised ``ValueError``.
+- **Additive hazards regressions: the warning that a Wald bound can reach a
+  negative failure rate comes only where it matters (#2043).** That is where
+  the rate can be negative at a time the bound depends on, not only long after,
+  or before time 0. It no longer comes with an exact bound, and it says where
+  the estimate itself is negative.
+- **Additive hazards regressions at the covariate means of a centred fit
+  (#2043).** ``qf`` far in the tail and the functions along a covariate path
+  were ``nan`` or ``-inf``, from rounding alone.
+- **``mean()`` of an additive hazards model whose failure rate is just below 0
+  at the start is ``nan``, as ``sf`` is (#2043).** And ``rmst`` to a horizon of
+  0 is 0, where it could run without end.
 
 v0.34 (22 December 2026)
 ------------------------
