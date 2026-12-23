@@ -49,6 +49,7 @@ from .archimedean import (
     GumbelCopula,
     IndependenceCopula,
     JoeCopula,
+    _clayton_theta,
     _log1mexp,
     _log_one_minus_exp,
     _logexpm1,
@@ -438,6 +439,7 @@ def _clayton_log_base(a: Any, b: Any) -> Any:
 
 def _clayton_log_pdf(x: Any, y: Any, theta: float) -> Any:
     # (log u = -exp(log(-log u)), to its last digit)
+    theta = _clayton_theta(theta)
     nu_, nv_ = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
     lu, lv = -onp.exp(nu_), -onp.exp(nv_)
     a, b = theta * onp.exp(nu_), theta * onp.exp(nv_)
@@ -452,6 +454,7 @@ def _clayton_h(x: Any, y: Any, theta: float) -> Any:
     # dC/du = (1 + w)^(-1 - 1/theta), w = u^theta (v^-theta - 1): its log
     # is exact however near 0 it is (h near 1), v^-theta - 1 from
     # log(-log v)
+    theta = _clayton_theta(theta)
     lu = log_ndtr(x)
     y = onp.asarray(y, dtype=float)
     with onp.errstate(divide="ignore"):
