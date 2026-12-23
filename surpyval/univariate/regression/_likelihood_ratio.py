@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
@@ -1178,7 +1179,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 nearer = None
                 if closed is not None:
                     nearer = self._first_end_above(
-                        lambda theta, i=i: psi_of(i, theta), free, crit
+                        partial(psi_of, i), free, crit
                     )
                 if nearer is None:
                     unsettled = sorted({*unsettled, i})
@@ -1718,7 +1719,10 @@ def _closed_quantile(
             return model._dist_params_by_row(model._stress_matrix(row), theta)
 
     elif type(model) is DistributionalFitter:
-        own_at = model._dist_params_at
+
+        def own_at(row: npt.NDArray, theta: tuple) -> list:
+            return model._dist_params_at(row, theta)
+
     else:
         return None
 
