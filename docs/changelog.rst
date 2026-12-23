@@ -1070,6 +1070,15 @@ v0.35 (unreleased)
   only where it bears on the bound (#2043).** A trial step of the search, far
   from anything the level allows, could give a ``FrailtyIntegralWarning`` on a
   bound that was exact.
+- **``ModifiedGompertzGrowth``: likelihood-ratio bounds are no longer too wide
+  where the best curve is a step (#2043).** Where the reliability jumps from
+  one level to another between two stages, no curve with a ``b`` that a
+  computer can hold reaches the best likelihood, and the bounds were measured
+  from the fit, below it, with no warning: on one test a 95% upper bound was
+  0.364 where 0.276 is right. This was so on about half of simulated tests,
+  mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
+  ``param_cb`` are now measured from the best curve. A level that rejects the
+  fit itself is warned of.
 
 v0.34 (22 December 2026)
 ------------------------
