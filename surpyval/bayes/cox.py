@@ -543,7 +543,7 @@ class PiecewiseExponentialPH:
         cuts, heights = self._baseline(stratum)
         p = np.atleast_1d(np.asarray(p, dtype=float))
         log_risk = self._risk(Z)
-        check_paired_rows(p.size, log_risk.size, grid=False)
+        check_paired_rows(p.size, log_risk.size, grid=False, at="probability")
         p, log_risk = np.broadcast_arrays(p, log_risk)
         cum = np.concatenate([[0.0], np.cumsum(heights * np.diff(cuts))])
         with np.errstate(all="ignore"):
@@ -1731,7 +1731,7 @@ class BayesianCox(BayesianResult):
         p = np.atleast_1d(np.asarray(p, dtype=float))
         warn_outside_unit_interval(p)
         rows = self._rows(Z)
-        check_paired_rows(p.size, len(rows), grid=False)
+        check_paired_rows(p.size, len(rows), grid=False, at="probability")
         out = np.full(max(p.size, len(rows)), np.nan)
         k = self._stratum(stratum)
         if k is None:
@@ -1941,8 +1941,9 @@ class BayesianCox(BayesianResult):
                     else (1.0 - sf if on == "ff" else 0.0 - np.log(sf))
                 )
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
+    @keeps_query_shape
     def quantile_cri(
         self,
         p: npt.ArrayLike,
@@ -1976,7 +1977,7 @@ class BayesianCox(BayesianResult):
         flat = np.reshape(np.asarray(p, dtype=float), -1)
         warn_outside_unit_interval(flat, "quantile_cri")
         rows = self._rows(Z)
-        check_paired_rows(flat.size, len(rows), grid=False)
+        check_paired_rows(flat.size, len(rows), grid=False, at="probability")
         size = max(flat.size, len(rows))
         flat = np.broadcast_to(flat, (size,))
         rows = np.broadcast_to(rows, (size, rows.shape[1]))
@@ -1990,7 +1991,7 @@ class BayesianCox(BayesianResult):
             np.reshape(_draw_quantile(per_draw, level), shape)
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"

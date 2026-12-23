@@ -65,7 +65,13 @@ import pandas as pd
 from scipy import optimize, special
 
 from surpyval.utils.rng import as_generator
-from surpyval.utils.validation import BOUNDS, check_alpha_ci, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    canonical_bound_method,
+    check_alpha_ci,
+    check_option,
+    option_error,
+)
 
 __all__ = [
     "AMPMProjection",
@@ -441,6 +447,7 @@ class AMPMProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(27.6)
         """
+        check_alpha_ci(alpha_ci)
         tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         times = np.asarray(self.T if t is None else t, dtype=float)
         if np.any(np.isnan(times)) or np.any(times < 0):
@@ -471,6 +478,7 @@ class AMPMProjection:
         :meth:`intensity_cb`'s (the same replicates for the same seed), so
         a lower bound here is an upper bound on the intensity. See
         :meth:`intensity_cb` for the arguments."""
+        check_alpha_ci(alpha_ci)
         return _reciprocal_bounds(
             lambda b: self.intensity_cb(
                 t,
@@ -495,6 +503,7 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_intensity`, ``intensity_cb(T)``."""
+        check_alpha_ci(alpha_ci)
         return self.intensity_cb(
             None,
             alpha_ci,
@@ -516,6 +525,7 @@ class AMPMProjection:
         random_state: Any = None,
     ) -> Any:
         """Bounds on :attr:`projected_mtbf`, ``mtbf_cb(T)``."""
+        check_alpha_ci(alpha_ci)
         return self.mtbf_cb(
             None,
             alpha_ci,
@@ -1054,6 +1064,7 @@ class SteinProjection:
         >>> result.projected_mtbf_cb(bound="lower", random_state=1).round(1)
         np.float64(24.4)
         """
+        check_alpha_ci(alpha_ci)
         tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         est, real = _stein_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
@@ -1078,6 +1089,7 @@ class SteinProjection:
         """Bounds on :attr:`projected_mtbf`: the reciprocals of
         :meth:`projected_intensity_cb`'s (the same replicates for the same
         seed)."""
+        check_alpha_ci(alpha_ci)
         return _reciprocal_bounds(
             lambda b: self.projected_intensity_cb(
                 alpha_ci,
@@ -1415,6 +1427,7 @@ class DiscreteSteinProjection:
         ... ).round(3)
         np.float64(0.736)
         """
+        check_alpha_ci(alpha_ci)
         tail = _boot_tail(alpha_ci, bound, method, target, n_boot)
         est, real = _adpm_draws(
             self, int(n_boot), as_generator(random_state), target == "realised"
@@ -1878,7 +1891,9 @@ def _boot_tail(
     """Check a ``*_cb`` call's arguments; the tail of each percentile."""
     check_alpha_ci(alpha_ci)
     check_option("bound", bound, BOUNDS)
-    check_option("method", method, ("parametric_bootstrap",), _NO_OTHER_BOUND)
+    offered = ("parametric_bootstrap",)
+    if canonical_bound_method(method, offered) not in offered:
+        raise option_error("method", method, offered, _NO_OTHER_BOUND)
     check_option(
         "target",
         target,

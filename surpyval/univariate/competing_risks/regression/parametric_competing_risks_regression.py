@@ -101,7 +101,7 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_maximum, estimates_only
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -131,6 +131,7 @@ from ..parametric._bounds import (
     lr_curve,
     no_data_error,
     refits,
+    sure_by_ff,
 )
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
@@ -1111,7 +1112,7 @@ class ParametricCompetingRisksRegression(
                         n_boot=n_boot,
                         random_state=random_state,
                     )
-                return np.asarray(out, dtype=float)
+                return np.asarray(out, dtype=float)[()]
             except ValueError as err:
                 raise ValueError(f"cause {event!r}: {err}") from err
         if on == "cif":
@@ -1251,16 +1252,17 @@ class ParametricCompetingRisksRegression(
         init = rows["init"]
         if isinstance(init, dict):
             init = {k: v for k, v in init.items() if k in present}
-        fitted = type(self)._fit_arrays(
-            x[keep],
-            Z[keep],
-            e[keep],
-            c[keep],
-            counts[keep].astype(float),
-            None if tl is None else tl[keep],
-            rows["model"],
-            init,
-        )
+        with estimates_only():
+            fitted = type(self)._fit_arrays(
+                x[keep],
+                Z[keep],
+                e[keep],
+                c[keep],
+                counts[keep].astype(float),
+                None if tl is None else tl[keep],
+                rows["model"],
+                init,
+            )
         return Refit(
             fitted,
             missing,
@@ -1282,9 +1284,16 @@ class ParametricCompetingRisksRegression(
         or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
-            ceiling = np.asarray(
-                self.cif(np.full(t.shape, np.inf), rows, event), dtype=float
-            )
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], rows[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], rows[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 F = m.cif(t[j : j + 1], rows[j : j + 1], event)
@@ -1292,17 +1301,15 @@ class ParametricCompetingRisksRegression(
 
         else:
             est = np.asarray(self.Hf(t, rows), dtype=float)
-            ceiling = np.full(t.shape, np.inf)
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.Hf(t[j : j + 1], rows[j : j + 1]))[0])
 
         return lr_curve(
-            self.with_params,
+            self,
             region,
             on,
             est,
-            ceiling,
             value_at,
             alpha_ci,
             bound,
