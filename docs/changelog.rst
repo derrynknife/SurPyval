@@ -1132,6 +1132,11 @@ v0.35 (unreleased)
   fit with ``fixed={"Q": 0}`` could climb the rounding to a false maximum. A
   fit whose search runs to that limit is given with ``P`` at 1e-4 or less and
   says so.
+- **An ``Exponential`` or ``Rayleigh`` with an offset, fitted to values of 0 or
+  less, no longer warns that its likelihood has no finite maximum (#2043)**
+  where it has one and the fit is at it. A fit whose offset ran off to about
+  -1e16 is no longer called "verified", with no warning: it says that there is
+  no finite maximum.
 
 v0.34 (22 December 2026)
 ------------------------
