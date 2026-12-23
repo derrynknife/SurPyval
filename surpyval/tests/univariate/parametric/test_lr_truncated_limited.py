@@ -53,6 +53,10 @@ def _log_parts(family, x, core):
     if family == "Gamma":
         lives = gamma(core[0], scale=1.0 / core[1])
         return lives.logpdf(x), lives.logsf(x)
+    if family == "LogLogistic":
+        log_odds = core[1] * (np.log(x) - np.log(core[0]))
+        log_sf = -np.logaddexp(0, log_odds)
+        return np.log(core[1] / x) + log_odds + 2 * log_sf, log_sf
     log_h = core[1] * (np.log(x) - np.log(core[0]))
     return np.log(core[1] / x) + log_h - np.exp(log_h), -np.exp(log_h)
 
@@ -77,7 +81,7 @@ def _held_deviance(family, data, model, spread):
         # (the entry z spreads into the tail)
         if family == "LogNormal":
             place = np.log(entry) - z * spread
-        elif family == "Gamma":
+        elif family in ("Gamma", "LogLogistic"):
             place = -z
         else:
             place = np.log(entry) - np.log(max(z, 0.1)) / spread
@@ -147,28 +151,42 @@ def test_an_end_before_the_profile_levels_off():
     )
 
 
-def test_an_end_out_where_the_survival_at_the_entry_is_lost():
-    # A Gamma whose best alpha goes to 0 on the way to the end, and the
+def _gamma_lives(rng, size):
+    k = rng.uniform(0.7, 5)
+    return rng.gamma(k, 10 / k, size)
+
+
+def _log_logistic_lives(rng, size):
+    return 10 * (1 / rng.uniform(size=size) - 1) ** (1 / rng.uniform(1.3, 5))
+
+
+@pytest.mark.parametrize(
+    "family, lives, seed",
+    [
+        ("Gamma", _gamma_lives, 37007),
+        ("LogLogistic", _log_logistic_lives, 37023),
+    ],
+)
+def test_an_end_out_where_the_survival_at_the_entry_is_lost(
+    family, lives, seed
+):
+    # The best alpha goes to 0 on the way to the end of beta, and the
     # survival at the entry with it: the end is there all the same, and is
     # not to be given up
-    rng = np.random.default_rng(37007)
+    rng = np.random.default_rng(seed)
     n, share = int(rng.integers(30, 150)), rng.uniform(0.3, 0.95)
-
-    def lives(size):
-        k = rng.uniform(0.7, 5)
-        return rng.gamma(k, 10 / k, size)
-
-    x = lives(n)
-    end = np.quantile(lives(4000), rng.uniform(0.75, 0.995))
+    x = lives(rng, n)
+    end = np.quantile(lives(rng, 4000), rng.uniform(0.75, 0.995))
     x = np.where(rng.uniform(size=n) < share, x, 1e9)
     c = (x > end).astype(int)
     x = np.round(np.minimum(x, end), 4)
-    entry = round(float(np.quantile(lives(4000), rng.uniform(0.05, 0.3))), 2)
+    entry = np.quantile(lives(rng, 4000), rng.uniform(0.05, 0.3))
+    entry = round(float(entry), 2)
     data = x, c, entry = x[x > entry], c[x > entry], entry
-    model = quietly(surv.Gamma.fit, x, c=c, tl=entry, lfp=True)
+    model = quietly(getattr(surv, family).fit, x, c=c, tl=entry, lfp=True)
     beta = no_warnings(model.param_cb, "beta", method="lr")[0]
     np.testing.assert_allclose(
-        _held_deviance("Gamma", data, model, beta),
+        _held_deviance(family, data, model, beta),
         critical_value(0.05, "two-sided"),
         atol=2e-3,
     )

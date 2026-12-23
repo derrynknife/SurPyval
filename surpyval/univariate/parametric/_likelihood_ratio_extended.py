@@ -342,7 +342,7 @@ class ExtendedProblem(LikelihoodProblem):
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
         if p > 1.0 - _LR_SHARE_FELT and e._lr_entries() is not None:
             nll = e._lr_near_one(core, gamma, p)
-            if e._lr_off_the_doubles(core, gamma) or (
+            if e._lr_off_the_doubles(core, gamma, p, nll) or (
                 nll is None and e._lr_share_guarded(core, gamma, p, f0)
             ):
                 self._share_guarded = (
@@ -1191,19 +1191,24 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         # (0: no unit immune)
         return whole + min(float(found.fun), float(at[k]), 0.0)
 
-    def _lr_off_the_doubles(self, core: npt.NDArray, gamma: Any) -> bool:
+    def _lr_off_the_doubles(
+        self, core: npt.NDArray, gamma: Any, p: Any, nll: float | None
+    ) -> bool:
         """Whether a core parameter whose least value is 0 is at the
         smallest a double holds: a Weibull's ``alpha``, which goes as
         exp(-1 / beta) along the ridge, was held at 1e-308 there, and the
-        profile of ``beta`` crossed for that alone. And whether the survival
-        at an entry is past where the searches follow the ridge: a
-        LogNormal's ``mu`` goes as the square of its ``sigma``, whose
-        profile, level from 200 on, was read to cross at 188,000."""
-        if any(
-            v < _LR_LEAST and self._bounds[j][0] == 0
-            for j, v in zip(self._core_idx, core)
-        ):
-            return True
+        profile of ``beta`` crossed for that alone. (Not where the likelihood
+        ``nll`` is level by then, as a LogLogistic's is.) And whether the
+        survival at an entry is past where the searches follow the ridge: a
+        LogNormal's ``mu`` goes as the square of its ``sigma``, whose profile,
+        level from 200 on, was read to cross at 188,000."""
+        for k, j in enumerate(self._core_idx):
+            if core[k] < _LR_LEAST and self._bounds[j][0] == 0:
+                back = onp.array(core, dtype=float)
+                back[k] *= 1e10
+                was = self._lr_near_one(back, gamma, p)
+                if nll is None or was is None or not abs(was - nll) < 1e-4:
+                    return True
         tl, _ = cast(tuple, self._lr_entries())
         with onp.errstate(all="ignore"):
             log_sf = self.dist.log_sf(tl - float(gamma), *core)
