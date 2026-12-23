@@ -22,6 +22,7 @@ The tolerances are the accuracy the quadrature is documented to have
 and tolerances were fixed before any result was seen.
 """
 
+import itertools
 import warnings
 
 import numpy as np
@@ -1661,3 +1662,139 @@ def test_truncation_is_still_refused():
     t[:, 0, 0] = 0.5 * X[:, 0].min()
     with pytest.raises(ValueError, match="does not take truncated data"):
         Vine.fit(X, c=c, t=t, margins=[sp.Weibull] * 3)
+
+
+def _clayton_exact(u, c, theta):
+    """The log-likelihood of a row of the multivariate Clayton copula,
+    left- (-1) or right- (1) censored at ``u`` or observed (0), in closed
+    form with 60 digits: the mixed derivative of its CDF in the observed
+    series, by inclusion and exclusion over the right-censored ones."""
+    import mpmath
+
+    with mpmath.workdps(60):
+        theta = mpmath.mpf(float(theta))
+        u = [mpmath.mpf(float(v)) for v in u]
+        seen = [d for d in range(len(u)) if c[d] == 0]
+        left = [d for d in range(len(u)) if c[d] == -1]
+        right = [d for d in range(len(u)) if c[d] == 1]
+        total = mpmath.mpf(0)
+        for size in range(len(right) + 1):
+            for some in itertools.combinations(right, size):
+                s = 1 + mpmath.fsum(
+                    u[d] ** -theta - 1 for d in [*seen, *left, *some]
+                )
+                total += (-1) ** size * s ** (-1 / theta - len(seen))
+        for j, d in enumerate(seen):
+            total *= (1 + j * theta) * u[d] ** (-theta - 1)
+        return float(mpmath.log(total))
+
+
+@pytest.mark.parametrize("tau", [0.5, 0.95, 0.995, 0.9999])
+@pytest.mark.parametrize("kind, inner", [("d", (1, 2)), ("c", (0, 1))])
+def test_1870_clayton_vines_against_the_exact_clayton(kind, inner, tau):
+    """An exact reference for pair-copulas that are not Gaussian: a vine
+    of Claytons with parameters ``theta / (1 + k theta)`` in tree ``k``
+    is the multivariate Clayton copula in every order."""
+    theta = 2 * tau / (1 - tau)
+    vine = VineCopula(
+        kind, [0, 1, 2, 3], [[Clayton] * (3 - tree) for tree in range(3)]
+    )
+    params = np.repeat([theta / (1 + k * theta) for k in range(3)], [3, 2, 1])
+    rng = np.random.default_rng(1870)
+    # the frailty's log, a gamma of the small shape 1 / theta
+    log_w = np.log(rng.gamma(1 + 1 / theta, size=(4, 1)))
+    log_w += theta * np.log(rng.uniform(size=(4, 1)))
+    log_e = np.log(rng.exponential(size=(4, 4)))
+    U = np.exp(-np.logaddexp(0.0, log_e - log_w) / theta)
+    for codes in ((-1, -1), (1, 1), (1, -1)):
+        c = np.zeros((4, 4), int)
+        c[:, list(inner)] = codes
+        got = vine._rows_loglik(params, _dims_of(c, U, U, U))
+        exact = [_clayton_exact(u, row, theta) for u, row in zip(U, c)]
+        np.testing.assert_allclose(got, exact, rtol=0, atol=1e-8)
+
+
+def test_1870_a_t_quantile_not_found_is_missing(monkeypatch):
+    # (never seen; it was the last step's value, said to be the answer)
+    from surpyval.multivariate.parametric.copula import _scores
+
+    z = np.array([-60.0, 45.0, 0.3])
+    _, found = _scores._t_scores(z, 200.0)
+    assert np.all(np.isfinite(found))
+    monkeypatch.setattr(_scores, "_T_NEWTON", 1)
+    _, missed = _scores._t_scores(z, 200.0)
+    np.testing.assert_array_equal(np.isnan(missed), [True, True, False])
+
+
+@pytest.mark.parametrize(
+    "partials, codes, z",
+    [
+        # (the fall is within the panel at the end of the range: 8.3e-4 off)
+        (
+            [0.21, -0.9999995838707504, 0.032, 0.70, -0.75, -0.58],
+            [0, -1, 1, 0],
+            [
+                -0.12115202407949936,
+                -2.092747333908074,
+                2.093272162423833,
+                -0.4669903465907795,
+            ],
+        ),
+        # (it passes into the next panel, which starts 0.002 in: 3.5e-4)
+        (
+            [
+                -0.6690450606549053,
+                -0.9999983834403788,
+                -0.3174449848211744,
+                0.39087157763423974,
+                -0.11931143045453863,
+                -0.06554266628041905,
+            ],
+            [0, 1, -1, 0],
+            [
+                -0.12637447640278876,
+                1.598236231423472,
+                -1.5973530296954739,
+                0.8676708420112587,
+            ],
+        ),
+    ],
+)
+def test_1870_a_step_at_the_end_of_a_censored_range(partials, codes, z):
+    """Two series with a correlation near -1, censored at nearly the same
+    place: the outer integrand falls to 0 over ``sqrt(1 - rho^2)`` at the
+    end of its range, between it and the panel's nearest node, which both
+    rules missed alike."""
+    vine = VineCopula(
+        "d", [0, 1, 2, 3], [[Gaussian] * (4 - t) for t in range(1, 4)]
+    )
+    c, z = np.array(codes), np.array(z)
+    U = ndtr(z)[None]
+    got = vine._rows_loglik(np.array(partials), _dims_of(c[None], U, U, U))
+    exact = _gaussian_exact(
+        None,
+        c,
+        z,
+        np.where(c == -1, -np.inf, z),
+        np.where(c == 1, np.inf, z),
+        _moments_mp(partials, c, z),
+    )
+    assert got[0] == pytest.approx(float(exact), abs=2e-8)
+
+
+def test_1870_a_missing_quantile_shows_in_a_censored_row(monkeypatch):
+    # (the quadrature took a missing density for one of 0)
+    from surpyval.multivariate.parametric.copula import _scores
+
+    vine = VineCopula("d", [0, 1, 2], [[StudentT] * 2, [StudentT]])
+    params = np.array([0.5, 200.0, 0.4, 200.0, 0.2, 200.0])
+    margins = [sp.Normal.from_params([0.0, 1.0])] * 3
+    data = MultivariateSurpyvalData(
+        np.array([[-60.0, -0.3, 0.4], [-0.8, -0.3, 0.4]]), c=[0, 1, 0]
+    )
+    dims = _dims(vine, margins, data)
+    assert np.all(np.isfinite(vine._rows_loglik(params, dims)))
+    monkeypatch.setattr(_scores, "_T_NEWTON", 1)
+    missed = vine._rows_loglik(params, dims)
+    # (the first row's own value, and the second's nodes far out)
+    assert np.all(np.isnan(missed))
