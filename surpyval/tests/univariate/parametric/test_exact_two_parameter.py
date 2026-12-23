@@ -288,3 +288,39 @@ def test_issue_1902_a_uniforms_refusals_name_exact_only_where_it_is():
             with pytest.raises(ValueError, match="has no exact bound"):
                 bound(*args, method="exact")
     assert offered == ["param_cb", "cb", "quantile_cb", "mean_cb"]
+
+
+@pytest.mark.parametrize(
+    "dist, built",
+    [
+        (sp.Uniform, {"cb", "mean_cb"}),
+        (sp.Normal, {"cb", "mean_cb"}),
+        (sp.LogNormal, {"cb"}),
+        (sp.Weibull, {"cb"}),
+        (sp.Gumbel, {"cb"}),
+        (sp.Exponential, {"cb", "mean_cb", "rmst_cb", "cs_cb", "mrl_cb"}),
+    ],
+    ids=lambda v: getattr(v, "name", ""),
+)
+def test_issue_1902_the_methods_listed_are_the_ones_offered(dist, built):
+    # The list a refusal opens with ("'method' must be one of ...") had
+    # 'exact' on every bound of a fit that has exact intervals on some.
+    model = dist.fit([1.0, 2.0, 3.0, 5.0])
+    calls = {
+        "cb": (3.0,),
+        "mean_cb": (),
+        "rmst_cb": (3.0,),
+        "mrl_cb": (2.0,),
+        "cs_cb": (3.0, 1.0),
+    }
+    for name, args in calls.items():
+        bound = getattr(model, name)
+        with pytest.raises(ValueError, match="must be one of") as refused:
+            bound(*args, method="no-such-method")
+        listed = str(refused.value).partition("; got")[0]
+        assert ("'exact'" in listed) == (name in built), name
+        if name in built:
+            assert np.isfinite(bound(*args, method="exact")).all()
+        else:
+            with pytest.raises(ValueError, match="has no exact bound"):
+                bound(*args, method="exact")

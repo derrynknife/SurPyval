@@ -468,9 +468,18 @@ def _sides(ends: Any, alpha_ci: float, bound: str) -> np.ndarray:
     return np.stack([lower, upper], axis=-1)
 
 
-#: The bounds a two-parameter family's exact interval is built for (the
-#: Uniform's; the others refuse it, :func:`two_parameter_refusal`).
-TWO_PARAMETER_BOUNDS = ("param_cb", "cb", "quantile_cb", "mean_cb")
+def built_for(model: Any, name: str) -> bool:
+    """Whether the bound method ``name`` has an exact interval, on a fit
+    that has them (:func:`offers`): every one of a family of one
+    parameter; a parameter, a probability and a quantile of one of two, and
+    the mean where it is the median (the others refuse it,
+    :func:`two_parameter_refusal`)."""
+    lawless = _is_lawless(model)
+    if not (lawless or model.dist.name in TWO_PARAMETER):
+        return True
+    if name == "mean_cb":
+        return not lawless and model.dist.name != "LogNormal"
+    return name in ("param_cb", "cb", "quantile_cb")
 
 
 def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:

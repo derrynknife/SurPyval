@@ -1224,8 +1224,8 @@ def method_contract_problems(
         if how in swept:
             if engine_of.get(how) and how not in own:
                 problems += _engine_problems(call, how, reached, engine_of)
-            elif in_place and how != default_kind and how not in same:
-                problems += _in_place_problems(call, how)
+            elif in_place and how != default_kind:
+                problems += _in_place_problems(call, how, how in same)
             continue
         try:
             result = call(how)
@@ -1452,9 +1452,10 @@ def _engine_problems(call, how, reached=None, engine_of=ENGINE_OF_KIND):
     return _reached_problems(how, reached, engine_of)
 
 
-def _in_place_problems(call, how):
+def _in_place_problems(call, how, same=False):
     """A swept kind ``how`` computed in place (Wald, exact): that it is
-    not the default under another name."""
+    not the default under another name, or, where it is the default's by
+    design (``same``), that it is."""
     result, default = _default_outcome(call, how), _default_outcome(call)
     if (
         result is None
@@ -1466,7 +1467,13 @@ def _in_place_problems(call, how):
         )
     ):
         return []
-    if not _same_informative_bounds(result[1], default[1]):
+    alike = _same_informative_bounds(result[1], default[1])
+    if same and not alike:
+        return [
+            f"method={how!r} gave {result[1].tolist()} and the default "
+            f"{default[1].tolist()}: SAME_AS_DEFAULT says they are equal"
+        ]
+    if same or not alike:
         return []
     return [
         f"method={how!r} returned exactly the default method's bounds: is "
@@ -1843,17 +1850,42 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
 
+#: (model class, bound method or ``"*"``) left out of the level and side
+#: test, and why.
+LEVEL_NOT_PROBED = {
+    ("CompetingRisks", "rmtl"): "takes no bound=",
+    ("ParametricCompetingRisks", "rmtl"): "takes no bound=",
+    **{
+        (cls, "*"): "its bootstraps at three levels take 20 to 80 s a method; "
+        "they passed by hand when this was written"
+        for cls in (
+            "JointFrailtyModel",
+            "JointModel",
+            "PanelMultiStateRegression",
+            "ParametricMultiStateRegression",
+            "ParametricPanelMultiStateRegression",
+        )
+    },
+}
+
+
 def _level_probe_params():
     """One (case, bound method) pair for each method of each model class
-    that offers a kind it does not sweep: those with a fast case (the
-    others' bootstraps, of the joint, panel and shared-frailty models,
-    take minutes at three levels)."""
+    that offers a kind it does not sweep, a fast one where there is one,
+    but for those of :data:`LEVEL_NOT_PROBED`."""
     chosen: dict = {}
     for param in _method_probe_params():
         case, name = param.values
-        if param.marks or not also_offered(case, name):
+        cls = case.model_class.rpartition(".")[2]
+        if (
+            not also_offered(case, name)
+            or case.name == "IndependenceCopula"  # (nothing to bound)
+            or {(cls, name), (cls, "*")} & LEVEL_NOT_PROBED.keys()
+        ):
             continue
-        chosen.setdefault((case.model_class, name), param)
+        key = (case.model_class, name)
+        if key not in chosen or (chosen[key].marks and not param.marks):
+            chosen[key] = param
     return list(chosen.values())
 
 
