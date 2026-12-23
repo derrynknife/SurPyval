@@ -98,9 +98,7 @@ class HPP(BayesFitMixin, CountingProcess):
     # The base contract is variadic (*params); HPP's one parameter
     # is named for clarity, which the checker flags as a narrower
     # override. The runtime call sites all pass positionally.
-    def iif(  # type: ignore[override]
-        self, x: Boxable, rate: Boxable
-    ) -> Boxable:
+    def iif(self, x: Boxable, rate: Boxable) -> Boxable:  # type: ignore[override]
         """
         Instantaneous intensity function (IIF) or the failure rate of the
         HPP model.
@@ -124,9 +122,7 @@ class HPP(BayesFitMixin, CountingProcess):
     # The base contract is variadic (*params); HPP's one parameter
     # is named for clarity, which the checker flags as a narrower
     # override. The runtime call sites all pass positionally.
-    def log_iif(  # type: ignore[override]
-        self, x: Boxable, rate: Boxable
-    ) -> Boxable:
+    def log_iif(self, x: Boxable, rate: Boxable) -> Boxable:  # type: ignore[override]
         """
         Natural logarithm of the instantaneous intensity function (IIF) of
         the HPP model.
@@ -148,9 +144,7 @@ class HPP(BayesFitMixin, CountingProcess):
     # The base contract is variadic (*params); HPP's one parameter
     # is named for clarity, which the checker flags as a narrower
     # override. The runtime call sites all pass positionally.
-    def cif(  # type: ignore[override]
-        self, x: Boxable, rate: Boxable
-    ) -> Boxable:
+    def cif(self, x: Boxable, rate: Boxable) -> Boxable:  # type: ignore[override]
         """
         Cumulative intensity function (CIF) of the HPP model.
 

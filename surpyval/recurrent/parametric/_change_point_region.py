@@ -79,10 +79,17 @@ _INSIDE = 1e-10
 #: error (at most ``_STEP``) by this factor past four of them.
 _REACH = 9.0
 _STEP = 0.25
-#: A search over the shape stays this near the estimate in each coordinate:
-#: further out the curve is its limit to 1e-8, and a difference of two
-#: cumulative intensities has lost its digits.
-_LIMIT = 20.0
+#: A search over the shape goes no further than this past the paths in any
+#: coordinate: further out the curve is its limit to 1e-8, and a difference
+#: of two cumulative intensities has lost its digits.
+_LIMIT = 11.0
+#: How small the terms of an ``InflectionS`` can be (``b`` times the last
+#: time, and ``1 + psi``) for its likelihood to keep ten digits.
+_RESOLVED = 1e-6
+#: A path ends this far from the estimate even where the deviance has not
+#: changed, and a step longer than ``_STEP`` changes it by less than this.
+_FARTHEST = 80.0
+_FLAT = 0.1
 _GROWTH = 1.15
 #: How many points of a path a function is worked out at, at most.
 _LOOK = 14
@@ -90,6 +97,11 @@ _LOOK = 14
 
 #: Lambert's function's branches of the two roots, below 1 and above it.
 _BRANCHES = np.array([0, -1])
+
+
+def _kind(base: Any) -> str:
+    """The name of a base model's class."""
+    return type(base).__name__.rstrip("_")
 
 
 class _OverAmplitude:
@@ -121,6 +133,8 @@ class _OverAmplitude:
         self.ends = joined("x_left", "x_i_r", "x_o", "x_right")
         self.counts = joined("n_left", "n_i")
         self.n = float(self.x.size + self.counts.sum())
+        self.last = float(self.ends.max())
+        self.inflected = _kind(fitter.base) == "InflectionS"
         self.constant = 0.0
         _, c = self.top(params)
         # (at params, M is n / c, not n)
@@ -133,6 +147,12 @@ class _OverAmplitude:
         span = self.fitter.cif(self.ends, *theta) - self.fitter.cif(
             self.starts, *theta
         )
+        if self.inflected and not (
+            theta[1] * self.last > _RESOLVED and 1 + theta[2] > _RESOLVED
+        ):
+            # (``1 + psi exp(-b u)`` is a difference that has lost its
+            # digits as b goes to 0 and psi to -1)
+            return np.inf, np.nan
         # (a curve that is flat over the whole observation has no amplitude)
         mean = float(np.sum(span))
         if not (np.isfinite(mean) and mean > 0):
@@ -334,14 +354,14 @@ class ChangePointRegion(LikelihoodRegion):
         sides: list[list] = []
         for way in (-1.0, 1.0):
             out: list = []
-            s, gone = s_hat, 0.0
+            s, gone, moved, last = s_hat, 0.0, 0.0, 0.0
             step = float(min(_STEP, size[j] / 3.0))
-            while gone < _REACH:
-                gone += step
-                if gone > 4.0 * size[j]:
-                    step = min(_STEP, _GROWTH * step)
+            # (a stretch over which the deviance does not change, as from an
+            # estimate that ran off, is crossed in growing steps, and does
+            # not count towards the reach)
+            while moved < _REACH and gone < _FARTHEST:
                 at = s.copy()
-                at[j] = s_hat[j] + way * gone
+                at[j] = s_hat[j] + way * (gone + step)
 
                 def nll(v: npt.NDArray, at: npt.NDArray = at) -> float:
                     x = at.copy()
@@ -364,7 +384,18 @@ class ChangePointRegion(LikelihoodRegion):
                         },
                     ).x
                 dev = 2.0 * (nll(v) - nll_hat)
-                s = at.copy()
+                if step > _STEP and not abs(dev - last) < _FLAT:
+                    # (the end of the flat stretch, stepped over)
+                    step = max(_STEP, 0.5 * step)
+                    continue
+                gone += step
+                flat = abs(dev - last) < 0.01 * _FLAT
+                moved += 0.0 if flat and step >= _STEP else step
+                if flat and step >= _STEP:
+                    step = min(16.0 * _STEP, 1.5 * step)
+                elif gone > 4.0 * size[j]:
+                    step = min(_STEP, _GROWTH * step)
+                s, last = at.copy(), dev
                 s[others] = v
                 out.append((s, dev))
                 if not np.isfinite(dev):
@@ -378,18 +409,31 @@ class ChangePointRegion(LikelihoodRegion):
         most ``_LOOK`` a path), the steps a simplex starts with there: the
         way to the next point, and the region's width across it in each
         other coordinate."""
+        coords, _ = self._lr_coords()
+        s_hat = np.array(
+            [coords[j].to_u(self.params[j]) for j in self._shape()]
+        )
         found = []
         for path in self._paths():
             inside = [dev < crit for _, dev in path]
+            dev = np.array([dev for _, dev in path])
+            # (of a flat stretch, its ends are enough)
+            flat = np.append(np.abs(np.diff(dev)) < 0.01 * _FLAT, False)
+            same = flat & np.append(False, flat[:-1])
             runs: list[list[int]] = []
             for k, there in enumerate(inside):
                 if there and k and inside[k - 1]:
                     runs[-1].append(k)
                 elif there:
                     runs.append([k])
-            middle = next(k for k, (_, dev) in enumerate(path) if dev == 0.0)
-            every = max(1, int(np.ceil(sum(map(len, runs)) / _LOOK)))
-            for run in runs:
+            middle = next(
+                k for k, (s, _) in enumerate(path) if np.array_equal(s, s_hat)
+            )
+            told = [
+                [k for k in run if not same[k]] or run[-1:] for run in runs
+            ]
+            every = max(1, int(np.ceil(sum(map(len, told)) / _LOOK)))
+            for run in told:
                 some = {*run[::every], run[-1], *({middle} & set(run))}
                 points = [
                     (path[k][0], self._steps(path, k, crit))
@@ -459,13 +503,12 @@ class ChangePointRegion(LikelihoodRegion):
             return None
         branch = _BRANCHES[[int(high > low)]]
 
-        coords, _ = self._lr_coords()
-        s_hat = np.array(
-            [coords[j].to_u(self.params[j]) for j in self._shape()]
-        )
+        shapes = np.array([s for path in self._paths() for s, _ in path])
+        low = shapes.min(axis=0) - _LIMIT
+        high = shapes.max(axis=0) + _LIMIT
 
         def furthest(s: npt.NDArray) -> tuple[float, npt.NDArray | None]:
-            if np.max(np.abs(s - s_hat)) > _LIMIT:
+            if np.any(s < low) or np.any(s > high):
                 return np.inf, None
             found = ends(self._at_shape(s), branch)
             if found is None or not self._representable(found[0]):
@@ -548,7 +591,7 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
     function say that they can stop short (``warn_may_stop_short``)."""
     from surpyval.utils.model_data import event_data
 
-    scaling = _AMPLITUDE.get(type(model.dist.base).__name__.rstrip("_"))
+    scaling = _AMPLITUDE.get(_kind(model.dist.base))
     s = event_data(model).split_for_nhpp_likelihood()
     why = None
     if np.size(s["sel_to"]) or np.size(s["gap_to"]):
@@ -561,7 +604,7 @@ def change_point_region(model: Any, *args: Any, **kwargs: Any) -> Any:
         return plain
     region: Any = ChangePointRegion(*args, **kwargs)
     region._scaling = scaling
-    region._power_law = type(model.dist.base).__name__.rstrip("_") in (
+    region._power_law = _kind(model.dist.base) in (
         "CrowAMSAA",
         "Duane",
     )

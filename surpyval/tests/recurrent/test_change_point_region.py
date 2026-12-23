@@ -346,3 +346,57 @@ def test_a_base_model_of_the_users_own_says_what_it_is():
     model = ChangePoint(Own(), tau=TAU).fit(data.x, i=data.i, c=data.c)
     with pytest.warns(RuntimeWarning, match="a base model of its own"):
         model.iif_cb(10.0, method="lr")
+
+
+def test_a_power_law_with_no_end_warns():
+    # Left-truncated failures: the deviance of a shape of 0 is under the
+    # critical value, and the count to a time has no upper end. The
+    # bound was a number, with no warning.
+    data = _left_truncated()
+    model = ChangePoint(recurrent.CrowAMSAA, tau=38.4).fit(**data)
+    region = _bounds.lr_region(model)
+    levels = np.array([0.5, 0.2, 0.05, 0.01])
+    runs_off = [region.runs_off(chi2.isf(a, 1)) is not None for a in levels]
+    assert runs_off[-1] and not region.runs_off(1e-3)
+    for alpha_ci, off in zip(levels, runs_off):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model.cif_cb([10.0, 60.0], method="lr", alpha_ci=alpha_ci)
+        told = ["a power law of shape 0" in str(w.message) for w in caught]
+        assert sum(told) == int(off)
+    # (complete data rule the limit out)
+    full = _data("GoelOkumoto", 0)
+    model = ChangePoint(recurrent.CrowAMSAA, tau=TAU).fit(
+        full.x, i=full.i, c=full.c
+    )
+    assert _bounds.lr_region(model).runs_off(chi2.isf(0.01, 1)) is None
+
+
+def _left_truncated():
+    events = [
+        [9.973, 28.746, 35.529, 35.713, 38.962, 39.871, 40.009, 42.763]
+        + [44.896, 46.418, 47.402, 47.846, 58.044],
+        [8.819, 24.65, 32.068, 32.075, 38.705, 44.073, 44.874, 52.319]
+        + [54.026],
+    ]
+    i = np.repeat([0, 1], [14, 10])
+    c = np.concatenate([np.r_[np.zeros(len(e)), 1] for e in events])
+    return {
+        "x": np.concatenate([np.r_[e, 60.0] for e in events]),
+        "i": i,
+        "c": c.astype(int),
+        "tl": np.array([6.93, 4.4])[i],
+    }
+
+
+def test_an_estimate_that_ran_off_is_not_the_end_of_the_path():
+    # Musa-Okumoto, its first rate at 1.7e13: the likelihood is flat for 25
+    # in its logarithm, and the region's end is past that. The 95% upper
+    # bound was 0.1225, silently.
+    x = [4.432, 6.147, 6.379, 7.119, 7.654, 7.841, 12.837, 22.348, 25.303]
+    x += [25.875, 51.682, 60.0]
+    model = ChangePoint(recurrent.MusaOkumoto, tau=18.8).fit(
+        x, i=[0] * 12, c=[0] * 11 + [1], tl=[3.51] * 12
+    )
+    out = model.iif_cb(55.0, method="lr")
+    assert np.ravel(out)[1] == pytest.approx(0.14063, abs=1e-4)
