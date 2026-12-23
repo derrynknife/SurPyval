@@ -858,7 +858,7 @@ class ParametricCompetingRisks(
         -------
         numpy array or float
             The cumulative incidence at each time, in the shape of ``x`` (a
-            float for a scalar ``x``).
+            numpy scalar for a scalar ``x``).
         """
         if event is None:
             return self.ff(x)
@@ -896,7 +896,7 @@ class ParametricCompetingRisks(
                 upper, quantile, survivals, ends, known, times=flat[todo]
             )
         if np.ndim(x) == 0:
-            return float(out[0])
+            return np.float64(out[0])
         return out.reshape(x_arr.shape)
 
     def probability_of_cause(self, event: Any) -> Any:

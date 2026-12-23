@@ -304,6 +304,7 @@ class ParametricRecurrenceModel(
         x = np.array(x)
         return self.dist.iif(x, *self.params)
 
+    @keeps_query_shape
     def inv_cif(self, x: ArrayLike) -> np.ndarray:
         """
         The inverse of the cumulative intensity function: the time by which
