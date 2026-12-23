@@ -951,6 +951,18 @@ def offset_limit(model: "Parametric") -> Callable[[], "float | None"]:
     return neg_ll
 
 
+def offset_limit_fits(model: "Parametric", neg_ll: float) -> bool:
+    """Whether the family that the model's distribution tends to as its
+    offset runs to -inf fits the data at least as well as the model does,
+    with the negative log-likelihood ``neg_ll``. ``False`` where there is
+    none to compare (``offset_limit``): on truncated data it can have no
+    maximum of its own."""
+    limit = offset_limit(model)()
+    if limit is None:
+        return False
+    return bool(limit <= neg_ll + _LIMIT_RTOL * max(abs(limit), 1.0))
+
+
 def _at_corner(res: Any, judge: _Judge) -> bool:
     """Whether a rung's result stopped with its offset run onto the first
     failure (``_offset_corner``), its likelihood finite or, where a density

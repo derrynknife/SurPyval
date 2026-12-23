@@ -275,6 +275,13 @@ Design decisions made while working on the open issues, with the reason for each
 | No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
 | Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it, which holds a value well inside the range: on its edge the refit can stop short, and rounding step over it. There is no call where six digits hold no such value. Where the function is 0, 1 or infinite all over that range, which no refit can hold, and for `cs_cb`, whose search is in the cumulative hazard, it says only that there is one. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
 
+### An offset fit that runs off names the limit it runs to (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The warning of an offset fit with no finite maximum names the family's limit as `gamma` runs to -inf, and advises fitting it, only where that limit has a verified fit no worse than the point reached. Elsewhere it gives the general advice, and says that likelihood-ratio bounds are measured from this fit. | coordinator (the rule), proposed (the words) | On truncated data the limit can have no maximum of its own, and was then named without being compared: a `Logistic` 0.0071 below the `LogLogistic` it was to replace. | done |
+| Parameters that fall to 0 (`_Judge.falling_to_0`) are said to fall to 0, not to run on, with an offset or without; a `LogLogistic`'s `alpha` on truncated data, towards a power law on the window. | proposed | The direction was known and not given. On 41 random fits of the kind the power law's best is 1e-9 to 2e-5 above the fit's log-likelihood. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |

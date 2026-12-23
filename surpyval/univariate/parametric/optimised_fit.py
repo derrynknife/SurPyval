@@ -31,7 +31,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from ._fit_inputs import FitInputsMixin, normalise_how
 from .fitters import bounds_convert
 from .fitters.closed_form import closed_form_results
-from .fitters.mle import mle
+from .fitters.mle import mle, offset_limit_fits
 from .fitters.mom import mom
 from .fitters.mpp import mpp, mpp_from_ecfd
 from .fitters.mps import mps
@@ -987,7 +987,17 @@ turnbull_estimator, hr
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
-            self._warn_runaway(surv_data, runaway, results, offset, by_limit)
+            # (nothing is said in a bootstrap's refits, nor worked out)
+            fits = not maximum_warnings_quiet() and (
+                by_limit
+                or (
+                    bool(offset)
+                    and not falling
+                    and offset_limit_fits(model, results["_neg_ll"])
+                )
+            )
+            told = {**results, "falling": bool(falling), "limit_fits": fits}
+            self._warn_runaway(surv_data, runaway, told, offset, by_limit)
             warning = None
             unverified = False
             maximum = "no finite maximum"
@@ -1235,7 +1245,11 @@ turnbull_estimator, hr
         ``offset`` says whether the fit has one, and ``by_limit`` whether
         the runaway was found by the family's limit fitting the data at
         least as well as anything the search reached, rather than by
-        Newton's test (#616)."""
+        Newton's test (#616). ``results`` says too whether they fall to 0
+        at a verified point (``falling``, #2098), and whether the family's
+        limit as its offset runs to -inf fits the data as well
+        (``limit_fits``): it is named only where it does. On truncated
+        data an offset fit can run off to another limit (#2043)."""
         values = dict(
             zip(self.parameter_names, np.atleast_1d(results["params"]))
         )
@@ -1244,15 +1258,28 @@ turnbull_estimator, hr
         )
         named = ", ".join(f"{name} ({values[name]:.4g})" for name in runaway)
         one = len(runaway) == 1
+        falls = results.get("falling", False) and not by_limit
+        goes = f"run{'s' if one else ''} on"
+        towards = ""
+        if falls:
+            goes = f"fall{'s' if one else ''} to 0"
+            towards = self._limit_at_0(runaway)
         how_found = (
-            f"no {self.name} the search reached fits the data better than "
-            "that limit"
-            if by_limit
-            else "Newton's method cannot "
-            f"converge along {'its' if one else 'their'} "
-            f"profile{'' if one else 's'} where the search stopped"
+            "the data are fitted no worse at a thousandth of "
+            f"{'it' if one else 'each'}, the others as they are"
+            if falls
+            else (
+                f"no {self.name} the search reached fits the data better than "
+                "that limit"
+                if by_limit
+                else "Newton's method cannot "
+                f"converge along {'its' if one else 'their'} "
+                f"profile{'' if one else 's'} where the search stopped"
+            )
         )
         limit = self._offset_limit_family() if offset else None
+        if not results.get("limit_fits", True):
+            limit = None
         if limit is not None:
             # The likelihood-ratio bounds are measured from the limit's
             # fit, the supremum (``ExtendedLikelihoodRatio
@@ -1265,6 +1292,13 @@ turnbull_estimator, hr
                 "those on a function, such as cb and quantile_cb, can be "
                 "short)"
             )
+        elif offset:
+            consequence = (
+                "The reported parameters are where the search stopped, not "
+                "a maximum, and their standard errors and Wald bounds are "
+                "meaningless (likelihood-ratio bounds are measured from "
+                "this fit)"
+            )
         else:
             consequence = (
                 "The reported parameters are where the search stopped, and "
@@ -1272,18 +1306,26 @@ turnbull_estimator, hr
             )
         warn_no_maximum(
             f"the {self.name} likelihood keeps increasing as {named} "
-            f"run{'s' if one else ''} on, towards a limit of the family "
-            f"that none of its members reaches: {how_found}",
+            f"{goes}, towards a limit of the family that none of its "
+            f"members reaches{towards}: {how_found}",
             consequence,
-            self._runaway_advice(runaway, values, offset),
+            self._runaway_advice(
+                runaway, values, offset and limit is not None
+            ),
         )
+
+    def _limit_at_0(self, falling: list[str]) -> str:
+        """What the family tends to as its parameters ``falling`` fall to
+        0, for :meth:`_warn_runaway`, after a comma; empty by default."""
+        return ""
 
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:
         """What to do instead of a fit whose parameters ``runaway`` run
         off (their ``values`` where the search stopped; ``offset`` whether
-        the fit has one), for :meth:`_warn_runaway`; a family that knows
+        the fit has one and the family's limit as it runs to -inf fits the
+        data as well), for :meth:`_warn_runaway`; a family that knows
         its limit says so."""
         limit = self._offset_limit_family()
         if offset and limit is not None:
