@@ -1054,6 +1054,12 @@ v0.35 (unreleased)
   step over them to a second range, in silence: on 185 lives the 80% upper
   bound on ``alpha`` was 203.9 for 198.7. It now ends at the first value
   rejected, and a warning gives a value in the second range.
+- **An offset fit with no finite maximum no longer advises a family that fits
+  worse (#2043).** On truncated data the warning could say to fit a
+  ``Logistic`` for a ``LogLogistic``, or a ``Normal`` for a ``Gamma``, that had
+  not been compared and was up to 4.7 lower in log-likelihood. It names the
+  family's limit only where that fits at least as well, and says when a
+  parameter falls to 0 rather than runs on.
 
 v0.34 (22 December 2026)
 ------------------------
