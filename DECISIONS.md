@@ -145,8 +145,16 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A bound on a function is the end of the connected range of its values, not rejected, that holds the estimate. Where the level also allows the power law, not joined to the fit in the parameters, and the function's values there overlap the interval's, the bound goes to the end of both. The page had called this two pieces. | coordinator | The rule as the docs state it for a function's values. On the issue's own fit no value from 0.1305 to 1.548 is rejected, and the lower bound was 0.208. | done |
-| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
+| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit that ran off to the Frechet limit. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
 | Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
+
+### An ExpoWeibull's bounds far from a fit next to the power law (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Near the power law, the end of a function's range is also searched for from members far along the region, with a `beta` from 0.1 to 200 times the law's power (`_NextToALimit._extreme_away`). An end is taken only where a path tried within the region joins it to the limit's fit, and only where it is further out. The second range (above) is looked for on a fit that ran off to the power law too. The shared search is not changed. | coordinator (to cure it, not only warn), proposed (how) | The likelihood is nearly level in `beta` there, and a search from the fit stayed by the law: on one verified fit `sf` ended at 0.4769 for 0.4080, in silence. On 72 random samples of few lives (288 pairs of bounds), 251 pairs stayed the same to the last bit, and every end that moved went out, to where a separate search of the region ends or, once, past it. One end is still short, by 0.8%, and warns. The time rose by 18%. | done |
+| Each search far along the region is kept within a box about its start, and started again from its own answer. | proposed | Unboxed, SLSQP leapt over the steep side of the region and never came back, or stopped early and said that it had converged. | done |
+| Such fits go on saying that a bound can be short. | proposed | One in 288 pairs is. | done |
 
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
