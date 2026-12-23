@@ -940,6 +940,17 @@ v0.35 (unreleased)
   right. A Clayton copula at ``theta = 0`` has a standard error of ``nan``, as
   its warning says, and so have its Wald bounds (``cb``, ``kendall_tau_cb``),
   which came from a number with no meaning; ``method="bootstrap"`` gives those.
+- **``Hypoexponential``'s likelihood-ratio bounds no longer raise on ordinary
+  data (#1993).** ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and
+  ``cs_cb`` with ``method="lr"`` could stop with a ``ValueError`` about the
+  stage rates, most often with three or more stages and right-censored data,
+  because the search had taken a rate to 0 or infinity. The likelihood now has
+  its limit there, and an end that is open is ``inf`` or 0. With three stages
+  or more, the search also parts rates that are equal, and brings back a stage
+  that has run off, where it could stop short of the region's end (0.93% on one
+  99% bound). With an offset, a limited failure population or zero inflation it
+  does neither, and a bound on a function then warns and names ``bound_check``.
+  These bounds take about 1.5 times as long as before where they did not raise.
 
 v0.34 (22 December 2026)
 ------------------------
