@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| After its own search, a maximum likelihood fit of `GompertzGrowth` or `ModifiedGompertzGrowth` tries the highest three peaks of the likelihood over a grid of when the curve rises and how fast (`_gompertz_peaks`), and moves only where one is better by more than 1e-6 in log-likelihood. | proposed | The likelihood has several peaks, one a rise between two stages, and the fixed starts are all slow rises. On 600 simulated tests each, 15 Gompertz and 89 modified Gompertz fits were short, by up to 1.59; none and 6 are now, by at most 0.0002. Most that move end at the edge of `b`, where there are no Wald bounds, and say so. At a given time and speed the best floor and top are weighted least squares, so the whole grid takes 16 ms. A fit that was right stays the same to the last bit. | done |
+| Lloyd-Lipow and the discrete Crow-AMSAA are as they were. | proposed | None of 400 fits of each was short by 1e-6. | done |
+| A fit whose greatest likelihood is a step stays at the edge of what `b` can be, 5.6e-309. | proposed | The step itself is a limit no `b` that is a double reaches: the log-likelihood there is over 0.01 greater on 44% of 600 simulated modified Gompertz fits (at most 1.47), and on 0.7% of the Gompertz ones. | gap |
+
 ### A regression on truncated data whose likelihood is higher elsewhere says so (23 Dec 2026, #2101)
 
 | Decision | By | Reason | Status |
@@ -26,6 +34,7 @@ Design decisions made while working on the open issues, with the reason for each
 | `diagnose()` takes a fit at a local maximum, and refits its candidates without the second search, as a competing risks regression's bootstrap does. | coordinator (from the review) | It ran on these fits before, and they are what they were. | done |
 
 ### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)
+| The likelihood-ratio bounds of a fit that moves need the search of #1831, which starts from every part of the region. | proposed | The profile is followed from the fit alone, and missed the other peak: an upper bound of 0.455 where the region reaches 0.492. With that search all 416 ends of the 104 fits that moved reach their region. | done |
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
@@ -354,6 +363,7 @@ A closed form belongs to the model, and the shared search serves the rest. A dis
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | One value (a time, or a probability) with several covariate rows is that value for every row, in every function, bound and quantile that reads the two in pairs: one result a row, the same numbers as the value repeated. The value in an array of one is the same query. `utils.shapes.paired_shape` gives the shape. | principle 7 | "one row for every time, or one time for every row". The conformance suite calls every registered model both ways, and its list of models that fail is gone. The eight model classes that refuse such a query, naming the rows, stay listed (`ONE_TIME_REFUSED`): the Buckley-James and rank AFT models, Fine-Gray, the Cox competing risks and the multi-state regressions. | done |
+| No times (`[]`, an empty array) give an empty result of the shape a query has, with no error and no warning, in every function and bound (#2043). `keeps_query_shape` asks the method at none first; where it cannot be evaluated there it is asked for one missing point, and none of that is returned. Several covariate rows with no times stay refused. | proposed (principle 7) | One spot in place of an edit in some 25 methods, and a method added later has the rule. The conformance suite asks every registered model. | done |
 | `paired_probabilities`, which every regression's `qf` calls, takes `grid=None` where the method has no `grid`, and its refusal of rows that do not pair then names none. Each other caller of `check_paired_rows` says `grid=False` where its method has none. | proposed | The refusal told the user to pass an option that 39 methods do not have. For `qf` the default is the case of most models, so a new one is right without a word; for the functions `grid=True` stays the default, as most of them have it, and the conformance suite now checks each method's refusal against its signature. | done |
 
 ### A check of one bound on a parameter, by the ordinary fit (22 Dec 2026, #2004)
