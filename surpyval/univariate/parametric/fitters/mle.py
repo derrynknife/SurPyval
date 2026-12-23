@@ -69,9 +69,11 @@ class _Search(NamedTuple):
     #: by the family's limit fitting the data at least as well as the
     #: answer, rather than by Newton's test (see ``_search``, #616).
     by_limit: bool = False
-    #: Whether the runaway is a positive parameter falling to 0
-    #: (``_Judge.falling_to_0``).
-    to_0: bool = False
+    #: The positions of the positive parameters falling to 0 at a verified
+    #: answer (``_Judge.falling_to_0``): the likelihood has no maximum
+    #: there. The answer is kept and compared as the verified one it is,
+    #: and the caller says what it is worth.
+    falling: tuple[int, ...] = ()
 
 
 def _negative_log_likelihood(model: "Parametric") -> Callable[..., Any]:
@@ -844,7 +846,7 @@ class _Judge(NamedTuple):
                 g = np.asarray(jac_kept(x, *args), dtype=float)
             runaway = _runaway(
                 fun, args, x, self.init, (H, g), self.floor, keep
-            ) or self.falling_to_0(x)
+            )
             return not runaway, runaway
         if not check:
             return False, ()
@@ -1120,13 +1122,17 @@ def _search(
     if not (verified or runaway) and first_success is not None:
         best_result, best_method = first_success
     off_bound = None
+    falling: tuple[int, ...] = ()
     if best_result is not None:
         res = best_result
         # A verified answer stands whatever its rung reported: BFGS
         # often stops with "precision loss" at the maximum.
         res.success = res.success or verified
         if not runaway:
-            off_bound = judge.on_bounds(res.x).off
+            on = judge.on_bounds(res.x)
+            off_bound = on.off
+            if verified and not on.held:
+                falling = judge.falling_to_0(res.x)
     return _Search(
         res,
         best_method if best_method is not None else method,
@@ -1134,7 +1140,7 @@ def _search(
         runaway,
         off_bound,
         by_limit,
-        bool(runaway) and runaway == judge.falling_to_0(res.x),
+        falling,
     )
 
 
@@ -1374,13 +1380,12 @@ def mle(model: "Parametric") -> Any:
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
-        # (A parameter falling to 0 has a limit, 0, and the answer is at it
-        # to the search's tolerance: a bootstrap keeps such a refit's values)
-        results["_runaway_limits"] = (
-            {}
-            if search.to_0
-            else _runaway_limits(model, res.x, search.runaway)
+        results["_runaway_limits"] = _runaway_limits(
+            model, res.x, search.runaway
         )
+        # (With no limits of its own: the answer is at 0 to the search's
+        # tolerance, and a bootstrap keeps such a refit's values)
+        results["_falling_to_0"] = _runaway_names(model, search.falling)
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound
         results["optimizer"] = search.optimizer

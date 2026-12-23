@@ -441,6 +441,20 @@ def test_a_hazard_term_the_data_do_without_is_a_maximum_at_the_edge():
     )
 
 
+def test_a_fall_to_0_is_kept_over_an_answer_that_runs_to_infinity():
+    # The start given here leads to a scale of 1e21, at a higher likelihood
+    # than the default start's answer next to a shape of 0. That one passed
+    # the verification, so it is the one to return, as it was.
+    x = [0.15, 0.29, 0.61, 2.32, 2.62, 3.26, 5.46, 6.81, 6.89, 7.29]
+    n = [4, 2, 1, 1, 1, 2, 1, 1, 1, 1]
+    model, messages = _fit(
+        sp.LogLogistic.fit, x, n=n, tl=0.12, tr=8.0, init=[1e6, 0.7]
+    )
+    assert 1 < model.params[0] < 2 and model.params[1] < 0.01
+    assert model.maximum == "no finite maximum"
+    assert len(messages) == 1 and "increasing as beta (" in messages[0]
+
+
 def test_a_bootstrap_keeps_the_refits_whose_rate_falls_to_0():
     # The fit is sound, and about a fifth of its refits have a rate of 0:
     # they are the low end of the bounds, and the warning counts them.
