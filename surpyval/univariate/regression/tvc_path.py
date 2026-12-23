@@ -999,20 +999,33 @@ def warn_missed_target(
     """One warning for the query times whose quadrature missed ``rtol``."""
     import warnings
 
-    stopped = (
-        f"{_MAX_ROUNDS} rounds of refinement"
-        if limit == "rounds"
-        else f"reaching the limit of {_PANEL_CAP:,} panels"
+    advice = (
+        "If the path has kinks or jumps, pass their times as "
+        "CovariatePath.from_callable(..., breakpoints=[...]) or build it "
+        "with CovariatePath.from_points; a path that oscillates without "
+        "limit cannot be integrated to the target."
     )
+    if limit == "rounds":
+        stopped = f"{_MAX_ROUNDS} rounds of refinement"
+    elif limit == "panels":
+        stopped = f"reaching the limit of {_PANEL_CAP:,} panels"
+    else:
+        # The part from -inf (``_tvc_tail_by_periods``)
+        stopped = (
+            "summing as many periods before 0 as the limit of "
+            f"{_PANEL_CAP // 4:,} panels allows"
+        )
+        advice = (
+            "Give the path a longer period, or ask at a later time, where "
+            "the part from -inf is a smaller share of the cumulative hazard."
+        )
     warnings.warn(
         "The quadrature along the CovariatePath missed its {:.0e} "
         "relative accuracy target on the cumulative hazard at {} of the "
         "{} query time(s) (worst estimated relative error {:.2g}) after "
-        "{}. The values are returned as computed. If the path has kinks "
-        "or jumps, pass their times as CovariatePath.from_callable(..., "
-        "breakpoints=[...]) or build it with CovariatePath.from_points; a "
-        "path that oscillates without limit cannot be integrated to the "
-        "target.".format(rtol, missed, total, worst, stopped),
+        "{}. The values are returned as computed. {}".format(
+            rtol, missed, total, worst, stopped, advice
+        ),
         RuntimeWarning,
         stacklevel=stacklevel,
     )
