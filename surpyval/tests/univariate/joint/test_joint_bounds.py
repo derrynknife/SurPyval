@@ -976,6 +976,23 @@ def test_the_count_of_modes_not_found_is_each_threads_own(model):
     assert region.guard_count() == before
 
 
+def test_a_likelihood_that_cannot_be_computed_is_outside():
+    # #2043: a noise sd whose square is past a double's range raised
+    # OverflowError out of a 99% bound (of a verified fit of 12 items), and
+    # with several modes a baseline scale of 0 raised ZeroDivisionError.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    for name, parameter, value in (
+        ("WeibullJointPH", "sd_noise", 1e200),
+        ("WeibullJointPH[causes]", "a: coef_0", 3000.0),
+    ):
+        fit = fresh_conformance_fit(name)
+        region = _bounds.region(fit)
+        at = np.array(region.params)
+        at[list(fit.parameter_names).index(parameter)] = value
+        assert region.neg_ll(at) == np.inf
+
+
 def test_a_fit_with_a_mode_not_found_is_not_verified(data, monkeypatch):
     # (no search is as near as this asks)
     monkeypatch.setattr(lk, "_SETTLED", -1.0)

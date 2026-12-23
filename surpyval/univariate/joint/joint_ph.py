@@ -47,6 +47,7 @@ from ._likelihood import (
     MarkerPaths,
     Model,
     PathFunction,
+    at_their_modes,
     block_labels,
     check_integration,
     check_lag,
@@ -56,7 +57,6 @@ from ._likelihood import (
     path_jacobian,
     place,
     several_markers,
-    unsettled_searches,
     varying_jacobian,
 )
 from ._markers import (
@@ -3335,9 +3335,7 @@ def _maximise(
     if verified and runaway:
         verified = False
     # The nodes at the answer are where each item's integrand is
-    before = unsettled_searches()
-    evaluated(u, starts)
-    settled = unsettled_searches() == before
+    settled = at_their_modes(layout.unpack(u), model, arrays, starts)
     verified = verified and settled
     if not verified:
         reason = None
