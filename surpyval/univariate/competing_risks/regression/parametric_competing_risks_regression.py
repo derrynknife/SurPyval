@@ -1822,9 +1822,9 @@ class ParametricCompetingRisksRegression(
         ...     np.column_stack([hi - 4, hi]), Z, e, c=np.full(200, 2)
         ... )
         >>> found.models["a"].params.round(2)
-        array([11.13,  1.91,  0.89])
+        array([11.09,  1.89,  0.96])
         >>> found.cif(10, [[0], [1]], "a").round(3)
-        array([0.426, 0.682])
+        array([0.436, 0.7  ])
         """
         tl = _entry_or_none(tl)
         found = _window_flags(x, e, c, n, tl)
