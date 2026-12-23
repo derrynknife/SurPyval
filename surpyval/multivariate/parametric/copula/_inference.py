@@ -375,9 +375,15 @@ def _neg_ll_in(
     weights: npt.NDArray,
 ) -> Callable[[npt.NDArray], float]:
     """The weighted negative log-likelihood of ``rows`` as a function of
-    the ``free`` entries of ``base``."""
+    the ``free`` entries of ``base``. Its value at ``base`` is kept: the
+    second differences of a Hessian ask for it twice per entry."""
+    at_base: list[float] = []
 
     def f(values: npt.NDArray) -> float:
+        if onp.array_equal(values, base[free]):
+            if not at_base:
+                at_base.append(-float(onp.sum(weights * rows(base))))
+            return at_base[0]
         vector = base.copy()
         vector[free] = values
         return -float(onp.sum(weights * rows(vector)))

@@ -431,3 +431,58 @@ def test_recipe_inverse_gaussian_fits_censored_data():
     assert np.all(
         np.abs(model.params - [2.0, 3.0]) < 2 * model.standard_errors()
     )
+
+
+def _jumping(x, before, after, at):
+    # A hazard of `before` up to `at` and of `after` from there on
+    return np.where(x < at, before * x, before * at + after * (x - at))
+
+
+def _jumping_alone(x, before, after, at):
+    # The same, of one time only: its values do not broadcast
+    return _jumping(np.sum(x), before, after, at)
+
+
+@pytest.mark.parametrize("hazard", [_jumping, _jumping_alone])
+def test_issue_2043_moments_with_a_hazard_that_jumps(hazard):
+    # The kink that a jump leaves in the survival was stepped over: by up
+    # to 1.2e-4 of the moment, at one jump in sixteen.
+    C = surv.CustomDistribution(
+        hazard.__name__,
+        hazard,
+        ["before", "after", "at"],
+        ((0, None), (0, None), (0, None)),
+        (0, np.inf),
+    )
+    for after, at in (
+        (437.64907684293837, 3.4912386047722332),
+        (686.4944483241391, 1.75855686888814),
+        (0.045613040701737884, 2.3572896918646093),
+    ):
+        left = np.exp(-at)
+        mean = (1 - left) + left / after
+        second = 2 * (
+            (1 - left * (1 + at)) + left * (at / after + 1 / after**2)
+        )
+        assert C.moment(1, 1.0, after, at) == pytest.approx(mean, rel=2e-8)
+        assert C.moment(2, 1.0, after, at) == pytest.approx(second, rel=2e-8)
+
+
+def test_issue_2043_a_jump_below_0():
+    # The part from F, below 0: a constant hazard of 1 from -3, and
+    # another from `at` on.
+    def H(x, after, at):
+        return np.where(x < at, x + 3, at + 3 + after * (x - at))
+
+    C = surv.CustomDistribution(
+        "Jumping below",
+        H,
+        ["after", "at"],
+        ((0, None), (None, None)),
+        (-3, np.inf),
+    )
+    rng = np.random.default_rng(2043)
+    for after, at in zip(rng.uniform(20, 900, 25), rng.uniform(-2.9, 0, 25)):
+        left = np.exp(-(at + 3))
+        mean = -3 + (1 - left) + left / after
+        assert C.moment(1, after, at) == pytest.approx(mean, rel=2e-8)

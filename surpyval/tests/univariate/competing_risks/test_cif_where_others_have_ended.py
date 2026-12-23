@@ -13,13 +13,20 @@ to the support's busy end, then at decades), recorded here. The LogNormal
 and Gamma causes were also checked with Gauss-Legendre at breakpoints
 every 0.025: the two agree to within 2e-12."""
 
+import math
 import warnings
 
 import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.competing_risks import ParametricCompetingRisks
+from surpyval.univariate.competing_risks import (
+    ParametricCompetingRisks,
+    _assembly,
+)
+from surpyval.univariate.competing_risks.parametric import (
+    parametric_competing_risks as pcr,
+)
 
 # The integrator's own target is 1e-11 relative (epsrel); seen: within
 # 2e-12, mostly within 1e-14.
@@ -379,9 +386,8 @@ def test_a_discrete_cause_in_a_vector_call():
     # The integrand is constant between the counts, at some points over a
     # whole piece; scipy's error estimate overflowed on that next to a
     # point with values near 1e-300 there. The reference is the exact sum
-    # of pmf(x) S_o(x) over x <= t (mpmath, 40 digits). The tolerance was
-    # written before the result: 4.3e-10 at t = 5, as on dev; a discrete
-    # cause's accuracy is #1781.
+    # of pmf(x) S_o(x) over x <= t (mpmath, 40 digits), which is now what
+    # is taken (#1781; the integral was 4.3e-10 off at t = 5).
     model = ParametricCompetingRisks.from_fitted(
         {
             "k": sp.Geometric.from_params([0.01]),
@@ -394,7 +400,7 @@ def test_a_discrete_cause_in_a_vector_call():
         0.021606969031098552868,
     ]
     got = model.cif(np.array([2.0, 5.0, 100.0]), "k")
-    np.testing.assert_allclose(got, want, rtol=1e-9)
+    np.testing.assert_allclose(got, want, rtol=RTOL)
     assert np.all(np.diff(got) >= 0)
 
 
@@ -557,17 +563,15 @@ def test_a_subnormal_incidence_is_kept():
     )
 
 
-# The #1781 remainder: an incidence tiny next to F_k(t), with a steep fall
-# of the integrand inside a piece, can miss 1e-11 (the adaptive rule's
-# absolute tolerance in u = p / F_k is 1e-13, as on dev). Pinned as no
-# worse than dev: (causes, time, reference, dev's value). The references
-# are a composite 24-point Gauss-Legendre quadrature on the time scale,
-# breakpoints at many quantiles of each cause and the supports' ends,
-# unchanged when every segment is halved (mpmath agrees to 2e-14 on the
-# last; for the uniform cause, mpmath at 40 digits agrees to 1e-16);
-# dev's values are from dev at dbf5fe94. The branch's errors, against
-# dev's: 3.4e-8 (3.4e-6), 9.9e-6 (5.1e-4), 1.299e-7 (1.307e-7: a margin of
-# 0.6%, the closest) and 6.0e-11 (1.1e-9).
+# An incidence tiny next to F_k(t), with a steep fall of the integrand
+# inside a piece (#1781): the adaptive rule's first pass is held to 1e-13 in
+# u = p / F_k, which was up to 9.9e-6 of the incidence here; a second pass
+# holds what lies between the pieces' ends to the incidence itself.
+# (causes, time, reference): a composite 24-point Gauss-Legendre quadrature
+# on the time scale, breakpoints at many quantiles of each cause and the
+# supports' ends, unchanged when every segment is halved (mpmath agrees to
+# 2e-14 on the last; for the uniform cause, mpmath at 40 digits agrees to
+# 1e-16).
 REMAINDER = {
     "weibull, lognormal and normal": (
         {
@@ -577,7 +581,6 @@ REMAINDER = {
         },
         60.324088025917675,
         9.409559114283309e-13,
-        9.409526721409424e-13,
     ),
     "weibull, loglogistic and offset weibull": (
         {
@@ -587,7 +590,6 @@ REMAINDER = {
         },
         3.153660249817682,
         2.1533908067252367e-13,
-        2.1523006519649976e-13,
     ),
     "uniform, loglogistic and normal": (
         {
@@ -597,7 +599,6 @@ REMAINDER = {
         },
         0.9307692307692308,
         2.4183175025691457e-09,
-        2.418317818710366e-09,
     ),
     "lognormal and offset weibull": (
         {
@@ -606,33 +607,210 @@ REMAINDER = {
         },
         5.629185745413674,
         2.6845325313834822e-36,
-        2.6845325285419407e-36,
     ),
 }
 
 
 @pytest.mark.parametrize("name", sorted(REMAINDER))
-def test_the_1781_remainder_is_no_worse_than_dev(name):
-    causes, t, reference, dev = REMAINDER[name]
+def test_issue_1781_a_small_incidence_with_a_steep_fall(name):
+    causes, t, reference = REMAINDER[name]
     model = ParametricCompetingRisks.from_fitted(causes)
-    assert abs(model.cif(t, "k") - reference) <= abs(dev - reference)
+    assert model.cif(t, "k") == pytest.approx(reference, rel=RTOL)
+    # a vector call is its single calls, and the incidence does not fall
+    # (it fell by up to 1e-5 of itself, at 185 of 299 steps)
+    times = np.linspace(0.3 * t, 1.5 * t, 60)
+    got = model.cif(times, "k")
+    single = [model.cif(v, "k") for v in times]
+    np.testing.assert_array_equal(got, single)
+    assert np.all(np.diff(got) >= -RTOL * got[1:])
 
 
-def test_the_1781_remainder_where_dev_is_closer():
-    # The #1781 remainder, accepted by the parent (13 Dec 2026): in the
-    # uniform model above, at these times the branch is further from the
-    # reference than dev, where dev too misses 1e-11 (dev: 1.5e-11,
-    # 6.6e-9, 6.4e-9 and 5.4e-9; 2e-17 absolute at most). Pinned at the
-    # branch's own errors (7.14e-10, 7.20e-9, 7.17e-9, 6.32e-9) with a
-    # margin of 10%, so a change that makes them worse fails. For t > 0.61
-    # the incidence is its plateau, the reference of the case above.
-    causes, _, reference, _ = REMAINDER["uniform, loglogistic and normal"]
+def test_issue_1781_the_plateau_past_a_steep_fall():
+    # In the uniform model above the incidence is its plateau for t > 0.61
+    # (it was up to 7.2e-9 off).
+    causes, _, reference = REMAINDER["uniform, loglogistic and normal"]
     model = ParametricCompetingRisks.from_fitted(causes)
-    for t, error in (
-        (0.8726666666666667, 7.14e-10),
-        (0.8095, 7.20e-9),
-        (0.9200416666666666, 7.17e-9),
-        (0.9674166666666666, 6.32e-9),
-    ):
-        got = model.cif(t, "k")
-        assert abs(got - reference) <= 1.1 * error * reference
+    t = [0.8095, 0.8726666666666667, 0.9200416666666666, 0.9674166666666666]
+    np.testing.assert_allclose(model.cif(t, "k"), reference, rtol=RTOL, atol=0)
+
+
+COUNTS_1781 = {
+    "geometric": (sp.Geometric.from_params([0.01]), W([3.0, 3.0])),
+    "geometric, wide": (sp.Geometric.from_params([0.01]), W([10.0, 2.0])),
+    "poisson": (sp.Poisson.from_params([50.0]), W([60.0, 3.0])),
+    "limited failures": (
+        sp.Geometric.from_params([0.1], lfp_p=0.6),
+        W([10.0, 2.0]),
+    ),
+    "a mass at 0": (
+        sp.NegativeBinomial.from_params([3.0, 0.4], f0=0.2),
+        W([10.0, 2.0]),
+    ),
+    "offset": (sp.Geometric.from_params([0.1], gamma=2.0), W([10.0, 2.0])),
+    "limited failures, the other lasting": (
+        sp.Geometric.from_params([0.1], lfp_p=0.07),
+        W([1e9, 1.0]),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", COUNTS_1781)
+def test_issue_1781_a_cause_on_counts_is_its_sum(name):
+    # sum_{x <= t} pmf(x) S_o(x): the integral had a jump at every count,
+    # and was up to 8.8e-6 off (the first two, at t = 50).
+    cause, other = COUNTS_1781[name]
+    model = ParametricCompetingRisks.from_fitted({"k": cause, "o": other})
+    t = np.array([0.0, 3.0, 7.0, 50.0, 400.0, np.inf])
+    x = np.arange(0.0, 2000.0)
+    terms = np.asarray(cause.df(x)) * np.asarray(other.sf(x))
+    want = [math.fsum(terms[x <= v]) for v in t]
+    got = model.cif(t, "k")
+    np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-300)
+    np.testing.assert_array_equal(got, [model.cif(v, "k") for v in t])
+
+
+def test_issue_1781_too_many_counts_are_integrated(monkeypatch):
+    # Past the most counts taken the integral is used, as before, for that
+    # time alone.
+    model = ParametricCompetingRisks.from_fitted(
+        {"k": sp.Geometric.from_params([0.01]), "o": W([300.0, 3.0])}
+    )
+    want = model.cif([5.0, 900.0], "k")
+    monkeypatch.setattr(_assembly, "_MOST_COUNTS", 256)
+    got = model.cif([5.0, 900.0], "k")
+    assert got[0] == want[0]
+    assert got[1] == pytest.approx(want[1], rel=1e-5)
+
+
+def test_issue_1781_a_cause_against_one_on_counts():
+    # The other cause's survival steps at every count: between two counts
+    # it is constant, so the incidence is a sum of differences of F_k.
+    cause = W([5.0, 1.2])
+    counts = sp.Poisson.from_params([4.0])
+    model = ParametricCompetingRisks.from_fitted({"k": cause, "o": counts})
+    for t in (3.5, 12.0):
+        x = np.arange(0.0, np.floor(t) + 1.0)
+        steps = cause.ff(np.minimum(x + 1.0, t)) - cause.ff(x)
+        want = math.fsum(steps * counts.sf(x))
+        assert model.cif(t, "k") == pytest.approx(want, rel=RTOL)
+        assert model.cif(t, "k") + model.cif(t, "o") == pytest.approx(
+            model.ff(t), rel=RTOL
+        )
+
+
+NARROW_1781 = {
+    "normal": sp.Normal.from_params([86.0, 0.001]),
+    "steep weibull": W([86.0, 1e5]),
+    "limited failures": sp.Weibull.from_params([86.0, 1e5], lfp_p=0.6),
+    "a mass at 0": sp.LogNormal.from_params([np.log(86.0), 1e-5], f0=0.2),
+}
+
+
+@pytest.mark.parametrize("name", NARROW_1781)
+def test_issue_1781_a_narrow_fall_beside_an_ordinary_incidence(name):
+    # Nearly all the other cause's failures are at 86: the rule could pass
+    # over that fall in silence (the first model gave 0.49676886 at 191,
+    # and less at 192). The reference is F_k times the other cause's
+    # survival before and after the fall, and a Gauss-Legendre rule of its
+    # own over the fall.
+    cause, other = W([100.0, 2.5]), NARROW_1781[name]
+    model = ParametricCompetingRisks.from_fitted({"k": cause, "o": other})
+    start, end = (float(other.sf(v)) for v in (43.0, 172.0))
+    lo, hi = other.qf(1 - start + (start - end) * np.array([1e-14, 1 - 1e-14]))
+    nodes, weights = np.polynomial.legendre.leggauss(40)
+    cuts = np.linspace(lo, hi, 41)
+    half = np.diff(cuts) / 2
+    x = (cuts[:-1] + half)[:, None] + half[:, None] * nodes
+    f = np.asarray(cause.df(x.ravel())) * np.asarray(other.sf(x.ravel()))
+    fall = math.fsum(f * (half[:, None] * weights).ravel())
+    F_lo, F_hi = float(cause.ff(lo)), float(cause.ff(hi))
+    t = np.concatenate([[60.0], np.linspace(87.0, 400.0, 60)])
+    want = start * F_lo + fall + end * (np.asarray(cause.ff(t)) - F_hi)
+    want[0] = start * float(cause.ff(60.0))
+    got = model.cif(t, "k")
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+    assert np.all(np.diff(got) >= -RTOL * got[1:])
+    np.testing.assert_array_equal(got, [model.cif(v, "k") for v in t])
+    np.testing.assert_allclose(got + model.cif(t, "o"), model.ff(t), rtol=RTOL)
+
+
+def test_issue_1781_a_narrow_fall_in_a_regression():
+    # As above, at one covariate row: the causes' incidences add up to the
+    # all-cause ff, and do not fall in time.
+    rng = np.random.default_rng(1781)
+    Z = rng.uniform(0, 1, (80, 1))
+    a = 100 * rng.weibull(2.5, 80)
+    b = 86 + 1e-3 * rng.normal(size=80)
+    fitted = sp.ParametricCompetingRisksRegression.fit(
+        np.minimum(a, b),
+        Z,
+        np.where(a < b, "k", "o"),
+        model={"k": sp.WeibullPH, "o": sp.NormalPH},
+    )
+    t = np.linspace(85.0, 300.0, 80)
+    at = [[0.4]]
+    k = fitted.cif(t, at, "k")
+    np.testing.assert_allclose(
+        k + fitted.cif(t, at, "o"), fitted.ff(t, at), rtol=RTOL
+    )
+    assert np.all(np.diff(k) >= -RTOL * k[1:])
+    np.testing.assert_array_equal(k, [fitted.cif(v, at, "k") for v in t])
+
+
+EARLY_1781 = {
+    # (the first: 6.465746e-05 at 128, and less than at 127)
+    "steep weibull": (W([100.0, 1.3]), {"o": W([0.06, 380.0])}),
+    "two falls": (
+        sp.LogNormal.from_params([-0.6, 1.7]),
+        {
+            "o1": sp.Weibull.from_params([0.215, 400.0], lfp_p=0.756),
+            "o2": W([0.856, 400.0]),
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("name", EARLY_1781)
+def test_issue_1781_a_steep_fall_early_in_the_causes_life(name):
+    # A fall that is not narrow beside F_k where it lies is, beside F_k at
+    # a later time, the range of the integral. With no other cause left
+    # after it, the incidence is one number at every later time: int f_k
+    # S_o, by a Gauss-Legendre rule of the test's own between many
+    # quantiles of the other causes.
+    cause, others = EARLY_1781[name]
+    model = ParametricCompetingRisks.from_fitted({"k": cause, **others})
+    p = np.concatenate([np.geomspace(1e-16, 0.5, 60), np.linspace(0.5, 1, 60)])
+    p = np.concatenate([p[:-1], 1 - np.geomspace(1e-15, 0.01, 40)])
+    cuts = [np.geomspace(1e-14, 2.0, 400)]
+    cuts += [np.asarray(m.qf(p * float(m.lfp_p))) for m in others.values()]
+    cuts = np.unique(np.concatenate(cuts))
+    cuts = cuts[(cuts > 0) & (cuts <= 2.0)]
+    nodes, weights = np.polynomial.legendre.leggauss(24)
+    half = np.diff(cuts) / 2
+    x = ((cuts[:-1] + half)[:, None] + half[:, None] * nodes).ravel()
+    f = np.asarray(cause.df(x), dtype=float)
+    for m in others.values():
+        f = f * np.asarray(m.sf(x), dtype=float)
+    want = math.fsum(f * (half[:, None] * weights).ravel())
+    t = np.linspace(1.5, 200.0, 200)
+    got = model.cif(t, "k")
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+    np.testing.assert_array_equal(
+        got[::20], [model.cif(v, "k") for v in t[::20]]
+    )
+
+
+def test_issue_1781_only_a_fall_narrow_in_the_range_is_split():
+    # Only a fall the rule could pass over is split at: an ordinary model
+    # is integrated as it was, at the same cost. The range is F_k at the
+    # time asked for, so the same fall can be split at one time only.
+    cause = W([100.0, 2.5])
+    upper = np.asarray(cause.ff([8.0, 100.0]))
+
+    def splits(other):
+        p = pcr._break_points(cause, [other], upper)
+        return np.sum((p > 0) & (p < upper[:, None]), axis=1).tolist()
+
+    assert splits(W([86.0, 5.0])) == [0, 0]
+    assert splits(NARROW_1781["normal"]) == [0, 2]
+    assert splits(W([5.0, 5.0])) == [0, 2]
