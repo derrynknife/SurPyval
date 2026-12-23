@@ -1618,6 +1618,11 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
     ceiling :math:`a + d`; ``b`` and ``c`` are in (0, 1), and ``d`` in
     [0, 1) with :math:`a + d \\le 1`. Fitted as :class:`GompertzGrowth`.
 
+    Where the data rise from one level to another between two stages, the
+    best curve is a step, which no ``b`` a computer can hold quite reaches:
+    the fit stops a little below its likelihood, and the likelihood-ratio
+    bounds, measured from the fit, can be too wide, never too narrow.
+
     Examples
     --------
     Reliabilities on the curve with ``a = 0.6``, ``b = 0.2``, ``c = 0.5``
