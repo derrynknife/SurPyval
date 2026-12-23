@@ -352,10 +352,10 @@ class AdditiveHazardsFitter(
             "and that unit's support starts at it. Without that limit the "
             "likelihood would rise further by putting sf above 1 at the "
             "data. The maximum is on the boundary, as a threshold's is at "
-            "the smallest observation, not at a stationary point, so the "
-            "standard errors and Wald bounds are approximate. A "
-            "proportional hazards model{} has no such "
-            "boundary.".format(worst[1], ph_model_named(self.dist)),
+            "the smallest observation, not at a stationary point, and the "
+            "fit may have stopped short of it, so the standard errors and "
+            "Wald bounds are approximate. A proportional hazards model{} has "
+            "no such boundary.".format(worst[1], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
