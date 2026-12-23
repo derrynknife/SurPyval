@@ -1148,7 +1148,7 @@ class CoxAalenModel(
             lo, hi = -np.expm1(-lo), -np.expm1(-hi)
         if bound == "two-sided":
             return np.stack([lo, hi], axis=-1).reshape(shape + (2,))
-        return lo.reshape(shape)
+        return lo.reshape(shape)[()]
 
     # -- the bootstrap ----------------------------------------------------
 

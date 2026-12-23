@@ -472,15 +472,16 @@ it can matter, unless its entry says otherwise:
   past the observation, to infinity, and a bound on a function can be as far as
   the search went (#1872).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
-  maximum"). The search for a likelihood-ratio bound starts at the fit, and can
-  miss a part of what the level allows. On 8 lives, the 95% upper bound on the
-  time by which 80% fail was 28.76, where the region reaches 29.88. A fit that ran all the way to the power
-  law ("No finite maximum") has the same fault from the other side: on another 8
-  lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
-  region reaches 26.5. Every such bound says that it can be short, and
-  ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
-  (``sf`` past the last failure): there, hold values above it with ``values=``
-  (:doc:`univariate/expo_weibull`).
+  maximum", or "No finite maximum" where it ran all the way there). A
+  likelihood-ratio bound on a function is searched for near the power law and far
+  from it, and can still miss a part of what the level allows. On random samples
+  of few lives, none of 576 ends was found short, and in a second study one of
+  546 was, an upper bound on a hazard, by 0.17%. With failures at 0, a
+  limited-failure share, a known hazard ratio or truncated data, less is
+  searched, and more can be missed. Every such bound says that it can be short,
+  and ``bound_check`` shows whether it is. It cannot hold an upper bound of 0
+  itself (``sf`` past the last failure): there, hold values above it with
+  ``values=`` (:doc:`univariate/expo_weibull`).
 
 **Slow:**
 
