@@ -929,6 +929,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         )
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "exact":
             return self.models[event].cif_cb(x, alpha_ci, bound, "exact")
         if method != "wald":
@@ -937,7 +938,6 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             )
         if self._has_likelihood(event):
             return self.models[event].cif_cb(x, alpha_ci, bound)
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         return self._saved_cb(x, "cif", event, alpha_ci, bound)
 
@@ -1012,6 +1012,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         method = self._rate_method("iif_cb", method, event)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method not in ("wald", "exact"):
             return self.models[event].iif_cb(
                 x, alpha_ci, bound, method, n_boot, random_state
@@ -1019,7 +1020,6 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         if method == "exact" or self._has_likelihood(event):
             return self.models[event].iif_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
-        check_alpha_ci(alpha_ci)
         return self._saved_cb(x, "iif", event, alpha_ci, bound)
 
     def _rate_method(self, name: str, method: Any, event: Any) -> str:
@@ -1331,6 +1331,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         method = self._rate_method("mtbf_cb", method, event)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method not in ("wald", "exact"):
             return self.models[event].mtbf_cb(
                 x, alpha_ci, bound, method, n_boot, random_state
@@ -1338,7 +1339,6 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         if method == "exact" or self._has_likelihood(event):
             return self.models[event].mtbf_cb(x, alpha_ci, bound, method)
         check_option("bound", bound, BOUNDS)
-        check_alpha_ci(alpha_ci)
         return ParametricRecurrenceModel._reciprocal_cb(
             self._saved_cb(x, "iif", event, alpha_ci, OPPOSITE_BOUND[bound]),
             bound,
@@ -1934,6 +1934,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         >>> model.forecast(age=0.0, horizon=20).expected.round(3)
         array([1.99])
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.forecasting import forecast
 
         if event is None:
