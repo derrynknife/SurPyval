@@ -40,6 +40,8 @@ from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel
 
+from ._lr_split_start import SplitStartSearch
+
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -354,6 +356,8 @@ class ParametricSearches(EstimateAtOneHalf):
     they start from is the model's, read as it is when asked; their
     caches are their own (``LikelihoodRatioMixin._lr_searches`` keeps
     them on the model)."""
+
+    _psi_search_class = SplitStartSearch
 
     def __init__(self, model: Any) -> None:
         self.model = model

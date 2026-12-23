@@ -1082,6 +1082,22 @@ turnbull_estimator, hr, stages
             "search can stop where they part"
         )
 
+    @staticmethod
+    def _lr_splits(rates: npt.NDArray) -> list[npt.NDArray]:
+        """``rates`` of three stages or more with two next to each other
+        in size, and within 2%, parted: the starts of a bound search
+        (``SplitStartSearch``) where the slope between them is 0."""
+        order = np.argsort(rates)
+        out = []
+        for i, j in zip(order[:-1], order[1:]):
+            if len(rates) < 3 or not rates[j] - rates[i] < 0.02 * rates[j]:
+                continue
+            for apart in (0.1, 0.5):
+                parted = np.array(rates, dtype=float)
+                parted[[i, j]] *= np.exp([-apart, apart])
+                out.append(parted)
+        return out
+
     def _lr_off_the_edge(self, rates: tuple) -> tuple:
         """``rates`` for a search that asks for a function at 0, at
         infinity or next to them (``_OFF_EDGE``). A stage of infinite rate
