@@ -191,6 +191,12 @@ v0.35 (unreleased)
   bounds (``rmst_cb``, ``mrl_cb``) take seconds where they took minutes. The
   bounds are the same, but for one of 44 compared: on a fit next to a power law
   the lower end was 6.8% short, with a warning, and is now the region's.
+- **Likelihood-ratio bounds on a regression's quantile are faster (#2043).**
+  ``quantile_cb(method="lr")`` of a proportional hazards, accelerated failure
+  time, proportional odds, accelerated life or distributional model uses the
+  quantile's closed form in its search, where it solved for it numerically at
+  each step: 12 s for 91 s on one truncated fit, 3 s for 39 s on another.
+  Ordinary bounds are the same.
 
 **Fixed.**
 
@@ -1049,6 +1055,30 @@ v0.35 (unreleased)
   ran off (#2043).** ``nu`` gets none, with a warning, and every such refit
   counts for the other parameters: one correlation's standard error was 0.017,
   for 0.038.
+- **An ``ExpoWeibull``'s likelihood-ratio interval on a parameter no longer
+  goes over values that the level rejects (#2091).** Near a power law it could
+  step over them to a second range, in silence: on 185 lives the 80% upper
+  bound on ``alpha`` was 203.9 for 198.7. It now ends at the first value
+  rejected, and a warning gives a value in the second range.
+- **An offset fit with no finite maximum no longer advises a family that fits
+  worse (#2043).** On truncated data the warning could say to fit a
+  ``Logistic`` for a ``LogLogistic``, or a ``Normal`` for a ``Gamma``, that had
+  not been compared and was up to 4.7 lower in log-likelihood. It names the
+  family's limit only where that fits at least as well, and says when a
+  parameter falls to 0 rather than runs on.
+- **``JointFrailty``'s likelihood-ratio bounds warn of the frailty integral
+  only where it bears on the bound (#2043).** A trial step of the search, far
+  from anything the level allows, could give a ``FrailtyIntegralWarning`` on a
+  bound that was exact.
+- **``ModifiedGompertzGrowth``: likelihood-ratio bounds are no longer too wide
+  where the best curve is a step (#2043).** Where the reliability jumps from
+  one level to another between two stages, no curve with a ``b`` that a
+  computer can hold reaches the best likelihood, and the bounds were measured
+  from the fit, below it, with no warning: on one test a 95% upper bound was
+  0.364 where 0.276 is right. This was so on about half of simulated tests,
+  mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
+  ``param_cb`` are now measured from the best curve. A level that rejects the
+  fit itself is warned of.
 
 v0.34 (22 December 2026)
 ------------------------
