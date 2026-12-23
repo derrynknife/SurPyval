@@ -671,6 +671,10 @@ class FunctionProblem:
         #: of a time before the lives start or after they end
         #: (:func:`_known_ends`), but for a share that was estimated
         self.known = False
+        #: A value the function has over a range of parameters, not on an
+        #: edge: 0, a quantile's all over the mass at 0 where some can fail
+        #: before it. To hold it there is no constraint
+        self.over_a_range: float | None = None
 
     @property
     def surface(self) -> _Surface:
@@ -1017,8 +1021,10 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         moved.__dict__.pop("_mean", None)
         return _named(moved)
 
-    # (with a negative offset some fail before the mass at 0)
-    from_0 = bool(model.zi) and not (model.offset and model.gamma < 0)
+    # (with a negative offset some fail before the mass at 0: a refit's own,
+    # where the offset is estimated)
+    early = bool(model.offset) and (0 not in fixed or model.gamma < 0)
+    from_0 = bool(model.zi) and not early
     low = 0.0 if from_0 else support[0]
     if np.isnan(low) or model.offset and not from_0:
         low = -np.inf
@@ -1049,7 +1055,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
             out.append(np.array(_bootstrap._point(fit), dtype=float))
         return out
 
-    return _problem(
+    problem = _problem(
         on,
         x,
         estimate,
@@ -1061,6 +1067,9 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         call,
         other_offsets,
     )
+    if on == "quantile" and model.zi and early:
+        problem.over_a_range = 0.0
+    return problem
 
 
 def _named(model: Any) -> Callable[[str, Any], Any]:

@@ -650,3 +650,29 @@ def test_the_way_out_from_the_mass():
     assert _crossing_out(lambda t: -0.1, 0.0, True) == (np.inf, True)
     t, met = _crossing_out(lambda t: -0.1 if t < 5 else 0.1, 0.0, True)
     assert 4.999 < t < 5 and not met
+
+
+# 30 units whose offset is fitted above 0 (0.42), with some below it in the
+# region: a quantile there can be below 0
+_ABOVE = [0, 0, 0, 9.58, 6.2, 11.7, 10.06, 4.71, 1.76, 9.47, 9.67, 2.64,
+          10.18, 6.52, 11.03, 8.76, 8.15, 9.26, 3.81, 3.31, 3.57, 6.04, 8.39,
+          3.53, 4.63, 12.54, 6.02, 2.25, 13.73, 9.38]  # fmt: skip
+
+
+def test_a_quantile_bound_goes_below_an_offset_fitted_above_0():
+    model = sp.Weibull.fit(_ABOVE, zi=True, offset=True)
+    assert model.gamma > 0
+    # The end worked out by a likelihood apart, the quantile held and the
+    # rest refitted
+    lower = np.ravel(model.quantile_cb(0.0265, alpha_ci=0.2, method="lr"))[0]
+    assert lower == pytest.approx(-0.18763, abs=1e-5)
+    most = np.ravel(model.cb(-1e-9, on="ff", alpha_ci=0.2, method="lr"))
+    assert most[1] > 0.0265
+    check = quietly(
+        model.bound_check, 0.0265, on="quantile", alpha_ci=0.2, method="lr"
+    )
+    # (the upper bound is 0, on the mass: to hold it there is no constraint)
+    assert check.status == ["agrees", "not held"]
+    # One held at 0 or above has nothing before the mass
+    held = sp.Weibull.fit(_ABOVE, zi=True, offset=True, fixed={"gamma": 0.4})
+    assert np.ravel(held.quantile_cb(0.0265, 0.2, method="lr"))[0] == 0.0

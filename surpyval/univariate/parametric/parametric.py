@@ -2330,7 +2330,8 @@ class Parametric(
         or the least a function can be: an Exponential's density at a
         time has a highest value over its rate), which is not judged;
         ``"not held"``, an upper bound of 0, or a lower one with all of
-        its space below it: it cannot be held itself, so hold ``values``
+        its space below it, or a quantile of 0 on the mass there of a
+        zero-inflated model with an offset: it cannot be held itself, so hold ``values``
         past it, where one inside the region shows that it is short;
         ``"better fit"``, the held refit fits better than the model, so
         the model is not at its maximum;
@@ -5808,7 +5809,9 @@ class Parametric(
                     kind, np.asarray(args, dtype=float)[at], a, side
                 ),
             )
-            if self._fails_early():
+            if self.zi and self.offset:
+                # (asked of the region, not of the fit: an offset fitted
+                # above 0 has some below it there)
                 out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
@@ -5817,9 +5820,9 @@ class Parametric(
         self, out: npt.NDArray, probs: Any, alpha_ci: float, bound: str
     ) -> npt.NDArray:
         """The likelihood-ratio bounds ``out`` on the quantiles at
-        ``probs`` of a model that fails before 0 beside its mass there,
-        with the ends that stopped at 0 taken past it where the region
-        goes past it.
+        ``probs`` of a model that can fail before 0 beside its mass there
+        (an offset and zero inflation), with the ends that stopped at 0
+        taken past it where the region goes past it.
 
         The quantile is 0 all over the mass, so the search has nothing to
         follow from there. The band on ``ff`` says where it goes: the
