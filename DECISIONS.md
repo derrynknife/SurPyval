@@ -22,6 +22,17 @@ Design decisions made while working on the open issues, with the reason for each
 | The shared search is not changed. A `ChangePoint` fit's region (`ChangePointRegion`) gives it one more point of the region's boundary to start from: the function's extreme found over the shape of the curve alone, with the amplitude solved in closed form (Lambert's W). | proposed | At a shape the likelihood is `n log M - M` in the expected failures `M`, so the extreme over three or four parameters is a smooth extreme over two or three, with no constraint. The region is a long curve that the shared search's straight rays leave: on 84 random fits (2,016 ends) 54 ends were over 0.1% short, 18 with no warning; none is now, but for two in a second piece of the region, apart from the estimate's, which no interval reports. | done |
 | That search starts from the estimate and from near each end of the region in `ratio`, at 90% of the critical value. | proposed | A function can have an extreme near each end. From the estimate alone 7 of the first 1,080 ends stayed short; from the ends at half the critical value, 1 did, where the base curve is a constant rate, which joins the region only near its edge. | done |
 | A fit to right-truncated data keeps the shared search alone, and every such bound warns that it can stop short. | proposed | The amplitude has no closed form there. | gap |
+### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio lower bound on a quantile of a zero-inflated regression is 0 where the region holds a share of zeros of `p` or more at the row, found before any search (`_zeros_reach`): the share is held at `p` and the rest refitted, and the first point inside the region settles it. Elsewhere the search is as it was. The upper end is the one-sided bound at the same critical value, as a cure model's lower end is. | proposed | The quantile falls to 0 ever more steeply as the share rises to `p`, so a search stops short. A point in the region proves the 0; where none is found nothing changes, so the test cannot give a wrong 0. Not chosen: the profile bound on `f0` (`_cured_quantile_lr`), which takes a search of its own. | done |
+
+### An adjusted survival curve over a negative additive hazard (23 Dec 2026, #2007)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `direct_adjustment`'s `sf`, `ff`, `cb`, `sf_diff` and `plot` on an additive hazards model are the average of the model's own `sf`: `nan` at a time at which that is `nan` at a row averaged (its hazard or cumulative hazard is negative), said in one warning a call that counts the rows. | principle | The rule of #376 and #828 for `sf`, and of #2003 for the adjusted restricted mean: an average over an undefined value is undefined. The two rules offered in the issue are one: `sf` is judged at the time asked, the restricted mean over `[0, tau]`. Leaving such rows out was not chosen: the levels would be averaged over different units. | done |
 
 ## 2026-12-22
 
