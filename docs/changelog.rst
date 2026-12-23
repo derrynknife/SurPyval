@@ -1092,6 +1092,11 @@ v0.35 (unreleased)
   mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
   ``param_cb`` are now measured from the best curve. A level that rejects the
   fit itself is warned of.
+- **``bound_check`` of a regression no longer takes lost digits for a better
+  fit (#2043).** On rows with ``tl`` and ``tr``, or known to an interval, a
+  value held far from the estimate could be a "better fit" by thousands in the
+  drop. The refit now stays where the likelihood can be computed, and where
+  that shows nothing the check says so.
 
 v0.34 (22 December 2026)
 ------------------------
