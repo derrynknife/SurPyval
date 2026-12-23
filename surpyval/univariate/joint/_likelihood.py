@@ -2307,6 +2307,13 @@ def _far_modes(
     other = at(np.where(np.isfinite(z), z, 0.0))
     finite = np.isfinite(other[1]) & ~np.isfinite(now[1])
     now = taken((other[1] < now[1]) | finite, other, now)
+    # The items a pass left where they were, to the last bit: every later
+    # pass would be the same for them, so they are done, and the others'
+    # steps are not halved with theirs. (At the limit of its rounding an
+    # item's step is halved about 35 times, until it moves nothing and is
+    # taken for no worse: one search of 40 items took 21,900 evaluations
+    # of the objective while the last of them settled, #1775.)
+    done = np.zeros(len(mean), dtype=bool)
     for _ in range(_FAR_STEPS):
         z, f, g, H = now
         step = _newton_steps(H, g)
@@ -2314,18 +2321,20 @@ def _far_modes(
         size = np.ones(len(z))
         for _ in range(40):
             new = at(z + size[:, None] * step)
-            worse = ~(new[1] <= f + 1e-12 * np.abs(f))
+            worse = ~(new[1] <= f + 1e-12 * np.abs(f)) & ~done
             if not worse.any():
                 break
             size = np.where(worse, size / 2, size)
-        now = taken(~worse, new, now)
+        moved = ~worse & ~done
+        now = taken(moved, new, now)
         with np.errstate(invalid="ignore"):
-            growing = ~worse & (size == 1.0) & (f - now[1] > 1.0)
+            growing = moved & (size == 1.0) & (f - now[1] > 1.0)
         while growing.any():
             new = at(z + 2.0 * size[:, None] * step)
             growing = growing & (new[1] < now[1])
             size = np.where(growing, 2.0 * size, size)
             now = taken(growing, new, now)
+        done |= np.all(now[0] == z, axis=1)
         if np.all(np.abs(now[0] - z) <= 1e-10 * (1.0 + np.abs(now[0]))):
             break
     return mean + now[0] @ L.T
@@ -2665,6 +2674,81 @@ def log_integrand(
     return log_g
 
 
+def find_modes(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    starts: tuple,
+    far: bool = False,
+) -> tuple:
+    """Every item's ``(mode, root)`` (:func:`modes`) at ``theta``, for its
+    likelihood, and the truncated items' for their probability of being in
+    the data (``None`` without any). ``starts`` and ``far``: where each
+    mode is searched from."""
+    lik_start, entry_start = starts
+    found = modes(
+        theta,
+        model.layout,
+        model.path,
+        arrays,
+        arrays.d,
+        arrays.T,
+        model.centre,
+        start=lik_start,
+        upper=arrays.U,
+        far=far,
+    )
+    if not arrays.truncated.any():
+        return found, None
+    if model.laplace:
+        raise ValueError(
+            "Laplace's approximation does not take truncated items "
+            "(the fit refuses them): use integration='grid'."
+        )
+    sub = arrays.take(arrays.truncated).of_any_cause()
+    return found, modes(
+        theta,
+        model.layout,
+        model.path,
+        sub,
+        np.zeros(len(sub.w)),
+        sub.L,
+        model.centre,
+        readings=False,
+        start=entry_start,
+        upper=sub.Rt,
+        far=far,
+    )
+
+
+def nodes_at(
+    theta: dict, model: Model, arrays: JointArrays, found: tuple
+) -> tuple:
+    """The nodes at the modes ``found`` at ``theta``
+    (:func:`find_modes`), as :func:`neg_ll` takes them."""
+    (mode, root), entry = found
+    if model.laplace:
+        from ._laplace import laplace_nodes
+
+        stencils = laplace_nodes(
+            theta,
+            model,
+            arrays,
+            mode,
+            root,
+            arrays.T,
+            arrays.d,
+            True,
+            arrays.U,
+        )
+        return stencils, None
+    nodes = adaptive_nodes(mode, root, GH_FIT, model.prune)
+    if entry is None:
+        return nodes, None
+    e_mode, e_root = entry
+    return nodes, adaptive_nodes(e_mode, e_root, GH_FIT, model.prune)
+
+
 def place(
     u: npt.NDArray,
     model: Model,
@@ -2679,60 +2763,12 @@ def place(
     ``starts`` and ``far``: where each mode is searched from
     (:func:`modes`)."""
     theta = model.layout.unpack(np.asarray(u, dtype=float))
-    lik_start, entry_start = starts
-    mode, root = modes(
-        theta,
-        model.layout,
-        model.path,
-        arrays,
-        arrays.d,
-        arrays.T,
-        model.centre,
-        start=lik_start,
-        upper=arrays.U,
-        far=far,
+    found = find_modes(theta, model, arrays, starts, far)
+    own, entry = found
+    return nodes_at(theta, model, arrays, found), (
+        own[0],
+        None if entry is None else entry[0],
     )
-    if model.laplace:
-        if arrays.truncated.any():
-            raise ValueError(
-                "Laplace's approximation does not take truncated items "
-                "(the fit refuses them): use integration='grid'."
-            )
-        from ._laplace import laplace_nodes
-
-        stencils = laplace_nodes(
-            theta,
-            model,
-            arrays,
-            mode,
-            root,
-            arrays.T,
-            arrays.d,
-            True,
-            arrays.U,
-        )
-        return (stencils, None), (mode, None)
-    nodes = adaptive_nodes(mode, root, GH_FIT, model.prune)
-    entry = None
-    entered = arrays.truncated
-    e_mode = None
-    if entered.any():
-        sub = arrays.take(entered).of_any_cause()
-        e_mode, e_root = modes(
-            theta,
-            model.layout,
-            model.path,
-            sub,
-            np.zeros(len(sub.w)),
-            sub.L,
-            model.centre,
-            readings=False,
-            start=entry_start,
-            upper=sub.Rt,
-            far=far,
-        )
-        entry = adaptive_nodes(e_mode, e_root, GH_FIT, model.prune)
-    return (nodes, entry), (mode, e_mode)
 
 
 def neg_ll(u: Any, model: Model, arrays: JointArrays, placed: tuple) -> Any:

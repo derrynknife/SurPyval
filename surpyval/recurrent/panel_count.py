@@ -1127,11 +1127,29 @@ def _step_lookup(
     return np.where(bad, np.nan, out)
 
 
+def _columns_read(
+    grid: npt.NDArray, x: npt.NDArray, interp: str
+) -> npt.NDArray:
+    """Which values at ``grid`` ``_step_lookup`` reads for ``x``: none for
+    a time where it gives NaN, or 0 before the first inspection."""
+    at = x[(x >= 0) & (x <= grid[-1])]
+    before = np.searchsorted(grid, at, side="right") - 1
+    read = np.zeros(grid.size, dtype=bool)
+    read[before[before >= 0]] = True
+    if interp != "step":
+        # (and the next time's, for one between two of them)
+        between = (before < 0) | (grid[np.maximum(before, 0)] < at)
+        read[before[between] + 1] = True
+    return read
+
+
 def _boot_bounds(
-    draws: npt.NDArray, alpha_ci: float, bound: str
+    draws: npt.NDArray, alpha_ci: float, bound: str, read: npt.NDArray
 ) -> npt.NDArray:
     """Percentile bootstrap bounds of each column of ``draws``, leaving
-    out the resamples on which a column is not defined (NaN)."""
+    out the resamples on which a column is not defined (NaN). Only of the
+    columns the caller reads (``read``) is it said that the refits are
+    few."""
     out = np.full(
         draws.shape[1:] + ((2,) if bound == "two-sided" else ()), np.nan
     )
@@ -1140,7 +1158,8 @@ def _boot_bounds(
             col = draws[:, k]
             col = col[np.isfinite(col)]
             if col.size:
-                warn_end_refits(col, alpha_ci, bound)
+                if read[k]:
+                    warn_end_refits(col, alpha_ci, bound)
                 out[k] = percentile_bounds(col, alpha_ci, bound)
     return out
 
@@ -1463,8 +1482,9 @@ class PanelCountMCF(SerialisableMixin):
         check_option("interp", interp, _INTERP)
         check_alpha_ci(alpha_ci)
         draws = self.bootstrap(n_boot, random_state)
-        at_grid = _boot_bounds(draws, alpha_ci, bound)
         q = np.atleast_1d(np.asarray(x, dtype=float))
+        read = _columns_read(self.x, q, interp)
+        at_grid = _boot_bounds(draws, alpha_ci, bound, read)
         # The bounds as functions of time, as the estimate is
         vals = at_grid.T if bound == "two-sided" else at_grid
         out = _step_lookup(self.x, vals, q, interp)
@@ -2033,8 +2053,9 @@ class PanelCountRegression(SerialisableMixin):
         betas, base = self.bootstrap(n_boot, random_state)
         # An aliased coefficient is taken as 0
         draws = base * np.exp(np.nan_to_num(betas) @ z)[:, None]
-        at_grid = _boot_bounds(draws, alpha_ci, bound)
         q = np.atleast_1d(np.asarray(x, dtype=float))
+        read = _columns_read(self.x, q, interp)
+        at_grid = _boot_bounds(draws, alpha_ci, bound, read)
         vals = at_grid.T if bound == "two-sided" else at_grid
         out = _step_lookup(self.x, vals, q, interp)
         return out.T if bound == "two-sided" else out

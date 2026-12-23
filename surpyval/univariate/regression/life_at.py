@@ -28,9 +28,16 @@ def _covariate_width(regression: Any) -> int:
     return int(np.asarray(regression.beta).shape[0])
 
 
-def life_at_one_row(regression: Any, Z: Any) -> Any:
+def life_at_one_row(
+    regression: Any,
+    Z: Any,
+    takes: str = "at() takes one covariate row",
+    several: str = "[model.at(row) for row in Z], or pass every row to the "
+    "model's own functions, model.sf(x, Z)",
+) -> Any:
     """``Z`` as the one covariate row the regression's functions take,
-    refused, with what to do instead, where it is several rows."""
+    refused, with what to do instead, where it is several rows. ``takes``
+    says what takes one row, and ``several`` what to do with more."""
     if type(Z).__name__ == "DataFrame":
         n_rows = len(Z)
         row = Z
@@ -38,18 +45,15 @@ def life_at_one_row(regression: Any, Z: Any) -> Any:
         arr = np.asarray(Z, dtype=float)
         if arr.ndim > 2:
             raise ValueError(
-                "at() takes one covariate row; got an array with {} "
-                "dimensions.".format(arr.ndim)
+                f"{takes}; got an array with {arr.ndim} dimensions."
             )
         rows = covariate_rows(arr, _covariate_width(regression))
         n_rows = rows.shape[0]
         row = rows[:1]
     if n_rows != 1:
         raise ValueError(
-            "at() takes one covariate row and gives the life of a unit "
-            "with those covariates; got {} rows. Call it once per row, "
-            "[model.at(row) for row in Z], or pass every row to the "
-            "model's own functions, model.sf(x, Z).".format(n_rows)
+            f"{takes} and gives the life of a unit with those covariates; "
+            f"got {n_rows} rows. Call it once per row, {several}."
         )
     return row
 
