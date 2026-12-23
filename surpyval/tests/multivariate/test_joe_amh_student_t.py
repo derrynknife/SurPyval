@@ -263,6 +263,50 @@ def test_550_t_cdf_is_finite_where_the_split_rounds_to_one():
     assert got == pytest.approx(0.8536439313030837, rel=1e-13)
 
 
+@pytest.mark.parametrize("nu", [0.6, 1.5, 4.0, 30.0])
+def test_1900_a_t_pair_with_no_correlation_is_not_independent(nu):
+    # The CDF at rho = 0 was u v, which only the normal pair's is
+    x, y = stdtrit(nu, 0.1), stdtrit(nu, 0.3)
+    exact, _ = quad(
+        lambda angle: (1 + _corner(x, y, angle) ** 2 / nu) ** (-nu / 2),
+        np.pi,
+        1.5 * np.pi,
+        points=[np.pi + np.arctan2(y, x) % np.pi],
+        epsabs=1e-13,
+    )
+    exact /= 2 * np.pi
+    assert float(StudentT.cdf(0.1, 0.3, 0.0, nu)) == pytest.approx(
+        exact, rel=1e-9
+    )
+    u, v = np.meshgrid([1e-6, 0.1, 0.5, 0.7, 0.999], [0.02, 0.5, 0.9])
+    at_zero = StudentT.cdf(u, v, 0.0, nu)
+    for rho in (-1e-12, 1e-12):
+        np.testing.assert_allclose(
+            at_zero, StudentT.cdf(u, v, rho, nu), atol=1e-11
+        )
+
+
+def _corner(x, y, angle):
+    """The distance from the origin, in the direction ``angle`` of the
+    third quadrant, to the corner ``X <= x, Y <= y``."""
+    c, s = np.cos(angle), np.sin(angle)
+    return max(x / c if c < 0 else np.inf, y / s if s < 0 else np.inf)
+
+
+@pytest.mark.parametrize("nu", [0.6, 1.5, 4.0, 1e4])
+@pytest.mark.parametrize("rho", [-0.6, 0.0, 0.5])
+def test_1900_t_copula_at_probabilities_of_0_and_1(rho, nu):
+    # scipy's t quantile at 0 is +inf: the CDF at (u, 1) was 0, and the
+    # h-function at v = 0 and 1 the wrong way round
+    u = np.array([1e-9, 0.2, 0.7, 1 - 1e-9])
+    np.testing.assert_allclose(StudentT.cdf(u, 1.0, rho, nu), u, rtol=1e-11)
+    np.testing.assert_allclose(StudentT.cdf(1.0, u, rho, nu), u, rtol=1e-11)
+    np.testing.assert_array_equal(StudentT.cdf(u, 0.0, rho, nu), 0.0)
+    np.testing.assert_array_equal(StudentT.cdf(0.0, u, rho, nu), 0.0)
+    np.testing.assert_array_equal(StudentT.du(u, 1.0, rho, nu), 1.0)
+    np.testing.assert_array_equal(StudentT.du(u, 0.0, rho, nu), 0.0)
+
+
 @pytest.mark.parametrize("params", sorted(T_REF))
 def test_t_primitives_against_vinecopulib(params):
     for u, v, cdf, h1, pdf in T_REF[params]:
