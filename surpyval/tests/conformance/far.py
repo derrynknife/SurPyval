@@ -10,8 +10,8 @@ place of giving a bound, refusing or warning (#1940).
 Each registered model's negative log-likelihood is evaluated in the space
 its fit searches, from the search vector to the natural parameters to the
 value, as ``test_maximum.SEARCHES`` rebuilds it: with each coordinate
-moved alone, and all of them along three fixed directions, by 1e2, 1e3
-and 1e6 either way. Each value must be a number, ``inf`` or ``nan``. A
+moved alone, and all of them along three fixed directions, by 500,
+1e3 and 1e6 either way. Each value must be a number, ``inf`` or ``nan``. A
 likelihood of ``-inf`` (a log-likelihood of ``inf``) is a failure as well:
 a search would take it for the best point there is.
 
@@ -28,14 +28,22 @@ import numpy as np
 
 from surpyval.tests.conformance.registry import CASES
 
-#: How far each step goes, in the search space (often a logarithm).
-FAR = (1e2, 1e3, 1e6)
+#: How far each step goes, in the search space (often a logarithm). An
+#: exponential's square overflows from 354 and itself from 709 (#1940's
+#: fault raised only between the two, which 500 lands in), and it rounds to
+#: 0 below -745.
+FAR = (500.0, 1e3, 1e6)
 
 _NO_LIKELIHOOD = "not fitted by a likelihood: there is no search vector"
 _POSTERIOR = (
-    "a posterior on a grid, or its Laplace approximation, about its mode: "
-    "no fit searches it (the likelihood is its maximum-likelihood "
-    "model's, whose case is here)"
+    "a posterior: the likelihood in it is the maximum-likelihood model's, "
+    "whose case is here. (The fit searches the posterior for its mode, "
+    "which this does not check)"
+)
+_MASSES = (
+    "a closed form or, for {}, a non-parametric maximum-likelihood "
+    "estimate over masses on intervals, climbed by self-consistency or "
+    "its like: test_maximum.SEARCHES has no function of them"
 )
 _TREE = "a tree is grown by splitting, not by a search over parameters"
 
@@ -48,12 +56,10 @@ NOT_REACHED = {
             "BivariateNonParametric",
             "BuckleyJamesModel",
             "CauseSpecificMCF",
-            "CompetingRisks",
             "CoxAalenModel",
             "InstantlyOccurs",
             "MultiState",
             "NeverOccurs",
-            "NonParametric",
             "NonParametricCounting",
             "QuantileRegressionModel",
             "RankAFTModel",
@@ -77,6 +83,8 @@ NOT_REACHED = {
         ),
         _POSTERIOR,
     ),
+    "CompetingRisks": _MASSES.format("interval-censored times"),
+    "NonParametric": _MASSES.format("Turnbull"),
     "DegradationModel": (
         "each unit's path is fitted by least squares, and the life "
         "distribution to the crossing times (a univariate fit)"
@@ -107,6 +115,10 @@ RAISES = {
         ("VineCopula[D=3]", "VineCopula[D=3,censored]"),
         "ZeroDivisionError where a Clayton edge's theta rounds to 0: "
         "neg_ll takes 1 / theta at 0, which its bounds allow",
+    ),
+    "StudentTCopula[D=3]": (
+        "-inf above a log nu of about 473: the constant's poch(nu / 2, "
+        "3 / 2) overflows (_log_density, elliptical_nd.py)"
     ),
 }
 
