@@ -836,9 +836,9 @@ def bootstrap(
             for c in _absent_names(model, fit):
                 counts[c] += 1
     absent = any(counts.values())
-    if absent:
-        warn_absent(counts, len(found.fits))
     alternative = no_refits_alternative(model)
+    if absent:
+        warn_absent(counts, len(found.fits), alternative)
     if method == "bootstrap":
         return np.asarray(
             percentile_interval(

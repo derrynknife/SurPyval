@@ -40,8 +40,8 @@ ALSO_OFFERED: dict[str, dict[str, tuple[str, ...]]] = {
         "kendall_tau_cb": ("bootstrap", "bca"),
         "spearman_rho_cb": ("bootstrap", "bca"),
     },
-    # BCa on the parameters (the jackknife over the units); cb refuses it
     "DiscreteTimeRegressionModel": {
+        "cb": ("bca",),
         "param_cb": ("bca",),
     },
     "CoxFrailtyModel": {
