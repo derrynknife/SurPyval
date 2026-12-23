@@ -1994,10 +1994,10 @@ class NonParametric(
         405-424.
         """
         method = self._check_method("quantile_cb", method)
-        warn_past_tested(alpha_ci, method)
         bound_type = self._scale_name("quantile_cb", bound_type)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         if bound != "two-sided" and not alpha_ci < 0.5:
             raise ValueError(
                 f"A one-sided bound takes alpha_ci below 0.5 (it is an end "
@@ -2134,6 +2134,7 @@ class NonParametric(
         the median survival time", Biometrics 38, 29-41.
         """
         method = self._check_method("median_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         out = self.quantile_cb(
             0.5,

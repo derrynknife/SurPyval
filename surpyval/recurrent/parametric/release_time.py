@@ -461,9 +461,9 @@ class ReleaseTimeMixin:
         array([53.5, 81.2])
         """
         method = self._release_method(method)
-        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
+        warn_past_tested(alpha_ci, method)
         plan = self._release_plan(
             test_cost, fix_cost, field_cost, life, reliability, mission
         )
