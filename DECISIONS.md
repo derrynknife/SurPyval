@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Fits to truncated data next to a limit of the family (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A maximum-likelihood fit of a location-scale family (Normal, Logistic, Gumbel, GumbelLEV, and LogNormal, LogLogistic and Weibull on the logs) to truncated data that a search has verified is compared with the exponential law the family tends to inside the windows as its location runs off (`_truncated_limits.py`). Where the law is more likely the fit warns "No finite maximum". | proposed | The likelihood closes on the law as 1 over the location, so it is level to the verification's tolerance long before. Of 2,915 such fits to random samples that said "verified", 7 were stopped on the way, 6e-5 to 8e-4 below the law; in exact arithmetic a member further out is more likely than each. A finite maximum is above the law, and the nearest one was 4e-6 above it: the margin is 1e-9 of the log-likelihood, and the rounding of these fits is below 2e-12 of it. | done |
+| A truncated BirnbaumSaunders fit is compared with the three laws the family tends to as `alpha` grows, and says "local maximum" where one is more likely. The estimates stay. | proposed; coordinator (warn where the higher value is not a maximum) | 29 of 468 verified fits were below one, by 0.0008 to 0.4 in log-likelihood. No member reaches the law, so there is no better fit to go to. | done |
+| Not done: a second search for a higher maximum of the BirnbaumSaunders with a finite `alpha`. | proposed | Two of about 490 fits had one, 0.0003 and 0.007 higher. Looking for it nearly doubled the time of a fit (0.054 s to 0.100 s) and moved ordinary estimates in the third digit for 1e-7 in log-likelihood. | closed (23 Dec 2026) |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |

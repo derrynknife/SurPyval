@@ -19,6 +19,9 @@ from surpyval.univariate.parametric.fitters import (
     preconditioned_bfgs,
     search_floor,
 )
+from surpyval.univariate.parametric.fitters._truncated_limits import (
+    past_the_family,
+)
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
     search_derivatives,
@@ -65,14 +68,15 @@ class _Search(NamedTuple):
     #: A start off the bound of a parameter whose likelihood rises off it
     #: (``_OnBounds.off``), for the caller to search from (#579).
     off_bound: "npt.NDArray | None" = None
-    #: Whether the runaway is the offset's, found at the end of the ladder
-    #: by the family's limit fitting the data at least as well as the
-    #: answer, rather than by Newton's test (see ``_search``, #616).
+    #: Whether the runaway was found by the family's limit fitting the
+    #: data at least as well as the answer (see ``_search``, #616, and
+    #: ``_beside_a_limit``), rather than by Newton's test.
     by_limit: bool = False
     #: The positions of the positive parameters falling to 0 at a verified
     #: answer (``_Judge.falling_to_0``): the likelihood has no maximum
     #: there. The answer is kept and compared as the verified one it is,
-    #: and the caller says what it is worth.
+    #: and the caller says what it is worth. Or of those on their way to a
+    #: limit of the family on truncated data (``past_the_family``).
     falling: tuple[int, ...] = ()
 
 
@@ -1320,6 +1324,25 @@ def _runaway_limits(
     return {name: float("nan") for name in model.param_map}
 
 
+def _beside_a_limit(
+    model: "Parametric", search: _Search, neg_ll: float
+) -> _Search:
+    """``search``, which verified a fit with ``neg_ll``, with the
+    parameters that are on their way to a limit of the family more likely
+    than the fit, on truncated data (``past_the_family``, #2043)."""
+    if (
+        search.falling
+        or model.offset
+        or model.lfp
+        or model.zi
+        or model.hr != 1
+        or model.fitting_info["fixed_idx"]
+    ):
+        return search
+    past = past_the_family(model.dist, model.surv_data, neg_ll)
+    return search._replace(falling=past, by_limit=True) if past else search
+
+
 def mle(model: "Parametric") -> Any:
     """
     Maximum Likelihood Estimation (MLE)
@@ -1377,6 +1400,8 @@ def mle(model: "Parametric") -> Any:
         results["log_likelihood"] = -neg_ll_val
         results["res"] = res
         results["_verified"] = bool(search.verified) and not use_initial
+        if results["_verified"]:
+            search = _beside_a_limit(model, search, neg_ll_val)
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
