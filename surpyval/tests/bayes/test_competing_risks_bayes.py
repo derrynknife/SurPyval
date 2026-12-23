@@ -215,3 +215,12 @@ def test_saved_and_loaded(exponential_fit):
     np.testing.assert_allclose(back.cri(100.0, "b"), model.cri(100.0, "b"))
     loaded = sp.from_dict(model.to_dict())
     assert type(loaded).__name__ == "BayesianCompetingRisks"
+
+
+def test_quantile_cri_of_no_probability_is_empty(weibull_fit):
+    # The query's shape, as cri gives for no time (#2043): it raised.
+    model, _ = weibull_fit
+    assert model.quantile_cri([]).shape == (0, 2)
+    assert model.quantile_cri([], bound="upper").shape == (0,)
+    assert model.quantile_cri([], point=True).shape == (0,)
+    assert model.quantile_cri([[0.1, 0.5]]).shape == (1, 2, 2)

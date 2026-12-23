@@ -1965,8 +1965,9 @@ class CauseSpecificProportionalIntensity(
         array([1.04, 6.01])
         """
         method = self._kind("cif_cb", method)
-        warn_past_tested(alpha_ci, method)
         self._check_cause(event)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self.models[event].cif_cb(
                 x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2017,8 +2018,9 @@ class CauseSpecificProportionalIntensity(
         array([0.0173, 0.1001])
         """
         method = self._kind("iif_cb", method)
-        warn_past_tested(alpha_ci, method)
         self._check_cause(event)
+        check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self.models[event].iif_cb(
                 x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -2165,6 +2167,7 @@ class CauseSpecificProportionalIntensity(
         array([1.67, 7.34])
         """
         method = self._kind("total_cif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._total_other_cb(
@@ -2215,6 +2218,7 @@ class CauseSpecificProportionalIntensity(
         array([0.0278, 0.1224])
         """
         method = self._kind("total_iif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._total_other_cb(
