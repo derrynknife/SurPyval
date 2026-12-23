@@ -43,6 +43,14 @@ from ._lr_outline import RegionOutline, RegionValleys
 #: The sides of a bound, in the order of its columns: -1 lower, 1 upper.
 _SIDES = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
 
+#: A bound on a time (a quantile, the mean) this many times the largest time
+#: in the data is as far as the search went, not an end, where the region
+#: itself has none (``EstimateAtOneHalf._lr_without_end``).
+_FAR_TIME = 1e100
+#: ... and one this large is where the doubles end: the search was still
+#: inside the region there.
+_LAST_TIME = 1e300
+
 
 def _past_the_fit(
     found: Any,
@@ -274,12 +282,52 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         (``_past_the_fit``)."""
         ask = (fns, crit, bound, what, scale, unsettled)
         if not self._lr_leaves_fit_out(crit):
-            return super()._summary_cb_lr_at(*ask)
+            found = super()._summary_cb_lr_at(*ask)
+            return self._lr_without_end(found, crit, bound, unsettled)
         with ignoring_warnings():  # (``_told`` says what was not found)
             found = super()._summary_cb_lr_at(*ask)
         theta = np.array(self.params, dtype=float)
         at_fit = [float(f(theta)) for f in fns]
         return _past_the_fit(found, at_fit, bound, unsettled)
+
+    def _lr_without_end(
+        self,
+        found: npt.NDArray,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None,
+    ) -> npt.NDArray:
+        """The bounds ``found`` on a time, on truncated data, without the
+        far ones (``_FAR_TIME``) that are no end: infinite where the search
+        ran to the end of the doubles (``_LAST_TIME``) or a side of the
+        region is seen to have none (``open_side``), and else added to
+        ``unsettled``. The likelihood can level off inside the region as
+        the times grow, and the search then stopped where the doubles did:
+        the mean of an InverseGaussian on 15 right-truncated lives had an
+        upper bound of 2e162, and no warning."""
+        x = np.abs(np.asarray(self.surv_data.x, dtype=float))
+        largest = np.max(x[np.isfinite(x)], initial=0.0)
+        out = np.array(found, dtype=float)
+        ends = out.reshape(len(out), -1)
+        sides = np.array(_SIDES[bound])
+        far = np.isfinite(ends) & (sides * ends / _FAR_TIME > largest)
+        outline = self._lr_outline(crit) if far.any() else None
+        if outline is None:
+            return found
+        last = far & (np.abs(ends) >= _LAST_TIME)
+        ends[last] = np.copysign(np.inf, ends[last])
+        far &= ~last
+        if far.any() and any(
+            outline.open_side(k, side, crit)
+            for k in range(len(outline.free))
+            for side in (1.0, -1.0)
+        ):
+            ends[far] = np.copysign(np.inf, ends[far])
+            return out
+        if unsettled is not None:
+            new = [(int(i), float(sides[k])) for i, k in np.argwhere(far)]
+            unsettled += [at for at in new if at not in unsettled]
+        return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         """``LikelihoodRatioSearches._cb_lr``, at a level that leaves the

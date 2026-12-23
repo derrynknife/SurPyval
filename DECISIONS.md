@@ -229,6 +229,12 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A side of a function's bound that the check after the search did not confirm is searched for again with the offset moved as it is, not by the log of its distance to the first failure (`FarFitSearch._along_the_offset`). The further answer is kept where it is a point of the region joined to the estimate, and goes through the same check, so the warning stays where it is still not confirmed. The shared search is not changed. | proposed | An Exponential's fitted offset is at the first failure, where that log is without end, and the search stopped with the region going on. On 30 random data sets, 10 of 480 ends were short, by up to 3.5%, and each warned; all 480 now agree with the region's own ends to 1e-7. A side that was confirmed costs nothing more. | done |
 
+### A far bound on a time on truncated data is infinite, or warns (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| On truncated data a distribution's likelihood-ratio bound on a quantile, the mean or a mean residual life that is more than 1e100 times the largest time in the data is infinite where a parameter's profile has no end inside the region, or where the search ran to the end of the doubles (1e300), and else is given with the warning that it is not confirmed. | the coordinator (infinite or warned of, whichever is honest); the limits proposed | The likelihood can level off inside the region as the times grow: the mean of an `InverseGaussian` on 15 right-truncated lives had an upper bound of 2.1e162, and no warning. Without truncation a far bound is the region's own (few lives, a heavy tail). | done |
+
 ### A GeneralizedF bound at a level that rejects the fit is searched for from inside the region (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |

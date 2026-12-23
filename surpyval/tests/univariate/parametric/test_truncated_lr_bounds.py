@@ -304,3 +304,60 @@ def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     assert look.before_a_gap(1, 1, 1 + other, crit) is None
     # and a bound that is where the near disc ends is let be
     assert look.before_a_gap(0, 1, root, crit) is None
+
+
+FIFTEEN = [8.4786, 7.9692, 2.5651, 8.7026, 3.3185, 10.1034, 8.8686, 4.0003]
+FIFTEEN += [4.6587, 12.6383, 6.3708, 5.3103, 11.3063, 5.8761, 4.8622]
+
+
+def test_a_mean_with_no_upper_end_is_infinite():
+    # The deviance with mu held levels off at 1.6481 as mu grows (a separate
+    # likelihood: 1.6351 at 100), so a 95% bound (3.84) has no upper end,
+    # and an 80% one (1.642) ends between 100 and 10,000. It was 2.1e162.
+    model = sp.InverseGaussian.fit(FIFTEEN, tr=14.45)
+    lower, upper = silent(lambda: model.mean_cb(method="lr"))
+    assert np.isclose(lower, 5.792827, rtol=1e-6) and upper == np.inf
+    ordinary = silent(lambda: model.mean_cb(alpha_ci=0.2, method="lr"))
+    assert np.allclose(ordinary, [6.340428, 150.1957], rtol=1e-5)
+
+
+def test_a_quantile_that_runs_to_the_last_double_is_infinite():
+    # (1.7976931348622732e+308, with no warning)
+    x = [
+        0.8777,
+        2.8478,
+        2.7698,
+        0.8893,
+        2.0013,
+        3.3274,
+        5.0302,
+        5.9139,
+        1.8644,
+        4.08,
+        2.5723,
+        4.6434,
+        0.9386,
+        4.8785,
+        1.9688,
+    ]
+    model = sp.LogNormal.fit(x, tr=6.0)
+    upper = silent(lambda: model.quantile_cb(0.9, bound="upper", method="lr"))
+    assert upper[0] == np.inf
+
+
+@pytest.mark.parametrize("bound", ["two-sided", "upper"])
+def test_a_far_time_not_seen_to_have_no_end_says_so(bound, monkeypatch):
+    model = sp.InverseGaussian.fit(FIFTEEN, tr=14.45)
+    monkeypatch.setattr(RegionOutline, "open_side", lambda *args: False)
+    with pytest.warns(RuntimeWarning, match="on mean"):
+        out = np.ravel(model.mean_cb(bound=bound, method="lr"))
+    assert 1e100 < out[-1] < np.inf
+
+
+def test_a_far_time_without_truncation_is_the_regions_own():
+    # Two lives: the region is closed, and the mean's upper end far out
+    searches = sp.LogNormal.fit(LIVES)._lr_searches()
+    far = np.array([[1.0, 1e150]])
+    unsettled = []
+    same = searches._lr_without_end(far, 3.84, "two-sided", unsettled)
+    assert same is far and unsettled == []
