@@ -348,6 +348,49 @@ def test_a_function_past_a_known_end_is_open(fit, known, other):
         assert model.bound_check(t, on="sf").status[1] == "not held", t
 
 
+@pytest.mark.parametrize(
+    "fixed, planted, want",
+    [
+        ({}, 0.0, "not held"),
+        ({"f0": 0.2}, 0.2, "open"),
+    ],
+    ids=["estimated", "fixed"],
+)
+def test_the_share_that_fails_at_0_is_known_only_where_it_was_fixed(
+    fixed, planted, want, monkeypatch
+):
+    # At 0 the failed share of a zero-inflated fit is f0: a planted upper
+    # bound of 0 is short of what an estimated one can be
+    model = surv.Weibull.fit(np.append(X, [0.0, 0.0]), zi=True, fixed=fixed)
+    assert model.bound_check(0.0, on="ff").status == (
+        ["open", "open"] if fixed else ["agrees", "agrees"]
+    )
+    _plant(monkeypatch, model, "ff", [planted, planted])
+    assert model.bound_check(0.0, on="ff").status == ["open", want]
+
+
+def test_the_share_that_ever_fails_is_not_known_past_a_known_end(monkeypatch):
+    # A Beta's lives end at 1, where the surviving share is 1 - p: a planted
+    # upper bound of 0 is short of what an estimated one can be
+    c = [0] * len(BETA) + [1, 1]
+    model = surv.Beta.fit([*BETA, 0.98, 0.98], c=c, lfp=True)
+    # (its density there is 0 whatever the share is)
+    assert model.bound_check(1.2, on="df").status == ["open", "open"]
+    check = model.bound_check(1.2, on="sf", bound="upper")
+    assert check.status == ["agrees"], check
+    _plant(monkeypatch, model, "sf", [0.0, 0.0])
+    assert model.bound_check(1.0, on="sf").status == ["open", "not held"]
+
+
+@pytest.mark.parametrize("other, name", [("R", "sf"), ("F", "ff")])
+def test_the_other_names_of_sf_and_ff(weibull, ph, other, name):
+    for model, more in ((weibull, {}), (ph, {"Z": [1.0]})):
+        check = model.bound_check(8.0, on=other, **more)
+        same = model.bound_check(8.0, on=name, **more)
+        assert repr(check) == repr(same) and check.on == name
+        assert check.agrees
+
+
 def test_a_regressions_function_past_a_known_end_is_open():
     model = surv.PH(surv.Beta).fit(BETA, [0, 1, 0, 1, 0, 1])
     for t in (0.0, 1.0, 1.2):
@@ -360,6 +403,16 @@ def test_a_function_that_is_0_past_the_data_is_not_held(weibull):
     check = weibull.bound_check(1e6, on="sf")
     assert list(check.held) == [0, 0]
     assert check.status == ["open", "not held"] and check.agrees is False
+
+
+def test_a_bound_at_the_smallest_double_is_0(weibull, monkeypatch):
+    # No parameters the refit takes bring sf there: a lower bound of it is
+    # the end of its space, as 0 is, and an upper one cannot be held
+    _plant(monkeypatch, weibull, "sf", [2.3e-308, 2.3e-308])
+    check = weibull.bound_check(8.0, on="sf")
+    assert check.status == ["open", "not held"], check
+    assert np.isnan(check.drop).all()
+    assert check.held[0] == 2.3e-308
 
 
 def test_an_end_on_the_data_is_open():
