@@ -1180,12 +1180,27 @@ def test_lr_bound_on_the_edge_of_the_space_is_the_edge(flat_alpha):
 @pytest.mark.parametrize("family", ["gamma", "lognormal"])
 @pytest.mark.parametrize(
     "theta, alpha",
-    [(0.3, 1.5), (0.3, 80.0), (2.0, -1.0), (1e-5, 1.5), (1e-9, 1.5), (0, 1.5)],
+    [
+        (0.3, 1.5),
+        (0.3, 80.0),
+        (2.0, -1.0),
+        (1e-5, 1.5),
+        (1e-9, 1.5),
+        (0, 1.5),
+        (1e-8, 40.0),
+        (1e-8, 1000.0),
+        (1e-9, -1000.0),
+        (1e-13, 1000.0),
+        (1e-13, 10000.0),
+        (0, 1000.0),
+    ],
 )
 def test_lr_gradient_is_the_likelihoods(flat_alpha, family, theta, alpha):
     # #1837: the searches take the likelihood's own gradient. At theta = 0,
     # the end of its range, and just above it, the slope in theta is into
-    # the range (autograd reads 0 there, and 24,652 at 1e-18).
+    # the range (autograd reads 0 there, and 24,652 at 1e-18). How near 0
+    # is near depends on alpha: with one step of 1e-6 for every alpha the
+    # slope was 11% off, or of the wrong sign, at 1000.
     from surpyval.recurrent.joint_frailty import (
         _Likelihood,
         _LikelihoodGradient,
@@ -1199,6 +1214,9 @@ def test_lr_gradient_is_the_likelihoods(flat_alpha, family, theta, alpha):
     for j, value in enumerate(at):
         size = max(abs(value), 0.1)
         h = 1e-4 * size
+        if j == 4:
+            # (the likelihood changes with alpha^2 theta)
+            h = 1e-4 * max(theta, 0.1 / max(1.0, alpha**2))
         steps = np.arange(3) * h if j == 4 and theta < h else [-h, 0, h]
         f = []
         for by in steps:
@@ -1210,9 +1228,33 @@ def test_lr_gradient_is_the_likelihoods(flat_alpha, family, theta, alpha):
             if steps[0] == 0
             else (f[2] - f[0]) / (2 * h)
         )
-        assert got[j] * size == pytest.approx(
-            want * size, rel=1e-5, abs=1e-4
+        assert got[j] == pytest.approx(
+            want, rel=1e-5, abs=1e-4 / size
         ), flat_alpha.parameter_names[j]
+
+
+def test_lr_bound_far_out_on_alpha_stays_open():
+    # The review of #1837: with a step in theta that did not follow alpha
+    # (above), alpha's upper end here was 1,016,928. Its profile levels off
+    # at 3.737, below the critical value, 3.750.
+    r = np.random.default_rng(0)
+    x, i, c, terminal = [], [], [], []
+    for unit in range(40):
+        v = np.exp(1.5 * r.normal())
+        life = 8 * (r.exponential() / v) ** 0.5
+        end = min(life, 6.0)
+        events = np.sort(r.uniform(0, end, r.poisson(0.4 * end)))
+        x += [*events, end]
+        i += [unit] * (len(events) + 1)
+        c += [0] * len(events) + [1]
+        terminal += [0] * len(events) + [int(life <= 6)]
+    model = JointFrailty.fit(x=x, i=i, c=c, terminal=terminal)
+    assert model.maximum == "verified"
+    with pytest.warns(RuntimeWarning, match="'alpha' has no upper end"):
+        upper = model.param_cb(
+            "alpha", alpha_ci=0.0264, bound="upper", method="lr"
+        )
+    assert upper.tolist() == [np.inf]
 
 
 def test_lr_bound_takes_the_gradient(flat_alpha):
