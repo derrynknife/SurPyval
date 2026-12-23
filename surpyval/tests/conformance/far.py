@@ -110,17 +110,7 @@ NOT_REACHED = {
 }
 
 #: Case -> what it raises.
-RAISES = {
-    **dict.fromkeys(
-        ("VineCopula[D=3]", "VineCopula[D=3,censored]"),
-        "ZeroDivisionError where a Clayton edge's theta rounds to 0: "
-        "neg_ll takes 1 / theta at 0, which its bounds allow",
-    ),
-    "StudentTCopula[D=3]": (
-        "-inf above a log nu of about 473: the constant's poch(nu / 2, "
-        "3 / 2) overflows (_log_density, elliptical_nd.py)"
-    ),
-}
+RAISES: "dict[str, str]" = {}
 
 #: Searches that take a ``ValueError`` for a point outside the model, as
 #: their fits do (``multistate/_joint.py``, ``fit_joint``): a transition's
