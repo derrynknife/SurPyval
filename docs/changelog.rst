@@ -527,6 +527,22 @@ v0.35 (unreleased)
   and refused it. A ``Uniform``'s refusal of ``method='parametric_bootstrap'``
   no longer says to use it there, and its bootstrap's warning says which bounds
   have it.
+- **A saved model keeps what it lost (#1877).** Read back with ``from_dict`` or
+  ``from_json``: a frailty model's numeric ``group_labels`` are numbers, not
+  text; ``model.alpha``, ``model.beta`` and the other parameters are there by
+  name; a Bayesian fit whose ``log_evidence`` is not defined gives ``nan``,
+  where it raised a ``TypeError``; a ``BayesianCompetingRisks`` whose causes
+  were fitted together has its joint fit, ``result``, with ``waic``, ``loo``
+  and ``diagnostics``, and its ``mle``; a zero-inflated regression has its
+  ``fit_route``, an offset fit the upper end of ``gamma`` in ``bounds``, an
+  accelerated life model its ``center``, and an ``HPP`` and a proportional
+  intensity model their ``name``. **The file of causes fitted together now
+  holds the data they were fitted to**, as other Bayesian fits' files already
+  did. Take it that any saved model may hold its data before you share its
+  file; "Saving and Loading Models" names the kinds that do not. No prediction
+  or bound changes. Files saved by 0.34 load as before, and 0.34 reads the new
+  ones; what an old file does not hold is listed in "Saving and Loading
+  Models".
 
 v0.34 (22 December 2026)
 ------------------------
