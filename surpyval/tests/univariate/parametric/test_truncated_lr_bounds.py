@@ -356,6 +356,21 @@ def test_a_quantile_that_runs_to_the_last_double_is_infinite():
     assert upper[0] == np.inf
 
 
+def test_one_free_parameter_with_no_upper_end():
+    # The deviance tends to 1.741 (Rayleigh) and 0.284 as the scale grows,
+    # where 3.84 is allowed. (1.80e308 and 1.66e308, with no warning)
+    x = [9.0, 4.5, 2.4, 2.0, 9.5]
+    rayleigh = sp.Rayleigh.fit(x, tr=11.0)
+    lower, upper = silent(lambda: rayleigh.quantile_cb(0.9, method="lr"))
+    assert np.isclose(lower, 6.787, rtol=1e-3) and upper == np.inf
+    weibull = sp.Weibull.fit(x, tr=11.0, fixed={"beta": 1.3})
+    for ask in (
+        lambda: weibull.quantile_cb(0.9, method="lr"),
+        lambda: weibull.mean_cb(method="lr"),
+    ):
+        assert silent(ask)[1] == np.inf
+
+
 @pytest.mark.parametrize("bound", ["two-sided", "upper"])
 def test_a_far_time_not_seen_to_have_no_end_says_so(bound, monkeypatch):
     model = sp.InverseGaussian.fit(FIFTEEN, tr=14.45)

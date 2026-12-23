@@ -405,13 +405,14 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         ends = out.reshape(len(out), -1)
         sides = np.array(_SIDES[bound])
         far = np.isfinite(ends) & (sides * ends / _FAR_TIME > largest)
-        outline = self._lr_outline(crit) if far.any() else None
-        if outline is None:
+        if not far.any() or not self._lr_truncated():
             return found
         last = far & (np.abs(ends) >= _LAST_TIME)
         ends[last] = np.copysign(np.inf, ends[last])
         far &= ~last
-        if far.any() and any(
+        # (none with one free parameter, or for a fit that is no maximum)
+        outline = self._lr_outline(crit) if far.any() else None
+        if outline is not None and any(
             outline.open_side(k, side, crit)
             for k in range(len(outline.free))
             for side in (1.0, -1.0)
