@@ -1066,6 +1066,10 @@ v0.35 (unreleased)
   not been compared and was up to 4.7 lower in log-likelihood. It names the
   family's limit only where that fits at least as well, and says when a
   parameter falls to 0 rather than runs on.
+- **``JointFrailty``'s likelihood-ratio bounds warn of the frailty integral
+  only where it bears on the bound (#2043).** A trial step of the search, far
+  from anything the level allows, could give a ``FrailtyIntegralWarning`` on a
+  bound that was exact.
 
 v0.34 (22 December 2026)
 ------------------------
