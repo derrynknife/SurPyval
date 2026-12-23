@@ -161,7 +161,11 @@ constant and a Rayleigh's a line, and cannot be squeezed so. A distribution of
 your own (``CustomDistribution``) and a ``Beta4`` are not checked for it. A
 multi-state model whose transitions are fitted together (moves known to lie
 between two times, right-truncated units, visits) is checked on its joint
-likelihood, except for visits on the reset clock.
+likelihood, and is said to be a local maximum where that is seen to rise
+without limit. Two kinds of data are not looked at: visits on the reset clock,
+and visits to a model with a state on the way to another, such as illness on
+the way to death. There ``"verified"`` does not rule out higher values
+elsewhere.
 
 How remote the higher values are depends on the size of the sample: in
 simulations of complete data on a Weibull baseline of shape 2, the shape had

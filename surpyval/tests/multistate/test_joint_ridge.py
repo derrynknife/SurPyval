@@ -21,7 +21,7 @@ def _lives(rng, z, scale, b):
     return (-q + np.sqrt(q**2 + 4 * e / scale**2)) * scale**2 / 2
 
 
-def _spells(alive=False, none_added=False):
+def _spells(alive=False, none_added=False, past=False):
     """80 units that leave "a" for "b" or "c", 20 of them between two
     times; the last to leave goes to "b"."""
     rng = np.random.default_rng(1)
@@ -37,6 +37,10 @@ def _spells(alive=False, none_added=False):
     k = rng.permutation(order[:-3])[:20]
     xl, xr = x.copy(), x.copy()
     xl[k], xr[k] = 0.85 * x[k], 1.1 * x[k]
+    if past:
+        # (the fourth to last, until after the last move)
+        late = order[-4]
+        xl[late], xr[late] = 0.8 * x[late], 1.2 * x[order[-1]]
     return np.column_stack([xl, xr]), z[:, None], to
 
 
@@ -63,6 +67,50 @@ def test_interval_censored_moves(name, clock):
     again = type(model).from_dict(json.loads(json.dumps(model.to_dict())))
     assert again.maximum == "local maximum"
     assert np.all(np.diag(model.covariance()) > 0)
+
+
+@pytest.mark.parametrize(
+    "name, clock",
+    [("Weibull", "forward"), ("Weibull", "reset"), ("Gumbel", "forward")],
+)
+@pytest.mark.parametrize("none_added", [False, True])
+def test_an_interval_past_the_last_known_move(name, clock, none_added):
+    # The hazard past that move is without limit on the way, and the
+    # likelihood with it not a number: it is read with the interval ended
+    # at the move
+    spells = _spells(past=True, none_added=none_added)
+    exact = spells[0][:, 0] == spells[0][:, 1]
+    assert spells[0][:, 1].max() > spells[0][exact, 1].max()
+    model = _fit(spells, sp.AH(getattr(sp, name)), clock=clock)
+    assert model.maximum == ("verified" if none_added else "local maximum")
+
+
+def test_a_move_cut_back_takes_the_spell_it_began_with_it():
+    from surpyval.multistate._ridge import up_to
+
+    model = quietly(
+        sp.ParametricMultiState.fit,
+        np.array([[2.0, 9.0], [12.0, 12.0], [5.0, 5.0], [6.0, 11.0]]),
+        np.array(["b", "c", "b", "c"]),
+        np.array(["a", "b", "a", "a"]),
+        i=np.array([1, 1, 2, 3]),
+        tl=np.array([0.0, 7.0, 0.0, 0.0]),
+        transitions=[("a", "b"), ("a", "c"), ("b", "c")],
+        dist=sp.Exponential,
+    )
+    data = model._data
+    cut = up_to(data, np.array([1, -1, -1, -1]), "forward")(0, 5.0)
+    # the spell in "b" starts by then; (6, 11] does not hold 5
+    assert cut.x.tolist() == [5.0, 12.0, 5.0, 11.0]
+    assert cut.tl.tolist() == [0.0, 5.0, 0.0, 0.0]
+    assert data.x.tolist() == [9.0, 12.0, 5.0, 11.0]
+
+
+@pytest.mark.parametrize("unit", [1 / 24, 24.0, 8760.0])
+def test_the_unit_of_time_does_not_matter(unit):
+    x, Z, to = _spells()
+    model = _fit((unit * x, Z, to), sp.AH(sp.Gompertz))
+    assert model.maximum == "local maximum"
 
 
 def test_the_likelihood_does_climb():

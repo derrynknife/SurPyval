@@ -8,7 +8,9 @@ a joint likelihood (interval-censored moves, right-truncated units) its
 other factors are chances, at most 1, but they are shared with the other
 transitions, so the limit is not written out: the likelihood itself is read
 at two points on the way to it. It has no highest point where it rises
-between them as the log of the baseline's hazard does.
+between them as the log of the baseline's hazard does. A climb that is not
+seen there is not ruled out: in a model seen at visits with a state on the
+way, a death may be one the transition's hazard need not explain.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ import numpy.typing as npt
 #: 1 / its time. (A Gompertz's cumulative hazard overflows past 709.)
 _HAZARDS = {"Gompertz": (400.0, 690.0)}
 _HAZARDS_ELSE = (1e5, 1e7)
+#: The most the covariates add to a hazard there, in the same units
+_ADDED = 0.02
 #: How near the rise must be to the one of the density, relative
 _NEAR = 0.02
 
@@ -60,6 +64,31 @@ def visit_moves(pdata: Any, clock: str) -> Any:
         return _moves(pdata.x[k], Z, np.ones(k.size), moved, every, every)
 
     return moves
+
+
+def up_to(data: Any, succ: npt.NDArray, clock: str) -> Any:
+    """``cut(h, last)`` of :func:`flag_ridge`: the spells ``data`` with
+    each interval that holds ``last``, the time of the ``h``-th
+    transition's last exactly known move, ended there. The hazard past it
+    is without limit on the way, and the likelihood with it not a number.
+    A move in the shorter interval is no more likely, so a likelihood that
+    rises without limit so cut does as it was given. ``succ`` is the spell
+    that each one's move began (``IntervalLikelihood.succ``)."""
+
+    def cut(h: int, last: float) -> Any:
+        xl = data.x if data.xl is None else data.xl
+        end = np.full(data.x.shape, last)
+        if clock == "reset":
+            end = end + np.where(np.isfinite(data.tl), data.tl, 0.0)
+        at_risk = data.g == data.tm.from_index()[h]
+        rows = np.flatnonzero(at_risk & (xl < end) & (end < data.x))
+        x, tl = data.x.astype(float), data.tl.astype(float)
+        x[rows] = end[rows]
+        for k in rows[succ[rows] >= 0]:
+            tl[succ[k]] = min(tl[succ[k]], end[k])
+        return replace(data, x=x, tl=tl)
+
+    return cut
 
 
 @dataclass(frozen=True)
@@ -128,7 +157,14 @@ def _climbs(joint: Any, h: int, moves: Any, neg_ll: Any) -> bool:
     coef = allowed_coefficients(positive, signed, params[k:], free)
     if coef is None:
         return False
+    if not any(params[k:][i - k] for i in held):
+        # (any multiple of them is allowed too: small beside the hazards
+        # read, whatever the unit of time)
+        most = float(np.max(np.abs(signed @ coef), initial=0.0))
+        if most > 0 and last != 0:
+            coef = coef * (_ADDED / (most * abs(last)))
     size = path.hazard(last) * last
+    read = neg_ll(h, last)
     values = []
     pair = _HAZARDS.get(kind, _HAZARDS_ELSE)
     for hazard in pair:
@@ -138,7 +174,7 @@ def _climbs(joint: Any, h: int, moves: Any, neg_ll: Any) -> bool:
         with np.errstate(all="ignore"), ignoring_warnings():
             try:
                 models[h] = model.with_params(at)
-                values.append(-float(neg_ll(models)))
+                values.append(-float(read(models)))
             except (ValueError, ArithmeticError):
                 return False
     rise = found.units * float(np.log(pair[1] / pair[0]))
@@ -149,7 +185,9 @@ def flag_ridge(joint: Any, moves: Any, neg_ll: Any) -> Any:
     """The joint fit, its ``maximum`` ``"local maximum"`` in place of
     ``"verified"`` where the likelihood of one of its additive hazards
     transitions has no highest point; ``moves(h)`` gives the ``h``-th
-    transition's (:class:`Moves`). Its estimates and covariance are of
+    transition's (:class:`Moves`), and ``neg_ll(h, last)`` the likelihood
+    to read for it, a function of the transitions' models: one that is no
+    higher than the fit's (:func:`up_to`). Its estimates and covariance are of
     the peak it found, as they were."""
     if joint.maximum != "verified":
         return joint

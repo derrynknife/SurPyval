@@ -540,7 +540,9 @@ class _PanelFit:
         if cls._regression:
             from surpyval.multistate._ridge import flag_ridge, visit_moves
 
-            joint = flag_ridge(joint, visit_moves(pdata, clock), lik.neg_ll)
+            joint = flag_ridge(
+                joint, visit_moves(pdata, clock), lambda h, last: lik.neg_ll
+            )
         return joint
 
     def _refit_panel(self, pdata: Any) -> Any:
