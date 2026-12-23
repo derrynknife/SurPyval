@@ -105,6 +105,27 @@ v0.35 (unreleased)
 - Likelihood-ratio bounds of models with an offset or a limited failure
   population are faster (#2135): about a quarter less time for a parameter's,
   on 58 random fits, and a sixth less for a function's. No bound changes.
+- **Gaussian and Student-t copulas of three or more series fit censored data 4
+  to 9 times faster, standard errors included (#1900)** (three series, 200 to
+  400 rows; one took 229 s and takes 24 s). The probabilities their likelihood
+  is made of come from formulas for whole arrays, where scipy was asked for a
+  point at a time. Log-likelihoods agree to 1e-12 and parameters to about 1e-7,
+  the search's own tolerance; fits of complete data are identical.
+- **One value in, one value out, for** ``inv_cif`` **and the parametric
+  competing-risks** ``cif`` **(#2043).** These did not follow the rule every
+  other function does: the result has the query's shape. ``inv_cif`` of one
+  number and one covariate row, on ``ProportionalIntensityHPP`` and
+  ``ProportionalIntensityNHPP``, gives a numpy scalar, where it gave an array
+  of one: code that takes ``[0]`` of it should drop that, or ask with a list.
+  For a column of numbers with as many covariate rows (3 x 1 with 3 rows) it
+  gives 3 x 1, each number paired with its own row as ``cif`` pairs them,
+  where it gave a 3 x 3 table of every number at every row: ask one row at a
+  time for that. ``inv_cif`` of one number on ``CoxLewis``, ``GoelOkumoto``,
+  ``InflectionS``, ``YamadaDelayedS`` and ``RayleighDefects`` gives a numpy
+  scalar, where it gave a 0-d array. ``ParametricCompetingRisks.cif`` of one
+  time gives a numpy scalar, where it gave a Python float. The Bayesian
+  competing-risks ``quantile_cri`` of an empty list gives an empty result,
+  where it raised an error. No time or probability is computed differently.
 
 **Fixed.**
 
@@ -459,6 +480,10 @@ v0.35 (unreleased)
   Where the level does not reach that far, such a refit is set aside; if no
   other refit reaches a maximum, the answer is "not confirmed". The p-value it
   gives can change with it.
+- **The moments of a** ``CustomDistribution`` **are right where its hazard
+  jumps (#2043).** ``moment``, ``mean`` and ``var`` could be off by up to 0.1%,
+  with no warning, where the jump fell between the quantiles the integral is
+  split at. Other moments are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
