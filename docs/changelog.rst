@@ -943,8 +943,8 @@ v0.35 (unreleased)
   was not verified. The standard errors of such a vine's other pairs could be
   wrong (0.010 for 0.096); a pair at its end now has none, and the others' are
   right. A Clayton copula at ``theta = 0`` has a standard error of ``nan``, as
-  its warning says, and so have its Wald bounds (``cb``, ``kendall_tau_cb``),
-  which came from a number with no meaning; ``method="bootstrap"`` gives those.
+  its warning says, and so has its Wald ``kendall_tau_cb``, which came from a
+  number with no meaning.
 - **``Hypoexponential``'s likelihood-ratio bounds no longer raise on ordinary
   data (#1993).** ``param_cb``, ``cb``, ``quantile_cb``, ``mean_cb`` and
   ``cs_cb`` with ``method="lr"`` could stop with a ``ValueError`` about the
