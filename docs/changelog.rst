@@ -1122,6 +1122,10 @@ v0.35 (unreleased)
   zeros does not. On 15 lives and three zeros the 80% upper bound on ``alpha``
   was 21.6 for 19.8, with no warning. The first such bound on a fit takes some
   seconds longer (3.5 to 9.6 s on the fits measured).
+- **An upper likelihood-ratio bound on a quantile or the mean of truncated data
+  that has no end is infinite, or has a warning (#2043).** It could be a huge
+  number such as 2.1e162, with no warning, most of all on small samples
+  truncated on the right.
 
 v0.34 (22 December 2026)
 ------------------------
