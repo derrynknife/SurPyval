@@ -925,6 +925,12 @@ v0.35 (unreleased)
   shape. Those of interval-censored ``Gamma`` fits and of ``GammaPO`` move by
   some 0.01%. No estimate moves by more than a small part of its standard
   error, and nothing at a shape of 3,000 or more.
+- **``alpha_ci`` above 0.5 is warned of by every method that takes one
+  (#2043),** the Bayesian credible intervals included: ``alpha_ci=0.95`` gave
+  the 5% interval without a word in about 110 of them. A level outside (0, 1)
+  is refused by the few that answered it (the ``summary`` of the
+  Royston-Parmar, additive hazards and Buckley-James models and of two Bayesian
+  fits, and ``EquivalenceModel.reading``).
 
 v0.34 (22 December 2026)
 ------------------------
