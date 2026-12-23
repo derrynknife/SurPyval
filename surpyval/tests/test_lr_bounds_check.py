@@ -272,22 +272,18 @@ def test_the_known_limits_are_no_wider_than_written(lr):
     offset = lr.draw_case(1, index_of(lr, "Weibull offset", "random"))
     plain = lr.draw_case(1, index_of(lr, "Weibull", "random"))
     truncated = lr.draw_case(1, index_of(lr, "Weibull", "truncated"))
-    ran_off = ["No finite maximum: the Weibull likelihood keeps increasing"]
 
-    def known(case, got, said=()):
+    def known(case, got):
         f = lr.Finding(
             "silent", ("param", "alpha"), 0.05, "upper", "upper", got, 100.0
         )
-        return lr.known_limit(case, f, 1, list(said))
+        return lr.known_limit(case, f, 1)
 
-    assert known(offset, 99.85)
-    assert not known(offset, 100.15)  # past, not short
-    assert not known(offset, 99.0)
-    assert known(offset, 97.4, ran_off)
-    assert not known(offset, 90.0, ran_off)
+    assert not known(offset, 99.85)
+    assert not known(offset, 97.4)
     assert not known(plain, 99.85)
     assert known(truncated, 60.0)
-    assert not known(truncated, 100.15)
+    assert not known(truncated, 100.15)  # past, not short
 
 
 def test_a_seed_draws_the_same_data_and_the_printed_code_fits_it(lr):

@@ -102,6 +102,15 @@ v0.35 (unreleased)
   under half a second and later ones under a tenth. The values agree with the
   old ones to about 1e-7 or better, and are now exact to the search's own
   tolerance (1e-8).
+- Likelihood-ratio bounds of models with an offset or a limited failure
+  population are faster (#2135): about a quarter less time for a parameter's,
+  on 58 random fits, and a sixth less for a function's. No bound changes.
+- **Gaussian and Student-t copulas of three or more series fit censored data 4
+  to 9 times faster, standard errors included (#1900)** (three series, 200 to
+  400 rows; one took 229 s and takes 24 s). The probabilities their likelihood
+  is made of come from formulas for whole arrays, where scipy was asked for a
+  point at a time. Log-likelihoods agree to 1e-12 and parameters to about 1e-7,
+  the search's own tolerance; fits of complete data are identical.
 
 **Fixed.**
 
@@ -431,6 +440,35 @@ v0.35 (unreleased)
   data allow a failure rate of 0 at the row** (#2008), with an upper bound of
   ``tau``. It is read from the bound on the failure rate, which is constant,
   usually in a few seconds. Other bounds are unchanged.
+- **Likelihood-ratio bounds on a function of an ``Exponential`` with an offset
+  reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
+  on the fits measured, and warned that they were not confirmed. Such a side is
+  now searched again, and warns only where the answer is still not confirmed.
+- **Vine copulas with two censored series next to a nearly degenerate
+  pair-copula** (#1870, a partial correlation within about 1e-6 of 1): the
+  quadrature missed a narrow step at the end of a censored range, and some
+  rows' log-likelihood was off by up to 1e-2. They are within 2e-8 now. Other
+  vines are unchanged.
+- **Gaussian and Student-t copulas of three or more series, with one series
+  nearly fixed by the others** (#1931, a correlation within about 1e-6 of 1),
+  no longer call a maximum that the data identify "no finite maximum", and a
+  search that ended short of it goes on. Their standard errors were too small:
+  by 11% at a correlation of 1 - 1e-5, and 16 times at 1 - 1e-8. Where two
+  series are in one order in every row and their margins were fitted to the
+  same data, a warning says that the data cannot tell this from perfect
+  dependence. Where there is no finite maximum, the standard errors and Wald
+  bounds are refused with the reason, where a linear algebra error was raised.
+  Other fits are unchanged.
+- **bound_check no longer calls a right bound "short" on an offset model**
+  (#2106). With a parameter held, its refit could slide to the first failure,
+  where the likelihood of such a model has no upper limit, and stop on the way.
+  Where the level does not reach that far, such a refit is set aside; if no
+  other refit reaches a maximum, the answer is "not confirmed". The p-value it
+  gives can change with it.
+- **The moments of a** ``CustomDistribution`` **are right where its hazard
+  jumps (#2043).** ``moment``, ``mean`` and ``var`` could be off by up to 0.1%,
+  with no warning, where the jump fell between the quantiles the integral is
+  split at. Other moments are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------

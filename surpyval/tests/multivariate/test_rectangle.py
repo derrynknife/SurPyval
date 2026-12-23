@@ -21,6 +21,11 @@ from surpyval.multivariate.parametric.copula._rectangle import (
     MAX_AXES,
     rectangle,
 )
+from surpyval.multivariate.parametric.copula.elliptical import (
+    StudentT,
+    _normal_cdf2,
+    _t_cdf2,
+)
 
 INF = np.inf
 
@@ -405,6 +410,73 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
         np.testing.assert_allclose(got, ref, rtol=1e-5, atol=2e-9)
 
 
+RHOS = [-1 + 1e-12, -0.97, -0.3, 0.0, 1e-9, 0.4, 0.93, 1 - 1e-9]
+
+
+@pytest.mark.parametrize("rho", RHOS)
+def test_1900_the_bivariate_normal_cdf_agrees_with_scipy(rho):
+    rng = np.random.default_rng(1900)
+    a = 2 * rng.standard_normal(400)
+    # half of the points near the line the pair gathers on
+    near = np.sign(rho) * a + 3 * np.sqrt(1 - abs(rho)) * rng.normal(size=400)
+    b = np.where(rng.uniform(size=400) < 0.5, 2 * rng.normal(size=400), near)
+    a[:20], b[10:30] = 0.0, 0.0
+    ref = multivariate_normal.cdf(
+        np.column_stack([a, b]),
+        mean=[0, 0],
+        cov=[[1, rho], [rho, 1]],
+        allow_singular=True,
+    )
+    np.testing.assert_allclose(_normal_cdf2(a, b, rho), ref, atol=1e-14)
+
+
+def test_1900_the_bivariate_cdfs_of_a_perfectly_correlated_pair():
+    a = np.array([-1.0, 0.0, 0.0, 0.5, 2.0, 0.7])
+    b = np.array([-1.0, 0.0, -0.4, 1.0, -2.0, -0.7])
+    for f, cdf in (
+        (lambda r: _normal_cdf2(a, b, r), norm.cdf),
+        (lambda r: _t_cdf2(a, b, r, 4.0), lambda v: student_t.cdf(v, 4.0)),
+    ):
+        both = np.minimum(cdf(a), cdf(b))
+        opposite = np.maximum(cdf(a) + cdf(b) - 1, 0)
+        np.testing.assert_allclose(f(1.0), both, atol=1e-15)
+        np.testing.assert_allclose(f(-1.0), opposite, atol=1e-15)
+
+
+@pytest.mark.parametrize("nu", [0.6, 1.0, 4.0, 7.3, 40.0])
+def test_1900_the_bivariate_t_cdf_agrees_with_the_copulas(nu):
+    """Genz's integral over the correlation against the copula's CDF, an
+    integral over the first coordinate (itself against mvtnorm and mpmath
+    in test_joe_amh_student_t.py)."""
+    rng = np.random.default_rng(1900)
+    a, b = 2 * rng.standard_normal((2, 200))
+    for rho in (-0.99, -0.4, 0.05, 0.5, 0.9):
+        ref = StudentT._ordered_cdf(
+            student_t.cdf(a, nu), student_t.cdf(b, nu), rho, nu
+        )
+        np.testing.assert_allclose(_t_cdf2(a, b, rho, nu), ref, atol=1e-11)
+
+
+@pytest.mark.parametrize("nu", [None, 4.0])
+@pytest.mark.parametrize("k", [2, 3])
+def test_1900_only_small_masses_need_refined_orthants(monkeypatch, k, nu):
+    # against every orthant refined, as they all were
+    from surpyval.multivariate.parametric.copula import _rectangle
+
+    rng = np.random.default_rng(1900)
+    cases = [
+        (corr, *_censored_limits(rng, 20, k))
+        for corr in _correlations(k, seed=1900)
+    ]
+    ours = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    monkeypatch.setattr(
+        _rectangle, "_refining", lambda f, lo, hi: f(lo, hi, True)
+    )
+    ref = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    assert (ref < 1e-3).any() and (ref > 1e-3).any()
+    np.testing.assert_allclose(ours, ref, rtol=1e-9, atol=1e-13)
+
+
 def test_1900_t_rectangles_with_no_conditional_correlation():
     """The last two coordinates' correlation given the first is 0 here
     (0.2 = 0.5 0.4): they were taken as independent, which a t pair is
@@ -432,3 +504,38 @@ def test_1900_t_rectangles_at_many_degrees_of_freedom():
     np.testing.assert_allclose(
         rectangle(lo, hi, corr, nu=1e4), rectangle(lo, hi, corr), atol=1e-3
     )
+
+
+# ``(limit, correlations, nu, mass)``: the probability that every coordinate
+# is below ``limit``. By mpmath at 60 and 90 digits, from integrals in which
+# nothing cancels: at 25 digits the smallest are known to 1e-5 of themselves.
+_SMALL_MASSES = [
+    (-4.0, (0.3,), None, 6.7736005953272958e-8),
+    (-3.0, (-0.6,), None, 5.5966222878363664e-13),
+    (-6.0, (0.2,), None, 5.6760476205466378e-16),
+    (-4.0, (-0.6,), None, 8.1298399188811586e-21),
+    (-2.5, (-0.9,), None, 4.1005250708023901e-31),
+    (-15.0, (0.3,), 12.0, 4.3780390698867321e-11),
+    (-8.0, (-0.6,), 30.0, 5.4706168206372094e-19),
+    (-20.0, (-0.6,), 30.0, 1.8090022235675539e-30),
+    (-2.0, (-0.3, -0.2, -0.4), None, 1.2461259466460694e-10),
+    (-3.0, (-0.3, -0.2, -0.4), None, 2.3036622894063552e-19),
+    (-4.0, (-0.3, -0.2, -0.4), None, 2.8537098979303507e-31),
+]
+
+
+@pytest.mark.parametrize("limit, rhos, nu, mass", _SMALL_MASSES)
+def test_1900_a_small_mass_keeps_its_digits(limit, rhos, nu, mass):
+    """A mass below ``_SMALL_CDF`` is worked out again from refined
+    orthants: as a sum of plain ones it is 0 from about 1e-17 down, a
+    log-likelihood of minus infinity. In either tail, beside a row whose
+    mass is not small."""
+    k = 2 if len(rhos) == 1 else 3
+    corr = np.eye(k)
+    corr[np.triu_indices(k, 1)] = rhos
+    corr = corr + corr.T - np.eye(k)
+    lo = np.vstack([np.full(k, -INF), np.full(k, -limit), np.full(k, -INF)])
+    hi = np.vstack([np.full(k, limit), np.full(k, INF), np.zeros(k)])
+    got = rectangle(lo, hi, corr, nu)
+    np.testing.assert_allclose(got[:2], mass, rtol=1e-12, atol=0)
+    assert got[2] > 1e-3
