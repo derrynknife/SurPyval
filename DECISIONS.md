@@ -358,6 +358,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | A likelihood-ratio bound on a quantile or the mean of an offset model of lives truncated from the left, whose lower end is more than 10,000 ranges of the data below them, warns that it is where the search stopped and may be minus infinity. The number stays. | coordinator (a warning is enough), proposed (how it is read) | The likelihood can level off, or be level, as the offset falls, and the quantile of all lives falls with it: an `Exponential`'s does not depend on the offset at all. 17 of 18 `Rayleigh` fits gave about -3e7 in silence. | done |
+
 ### An ExpoWeibull's parameter interval stops at a gap (23 Dec 2026, #2091)
 
 | Decision | By | Reason | Status |
