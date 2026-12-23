@@ -1045,6 +1045,10 @@ v0.35 (unreleased)
   (#2043).** ``mrl`` is some 500 times faster, and exact, equal rates included.
   A likelihood-ratio bound on it, ``mrl_cb(method="lr")``, takes seconds where
   it took minutes: 0.9 s for 95 s on 12 rows with two stages.
+- **Bootstrap covariance and standard errors of Student-t copulas whose ``nu``
+  ran off (#2043).** ``nu`` gets none, with a warning, and every such refit
+  counts for the other parameters: one correlation's standard error was 0.017,
+  for 0.038.
 
 v0.34 (22 December 2026)
 ------------------------
