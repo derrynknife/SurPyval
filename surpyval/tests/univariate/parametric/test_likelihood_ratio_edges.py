@@ -1130,7 +1130,7 @@ def test_an_expo_weibull_bound_reaches_its_power_law_limit():
     fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
     assert fit.model.dist.name == "Beta4"
     np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
-    fns = fit.model._lr_plain_fns("qf", [0.2])
+    fns = theirs.model._lr_plain_fns("qf", [0.2])
     limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
     assert found[0, 1] == limit[0, 1]
 

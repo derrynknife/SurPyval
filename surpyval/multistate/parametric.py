@@ -399,6 +399,7 @@ class _ParametricMultiStateBase(SerialisableMixin):
             lik = _interval.IntervalLikelihood(
                 data, clock, cls._row_hazard(Z), _lows(fitters)
             )
+            given = lik
             start = _interval.midpoint_data(data, lik.succ)
             models = cls._fit_transitions(start, Z, fitters, clock)
             starts = [models[k] for k in data.tm.transitions]
@@ -442,6 +443,24 @@ class _ParametricMultiStateBase(SerialisableMixin):
             if truncated:
                 joint = _truncation.flag_boundary(
                     joint, data, cls._row_hazard(Z), _lows(fitters), lik.neg_ll
+                )
+            if cls._regression:
+                from surpyval.multistate import _ridge
+
+                cut = _ridge.up_to(data, given.succ, clock)
+
+                def neg_lls(h: int, last: float) -> Any:
+                    # (without the truncation, which divides each unit's
+                    # likelihood by a chance, at most 1: where it has no
+                    # highest point without it, it has none with it)
+                    yield given.neg_ll
+                    yield _interval.IntervalLikelihood(
+                        cut(h, last), clock, cls._row_hazard(Z), _lows(fitters)
+                    ).neg_ll
+
+                rows = np.asarray(Z, dtype=float)
+                joint = _ridge.flag_ridge(
+                    joint, _ridge.spell_moves(data, rows, clock), neg_lls
                 )
             models = dict(zip(data.tm.transitions, joint.models))
         else:
@@ -1918,8 +1937,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([0.785, 0.829])
         """
         method = self._bound_method("cb", method)
-        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -2044,8 +2063,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([105.7, 115. ])
         """
         method = self._bound_method("length_of_stay_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -2992,8 +3011,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         array([0.807, 0.86 ])
         """
         method = self._bound_method("cb", method)
-        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -3098,8 +3117,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bootstrap's.
         """
         method = self._bound_method("length_of_stay_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,

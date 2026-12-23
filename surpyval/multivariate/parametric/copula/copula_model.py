@@ -926,7 +926,6 @@ class CopulaModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._check_method("param_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
@@ -935,6 +934,7 @@ class CopulaModel(
                     name, names
                 )
             )
+        warn_past_tested(alpha_ci, method)
         i = names.index(name)
         if method == "lr":
             return profile_bounds(self._lr_region(), name, alpha_ci, bound)
@@ -1307,6 +1307,7 @@ class CopulaModel(
         >>> model.kendall_tau_cb().round(3)
         array([0.487, 0.581])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "kendall_tau", alpha_ci, bound, method, n_boot, random_state
         )
@@ -1337,6 +1338,7 @@ class CopulaModel(
         >>> model.spearman_rho_cb().round(3)
         array([0.667, 0.768])
         """
+        check_alpha_ci(alpha_ci)
         return self._measure_cb(
             "spearman_rho", alpha_ci, bound, method, n_boot, random_state
         )

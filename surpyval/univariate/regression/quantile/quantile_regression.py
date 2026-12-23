@@ -511,7 +511,9 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         array([2.38, 3.44])
         """
         rows = self._prepare_Z(Z)
-        check_paired_rows(np.size(p), rows.shape[0], grid=False)
+        check_paired_rows(
+            np.size(p), rows.shape[0], grid=False, at="probability"
+        )
         u, rows, _ = paired_probabilities(p, rows)
         return self._process.qf(u, rows)
 
@@ -812,7 +814,9 @@ class QuantileRegressionModel(NoLikelihoodMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         rows = self._prepare_Z(Z)
-        check_paired_rows(np.size(p), rows.shape[0], grid=False)
+        check_paired_rows(
+            np.size(p), rows.shape[0], grid=False, at="probability"
+        )
         u, rows, _ = paired_probabilities(p, rows)
         draws = np.full((check_n_boot(n_boot), u.size), np.nan)
         # (a missing probability or covariate is nan, with no refit)

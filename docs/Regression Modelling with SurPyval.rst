@@ -1857,13 +1857,14 @@ The positivity caveat above bites differently here. The likelihood needs
 ``log(h)`` at every failure, so the optimiser only accepts parameter values
 that keep :math:`h_0(x) + \beta'Z` positive at every observed failure. When
 the data would prefer a negative hazard — a strongly protective covariate —
-the fit returns the best model that stays positive, pressed against that
+the fit returns a model that stays positive, pressed against that
 boundary (the fitted hazard of the protected units is then close to zero at
 their earliest failures, and the baseline is bent to compensate), and warns
 that it has done so; it raises only if the optimiser cannot end at a
-positive-hazard point. Treat that warning as a verdict on the model, not the
-optimiser, and prefer a proportional-hazards model when effects are strongly
-protective.
+positive-hazard point. Treat that warning as a sign that the model does not
+suit the data, not as a failed fit, though the search can also stop short of
+the best model on the boundary. Prefer a proportional-hazards model when
+effects are strongly protective.
 
 
 Non-Parametric — Aalen's Additive Hazards
@@ -3868,8 +3869,8 @@ model's hazard is integrated,
 :math:`H(t) = \int_0^t h\bigl(u \mid Z(u)\bigr)\, du`, by adaptive
 Gauss-Kronrod quadrature to a relative error of about :math:`10^{-10}` on
 :math:`H`. If that target is missed (a path that oscillates without limit,
-say), one ``RuntimeWarning`` says at how many of the query times. With no
-``breakpoints`` given for a function, its jumps and kinks are looked for: a
+say), one ``RuntimeWarning`` says at how many of the query times. The jumps
+and kinks of a function that are not in ``breakpoints`` are looked for: a
 jump is reached to about :math:`10^{-10}` and a kink to a few
 :math:`10^{-9}`. A brief change, one that comes and goes between a few of the
 times the quadrature samples (an hour's pulse in a year of steady load), can be

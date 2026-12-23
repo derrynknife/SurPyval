@@ -38,15 +38,15 @@ every observed point inside the support -- :math:`H \\ge 0` at every time,
 interval bound and finite truncation time, and :math:`h \\ge 0` at the times
 and bounds -- since the likelihood would otherwise rise without limit by
 putting ``sf`` above 1 at the data (#828). A fit that ends against that limit
-(:math:`H = 0` at an observation: that unit's support starts there) is a
-maximum on the boundary, as a threshold's is at the smallest observation,
-and is returned with a warning, its ``maximum`` ``"unverified"`` and its
-standard errors approximate. A prediction (``sf``, ``Hf``, ``qf``, ``cb``,
-``random``, the time-varying ``sf_tvc``, ...) outside the support is
-``nan``, with one ``RuntimeWarning`` (#376), and so is ``mean`` where the
-model is not a distribution along the way. When covariate effects are
-strongly protective a proportional hazards model, whose exponential form
-keeps the hazard positive by construction, is the safer choice.
+(:math:`H = 0` at an observation: that unit's support starts there) is
+returned with a warning, its ``maximum`` ``"unverified"`` and its standard
+errors approximate: the maximum is on the boundary, as a threshold's is at
+the smallest observation, but the search can stop short of it. A prediction
+(``sf``, ``Hf``, ``qf``, ``cb``, ``random``, the time-varying ``sf_tvc``, ...)
+outside the support is ``nan``, with one ``RuntimeWarning`` (#376), and so is
+``mean`` where the model is not a distribution along the way. When covariate
+effects are strongly protective a proportional hazards model, whose exponential
+form keeps the hazard positive by construction, is the safer choice.
 """
 
 from __future__ import annotations
@@ -160,8 +160,8 @@ class AdditiveHazardsFitter(
     by construction, is the safer choice for strongly protective
     covariates.
 
-    With a baseline that can concentrate at one time (every pre-built one
-    but the Exponential, and ``AH(Gompertz)``), the likelihood can have no
+    With a baseline that can concentrate at one time (every one of
+    SurPyval's of two parameters or more), the likelihood can have no
     highest point: see :doc:`/regression/parametric`. The fit is then the
     interior estimate, a local maximum, and the model's ``maximum`` is
     ``"local maximum"``.
@@ -321,10 +321,10 @@ class AdditiveHazardsFitter(
         The limits H >= 0 and h >= 0 at the observed points (``neg_ll``)
         bind wherever the unconstrained likelihood would rise by putting
         sf above 1 at the data. The maximum is then on that boundary, as
-        a threshold parameter's is at the smallest observation: a maximum
-        of the likelihood, but not a stationary point, so the search's own
-        checks would read it as one with no finite maximum, and the
-        standard errors from the information there are approximate.
+        a threshold parameter's is at the smallest observation, and not a
+        stationary point, so the search's own checks would read a fit there
+        as one with no finite maximum, and the standard errors from the
+        information there are approximate. The search can stop short of it.
         """
         k = self.k_dist
         worst = None
@@ -352,10 +352,10 @@ class AdditiveHazardsFitter(
             "and that unit's support starts at it. Without that limit the "
             "likelihood would rise further by putting sf above 1 at the "
             "data. The maximum is on the boundary, as a threshold's is at "
-            "the smallest observation, not at a stationary point, so the "
-            "standard errors and Wald bounds are approximate. A "
-            "proportional hazards model{} has no such "
-            "boundary.".format(worst[1], ph_model_named(self.dist)),
+            "the smallest observation, not at a stationary point, and the "
+            "fit may have stopped short of it, so the standard errors and "
+            "Wald bounds are approximate. A proportional hazards model{} has "
+            "no such boundary.".format(worst[1], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -900,8 +900,9 @@ class AdditiveHazardsFitter(
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if self._warn_if_on_support_boundary(data, params):
-            # A maximum on the boundary, which the search's checks take
-            # for a likelihood still rising (said in its own words).
+            # On the boundary, at its maximum or short of it, which the
+            # search's checks take for a likelihood still rising (said in
+            # its own words).
             maximum, no_maximum = "unverified", False
         elif verdict.no_maximum:
             say_verdict(verdict)

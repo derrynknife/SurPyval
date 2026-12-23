@@ -625,10 +625,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         method = check_bound_method(
             self, "cb", method, ("bootstrap", "wald", "lr", "bca")
         )
-        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         x = np.atleast_1d(np.asarray(x, dtype=float))
         if method not in ("bootstrap", "bca"):
