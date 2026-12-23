@@ -266,8 +266,10 @@ class ProportionalIntensityModel(
             out.dist = recurrent.ProportionalIntensityHPP
             out.bounds = ((0, None),)
             out.support = (-np.inf, np.inf)
+            out.name = "Homogeneous Poisson Process"
         else:
             out.dist = intensity_dist_by_name(name)
+            out.name = "Non-Homogeneous Poisson Process"
         return out
 
     def _penalised_coefficients(self) -> tuple[list, np.ndarray]:
@@ -374,7 +376,29 @@ class ProportionalIntensityModel(
         Z = self._query_rows(x, Z)
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
+    @keeps_query_shape
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
+        """
+        The inverse of :meth:`cif` in its times: the time by which ``x``
+        events are expected of a unit with covariates ``Z``.
+
+        Parameters
+        ----------
+
+        x : array_like
+            Expected numbers of events.
+
+        Z : array_like
+            The covariates, paired with ``x`` as :meth:`cif` pairs them
+            with its times.
+
+        Returns
+        -------
+
+        array_like
+            The times, in the shape of ``x``: a scalar for one number and
+            one covariate row.
+        """
         if hasattr(self.dist, "inv_cif"):
             Z = np.asarray(self._query_rows(x, Z), dtype=float)
             return self.dist.inv_cif(
@@ -632,6 +656,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
@@ -713,6 +738,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
@@ -870,8 +896,10 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("param_cb", method)
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
         names = self.parameter_names
+        if name in names:  # (any other is refused below)
+            warn_past_tested(alpha_ci, method)
         if name in names and self.aliased.size:
             k = names.index(name)
             if k >= len(self.params) and not self._estimated()[k]:
