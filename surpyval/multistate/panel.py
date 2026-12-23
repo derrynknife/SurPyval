@@ -1714,6 +1714,8 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         array([0.299, 2.539])
         """
         method = check_bound_method(self, "param_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
+        self._index(name)  # (an unknown name is refused)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("param_cb")
@@ -2885,6 +2887,7 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.041, 0.639])
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
@@ -2966,6 +2969,7 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.394, 3.346])
         """
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")
@@ -3351,6 +3355,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         at the same covariates ``Z``).
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
@@ -3393,6 +3398,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")
