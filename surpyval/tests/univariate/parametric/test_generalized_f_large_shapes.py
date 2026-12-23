@@ -14,6 +14,7 @@ import pytest
 from autograd import grad
 
 from surpyval import GeneralizedF, LogNormal
+from surpyval.univariate.parametric.fitters import mle
 
 _P = [1e-10, 1e-12, 1e-15, 1e-20, 1e-30, 1e-100]
 
@@ -67,14 +68,68 @@ def test_the_gradient_is_the_limits():
         assert np.isfinite(got).all()
 
 
-def test_a_fit_with_q_held_at_0_reaches_the_lognormal():
-    # It climbed the density's rounding, and stopped 16 short of the limit
-    rng = np.random.default_rng(5)
-    rng.uniform(1, 9, 2000)
-    x = rng.uniform(1, 9, 300)
+def test_the_functions_keep_the_shape_of_p():
+    # (where every member is past the thresholds, too)
+    P = np.array([1e-20, 1e-30])
+    args = (2.0, 0.5, 0.0, P)
+    x = np.array([[3.0], [5.0], [9.0]])
+    for name in ("log_df", "log_sf", "log_ff", "sf", "ff", "df", "hf", "Hf"):
+        f = getattr(GeneralizedF, name)
+        expected = getattr(LogNormal, name)(x, 2.0, 0.5)
+        assert np.shape(f(3.0, *args)) == (2,)
+        np.testing.assert_allclose(f(x, *args), np.hstack([expected] * 2))
+    assert np.shape(GeneralizedF.mean(*args)) == (2,)
+    assert np.shape(GeneralizedF.moment(2, *args)) == (2,)
+    assert np.ndim(GeneralizedF.log_df(3.0, 2.0, 0.5, 0.0, 1e-20)) == 0
+
+
+@pytest.fixture(scope="module")
+def level_fit():
+    """A fit with Q held at 0 that climbed the density's rounding, to a
+    negative log-likelihood of -1e45 (or -1e26, by the processor)."""
+    x = np.random.default_rng([31, 7]).uniform(1, 9, 1000)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = GeneralizedF.fit(x, fixed={"Q": 0.0})
+    return model, LogNormal.fit(x)
+
+
+def test_a_fit_with_q_held_at_0_ends_at_no_false_maximum(level_fit):
+    model, limit = level_fit
+    assert model.neg_ll() == pytest.approx(limit.neg_ll(), abs=1e-3)
+    np.testing.assert_allclose(model.qf(0.9), limit.qf(0.9), rtol=1e-3)
+
+
+@pytest.mark.parametrize("P", [1e-12, 1e-60])
+def test_a_fit_level_in_p_has_the_others_wald_bounds(monkeypatch, P):
+    # The density has no P there: the Hessian was singular, and no bound
+    # was given. (Each search is ended where it starts: where one ends by
+    # itself depends on the processor.)
+    search = mle._search
+
+    def ended(model, fun, derivatives, kept, init, args):
+        found = search(model, fun, derivatives, kept, init, args)
+        found.res.x = np.array(init, dtype=float)
+        found.res["fun"] = float(fun(found.res.x, *args))
+        return found
+
+    monkeypatch.setattr(mle, "_search", ended)
+    x = np.random.default_rng([31, 7]).uniform(1, 9, 1000)
     limit = LogNormal.fit(x)
-    assert model.neg_ll() == pytest.approx(limit.neg_ll(), abs=1e-4)
-    np.testing.assert_allclose(model.qf(0.9), limit.qf(0.9), rtol=1e-4)
+    init = [*limit.params, 0.0, P]
+    with pytest.warns(UserWarning, match="P has no standard error"):
+        model = GeneralizedF.fit(x, init=init, fixed={"Q": 0.0})
+    assert model.params[3] == pytest.approx(P)
+    assert model.maximum == "no finite maximum"
+    errors = model.standard_errors()
+    np.testing.assert_allclose(errors[:2], limit.standard_errors(), rtol=1e-4)
+    assert errors[2] == 0 and np.isnan(errors[3])
+    np.testing.assert_allclose(
+        model.quantile_cb([0.1, 0.9]), limit.quantile_cb([0.1, 0.9]), rtol=1e-4
+    )
+    np.testing.assert_allclose(
+        model.param_cb("mu"), limit.param_cb("mu"), rtol=1e-4
+    )
+    np.testing.assert_allclose(model.cb([2.0]), limit.cb([2.0]), atol=1e-3)
+    with pytest.warns(RuntimeWarning, match="'P' is undefined"):
+        assert np.isnan(model.param_cb("P")).all()

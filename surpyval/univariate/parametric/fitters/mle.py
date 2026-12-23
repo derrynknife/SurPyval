@@ -1230,8 +1230,12 @@ def _covariance(
     fixed_idx = model.fitting_info["fixed_idx"]
     n_head = 1 if offset else 0
     n_total = len(u_full)
+    # A parameter the likelihood is level in, at a limit of the family, is
+    # held as well: it would leave the others no covariance (#2043)
+    level = model.dist._level_parameters(inv_trans(u_full)[n_head:][:n_core])
+    held = [*fixed_idx, *(n_head + i for i in level)]
     var_idx = np.array(
-        [i for i in range(n_head, n_total) if i not in fixed_idx],
+        [i for i in range(n_head, n_total) if i not in held],
         dtype=int,
     )
 

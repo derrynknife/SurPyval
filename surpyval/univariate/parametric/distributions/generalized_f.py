@@ -254,6 +254,35 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         )
         return True
 
+    def _level_parameters(self, params: Any) -> tuple[int, ...]:
+        """P, where the density is the generalised gamma's (``_LARGE_DF``),
+        which has none."""
+        with onp.errstate(all="ignore"):
+            _, s1, s2 = _shapes(float(params[2]), float(params[3]))
+        return (3,) if min(s1, s2) > _LARGE_DF else ()
+
+    def _warn_if_level(self, results: dict, fixed: dict) -> bool:
+        params = onp.asarray(results.get("params", []), dtype=float)
+        if (
+            params.size != 4
+            or not onp.all(onp.isfinite(params))
+            or "P" in fixed
+            or not self._level_parameters(params)
+        ):
+            return False
+        held = "fixed={'Q': 0}" if fixed.get("Q") == 0 else ""
+        use = "surpyval.GeneralizedGamma" + (f" with {held}" if held else "")
+        warn_no_maximum(
+            "the GeneralizedF likelihood is highest in its limit as P falls "
+            "to 0, the generalised gamma with the same mu, sigma and Q, and "
+            f"the fit ended there (P = {params[3]:.3g}): the data need no "
+            "fourth parameter",
+            "P has no standard error and no bound; those of the others are "
+            "the generalised gamma's",
+            f"fit {use} instead",
+        )
+        return True
+
     def _warn_if_at_ridge_limit(
         self, surv_data: SurpyvalData, results: dict
     ) -> bool:
@@ -814,7 +843,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
         limit = getattr(GeneralizedGamma, name)(x, *gg)
         if onp.all(near):
-            return limit
+            # (at the shape of P too, which the limit has none of)
+            return np.where(near, limit, limit) if onp.ndim(near) else limit
         return np.where(near, limit, own(np.where(near, 1.0, P)))
 
     def log_sf(

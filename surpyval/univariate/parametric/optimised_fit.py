@@ -979,6 +979,16 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # So does one that ran a parameter to where the likelihood is
+        # level in it, at a limit of the family (#2043).
+        if (
+            how == "MLE"
+            and maximum != "no finite maximum"
+            and self._warn_if_level(results, fixed or {})
+        ):
+            warning = None
+            unverified = False
+            maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
         # Or that ended, verified, with one on its way to 0 (#2098).
@@ -1137,6 +1147,20 @@ turnbull_estimator, hr
             model.fitting_info = alt_info
             return alt
         return results
+
+    def _level_parameters(self, params: Any) -> tuple[int, ...]:
+        """The positions of the parameters that the functions no longer
+        depend on at ``params``, at a limit of the family (a
+        GeneralizedF's P next to 0, where its functions are the
+        generalised gamma's): a fit there has no standard error of them,
+        and its covariance is the others'."""
+        return ()
+
+    def _warn_if_level(self, results: dict, fixed: dict) -> bool:
+        """Warn, and return ``True``, when a maximum-likelihood fit ended
+        where the likelihood is level in a parameter that was not
+        ``fixed`` (``_level_parameters``)."""
+        return False
 
     def _warn_if_at_limit(
         self,
