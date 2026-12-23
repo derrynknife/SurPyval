@@ -423,6 +423,10 @@ v0.35 (unreleased)
   their region next to the family's limits** (#2084). Near a Frechet
   distribution or a power law they could stop short with no warning, by 0.1%
   to 0.2%; on fits that had run off, which warned, by up to 18%.
+- **An ExpoWeibull's mean is finite next to its Frechet limit** (#2047). It
+  overflowed there, which made the likelihood-ratio upper bound on the mean
+  infinite on some data where the right one is finite. An infinite bound no
+  longer warns that it may be wrong.
 
 v0.34 (22 December 2026)
 ------------------------
