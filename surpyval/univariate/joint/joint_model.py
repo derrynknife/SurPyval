@@ -53,7 +53,6 @@ from ._likelihood import (
     check_lag,
     check_random_effects,
     check_weight,
-    continued_modes,
     log1mexp,
     log_integrals,
     log_integrand,
@@ -67,6 +66,7 @@ from ._multi import (
     weight_to_dict,
     weight_words,
 )
+from ._predict_nodes import placed
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -2790,10 +2790,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         model = self._likelihood_model()
         theta = self._theta()
         with np.errstate(all="ignore"):
-            mode, root = continued_modes(
-                theta, model.layout, model.path, many, times, model.centre
-            )
-            nodes = model.prediction_nodes(mode, root, theta, many, times)
+            model, nodes = placed(theta, model, many, times)
             log_I = log_integrals(
                 theta, model, many, nodes, times, np.zeros(M), readings=True
             )
@@ -2825,10 +2822,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         theta = self._theta()
         t = np.array([u])
         with np.errstate(all="ignore"):
-            mode, root = continued_modes(
-                theta, model.layout, model.path, one, t, model.centre
-            )
-            nodes = model.prediction_nodes(mode, root, theta, one, t)
+            model, nodes = placed(theta, model, one, t)
             if isinstance(nodes, tuple):
                 log_g = np.asarray(
                     log_integrand(
@@ -2936,10 +2930,8 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         M = times.size
         many = self._item_arrays(times, zc, ages, values)
         model, theta = self._model_and_theta(at)
-        mode, root = continued_modes(
-            theta, model.layout, model.path, many, times, model.centre
-        )
-        nodes = model.prediction_nodes(mode, root, theta, many, times)
+        # (a search's other parameters say nothing more than the fit's)
+        model, nodes = placed(theta, model, many, times, warn=at is None)
         zero = np.zeros(M)
 
         def f(params: Any) -> Any:
@@ -3015,11 +3007,11 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         xs = np.asarray(x, dtype=float)[after]
         n = xs.size
         model, theta = self._model_and_theta(at)
-        at_u = self._item_arrays(np.array([u]), zc, ages, values)
-        mode, root = continued_modes(
-            theta, model.layout, model.path, at_u, np.array([u]), model.centre
+        rows = np.repeat(np.array([u]), n)
+        base = self._item_arrays(rows, zc, ages, values)
+        model, nodes = placed(
+            theta, model, base, rows, steep_at=xs, warn=at is None
         )
-        nodes = model.prediction_nodes(mode, root, theta, at_u, np.array([u]))
         if not isinstance(nodes, tuple):
             raise NotImplementedError(
                 "The chance of each failure mode is integrated on a grid "
@@ -3028,10 +3020,6 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                 "use Laplace's approximation). Fit with fewer varying "
                 "parameters, or use sf for the chance of failing at all."
             )
-        b, logw = nodes
-        rows = np.repeat(np.array([u]), n)
-        same = (np.repeat(b, n, axis=0), np.repeat(logw, n, axis=0))
-        base = self._item_arrays(rows, zc, ages, values)
         by_mode = []
         for k in range(n_modes):
             each = self._item_arrays(rows, zc, ages, values)
@@ -3042,13 +3030,13 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         def f(params: Any) -> Any:
             th = internal_theta(params, model.layout, self._refs)
             # log weight, prior, readings and S(u | b) at each node
-            at = log_integrand(th, model, base, same, rows, zero, True)
+            at = log_integrand(th, model, base, nodes, rows, zero, True)
             # S(x | b) on the same nodes
-            to_x = log_integrand(th, model, base, same, xs, zero, True)
+            to_x = log_integrand(th, model, base, nodes, xs, zero, True)
             log_F = log1mexp(anp.log(at - to_x))
             log_G = anp.stack(
                 [
-                    log_integrand(th, model, arr, same, rows, zero, True, xs)
+                    log_integrand(th, model, arr, nodes, rows, zero, True, xs)
                     - at
                     for arr in by_mode
                 ]

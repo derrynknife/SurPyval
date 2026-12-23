@@ -1,0 +1,237 @@
+"""A joint model's predictions where the marker acts strongly (#2234).
+
+The survival then cuts the normal of an item's path parameters off, which
+the adaptive Gauss-Hermite grid follows slowly: a small chance of failure
+was up to 7% out, in silence. The references are one-dimensional integrals,
+by the trapezoid on 4,001 points: the fleets' markers are level but for
+spreads of 1e-9."""
+
+from __future__ import annotations
+
+import functools
+
+import numpy as np
+import pytest
+
+from surpyval import JointPH, Weibull
+from surpyval.degradation import LinearPath
+from surpyval.tests._helpers import fresh_conformance_fit, no_warnings, quietly
+from surpyval.tests.univariate.joint import _multi_fleet
+from surpyval.tests.univariate.joint.test_joint_laplace import knots_at
+from surpyval.tests.univariate.joint.test_joint_random_effects import (
+    _model_at,
+)
+from surpyval.univariate.joint import _predict_nodes
+
+T = np.array([50.0, 200.0, 500.0, 1000.0])
+Z, STEP = np.linspace(-12.0, 12.0, 4001, retstep=True)
+NORMAL = np.exp(-(Z**2) / 2) / np.sqrt(2 * np.pi) * STEP
+TINY = 1e-9
+
+
+@functools.cache
+def _fit(name):
+    return fresh_conformance_fit(name)
+
+
+def _level(name, slope, beta=3.0):
+    """The model ``name`` with a level marker (sd 0.5) whose log
+    cumulative hazard has the slope ``slope`` per standard deviation."""
+    fit = _fit(name)
+    effect = slope / 0.5
+    if name == "WeibullJointAFT":
+        effect /= beta
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(
+        a=fit.marker_reference,
+        sd_a=0.5,
+        sd_b=TINY,
+        sd_noise=0.1,
+        alpha=1000.0,
+        beta=beta,
+        marker_effect=effect,
+    )
+    return fit.with_params([values[n] for n in fit.parameter_names])
+
+
+def _cumhaz(t, slope, beta=3.0):
+    return (t[:, None] / 1000.0) ** beta * np.exp(slope * Z)
+
+
+@pytest.mark.parametrize("name", ["WeibullJointAFT", "WeibullJointPH"])
+@pytest.mark.parametrize("slope", [1.0, 1.5, 3.0, 4.5, 15.0])
+def test_a_strong_effect_is_integrated_closely(name, slope):
+    prediction = _level(name, slope).predict(Z=[0.0])
+    H = _cumhaz(T, slope)
+    chance = -np.expm1(-H) @ NORMAL
+    density = (H * np.exp(-H)) @ NORMAL * 3.0 / T
+    np.testing.assert_allclose(
+        no_warnings(prediction.ff, T), chance, rtol=2e-5
+    )
+    np.testing.assert_allclose(
+        no_warnings(prediction.df, T), density, rtol=2e-5
+    )
+
+
+def test_a_strong_effect_given_readings():
+    # The readings of a level marker tell its value to a normal's: the
+    # integral is over that, times the survival to the last of them
+    slope, noise, given = 6.0, 0.1, 300.0
+    model = _level("WeibullJointPH", slope)
+    readings = {0.0: 0.45, 150.0: 0.2, 300.0: 0.3}
+    log_w = -(Z**2) / 2 - _cumhaz(np.array([given]), slope)[0]
+    for y in readings.values():
+        log_w = log_w - ((y - 0.5 * Z) / noise) ** 2 / 2
+    w = np.exp(log_w - log_w.max())
+    late = T[T > given]
+    more = _cumhaz(late, slope) - _cumhaz(np.array([given]), slope)
+    prediction = model.predict(
+        Z=[0.0],
+        markers={
+            age: model.marker_reference + y for age, y in readings.items()
+        },
+        given=given,
+    )
+    np.testing.assert_allclose(
+        no_warnings(prediction.ff, late),
+        -np.expm1(-more) @ w / w.sum(),
+        rtol=2e-5,
+    )
+    # and the marker's mean, over the same nodes
+    np.testing.assert_allclose(
+        prediction.marker([given]) - model.marker_reference,
+        0.5 * Z @ w / w.sum(),
+        rtol=1e-5,
+    )
+
+
+@pytest.mark.parametrize("slope", [1.25, 3.0])
+def test_a_strong_effect_with_three_varying_parameters(slope):
+    model = _model_at("diagonal", {})
+    values = dict(zip(model.parameter_names, model.params))
+    values.update(b=0.0, c=0.0, sd_a=0.5, sd_b=TINY, sd_c=TINY)
+    values.update(a=model.marker_reference, marker_effect=2.0 * slope)
+    values.update(alpha=1000.0, beta=3.0)
+    model.params = np.array([values[n] for n in model.parameter_names])
+    np.testing.assert_allclose(
+        no_warnings(model.ff, T),
+        -np.expm1(-_cumhaz(T, slope)) @ NORMAL,
+        rtol=2e-5,
+    )
+
+
+@functools.cache
+def _two_markers():
+    x, c, markers, _ = _multi_fleet.simulate(n=15, seed=0)
+    fitter = JointPH(
+        Weibull,
+        {"vibration": LinearPath, "temperature": LinearPath},
+        random_effects="diagonal",
+    )
+    return quietly(fitter.fit, x, c=c, markers=markers)
+
+
+@pytest.mark.parametrize("slope", [1.05, 3.0])
+def test_a_strong_effect_with_four_varying_parameters(slope):
+    # Both markers' levels act, so the slope is across two parameters
+    fit = _two_markers()
+    values = dict(zip(fit.parameter_names, fit.params))
+    for marker in ("vibration", "temperature"):
+        values[f"{marker}.a"] = fit.marker_reference[marker]
+        values[f"{marker}.b"] = 0.0
+        values[f"sd_{marker}.a"] = 0.5
+        values[f"sd_{marker}.b"] = TINY
+        values[f"{marker}.marker_effect"] = np.sqrt(2.0) * slope
+    values.update(alpha=1000.0, beta=3.0)
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    assert model._layout.q == 4
+    np.testing.assert_allclose(
+        no_warnings(model.ff, T),
+        -np.expm1(-_cumhaz(T, slope)) @ NORMAL,
+        rtol=2e-5,
+    )
+
+
+@pytest.mark.parametrize("rise", [11.0, 24.0, 45.0])
+def test_a_hazard_that_climbs_steeply_with_age(rise):
+    # ... along the path: its log rises by ``rise`` to the last age
+    fit = _fit("WeibullJointPH")
+    last, alpha = 1000.0, 1000.0 * np.exp(rise / 3.0)
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(a=fit.marker_reference, b=rise / last, sd_a=0.5)
+    values.update(sd_b=TINY, sd_noise=0.1, alpha=alpha, beta=3.0)
+    values.update(marker_effect=1.0)
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    ages = np.array([0.8, 0.95, 1.0]) * last
+    nodes, weights = np.polynomial.legendre.leggauss(200)
+    s = ages[:, None] * (nodes + 1) / 2
+    baseline = 3.0 / alpha * (s / alpha) ** 2 * np.exp(rise * s / last)
+    H = (baseline @ weights) * ages / 2
+    np.testing.assert_allclose(
+        no_warnings(model.ff, ages, Z=[0.0]),
+        -np.expm1(-H[:, None] * np.exp(0.5 * Z)) @ NORMAL,
+        rtol=2e-5,
+    )
+
+
+def test_the_failure_modes_chances_where_the_marker_acts_strongly():
+    # The two modes' hazards in a fixed ratio: each has that share of F
+    fit, slope = _fit("WeibullJointPH[causes]"), 4.0
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(a=fit.marker_reference, sd_a=0.5, sd_b=TINY, sd_noise=0.1)
+    shares = {"a": 0.25, "b": 0.75}
+    for mode, share in shares.items():
+        values[f"{mode}: alpha"] = 1000.0 * share ** (-1 / 3.0)
+        values[f"{mode}: beta"] = 3.0
+        values[f"{mode}: marker_effect"] = 2.0 * slope
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    chance = -np.expm1(-_cumhaz(T, slope)) @ NORMAL
+    for mode, share in shares.items():
+        np.testing.assert_allclose(
+            no_warnings(model.predict(Z=[0.0]).cif, T, mode=mode),
+            share * chance,
+            rtol=2e-5,
+        )
+
+
+def test_ages_asked_together_and_apart_agree():
+    # An item's early ages are on the grid, its late ones on the steep
+    # rule: in one call the rows of the first are filled up
+    fit = _fit("WeibullJointPH")
+    params = fit.params.copy()
+    params[list(fit.parameter_names).index("marker_effect")] *= 2.0
+    model = fit.with_params(params)
+    ages = np.linspace(50.0, 900.0, 6)
+    apart = [model.ff(t, Z=[1.0]) for t in ages]
+    np.testing.assert_allclose(model.ff(ages, Z=[1.0]), apart, rtol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "name", ["WeibullJointAFT", "WeibullJointPH", "WeibullJointPH[weight]"]
+)
+def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
+    def refuse(*args):
+        raise AssertionError("an ordinary prediction left the grid")
+
+    monkeypatch.setattr(_predict_nodes, "_steep", refuse)
+    monkeypatch.setattr(_predict_nodes, "_split", refuse)
+    chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0], Z=[1.0])
+    assert np.all(np.diff(chance) > 0)
+
+
+def test_a_rough_laplace_prediction_says_so():
+    # Six varying parameters are past the grid: 0.11% out for a new item
+    # at 1.0, under 0.03% for one with readings
+    model = knots_at()
+    with pytest.warns(UserWarning, match="more than 0.1% out") as caught:
+        model.ff([1.0])
+    assert len(caught) == 1 and caught[0].filename == __file__
+    assert "varying=" in str(caught[0].message)
+    readings = {0.0: 3.6, 0.5: 4.2, 1.0: 4.6}
+    no_warnings(model.ff, [1.5, 2.0], markers=readings, given=1.0)
+
+
+def test_an_effect_past_the_rule_says_so():
+    model = _level("WeibullJointPH", 1000.0)
+    with pytest.warns(UserWarning, match="more than 0.1% out"):
+        model.ff(T, Z=[0.0])

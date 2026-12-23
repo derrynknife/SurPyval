@@ -1,0 +1,388 @@
+r"""Where a prediction's integrals are taken (#2234).
+
+A prediction averages ``exp(-H(t | b))``, times the density of the item's
+readings and of the prior, over the item's varying path parameters ``b``.
+The adaptive Gauss-Hermite grid (:meth:`._likelihood.Model.
+prediction_nodes`) is centred and scaled at the integrand's own peak, and is
+exact where the integrand is a normal's times a polynomial. Where the marker
+acts strongly it is neither: the survival cuts the normal off, over a
+distance of one over the hazard's slope, and a rule of that shape follows
+the cut slowly. With a slope of 3 (the log of the cumulative hazard, per
+standard deviation of the parameters) its 15 points are 7% off in a small
+chance of failure.
+
+Such a cut is across one direction, the hazard's slope in ``b``. So there
+
+- along that direction the rule is the trapezoid's, over the range in which
+  the integrand is not negligible: for a smooth integrand that has died away
+  at both ends its error falls geometrically (41 points give 1e-10 at a slope
+  of 1.7 and 3e-5 at 4, and they are more as the slope grows);
+- across it, where the hazard is level, it is the Gauss-Hermite grid still.
+
+An item's slope is taken in the parameters' scale given its readings, which
+tell it more closely than the prior does. Below :data:`STEEP` the grid is
+kept, to the last bit.
+
+The hazard is integrated over age by 15 points (``GL_NODES``), which is off
+by 1e-3 where its log rises by 24 on the way (and by 1e-6 at most where it
+falls). Where it rises by more than :data:`SPLIT_FROM` the interval is split
+into pieces of at most :data:`RISE`, as it is split at a lag
+(``PathFunction.cuts``).
+
+Beyond five varying parameters there is no grid, and a prediction is
+Laplace's approximation. That is off by more than 0.1% from a slope of
+:data:`LAPLACE_STEEP` or so, and says so (:func:`_warn_rough`); so does a
+prediction past the most points or pieces these rules use.
+"""
+
+from __future__ import annotations
+
+import copy
+import dataclasses
+import warnings
+from typing import Any
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.utils.warnings import caller_stacklevel
+
+from ._likelihood import (
+    JointArrays,
+    Model,
+    _path_params,
+    _whitened_objective,
+    cause_thetas,
+    continued_modes,
+    gh_grid,
+    lifetime_functions,
+    log_integrand,
+    numeric_theta,
+    predictor,
+)
+
+#: The slope from which the steep rule is used, by the number of varying
+#: parameters: where the grid's error in a chance of failure is about 1e-6
+#: (15 points a parameter for one and two, 9 for three, 7 beyond).
+STEEP = {1: 1.1, 2: 1.1, 3: 0.8, 4: 0.65, 5: 0.65}
+#: The points across the slope, a parameter.
+ACROSS = {1: 1, 2: 9, 3: 7, 4: 5, 5: 5}
+#: The points along it: this many, and as many more a unit of slope.
+ALONG = 21
+ALONG_PER_SLOPE = 12
+#: The slope the points along are enough for, at most (some 2,400 points).
+STEEPEST = 200.0
+#: The slope from which Laplace's approximation is off by more than 0.1%
+#: in a chance of failure (1e-3 at 0.3, 7e-3 at 0.5, 9e-2 at 1).
+LAPLACE_STEEP = 0.3
+#: The integrand is left out where it is below its peak by this, in logs.
+DROP = 34.0
+#: The log weight of a node that only fills its row up: the integrand is 0
+#: there against the others', and its differences are still numbers.
+NOTHING = -1e4
+#: The rise of the log hazard along the ages from which their integral is
+#: split: its 15 points are within 2e-5 up to here.
+SPLIT_FROM = 12.0
+#: The rise over a piece, at most (within 1e-6).
+RISE = 8.0
+#: The most pieces.
+PIECES = 32
+
+
+def placed(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    steep_at: npt.NDArray | None = None,
+    warn: bool = True,
+) -> tuple[Model, Any]:
+    """``(model, nodes)`` for the integrals of items still running at the
+    ages ``t`` with their readings: ``model`` with its age integral split
+    where it needs to be, and the nodes. ``steep_at``: the ages whose
+    cumulative hazard the integrand is multiplied by a function of, where
+    not ``t`` (the chance of failing by each age, on the density at
+    ``t``). ``warn``: say so where the integrals may still be more than
+    0.1% out."""
+    theta = numeric_theta(theta)
+    later = t if steep_at is None else steep_at
+
+    def at_modes(model: Model) -> tuple:
+        return continued_modes(
+            theta, model.layout, model.path, arrays, t, model.centre
+        )
+
+    mode, root = at_modes(model)
+    q = model.layout.q
+    pieces = _pieces(theta, model, arrays, mode, root, later)
+    rough = pieces > PIECES
+    if pieces > 1:
+        pieces = min(pieces, PIECES)
+        model = _split(model, float(np.max(later)), pieces)
+        mode, root = at_modes(model)
+    nodes = model.prediction_nodes(mode, root, theta, arrays, t)
+    if q:
+        C, slope = _slopes(theta, model, arrays, later, mode)
+        steepness = np.linalg.norm(slope, axis=1)
+        if isinstance(nodes, tuple):
+            steep = np.isfinite(steepness) & (steepness > STEEP[q])
+            if steep.any():
+                nodes = _steep(
+                    theta, model, arrays, t, mode, nodes, C, slope, steep
+                )
+            rough = rough or bool(np.any(steepness > STEEPEST))
+        else:
+            rough = rough or bool(np.any(steepness > LAPLACE_STEEP))
+    if rough and warn:
+        _warn_rough(q > max(STEEP))
+    return model, nodes
+
+
+def _warn_rough(laplace: bool) -> None:
+    """Say that a prediction may be more than 0.1% out, and what to do."""
+    why = (
+        "it averages over more than five varying path parameters by "
+        "Laplace's approximation, which is rough where the marker acts "
+        "strongly. Fit with fewer varying parameters (varying=), which are "
+        "integrated on a grid."
+        if laplace
+        else "the marker acts so strongly over the items' spread that the "
+        "points of its integrals are too few. Check that the marker's "
+        "effect, the spreads and the age asked for are what you mean."
+    )
+    warnings.warn(
+        f"A prediction of this joint model may be more than 0.1% out: {why}",
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _pieces(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    mode: npt.NDArray,
+    root: npt.NDArray,
+    t: npt.NDArray,
+) -> int:
+    """How many pieces the ages up to the last of ``t`` are split into, so
+    that the marker's part of the log hazard rises by at most
+    :data:`RISE` over each, where it rises by more than
+    :data:`SPLIT_FROM` in all: at the modes and three standard deviations
+    either way along each column of their roots."""
+    last = float(np.max(t))
+    if not last > 0:
+        return 1
+    ages = np.linspace(0.0, last, 17)[1:]
+    q = mode.shape[1]
+    steps = 3.0 * np.concatenate([np.zeros((1, q)), np.eye(q), -np.eye(q)])
+    b = mode[:, None, :] + np.einsum("nij,kj->nki", root, steps)
+    params = np.asarray(_path_params(theta, model.layout, arrays.Z, b))
+    most = 1.0
+    with np.errstate(all="ignore"):
+        for th in cause_thetas(theta, model.layout):
+            eta = np.asarray(
+                predictor(
+                    th,
+                    model.path,
+                    params,
+                    np.broadcast_to(ages, (len(b), ages.size)),
+                    model.centre,
+                )
+            )
+            # (over a sixteenth of the ages at a time, the steepest)
+            rise = np.max(np.diff(eta, axis=-1), initial=0.0)
+            change = np.max(
+                eta - np.minimum.accumulate(eta, axis=-1), initial=0.0
+            )
+            if np.isfinite(rise) and change > SPLIT_FROM:
+                most = max(most, 16.0 * float(rise) / RISE)
+    return int(min(np.ceil(most), PIECES + 1))
+
+
+def _split(model: Model, last: float, pieces: int) -> Model:
+    """``model`` with the ages up to ``last`` in equal ``pieces``."""
+    path = copy.copy(model.path)
+    cuts = last * np.arange(1, pieces) / pieces
+    path.cuts = tuple(sorted({*path.cuts, *cuts.tolist()}))
+    return dataclasses.replace(model, path=path)
+
+
+def _log_hazard_at(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    b: npt.NDArray,
+    t: npt.NDArray,
+) -> npt.NDArray:
+    """The log of the cumulative hazard to ``t``, of every cause, at the
+    nodes ``b`` ``(N, K, q)``."""
+    cumhaz = lifetime_functions(model.layout)[0]
+    params = _path_params(theta, model.layout, arrays.Z, b)
+    each = [
+        np.asarray(cumhaz(th, model.path, params, arrays, t, model.centre))
+        for th in cause_thetas(theta, model.layout)
+    ]
+    return np.logaddexp.reduce(each, axis=0)
+
+
+def _slopes(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """``(C, slope)`` of each item: the scale ``C`` ``(N, q, q)`` of its
+    varying parameters given its readings (the hazard left out), and the
+    slope ``(N, q)`` of the log of its cumulative hazard to ``t`` at the
+    mode, in that scale."""
+    layout = model.layout
+    N, q = mode.shape
+    V = list(layout.varying)
+    L = theta["L"]
+    mean = theta["mu"][V][None, :] + arrays.Z @ theta["Delta"][V].T
+    none = np.zeros(N)
+    with np.errstate(all="ignore"):
+        z = np.linalg.solve(L, (mode - mean).T).T
+        curvature = _whitened_objective(
+            theta,
+            layout,
+            model.path,
+            arrays,
+            mean,
+            none,
+            none,
+            model.centre,
+            True,
+            None,
+        )(z)[3]
+        C = L @ np.swapaxes(np.linalg.inv(np.linalg.cholesky(curvature)), 1, 2)
+        h = 1e-3
+        around = np.concatenate([np.eye(q), -np.eye(q)]) * h
+        log_H = _log_hazard_at(
+            theta,
+            model,
+            arrays,
+            mode[:, None, :] + np.einsum("nij,kj->nki", C, around),
+            t,
+        )
+        return C, (log_H[:, :q] - log_H[:, q:]) / (2 * h)
+
+
+def _steep(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    t: npt.NDArray,
+    mode: npt.NDArray,
+    nodes: tuple,
+    C: npt.NDArray,
+    slope: npt.NDArray,
+    steep: npt.NDArray,
+) -> tuple:
+    """``nodes`` with those of the ``steep`` items replaced (module
+    docstring), by their :func:`_slopes`; the others' are as they were,
+    their rows filled up where the steep ones have more nodes."""
+    N, q = mode.shape
+    rows = np.flatnonzero(steep)
+    sub = arrays.take(rows)
+    at, C, slope = mode[rows], C[rows], slope[rows]
+    # The first axis along the slope, the others across it
+    Q = np.linalg.qr(
+        np.concatenate(
+            [slope[:, :, None], np.broadcast_to(np.eye(q), (len(rows), q, q))],
+            axis=2,
+        )
+    )[0]
+    axes = C @ Q
+    along = axes[:, :, 0]
+
+    def height(a: npt.NDArray) -> npt.NDArray:
+        """The log integrand ``(n, K)`` at distances ``a`` along it."""
+        b = at[:, None, :] + a[:, :, None] * along[:, None, :]
+        with np.errstate(all="ignore"):
+            v = np.asarray(
+                log_integrand(
+                    theta,
+                    model,
+                    sub,
+                    (b, np.zeros(a.shape)),
+                    t[rows],
+                    np.zeros(len(rows)),
+                    True,
+                )
+            )
+        return np.where(np.isnan(v), -np.inf, v)
+
+    low, high = _ends(height, len(rows))
+    steepest = min(float(np.max(np.linalg.norm(slope, axis=1))), STEEPEST)
+    count = ALONG + 2 * int(np.ceil(0.5 * ALONG_PER_SLOPE * steepest))
+    grid = np.linspace(0.0, 1.0, count)
+    a = low[:, None] + (high - low)[:, None] * grid
+    log_step = np.log((high - low) / (count - 1))
+    x, logw = (
+        gh_grid(q - 1, ACROSS[q], model.prune)
+        if q > 1
+        else (np.zeros((1, 0)), np.zeros(1))
+    )
+    across = np.sqrt(2.0) * np.einsum("nij,kj->nki", axes[:, :, 1:], x)
+    b = (
+        at[:, None, None, :]
+        + a[:, :, None, None] * along[:, None, None, :]
+        + across[:, None, :, :]
+    ).reshape(len(rows), -1, q)
+    weights = (
+        log_step[:, None]
+        + np.log(np.abs(np.linalg.det(C)))[:, None]
+        + 0.5 * (q - 1) * np.log(2.0)
+        + np.tile(logw + np.sum(x**2, axis=1), count)[None, :]
+    )
+    old_b, old_w = nodes
+    K = max(b.shape[1], old_b.shape[1] if not steep.all() else 0)
+    out_b = np.repeat(mode[:, None, :], K, axis=1)
+    out_w = np.full((N, K), NOTHING)
+    gentle = np.flatnonzero(~steep)
+    if gentle.size:
+        out_b[gentle, : old_b.shape[1]] = old_b[gentle]
+        out_w[gentle, : old_b.shape[1]] = old_w[gentle]
+    out_b[rows, : b.shape[1]] = b
+    out_w[rows, : b.shape[1]] = weights
+    return out_b, out_w
+
+
+def _ends(height: Any, n: int) -> tuple[npt.NDArray, npt.NDArray]:
+    """The distances either way at which the ``n`` log integrands have
+    fallen by :data:`DROP` from their value at 0, to a fiftieth of the
+    way: beyond them they are negligible. Where the readings and the prior
+    are normal in the parameters that is by ``sqrt(2 DROP)``, and sooner
+    where the hazard cuts them off; it is looked for further out for a
+    path that is curved in them."""
+    at = np.arange(n)
+    far = 1.1 * np.sqrt(2.0 * DROP)
+    # both ways at once, on distances a fifth apart, then within one
+    out = far * 0.8 ** np.arange(31)[::-1]
+    for _ in range(6):
+        both = np.concatenate([-out[::-1], [0.0], out])
+        v = height(np.broadcast_to(both, (n, both.size)))
+        floor = v[:, out.size] - DROP
+        above = v > floor[:, None]
+        if not (above[:, 0].any() or above[:, -1].any()):
+            break
+        out = 2.0 * out
+    ends = []
+    # The furthest distance above the floor each way, and the next one out
+    first = np.maximum(np.argmax(above, axis=1), 1)
+    last = np.minimum(
+        both.size - 1 - np.argmax(above[:, ::-1], axis=1), both.size - 2
+    )
+    inner = np.stack([both[first], both[last]], axis=1)
+    outer = np.stack([both[first - 1], both[last + 1]], axis=1)
+    share = np.linspace(0.0, 1.0, 11)
+    fine = inner[:, :, None] + (outer - inner)[:, :, None] * share
+    above = (
+        height(fine.reshape(n, -1)).reshape(fine.shape) > floor[:, None, None]
+    )
+    for side in (0, 1):
+        reach = share.size - 1 - np.argmax(above[:, side, ::-1], axis=1)
+        ends.append(fine[at, side, np.minimum(reach + 1, share.size - 1)])
+    return ends[0], ends[1]
