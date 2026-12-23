@@ -30,6 +30,7 @@ from surpyval._likelihood_ratio.check import (
     warn_read_from,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.precision import FAR
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
@@ -1296,6 +1297,197 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             failed += [i] if bad else []
             unsettled += [i] if unsure else []
         return lower, upper, failed, unsettled
+
+    def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
+        """``LikelihoodRatioSearches._lr_param_side``, or the side found
+        about the covariate means (``_side_about_the_means``): first where
+        the baseline at ``Z = 0`` moves too far for the walk here
+        (``_far_from_the_means``), and else where that walk is left open.
+
+        With the covariates far from 0, the scale at ``Z = 0`` moves by
+        ``exp(beta'center)`` as a coefficient moves over its interval. The
+        walk stops where it passes ``FAR`` times its estimate: a WeibullAFT
+        with a covariate near 200 had no upper end on its coefficient, 0.65
+        with the covariate near 0. About the means the likelihood, and so
+        the profile, is the same, and the scale stays near its estimate."""
+        key = self._lr_key(idx, crit, direction)
+        sides = self.__dict__.setdefault("_lr_sides", {})
+        if key in sides:
+            return sides[key]
+        value = None
+        far = self._far_from_the_means(crit)
+        if not far:
+            value = super()._lr_param_side(idx, crit, direction)
+            if key not in self.__dict__.get("_lr_open", {}):
+                return value
+        found = self._side_about_the_means(idx, crit, direction, far)
+        if found is not None:
+            self.__dict__.setdefault("_lr_side_from", {})[key] = found[1]
+            sides[key] = found[0]
+        elif value is None:
+            super()._lr_param_side(idx, crit, direction)
+        return sides[key]
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """``LikelihoodRatioSearches._lr_side_warnings``, of the searches
+        that found the side (a function's are checked as it is found)."""
+        kept = self.__dict__.get("_lr_side_from", {})
+        key = self._lr_key(idx, crit, direction)
+        if key not in kept:
+            super()._lr_side_warnings(name, idx, crit, direction, value)
+        elif kept[key] is not None:
+            kept[key]._lr_side_warnings(name, idx, crit, direction, value)
+
+    def _about_the_means(self) -> RegressionLikelihoodRatio | None:
+        """The searches of the fit about the covariate means behind a model
+        that reports its baseline at ``Z = 0`` (``_fit_centring``);
+        ``None`` where there is none, or these are they."""
+        from ._fit_skeleton import origin_entry
+
+        model = self.fitted
+        if (
+            model._fit_centring is None
+            or origin_entry(model.kind, model.distribution) is None
+        ):
+            return None
+        about = lr_search(model, reported=False)
+        return None if about is self else about
+
+    def _far_from_the_means(self, crit: float) -> bool:
+        """Whether a scale at ``Z = 0`` passes ``FAR`` times its estimate
+        within the region at ``crit``, as the covariance has it. (A
+        location moves by ``beta'center`` itself, which a walk follows.)"""
+        from ._fit_skeleton import origin_entry
+
+        about = self._about_the_means()
+        if about is None or about.hess_inv is None:
+            return False
+        moved = origin_entry(self.fitted.kind, self.fitted.distribution)[0]
+        coords, _ = self._lr_coords()
+        if all(coords[j].kind == "identity" for j in moved):
+            return False
+        return self._scale_reach(about, crit) > np.log(FAR)
+
+    @staticmethod
+    def _scale_reach(about: RegressionLikelihoodRatio, crit: float) -> float:
+        """How far the log of a scale at ``Z = 0`` goes from its estimate
+        within the region at ``crit`` as the coefficients move, as the
+        covariance of the fit about the means has it."""
+        k = about.fitted.k_dist
+        center = np.asarray(about.center, dtype=float)
+        if about.hess_inv is None:
+            return 0.0
+        cov = np.nan_to_num(about.hess_inv[k:, k:])
+        return float(np.sqrt(crit * max(center @ cov @ center, 0.0)))
+
+    def _side_about_the_means(
+        self, idx: int, crit: float, direction: Any, take_open: bool
+    ) -> tuple[float, RegressionLikelihoodRatio | None] | None:
+        """A side of the interval on parameter ``idx`` from the searches
+        about the covariate means, with those searches where the side is
+        one of theirs; ``None`` where they have no end either, but with
+        ``take_open`` a side that they leave open is open.
+
+        A coefficient, and a baseline parameter that the move to ``Z = 0``
+        leaves as it is, has the same profile there. One that it moves is a
+        function of the parameters there, bounded over their region."""
+        from ._fit_skeleton import origin_entry
+
+        about = self._about_the_means()
+        if about is None:
+            return None
+        model = self.fitted
+        moved, move = origin_entry(model.kind, model.distribution)
+        if idx not in moved:
+            value = about._lr_param_side(idx, crit, direction)
+            opened = about.__dict__.get("_lr_open", {})
+            ended = about._lr_key(idx, crit, direction) not in opened
+            if np.isnan(value) or not (ended or take_open):
+                return None
+            return value, about
+        k = model.k_dist
+        coord = self._lr_coords()[0][idx]
+        scales: list[Any] = [coord]
+        nothing = np.ones(k)
+        nothing[idx] = 0.0
+        if coord.kind == "identity" and move(nothing, 1.0)[idx] == 0:
+            # (a Normal's mean, which moves by a factor)
+            hat = abs(float(self.params[idx]))
+            if hat == 0:
+                return None
+            reach = max(self._scale_reach(about, crit), 1.0)
+            least = float(np.log(hat)) - 2.0 * reach * 2.0 ** np.arange(12)
+            # (down to where the smallest normal double is well inside)
+            least = least[: 1 + int(np.sum(least > _LN_TINY - _CLEAR))]
+            scales = [_EitherSideOf0(float(v)) for v in least]
+
+        free = about._free()
+        region = about._lr_region(free, crit)
+        for scale in scales:
+
+            def at_origin(theta: npt.NDArray, scale: Any = scale) -> float:
+                shift = float(np.dot(theta[k:], about.center))
+                return scale.to_u(float(move(theta[:k], shift)[idx]))
+
+            unsure: set[float] = set()
+            with np.errstate(all="ignore"):
+                ends = about._cb_lr_psi_bounds(
+                    at_origin,
+                    free,
+                    crit,
+                    direction < 0,
+                    direction > 0,
+                    scale.ends,
+                    *region,
+                    unsettled=unsure,
+                )
+            end = float(ends[0] if direction < 0 else ends[1])
+            # (at the end of the coordinate the parameter is past the
+            # doubles)
+            most = (1 - 1e-9) * abs(scale.ends[1 if end > 0 else 0])
+            if unsure or not abs(end) < most:
+                return None
+            if scale is coord:
+                return scale.from_u(end), None
+            if abs(end) > _CLEAR:
+                value = scale.from_u(end)
+                small = abs(value) < np.finfo(float).tiny
+                return None if small else (value, None)
+            # (too near 0 for this scale to tell values apart: a small
+            # sample's end can be many times the covariance's reach away)
+        return None
+
+
+#: How many logs above the size below which ``_EitherSideOf0`` is linear an
+#: end must be to be taken from it.
+_CLEAR = 20.0
+
+
+class _EitherSideOf0:
+    """The scale of a value of either sign that moves by factors: the log
+    of its size, to either side of 0, where it is linear below the size
+    ``exp(least)`` (``arcsinh``, taken in logs so that nothing overflows)."""
+
+    def __init__(self, least: float) -> None:
+        self.least = least
+        end = self.to_u(_FLOAT_MAX)
+        self.ends = (-end, end)
+
+    def to_u(self, value: float) -> float:
+        if value == 0 or np.isnan(value):
+            return float(value)
+        size = float(np.log(abs(value))) - self.least
+        u = size + np.log(2.0) if size > 30 else np.arcsinh(np.exp(size))
+        return float(np.copysign(u, value))
+
+    def from_u(self, u: float) -> float:
+        if u == 0:
+            return 0.0
+        size = abs(u)
+        size = size - np.log(2.0) if size > 30 else np.log(np.sinh(size))
+        return float(np.copysign(np.exp(size + self.least), u))
 
 
 def _survival_scale(

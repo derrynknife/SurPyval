@@ -655,6 +655,11 @@ v0.35 (unreleased)
   inflation, which that method does not take: fix the offset instead.
   ``mean()``, ``var()`` and ``mrl`` of a conjugate Bayesian ``Exponential``
   warn where they are infinite because the rate's posterior shape is 1 or less.
+- **Parametric regressions with a covariate 60 or more from 0, for its spread:
+  the likelihood-ratio ``param_cb`` finds every side (#2043).** On an
+  accelerated failure time, proportional hazards or proportional odds model it
+  left some sides open, with a warning, and once stopped short with none. They
+  are found about the covariate means, where the fit ran.
 
 v0.34 (22 December 2026)
 ------------------------
