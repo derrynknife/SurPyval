@@ -253,6 +253,12 @@ class Copula:
                 out[i] = abs(params[i] - at) <= 1e-6 * max(1.0, abs(at))
         return out
 
+    def _run_off(self, params: Any) -> npt.NDArray:
+        """Whether each parameter has run off to a limit where the
+        likelihood no longer depends on it to working precision (the t
+        copula's ``nu``): the covariance is then taken with it held."""
+        return onp.zeros(len(self.parameter_names), dtype=bool)
+
     def _warn_if_at_independence(self, data: Any, theta: npt.NDArray) -> None:
         """Warn when a fit ends at the family's independence bound
         (#664): a Clayton, Gumbel or Joe copula on negatively dependent

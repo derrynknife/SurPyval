@@ -1307,6 +1307,13 @@ class VineCopula(Copula):
 
         return MultivariateCopulaModel
 
+    def _run_off(self, params: Any) -> npt.NDArray:
+        out = super()._run_off(params)
+        for edge in self.edges:
+            if not edge.independent:
+                out[edge.slice] = edge.family._run_off(params[edge.slice])
+        return out
+
     def _saved(self) -> dict:
         return {
             "copula": "Vine",
