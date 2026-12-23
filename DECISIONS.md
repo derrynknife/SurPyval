@@ -27,6 +27,7 @@ Design decisions made while working on the open issues, with the reason for each
 | A profile that stays level inside the region until a parameter runs out of doubles gives that parameter no end on that side (0, or infinity). | proposed | The number there (0.0067 for a shape, 76 for a coefficient) was where the arithmetic ended, not the region. | done |
 | A profile is not followed where the likelihood has lost its digits: where moving a parameter by 1e-12 of itself changes the deviance by more than 1e-5, or where the probability of a window is a difference of two numbers too alike. | proposed | Out there a `Normal`'s likelihood in a window reads 3.81 where it is 5.04, which would widen a right bound. | done |
 | It is done outside the shared search, and only for truncated data; not for additive hazards models, an offset, a limited-failure proportion or zero inflation. | proposed | The shared search serves every model and is not to change. The others have searches of their own. | done |
+
 ### More additive hazards fits on a likelihood with no highest point (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
