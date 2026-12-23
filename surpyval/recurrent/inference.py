@@ -363,6 +363,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         numpy array
             The confidence bound(s) on the parameter.
         """
+        check_alpha_ci(alpha_ci)
         offered = self._param_cb_methods()
         if canonical_bound_method(method, offered) == "exact" and (
             "exact" in offered
@@ -376,7 +377,6 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
             return self._exact_param_cb(name, alpha_ci, bound)
         self._check_inference()
         check_bound_method(self, "param_cb", method, offered)
-        check_alpha_ci(alpha_ci)
         names = self.parameter_names
         if name not in names:
             raise ValueError(

@@ -1316,6 +1316,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         method = self._check_method(method, "param_cb")
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.N if name == "N" else m.phi,
@@ -1329,7 +1330,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             if name == "N":
                 out = self._wald_N(alpha_ci, bound, ("param_cb", "N"))
                 return self._sided_array(out, bound)
-            check_alpha_ci(alpha_ci)
             check_option("bound", bound, BOUNDS)
             out = self._wald(
                 self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, ("param_cb", "phi")

@@ -2110,6 +2110,7 @@ class SharedFrailtyModel(SerialisableMixin, LikelihoodInferenceMixin):
         >>> bool(ahead.variance[0] > poisson.variance[0])
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.forecasting import forecast
 
         return forecast(

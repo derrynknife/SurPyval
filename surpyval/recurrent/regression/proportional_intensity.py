@@ -295,11 +295,11 @@ class ProportionalIntensityModel(
         """The fitted parameters with their standard errors and Wald
         intervals (see the likelihood-inference mixin); for a penalised
         fit the estimates with ``nan`` for the rest."""
+        check_alpha_ci(alpha_ci)
         if self.penalty is None:
             return super().summary(alpha_ci)
         import pandas as pd
 
-        check_alpha_ci(alpha_ci)
         level = f"{100 * (1 - alpha_ci):g}%"
         return pd.DataFrame(
             {
@@ -897,6 +897,7 @@ class ProportionalIntensityModel(
         numpy array
             The confidence bound(s) on the parameter.
         """
+        check_alpha_ci(alpha_ci)
         self._check_inference()
         method = self._bound_kind("param_cb", method)
         check_option("bound", bound, BOUNDS)
@@ -909,7 +910,6 @@ class ProportionalIntensityModel(
                 # An aliased coefficient (held at 0 in the fit) has no
                 # bound by any method: nan with one warning that says so,
                 # before a method's own nan answers in its place.
-                check_alpha_ci(alpha_ci)
                 check_option("bound", bound, BOUNDS)
                 # What the method refuses is refused first (#1985).
                 if method not in ("wald", "lr"):
@@ -919,7 +919,6 @@ class ProportionalIntensityModel(
                 return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:

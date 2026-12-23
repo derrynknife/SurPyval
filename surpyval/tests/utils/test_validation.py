@@ -739,32 +739,45 @@ def test_2043_a_level_above_one_half_warns_in_every_family(name):
 
 def test_2043_every_recurrent_and_copula_bound_checks_the_level_itself():
     # check_alpha_ci warns only in the method the user calls, so one that
-    # leaves the check to a helper, or to the method it calls, says nothing.
+    # leaves the check to a helper, or to the method it calls on some of its
+    # ways out, says nothing there: it comes before anything can return.
     import ast
     import pathlib
 
+    def returns(statement):
+        return any(
+            isinstance(node, ast.Return) for node in ast.walk(statement)
+        )
+
+    def checks(statement):
+        return (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and getattr(statement.value.func, "id", None) == "check_alpha_ci"
+        )
+
+    # (tests, whose alpha_ci is their own level and no interval's)
+    tests = {"trend_test", "repair_test", "diagnose", "rejected"}
     package = pathlib.Path(sp.__file__).parent
-    missing = []
+    seen, missing = 0, []
     for folder in ("recurrent", "multivariate"):
         for path in sorted((package / folder).rglob("*.py")):
+            if path.name == "bayes.py":  # (the credible intervals)
+                continue
             for owner in ast.parse(path.read_text()).body:
                 if not isinstance(owner, ast.ClassDef):
                     continue
                 for f in owner.body:
                     if not isinstance(f, ast.FunctionDef):
                         continue
-                    if not (f.name == "cb" or f.name.endswith("_cb")):
-                        continue
                     names = [a.arg for a in f.args.args + f.args.kwonlyargs]
-                    called = {
-                        getattr(node.func, "id", None)
-                        for node in ast.walk(f)
-                        if isinstance(node, ast.Call)
-                    }
-                    if (
-                        not f.name.startswith("_")
-                        and "alpha_ci" in names
-                        and "check_alpha_ci" not in called
-                    ):
+                    if f.name.startswith("_") or f.name in tests:
+                        continue
+                    if "alpha_ci" not in names:
+                        continue
+                    seen += 1
+                    ways_out = [k for k, x in enumerate(f.body) if returns(x)]
+                    first = min(ways_out, default=len(f.body))
+                    if not any(checks(x) for x in f.body[:first]):
                         missing.append(f"{owner.name}.{f.name}")
-    assert missing == []
+    assert seen > 80 and missing == []
