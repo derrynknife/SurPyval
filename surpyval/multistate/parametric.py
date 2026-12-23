@@ -1936,8 +1936,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([0.785, 0.829])
         """
         method = self._bound_method("cb", method)
-        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -2062,8 +2062,8 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([105.7, 115. ])
         """
         method = self._bound_method("length_of_stay_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -3010,8 +3010,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         array([0.807, 0.86 ])
         """
         method = self._bound_method("cb", method)
-        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,
@@ -3116,8 +3116,8 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bootstrap's.
         """
         method = self._bound_method("length_of_stay_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._bounds_by(
                 method,

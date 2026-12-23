@@ -1145,7 +1145,6 @@ class ProportionalOddsModel(
         method = check_bound_method(
             self, "param_cb", method, offered, **reasons
         )
-        warn_past_tested(alpha_ci, method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -1154,6 +1153,7 @@ class ProportionalOddsModel(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,

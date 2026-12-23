@@ -2465,13 +2465,24 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             fixed=model_dict.get("fixed"),
             method=model_dict["method"],
             log_evidence=float("nan") if ev is None else float(ev),
-            diagnostics=model_dict.get("diagnostics"),
+            diagnostics=saved_diagnostics(model_dict.get("diagnostics")),
             exact=model_dict.get("exact"),
         )
-        lz = model.diagnostics.get("log_z")
+        # (saved among the diagnostics, but not one of the fit's)
+        lz = model.diagnostics.pop("log_z", None)
         model._log_z = None if lz is None else float(lz)
         model.unit = model_dict.get("unit")
         return model
+
+
+def saved_diagnostics(diagnostics: dict | None) -> dict:
+    """A fit's saved ``diagnostics``. SurPyval 0.34 and earlier wrote a
+    ``log_evidence`` that is not defined (``nan``: a prior is flat) as a
+    plain ``null``, which is read as the ``nan`` it was."""
+    out = dict(diagnostics or {})
+    if "log_evidence" in out and out["log_evidence"] is None:
+        out["log_evidence"] = float("nan")
+    return out
 
 
 def _jsonable(v: Any) -> Any:
@@ -2482,8 +2493,8 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, np.ndarray):
         return _jsonable(v.tolist())
     if isinstance(v, (np.floating, float)):
-        f = float(v)
-        return f if np.isfinite(f) else None
+        # (a non-finite one is recorded by ``stamp_schema``)
+        return float(v)
     if isinstance(v, (np.integer,)):
         return int(v)
     if isinstance(v, np.bool_):
