@@ -395,14 +395,23 @@ UNIFORM_WARNING = (
 )
 
 
-def _offset_warning(model: Any, fits: Refits) -> str | None:
+def _estimated_offset(model: Any) -> bool:
+    return bool(getattr(model, "offset", False)) and not (
+        model._is_fixed_param("gamma")
+    )
+
+
+def _offset_warning(
+    model: Any, fits: Refits, alternative: str | None
+) -> str | None:
     """What a bootstrap of a fit with an estimated offset warns (as a
     Uniform's, the maintainer, 11 Dec 2026, #1716): the case bootstrap is
     inconsistent at a threshold, whose estimate behaves as the sample's
     first failure (Bickel and Freedman, 1981, section 6); with how many
-    refits put the offset beyond the data's first failure. ``None`` for a
-    model without an offset, or with it held fixed."""
-    if not getattr(model, "offset", False) or model._is_fixed_param("gamma"):
+    refits put the offset beyond the data's first failure, and the bound
+    to use instead (``alternative``, :func:`_alternative`'s). ``None`` for
+    a model without an offset, or with it held fixed."""
+    if not _estimated_offset(model):
         return None
     first = model.bounds[model.param_map["gamma"]][1]
     beyond = sum(
@@ -419,17 +428,22 @@ def _offset_warning(model: Any, fits: Refits) -> str | None:
         f"the data's first failure ({float(first):.6g}), where no offset "
         "is possible for these data; the bounds, the offset's above all, "
         "may cover less than their level. Fix the offset with "
-        "fixed={'gamma': value}, or use method='lr' on a "
-        "maximum-likelihood fit that has a maximum."
+        "fixed={'gamma': value}"
+        + (f", or use {alternative}." if alternative else ".")
     )
 
 
-def _instead(weighted: bool) -> str:
+def _instead(alternative: str | None) -> str:
     """What to use for a parameter the bootstrap has too few values of:
-    the likelihood-ratio bound, which a weighted fit refuses (it is not
-    valid under weights), so the robust Wald bound there."""
-    first = "method='wald'" if weighted else "method='lr'"
-    return f"{first}, or fix the parameter (fixed=) where the model allows"
+    ``alternative``, the bound that needs no refits which the fit offers,
+    where it has one, or the parameter fixed."""
+    if alternative is None:
+        return (
+            "a fit with the parameter fixed (fixed=), where the model allows"
+        )
+    return (
+        f"{alternative}, or fix the parameter (fixed=) where the model allows"
+    )
 
 
 def _alternative(
@@ -437,12 +451,20 @@ def _alternative(
 ) -> str | None:
     """The bounds that need no refits which ``model`` offers for its bound
     method ``name`` (of the parameter ``parameter``, for ``param_cb``),
-    for the one-sided refits warning (#1949): the likelihood-ratio bound
+    for the bootstrap's warnings (#1949, #2010): the likelihood-ratio bound
     (or, on a probability-plotting fit, the pivotal one), each where the
     model's own checks accept it; else the Wald bound, where they do (a
     weighted fit's, from the robust covariance); else none, as on a fit
-    by MPS, MSE or MOM, which has the bootstrap's bounds alone."""
+    by MPS, MSE or MOM, which has the bootstrap's bounds alone. With an
+    estimated offset the likelihood-ratio bound can be ``nan``, which only
+    asking for it tells, so it is named with that said; and where such a
+    fit has no finite maximum (the likelihood grows without bound as the
+    offset nears the first failure) none is named: the likelihood ratio is
+    refused there, and a Wald bound is about a meaningless estimate."""
     from . import _offset_wald
+
+    if _estimated_offset(model) and model.maximum == "no finite maximum":
+        return None
 
     def check(method: str) -> None:
         if method != "pivotal":
@@ -461,49 +483,62 @@ def _alternative(
             if why is not None:
                 raise ValueError(why)
 
-    return offered_alternative(check, ("lr", "pivotal")) or (
+    found = offered_alternative(check, ("lr", "pivotal")) or (
         offered_alternative(check, ("wald",))
     )
+    if found == "method='lr'" and _estimated_offset(model):
+        return (
+            "method='lr' (on some fits with an estimated offset it is nan, "
+            "with a warning)"
+        )
+    return found
 
 
-def missing_note(name: str, missing: int, weighted: bool = False) -> str:
+def missing_note(name: str, missing: int, alternative: str | None) -> str:
     """The part of the refits' one warning about the refits that have no
     value of the parameter ``name``: their run-off has no limit defined
     for it (#1684)."""
     return (
         f". In {missing} of the refits the run-off has no limit defined "
         f"for {name}, so they have no value of {name} and are left out of "
-        f"its bound: for {name}, use {_instead(weighted)}"
+        f"its bound: for {name}, use {_instead(alternative)}"
     )
 
 
 def refused_past_half(
-    name: str, missing: int, kept: int, bound: str, weighted: bool = False
+    name: str, missing: int, kept: int, bound: str, alternative: str | None
 ) -> npt.NDArray | None:
     """The bound on the parameter ``name`` when the engine's rule refuses
     it (:func:`surpyval._bootstrap.past_half`: more than half of the
     ``kept`` refits have no value of it, ``missing``), ``nan`` with its
-    warning; else ``None``."""
+    warning, which says to use ``alternative`` (:func:`_instead`); else
+    ``None``."""
     if not past_half([missing], kept)[0]:
         return None
-    warn_past_half([missing], kept, 1, _instead(weighted), name)
+    warn_past_half([missing], kept, 1, _instead(alternative), name)
     return np.full(2 if bound == "two-sided" else 1, np.nan)
 
 
 def _warn(
-    model: Any, fits: Refits, public: bool = False, note: str = ""
+    model: Any,
+    fits: Refits,
+    alternative: str | None,
+    public: bool = False,
+    note: str = "",
 ) -> None:
     """One warning about the refits: that the model itself has no finite
     maximum, so its refits gather about a meaningless estimate, or what
     happened to them (:meth:`Refits.warn`); and, for a Uniform or a fit
     with an estimated offset, that the case bootstrap is inconsistent at
-    its ends (:data:`UNIFORM_WARNING`, :func:`_offset_warning`).
+    its ends (:data:`UNIFORM_WARNING`, :func:`_offset_warning`). The
+    bound they say to use instead is ``alternative``
+    (:func:`_alternative`'s).
     """
     if model.dist.name == "Uniform":
         warnings.warn(
             UNIFORM_WARNING, UserWarning, stacklevel=caller_stacklevel()
         )
-    offset = _offset_warning(model, fits)
+    offset = _offset_warning(model, fits, alternative)
     if offset is not None:
         warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
@@ -521,13 +556,17 @@ def _warn(
             stacklevel=caller_stacklevel(),
         )
         return
+    compare = (
+        f", and compare them with {alternative}, which needs no refits"
+        if alternative
+        else ""
+    )
     fits.warn(
         what="refits' spread" if public else "bounds",
         advice=(
             "their spread is a rough guide to its uncertainty"
             if public
-            else "treat the bounds as rough, and compare them with "
-            "method='lr', which needs no refits"
+            else "treat the bounds as rough" + compare
         )
         + note,
     )
@@ -548,7 +587,8 @@ def _bounds(
     query point, over the refits of ``model``, about its value at
     ``model``, for its bound method ``name``."""
     fits = refits(model, n_boot, random_state)
-    _warn(model, fits)
+    alternative = _alternative(model, name)
+    _warn(model, fits, alternative)
     est = np.asarray(value(model), dtype=float)
     draws = np.empty((len(fits.fits),) + est.shape)
     with np.errstate(all="ignore"):
@@ -556,7 +596,6 @@ def _bounds(
             draws[i] = np.reshape(
                 np.asarray(value(fit.model), float), est.shape
             )
-    alternative = _alternative(model, name)
     if kind == "bootstrap":
         return percentile_interval(
             draws, alpha_ci, bound, est, alternative=alternative
@@ -778,35 +817,42 @@ def param_cb_bootstrap(
     # A refit with no value of this parameter (its fit ran off, #1684):
     # left out of its bound alone, counted, and refused past half
     missing = int(np.sum(np.isnan(draws[:, 0])))
-    weighted = bool(getattr(model, "weighted", False))
+    alternative = _alternative(model, "param_cb", name)
     # Past half the refusal says the count, once, after the refits' own
     # warning; below half that warning counts them.
     past = bool(past_half([missing], draws.shape[0])[0])
     _warn(
         model,
         fits,
+        alternative,
         note=(
-            missing_note(name, missing, weighted)
+            missing_note(name, missing, alternative)
             if missing and not past
             else ""
         ),
     )
-    refused = refused_past_half(name, missing, draws.shape[0], bound, weighted)
+    refused = refused_past_half(
+        name, missing, draws.shape[0], bound, alternative
+    )
     if refused is not None:
         return refused
     draws = draws[~np.isnan(draws[:, 0])]
     est = np.array([_at_edges(model, _rows(model))[idx]])
-    alternative = _alternative(model, "param_cb", name)
     if kind == "bootstrap":
         cb = percentile_interval(
-            draws, alpha_ci, bound, est, alternative=alternative
+            draws,
+            alpha_ci,
+            bound,
+            est,
+            alternative=alternative,
+            left_out=missing,
         )
     else:
         jack, weights = jackknife_draws(
             resampling(model), lambda f: [f.point[idx]], _jackknife(model)
         )
         a = jackknife_acceleration(jack, weights)
-        cb = bca_interval(draws, est, a, alpha_ci, bound, alternative)
+        cb = bca_interval(draws, est, a, alpha_ci, bound, alternative, missing)
     return np.atleast_1d(cb[0])
 
 
@@ -934,7 +980,7 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
             f"bootstrap() is refused on this fit: {why}. {REFITS_INSTEAD}"
         )
     fits = refits(model, n_boot, random_state, public=True)
-    _warn(model, fits, public=True)
+    _warn(model, fits, _alternative(model, "cb"), public=True)
     models = [f.model for f in fits.fits]
     names = list(model.covariance_names)
     params = np.array([m._estimates() for m in models], dtype=float).reshape(

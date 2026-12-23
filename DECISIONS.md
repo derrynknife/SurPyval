@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-22
 
+### What the other bootstrap texts name (22 Dec 2026, #2010)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The rule of #1949 (a bootstrap warning names a bound the fit offers, or none) holds for the texts it left: a covariate level some refits lack (`warn_absent`, which takes the caller's `alternative`), the refits a plain parametric fit left out or its offset put past the data (all name `_alternative`'s bound), and the refusal past half on a recurrent-event Cox model with an aliased column (it says to fit without the column, as the Wald bound's own refusal does). | principle 22 | The advice can be followed. | done |
+| With an estimated offset the likelihood-ratio bound is named with "on some fits with an estimated offset it is nan, with a warning", on every such fit; where the fit has no finite maximum no bound is named. | coordinator (the simplest true thing); proposed (the words) | Whether the region reaches the first failure is known only by asking for the bound, and a bound is not computed to word a warning. | done |
+| The one-sided warning counts the refits compared, value by value (a range over the values warned of), and names the refits left out as a possible cause only where there were any. | principle 22 | A count of the refits drawn was not of those compared. | done |
+
 ### The cumulative incidence's vector calls share the causes' evaluations (18 to 22 Dec 2026, #1898, #1802)
 
 | Decision | By | Reason | Status |

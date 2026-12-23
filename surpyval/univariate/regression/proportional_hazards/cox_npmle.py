@@ -1557,14 +1557,16 @@ class CoxNPMLEModel(
         idx = names.index(name)
         if method == "bootstrap":
             draws = self._bootstrap(n_boot, random_state)[0][:, idx]
+            missing = np.isnan(draws)
             return percentile_interval(
-                draws[~np.isnan(draws)],
+                draws[~missing],
                 alpha_ci,
                 bound,
                 estimate=self.params[idx],
                 alternative=offered_alternative(
                     lambda m: bound_method(self, "param_cb", m), ("lr",)
                 ),
+                left_out=int(np.sum(missing)),
             )
         return wald_bound_on_support(
             float(self.params[idx]),
