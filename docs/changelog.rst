@@ -438,6 +438,11 @@ v0.35 (unreleased)
   reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
   on the fits measured, and warned that they were not confirmed. Such a side is
   now searched again, and warns only where the answer is still not confirmed.
+- **Vine copulas with two censored series next to a nearly degenerate
+  pair-copula** (#1870, a partial correlation within about 1e-6 of 1): the
+  quadrature missed a narrow step at the end of a censored range, and some
+  rows' log-likelihood was off by up to 1e-2. They are within 2e-8 now. Other
+  vines are unchanged.
 - **Gaussian and Student-t copulas of three or more series, with one series
   nearly fixed by the others** (#1931, a correlation within about 1e-6 of 1),
   no longer call a maximum that the data identify "no finite maximum", and a
