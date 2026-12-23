@@ -99,6 +99,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1541,6 +1542,7 @@ class CoxNPMLEModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -2009,6 +2011,7 @@ class CoxNPMLEModel(
             wald=_CURVE_WALD_REFUSAL.get(wald_regime),
             lr=_CURVE_LR_REFUSAL.get(regime),
         )
+        warn_past_tested(alpha_ci, method)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on == "cif":
             if event is None and not self.single:

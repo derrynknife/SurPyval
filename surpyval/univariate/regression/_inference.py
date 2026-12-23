@@ -41,6 +41,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import warn_no_covariance
 
@@ -722,6 +723,7 @@ class InferenceMixin:
             # (a warning about it says to check it with bound_check, where
             # the model has it)
             instead = advice(self, name, alpha_ci, bound)
+            warn_past_tested(alpha_ci, method, lambda: instead)
             with bound_as_asked(instead=instead):
                 return param_cb_lr(self, name, alpha_ci, bound)
         idx = names.index(name)
@@ -935,6 +937,7 @@ class InferenceMixin:
         if method != "wald":
             if lr:
                 instead = function_advice(self, on, x, alpha_ci, bound, rows)
+                warn_past_tested(alpha_ci, method, lambda: instead)
                 with bound_as_asked(instead=instead):
                     out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
             else:
@@ -1089,6 +1092,8 @@ class InferenceMixin:
         array([1.245, 2.212])
         """
         check_alpha_ci(alpha_ci)
+        from surpyval.univariate.parametric._bound_check import function_advice
+
         from ._bootstrap import bound_method
 
         method = bound_method(self, "quantile_cb", method, bca=True)
@@ -1110,6 +1115,13 @@ class InferenceMixin:
         probs = np.broadcast_to(probs, (n,)).copy()
         rows = np.ascontiguousarray(np.broadcast_to(rows, (n, rows.shape[1])))
         ok = np.broadcast_to(~outside, (n,)) & ~np.isnan(probs)
+        warn_past_tested(
+            alpha_ci,
+            method,
+            lambda: function_advice(
+                self, "quantile", probs[ok], alpha_ci, bound, rows[ok]
+            ),
+        )
         if not ok.all():
             out = np.full((n, 2) if bound == "two-sided" else (n,), np.nan)
             if ok.any():

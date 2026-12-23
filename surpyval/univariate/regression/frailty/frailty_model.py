@@ -62,6 +62,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -502,6 +503,7 @@ class _SharedFrailty(
         method = check_bound_method(
             self, "param_cb", method, offered, **reasons
         )
+        warn_past_tested(alpha_ci, method)
         self._refuse_if_penalised()
         if name not in self.parameter_names:
             raise ValueError(
@@ -995,6 +997,7 @@ class FrailtyModel(_SharedFrailty):
         """
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
+        warn_past_tested(alpha_ci, method)
         return super().param_cb(
             name, alpha_ci, bound, method, n_boot, random_state
         )

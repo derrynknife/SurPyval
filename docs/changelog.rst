@@ -41,6 +41,15 @@ v0.35 (unreleased)
 
 **Changed.**
 
+- **How far a likelihood-ratio bound can be trusted is written down, and one
+  past 99% says so (#2067).** From 80% to 99% confidence, a likelihood-ratio
+  bound is right to within 0.1%, or it comes with a warning, apart from the
+  known limits listed in :doc:`Trusting a Bound`, of which truncated data are
+  the main one. Past 99% (``alpha_ci`` below 0.01, one-sided or two-sided) you
+  still get the bound, and now one warning a call: that these bounds are tested
+  up to 99%, and the ``bound_check`` call that checks this one, where there is
+  one. No bound changes, and Wald and bootstrap bounds do not give it. Code
+  that turns warnings into errors and asks for more than 99% should allow it.
 - **A Uniform's likelihood-ratio bounds on complete data come from a formula,
   not a search (#2066).** The likelihood region of ``n`` exact times is a
   triangle in ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``),

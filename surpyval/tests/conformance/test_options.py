@@ -1779,6 +1779,85 @@ def _advice_problems(call, named):
     return problems
 
 
+#: Cases whose likelihood-ratio bounds take a road of their own through a
+#: class that other cases stand for (a formula, an event count).
+_LR_OWN_ROAD = ("Uniform", "Binomial", "Bernoulli", "Weibull[offset]")
+
+
+def _lr_probe_params():
+    """One (case, bound method) pair for each method of each model class
+    that offers ``"lr"``, a fast one where there is one, and those of the
+    cases of :data:`_LR_OWN_ROAD`."""
+    chosen: dict = {}
+    for param in _method_probe_params():
+        case, name = param.values
+        kinds = {
+            spec.kwargs.get("method")
+            for spec in case.bounds
+            if spec.method == name
+        }
+        if "lr" not in kinds.union(also_offered(case, name)):
+            continue
+        if case.name == "IndependenceCopula":
+            continue  # (nothing to bound: its answers are known)
+        own = case.name if case.name in _LR_OWN_ROAD else None
+        key = (case.model_class, own, name)
+        if key not in chosen or (chosen[key].marks and not param.marks):
+            chosen[key] = param
+    return list(chosen.values())
+
+
+@pytest.mark.parametrize("case, name", _lr_probe_params())
+def test_cb_method_lr_past_the_tested_levels_says_so(case, name, monkeypatch):
+    # The likelihood-ratio bounds are tested up to 99% (#2067). A call for
+    # one past that says so once, on either side, with its level; a call at
+    # 99% does not, nor one for a bound of another kind.
+    probe = _probe(case, name)
+    method = getattr(probe.model, name)
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(kwargs)
+        return method(*args, **kwargs)
+
+    monkeypatch.setattr(probe.model, name, counted, raising=False)
+
+    def said(how, side, alpha):
+        calls.clear()
+        with warnings.catch_warnings(record=True) as caught, routing():
+            warnings.simplefilter("always")
+            try:
+                with _time_limit(_PROBE_SECONDS), np.errstate(all="ignore"):
+                    _call(
+                        case,
+                        probe.spec(how),
+                        probe.model,
+                        side,
+                        alpha,
+                        probe.fname,
+                        probe.event,
+                        probe.k,
+                    )
+            except (Routed, _StillComputing):
+                pass  # (the warning comes before the search)
+            except ValueError:
+                if how == "lr":
+                    raise
+        return [w for w in caught if "are tested up to" in str(w.message)]
+
+    sides = SIDES if probe.base.sides else ("two-sided",)
+    for side in sides:
+        got = said("lr", side, 0.005)
+        assert calls and len(got) == len(calls), (side, len(got), len(calls))
+        for w in got:
+            assert "tested up to 99%, and this one is at 99.5%" in str(
+                w.message
+            )
+            assert w.filename == __file__  # (the caller's own line)
+        assert said("lr", side, 0.01) == []
+    assert said("wald", "two-sided", 0.005) == []
+
+
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     """``method='bootstrap'`` always resamples the data, and

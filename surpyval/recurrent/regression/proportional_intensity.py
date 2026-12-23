@@ -45,7 +45,12 @@ from surpyval.utils.shapes import (
     numeric_array,
 )
 from surpyval.utils.units import label_axes
-from surpyval.utils.validation import BOUNDS, check_bound_method, check_option
+from surpyval.utils.validation import (
+    BOUNDS,
+    check_bound_method,
+    check_option,
+    warn_past_tested,
+)
 
 from ._tvc_evaluation import TVCEvaluationMixin, refuse_schedule
 
@@ -627,6 +632,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("cif_cb", method)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -707,6 +713,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("iif_cb", method)
+        warn_past_tested(alpha_ci, method)
         if method != "wald":
             return self._other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -863,6 +870,7 @@ class ProportionalIntensityModel(
         """
         self._check_inference()
         method = self._bound_kind("param_cb", method)
+        warn_past_tested(alpha_ci, method)
         names = self.parameter_names
         if name in names and self.aliased.size:
             k = names.index(name)

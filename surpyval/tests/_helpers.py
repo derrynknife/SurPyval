@@ -34,6 +34,12 @@ def quietly(fit, *args, **kwargs):
         return fit(*args, **kwargs)
 
 
+#: Of the warning that a likelihood-ratio bound is asked for past the levels
+#: SurPyval's are tested to (99%). A test of the search at such a level
+#: leaves this one warning out, and no other.
+PAST_TESTED = "SurPyval's likelihood-ratio bounds are tested up to"
+
+
 def dropped_row_messages(record):
     """The "Dropped ..." messages among the recorded warnings."""
     return [str(w.message) for w in record if "Dropped" in str(w.message)]

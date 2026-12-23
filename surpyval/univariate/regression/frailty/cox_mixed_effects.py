@@ -69,10 +69,12 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, collecting_warnings
 
@@ -1248,6 +1250,7 @@ class CoxMixedEffectsModel(
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         if name not in self.parameter_names:
             raise ValueError(
                 "Unknown parameter {!r}; expected one of {}. The variance "
@@ -1573,6 +1576,7 @@ class CoxMixedEffectsModel(
                 "not keep. Refit it with CoxMixedEffects.fit and bound the "
                 "fit."
             )
+        warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
         crit = float(chi2.ppf(1 - alpha_ci, 1)) / 2.0
         psi_hat = np.asarray(self._psi, dtype=float)
         top = engine.ilik(psi_hat)

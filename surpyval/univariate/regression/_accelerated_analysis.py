@@ -16,6 +16,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import warn_past_tested
+
 #: Boltzmann's constant in electronvolts per kelvin: exactly
 #: 1.380649e-23 J/K over 1.602176634e-19 J/eV (the SI since 2019).
 BOLTZMANN_EV = 1.380649e-23 / 1.602176634e-19
@@ -127,6 +129,13 @@ class AcceleratedLifeAnalysisMixin:
             )
         name, sign = found
         value = sign * float(self.params[self._parameter_index(name)])
+        from surpyval.univariate.parametric._bound_check import advice
+
+        warn_past_tested(
+            alpha_ci,
+            method,
+            lambda: advice(self, name, alpha_ci, "two-sided"),
+        )
         bounds = sign * np.asarray(
             (
                 self.param_cb(

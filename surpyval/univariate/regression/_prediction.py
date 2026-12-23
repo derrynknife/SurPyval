@@ -28,7 +28,10 @@ import numpy.typing as npt
 
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
-from surpyval.utils.validation import warn_outside_unit_interval
+from surpyval.utils.validation import (
+    warn_outside_unit_interval,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 
@@ -1103,6 +1106,7 @@ class RestrictedMeanMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "rmst_cb", method, bca=True)
+        warn_past_tested(alpha_ci, method)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         self._check_inference()
@@ -1781,6 +1785,7 @@ class RestrictedMeanMixin:
             instead = function_advice(
                 self, "mean", None, alpha_ci, bound, rows
             )
+            warn_past_tested(alpha_ci, method, lambda: instead)
             with bound_as_asked(instead=instead):
                 out = mean_cb_lr(self, rows, alpha_ci, bound)
         elif method in ("bootstrap", "bca"):
@@ -2539,6 +2544,7 @@ class ConditionalBoundsMixin:
 
         check_alpha_ci(alpha_ci)
         method = bound_method(self, "cs_cb", method, bca=True)
+        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "ff", "Hf"))
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)

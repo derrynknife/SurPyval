@@ -58,6 +58,7 @@ from surpyval.utils.validation import (
     no_covariance_error,
     option_error,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -2529,6 +2530,7 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("param_cb", method, bound)
+        warn_past_tested(alpha_ci, method)
         names = self.covariance_names
         if name not in names:
             raise option_error("name", name, names)
@@ -2754,6 +2756,7 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("cb", method, bound)
+        warn_past_tested(alpha_ci, method)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, CB_ON)
         t = np.atleast_1d(np.asarray(x, dtype=float))
@@ -2896,6 +2899,7 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("quantile_cb", method, bound)
+        warn_past_tested(alpha_ci, method)
         probs = np.atleast_1d(np.asarray(p, dtype=float))
         if probs.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))

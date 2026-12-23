@@ -85,9 +85,11 @@ from surpyval.test_planning.rate_ratio import (
 from surpyval.utils.data_formats import refuse_time_values
 from surpyval.utils.recurrent_utils import item_label, number_text
 from surpyval.utils.validation import (
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -1625,6 +1627,7 @@ def intervention_test(
         if hpp:
             scale_before, scale_after = exposure_before, exposure_after
         else:
+            warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
             scale_before = fit["scaled_before"]
             scale_after = fit["scaled_after"]
         evidence = _evidence(

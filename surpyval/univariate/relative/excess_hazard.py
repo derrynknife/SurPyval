@@ -100,6 +100,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
@@ -1071,6 +1072,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = _check_method(method, "param_cb")
+        warn_past_tested(alpha_ci, method)
         if name not in self._names:
             raise ValueError(
                 f"Unknown parameter {name!r}; the model's parameters are "
@@ -1159,6 +1161,7 @@ class ExcessHazard(InformationCriteriaMixin, SerialisableMixin):
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
         method = _check_method(method, "cb")
+        warn_past_tested(alpha_ci, method)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         t = np.asarray(x, dtype=float)
         rows = self._rows(Z)
