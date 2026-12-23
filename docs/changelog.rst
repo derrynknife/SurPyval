@@ -856,6 +856,11 @@ v0.35 (unreleased)
   1 ``LogNormal`` fit in 40. It was mostly short by less than 1e-4 of itself,
   but with a limited share as well a quantile's lower bound was 0.398 where it
   is -2.372. Such a bound now reaches its end and is confirmed there.
+- **``bound_check`` of a bound on a function of an ``ExpoWeibull`` looks at
+  both peaks of its likelihood (#2043).** A value that the level allows could
+  be called "outside", a right bound could end in "refit failed", and a short
+  bound could be called right (0.107 on ``sf`` where the bound is 0.0683, on 13
+  lives), mostly on a fit that ran off to a power law.
 
 v0.34 (22 December 2026)
 ------------------------
