@@ -254,7 +254,9 @@ chi-squared critical value with one degree of freedom: 3.8415 for a two-sided
 95% bound. The refit uses none of the code that searched for the bound, so
 the two are independent. A parameter is held by the ordinary ``fit``
 (``fixed=``); a function by a fit over every parameter that keeps the function
-at the bound.
+at the bound. Where the bound is measured from a limit of the family that fits
+better than the fit (an ``ExpoWeibull`` and a ``GeneralizedF`` can warn of one),
+so is the drop.
 
 .. jupyter-execute::
 

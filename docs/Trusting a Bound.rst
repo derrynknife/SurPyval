@@ -124,12 +124,26 @@ likelihood-ratio bound is the end of it.
        takes the bound. Elsewhere, compare the bound with the method named.
    * - ... *can be short of the region's extreme*, or *can be infinite where the
        region's extreme is not*
-     - The search is known to go wrong at times on this model, and nothing showed
-       whether it did here.
+     - The search is known to go wrong at times on this model, or on a fit like
+       this one, and nothing showed whether it did here.
      - The same.
    * - ... *could not be found; nan is returned*
      - The search failed. There is no number to use.
      - Another ``method=``, or a time or level less far out.
+   * - ... *the fit is not the maximum of the likelihood, and is outside the
+       region at this level* (a parameter)
+     - A simpler model that the family tends to fits so much better that, at
+       this level, the data reject the fit itself. There is no interval around
+       it.
+     - Fit the model that the fit's own warning names. At a higher level the
+       fit may be inside the region again, and have a bound.
+   * - ... *is at a level that rejects the fit itself* (a reliability, a life
+       or a mean)
+     - The same. The bound is over the models that the level does allow, near
+       the simpler one, so it can leave out the value at the fit. Where the
+       warning adds that it can be short, the search started from the fit and
+       may have missed some of them.
+     - The same.
    * - ... *is the edge of its space*
      - The data cannot say how large (or how small) the value might be, at this
        level.
@@ -151,6 +165,14 @@ likelihood-ratio bound is the end of it.
        where it is offered, can still say which values the data rule out. Or
        fit a simpler model: hold a parameter (``fixed=``), drop the offset or
        the covariate that ran off, or use the family the warning names.
+   * - *A local maximum* (when the model was fitted)
+     - The fit settled, but a simpler model that the family tends to fits
+       better. The estimates are sensible, not the best there are.
+       ``model.maximum`` says ``"local maximum"``.
+     - Fit the simpler model that the warning describes, or one with fewer
+       parameters, and compare. A Wald or a bootstrap bound describes the
+       reported fit only. A likelihood-ratio bound says that it can be short:
+       check it with ``bound_check``.
    * - *The Wald bound on the quantile is not to be trusted at every p*
      - The model says that only a share of the units ever fails, or that a
        share failed at 0, and the ``p`` asked for is within that share's own
@@ -262,10 +284,12 @@ of model.
 *Agrees* is said only of a best fit that was confirmed. Where the best fit is
 infinitely far away, as for some sides of a ``LogNormal`` with an offset, that
 may not be possible, and the answer is *not confirmed*: neither right nor
-wrong. And the refit starts from several points but cannot try every one, so on
-a model of three parameters or more a *past*, or in rare cases an *agrees*, can
-come from a fit that is not the best there is. *Short* is always shown by a fit
-that is inside the region.
+wrong. (Where the bound is measured from a limit of the family that fits better
+than the fit, as an ``ExpoWeibull``'s and a ``GeneralizedF``'s can be, so is
+the check.) And the refit starts from several points but cannot try every one,
+so on a model of three parameters or more a *past*, or in rare cases an
+*agrees*, can come from a fit that is not the best there is. *Short* is always
+shown by a fit that is inside the region.
 
 .. jupyter-execute::
     :hide-code:
@@ -303,9 +327,9 @@ it can matter, unless its entry says otherwise:
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
-  ``quantile_cb``, ``mean_cb`` and ``rmst_cb`` say so; ``cs_cb``, ``cb_tvc``,
-  ``rmst`` and ``rmst_diff`` do not. Compare with ``method="bootstrap"``
-  (#1987).
+  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
+  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
+  with ``method="bootstrap"`` (#1987).
 - *Additive hazards regressions,* ``direct_adjustment``. The adjusted survival
   can be above 1 where some of the rows averaged over have a negative cumulative
   hazard. The curve and its bounds say how many do (#2007).
@@ -316,11 +340,6 @@ it can matter, unless its entry says otherwise:
   pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
   and a multi-state model along one, do not say so. Give the times at which the
   path jumps (``CovariatePath.from_callable(..., breakpoints=...)``).
-- *DiscreteTimeRegression,* ``cb(method="bootstrap")``. Each refit's curve is
-  read at slightly the wrong covariate values, so the bounds are not quite those
-  of the refits: on one example of 60 units the logarithm of the cumulative
-  hazard was off by up to 0.08. Every such call says so. Use ``method="lr"``
-  (#1894).
 - *ExponentialAH with a constant among its covariates:* an intercept, say, or an
   indicator for every group. The baseline's rate is a constant too, and the
   search for a likelihood-ratio bound can stop short: on one data set 0.0071
@@ -365,17 +384,29 @@ it can matter, unless its entry says otherwise:
   can be short. ``bound_check`` can show that it is, but cannot confirm that
   it is not: it can miss the same part of the region, so it says *not
   confirmed* there. Compare with ``method="bootstrap"`` (#1872).
-- *The 4-parameter Beta,* where the data cannot rule out a shape
-  below 1. The likelihood is then unbounded, with an end of the support on the
-  smallest or the largest observation. A bound on a function (``cb``,
+- *The 4-parameter Beta,* where the data cannot rule out a shape below 1. The
+  likelihood is then unbounded, with an end of the support on the smallest or
+  the largest observation. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
   region: there is none. A bound on a parameter that such a fit leaves free is
   where the profile followed from the estimate ends, and values past it fit as
   well. Each of them says so. Hold the ends if you know them, or fit with
   ``how="MPS"`` and use its bootstrap bounds (#1872).
-- *ExpoWeibull.* The likelihood-ratio upper bound on the mean can be infinite
+- *ExpoWeibull,* the mean. The likelihood-ratio upper bound can be infinite
   where the right one is not: on one data set it is infinite at 96% and above,
   and the right one at 99% is 42.0. An infinite one says so (#2047).
+- *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
+  maximum"). The search for a likelihood-ratio bound starts at the fit, and can
+  miss a part of what the level allows. On 8 lives, the 95% upper bound on the
+  time by which 80% fail was 28.76, where the region reaches 29.88; on 23 units,
+  the 80% bounds on the time by which 10% fail were 3.47 and 5.35, where the
+  power law alone allows 2.10 to 5.56. Every such bound says that it can be
+  short, and ``bound_check`` shows whether it is
+  (:doc:`univariate/expo_weibull`).
+- *ExpoWeibull,* where the data allow its other limit, a Fréchet distribution.
+  A likelihood-ratio bound on a function that ends there is a little short,
+  with no warning: by 0.14% of its value at the most on the bounds measured
+  (#2084).
 
 **Slow:**
 

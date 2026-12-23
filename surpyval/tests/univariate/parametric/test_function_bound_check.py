@@ -240,20 +240,23 @@ def test_a_limited_failure_fits_short_bounds(
     assert check.status == ["agrees", "short"], check
 
 
-def test_an_additive_fit_with_a_redundant_column():
-    # #2049: the fit without the column has the right bounds
+def test_an_additive_fit_with_a_redundant_column(monkeypatch):
+    # #2049: the fit without the column has the right bounds. With it the
+    # search stops short on some processors and not on others, so the short
+    # bound is planted.
     rng = np.random.default_rng(0)
     group = rng.integers(0, 2, 40).astype(float)
     x = rng.exponential(10, 40).round(2) + 0.01
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = surv.ExponentialAH.fit(x, np.column_stack([group, 1 - group]))
-        check = model.bound_check(10.0, on="sf", Z=[1.0, 0.0])
         fewer = surv.ExponentialAH.fit(x, group)
     want = fewer.bound_check(10.0, on="sf", Z=[1.0])
     assert want.status == ["agrees", "agrees"], want
-    assert check.held[0] > want.held[0] + 0.01
-    assert check.status == ["short", "agrees"], check
+    for lower, says in ((want.held[0], "agrees"), (0.2286787, "short")):
+        _plant(monkeypatch, model, "sf", [lower, want.held[1]])
+        check = model.bound_check(10.0, on="sf", Z=[1.0, 0.0])
+        assert check.status == [says, "agrees"], check
 
 
 def test_a_beta4s_bound_is_never_confirmed(monkeypatch):

@@ -15,6 +15,7 @@ searches are not asked (``LikelihoodRatioMixin._lr_closed_form``).
 
 from __future__ import annotations
 
+import copy
 import functools
 import warnings
 from collections.abc import Callable
@@ -643,6 +644,27 @@ class ParametricSearches(EstimateAtOneHalf):
             fns, alpha_ci, bound, what, scale, limit_fns
         )
 
+    def _lr_inside(self, crit: float) -> ParametricSearches | None:
+        """The searches of the same model at a member well inside the
+        region at ``crit`` (a deviance of half of it or less), as the
+        family gives it (``dist._lr_inside``), kept for each level."""
+        find = getattr(self.model.dist, "_lr_inside", None)
+        if find is None:
+            return None
+        params = np.asarray(self.params, dtype=float)
+        key = (params.tobytes(), id(self.surv_data), float(crit))
+        kept = self.__dict__.setdefault("_lr_inside_kept", {})
+        if key not in kept:
+            most = self._lr_reference_nll() + crit / 4.0
+            with np.errstate(all="ignore"):
+                at = find(self._lr_raw_neg_ll, self._lr_limit_fits(), most)
+            if at is not None:
+                start = copy.copy(self.model)
+                start.params, start.hess_inv = at, None
+                at = start._lr_searches()
+            kept[key] = at
+        return kept[key]
+
     def __getattr__(self, name: str) -> Any:
         # The model's fit and the helpers the searches read
         # (``_FROM_MODEL``), as they are when asked: ``surv_data`` is set
@@ -699,6 +721,7 @@ class LikelihoodRatioMixin:
         surv_data: SurpyvalData
         dist: Any
         method: str
+        maximum: str
 
         def _ensure_surv_data(self) -> None: ...
 
@@ -839,26 +862,61 @@ class LikelihoodRatioMixin:
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
-        it, on a family known for it (its ``_lr_can_be_short`` says when):
-        the check after a search looks near the bound and within the limits
-        the search had, so it cannot see it. A bound that is infinite, 0 or
-        ``nan`` is not one that can be short, nor is a one-sided bound at
-        one half, the estimate."""
+        it, on a family known for it (its ``_lr_can_be_short`` says when)
+        and on a fit that a limit of the family is better than
+        (``_below_a_limit``): the check after a search looks near the
+        bound and within the limits the search had, so it cannot see it. A
+        bound that is infinite, 0 or ``nan`` is not one that can be short,
+        nor is a one-sided bound at one half, the estimate."""
         from ._bootstrap import _fixed
 
-        says = getattr(self.dist, "_lr_can_be_short", None)
         out = np.asarray(out, dtype=float)
-        if (
-            says is None
-            or (alpha_ci == 0.5 and bound != "two-sided")
-            or not np.any(np.isfinite(out) & (out != 0))
+        if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
+            np.isfinite(out) & (out != 0)
         ):
             return
-        why = says(_fixed(self))
+        how = "short of the region's extreme"
+        says = getattr(self.dist, "_lr_can_be_short", None)
+        why = None if says is None else says(_fixed(self))
+        if why is None:
+            how, why = self._below_a_limit(alpha_ci, bound, how)
         if why is not None:
-            self._warn_doubt(
-                where, alpha_ci, bound, "short of the region's extreme", why
+            self._warn_doubt(where, alpha_ci, bound, how, why)
+
+    def _below_a_limit(
+        self, alpha_ci: float, bound: str, how: str
+    ) -> tuple[str, str | None]:
+        """How the likelihood-ratio bounds of a fit that a limit of the
+        family is better than can be wrong (``how``: short), and why: the
+        likelihood has two peaks, the fit's and, higher, the limit's, and a
+        search from the first can miss a part of the region that the
+        second adds. Those of a limited-failure, zero-inflated or
+        hazard-ratio model are measured from the fit as well. The reason
+        is ``None`` for any other fit; for one that ran off to the limit,
+        which the search then starts next to; and at a level that the fit
+        is outside of, whose bounds say so themselves
+        (``EstimateAtOneHalf._told``)."""
+        fits_better = "a limit of the family fits better (see the fit's "
+        fits_better += "warning), and the "
+        if self._lr_extended() is not None:
+            if self.maximum != "local maximum":
+                return how, None
+            return f"too wide, or {how}", (
+                f"{fits_better}bound is measured and searched from the fit"
             )
+        searches = self._lr_searches()
+        if (
+            self.maximum == "no finite maximum"
+            or not searches._lr_reference_deviance() > 1e-3
+            or searches._lr_leaves_fit_out(
+                critical_value(*signed_side(alpha_ci, bound))
+            )
+        ):
+            return how, None
+        return how, (
+            f"{fits_better}search starts from the fit, so it can miss a "
+            "part of what the level allows"
+        )
 
     def _warn_may_be_finite(
         self, out: Any, where: str, alpha_ci: float, bound: str
