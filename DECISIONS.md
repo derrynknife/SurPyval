@@ -23,6 +23,7 @@ Design decisions made while working on the open issues, with the reason for each
 | Lloyd-Lipow and the discrete Crow-AMSAA are as they were. | proposed | None of 400 fits of each was short by 1e-6. | done |
 | A fit whose greatest likelihood is a step stays at the edge of what `b` can be, 5.6e-309. | proposed | The step itself is a limit no `b` that is a double reaches: the log-likelihood there is over 0.01 greater on 44% of 600 simulated modified Gompertz fits (at most 1.47), and on 0.7% of the Gompertz ones. | gap |
 ### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)
+| The likelihood-ratio bounds of a fit that moves need the search of #1831, which starts from every part of the region. | proposed | The profile is followed from the fit alone, and missed the other peak: an upper bound of 0.455 where the region reaches 0.492. With that search all 416 ends of the 104 fits that moved reach their region. | done |
 
 | Decision | By | Reason | Status |
 |---|---|---|---|

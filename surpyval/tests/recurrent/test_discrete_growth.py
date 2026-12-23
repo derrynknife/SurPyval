@@ -1023,7 +1023,9 @@ def test_gompertz_lr_bounds_widen_with_the_level():
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.05, 0.776388, 0.78016),
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.2, 0.756983, 0.759683),
         ([42, 46, 43, 32, 32, 27], 100, 7, 1, 0.01, 0.996522, 1.0),
-        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.43245),
+        # (0.43245 from the fit at a slow rise, 0.17 of log-likelihood lower;
+        # the exact end over such steps from this fit is 0.4350273)
+        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.435027),
     ],
 )
 def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
