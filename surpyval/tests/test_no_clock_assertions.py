@@ -28,9 +28,10 @@ SEARCH_RECORD = re.compile(r"__dict__(\[|\.get\()[\"']_lr_")
 CLOCKS = {
     "calibration": "the studies report their running times; not asserted",
     "conformance/test_options.py": (
-        "the option sweep's probes of a bound with an engine of its own "
-        "(OWN_ENGINES) stop at a time limit, a mechanism of the sweep; the "
-        "other probes stop where they reach an engine (routing.py)"
+        "every probe of a bound's method= runs under a time limit, a "
+        "mechanism of the sweep (most stop sooner, where they reach an "
+        "engine: routing.py), and a spelling still running where the kind "
+        "itself was quick ran something else"
     ),
     "multistate/test_parametric_panel_cycles.py": (
         "prints a timing for the record (-s); asserts nothing on it"

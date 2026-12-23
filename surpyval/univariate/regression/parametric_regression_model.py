@@ -797,6 +797,9 @@ class ParametricRegressionModel(
                         out.center.size, len(params) - k_dist
                     )
                 )
+        else:
+            # Fitted at Z = 0 always, one entry a stress column
+            out.center = np.zeros(out._n_covariates())
         restore_covariate_meta(out, model_dict)
 
         if "covariance" in model_dict:
@@ -2369,8 +2372,8 @@ class ParametricRegressionModel(
             What is bounded: ``"param"`` (:meth:`param_cb`, the default),
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
             (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
-            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
-            it.
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional

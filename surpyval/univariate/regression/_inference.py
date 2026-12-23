@@ -1237,6 +1237,14 @@ class InferenceMixin:
             step = signs * ndtri(1.0 - alpha) * se_t[..., None]
             out = t_hat[..., None] + step
             out = out if bound == "two-sided" else out[..., 0]
+        if self._share_kind == "limit":
+            # (past the share estimated to fail: infinite, as the estimate
+            # and a limited failure population's bounds are; it was nan)
+            never = np.isposinf(t_hat)
+            if never.any():
+                out = np.where(
+                    never[:, None] if out.ndim == 2 else never, np.inf, out
+                )
         if self._share_kind is not None:
             self._warn_quantile_at_share(
                 probs, out, Zc, params, cov, alpha_ci, bound, robust
