@@ -18,8 +18,9 @@ from __future__ import annotations
 import copy
 import functools
 import warnings
-from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
 import numpy.typing as npt
@@ -39,6 +40,7 @@ from surpyval._likelihood_ratio.search import (
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
+from surpyval.univariate._search_budget import ON_STEP
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -283,6 +285,25 @@ class ParametricProblem(LikelihoodProblem):
             _lean_ll_gradient(m.dist, self.lean_data(), theta),
             dtype=float,
         )
+
+    def gives_gradient(self) -> bool:
+        """Whether ``neg_ll_gradient`` gives the gradient: the family has
+        its density's (``dist._log_df_gradient``), and the likelihood is
+        of failure times alone, lean (``lean_data``)."""
+        if getattr(self.model.dist, "_log_df_gradient", None) is None:
+            return False
+        lean = self.lean_data()
+        return lean is not None and lean[0] is not None and not any(lean[1:5])
+
+    def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The exact gradient of the negative log-likelihood at core
+        parameters ``theta`` (``gives_gradient``)."""
+        if not self.gives_gradient():
+            return None
+        x, n = cast(tuple, self.lean_data())[0]
+        with np.errstate(all="ignore"):
+            g = self.model.dist._log_df_gradient(x, *theta)
+            return np.asarray(-(g * n).sum(axis=1), dtype=float)
 
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         """The declared ``(lower, upper)`` of each parameter the searches
@@ -992,7 +1013,9 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_inside(self, crit: float) -> ParametricSearches | None:
         """The searches of the same model at a member well inside the
         region at ``crit`` (a deviance of half of it or less), as the
-        family gives it (``dist._lr_inside``), kept for each level."""
+        family gives it (``dist._lr_inside``), kept for each level;
+        ``None`` where it gives none, or where the region there costs
+        more than the family allows (``InsideSearches``)."""
         find = getattr(self.model.dist, "_lr_inside", None)
         if find is None:
             return None
@@ -1002,11 +1025,14 @@ class ParametricSearches(EstimateAtOneHalf):
         if key not in kept:
             most = self._lr_reference_nll() + crit / 4.0
             with np.errstate(all="ignore"):
-                at = find(self._lr_raw_neg_ll, self._lr_limit_fits(), most)
+                at = find(
+                    self._lr_raw_neg_ll, self._lr_limit_fits(), most, params
+                )
             if at is not None:
                 start = copy.copy(self.model)
                 start.params, start.hess_inv = at, None
-                at = start._lr_searches()
+                at = InsideSearches(start, self)
+                at = at if at._lr_affordable(crit) else None
             kept[key] = at
         return kept[key]
 
@@ -1019,6 +1045,168 @@ class ParametricSearches(EstimateAtOneHalf):
             return getattr(self.__dict__["model"], name)
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
+
+
+class _OverBudget(Exception):
+    """A search has asked for more than its budget (``InsideSearches``)."""
+
+
+class InsideSearches(ParametricSearches):
+    """The searches of ``ParametricSearches`` from a member inside the
+    region, for a fit outside it (``ParametricSearches._lr_inside``).
+
+    They take the density's own gradient where the family has it
+    (``ParametricProblem.gives_gradient``). The searches from the fit take
+    differences, so that their bounds stay as they are to the last bit.
+
+    A family can set a budget (``dist._LR_INSIDE_BUDGET``), in likelihoods
+    and steps of the quantile's solver: for finding the region at a level,
+    and again for each side of each function's bound. Past the first the
+    bound is searched for from the fit, as without a member inside; past
+    the second that side is (``_from_the_fit``), and is ``nan``, with the
+    searches' warning, where that finds nothing either.
+    What is counted is what is asked for, whether it has been computed
+    before or not, so that a bound does not depend on the ones asked for
+    before it.
+
+    The start is one member. The limit can have several peaks inside the
+    region, and an end reached from another of them only is short, so with
+    a budget the bound's warning says that it can be."""
+
+    def __init__(self, model: Any, outside: ParametricSearches) -> None:
+        super().__init__(model)
+        #: The searches from the fit
+        self._outside = outside
+        self._budget: int | None = getattr(
+            model.dist, "_LR_INSIDE_BUDGET", None
+        )
+        self._lr_inside_can_be_short = self._budget is not None
+
+    @contextmanager
+    def _within_budget(self) -> Iterator[None]:
+        """Within it, what is asked for is counted, from none."""
+        left = None if self._budget is None else [self._budget]
+
+        def spend() -> None:
+            if left is not None:
+                left[0] -= 1
+                if left[0] < 0:
+                    raise _OverBudget
+
+        token = ON_STEP.set(None if left is None else spend)
+        try:
+            yield
+        finally:
+            ON_STEP.reset(token)
+
+    def _lr_neg_ll(self, theta: npt.NDArray) -> float:
+        spend = ON_STEP.get()
+        if spend is not None:
+            spend()
+        return super()._lr_neg_ll(theta)
+
+    def _lr_gives_gradient(self) -> bool:
+        """Whether ``_lr_neg_ll_gradient`` gives the gradient."""
+        return self._problem.gives_gradient()
+
+    def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """``ParametricProblem.neg_ll_gradient``."""
+        return self._problem.neg_ll_gradient(theta)
+
+    def _lr_affordable(self, crit: float) -> bool:
+        """Whether the region at ``crit`` is found within the budget (it is
+        kept, ``_lr_region``)."""
+        if self._budget is None:
+            return True
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(self.params)) if j not in held]
+        try:
+            with self._within_budget(), np.errstate(all="ignore"):
+                self._lr_region(free, crit)
+        except _OverBudget:
+            return False
+        return True
+
+    def _cb_lr_psi_bounds(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        want_lower: bool,
+        want_upper: bool,
+        *region: Any,
+        **options: Any,
+    ) -> tuple[float, float]:
+        """``ParametricSearches._cb_lr_psi_bounds``, each side within the
+        budget, or ``nan``. The sides are searched one at a time where
+        there is a budget, so that a side is the same whether the other is
+        asked for or not."""
+        ask = super()._cb_lr_psi_bounds
+        if self._budget is None:
+            return ask(
+                psi_of, free, crit, want_lower, want_upper, *region, **options
+            )
+        out = [np.nan, np.nan]
+        for k, want in enumerate((want_lower, want_upper)):
+            if not want:
+                continue
+            try:
+                with self._within_budget():
+                    sides = (k == 0, k == 1)
+                    out[k] = ask(
+                        psi_of, free, crit, *sides, *region, **options
+                    )[k]
+            except _OverBudget:
+                continue
+        return out[0], out[1]
+
+    def _from_the_fit(self, ask: Callable[[Any], Any], bound: str) -> Any:
+        """The bounds that ``ask`` has of these searches, with those not
+        found, where there is a budget, as it has them of the searches from
+        the fit."""
+        if self._budget is None:
+            return ask(super())
+        # (``EstimateAtOneHalf._told`` says that one can be ``nan``)
+        with ignoring_warnings():
+            found = np.asarray(ask(super()), dtype=float)
+        lost = np.isnan(found)
+        if not lost.any():
+            return found
+        theirs = self._lr_none_found(ask(self._outside), bound)
+        return np.where(lost, theirs, found)
+
+    def _cb_lr_at(
+        self,
+        t: Any,
+        on: str,
+        crit: float,
+        bound: str,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> Any:
+        """``ParametricSearches._cb_lr_at``, an end not found taken from
+        the searches from the fit."""
+        return self._from_the_fit(
+            lambda searches: searches._cb_lr_at(t, on, crit, bound, unsettled),
+            bound,
+        )
+
+    def _summary_cb_lr_at(
+        self,
+        fns: list,
+        crit: float,
+        bound: str,
+        what: str,
+        scale: tuple | None = None,
+        unsettled: list[tuple[int, float]] | None = None,
+    ) -> npt.NDArray:
+        """``ParametricSearches._summary_cb_lr_at``, an end not found
+        taken from the searches from the fit."""
+        return self._from_the_fit(
+            lambda searches: searches._summary_cb_lr_at(
+                fns, crit, bound, what, scale, unsettled
+            ),
+            bound,
         )
 
 
