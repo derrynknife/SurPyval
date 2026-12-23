@@ -33,6 +33,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq
 
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -71,6 +72,16 @@ WIDEST = 1e6
 #: How far off the estimate the other starts are, in standard errors, and
 #: those of a wider look.
 NEAR, FAR = (2.0,), (1.0, 4.0, 8.0)
+#: The places each of two coordinates is tried at in a look for another
+#: maximum (:meth:`_Surface.other_starts`), how far off the estimate the last
+#: is (of a log, or of 1e4 scales of another), and how much worse a place may
+#: be than the refit it is to better.
+PLACES, FARTHEST, WORSE = 41, 14.0, 1.0
+#: What is no evidence of a better maximum there: a place whose likelihood is
+#: known no better than ``KNOWN`` (:func:`_window_error`), or that is more
+#: than ``BEYOND`` from the estimate in a coordinate that is a log (a factor
+#: of 1e43), where a family's own formulas can overflow.
+KNOWN, BEYOND = 1e-5, 100.0
 #: The finite-difference steps, in the same units: of a gradient and of a
 #: second derivative.
 FIRST, SECOND = 1e-4, 1e-2
@@ -262,6 +273,49 @@ class _Surface:
                 for way in (-reach, reach):
                     z = self.start + way * self._spread[:, i]
                     yield np.clip(z, self.low, self.high), None
+
+    def other_starts(
+        self, gap: Callable[[npt.NDArray], float], than: float
+    ) -> list:
+        """The best places on the constraint, away from each other, whose
+        likelihood is no more than ``WORSE`` above ``than``: with two
+        coordinates the constraint is a line, which is looked along from end
+        to end. Nothing with any other number of them."""
+        if self.start.size != 2:
+            return []
+        places = []
+        for c, z, s in zip(self.coordinates, self.start, self._own_scale):
+            most = FARTHEST if c.log or c.logit else 1e4 * s
+            u = np.arcsinh(most / s)
+            at = z + s * np.sinh(np.linspace(-u, u, PLACES))
+            places.append(np.unique(np.clip(at, c.low, c.high)))
+        gaps = np.array(
+            [[gap(np.array([a, b])) for b in places[1]] for a in places[0]]
+        )
+        found: list[tuple[float, npt.NDArray]] = []
+        for i in (0, 1):
+            across, signs = places[1 - i], np.sign(gaps if i == 0 else gaps.T)
+            line = []
+            for a, row in zip(places[i], signs):
+
+                def held(b: float, a: float = a) -> float:
+                    return gap(np.array([a, b] if i == 0 else [b, a]))
+
+                for k in np.flatnonzero(row[:-1] * row[1:] < 0):
+                    b = brentq(held, across[k], across[k + 1], xtol=1e-6)
+                    z = np.array([a, b] if i == 0 else [b, a])
+                    line.append((self.value(z), z))
+            ends = [np.inf, *(f for f, _ in line), np.inf]
+            found += [
+                (f, z)
+                for k, (f, z) in enumerate(line)
+                if f <= min(ends[k], ends[k + 2]) and f < than + WORSE
+            ]
+        out: list[npt.NDArray] = []
+        for _, z in sorted(found, key=lambda p: p[0]):
+            if all(np.max(np.abs(z - o) / self._own_scale) > 1 for o in out):
+                out.append(z)
+        return out[:3]
 
     def scan(self, gap: Callable[[npt.NDArray], float]) -> list:
         """The refits on the constraint with an offset held too, at each of
@@ -675,6 +729,8 @@ class FunctionProblem:
         #: edge: 0, a quantile's all over the mass at 0 where some can fail
         #: before it. To hold it there is no constraint
         self.over_a_range: float | None = None
+        #: How far off the likelihood can be at given parameters
+        self.error: Callable[[npt.NDArray], float] = lambda theta: 0.0
 
     @property
     def surface(self) -> _Surface:
@@ -741,6 +797,38 @@ class FunctionProblem:
         """The best of the refits started further out."""
         with ignoring_warnings(), np.errstate(all="ignore"):
             return self._best(self._gap(value), self.surface.around(FAR))
+
+    def hold_elsewhere(
+        self,
+        value: float,
+        than: float,
+        gap: Callable[[npt.NDArray], float] | None = None,
+    ) -> Refit | None:
+        """The best of the refits started at the other places on the
+        constraint, by a look along it (:meth:`_Surface.other_starts`), where
+        the refit so far has the ``neg_ll`` ``than``. ``gap`` is another
+        constraint to hold in place of the function. A place where the
+        likelihood is not known (``KNOWN``, ``BEYOND``) counts as one with
+        none: far from the estimate the rounding of a window's probability
+        can pass for a better fit."""
+        surface = self.surface
+        plain = surface.neg_ll
+        logs = [c.log or c.logit for c in surface.coordinates]
+
+        def known(theta: npt.NDArray) -> float:
+            off = np.abs(surface.moved(theta) - surface.start)[logs]
+            if np.any(off > BEYOND) or not self.error(theta) <= KNOWN:
+                return np.inf
+            return plain(theta)
+
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            gap = gap or self._gap(value)
+            surface.spent, surface.neg_ll = 0, known
+            try:
+                starts = surface.other_starts(gap, than)
+                return self._best(gap, [(z, None) for z in starts])
+            finally:
+                surface.neg_ll = plain
 
     def _best(self, gap: Callable, starts: Any) -> Refit | None:
         """The best of the refits from each of ``starts``."""
@@ -933,6 +1021,36 @@ def _known_ends(
     return start, end
 
 
+def _window_error(
+    dist: Any, data: Any, theta: npt.NDArray, gamma: float
+) -> float:
+    """How far off the negative log-likelihood of ``data`` can be at the
+    distribution's parameters ``theta`` by rounding in the probabilities of
+    the windows the lives were seen in or are known to be in: each is the
+    difference of two values of ``ff``, or of ``sf``, whichever are the
+    smaller, and has lost the digits that the two share."""
+    total = 0.0
+    for low, high, n in (
+        (data.tl_unique, data.tr_unique, data.n_t_unique),
+        (data.x_il, data.x_ir, data.n_i),
+    ):
+        if not len(n):
+            continue
+        low, high = (np.asarray(v, dtype=float) - gamma for v in (low, high))
+        a, b = np.isfinite(low), np.isfinite(high)
+        # (an end that is missing: nothing before it, or after it)
+        F0, S0 = np.zeros(len(low)), np.ones(len(low))
+        F1, S1 = np.ones(len(low)), np.zeros(len(low))
+        F0[a], S0[a] = dist.ff(low[a], *theta), dist.sf(low[a], *theta)
+        F1[b], S1[b] = dist.ff(high[b], *theta), dist.sf(high[b], *theta)
+        by_sf = S0 < F1
+        size = np.where(by_sf, S0, F1)
+        apart = np.where(by_sf, S0 - S1, F1 - F0)
+        lost = 4.0 * np.finfo(float).eps * size / np.abs(apart)
+        total += float(np.sum(np.asarray(n) * np.where(a & b, lost, 0.0)))
+    return total
+
+
 def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     """The held refits of a function of a ``Parametric`` model, over every
     parameter that was estimated: the distribution's, the offset, the
@@ -1055,7 +1173,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
             out.append(np.array(_bootstrap._point(fit), dtype=float))
         return out
 
-    problem = _problem(
+    out = _problem(
         on,
         x,
         estimate,
@@ -1067,9 +1185,12 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         call,
         other_offsets,
     )
+    out.error = lambda theta: _window_error(
+        dist, data, theta[1 : 1 + k], float(theta[0])
+    )
     if on == "quantile" and model.zi and early:
-        problem.over_a_range = 0.0
-    return problem
+        out.over_a_range = 0.0
+    return out
 
 
 def _named(model: Any) -> Callable[[str, Any], Any]:

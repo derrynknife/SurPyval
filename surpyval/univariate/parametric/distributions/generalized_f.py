@@ -20,6 +20,7 @@ from surpyval.utils.no_maximum import estimates_only_active, warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from ._generalized_f_life import mean_residual_life
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
@@ -1177,6 +1178,20 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         4.926465
         """
         return self.moment(1, mu, sigma, Q, P)
+
+    def _mrl_inside(self, x: Any, *params: Any) -> Any:
+        """By one fixed rule on the density (``_generalized_f_life``), and
+        by the integral of the survival function where that has no
+        value."""
+        mu, sigma, Q, P = params
+        delta, s1, s2 = (float(v) for v in _shapes(Q, P))
+        out = onp.array(
+            [mean_residual_life(t, mu, sigma, delta, s1, s2) for t in x]
+        )
+        rest = ~onp.isfinite(out)
+        if rest.any():
+            out[rest] = super()._mrl_inside(x[rest], *params)
+        return out
 
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return np.log(x)

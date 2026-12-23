@@ -731,3 +731,65 @@ def test_a_vine_names_the_pairs_whose_nu_ran_off():
     message = str(said[0].message)
     for name, gone, value in zip(vine.parameter_names, off, se):
         assert (repr(name) in message) == gone == np.isnan(value)
+
+
+def test_the_bootstrap_gives_no_variance_to_a_nu_that_ran_off():
+    # nu's was that of the few refits where it did not (or 1.9e31, in a
+    # vine), and rho's came from those few too: 0.017, for a Wald 0.037.
+    x, _ = _no_tail_dependence(7, 2, 0.8, False)
+    margins = [sp.LogNormal] * 2
+    with pytest.warns(UserWarning, match="nu grows without bound"):
+        model = StudentT.fit(x, margins=margins)
+    limit = Gaussian.fit(x, margins=margins)
+    ask = dict(method="bootstrap", n_boot=40, random_state=0)
+    with pytest.warns(UserWarning, match="No variance for 'nu'") as said:
+        cov = model.covariance(margins=True, **ask)
+    named = [w for w in said if "No variance" in str(w.message)]
+    assert len(named) == 1 and named[0].filename == __file__
+    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
+    # The same resamples, each refitted: the margins' part is the same
+    others = np.delete(np.delete(cov, 1, axis=0), 1, axis=1)
+    expected = limit.covariance(margins=True, **ask)
+    np.testing.assert_allclose(others[1:, 1:], expected[1:, 1:], rtol=1e-6)
+    assert np.sqrt(others[0, 0] / expected[0, 0]) == pytest.approx(1, abs=0.2)
+
+
+def test_the_bootstrap_covariance_leaves_out_what_ran_off():
+    from types import SimpleNamespace
+
+    from surpyval.multivariate.parametric.copula._bootstrap import Refits
+
+    def covariance(rows, finite, *run_off):
+        models = [
+            SimpleNamespace(
+                _parameter_layout=lambda row=row: SimpleNamespace(
+                    values=row, run_off=row > 1e9
+                )
+            )
+            for row in rows
+        ]
+        refits = Refits(models, np.array(finite), len(rows), 0, 0, 0)
+        return refits.covariance(np.array(run_off))
+
+    # rho, nu, and another pair's nu
+    rows = np.array(
+        [
+            [0.1, 4.0, 1.0],
+            [0.4, 6.0, 3.0],
+            [0.2, 1e14, 2.0],
+            [0.3, 1e13, 1e14],
+            [0.9, 5.0, 9.0],
+        ]
+    )
+    finite = [True, True, False, True, False]
+    # No nu ran off in the fit: the refits where one did are left out
+    cov = covariance(rows, finite, False, False, False)
+    np.testing.assert_array_equal(cov, np.cov(rows[:2], rowvar=False))
+    # The first did: those refits are as good as the others, but for one
+    # where the second, inside in the fit, ran off
+    cov = covariance(rows, finite, False, True, False)
+    assert np.isnan(cov[1]).all() and np.isnan(cov[:, 1]).all()
+    want = np.cov(rows[:3, [0, 2]], rowvar=False)
+    np.testing.assert_allclose(cov[np.ix_([0, 2], [0, 2])], want)
+    # Fewer than two refits left
+    assert np.isnan(covariance(rows[2:4], [True] * 2, *[False] * 3)).all()
