@@ -183,6 +183,9 @@ v0.35 (unreleased)
   said that such a fit is the best one on that edge. It can be below it: on 77
   of 200 random small data sets, by up to 8.3 in log-likelihood. The estimates
   are unchanged.
+- **The first likelihood-ratio bound of a parametric fit no longer loads pandas
+  and the regression models (#2043).** It takes about half a second and 95 MB
+  less. Nor do ``bound_check`` and ``coverage_check``.
 
 **Fixed.**
 
@@ -839,6 +842,28 @@ v0.35 (unreleased)
   still be short, and warn. The 99% upper bound on the expected events of the
   issue's example is 1.4928; it was 1.1751. These bounds take about 1.7 times
   as long, and the first on a fit, where it took 0.2 to 0.3 s, up to 3 s.
+- **A Student-t copula whose** ``nu`` **runs off to the Gaussian copula keeps
+  its other standard errors (#2043).** They, and the Wald bounds, are those
+  with ``nu`` held there; they could be ``nan``, or wrong (0.026 for 0.033 on
+  one fit). ``nu`` itself has none. A vine with a Student-t pair does the same,
+  and its warning names each ``nu`` that ran off.
+- **The mean of a regression whose lives are very close together is right
+  (#2043).** ``mean()``, and ``mean_tvc()`` at covariates that do not change,
+  could be off by up to the spread of the lives, with no warning, where nearly
+  all of them end next to a power of 2: 1024.000 for 1023.923 on 20 lives.
+  Other means do not change.
+- **Far bounds of an offset model are searched for along the family's ridge
+  (#2043).** On a ``LogNormal``, ``Weibull``, ``Gamma`` or ``LogLogistic`` with
+  an offset, a likelihood-ratio bound on a function (``cb``, ``cs_cb``,
+  ``quantile_cb``) could end short and warn that it was not confirmed, on about
+  1 ``LogNormal`` fit in 40. It was mostly short by less than 1e-4 of itself,
+  but with a limited share as well a quantile's lower bound was 0.398 where it
+  is -2.372. Such a bound now reaches its end and is confirmed there.
+- **``bound_check`` of a bound on a function of an ``ExpoWeibull`` looks at
+  both peaks of its likelihood (#2043).** A value that the level allows could
+  be called "outside", a right bound could end in "refit failed", and a short
+  bound could be called right (0.107 on ``sf`` where the bound is 0.0683, on 13
+  lives), mostly on a fit that ran off to a power law.
 
 v0.34 (22 December 2026)
 ------------------------
