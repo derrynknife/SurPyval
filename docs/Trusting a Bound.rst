@@ -152,6 +152,13 @@ likelihood-ratio bound is the end of it.
      - The search is known to go wrong at times on this model, or on a fit like
        this one, and nothing showed whether it did here.
      - The same.
+   * - ... *this level also allows a separate range further out* (an
+       ``ExpoWeibull``)
+     - The bound is the end of the range around the estimate, as it should be.
+       Values past a gap are not rejected either: a simpler model that the
+       family tends to fits the data about as well.
+     - Where it gives a ``bound_check`` call, do it to see the range. If the
+       further values matter to your decision, plan for them too.
    * - ... *are tested up to 99%, and this one is at* ...
      - You asked for a level past 99%. The bound may well be right, but nothing
        has checked it so far out.
@@ -242,13 +249,14 @@ says less.
   is found by walking out from the estimate to the first value that is rejected
   on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II fit's
   ``alpha`` on a small data set has the 90% set [2.8, 6.9] and [11.25, 17.92],
-  and the interval [11.25, 17.92]. An ExpoWeibull fitted to few lives can have
-  a second range near a simpler model: on 15 lives, the 80% bounds on the time
-  by which 10% fail were 0.208 and 1.55, and the second range went down to
-  0.130 (#2091). ``bound_check`` calls that lower bound short. Finding every
-  piece would need a global search, which is not done. A bound on a function
-  (``cb``, ``quantile_cb``, ``mean_cb``) is one piece of that function's values
-  in the same way.
+  and the interval [11.25, 17.92]. Finding every piece would need a global
+  search, which is not done. A bound on a function (``cb``, ``quantile_cb``,
+  ``mean_cb``) is one piece of that function's values in the same way: two
+  ranges that overlap in those values are one piece, though the parameters
+  behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
+  second range near a simpler model, a power law. Where the two overlap, the
+  bound goes to the end of both; where values between them are rejected, a
+  warning says that there is a second, and gives its ends where it can (#2091).
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
@@ -413,9 +421,9 @@ it can matter, unless its entry says otherwise:
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
   ends were found, 1.4% short at 99% and 0.8% at 80%, besides 696 that were not
-  short. With covariates and few subjects it is not: in 30 simulated studies of
-  25 to 45 subjects, 16 of 1,080 ends were short, the worst at 0.189 where the
-  region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
+  short. With covariates and few subjects it is more common: in 42 simulated studies
+  of 25 to 45 subjects, 5 of 1,512 ends were short, one of them 0.540 where the
+  region reaches 0.572. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
 - *A distribution with an offset, at a level whose likelihood-ratio region
@@ -450,9 +458,7 @@ it can matter, unless its entry says otherwise:
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum"). The search for a likelihood-ratio bound starts at the fit, and can
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
-  time by which 80% fail was 28.76, where the region reaches 29.88; on 23 units,
-  the 80% bounds on the time by which 10% fail were 3.47 and 5.35, where the
-  power law alone allows 2.10 to 5.56. A fit that ran all the way to the power
+  time by which 80% fail was 28.76, where the region reaches 29.88. A fit that ran all the way to the power
   law ("No finite maximum") has the same fault from the other side: on another 8
   lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
   region reaches 26.5. Every such bound says that it can be short, and
