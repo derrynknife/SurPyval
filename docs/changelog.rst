@@ -1106,6 +1106,11 @@ v0.35 (unreleased)
   ``Exponential``, a ``Rayleigh`` and others can fall without limit, and the
   lower bound with it: it was given as about -3e7, with no warning, where the
   end is minus infinity.
+- **``mrl`` before 0 of a zero-inflated model with a positive offset and a
+  hazard ratio counts the units dead on arrival as failed at 0 (#2043).** They
+  counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
+  f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
+  bounds of ``mrl_cb`` there.
 
 v0.34 (22 December 2026)
 ------------------------
