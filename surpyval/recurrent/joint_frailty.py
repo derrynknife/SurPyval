@@ -33,9 +33,11 @@ log-normal one (``log u ~ N(0, theta)``).
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import functools
 import warnings
+from collections.abc import Iterator
 from typing import Any
 
 import autograd.numpy as anp
@@ -184,6 +186,80 @@ class FrailtyIntegralWarning(UserWarning):
 _NOT_FOUND: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
     "joint_frailty_not_found", default=None
 )
+
+
+#: What each likelihood of the likelihood-ratio search under way met
+#: (``_said_of_the_region``): ``(parameters, value, entries)``, ``value``
+#: ``None`` for a function of the parameters. ``None`` outside a search.
+_TRIALS: contextvars.ContextVar[list[Any] | None] = contextvars.ContextVar(
+    "joint_frailty_trials", default=None
+)
+
+
+def _at_trial(evaluate: Any, params: Any, keep: bool = True) -> Any:
+    """``evaluate(params)``; in a likelihood-ratio search, what its frailty
+    integrals could not resolve is kept with the parameters (``keep``), not
+    recorded."""
+    trials = _TRIALS.get()
+    if trials is None:
+        return evaluate(params)
+    met: list[Any] = []
+    token = _NOT_FOUND.set(met)
+    try:
+        value = evaluate(params)
+    finally:
+        _NOT_FOUND.reset(token)
+    if met and keep:
+        at = np.array(params, dtype=float)
+        trials.append((at, value if isinstance(value, float) else None, met))
+    return value
+
+
+@contextlib.contextmanager
+def _said_of_the_region(
+    region: Any, alpha_ci: float, bound: str
+) -> Iterator[None]:
+    """A likelihood-ratio search, of whose frailty integrals that could not
+    be resolved only those that bear on the bound are said: at parameters
+    the level allows, or, where there is no likelihood to tell (``nan``),
+    at parameters among those it allows (in the box about every such point
+    the searches met, half as wide again on each side). A search's trial
+    step can go far out, to a shape of 1e54, and step back: the bound does
+    not rest on it."""
+    outer = _NOT_FOUND.get()
+    trials: list[Any] = []
+    token = _TRIALS.set(trials)
+    try:
+        yield
+    finally:
+        _TRIALS.reset(token)
+        if trials and outer is not None:
+            best = float(region.neg_ll(region.params))
+            tail = alpha_ci if bound == "two-sided" else 2.0 * alpha_ci
+            most = best + 0.5 * chi2.ppf(1.0 - min(tail, 1.0), 1) + 0.01
+            kept = region.__dict__.get("_lr_nll_memo", (None, {}))[1]
+            allowed = [region.params]
+            allowed += [np.frombuffer(k) for k, v in kept.items() if v <= most]
+            box = _on_logs(np.array(allowed))
+            low, high = box.min(axis=0), box.max(axis=0)
+            width = 0.5 * (high - low)
+            for at, value, met in trials:
+                if value is None:
+                    value = kept.get(at.tobytes(), np.nan)
+                there = _on_logs(at)
+                among = np.all(
+                    (there >= low - width) & (there <= high + width)
+                )
+                if value <= most or (np.isnan(value) and among):
+                    outer.extend(met)
+
+
+def _on_logs(params: npt.NDArray) -> npt.NDArray:
+    """The parameters with the four baselines' on their logs."""
+    out = np.array(params, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out[..., :4] = np.log(out[..., :4])
+    return out
 
 
 def _not_found(
@@ -1400,7 +1476,10 @@ class _FloatLikelihood:
         self.lik = lik
 
     def __call__(self, params: Any) -> float:
-        return float(self.lik(np.asarray(params, dtype=float)))
+        return _at_trial(self._value, np.asarray(params, dtype=float))
+
+    def _value(self, params: npt.NDArray) -> float:
+        return float(self.lik(params))
 
 
 #: ``theta`` counts as 0 for its own derivative (``_LikelihoodGradient``)
@@ -1458,7 +1537,12 @@ class _LikelihoodGradient:
         return -total if at[4] * size < _SMALL_THETA else None
 
     def __call__(self, params: Any) -> npt.NDArray:
-        at = np.asarray(params, dtype=float)
+        # (its integrals are the likelihood's at the same parameters)
+        return _at_trial(
+            self._value, np.asarray(params, dtype=float), keep=False
+        )
+
+    def _value(self, at: npt.NDArray) -> npt.NDArray:
         with np.errstate(all="ignore"):
             out = np.array(_ag_grad(self.lik)(at), dtype=float)
             near = self._near_zero(at)
@@ -2874,7 +2958,15 @@ class JointFrailtyModel(
                 self._parameter_bounds(),
                 set((6 + aliased).tolist()),
                 cov,
-                neg_ll_grad=_LikelihoodGradient(self._lik),
+                # (a fit that is no verified maximum is searched by
+                # differences: on one, far out along a valley, the solves
+                # by the gradient stopped short of each profile's minimum,
+                # and a lower end of 1.49 came out as 0, with a warning)
+                neg_ll_grad=(
+                    _LikelihoodGradient(self._lik)
+                    if self.maximum == "verified"
+                    else None
+                ),
             )
             # (where the frailty integral could not be resolved, a crossing
             # is not kept: ``_GUARD_HITS``)
@@ -2933,7 +3025,7 @@ class JointFrailtyModel(
         uj = None if u is None else u[j : j + 1]
 
         def f(t: npt.NDArray, theta: npt.NDArray) -> npt.NDArray:
-            return self._f(name, theta, t, z, uj)
+            return _at_trial(lambda at: self._f(name, at, t, z, uj), theta)
 
         return f
 
@@ -2988,7 +3080,10 @@ class JointFrailtyModel(
         from surpyval._likelihood_ratio.check import bound_as_asked
 
         # (a warning names the side asked for on sf)
-        with bound_as_asked(bound, instead=_LR_CHECK):
+        with (
+            bound_as_asked(bound, instead=_LR_CHECK),
+            _said_of_the_region(region, alpha_ci, bound),
+        ):
             out = np.concatenate(
                 [
                     lr_function_cb(
@@ -3461,8 +3556,12 @@ class JointFrailtyModel(
         if method == "lr":
             from surpyval._likelihood_ratio.check import bound_as_asked
 
-            with bound_as_asked(instead=_LR_CHECK):
-                return profile_bounds(self._region(), name, alpha_ci, bound)
+            region = self._region()
+            with (
+                bound_as_asked(instead=_LR_CHECK),
+                _said_of_the_region(region, alpha_ci, bound),
+            ):
+                return profile_bounds(region, name, alpha_ci, bound)
         if np.isnan(self.params[idx]):
             # not determined by the fit itself, as by every method
             return np.full(2 if bound == "two-sided" else 1, np.nan)

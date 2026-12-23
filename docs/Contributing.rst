@@ -447,10 +447,11 @@ likelihood region, on likelihoods written in the script. It uses nothing of
 end that came without a warning, and is not a known limit
 (:doc:`Trusting a Bound`), turns the ``lr-bounds`` job of
 ``.github/workflows/calibration-weekly.yml`` red, and so does a call that
-raised or did not finish, or a data set with no result. That is a finding
-to report; it blocks nothing. The seed is the ISO year and week, and the log
-gives the data, the call, both numbers and the command that runs one data
-set again:
+raised or did not finish, or a data set with no result. (The refusal of an
+offset fit whose likelihood is unbounded is counted by itself.) That is a
+finding to report; it blocks nothing. The seed is the ISO year and week, and
+the log gives the data, the call, both numbers and the command that runs one
+data set again:
 
 .. code-block:: bash
 
