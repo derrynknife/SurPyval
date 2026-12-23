@@ -30,7 +30,7 @@ import numpy as onp
 import numpy.typing as npt
 from scipy.special import ndtr, ndtri, poch, stdtr
 
-from surpyval.utils.linalg import _curvature_steps, numerical_hessian
+from surpyval.utils.linalg import curvature_scales, numerical_hessian
 from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.rng import as_generator
 from surpyval.utils.units import takes_unit
@@ -256,13 +256,9 @@ class EllipticalCopulaND(Copula):
 
         centre = onp.zeros(entries)
         with onp.errstate(all="ignore"):
-            here = f(centre)
-            steps = (
-                _curvature_steps(f, centre, here, _MAXIMUM_STEP)
-                if onp.isfinite(here)
-                else None
-            )
-            if steps is None:
+            # (the change at which 100 f rises by one half: a tenth of f's)
+            steps = curvature_scales(lambda e: f(e) / _MAXIMUM_STEP**2, centre)
+            if not onp.all(onp.isfinite(steps)):
                 return False
             H = numerical_hessian(f, centre, steps) * onp.outer(steps, steps)
             g = onp.array(
