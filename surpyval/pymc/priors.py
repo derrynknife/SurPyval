@@ -55,7 +55,7 @@ def prior_from_model(
     model : Parametric
         A fitted model with a covariance (``model.covariance()``), such as
         ``surpyval.Weibull.fit(x, c)``; not one with an offset, a
-        limited-failure proportion or zero inflation.
+        limited-failure proportion, zero inflation or a hazard ratio.
     name : str, optional
         The prefix of the variables added; default the distribution's
         name in lower case (``"weibull"``). The prior is ``{name}_z``, the
@@ -102,6 +102,15 @@ def prior_from_model(
                 "carry. Fit the old data without it, or build the prior "
                 "with prior_from_spec."
             )
+    hr = float(getattr(model, "hr", 1))
+    if hr != 1:
+        raise ValueError(
+            f"{what}: the model has a hazard ratio (hr = {hr:g}), which this "
+            "prior does not carry: its parameters are those of the lives "
+            "without the ratio. If the new lives have the same ratio, fit "
+            "the old data without hr= and pass that fit. If they do not, "
+            "build the prior with prior_from_spec."
+        )
     weight = float(weight)
     if not (0 < weight <= 1):
         raise ValueError(

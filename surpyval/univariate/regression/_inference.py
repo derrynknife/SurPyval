@@ -150,7 +150,9 @@ class InferenceMixin:
             self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
         ) -> Any: ...
 
-        def _warn_wald_past_support(self, *args: Any) -> None: ...
+        def _warn_wald_past_support(
+            self, *args: Any, **kwargs: Any
+        ) -> None: ...
 
     # -- confidence bounds -------------------------------------------------
 
@@ -955,6 +957,10 @@ class InferenceMixin:
         params, center, cov = self._wald_state(robust, cluster, method)
         Zp = self._centred(self._prepare_Z(Z), center)
         read = self._at_centre_where_rounded(x, rows, center)
+        until = np.broadcast_to(
+            np.asarray(x, dtype=float).reshape(-1),
+            (max(np.size(x), rows.shape[0]),),
+        )
 
         if on in ("hf", "df"):
             fn = read(self.model.hf if on == "hf" else self.model.df)
@@ -966,7 +972,16 @@ class InferenceMixin:
                 log_transformed_cb(est, se, alpha_ci, bound), outside
             )
             self._warn_wald_past_support(
-                "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+                "cb",
+                rows,
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+                outside,
+                until=until,
             )
             return out
 
@@ -1000,7 +1015,16 @@ class InferenceMixin:
             outside,
         )
         self._warn_wald_past_support(
-            "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+            "cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            outside,
+            until=until,
         )
         return out
 
@@ -1214,12 +1238,28 @@ class InferenceMixin:
             step = signs * ndtri(1.0 - alpha) * se_t[..., None]
             out = t_hat[..., None] + step
             out = out if bound == "two-sided" else out[..., 0]
+        if self._share_kind == "limit":
+            # (past the share estimated to fail: infinite, as the estimate
+            # and a limited failure population's bounds are; it was nan)
+            never = np.isposinf(t_hat)
+            if never.any():
+                out = np.where(
+                    never[:, None] if out.ndim == 2 else never, np.inf, out
+                )
         if self._share_kind is not None:
             self._warn_quantile_at_share(
                 probs, out, Zc, params, cov, alpha_ci, bound, robust
             )
         self._warn_wald_past_support(
-            "quantile_cb", rows, out, params, center, cov, alpha_ci, bound
+            "quantile_cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            until=np.max(np.reshape(out, (rows.shape[0], -1)), axis=1),
         )
         return out
 
