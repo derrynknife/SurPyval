@@ -15,6 +15,13 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The likelihood-ratio bound on an incidence that has levelled off (23 Dec 2026, #2167)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `lr_curve` (`competing_risks/parametric/_bounds.py`) searches every estimate strictly between 0 and 1 (0 and `inf` for a cumulative hazard). It no longer takes the model's own `cif(inf)` as the most the value can be. | proposed | `cif(inf)`, a cause's share of the failures in the end, is an estimate like any other. Once the other causes have ended every unit the incidence equals it to rounding, and the bound came back as the estimate, in silence, on 16 of 36 random samples. | done |
+| A bound that is the estimate itself is warned of where one standard error in some free parameter moves the value (`moves`): where a search did not leave the estimate, on the scale it searched (the logit or the log); and at an end of the scale, by more than 1e-9 from a 0 or 1e-3 from a 1, as a probability, as many standard errors away as the bound is. With one cause, an incidence that is 1 to rounding takes the bounds of the all-cause `ff`, which it is. The warning names a bound that the model has. The restricted mean time lost does the same. | proposed | An incidence of 0 at time 0, or of 1 with one cause at `inf`, is known and stays silent; an estimate that is 0 or 1 by rounding alone is not. | done |
+
 ### Text that spells numbers, in a formula (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
@@ -465,7 +472,7 @@ What `scripts/bounds_matrix.py` does to a call before the page (`docs/Bounds Mat
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | `AdditiveHazardsFitter.Hf` at `x = inf` is the limit of `H_0(x) + x beta'Z`: `H_0` grows like `x h_0(inf)`, so `H` grows like `x (h_0(inf) + beta'Z)`, with `h_0(inf)` the baseline's own `hf_dist(inf)`. It is `+inf` where that limiting hazard is positive, `-inf` where it is negative (outside the support, `nan` with the existing warning in a model's predictions), `H_0(inf)` where `beta'Z` is 0, and `nan` where the limiting hazard is exactly 0 and `beta'Z` is not (the limit then depends on more than the hazard). Finite `x` takes the old expression, bit for bit. | proposed | `inf - inf` gave `nan` for every row with `beta'Z < 0`, and `inf * 0` for every row with `beta'Z = 0` (any baseline at `Z = 0`), so `cif(inf)` and `probability_of_cause` of such a cause were `nan`, though the incidence has a finite limit. Fixed where the model computes it, not in its callers. | done |
-| `lr_curve` (`competing_risks/parametric/_bounds.py`) takes a ceiling that is not a number as the scale's own (1 on a cumulative incidence, `inf` on a cumulative hazard), and searches the point. No warning: the ceiling only tells a certain value (both bounds the estimate, as documented) from one with a band; the search on the logit or log scale needs no other, and every searched point goes through the likelihood-ratio check after its search. The skip for an estimate of exactly 0, or at a known ceiling, stays. | proposed | No likelihood-ratio bound is silent (19 Dec 2026): a `nan` ceiling made `0 < est < nan` false, so the point was given as `[est, est]` with no search and no check. A fix outside the shared search, which gets no change. | done |
+| `lr_curve` (`competing_risks/parametric/_bounds.py`) takes a ceiling that is not a number as the scale's own (1 on a cumulative incidence, `inf` on a cumulative hazard), and searches the point. No warning: the ceiling only tells a certain value (both bounds the estimate, as documented) from one with a band; the search on the logit or log scale needs no other, and every searched point goes through the likelihood-ratio check after its search. The skip for an estimate of exactly 0, or at a known ceiling, stays. | proposed | No likelihood-ratio bound is silent (19 Dec 2026): a `nan` ceiling made `0 < est < nan` false, so the point was given as `[est, est]` with no search and no check. A fix outside the shared search, which gets no change. | changed (23 Dec 2026): the ceiling is gone, see the entry on an incidence that has levelled off (#2167) |
 
 ## 2026-12-19
 

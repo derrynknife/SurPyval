@@ -693,6 +693,13 @@ v0.35 (unreleased)
 - **A prediction from a formula no longer takes a number for text that the fit
   coded as categories (#2043)** (``I(dose)`` of text): it went into the column
   of every level, and is now refused.
+- **A likelihood-ratio bound on a cumulative incidence that has levelled off is
+  no longer the estimate itself (#2167).** Once the other causes had ended
+  nearly every unit, ``cb(method="lr")`` of ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression`` could give the estimate as both
+  bounds, with no width and no warning. The bounds there are now the right
+  ones, and a bound that is the estimate where the data do not fix the value is
+  warned of.
 
 v0.34 (22 December 2026)
 ------------------------
