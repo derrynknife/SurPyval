@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval.utils.validation import warn_past_tested
+from surpyval.utils.validation import check_alpha_ci, warn_past_tested
 
 #: Boltzmann's constant in electronvolts per kelvin: exactly
 #: 1.380649e-23 J/K over 1.602176634e-19 J/eV (the SI since 2019).
@@ -117,6 +117,7 @@ class AcceleratedLifeAnalysisMixin:
         >>> round(energy["lower"], 3), round(energy["upper"], 3)
         (0.529, 0.707)
         """
+        check_alpha_ci(alpha_ci)
         life_model = self._life_model("activation_energy")
         found = getattr(life_model, "activation_parameter", None)
         if found is None:
@@ -433,6 +434,7 @@ class AcceleratedLifeAnalysisMixin:
         >>> ax.get_ylabel()
         'B10 life'
         """
+        check_alpha_ci(alpha_ci)
         import matplotlib.pyplot as plt
 
         self._life_model("plot_life_stress")

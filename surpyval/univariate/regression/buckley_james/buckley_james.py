@@ -390,6 +390,7 @@ class BuckleyJamesModel(ResidualAFTModel):
         >>> bool((table["coef lower 95%"] < table["coef"]).all())
         True
         """
+        check_alpha_ci(alpha_ci)
         beta = np.asarray(self.beta, dtype=float)
         nan = np.full(beta.shape, np.nan)
         table = coefficient_table(
