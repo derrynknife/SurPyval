@@ -89,6 +89,53 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **A likelihood-ratio bound on a parameter could stop short, with no
+  warning, on a model with an offset, a limited-failure proportion or zero
+  inflation** (#2074). With the parameter held at a value, the other
+  parameters can have two best fits, and the search followed one of them to
+  its end while the other was still inside the region. A Weibull's 99% upper
+  bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
+  Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
+  for a second fit at the end it finds, from a limited share of 1 and from the
+  share that failed, and goes on where there is one. ``bound_check`` looks for
+  it too, and says "short" of the old values. A bound that was ``nan`` because
+  the best fit there has a share of 1 is now a number.
+- **Likelihood-ratio bounds of an offset model could come from where its
+  likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
+  without limit as the offset approaches the first failure. The search could
+  get there although the region around the estimate ends before it, and the
+  bound was then 0, infinite or a number that means nothing, sometimes with no
+  warning: a 95% upper bound on ``alpha`` of 45.4 where the region ends at
+  34.7. The search now stays on the estimate's side of the highest point of
+  the offset's own profile, unless the region at that level does reach past
+  it. The bounds on ``sf``, the quantiles and other functions that were
+  ``nan`` at such a level, with a warning that the region reaches the first
+  failure, are now numbers.
+- The same bounds of a fit whose offset runs off to minus infinity (it warns
+  "No finite maximum"). The bounds on ``sf`` and the quantiles could rest on an
+  offset so far from the data that the times all rounded to one number: 0 for
+  the 95% lower bound on a LogLogistic's 0.8 quantile where the region ends at
+  33.31, and 0.5 for one on its ``sf`` in place of 0.548. The search of a
+  function now stops short of that, and starts near the data as well as from
+  the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
+  for about 10, is searched along the way its parameters move together. The
+  bounds of the fit in #1926 whose offset runs off, which were 0.6% to 2.6%
+  short, are right too. A bound on a function of such a fit can take up to
+  about twice as long.
+- A bound on a parameter of a model with an offset and a limited-failure
+  proportion that has no upper (or lower) end is now open. It could be a
+  number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
+- The lower bound on a limited-failure proportion estimated at exactly 1 could
+  be 1 as well, with no warning (seen on models that also have an offset): 1 at
+  80% for a Gamma's where the region goes down to 0.929 (#2074).
+- **A bound on a parameter of an offset model now warns where the region does
+  reach the first failure** (#2075). It can stop short there, and said nothing:
+  a 99% lower bound on a LogNormal's ``mu`` was 1.71 with the region going on.
+  The number is unchanged; the warning gives the ``bound_check`` call.
+- The same bounds where the first failure is known only to an interval: the
+  likelihood is bounded there, and the bounds are no longer the ends of the
+  parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
+  where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
 - **A fit to truncated data says when no estimate is best.** On truncated
   data some likelihoods keep rising as a rate, scale or shape falls to 0. The
   fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
