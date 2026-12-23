@@ -321,10 +321,10 @@ class AdditiveHazardsFitter(
         The limits H >= 0 and h >= 0 at the observed points (``neg_ll``)
         bind wherever the unconstrained likelihood would rise by putting
         sf above 1 at the data. The maximum is then on that boundary, as
-        a threshold parameter's is at the smallest observation: a maximum
-        of the likelihood, but not a stationary point, so the search's own
-        checks would read it as one with no finite maximum, and the
-        standard errors from the information there are approximate.
+        a threshold parameter's is at the smallest observation, and not a
+        stationary point, so the search's own checks would read a fit there
+        as one with no finite maximum, and the standard errors from the
+        information there are approximate. The search can stop short of it.
         """
         k = self.k_dist
         worst = None
@@ -900,8 +900,9 @@ class AdditiveHazardsFitter(
         maximum = verdict.maximum
         no_maximum = verdict.no_maximum
         if self._warn_if_on_support_boundary(data, params):
-            # A maximum on the boundary, which the search's checks take
-            # for a likelihood still rising (said in its own words).
+            # On the boundary, at its maximum or short of it, which the
+            # search's checks take for a likelihood still rising (said in
+            # its own words).
             maximum, no_maximum = "unverified", False
         elif verdict.no_maximum:
             say_verdict(verdict)
