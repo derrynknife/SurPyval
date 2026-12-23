@@ -105,6 +105,7 @@ from ..kinds import ADDITIVE_HAZARD
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
 from ..tvc_fit import TVCFitMixin
+from ._edge import climb_edge
 from ._ridge import find_ridge
 
 
@@ -312,6 +313,58 @@ class AdditiveHazardsFitter(
     #: is 0.15).
     SUPPORT_BOUNDARY_FRACTION = 1e-6
 
+    def _support_shares(
+        self, data: SurpyvalData, params: Any
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The model's cumulative hazard at each observed point, and its
+        hazard at the observed times, as a share of the baseline's there
+        (``inf`` where that is 0): 0 on the edge of the support. With the
+        time of each."""
+        k = self.k_dist
+        shares, times = [], []
+        with np.errstate(all="ignore"):
+            for x, Z, observed in self._observed_points(data):
+                pairs = [(self.Hf, self.Hf_dist)]
+                if observed:
+                    pairs.append((self.hf, self.hf_dist))
+                for f, f0 in pairs:
+                    v = np.asarray(f(x, Z, *params), dtype=float).ravel()
+                    v0 = np.broadcast_to(
+                        np.asarray(f0(x, *params[:k]), dtype=float).ravel(),
+                        v.shape,
+                    )
+                    inside = (v0 > 0) & ~np.isnan(v)
+                    shares.append(np.where(inside, v / v0, np.inf))
+                    times.append(np.asarray(x, dtype=float).ravel())
+        if not shares:
+            return np.empty(0), np.empty(0)
+        return np.concatenate(shares), np.concatenate(times)
+
+    def _climb_edge(
+        self,
+        res: Any,
+        data: SurpyvalData,
+        true_neg_ll: Any,
+        full: Any,
+        floor: npt.NDArray,
+    ) -> None:
+        """Move the search's answer ``res`` to the maximum on the edge of
+        the support, where it is on the edge and stopped short of it
+        (``_edge``). ``full`` gives every parameter from the searched ones."""
+
+        def shares(free: npt.NDArray) -> npt.NDArray:
+            return self._support_shares(data, full(free))[0]
+
+        now = shares(res.x)
+        if not now.size or not now.min() < self.SUPPORT_BOUNDARY_FRACTION:
+            return
+        with ignoring_warnings():
+            best = climb_edge(
+                true_neg_ll, jacobian(true_neg_ll), shares, res.x, floor
+            )
+        if best is not None:
+            res.x, res.fun = best, float(true_neg_ll(best))
+
     def _warn_if_on_support_boundary(
         self, data: SurpyvalData, params: npt.NDArray
     ) -> bool:
@@ -326,24 +379,9 @@ class AdditiveHazardsFitter(
         checks would read it as one with no finite maximum, and the
         standard errors from the information there are approximate.
         """
-        k = self.k_dist
-        worst = None
-        with np.errstate(all="ignore"):
-            for x, Z, observed in self._observed_points(data):
-                pairs = [(self.Hf, self.Hf_dist)]
-                if observed:
-                    pairs.append((self.hf, self.hf_dist))
-                for f, f0 in pairs:
-                    v = np.asarray(f(x, Z, *params), dtype=float).ravel()
-                    v0 = np.broadcast_to(
-                        np.asarray(f0(x, *params[:k]), dtype=float).ravel(),
-                        v.shape,
-                    )
-                    share = np.where(v0 > 0, v / v0, np.inf)
-                    i = int(np.argmin(share))
-                    if worst is None or share[i] < worst[0]:
-                        worst = (share[i], float(np.ravel(x)[i]))
-        if worst is None or not worst[0] < self.SUPPORT_BOUNDARY_FRACTION:
+        share, at = self._support_shares(data, params)
+        i = int(np.argmin(share)) if share.size else 0
+        if not share.size or not share[i] < self.SUPPORT_BOUNDARY_FRACTION:
             return False
         warnings.warn(
             "The additive hazards fit ended on the boundary of the model's "
@@ -355,7 +393,7 @@ class AdditiveHazardsFitter(
             "the smallest observation, not at a stationary point, so the "
             "standard errors and Wald bounds are approximate. A "
             "proportional hazards model{} has no such "
-            "boundary.".format(worst[1], ph_model_named(self.dist)),
+            "boundary.".format(at[i], ph_model_named(self.dist)),
             stacklevel=caller_stacklevel(),
         )
         return True
@@ -873,6 +911,14 @@ class AdditiveHazardsFitter(
                     fun, res, n_obs, true_neg_ll, floor=floor
                 )
 
+            if not converged:
+                self._climb_edge(
+                    res,
+                    data,
+                    true_neg_ll,
+                    lambda free: inv_trans(const(free)),
+                    floor,
+                )
             params = inv_trans(const(res.x))
 
             # The penalty above can leave the optimiser at the edge of the
