@@ -1126,7 +1126,9 @@ def test_issue_2043_from_model_refuses_an_offset_by_name(offset_lives):
         with pytest.raises(ValueError, match=r"offset \(gamma = 28.89\)") as e:
             sp.prior.from_model(old, param=param)
         assert "prior.from_data(x_old, c_old, ...)" in str(e.value)
-        assert "param=['alpha', 'beta']" in str(e.value)
+        said = "priors=[prior.from_model(model, param=['alpha', 'beta']), {"
+        assert said in str(e.value)
+        assert "ending before the new data's first failure" in str(e.value)
     # The way out that it names, and one parameter by itself
     rest = sp.prior.from_model(old, param=["alpha", "beta"])
     np.testing.assert_allclose(rest.mean, np.log(old.params))
@@ -1137,6 +1139,18 @@ def test_issue_2043_from_model_refuses_an_offset_by_name(offset_lives):
         priors=[rest, {"gamma": sp.prior.around(28.9, between=(25, 30))}],
     )
     assert 25 < new.posterior.quantile("gamma", 0.5) < 31
+
+
+@pytest.mark.parametrize(
+    "gamma",
+    [sp.prior.around(39, between=(38, 40)), sp.Normal.from_params([39, 0.1])],
+)
+def test_issue_2043_a_gamma_past_the_first_failure_says_why(gamma):
+    with pytest.raises(ValueError, match="outside the range") as e:
+        sp.Weibull.fit_bayes(
+            [34.5, 41, 50, 58], offset=True, priors={"gamma": gamma}
+        )
+    assert "below the first failure (34.5)" in str(e.value)
 
 
 def test_issue_2043_a_hazard_ratio_fits_other_parameters_are_named(

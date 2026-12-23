@@ -1445,7 +1445,12 @@ def _own_priors(left: list[tuple[str, float]]) -> str:
         for name, v in left
     )
     each = "a prior of its own" if len(left) == 1 else "priors of their own"
-    return f"give {named} {each}, {{{entries}}}"
+    late = (
+        ", the interval for gamma ending before the new data's first failure"
+        if any(name == "gamma" for name, _ in left)
+        else ""
+    )
+    return f"give {named} {each}, {{{entries}}}{late}"
 
 
 def from_model(
@@ -1474,8 +1479,11 @@ def from_model(
     holds the offset ``gamma`` at its estimate, so there is nothing to say
     how sure it was. Give the old data with :func:`from_data`, which keeps
     the offset, or name the other parameters with ``param=`` and give
-    ``gamma`` a prior of its own. Theirs is then as sure as if ``gamma``
-    were known.
+    ``gamma`` a prior of its own, in a list:
+    ``priors=[prior.from_model(old, param=['alpha', 'beta']), {'gamma':
+    prior.around(value, between=(low, high))}]``, with ``high`` before the
+    new data's first failure. Theirs is then as sure as if ``gamma`` were
+    known.
 
     Parameters
     ----------
@@ -1581,8 +1589,10 @@ def from_model(
             "which this prior does not carry: the fit's covariance holds "
             "gamma at its estimate. Give the old data, which keep it: "
             "prior.from_data(x_old, c_old, ...), with offset=True in the new "
-            f"fit. Or take the other parameters, param={others}, and "
-            f"{_own_priors([('gamma', float(model.gamma))])}."
+            f"fit. Or take the other parameters and "
+            f"{_own_priors([('gamma', float(model.gamma))])}: "
+            f"priors=[prior.from_model(model, param={others}), "
+            "{'gamma': ...}]."
         )
     if target is not None:
         names = list(target.names)
@@ -2158,7 +2168,17 @@ class BoundPriors:
             if k in self.fixed:
                 raise ValueError(f"{k} is fixed and also has a prior.")
             t = self.transforms[self.names.index(k)]
-            p.check_support(t, k)
+            try:
+                p.check_support(t, k)
+            except ValueError as e:
+                if not (offset and k == "gamma"):
+                    raise
+                raise ValueError(
+                    f"{e} The offset gamma is a time before which nothing "
+                    f"fails, so it is below the first failure "
+                    f"({fmt(t.upper)}): give it a prior that ends before "
+                    "that."
+                ) from None
             covered[k] = p.describe(t)
         for j in spec.joint:
             if j.is_likelihood:

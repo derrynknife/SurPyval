@@ -6239,7 +6239,9 @@ class Parametric(
         use = offered_alternative(check, ("lr",))
         if use:
             try:
-                self._lr_extended()
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
             except ValueError:
                 return (
                     "The likelihood of this fit still rises as the offset "
