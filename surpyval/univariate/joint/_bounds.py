@@ -334,16 +334,7 @@ def region(model: JointModel) -> Any:
                 pass
         which = np.flatnonzero(differenced)
         if which.size:
-            sizes = size.copy()
-            for j, edge in enumerate(out._lr_edges()):
-                # (one estimated on its edge: the searches' own scale of
-                # it, the distance at which the deviance has risen by 1)
-                scales = [s for s in edge if s is not None]
-                if scales:
-                    sizes[j] = scales[0]
-            slopes[which] = bounded_differences(
-                at, theta, which, sizes, bounds
-            )
+            slopes[which] = bounded_differences(at, theta, which, size, bounds)
         return slopes
 
     out: Any = LikelihoodRegion(
@@ -354,10 +345,20 @@ def region(model: JointModel) -> Any:
         {k for k in range(params.size) if np.isnan(params[k])},
         cov,
         point,
-        # (Laplace's stencil has its own approximate one: its searches
-        # keep taking differences)
-        None if fitted.laplace else gradient,
+        gradient,
     )
+    # Two kinds of fit whose searches keep taking differences. Laplace's
+    # stencil has its own approximate gradient. And where a spread is
+    # estimated at 0 or a correlation at +-1 (held there, or as near as the
+    # searches tell apart) they run along that edge, where the likelihood
+    # has a corner: on one such fit a bound stopped 0.1% short with the
+    # gradient, with a warning, and was right without it.
+    if (
+        fitted.laplace
+        or held_on_edge(model)
+        or any(scale is not None for ends in out._lr_edges() for scale in ends)
+    ):
+        out.neg_ll_grad = None
     out.likelihoods_left = left
     out._psi_search_class = _LimitedSearch
     model.__dict__["_lr_region"] = out
