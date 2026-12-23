@@ -287,9 +287,13 @@ SMALL = {
 BEFORE_1827 = {
     "lloyd-lipow": (0.6331209715077833, 0.8484353451244072, 0.704757931988516),
     "gompertz": (0.6316226210293591, 0.8353397280381135, 0.6831175287564276),
+    # (the two-sided one was 0.454258 to 0.808978, short of its region: the
+    # curves at its ends have a b far below the least double, about
+    # 1e-7559 at the lower. A search of the curve's own terms by
+    # differential evolution gives 0.4484941046 and 0.8137234)
     "modified-gompertz": (
-        0.4542576173868649,
-        0.8089781402833084,
+        0.44849410456289796,
+        0.8137251850018246,
         0.5799409908323259,
     ),
     "crow-amsaa-discrete": (
