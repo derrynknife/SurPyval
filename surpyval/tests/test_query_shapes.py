@@ -357,7 +357,8 @@ def test_no_points_of_a_method_that_needs_one():
 
         @keeps_query_shape
         def noisy(self, x):
-            warnings.warn("of the fit, not of a value asked for")
+            # (3: past the decorator, to the caller's line)
+            warnings.warn("of the fit", UserWarning, stacklevel=3)
             return x
 
     model = Model()
@@ -368,6 +369,9 @@ def test_no_points_of_a_method_that_needs_one():
         assert model.band([], bound="upper").shape == (0, 1)
         assert model.joint(np.empty((0, 2))).shape == (0,)
         assert model.noisy([]).shape == (0,)
+    with pytest.warns(UserWarning, match="of the fit") as caught:
+        model.noisy([1.0])
+    assert caught[0].filename == __file__
     # Its own refusals, and rows that no time pairs with, stand
     with pytest.raises(ValueError, match="^bound$"):
         model.band([], bound="middle")

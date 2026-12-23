@@ -221,12 +221,14 @@ def keeps_query_shape(
             # A row-by-time grid has its points on the last axis.
             axis = -1 if kwargs.get("grid") else 0
 
-            def call(points: npt.NDArray) -> Any:
-                return method(self, points, *args, **kwargs)
-
             if flat.shape[0] == 0:
+
+                def call(points: npt.NDArray) -> Any:
+                    return method(self, points, *args, **kwargs)
+
                 return restore(_of_no_points(call, flat, axis), axis=axis)
-            return restore(call(flat), axis=axis)
+            # (called from here, so that a warning's stacklevel holds)
+            return restore(method(self, flat, *args, **kwargs), axis=axis)
 
         return wrapper  # type: ignore[return-value]
 
