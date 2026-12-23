@@ -1581,10 +1581,13 @@ class SemiParametricRegressionModel(
         (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
         number no item drawn reached). ``alternative`` is the bound that
         needs no refits which the caller offers, for the warning of a
-        value every refit is on one side of."""
+        value every refit is on one side of and the refusal of one more
+        than half the refits lack (``None``: a recurrent-event model with
+        an aliased column, whose robust bound is refused)."""
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
         from .proportional_hazards._cox_bootstrap import (
+            WITHOUT_ALIASED,
             cox_resampling,
             curve_draws,
             first_entry,
@@ -1638,7 +1641,7 @@ class SemiParametricRegressionModel(
             bound,
             estimate,
             nan_skip=True,
-            instead="method='wald'",
+            instead=alternative or WITHOUT_ALIASED,
             alternative=alternative,
             names=[f"time {v:g}" for v in t],
         )

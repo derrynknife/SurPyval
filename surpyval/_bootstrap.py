@@ -587,11 +587,18 @@ def offered_alternative(
     return " or ".join(named) or None
 
 
+def _span(counts: npt.NDArray) -> str:
+    """``"3"``, or ``"3 to 5"`` where the values' ``counts`` differ."""
+    low, high = int(counts.min()), int(counts.max())
+    return str(low) if low == high else f"{low} to {high}"
+
+
 def _warn_one_sided(
     draws: npt.NDArray,
     estimate: npt.ArrayLike,
     nan_skip: bool = False,
     alternative: str | None = None,
+    left_out: int = 0,
 ) -> None:
     """Warn, with the count, of the columns where every refit is strictly
     on one side of the estimate: no bootstrap interval of them holds it
@@ -599,7 +606,9 @@ def _warn_one_sided(
     inconsistent: Bickel & Freedman 1981, section 6). With ``nan_skip``,
     a column's ``nan`` refits are left out, and a column with fewer than 2
     others, or more than half ``nan`` (its bound ``nan`` either way), is
-    not counted. The warning says to use ``alternative``, the caller's
+    not counted; ``left_out`` more refits were left out of every column
+    before the call. The count given is of the refits compared, with how
+    many were left out. The warning says to use ``alternative``, the caller's
     bound that needs no refits and works on the fit; with none, it names
     nothing in particular (:data:`NO_REFITS`)."""
     est = np.broadcast_to(np.asarray(estimate, dtype=float), draws.shape[1:])
@@ -614,13 +623,22 @@ def _warn_one_sided(
         sided &= ~past_half(np.sum(skip, axis=0), draws.shape[0])
     count = int(np.sum(sided))
     if count:
+        out = np.sum(skip, axis=0)[sided] + left_out
+        total = draws.shape[0] + left_out
+        note = cause = ""
+        if out.max():
+            note = (
+                f" with a value ({_span(out)} of the {total} had none and "
+                f"{'was' if out.max() == 1 else 'were'} left out)"
+            )
+            cause = ", or the refits left out"
         warnings.warn(
             f"In {count} of {est.size} values, every one of the "
-            f"{draws.shape[0]} bootstrap refits is strictly on one side of "
-            "the estimate, so the bootstrap interval does not hold it: the "
-            "bootstrap of this estimate is not reliable there (an estimate "
-            "at the edge of the data, such as an extreme order statistic). "
-            f"Use {alternative or NO_REFITS}.",
+            f"{_span(total - out)} bootstrap refits{note} is strictly on "
+            "one side of the estimate, so the bootstrap interval does not "
+            "hold it: the bootstrap of this estimate is not reliable there "
+            "(an estimate at the edge of the data, such as an extreme order "
+            f"statistic{cause}). Use {alternative or NO_REFITS}.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -857,6 +875,7 @@ def percentile_interval(
     instead: str = INSTEAD,
     names: Any = None,
     alternative: str | None = None,
+    left_out: int = 0,
 ) -> npt.NDArray:
     """The percentile bootstrap interval of ``draws`` (one refit a row):
     the ``alpha_ci / 2`` and ``1 - alpha_ci / 2`` levels for a two-sided
@@ -875,7 +894,9 @@ def percentile_interval(
     determined time), and a column left with fewer than 2 is ``nan``; so
     is one more than half of whose refits are ``nan`` (:func:`past_half`),
     said in one warning that names each (by ``names``, one per column,
-    else its index) and points to ``instead``.
+    else its index) and points to ``instead``. ``left_out`` is how many
+    refits the caller left out of ``draws`` for having no value, for the
+    warning's count.
 
     Examples
     --------
@@ -906,7 +927,7 @@ def percentile_interval(
         ) + ((2,) if bound == "two-sided" else ())
         return np.full(shape, np.nan)
     if estimate is not None:
-        _warn_one_sided(draws, estimate, nan_skip, alternative)
+        _warn_one_sided(draws, estimate, nan_skip, alternative, left_out)
     warn_end_refits(draws, alpha_ci, bound, nan_skip)
     out = np.asarray(percentile_bounds(draws, alpha_ci, bound, nan_skip))
     if nan_skip:
@@ -1089,6 +1110,7 @@ def bca_interval(
     alpha_ci: float,
     bound: str = "two-sided",
     alternative: str | None = None,
+    left_out: int = 0,
 ) -> npt.NDArray:
     """The BCa interval (Efron 1987, "Better bootstrap confidence
     intervals", JASA 82; Efron & Tibshirani 1993, ch. 14; Davison &
@@ -1106,7 +1128,8 @@ def bca_interval(
     is the end refit on that side; fewer than 2 refits give ``nan``, with
     a warning; an estimate that is ``nan`` gives ``nan``. Where every
     refit is strictly on one side of the estimate, a warning says so and
-    to use ``alternative``, as :func:`percentile_interval`'s does.
+    to use ``alternative``, as :func:`percentile_interval`'s does (with
+    its ``left_out``).
 
     Examples
     --------
@@ -1133,7 +1156,7 @@ def bca_interval(
     draws = draws.reshape(n, -1)
     m = draws.shape[1]
     est = est.reshape(-1)
-    _warn_one_sided(draws, est, alternative=alternative)
+    _warn_one_sided(draws, est, alternative=alternative, left_out=left_out)
     warn_end_refits(draws[:, ~np.isnan(est)], alpha_ci, bound)
     a = np.broadcast_to(np.asarray(a, dtype=float), (m,))
     tails = {

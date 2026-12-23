@@ -55,6 +55,28 @@ v0.35 (unreleased)
   took 13 to 94; a band at 20 times took 650. Truncated data and a fit with an
   end fixed are searched as before, as are ``cs_cb``, ``mrl_cb`` and
   ``rmst_cb``.
+- **The cumulative incidence of a parametric competing-risks model at many
+  times is much faster (#1898).** ``cif`` of ``ParametricCompetingRisks`` and
+  ``ParametricCompetingRisksRegression``, and what is built on it
+  (``probability_of_cause``, ``cb(on="cif")`` by every method, ``rmtl``),
+  still integrate each time on its own, step for step as before, but evaluate
+  the causes' functions at every time's points in one call. On one machine
+  1001 times of a Weibull with a LogNormal cause took 0.24 s (32 s before),
+  and a regression's Wald ``cb`` at three times and rows 0.7 s (14 s). The
+  values are the same to the last bit, with one exception: a regression with
+  two or more covariates, asked for several times in one call, could differ
+  in the last digit from the same times asked one by one, and now gives those
+  values; its Wald bounds can move by about 3e-12 of their value. It is
+  faster where each cause is a common distribution
+  (``Weibull``, ``Exponential``, ``LogNormal``, ``Normal``, ``Gumbel``,
+  ``GumbelLEV``, ``Logistic``, ``LogLogistic``, ``Gamma`` with a shape below
+  100, ``Rayleigh``, ``Uniform``, ``Gompertz``, ``ExpoWeibull``,
+  ``BirnbaumSaunders``) with no hazard ratio, or a proportional hazards,
+  accelerated failure time or proportional odds regression whose quantile is a
+  formula. Any other cause, such as an ``InverseGaussian``, is asked for one
+  value at a time, as before. An integral that stops before its accuracy
+  target now warns, once a call, with the number of times and the first of
+  them; its value was returned with no word.
 
 **Fixed.**
 
@@ -105,6 +127,39 @@ v0.35 (unreleased)
   likelihood is bounded there, and the bounds are no longer the ends of the
   parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
   where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
+- **What a bootstrap bound's warnings say to use instead.** Five texts named a
+  bound that the fit refuses, or miscounted its refits (#2010). No bound
+  changes, and every warning is given where it was:
+
+  - the warning that every refit is on one side of the estimate counts the
+    refits compared, and says how many had no value and were left out;
+  - the warning of a covariate level missing from some refits no longer names
+    ``method="lr"`` on a panel multi-state fit with no finite maximum, which
+    refuses it;
+  - a parametric fit with weights, or by a method other than maximum
+    likelihood, is told of a bound it has (the robust Wald bound with
+    weights, the pivotal one by probability plotting), or of none;
+  - the refusal of a bound that more than half the refits lack, on an
+    ``AndersenGill``, ``PrenticeWilliamsPeterson`` or
+    ``CauseSpecificAndersenGill`` with an aliased column, says to fit without
+    the column, where it named the Wald bound, which is refused there;
+  - with an estimated offset, a text that names ``method="lr"`` says that it is
+    ``nan`` on some fits, and where the likelihood has no finite maximum it
+    is not named.
+
+- **The bootstrap bounds on a curve of a** ``DiscreteTimeRegression``.
+  ``cb(method="bootstrap")`` read each refit's curve at covariates centred and
+  scaled as the original fit's, where the refit's coefficients are on the scale
+  of its own resample. The bounds are now the percentiles of the curves that
+  ``fit`` gives on the same resamples, a covariate that is constant on a
+  resample included, and the warning that they are approximate is gone. For
+  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
+  ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
+  ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
+  ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
+  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
+  reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step

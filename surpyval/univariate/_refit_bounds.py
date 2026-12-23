@@ -16,6 +16,7 @@ import numpy.typing as npt
 
 from surpyval._bootstrap import (
     INSTEAD,
+    NO_REFITS,
     Refits,
     Resampling,
     bca_interval,
@@ -209,7 +210,13 @@ def bca_bounds(
             a = jackknife_acceleration(jack[jk, j : j + 1], weights[jk])
             out.append(
                 bca_interval(
-                    flat[d, j], e[j], a[0], alpha_ci, bound, alternative
+                    flat[d, j],
+                    e[j],
+                    a[0],
+                    alpha_ci,
+                    bound,
+                    alternative,
+                    left_out=int(np.sum(~d)),
                 )
             )
     cb = np.array(out, dtype=float)
@@ -219,23 +226,31 @@ def bca_bounds(
     return cb.reshape(est.shape + cb.shape[1:])
 
 
-def warn_absent(counts: dict, n_refits: int) -> None:
+def warn_absent(
+    counts: dict, n_refits: int, alternative: str | None = None
+) -> None:
     """One warning naming each parameter some refits do not estimate (no
     unit at its level in their resample: its column is all 0, so it is
     absent from that likelihood, and the refit is kept for the others),
     with the count: its interval is from the other refits, conditional on
-    its being estimable."""
+    its being estimable. It says to use ``alternative``, the bounds that
+    need no refits which the caller offers on this fit; with none it names
+    nothing in particular (:data:`surpyval._bootstrap.NO_REFITS`)."""
     absent = {k: v for k, v in counts.items() if v}
     if not absent:
         return
     which = ", ".join(f"{k!r} in {v}" for k, v in absent.items())
+    if alternative is None:
+        use = NO_REFITS
+    else:
+        need = "need" if " or " in alternative else "needs"
+        use = f"{alternative}, which {need} no refits"
     warnings.warn(
         f"Of the {n_refits} bootstrap refits, the resample had no unit at "
         f"the level of {which}: that coefficient is absent from those "
         "refits' likelihood, which are kept for the other parameters. Its "
         "bootstrap bounds are from the refits that estimate it, "
-        "conditional on its being estimable; use method='lr', which needs "
-        "no refits.",
+        f"conditional on its being estimable; use {use}.",
         UserWarning,
         stacklevel=caller_stacklevel(),
     )

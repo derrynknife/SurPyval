@@ -243,7 +243,9 @@ def boot(
     names = model.parameter_names[model.n_intervals :]
     absent = np.sum([np.isnan(f.coef) for f in fits.fits], axis=0)
     absent = absent - np.isnan(model.coef) * len(fits.fits)
-    warn_absent(dict(zip(names, absent.tolist())), len(fits.fits))
+    warn_absent(
+        dict(zip(names, absent.tolist())), len(fits.fits), rb.alternative
+    )
     return rb.interval(
         kind, value, value(model), alpha_ci, bound, n_boot, random_state, fits
     )
