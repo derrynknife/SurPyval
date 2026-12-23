@@ -19,8 +19,7 @@ In short
 --------
 
 - **From 80% to 99%, a likelihood-ratio bound is right to within 0.1%, or it
-  comes with a warning.** The exceptions are under `Known limits`_, and
-  truncated data are the main one. Past 99% you still get the bound, with a
+  comes with a warning.** The exceptions are under `Known limits`_. Past 99% you still get the bound, with a
   warning to check it: see `What is tested`_.
 - **With few failures (under about 20), use** ``method="lr"``. The default,
   ``method="wald"``, is quick, and at its weakest there.
@@ -91,9 +90,11 @@ as a warning about its bounds too.
 This was measured on random data, against a separate calculation of each range.
 Without truncation, none of 14,100 ends of bounds on 539 fits (13
 distributions, seven regression models) was found wrong with no warning, except
-that 23 were a huge number where there is no end. On truncated data (``tl=``,
-``tr=``) about one fit in 50 had a wrong one. Both are the first entries of the
-`Known limits`_.
+that 23 were a huge number where there is no end. Truncated data (``tl=``,
+``tr=``) are searched a second time. On 593 fits of nine distributions to random
+truncated samples, 32 had a wrong end with no warning before that search was
+added, and none since, except for tiny or huge numbers where there is no end.
+Both are the first entries of the `Known limits`_.
 
 It stops at 99% for two reasons. That is where the tests are. And further out
 the method itself is a rough approximation at the sample sizes most people
@@ -363,14 +364,17 @@ These are the shortfalls known today, and the exceptions to what is said under
 **The number can be short, or meaningless.** Each of these gives a warning when
 it can matter, unless its entry says otherwise:
 
-- *Truncated data* (``tl=``, ``tr=``). A likelihood-ratio bound can stop short,
-  with no warning, where the data also allow a simpler model that the family
-  only tends to (a Pareto for a ``Weibull``, say). It takes few failures, as a
-  rule. Of 657 fits of 13 distributions to random truncated samples, 12 had
-  such a bound: on 8 lives a 95% lower bound on ``sf`` was 0.126 where the range
-  reaches 0.050. Of 82 regressions, two had one. ``bound_check`` shows most of
-  them, not all: on truncated data its "agrees" can be wrong too. Compare the
-  bound with ``method="bootstrap"`` (#2100).
+- *Truncated data* (``tl=``, ``tr=``). The data can also allow a simpler model
+  that the family only tends to (a Pareto for a ``Weibull``, say), and the
+  values it adds can lie far from the estimate, or in a second piece of the
+  region. The search used to stop short of them, with no warning, on about one
+  fit in 50. On a distribution, or a regression other than additive hazards,
+  the likelihood is now followed out to there, and a bound that is short is
+  taken out to where it belongs. Where the likelihood can no longer be computed
+  on the way, the bound is as far as it could be followed, with a warning, or
+  with none where it is a tiny number in place of 0. That second look is not
+  taken with an offset, a limited-failure proportion or zero inflation: compare
+  those bounds with ``method="bootstrap"`` (#2100).
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
