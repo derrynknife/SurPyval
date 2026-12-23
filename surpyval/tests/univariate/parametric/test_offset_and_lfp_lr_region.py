@@ -703,3 +703,31 @@ def test_a_share_found_only_on_a_second_walk_warns(
     assert "can be short of the region's extreme at its lower end" in text
     assert "found only on a second search" in text
     assert f"bound_check('lfp_p', alpha_ci={alpha_ci})" in text
+
+
+def test_the_way_to_the_first_failure_is_not_walked_past_the_level(
+    monkeypatch,
+):
+    # Walked past its highest point, 0.018 before the first failure, and on
+    # to the next double, this LogNormal's offset profile took 35,000 of the
+    # 50,000 likelihoods of the bound.
+    r = np.random.default_rng(0)
+    x = np.round(4 + r.lognormal(2.5, 0.7, 400), 2)
+    x = x[x < 30][:40]
+    model = sp.LogNormal.fit(x, tr=30.0, offset=True)
+    searches = type(model._lr_extended())
+    solve, count = searches._lr_neg_ll, []
+
+    def counted(self, *args, **kwargs):
+        count.append(1)
+        return solve(self, *args, **kwargs)
+
+    monkeypatch.setattr(searches, "_lr_neg_ll", counted)
+    got = model.param_cb("mu", method="lr")
+    # (as with the whole of the way walked)
+    np.testing.assert_allclose(got, [2.18126902, 3.86018137], rtol=1e-7)
+    assert len(count) < 25_000
+    # Where the offset is kept, its profile is above the level, and the
+    # region's end is before it
+    kept = model._lr_extended()._lr_offset_stop(chi2.ppf(0.95, 1))
+    assert model.param_cb("gamma", method="lr")[1] < kept < x.min()
