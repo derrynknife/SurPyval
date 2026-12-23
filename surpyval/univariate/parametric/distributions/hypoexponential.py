@@ -43,6 +43,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_boxes import ArrayBox
+from autograd.tracer import getval
 from scipy.special import factorial, gammaln, xlogy
 
 from surpyval.univariate.parametric.parametric import draw_state
@@ -1044,6 +1045,30 @@ turnbull_estimator, hr, stages
             return -_traced_log(x, rates, "log_sf")
         return 0.0 - _pieces(x, rates)["log_sf"]
 
+    def _neg_ll_func(
+        self, data: SurpyvalData, *params: Any, hr: float = 1.0
+    ) -> Any:
+        """The negative log-likelihood, with its limit where a search far
+        from the fit has rounded a rate (a log rate below -745, say) to 0
+        or to infinity, which no model has: a stage of rate 0 never ends,
+        so no unit fails, and one of infinite rate takes no time."""
+        m = len(params) - 3  # (then the offset, f0 and p)
+        rates, extra = params[:m], params[m:]
+        at = [float(getval(rate)) for rate in rates]
+        if np.isnan(at).any():
+            return np.nan
+        if np.isinf(at).any() and min(at) > 0:
+            kept = [r for r, value in zip(rates, at) if value < np.inf]
+            if not kept:
+                return np.inf  # (every unit fails at once)
+            fewer = self._for_stages(len(kept))
+            return fewer._neg_ll_func(data, *kept, *extra, hr=hr)
+        if min(at) == 0:
+            return _NeverFails(self.name, m)._neg_ll_never(
+                data, *params, hr=hr
+            )
+        return super()._neg_ll_func(data, *params, hr=hr)
+
     def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
         """Log of the survival function (see ``_pieces``)."""
         if _traced(x, rates):
@@ -1291,6 +1316,34 @@ turnbull_estimator, hr, stages
         source = np.random if state is None else state
         stages = source.exponential(1.0 / r, size=shape + (len(r),))
         return np.sum(stages, axis=-1)
+
+
+class _NeverFails(Hypoexponential_):
+    """The limit of the family as a stage's rate falls to 0, for the
+    likelihood alone (``Hypoexponential_._neg_ll_func``): no unit fails by
+    any finite time, whatever the rates."""
+
+    def _neg_ll_never(
+        self, data: SurpyvalData, *params: Any, hr: float
+    ) -> Any:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return -self._log_likelihood(data, *params, hr=hr)
+
+    def sf(self, x: Numeric, *rates: Boxable) -> Boxable:
+        return np.ones(np.shape(getval(x)))
+
+    def ff(self, x: Numeric, *rates: Boxable) -> Boxable:
+        return np.zeros(np.shape(getval(x)))
+
+    df = ff
+
+    def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
+        return np.zeros(np.shape(getval(x)))
+
+    def log_ff(self, x: Numeric, *rates: Boxable) -> Boxable:
+        return np.full(np.shape(getval(x)), -np.inf)
+
+    log_df = log_ff
 
 
 Hypoexponential: Hypoexponential_ = Hypoexponential_("Hypoexponential")

@@ -502,3 +502,54 @@ def test_fit_bayes_refuses_and_says_what_to_use():
 def test_from_params_rejects_offset_on_top_of_invalid_rates_first():
     with pytest.raises(ValueError, match="strictly positive"):
         Hypoexponential.from_params([-1.0], gamma=1.0)
+
+
+# -- the likelihood where a rate has rounded to 0 or infinity (#1993) --------
+_CENSORED = SurpyvalData([1.0, 2.0, 4.0], c=[1, 1, 1], n=[1, 2, 1])
+_FAILED = {
+    "observed": SurpyvalData([1.0, 2.0, 4.0], c=[0, 1, 1]),
+    "left": SurpyvalData([1.0, 2.0, 4.0], c=[-1, 1, 1]),
+    "interval": SurpyvalData([[1.0, 2.0], [4.0, 4.0]], c=[2, 1]),
+}
+
+
+def _likelihood_at(data, *rates, gamma=0.0, f0=0.0, p=1.0):
+    return Hypoexponential._neg_ll_func(data, *rates, gamma, f0, p)
+
+
+def test_issue_1993_a_stage_of_rate_0_never_ends():
+    # No unit fails: the likelihood of data with a failure is 0, and of
+    # units that all outlived the test, 1; its limit from small rates.
+    for rates in ([0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [0.0, np.inf]):
+        for data in _FAILED.values():
+            assert _likelihood_at(data, *rates) == np.inf
+        assert _likelihood_at(_CENSORED, *rates) == 0.0
+    assert _likelihood_at(_CENSORED, 1e-300, 1.0) == pytest.approx(
+        0.0, abs=1e-250
+    )
+    # With a share at 0, the units that did not fail there never do
+    zeros = SurpyvalData([0.0, 1.0, 2.0], c=[0, 1, 1])
+    limit = _likelihood_at(zeros, 0.0, 1.0, f0=0.3)
+    assert limit == pytest.approx(-np.log(0.3) - 2 * np.log(0.7), rel=1e-14)
+    assert limit == pytest.approx(_likelihood_at(zeros, 1e-200, 1.0, f0=0.3))
+
+
+def test_issue_1993_a_stage_of_infinite_rate_takes_no_time():
+    for data in (*_FAILED.values(), _CENSORED):
+        for rates in ([np.inf, 0.4], [0.4, np.inf]):
+            got = _likelihood_at(data, *rates)
+            assert got == _likelihood_at(data, 0.4)
+            near = [1e200 if r == np.inf else r for r in rates]
+            assert got == pytest.approx(_likelihood_at(data, *near), rel=1e-12)
+        assert _likelihood_at(data, np.inf, np.inf) == np.inf
+        assert np.isnan(_likelihood_at(data, np.nan, 1.0))
+
+
+def test_issue_1993_the_model_still_refuses_such_a_rate():
+    for rates in ([0.0, 1.0], [np.inf, 1.0]):
+        with pytest.raises(ValueError, match="strictly positive"):
+            Hypoexponential.from_params(rates)
+        with pytest.raises(ValueError, match="strictly positive"):
+            Hypoexponential.sf(1.0, *rates)
+    with pytest.raises(ValueError, match="strictly positive"):
+        _likelihood_at(_CENSORED, -1.0, 1.0)
