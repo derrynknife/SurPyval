@@ -770,7 +770,8 @@ is described below.
   Where the fit has a parameter at or near 0 or 1, which is common,
   ``reliability_cb`` and ``next_reliability_cb`` could stop short with no
   warning: on one test an upper bound was 0.0117 at 80%, 95% and 99% alike,
-  where 0.050, 0.133 and 0.224 are right.
+  where 0.050, 0.133 and 0.224 are right. They take about twice as long as in
+  0.34 (842 s for 403 s over 192 bounds).
 - **A regression on truncated data says when its likelihood is higher somewhere
   else (#2101).** With ``tl=`` or ``tr=`` the likelihood of a PH, AFT or PO
   regression can have two peaks, and the fit could stop at the lower one and
