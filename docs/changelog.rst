@@ -86,6 +86,15 @@ v0.35 (unreleased)
   value at a time, as before. An integral that stops before its accuracy
   target now warns, once a call, with the number of times and the first of
   them; its value was returned with no word.
+- **The cumulative incidence of a competing-risks regression is much faster
+  with an additive hazards or accelerated life cause (#1956).** ``cif`` of
+  ``ParametricCompetingRisksRegression``, and the bounds built on it, now
+  evaluate an ``ExponentialAH`` and an ``AcceleratedLife`` cause at many points
+  in one call, as they do a proportional hazards one. On one machine a
+  likelihood-ratio band with an ``ExponentialAH`` cause took 7.5 s (199 s
+  before), and a Wald bound with ``AcceleratedLife(Weibull, Power)`` causes
+  0.09 s (41 s). Bands on other causes take about a half to four fifths of the
+  time. The values are the same to the last digits.
 
 **Fixed.**
 
