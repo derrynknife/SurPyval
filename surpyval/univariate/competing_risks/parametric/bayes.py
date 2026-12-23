@@ -178,7 +178,9 @@ class BayesianCompetingRisks(SerialisableMixin):
         #: ``{cause: [i, ...]}``, in its distribution's parameter order.
         self.columns = None if columns is None else dict(columns)
         #: The joint fit (a :class:`~surpyval.bayes.BayesianResult`: its
-        #: ``diagnostics``, ``waic``, ``loo``), where it was fitted here.
+        #: ``diagnostics``, ``waic``, ``loo``), where the causes were
+        #: fitted together; ``None`` for one restored from a file saved
+        #: by SurPyval 0.34 or earlier, which does not hold it.
         self.result = result
         if posterior is not None:
             kind = result.method if result is not None else posterior.kind
@@ -874,6 +876,13 @@ class BayesianCompetingRisks(SerialisableMixin):
                 ],
                 "method": self.method[self.causes[0]],
             }
+            if self.result is not None:
+                # What the joint fit is rebuilt from, beside the above
+                out["joint"]["fit"] = {
+                    **self.result.target.rows_to_dict(),
+                    "default_priors": dict(self.result.default_priors),
+                    "diagnostics": self.result._diagnostics_dict(),
+                }
         else:
             out["models"] = [self.models[k].to_dict() for k in self.causes]
         return stamp_schema(out)
@@ -909,13 +918,44 @@ class BayesianCompetingRisks(SerialisableMixin):
                 getattr(surpyval, name), post, list(cols), None, method
             )
             models[k].priors = PriorSpec.from_dict(pri)
+        result = _saved_joint_fit(causes, models, post, saved.get("fit"))
         out = cls(
             models,
+            None if result is None else result.mle,
             posterior=post,
             columns=dict(zip(causes, saved["columns"])),
+            result=result,
         )
         out.method = {k: method for k in out.causes}
         return out
+
+
+def _saved_joint_fit(
+    causes: list, models: dict, post: Any, saved: dict | None
+) -> Any:
+    """The joint fit (``result``) of causes fitted together, from its
+    entry in the dictionary; ``None`` where there is none (a file saved by
+    SurPyval 0.34 or earlier)."""
+    if saved is None:
+        return None
+    from surpyval.bayes.model import saved_diagnostics
+    from surpyval.bayes.result import BayesianResult
+    from surpyval.univariate.competing_risks.parametric._joint_bayes import (
+        JointCompetingRisksTarget,
+        to_target_priors,
+    )
+
+    with ignoring_warnings():
+        target = JointCompetingRisksTarget.from_rows(
+            causes, [models[k].dist for k in causes], saved
+        )
+    return BayesianResult(
+        target,
+        post,
+        to_target_priors({k: models[k].priors for k in causes}, target),
+        saved.get("default_priors", {}),
+        saved_diagnostics(saved.get("diagnostics")),
+    )
 
 
 def labelled(label: str, fit: Any) -> Any:

@@ -1521,6 +1521,7 @@ class BayesianResult(SerialisableMixin):
     @classmethod
     def from_dict(cls, model_dict: dict) -> Any:
         """Rebuild a fit from :meth:`to_dict`."""
+        from surpyval.bayes.model import saved_diagnostics
         from surpyval.bayes.target import target_from_dict
 
         require_model_tag(model_dict, cls.model_tag, "a Bayesian fit")
@@ -1531,7 +1532,7 @@ class BayesianResult(SerialisableMixin):
             Posterior.from_dict(model_dict["posterior"]),
             PriorSpec.from_dict(model_dict["priors"]),
             model_dict.get("default_priors", {}),
-            model_dict.get("diagnostics", {}),
+            saved_diagnostics(model_dict.get("diagnostics")),
         )
 
 
