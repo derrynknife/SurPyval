@@ -44,6 +44,11 @@ Some details differ between families:
   ``TypeError``). The information criteria need no data: a fitted
   univariate or regression model stores their sample size (``"ic_n"``),
   so ``bic`` and ``aic_c`` work on the restored model either way.
+- **Some files hold the data the model was fitted to**, without being asked
+  to: every Bayesian fit's does, apart from a ``BayesianCompetingRisks``
+  saved by SurPyval 0.34 or earlier whose causes were fitted together (from
+  0.35 it holds them too), and so do the models with a ``data`` key in the
+  tables below. Bear it in mind before you share a model's file.
 - Files saved by SurPyval 0.34 or earlier load and predict as they did,
   but four things they do not hold cannot be put back: a frailty model's
   ``group_labels`` that were numbers are text (``'3'``, not ``3``), a
