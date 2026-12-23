@@ -15,27 +15,11 @@ from surpyval.univariate.information_criteria import (
 from surpyval.utils.linalg import scale_free_hessian, wald_bound_on_support
 from surpyval.utils.model_data import event_data
 from surpyval.utils.validation import (
-    alpha_ci_error,
     canonical_bound_method,
+    check_alpha_ci,
     check_bound_method,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
-
-
-def check_alpha_ci(alpha_ci: Any) -> None:
-    """
-    Refuse an ``alpha_ci`` outside (0, 1) in a recurrent bound method
-    (``cif_cb``, ``iif_cb``, ``mtbf_cb``, ``mcf_cb``, ``param_cb`` and the
-    plots that draw them), with the package's one message. Outside (0, 1)
-    the bounds came back reversed (``alpha_ci=1.5``), equal (1) or NaN
-    (below 0), silently (#647).
-    """
-    if not (
-        isinstance(alpha_ci, (int, float, np.integer, np.floating))
-        and not isinstance(alpha_ci, bool)
-        and 0 < alpha_ci < 1
-    ):
-        raise alpha_ci_error(alpha_ci)
 
 
 def bic_sample_size(data: Any) -> float:
@@ -379,6 +363,7 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
         numpy array
             The confidence bound(s) on the parameter.
         """
+        check_alpha_ci(alpha_ci)
         offered = self._param_cb_methods()
         if canonical_bound_method(method, offered) == "exact" and (
             "exact" in offered
@@ -392,7 +377,6 @@ class LikelihoodInferenceMixin(TermsCriteriaMixin):
             return self._exact_param_cb(name, alpha_ci, bound)
         self._check_inference()
         check_bound_method(self, "param_cb", method, offered)
-        check_alpha_ci(alpha_ci)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
