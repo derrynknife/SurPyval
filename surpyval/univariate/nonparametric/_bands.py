@@ -662,20 +662,23 @@ class BandsMixin:
         Brownian motion :math:`W`, so the event is that :math:`W` stays
         inside :math:`\pm b(t)`, with :math:`b(t) = c(1 + t)` for
         Hall-Wellner and :math:`c\sqrt{t}` for the equal precision band.
-        The density of :math:`W(t)/b(t)` on :math:`[-1, 1]` is propagated
-        across a grid of times with the Gaussian transition kernel, each
-        step weighted by the probability that the Brownian bridge between
-        its two ends does not touch either boundary, which for a boundary
-        linear over the step is :math:`1 - e^{-2(b - x)(b' - y)/\Delta t}`
-        (exact for Hall-Wellner, whose boundary is linear in :math:`t`).
-        The non-crossing probability is increasing in ``c``, which is found
-        by root finding. It reproduces the Kolmogorov quantiles over the
-        whole range to about 1e-8. For the equal precision band the
-        density is that of :math:`W(t)/\sqrt{t}`, an Ornstein-Uhlenbeck
-        process in :math:`\log t`, on :math:`[-c, c]`, and the errors of
-        the boundary's chord and of the grid's spacing are removed by
-        Richardson extrapolation (``_equal_precision_stays_below``), to
-        about 1e-8 of :math:`c`.
+        The probability of staying inside is increasing in ``c``, which is
+        found by root finding.
+
+        For Hall-Wellner the density of :math:`W(t)/b(t)` on
+        :math:`[-1, 1]` is propagated across a grid of times with the
+        Gaussian transition kernel, each step weighted by the probability
+        that the Brownian bridge between its two ends does not touch
+        either boundary, :math:`1 - e^{-2(b - x)(b' - y)/\Delta t}` for
+        each, exact as the boundary is linear in :math:`t`. It reproduces
+        the Kolmogorov quantiles over the whole range to about 1e-8.
+
+        For the equal precision band :math:`W(t)/\sqrt{t}` is an
+        Ornstein-Uhlenbeck process in :math:`\log t` between the constant
+        boundaries :math:`\pm c`, and the probability is a sum over its
+        eigenfunctions, with no grid of times
+        (``_equal_precision_stays_below``); ``c`` is then found to the
+        root finding's 1e-8.
 
         With ``two_sided=False`` it is the critical value of the one-sided
         band (Hall and Wellner, 1980): the supremum of :math:`B(a)`, or of
@@ -683,8 +686,8 @@ class BandsMixin:
         serves the lower and the upper band alike as :math:`B` and
         :math:`-B` have the same law. For Hall-Wellner it is in closed form
         up to one integral (``_hall_wellner_stays_below``), :math:`1 -
-        e^{-2c^2}` over the whole range; for the equal precision band the
-        density is propagated on a grid as above
+        e^{-2c^2}` over the whole range; for the equal precision band it is
+        the same sum over eigenfunctions, with the upper boundary alone
         (``_equal_precision_stays_below``).
 
         The value depends on nothing else, and is kept for the last 256
