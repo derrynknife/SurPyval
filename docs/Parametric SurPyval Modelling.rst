@@ -273,7 +273,8 @@ region) are given; at ``given = 0`` they are ``cb``'s:
 The model also records how it was made: the estimation method, the optimiser
 that converged (see :doc:`Parametric Estimation`), whether a maximum
 likelihood fit reached a verified maximum (``maximum``: ``'verified'``,
-``'unverified'`` or ``'no finite maximum'``, the last two with a warning; see
+``'local maximum'``, ``'unverified'`` or ``'no finite maximum'``, the last three
+with a warning; see
 :class:`~surpyval.univariate.parametric.parametric.Parametric`), the support,
 and, for a maximum likelihood fit, the parameter covariance ``covariance()``
 whose diagonal holds the squared standard errors (``standard_errors()``).
@@ -1426,9 +1427,10 @@ kinds of candidate are set aside, and ranked only when no regular candidate
 fitted, with a warning that names them: the ``Uniform`` and ``Beta4``, whose
 support ends are parameters fitted on the extreme observations (they are tried
 only when named in ``include``), and any fit that is not a verified maximum --
-one whose ``maximum`` is ``'no finite maximum'`` or ``'unverified'`` (it
-warns "No finite maximum", or that its search did not reach a verified
-maximum; ``fit_best`` holds that warning back and gives its own). Without
+one whose ``maximum`` is ``'no finite maximum'``, ``'local maximum'`` or
+``'unverified'`` (it warns "No finite maximum", "A local maximum", or that its
+search did not reach a verified maximum; ``fit_best`` holds that warning back
+and gives its own). Without
 that rule a Uniform "won" on 50 draws from a Weibull, and a
 Beta4 with no maximum at all on the seven values 1 to 7.
 

@@ -127,6 +127,41 @@ v0.35 (unreleased)
   likelihood is bounded there, and the bounds are no longer the ends of the
   parameter's range (``alpha`` from 0 to infinity at 95%, on one data set,
   where the region is 0.0000672 to 7.21), nor ``nan`` for a function.
+- **Three more bounds of an additive hazards model warn where they can reach a
+  negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
+  ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
+  and ``rmst_cb`` give since 0.34, once a call, with the count of covariate
+  rows. No number changes. ``cb_tvc`` still says nothing: along a path a
+  covariate row is in force for part of the time only, and the check is of a
+  row at all times (#1987).
+- **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
+  grows and ``mu`` falls to 0 the family tends to a power law that ends,
+  ``F(x) = (x / b)**c``. On some data that limit fits better than the
+  estimates, where the search stopped at a lower peak of the likelihood, and
+  the fit said ``"verified"``: about one in ten of the fits to random samples
+  of 10 to 80 lives, by up to 2.0 in log-likelihood. Such a fit now warns "A
+  local maximum", with ``b``, ``c`` and both log-likelihoods, and
+  ``model.maximum`` is ``"local maximum"`` (so SurPyval 0.34 and earlier refuse
+  the saved model, as above). The estimates, standard errors and Wald bounds
+  are unchanged, and nothing that worked on such a fit is refused. Its
+  likelihood-ratio bounds could be short with no warning: on 8 lives, the 95%
+  upper bound on the time by which 80% fail was 28.76, where the region reaches
+  29.88. Each now says that it can be, and gives the ``bound_check`` call that
+  shows whether it is. ``fit_best`` sets such a fit aside, so its choice can
+  change. See :doc:`univariate/expo_weibull`.
+- **A likelihood-ratio bound on a function, at a level that rejects the fit
+  itself** (#2083). Where a limit of the family fits better than the estimates
+  (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
+  measured from that limit, and at a low level the estimates can be outside
+  it. ``cb``, ``quantile_cb`` and ``mean_cb`` could then give the value at the
+  estimates as one end or both, with no warning: 9.99309 and 9.99309 for the
+  80% bounds on the mean of an ``ExpoWeibull`` for 12 lives. An
+  ``ExpoWeibull``'s are now the range over the models that the level allows,
+  8.43986 to 13.1953 there. A ``GeneralizedF``'s are as far as its search went:
+  they can be short, and are ``nan`` where it found nothing. All of them warn
+  that the level rejects the fit, and say which of the two they are.
+  ``bound_check`` measures from that limit too: of a right bound on such a fit
+  it said "model not at a maximum".
 - **What a bootstrap bound's warnings say to use instead.** Five texts named a
   bound that the fit refuses, or miscounted its refits (#2010). No bound
   changes, and every warning is given where it was:

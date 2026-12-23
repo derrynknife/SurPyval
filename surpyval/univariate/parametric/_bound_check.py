@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -532,7 +532,28 @@ def _hold_function(
     held = _held_function(found)
     if near is None and not found.verified:
         held = _wider(problem, value, held)
+    if near is None:
+        for limit in problem.limits:
+            held = _nearer_a_limit(limit, value, held)
     return held
+
+
+def _nearer_a_limit(
+    limit: FunctionProblem, value: float, best: _Held
+) -> _Held:
+    """The better of ``best`` and the refit of a model the family tends to
+    (``limit``) with the function held there. Members come as near that
+    model as any do, but a refit of them stops on the way: it said "past"
+    of the right upper bound on a quantile of an ExpoWeibull whose region
+    ends at its power law."""
+    try:
+        found = limit.hold(value)
+    except NotMet:
+        return best
+    nearly = LEVEL if best.maximum != "verified" and found.verified else 0.0
+    if not found.neg_ll < best.neg_ll + nearly:
+        return best
+    return replace(_held_function(found), model=None)
 
 
 def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
@@ -1277,9 +1298,40 @@ def _set_up(
     ends = _bound_itself(model, x, row, on, asked)
     if row is None:
         problem = plain_problem(model, on, x)
+        problem.limits = _limit_problems(model, on, x)
     else:
         problem = regression_problem(model, on, x, row)
     return problem, _check_values(values, on, problem), ends
+
+
+def _limit_problems(model: Any, on: str, x: Any) -> list[FunctionProblem]:
+    """The held refits of the same function of each model the family tends
+    to at an edge of its parameters' space (``_lr_limit_fits``), for a
+    model with none of an offset, a limited failure population, zero
+    inflation and a hazard ratio."""
+    if model.offset or model.lfp or model.zi or model.hr != 1:
+        return []
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        return [
+            plain_problem(limit.model, on, x)
+            for limit in model._lr_searches()._lr_limit_fits()
+        ]
+
+
+def _limit_level(model: Any) -> float | None:
+    """The ``neg_ll`` of the model a family tends to at an edge of its
+    parameters' space (the GeneralizedF's asymmetric Laplace, the
+    ExpoWeibull's power law and Frechet), which the likelihood-ratio bounds
+    are measured from where it is the better fit; ``None`` for a family
+    without one, and where those bounds are refused."""
+    if _is_regression(model):
+        return None
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        try:
+            searches = model._lr_extended() or model._lr_searches()
+        except ValueError:
+            return None
+        return searches._lr_supremum_nll()
 
 
 def _measured_from(
@@ -1289,6 +1341,12 @@ def _measured_from(
     at (``Parametric.maximum``). A function's refits say more of a fit that
     is at no verified maximum: whether one from it finds a better."""
     base, reached = float(model.neg_ll()), model.maximum
+    if reached == "local maximum" and not _is_regression(model):
+        reached = "no finite maximum"  # (a limit of the family is higher)
+    if reached == "no finite maximum":
+        limit = _limit_level(model)
+        if limit is not None and limit < base:
+            return limit, "verified"
     if reached in AT_A_MAXIMUM or not isinstance(problem, FunctionProblem):
         return base, reached
     highest = problem.highest()
@@ -1327,6 +1385,9 @@ def bound_check(
     expected, far = _expected_drop(alpha_ci, bound)
     tol = RELATIVE * expected + ABSOLUTE
     base, model_at = _measured_from(model, problem)
+    # A level that leaves the fit out has its region to one side of the
+    # estimate, which a right bound can then be past
+    holds_the_fit = 2.0 * (float(model.neg_ll()) - base) <= expected
     # (at a level of one half the bound is the estimate)
     doubt = _doubt(model, regression) if expected > ABSOLUTE else None
 
@@ -1372,7 +1433,11 @@ def bound_check(
         """The verdict on a likelihood-ratio bound's side."""
         below = (side == "lower") != far
         gap = value - problem.estimate
-        if expected > ABSOLUTE and (gap > 0 if below else gap < 0):
+        if (
+            holds_the_fit
+            and expected > ABSOLUTE
+            and (gap > 0 if below else gap < 0)
+        ):
             return "wrong side"
         if isinstance(problem, FunctionProblem):
             if state in ("below", "refit failed"):

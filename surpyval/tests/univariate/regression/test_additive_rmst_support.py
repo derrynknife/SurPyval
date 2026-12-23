@@ -186,7 +186,9 @@ def test_rmst_diff_with_one_row_outside():
     assert np.isnan(res["rmst_b"]) and res["rmst_a"] == inside
     assert len(said) == 1
     res, said = _said(lambda: model.rmst_diff(5.0, [1.0, 1.5], [1.0, 1.2]))
-    assert np.isfinite(res["se"]) and said == []
+    # (both rows have one, and the interval can reach a negative hazard)
+    assert np.isfinite(res["se"]) and len(said) == 1
+    assert said[0].startswith("rmst_diff: at 2 of the 2 covariate rows")
 
 
 # -- where the hazard is negative --------------------------------------------
