@@ -89,40 +89,6 @@ v0.35 (unreleased)
 
 **Fixed.**
 
-- **A Beta4's likelihood-ratio bounds.** They limit the ends of its support by
-  what the data say of them, no more and no less (#1872):
-
-  - The interval on an end stops at its extreme observation, which the end
-    cannot pass. Where the region reaches it, the interval on ``a`` ran to
-    ``inf`` and that on ``b`` to ``-inf``. The warning now says that the
-    likelihood is unbounded there and what to use instead.
-  - On interval-censored data the bounds on the ends and the shapes could be
-    short of their region: the start of the first interval was taken for a
-    limit on ``a``, and the end of the last for one on ``b``, where the end can
-    be inside the interval. On 200 draws known to 0.05 the 95% upper bound on
-    ``a`` was 0 and is 0.042, and the 95% lower bound on ``alpha`` was 2.31 and
-    is 2.00.
-  - A right-censored time below ``a``, or a left-censored one above ``b``,
-    limits nothing. It was taken to, and no bound was found in a minute.
-  - Where the data do not rule out an end at infinity, a bound could take many
-    minutes: the search read a likelihood that rounding decides. On 28
-    simulated fits, 145 of 1,008 bounds took more than two minutes; now none
-    does. A few still do on very coarse interval-censored data.
-  - A bound that the unbounded likelihood concerns says so: ``cb``,
-    ``quantile_cb`` and ``mean_cb`` where the region reaches an extreme
-    observation, as the extreme of a function over it is not defined; and the
-    bounds on the parameters that such a fit leaves free, as other values fit
-    as well.
-    The number given is over the fits on the estimate's side of that
-    degenerate one. Before, a search could step across to it and return 0, or
-    infinity.
-  - A side whose best fits have the other end of the support at infinity is
-    solved at that limit, a gamma distribution, not at the nearest that
-    double precision reaches.
-  - A bound on a function can still be short on interval-censored data, so
-    every finite likelihood-ratio bound of a ``Beta4`` with an end not held
-    still says that it can be. See "Known limits" in :doc:`Trusting a Bound`.
-
 - **A likelihood-ratio bound on a parameter could stop short, with no
   warning, on a model with an offset, a limited-failure proportion or zero
   inflation** (#2074). With the parameter held at a value, the other
