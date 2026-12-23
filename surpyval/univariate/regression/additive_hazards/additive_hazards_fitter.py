@@ -38,15 +38,15 @@ every observed point inside the support -- :math:`H \\ge 0` at every time,
 interval bound and finite truncation time, and :math:`h \\ge 0` at the times
 and bounds -- since the likelihood would otherwise rise without limit by
 putting ``sf`` above 1 at the data (#828). A fit that ends against that limit
-(:math:`H = 0` at an observation: that unit's support starts there) is a
-maximum on the boundary, as a threshold's is at the smallest observation,
-and is returned with a warning, its ``maximum`` ``"unverified"`` and its
-standard errors approximate. A prediction (``sf``, ``Hf``, ``qf``, ``cb``,
-``random``, the time-varying ``sf_tvc``, ...) outside the support is
-``nan``, with one ``RuntimeWarning`` (#376), and so is ``mean`` where the
-model is not a distribution along the way. When covariate effects are
-strongly protective a proportional hazards model, whose exponential form
-keeps the hazard positive by construction, is the safer choice.
+(:math:`H = 0` at an observation: that unit's support starts there) is
+returned with a warning, its ``maximum`` ``"unverified"`` and its standard
+errors approximate: the maximum is on the boundary, as a threshold's is at
+the smallest observation, but the search can stop short of it. A prediction
+(``sf``, ``Hf``, ``qf``, ``cb``, ``random``, the time-varying ``sf_tvc``, ...)
+outside the support is ``nan``, with one ``RuntimeWarning`` (#376), and so is
+``mean`` where the model is not a distribution along the way. When covariate
+effects are strongly protective a proportional hazards model, whose exponential
+form keeps the hazard positive by construction, is the safer choice.
 """
 
 from __future__ import annotations
