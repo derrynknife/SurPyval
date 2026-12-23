@@ -604,13 +604,13 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
     ) -> tuple[npt.NDArray, npt.NDArray] | None:
         r"""The likelihood-ratio interval of the end ``name`` where the
         other was fixed at the fit, or ``None`` where it is not the one
-        below. The likelihood of ``n`` exact times is :math:`(b - a)^{-n}`
-        where ``[a, b]`` holds them all and 0 elsewhere, so the end runs
-        from the least time (``a``) or the greatest (``b``), where the
-        search has no likelihood to cross on the inner side, out to a
-        width of :math:`e^{crit / 2n}` times the fit's. (A fit with an end
-        fixed is found by a search, which stops just outside of that
-        time.)"""
+        below. The likelihood of ``n`` exact times, in one truncation
+        window or none, is :math:`(b - a)^{-n}` where ``[a, b]`` holds them
+        all and 0 elsewhere, so the end runs from the least time (``a``) or
+        the greatest (``b``), where the search has no likelihood to cross
+        on the inner side, out to a width of :math:`e^{crit / 2n}` times
+        the fit's. (A fit with an end fixed is found by a search, which
+        stops just outside of that time.)"""
         data = model.surv_data
         x = np.asarray(data.x, dtype=float)
         idx = {"a": 0, "b": 1}.get(name)
@@ -620,20 +620,24 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
             or not model._plain()
             or x.ndim != 1
             or np.any(data.c != 0)
-            or np.any(np.isfinite(data.t))
+            or np.any(data.t != data.t[0])
         ):
             return None
         a, b = (float(v) for v in model.params)
+        tl, tr = (float(v) for v in data.t[0])
+        # (within one window [tl, tr] the density is of the part of [a, b]
+        # in it, so an end past the window's changes nothing more)
+        low, high = max(a, tl), min(b, tr)
         with np.errstate(over="ignore"):
-            width = (b - a) * float(np.exp(crit / (2 * np.sum(data.n))))
+            width = (high - low) * float(np.exp(crit / (2 * np.sum(data.n))))
         if not np.isfinite(width):
             return None
         if crit == 0:  # (one-sided at 0.5: the estimate)
             ends = (model.params[idx],) * 2
         elif idx:
-            ends = (np.max(x), a + width)
+            ends = (np.max(x), low + width if low + width < tr else np.inf)
         else:
-            ends = (b - width, np.min(x))
+            ends = (high - width if high - width > tl else -np.inf, np.min(x))
         return np.array([ends[0]]), np.array([ends[1]])
 
     def _lr_closed_form(

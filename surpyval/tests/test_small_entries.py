@@ -47,6 +47,27 @@ def test_the_lr_bound_of_a_uniforms_end_with_the_other_fixed(name, fixed):
         assert half[0] == model.params[model.param_map[name]]
 
 
+@pytest.mark.parametrize(
+    "tl, tr", [(None, 20.0), (0.5, None), (0.5, 14.5), (None, 13.0)]
+)
+def test_the_same_with_the_lives_truncated(tl, tr):
+    # Against the likelihood itself, on a fine grid out from the last life
+    window = {k: v for k, v in (("tl", tl), ("tr", tr)) if v is not None}
+    model = surv.Uniform.fit(X, fixed={"a": 0.0}, **window)
+    out, warned = said(lambda: model.param_cb("b", method="lr"))
+    low, top = tl or 0.0, tr or np.inf
+    b = np.r_[np.linspace(12, 20, 80001), 1e6]
+    drop = 24 * np.log(
+        (np.minimum(b, top) - low) / (min(model.params[1], top) - low)
+    )
+    inside = b[drop <= 3.841458820694124]
+    assert out[0] == 12.0 and not warned
+    if inside[-1] == 1e6:  # (level past the window)
+        assert out[1] == np.inf
+    else:
+        assert inside[-1] <= out[1] < inside[-1] + 1.1e-4
+
+
 # -- names, and what is said before a refusal -------------------------------
 def test_coverage_check_takes_the_other_names_of_sf_and_ff():
     model = surv.Weibull.fit(X)
