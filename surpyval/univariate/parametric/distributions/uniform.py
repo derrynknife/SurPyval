@@ -628,7 +628,12 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
             width = (b - a) * float(np.exp(crit / (2 * np.sum(data.n))))
         if not np.isfinite(width):
             return None
-        ends = (np.max(x), a + width) if idx else (b - width, np.min(x))
+        if crit == 0:  # (one-sided at 0.5: the estimate)
+            ends = (model.params[idx],) * 2
+        elif idx:
+            ends = (np.max(x), a + width)
+        else:
+            ends = (b - width, np.min(x))
         return np.array([ends[0]]), np.array([ends[1]])
 
     def _lr_closed_form(

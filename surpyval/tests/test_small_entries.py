@@ -43,6 +43,8 @@ def test_the_lr_bound_of_a_uniforms_end_with_the_other_fixed(name, fixed):
         assert one.shape == (1,) and np.isfinite(one).all()
         two = model.param_cb(name, method="lr", alpha_ci=0.05)
         np.testing.assert_allclose(one[0], two[k], rtol=1e-9)
+        half = model.param_cb(name, method="lr", bound=bound, alpha_ci=0.5)
+        assert half[0] == model.params[model.param_map[name]]
 
 
 # -- names, and what is said before a refusal -------------------------------
