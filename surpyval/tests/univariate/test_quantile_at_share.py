@@ -381,3 +381,38 @@ def test_a_model_without_its_data_names_none(zi, zi_regression):
     restored = sp.from_dict(zi_regression.to_dict())
     _, text = _said(restored.quantile_cb, p, [1.0])
     assert "method=" not in text
+
+
+@pytest.mark.filterwarnings("ignore")
+def test_issue_2043_an_unbounded_offset_fit_names_what_it_takes():
+    # A shape below 1: the likelihood is unbounded at the first failure
+    x = 5 + 10 * np.random.default_rng(1).weibull(0.6, 12)
+    x, c = np.r_[x, np.full(5, x.max())], np.r_[np.zeros(12), np.ones(5)]
+    fit = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
+    assert fit.maximum == "no finite maximum"
+    p = 0.98 * fit.lfp_p
+    with pytest.raises(ValueError, match="unbounded"):
+        fit.quantile_cb(p, method="lr")
+    with pytest.warns(UserWarning, match=WARNS) as caught:
+        fit.quantile_cb(p)
+    said = [str(w.message) for w in caught if WARNS in str(w.message)]
+    assert len(said) == 1
+    assert "Use method='lr'" not in said[0]
+    assert "fixed={'gamma': value}" in said[0]
+    # That fit takes it
+    held = sp.Weibull.fit(x, c=c, offset=True, lfp=True, fixed={"gamma": 4.9})
+    assert held.quantile_cb(0.9, method="lr")[0] > 5
+    with pytest.warns(UserWarning, match=WARNS) as caught:
+        held.quantile_cb(0.9)
+    assert "Use method='lr'" in str(caught[-1].message)
+
+
+def test_issue_2043_choosing_the_advice_does_not_warn_of_itself():
+    x = 10 + 20 * np.random.default_rng(1).weibull(0.8, 40)
+    x, c = np.r_[x, np.full(25, x.max() + 5)], np.r_[np.zeros(40), np.ones(25)]
+    fit = quietly(sp.Weibull.fit, x, c=c, offset=True, lfp=True)
+    with pytest.warns(UserWarning, match=WARNS) as caught:
+        fit.quantile_cb(0.999 * fit.lfp_p)
+    # (that one, and that the offset is held)
+    assert len(caught) == 2
+    assert not any("All-NaN" in str(w.message) for w in caught)

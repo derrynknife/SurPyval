@@ -1421,11 +1421,12 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         predictive survival then falls no faster than ``1 / t``, or levels
         off): where the posterior gives more than 1e-12 to parameters
         whose mean is infinite, a LogLogistic's beta at or below 1 or a
-        limited failure population."""
-        xs = np.atleast_1d(np.asarray(x, dtype=float))
+        limited failure population. A warning then says how probable that
+        is, as :meth:`mean`'s does."""
+        xs = np.asarray(x, dtype=float).reshape(-1)
         out = np.empty(xs.shape)
         lomax = self._lomax()
-        endless: bool | None = None
+        endless: float | None = None
         for i, xi in enumerate(xs):
             s = float(self.sf(xi))
             if lomax is not None and s > 0:
@@ -1455,8 +1456,10 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
             if endless is None:
                 far_out = 2.0**200
                 left = float(self.sf(xi + scale * far_out)) * far_out
-                endless = left > 1e-14 * s and self._mean_is_infinite()
-            if endless:
+                endless = 0.0
+                if left > 1e-14 * s:
+                    endless = self._infinite_mean_mass()
+            if endless > 1e-12:
                 out[i] = np.inf
                 continue
 
@@ -1482,13 +1485,22 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
                 out[i] = (self.mean() - xi + self._below(xi, scale)) / s
                 continue
             out[i] = scale * (near[0] + far[0]) / s
+        if endless is not None and endless > 1e-12:
+            warnings.warn(
+                f"The mean residual life of a new unit is infinite: the "
+                f"posterior gives probability {endless:.3g} to parameters "
+                f"whose mean is infinite. Quote a quantile of the further "
+                f"life instead: the median is qf(1 - 0.5 * sf(x)) - x.",
+                stacklevel=caller_stacklevel(),
+            )
         return out[0] if np.ndim(x) == 0 else out.reshape(np.shape(x))
 
-    def _mean_is_infinite(self) -> bool:
-        """Whether the posterior gives probability to parameters whose
-        mean is infinite, by the rule of :meth:`mean`."""
+    def _infinite_mean_mass(self) -> float:
+        """The posterior probability of the parameters whose mean is
+        infinite; more than 1e-12 makes a new unit's infinite, the rule
+        of :meth:`mean`."""
         endless = np.isposinf(self._component_means())
-        return float(self.posterior.weights[endless].sum()) > 1e-12
+        return float(self.posterior.weights[endless].sum())
 
     def _below(self, x: float, scale: float) -> float:
         """The integral of the predictive ``ff`` up to ``x``,

@@ -138,6 +138,13 @@ v0.35 (unreleased)
   s (1 to 3 s with zero inflation; 5 to 7 s with an offset, where they took
   about two minutes), and no longer warn that an integral did not settle at a
   shape near 1.
+- **A prior from a fit with more than the prior can hold is refused (#2043).**
+  ``prior.from_model`` refuses a maximum-likelihood fit with an offset, which
+  it dropped without saying so: use ``prior.from_data``, or name the other
+  parameters with ``param=`` and give ``gamma`` a prior of its own.
+  ``prior.from_params`` refuses a fitted model with an offset, a
+  limited-failure proportion or zero inflation, and
+  ``surpyval.pymc.prior_from_model`` one with a hazard ratio.
 
 **Fixed.**
 
@@ -595,6 +602,12 @@ v0.35 (unreleased)
   fail. On one fit with a share of 0.95, the 95% upper bound on ``hf`` at a
   late time was 0.953 where it is 2.449, that on ``Hf`` 20.7 where it is 38.5,
   and the lower bound on ``sf`` 1e-9 where it is 1.9e-17.
+- **Bayesian fits and priors (#2043).** A Bayesian fit's ``mrl`` warns where it
+  is infinite, with the probability of an infinite mean, as ``mean()`` does,
+  and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
+  an estimated share no longer suggests ``method="lr"`` on an offset fit that
+  refuses it. Several rows of one covariate given to a Bayesian regression as a
+  1-D array are refused with the shape wanted, not numpy's alignment error.
 
 v0.34 (22 December 2026)
 ------------------------
