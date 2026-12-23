@@ -930,6 +930,87 @@ def test_a_quantile_on_the_whole_line_is_where_the_hazard_rises(start):
     assert got == pytest.approx(want, rel=1e-12)
 
 
+@pytest.mark.parametrize("shape", [0.004, 0.5, 3.0, 80.0])
+@pytest.mark.parametrize("start", [1e-3, 5.0, 1e4])
+def test_a_quantile_far_from_the_estimates_takes_few_evaluations(shape, start):
+    # A hazard that only rises: log H of a Weibull is straight in log t,
+    # so Newton's step from anywhere is right at once. Clipped to a factor
+    # of e, it took as many steps as there were factors on the way, on
+    # each of the thousands of quantiles that a bound with no end asks for
+    # (99 s for one WeibullPH bound on 11 truncated units, #2043).
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    asked = []
+
+    def H(t):
+        asked.append(t)
+        return (t / 7.0) ** shape
+
+    def h(t):
+        return shape / t * (t / 7.0) ** shape
+
+    want = 7.0 * np.log(2.0) ** (1.0 / shape)
+    got = _invert_H(H, h, np.log(2.0), start, 0.0, rising=True)
+    # (a shape of 0.004 has an error in log H 250 times that in log t)
+    assert got == pytest.approx(want, rel=1e-11)
+    assert len(asked) <= 5
+
+
+def test_a_quantile_already_found_is_not_searched_again():
+    # A start at the crossing is an end of the bracket: the step of 0 from
+    # it was not inside, and the bracket was bisected back to it.
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    for rising, most in ((True, 1), (False, 2)):
+        asked = []
+
+        def H(t):
+            asked.append(t)
+            return t
+
+        got = _invert_H(H, lambda t: np.ones(1), 2.0, 2.0, 0.0, rising=rising)
+        assert got == pytest.approx(2.0, rel=1e-15)
+        assert len(asked) <= most
+
+
+@pytest.mark.parametrize("target", [1e-6, 0.05, 1.4, 30.0])
+@pytest.mark.parametrize("start", [1e-8, 0.3, 2.0, 1e5])
+def test_a_rising_hazard_with_steps_in_it_is_inverted(target, start):
+    # Nearly level stretches between steps throw Newton far off: the
+    # bracket holds it.
+    from scipy.optimize import brentq
+
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        s = np.log(t)
+        return np.exp(s + 0.999 * np.sin(s))
+
+    def h(t):
+        return H(t) * (1.0 + 0.999 * np.cos(np.log(t))) / t
+
+    want = np.exp(brentq(lambda s: np.log(H(np.exp(s)) / target), -40, 40))
+    got = _invert_H(H, h, target, start, 0.0, rising=True)
+    assert got == pytest.approx(want, rel=1e-8)
+
+
+def test_a_hazard_that_falls_after_all_is_searched_as_before():
+    # A spline baseline can have a negative hazard somewhere
+    from surpyval.univariate.regression._likelihood_ratio import _invert_H
+
+    def H(t):
+        return np.sqrt(t / 10.0) - 0.01 * t
+
+    def h(t):
+        return 0.5 / np.sqrt(10.0 * t) - 0.01
+
+    with np.errstate(all="ignore"):
+        for start in (1.0, 400.0):
+            assert _invert_H(H, h, 1.0, start, 0.0, rising=True) == _invert_H(
+                H, h, 1.0, start, 0.0
+            )
+
+
 def test_an_additive_hazards_quantile_band_reaches_its_extreme(monkeypatch):
     # The 95% upper bound of the WeibullAH case's 5% quantile at its first
     # row: 4.840 and 4.866 were each the extreme of the part of the region

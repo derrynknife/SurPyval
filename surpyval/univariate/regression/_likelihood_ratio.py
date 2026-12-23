@@ -1112,6 +1112,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         lower_edge = float(self.dist.support[0])
         logged = np.isfinite(lower_edge)
         target = -np.log1p(-np.asarray(p, dtype=float))
+        rising = not self.fitted._is_additive()
 
         def psi_of(i: int, theta: npt.NDArray) -> float:
             t = _invert_H(
@@ -1120,6 +1121,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 float(target[i]),
                 float(t_hat[i]),
                 lower_edge,
+                rising,
             )
             if logged:
                 return float(np.log(t - lower_edge))
@@ -1561,6 +1563,7 @@ def _invert_H(
     target: float,
     start: float,
     lower_edge: float,
+    rising: bool = False,
 ) -> float:
     """The time at which the cumulative hazard ``H`` rises through
     ``target``, searched in ``s = log(t - lower_edge)`` (in ``t`` for a
@@ -1587,12 +1590,24 @@ def _invert_H(
     and the crossing found is then the one bracketed from ``start``.
     ``nan`` where a step passes over a whole top and bottom of ``H``
     unseen, or, above the start of a support, ``start`` is where ``h`` is
-    negative and ``H`` is not positive past a top."""
+    negative and ``H`` is not positive past a top.
+
+    ``rising`` says that ``H`` never falls (any model but an additive
+    one): it then crosses ``target`` once, and Newton's own steps find it
+    (``_HCrossing.climb``), at once for a Weibull baseline and
+    wherever the quantile is. A bound with no end asks for quantiles
+    hundreds of factors of e from ``start``, which steps of at most one
+    reached in as many evaluations. The search above is for a hazard found
+    negative on the way (a spline baseline's can be), or no answer."""
     crossing = _HCrossing(H, h, target, lower_edge)
     s0 = crossing.s_of(start)
     H0, h0 = crossing.at(s0)
     if np.isnan(H0) or np.isnan(h0):
         return np.nan
+    if rising:
+        t = crossing.climb(s0, H0, h0)
+        if np.isfinite(t):
+            return t
     bracket = crossing.bracket(s0, H0, h0)
     if bracket is None:
         return np.nan
@@ -1669,6 +1684,38 @@ class _HCrossing:
             return None
         return below[0], *found[:3]
 
+    def climb(self, s: float, H_s: float, h_s: float) -> float:
+        """The crossing of an ``H`` that never falls, by Newton's steps on
+        ``log H`` from ``s``, unclipped; ``nan`` where a hazard is negative
+        after all. A step past a point already known to be on the other
+        side gives way to the midpoint of the two, or, with none known
+        there, to a step out twice the one before; so does every second
+        step after the 20th."""
+        a, b = -np.inf, np.inf
+        out = 1.0 if self.logged else (abs(s) if s != 0.0 else 1.0)
+        for i in range(200):
+            if not h_s >= 0 or np.isnan(H_s):
+                return np.nan
+            if H_s >= self.target:
+                b = s
+            else:
+                a = s
+            if np.isfinite(b) and b - a <= 1e-13 * max(1.0, abs(b)):
+                return self.t_of(b)
+            step = self.newton(s, H_s, h_s, np.inf)
+            nxt = s - step
+            if abs(step) <= 1e-13 * max(1.0, abs(s)):
+                return self.t_of(nxt)
+            if not a < nxt < b or (i > 20 and i % 2):
+                if np.isfinite(a) and np.isfinite(b):
+                    nxt = 0.5 * (a + b)
+                else:
+                    nxt = s + (out if np.isinf(b) else -out)
+                    out *= 2.0
+            s = nxt
+            H_s, h_s = self.at(s)
+        return np.nan
+
     def seek(
         self, s: float, h_s: float, ahead: float, above: bool
     ) -> tuple[float, float, float, float] | None:
@@ -1742,6 +1789,10 @@ class _HCrossing:
                 a = max(a, s)
             nxt = 0.5 * (a + b)
             newton = self.newton(s, H_s, h_s)
+            if abs(newton) <= 1e-13 * max(1.0, abs(s)):
+                # (``s`` may be an end of the bracket, which the step is
+                # then not inside)
+                return self.t_of(s - newton)
             if a < s - newton < b:
                 nxt = s - newton
             if abs(nxt - s) <= 1e-13 * max(1.0, abs(s)):
@@ -1754,9 +1805,11 @@ class _HCrossing:
                 return np.nan
         return np.nan
 
-    def newton(self, s: float, H_s: float, h_s: float) -> float:
-        """Newton's step on ``log H`` at ``s`` (clipped to 1 in the log
-        coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
+    def newton(
+        self, s: float, H_s: float, h_s: float, most: float = 1.0
+    ) -> float:
+        """Newton's step on ``log H`` at ``s`` (clipped to ``most`` in the
+        log coordinate), or ``nan`` where ``H`` or ``h`` is not positive."""
         if not (np.isfinite(H_s) and H_s > 0 and np.isfinite(h_s)):
             return np.nan
         if h_s <= 0:
@@ -1765,7 +1818,7 @@ class _HCrossing:
         dt_ds = self.t_of(s) - self.lower_edge if self.logged else 1.0
         step = (np.log(H_s) - np.log(self.target)) / (h_s * dt_ds / H_s)
         if self.logged:
-            return float(np.clip(step, -1.0, 1.0))
+            return float(np.clip(step, -most, most))
         return float(step)
 
 
