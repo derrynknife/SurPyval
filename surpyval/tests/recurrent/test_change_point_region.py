@@ -145,7 +145,7 @@ WHAT = {
     "iif(55)": (lambda m, **k: m.iif_cb(55.0, **k), _intensity(55.0)),
 }
 
-#: base, seed, function, level: one end of each was short up to 0.35 (what
+#: base, seed, function, level: one end of each was short up to 0.34 (what
 #: was returned, for what the region reaches)
 CASES = [
     ("GoelOkumoto", 1, "gained", 0.01),  # upper 1.118 for 1.659

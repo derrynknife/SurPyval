@@ -298,7 +298,7 @@ def _change_point_expected_events_upper(model, crit):
 
 
 def test_change_point_expected_events_upper_at_99_percent():
-    # #1922: 1.175126 at 0.01 until 0.35, 21% short of the profile's first
+    # #1922: 1.175126 at 0.01 up to 0.34, 21% short of the profile's first
     # crossing (1.4927655; an SLSQP search of 64 starts agrees, the review
     # of #1879). The bound is now that crossing, and does not warn.
     model = fresh_conformance_fit("ChangePoint")
