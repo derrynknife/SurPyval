@@ -3,7 +3,7 @@
 The survival then cuts the normal of an item's path parameters off, which
 the adaptive Gauss-Hermite grid follows slowly: a small chance of failure
 was up to 7% out, in silence. The references are one-dimensional integrals,
-by the trapezoid on 4,001 points: the fleets' markers are level but for
+by the trapezoid on 80,001 points: the fleets' markers are level but for
 spreads of 1e-9."""
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from surpyval.tests.univariate.joint.test_joint_random_effects import (
 from surpyval.univariate.joint import _predict_nodes
 
 T = np.array([50.0, 200.0, 500.0, 1000.0])
-Z, STEP = np.linspace(-12.0, 12.0, 4001, retstep=True)
+Z, STEP = np.linspace(-12.0, 12.0, 80001, retstep=True)
 NORMAL = np.exp(-(Z**2) / 2) / np.sqrt(2 * np.pi) * STEP
 TINY = 1e-9
 
@@ -55,11 +55,11 @@ def _level(name, slope, beta=3.0):
 
 
 def _cumhaz(t, slope, beta=3.0):
-    return (t[:, None] / 1000.0) ** beta * np.exp(slope * Z)
+    return (t[:, None] / 1000.0) ** beta * np.exp(np.minimum(slope * Z, 700))
 
 
 @pytest.mark.parametrize("name", ["WeibullJointAFT", "WeibullJointPH"])
-@pytest.mark.parametrize("slope", [1.0, 1.5, 3.0, 4.5, 15.0])
+@pytest.mark.parametrize("slope", [1.0, 1.5, 3.0, 4.5, 15.0, 300.0])
 def test_a_strong_effect_is_integrated_closely(name, slope):
     prediction = _level(name, slope).predict(Z=[0.0])
     H = _cumhaz(T, slope)
@@ -152,6 +152,38 @@ def test_a_strong_effect_with_four_varying_parameters(slope):
     )
 
 
+def test_ages_far_past_any_life():
+    # A search for a life goes out to ages at which only the items whose
+    # marker falls still run: the hazard's slope is in the thousands there,
+    # and it climbs without end on the others' paths. With a shape of 1 an
+    # item's cumulative hazard is in closed form.
+    fit = _fit("WeibullJointPH")
+    level, rate, alpha = 0.6, 0.0014, 800.0
+    values = dict(zip(fit.parameter_names, np.zeros(len(fit.params))))
+    values.update(a=fit.marker_reference, sd_a=level, b=0.0025, sd_b=rate)
+    values.update(sd_noise=0.5, alpha=alpha, beta=1.0, marker_effect=1.0)
+    model = fit.with_params([values[n] for n in fit.parameter_names])
+    ages = np.array([700.0, 5e3, 1e5, 2e6])
+    x, w = np.polynomial.legendre.leggauss(20)
+    # the rate's integral in pieces that halve towards a level path
+    ends = 0.05 * 0.5 ** np.arange(30)
+    ends = np.concatenate([-ends, [0.0], ends[::-1]])
+    half = np.diff(ends)[:, None] / 2
+    b = (ends[:-1, None] + half * (x + 1)).ravel()
+    log_w = np.log((half * w).ravel()) - ((b - 0.0025) / rate) ** 2 / 2
+    weight = np.exp(log_w - np.log(rate * np.sqrt(2 * np.pi)))
+    z, step = np.linspace(-9.0, 9.0, 361, retstep=True)
+    normal = np.exp(-(z**2) / 2) / np.sqrt(2 * np.pi) * step
+    with np.errstate(over="ignore"):
+        time_part = np.expm1(np.outer(ages, b)) / b / alpha
+        survives = np.exp(-time_part[:, :, None] * np.exp(level * z))
+    np.testing.assert_allclose(
+        no_warnings(model.ff, ages, Z=[0.0]),
+        1.0 - (survives @ normal) @ weight,
+        rtol=2e-5,
+    )
+
+
 @pytest.mark.parametrize("rise", [11.0, 24.0, 45.0])
 def test_a_hazard_that_climbs_steeply_with_age(rise):
     # ... along the path: its log rises by ``rise`` to the last age
@@ -214,7 +246,7 @@ def test_ordinary_predictions_are_on_the_grid_as_they_were(name, monkeypatch):
         raise AssertionError("an ordinary prediction left the grid")
 
     monkeypatch.setattr(_predict_nodes, "_steep", refuse)
-    monkeypatch.setattr(_predict_nodes, "_split", refuse)
+    monkeypatch.setattr(_predict_nodes.copy, "copy", refuse)
     chance = no_warnings(_fit(name).ff, [15.0, 365.0, 730.0], Z=[1.0])
     assert np.all(np.diff(chance) > 0)
 
@@ -229,9 +261,3 @@ def test_a_rough_laplace_prediction_says_so():
     assert "varying=" in str(caught[0].message)
     readings = {0.0: 3.6, 0.5: 4.2, 1.0: 4.6}
     no_warnings(model.ff, [1.5, 2.0], markers=readings, given=1.0)
-
-
-def test_an_effect_past_the_rule_says_so():
-    model = _level("WeibullJointPH", 1000.0)
-    with pytest.warns(UserWarning, match="more than 0.1% out"):
-        model.ff(T, Z=[0.0])
