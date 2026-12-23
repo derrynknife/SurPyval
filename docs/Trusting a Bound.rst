@@ -147,8 +147,7 @@ likelihood-ratio bound is the end of it.
        too close to the estimate; the warning does not say by how much.
      - Do the check the warning names: a ``bound_check`` call, wherever it
        takes the bound. Elsewhere, compare the bound with the method named.
-   * - ... *can be short of the region's extreme*, or *can be infinite where the
-       region's extreme is not*
+   * - ... *can be short of the region's extreme*
      - The search is known to go wrong at times on this model, or on a fit like
        this one, and nothing showed whether it did here.
      - The same.
@@ -372,9 +371,9 @@ it can matter, unless its entry says otherwise:
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
-  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
-  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
-  with ``method="bootstrap"`` (#1987).
+  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst``,
+  ``rmst_diff`` and, along a covariate path, ``cb_tvc`` say so. Compare with
+  ``method="bootstrap"``.
 - *A covariate path given as a function,* with a jump away and back that is very
   brief. Such a pulse can be missed whole, and its share of the cumulative
   hazard with it: on one example the 95% bounds moved by up to 0.9%. A
@@ -382,13 +381,16 @@ it can matter, unless its entry says otherwise:
   pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
   and a multi-state model along one, do not say so. Give the times at which the
   path jumps (``CovariatePath.from_callable(..., breakpoints=...)``).
-- *ExponentialAH with a constant among its covariates:* an intercept, say, or an
-  indicator for every group. The baseline's rate is a constant too, and the
-  search for a likelihood-ratio bound can stop short: on one data set 0.0071
-  where the region of a parameter reaches 0.0086, and on another [0.239, 0.463]
-  for a survival whose bounds are [0.223, 0.479]. Every likelihood-ratio bound
-  of such a fit says so. Leave the column out: the model is the same without it
-  (#2049).
+- *ExponentialAH with a constant among its covariates* (an intercept, say, or an
+  indicator for every group) *that the fit needs.* The baseline's rate is a
+  constant too, so the column is left out of the fit, with a warning, wherever
+  the best fit is the same without it, and the bounds are right: those of the
+  model with the constant, which can be wider than those of a fit you make
+  without the column. The best fit is not the same where the failure rate at
+  covariates of 0 would be negative: a covariate that runs from 5 to 10, say.
+  The column is kept there, and where the fit is not a verified maximum, and the
+  search for a likelihood-ratio bound can stop short. Every such bound says so.
+  Fit with ``center=True``, which never needs the column (#2049).
 - *Bootstrap bounds at 99% and above.* Many models make 200 refits unless you
   ask for more. A two-sided 99% bound then rests on the single most extreme
   refit at each end, and moves a good deal from one ``random_state`` to
@@ -437,9 +439,6 @@ it can matter, unless its entry says otherwise:
   past the observation, to infinity. A bound on a function (``cb``,
   ``quantile_cb``, ``mean_cb``) is as far as the search went, not the end of a
   region: there is none. Hold the ends if you know them (#1872).
-- *ExpoWeibull,* the mean. The likelihood-ratio upper bound can be infinite
-  where the right one is not: on one data set it is infinite at 96% and above,
-  and the right one at 99% is 42.0. An infinite one says so (#2047).
 - *ExpoWeibull,* a fit that warned of a power law that fits better ("A local
   maximum"). The search for a likelihood-ratio bound starts at the fit, and can
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
@@ -452,24 +451,12 @@ it can matter, unless its entry says otherwise:
   ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
   (``sf`` past the last failure): there, hold values above it with ``values=``
   (:doc:`univariate/expo_weibull`).
-- *ExpoWeibull,* where the data allow one of its two limits, a Fréchet
-  distribution or a power law that ends. A likelihood-ratio bound on a function
-  that ends there can be a little short, with no warning: by up to 0.23% of its
-  value on the bounds measured (#2084).
 
 **Slow:**
 
 - *RoystonParmarPO.* A likelihood-ratio ``mean_cb`` takes minutes: about four
   for 20 lives, and on one data set it was not back after an hour. A bound on
   a function at a time, or on a quantile, takes seconds.
-
-**Not checked after the search,** though no wrong number is known:
-
-- *DiscreteTimeRegression.* The likelihood-ratio bounds on ``sf``, ``ff`` and
-  ``Hf`` (#1962).
-- *JelinskiMoranda.* The likelihood-ratio bounds on ``N`` and the remaining
-  faults; and those on ``phi``, the current rate and the MTBF, where the bound
-  on ``N`` runs more than 100,000 past its lowest value (#1963).
 
 **Refused,** because the bound was found wrong, or could not be checked against
 an independent answer: see the entries marked refused in :doc:`Bounds Matrix`.

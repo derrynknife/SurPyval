@@ -516,9 +516,8 @@ def test_lr_one_sided_bounds_are_the_two_sided_ends():
 
 def test_lr_bounds_with_n_set_finite_but_far():
     # Where the limit of many faults is just outside N's set, N's last
-    # whole number is far (1.6e8 here): the union takes 1e5 of them one by
-    # one and a grid beyond (taking them all ran out of memory). The ends
-    # are still on the set's edge.
+    # whole number is far (1.6e8 here): taking them all ran out of memory.
+    # The ends are still on the set's edge.
     from scipy.stats import chi2
 
     model = JelinskiMoranda.fit(TIMES)
@@ -533,6 +532,108 @@ def test_lr_bounds_with_n_set_finite_but_far():
     assert _rate_deviance(model, upper) == pytest.approx(crit, abs=1e-6)
     assert _rate_deviance(model, upper * (1 + 1e-4)) > crit
     assert 0 < model.param_cb("phi", alpha)[0]
+
+
+def _weak_campaign(seed):
+    """The fit of a short campaign from a model of few or of many
+    faults."""
+    rng = np.random.default_rng([1963, seed])
+    n = int(rng.integers(3, 40))
+    N = int(n * rng.choice([1.05, 1.3, 2, 6])) + 1
+    x = np.cumsum(rng.exponential(1 / (N - np.arange(n))))
+    end = x[-1] * (1 + rng.choice([0, 0.1]))
+    c = np.r_[np.zeros(n, dtype=int), 1]
+    return JelinskiMoranda.fit(np.r_[x, end], c=c)
+
+
+#: The seeds from 0 whose campaign shows growth (the others have no fit)
+WEAK = [0, 1, 2, 3, 5, 6, 7, 8, 9, 11, 12, 13]
+
+
+def _best_over_N(v, n, T, K, rate):
+    """The log-likelihood at the value ``v`` of ``phi`` (or of the rate
+    now), maximised over every whole ``N`` up to 1e15 (and the constant
+    rate): at a fixed ``v`` it rises and then falls in ``N``, so the sign
+    of its slope is bisected."""
+    i = np.arange(n)
+    lo = n + 1 if rate else n
+
+    def ll(N):
+        if rate:
+            return -v * (N * T - K) / (N - n) + np.sum(
+                np.log1p((n - i) / (N - n))
+            )
+        return -v * (N * T - K) + np.sum(np.log(N - i))
+
+    a, b = lo, 10**15
+    while b - a > 3:
+        mid = (a + b) // 2
+        N = float(mid)
+        if rate:
+            slope = v * (n * T - K) - np.sum((n - i) * (N - n) / (N - i))
+        else:
+            slope = np.sum(1 / (N - i)) - v * T
+        a, b = (mid, b) if slope > 0 else (a, mid)
+    best = max(ll(float(N)) for N in range(max(lo, a - 2), b + 3))
+    if rate:
+        best = max(best, -v * T)
+    return n * np.log(v) + best
+
+
+@pytest.mark.parametrize("seed", WEAK)
+def test_lr_bounds_on_weak_data_against_the_likelihood_over_every_N(seed):
+    # #1963: at 80%, 95% and 99%, and at levels where the set on N ends
+    # 3e5, 1e7 and 1e9 past its start, each end of the bounds on phi and
+    # on the rate is where the likelihood maximised over every whole N (a
+    # search of its own, over N at a fixed value) crosses the critical
+    # value. The tolerance is that of the set's last N, whose own profile
+    # is within 1e-9 of the critical value there.
+    from scipy.stats import chi2
+
+    model = _weak_campaign(seed)
+    stats = model._stats("test")
+    n, T, K = stats.n, stats.T, stats.K
+    top = float(stats.profile(model.N))
+    # The profile is about its limit plus tail / N far out
+    tail = n * (K / T - (n - 1) / 2)
+    levels = [0.2, 0.05, 0.01]
+    for last in (3e5, 1e7, 1e9):
+        alpha = float(chi2.sf(2 * (top - stats.limit) - 2 * tail / last, 1))
+        if 0.01 < alpha < 0.9:
+            levels.append(alpha)
+    for alpha in levels:
+        floor = top - 0.5 * chi2.isf(alpha, 1)
+        for rate, ends in (
+            (False, model.param_cb("phi", alpha)),
+            (True, model.current_rate_cb(alpha)),
+        ):
+            for v, out in zip(ends, (-1, 1)):
+                if v == 0:
+                    continue  # (N unbounded, or no fault left)
+                beyond = v * np.exp(out * np.array([1e-5, 1e-3, 0.1, 1, 9]))
+                assert _best_over_N(v, n, T, K, rate) >= floor - 1e-5
+                for w in beyond:
+                    assert _best_over_N(w, n, T, K, rate) < floor
+
+
+@pytest.mark.parametrize("seed", WEAK)
+def test_profile_and_the_ends_turn_once_in_N(seed):
+    # What makes the searches over N exact (``_N_bounds``,
+    # ``_furthest_N``): the profile rises and then falls, and so does
+    # each N's upper end; its lower end falls and then rises.
+    model = _weak_campaign(seed)
+    stats = model._stats("test")
+    N = np.arange(model.n + 1.0, model.n + 20001.0)
+    profile = stats.profile(N)
+    floor = float(stats.profile(model.N)) - 3.3
+    curves = [profile]
+    for rate in (False, True):
+        lows, highs = model._ends_given(N, rate, floor)
+        curves += [-np.log(lows[lows < np.inf]), np.log(highs[highs > 0])]
+    for curve in curves:
+        k = int(np.argmax(curve))
+        assert np.all(np.diff(curve[: k + 1]) > -1e-12)
+        assert np.all(np.diff(curve[k:]) < 1e-12)
 
 
 def test_phi_bounds_are_the_hull_of_the_union_over_N():
