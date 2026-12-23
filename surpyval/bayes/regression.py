@@ -2283,7 +2283,7 @@ class BayesianRegression(BayesianResult):
             else:
                 value = self._point._eval(at_level, flat, rows, below)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -2323,7 +2323,7 @@ class BayesianRegression(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"

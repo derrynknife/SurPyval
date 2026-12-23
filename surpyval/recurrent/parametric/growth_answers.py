@@ -256,14 +256,14 @@ class GrowthAnswersMixin:
                 n_boot,
                 random_state,
             )
-            return cb.reshape(shape + cb.shape[1:])
+            return cb.reshape(shape + cb.shape[1:])[()]
 
         def left(params: np.ndarray) -> np.ndarray:
             return faults_left(flat, params)
 
         se = delta_method_se(left, self._mle, self.covariance(), True)
         cb = log_transformed_cb(left(self._mle), se, alpha_ci, bound)
-        return cb.reshape(shape + cb.shape[1:])
+        return cb.reshape(shape + cb.shape[1:])[()]
 
     # -- the events of a stretch --------------------------------------------
 

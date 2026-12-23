@@ -192,7 +192,10 @@ def keeps_query_shape(
     """
 
     def decorate(method: F) -> F:
-        name = list(inspect.signature(method).parameters)[1]
+        names = list(inspect.signature(method).parameters)
+        name = names[1]
+        # where the covariate rows are, among what follows the query
+        z_at = names.index("Z") - 2 if "Z" in names[2:] else None
 
         @functools.wraps(method)
         def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
@@ -224,7 +227,15 @@ def keeps_query_shape(
             if flat.shape[0] == 0:
 
                 def call(points: npt.NDArray) -> Any:
-                    return method(self, points, *args, **kwargs)
+                    rest, named = args, kwargs
+                    if len(points) and z_at is not None:
+                        # (a table of no rows has none for the one point)
+                        if "Z" in kwargs:
+                            named = {**kwargs, "Z": _a_row(kwargs["Z"])}
+                        elif len(args) > z_at:
+                            row = _a_row(args[z_at])
+                            rest = (*args[:z_at], row, *args[z_at + 1 :])
+                    return method(self, points, *rest, **named)
 
                 return restore(_of_no_points(call, flat, axis), axis=axis)
             # (called from here, so that a warning's stacklevel holds)
@@ -233,6 +244,16 @@ def keeps_query_shape(
         return wrapper  # type: ignore[return-value]
 
     return decorate if method is None else decorate(method)
+
+
+def _a_row(Z: Any) -> Any:
+    """``Z``, or one row of missing values of its width where it is a
+    table of covariates with no rows."""
+    if np.ndim(Z) != 2 or np.shape(Z)[0] or not np.shape(Z)[1]:
+        return Z
+    if hasattr(Z, "reindex"):  # a DataFrame, by its columns' names
+        return Z.reindex([0])
+    return np.full((1, np.shape(Z)[1]), np.nan)
 
 
 def _of_no_points(
