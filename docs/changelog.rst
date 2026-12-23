@@ -740,6 +740,9 @@ v0.35 (unreleased)
   regression given several rows says to call its functions a row at a time; the
   joint models' unconfirmed likelihood-ratio bounds name ``method="bootstrap"``
   as the check; and the maturity projections read ``method`` in any case.
+- **An** ``alpha_ci`` **above 0.5 is warned of by the recurrent models and by**
+  ``cb`` **of a copula of three or more series too (#2043):** ``alpha_ci=0.95``
+  gave the 5% interval without a word.
 
 v0.34 (22 December 2026)
 ------------------------
