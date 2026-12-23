@@ -80,6 +80,17 @@ v0.35 (unreleased)
 
 **Fixed.**
 
+- **A fit to truncated data says when no estimate is best.** On truncated
+  data some likelihoods keep rising as a rate, scale or shape falls to 0. The
+  fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
+  warning: ``Exponential.fit([1.2, 2.5, 7.9, 7.5, 6.1, 7.7, 7.2, 6.9], tr=8)``
+  gave a mean life of 3.5 million. For lives only seen if they end by 8 there
+  is a best rate only where their mean is below 4. It happened to fits of nine
+  families, most often ``Exponential``, ``Gamma``, ``Gompertz`` and
+  ``LogLogistic``. They now warn "No finite maximum", as other such fits do,
+  and ``maximum`` says so. No estimate changes. As for any such fit,
+  ``fit_best`` sets it aside, ``diagnose`` and a prior from it are refused, and
+  bootstrap bounds count such refits in their warning (#2098).
 - **A quantile of an** ``InverseGaussian`` **could end the Python process.**
   ``InverseGaussian.qf(0.1, 2.3e-308, 11.67)`` stopped Python itself, with
   nothing to catch, as scipy's ``invgauss`` does where ``mu / lam`` is below
