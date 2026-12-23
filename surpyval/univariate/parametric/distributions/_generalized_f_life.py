@@ -71,7 +71,7 @@ def _excess(d: npt.NDArray, p: float, q: float) -> npt.NDArray:
 def _breaks(start: float, tops: list) -> npt.NDArray:
     """The ends of the panels from ``start`` up, about each of ``tops``
     (a place and a width)."""
-    ends = [np.array([start])]
+    ends: list = [[start]]
     for top, width in tops:
         ends += [top - width * _DOUBLINGS, [top], top + width * _DOUBLINGS]
     out = np.unique(np.concatenate(ends))
@@ -97,8 +97,14 @@ def mean_residual_life(
     start = min(z, 0.0)
 
     # The tops of the density and of the density times t, each with the
-    # width there; the place where the exponent bends, v = 0; and ``x``.
-    tops = [(-v_a, 1.0)]
+    # width there; the place where the exponent bends, v = 0; the ends of
+    # a small shape's long level side, about ln(1 + 1 / s1) past the top
+    # and ln(1 + 1 / s2) short of it; and ``x``.
+    tops = [
+        (-v_a, 1.0),
+        (np.log1p(1.0 / s1) - z_a, 1.0),
+        (-np.log1p(1.0 / s2) - z_a, 1.0),
+    ]
     for m in (0.0, k):
         # (ln((s1 + m) / (s2 - m)) - v_a, where m may be 1e-20 of them)
         top = np.log1p(m / s1) - np.log1p(-m / s2) - z_a
