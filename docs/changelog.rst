@@ -173,13 +173,13 @@ v0.35 (unreleased)
   at a ratio of 1e-17 or less were wrong and are now right:
   ``InverseGaussian.qf(0.4, 1e-19, 1)`` was 1.35e-20 and is 1e-19. At a ratio
   of 1e-14 or more nothing changes (#2094).
-- **Three more bounds of an additive hazards model warn where they can reach a
-  negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
-  ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
-  and ``rmst_cb`` give since 0.34, once a call, with the count of covariate
-  rows. No number changes. ``cb_tvc`` still says nothing: along a path a
-  covariate row is in force for part of the time only, and the check is of a
-  row at all times (#1987).
+- **Four more bounds of an additive hazards model warn where they can reach a
+  negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
+  Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
+  ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
+  times, and takes each covariate row only while it is in force. No number
+  changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the

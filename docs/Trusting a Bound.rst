@@ -372,9 +372,9 @@ it can matter, unless its entry says otherwise:
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
-  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst`` and
-  ``rmst_diff`` say so; ``cb_tvc``, along a covariate path, does not. Compare
-  with ``method="bootstrap"`` (#1987).
+  ``quantile_cb``, ``mean_cb``, ``rmst_cb``, ``cs_cb``, ``rmst``,
+  ``rmst_diff`` and, along a covariate path, ``cb_tvc`` say so. Compare with
+  ``method="bootstrap"``.
 - *A covariate path given as a function,* with a jump away and back that is very
   brief. Such a pulse can be missed whole, and its share of the cumulative
   hazard with it: on one example the 95% bounds moved by up to 0.9%. A
