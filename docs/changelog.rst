@@ -1031,6 +1031,10 @@ v0.35 (unreleased)
   minutes (15 on the slowest sample tried, where it took 9 before). On a few
   samples, whose limit is a power law with an end, the bound is ``nan`` as
   before.
+- **The mean residual life of a ``GeneralizedF`` is much quicker (#2043).**
+  ``mrl``, and so ``mrl_cb``, comes from one fixed rule in place of an adaptive
+  integral: half a millisecond a value for 0.1 s and more, and up to 94 s with
+  ``P`` next to 0.
 
 v0.34 (22 December 2026)
 ------------------------
