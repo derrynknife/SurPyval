@@ -170,7 +170,7 @@ def test_2238_a_truncated_exponentials_offset_is_at_its_maximum(
         assert model.maximum == "verified"
         # The search approaches the smallest value until the rise left is
         # below its tolerance, 1e-4 an observation (1e-6 on these data, as
-        # on untruncated ones); the starts it stayed at were 1e-3 and more
+        # on untruncated ones); where it stayed at its start it was 4e-4 to 0.1
         best = d * np.log(d / exposure) - d
         assert 0 <= best + model.neg_ll() + 1e-9 < 1e-5 * len(x)
         assert 0 <= smallest - model.gamma < 1e-4
