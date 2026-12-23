@@ -965,6 +965,10 @@ v0.35 (unreleased)
   few, less for many at a time (about twice for 256), and the same to the last
   bit. A quantile of a ``GeneralizedF`` with ``P`` next to 0 took up to 13 s;
   it takes 0.12 s.
+- **An ExpoWeibull fit no longer stops short of a maximum on the way to its
+  Fréchet limit (#2043).** It said "No finite maximum" of some data that have
+  one, with a log-likelihood up to 0.1 below it. The search now goes on, and
+  says "No finite maximum" only where none is found.
 
 v0.34 (22 December 2026)
 ------------------------
