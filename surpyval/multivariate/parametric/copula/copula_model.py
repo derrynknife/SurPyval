@@ -649,6 +649,12 @@ class CopulaModel(
             cov: npt.NDArray | None = self._joint_covariance()
         except ValueError:
             cov = None
+        if cov is not None and layout.run_off.any():
+            # Only the searches' scale: its own size for a parameter that
+            # has run off and has no variance
+            off = layout.run_off
+            cov = onp.where(off[:, None] | off, 0.0, cov)
+            cov[off, off] = layout.values[off] ** 2
         region = LikelihoodRegion(
             neg_ll,
             layout.values,
@@ -716,7 +722,9 @@ class CopulaModel(
         ``gamma``, a parameter fixed at fit time and every parameter of a
         margin passed to an IFM fit already fitted are known: zero row and
         column. A parameter on a bound of its space (an AMH ``theta`` of
-        1) has no Wald variance: ``nan`` row and column. Where the
+        1) has no Wald variance: ``nan`` row and column; nor has the t
+        copula's ``nu`` where it has run off to the Gaussian copula, and
+        the other parameters' covariance is taken with it held. Where the
         information cannot be evaluated or inverted the estimated block
         is ``nan``, with a warning.
 
@@ -784,9 +792,11 @@ class CopulaModel(
             cov = self._refits(n_boot, random_state).covariance()
             return onp.array(cov if margins else cov[:n_cop, :n_cop])
         cov = self._joint_covariance()
-        # (A parameter on a bound has no variance by design.)
+        # (A parameter on a bound, or one that has run off, has no variance
+        # by design.)
+        layout = self._parameter_layout()
         if onp.isnan(
-            onp.diag(cov)[~self._parameter_layout().on_bound()]
+            onp.diag(cov)[~(layout.on_bound() | layout.run_off)]
         ).any():
             warn_no_covariance()
         return onp.array(cov if margins else cov[:n_cop, :n_cop])
@@ -1130,8 +1140,9 @@ class CopulaModel(
         p_hat, complement = self._joint_at(
             x, joint, self.params, self.margins, complement=True
         )
-        # Every entry that varies (the known ones have a zero variance)
-        entries = onp.flatnonzero(onp.diag(cov) != 0)
+        # Every entry that varies (the known ones have a zero variance; the
+        # joint probability does not depend on one that has run off)
+        entries = onp.flatnonzero((onp.diag(cov) != 0) & ~layout.run_off)
         var = onp.zeros(x.shape[0])
         if entries.size:
             with onp.errstate(all="ignore"):
@@ -1444,7 +1455,9 @@ class CopulaModel(
             )
         cov = self._joint_covariance()
         layout = self._parameter_layout()
-        entries = onp.flatnonzero(onp.diag(cov)[:n_cop] != 0)
+        entries = onp.flatnonzero(
+            ((onp.diag(cov) != 0) & ~layout.run_off)[:n_cop]
+        )
         with onp.errstate(all="ignore"):
             gradient = jacobian(
                 lambda vector: onp.array([float(at(*vector[:n_cop]))]),
