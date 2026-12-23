@@ -1068,3 +1068,74 @@ def test_issue_1946_the_aliased_words_are_the_packages_own(matrix):
     seen = [f"{w.category.__name__}: {w.message}" for w in caught]
     call = _nan_call("wald", seen)
     assert matrix._aliased_part(call, "coef_0"), seen
+
+
+def test_the_page_says_which_calls_were_not_timed_alone(matrix, data):
+    # The count left out a bootstrap that ran out of time when called again
+    # with more replicates, and the later parameters of a cell whose
+    # earlier one did finish alone.
+    cells = {
+        "timed": {"sub": "still running after 60 s", "seconds": 300.0},
+        "not timed": {"sub": "still running after 60 s"},
+        "resampled": {
+            "sub": "still running after 60 s",
+            "n_boot": 200,
+            "did_not_finish": 60.0,
+        },
+        "stopped": {"sub": "not called for 'b'", "refused_for": ["b"]},
+        "finished": {
+            "sub": "not called for 'b', 'c'",
+            "refused_for": ["b", "c"],
+            "seconds": 89.0,
+        },
+    }
+    for cell in cells.values():
+        cell["state"] = "slow"
+    settings = {"retime_cap_seconds": 300.0}
+
+    def said(*names):
+        row = {"cells": {name: cells[name] for name in names}}
+        shown = {"settings": settings, "cases": [{"rows": [row]}]}
+        return matrix._not_timed_alone(shown)
+
+    text = said(*cells)
+    assert "except in 3 of the cells" in text
+    assert "1: a bootstrap that ran out of time" in text
+    assert "3 parameters in 2 cells (the one that ran out was" in text
+    every = "A call still running at the limit was timed again alone, "
+    every += "up to 300 s."
+    assert said("timed") == said() == every
+    # The committed data: 14 + 2 + 17, and the 9 parameters of one case.
+    text = matrix._not_timed_alone(data)
+    slow = [c for *_, c in matrix._iter_cells(data) if c["state"] == "slow"]
+    untimed = [c for c in slow if "seconds" not in c]
+    assert f"except in {len(untimed)} of the cells" in text
+
+
+def test_the_page_names_the_commits_the_calls_were_made_on(
+    matrix, monkeypatch, tmp_path
+):
+    # ``--commit`` is what the data are given as of, not where the calls
+    # were made: a cache is filled on a branch and kept over merges.
+    page = {"commit": "f" * 40, "date": "2026-12-22"}
+    assert "do not record the commit" in matrix._provenance(page)
+    calls = [("a" * 40, "case-1"), ("b" * 40 + " with uncommitted changes", 2)]
+    for code, name in calls:
+        monkeypatch.setattr(matrix, "_code", lambda code=code: code)
+        with open(tmp_path / f"{name}.jsonl", "w") as handle:
+            matrix._emit(handle, {"type": "case", "case": str(name)})
+            matrix._emit(handle, {"type": "call", "key": "fit"})
+    made_on = matrix._made_on(matrix._load_cache(tmp_path))
+    assert made_on == [code for code, _ in calls]
+    text = matrix._provenance({**page, "calls_made_on": made_on})
+    assert text.endswith(
+        "made on the code of commit ``aaaaaaaaaaaa``, ``bbbbbbbbbbbb`` with "
+        "uncommitted changes."
+    )
+    # A cache from before the calls recorded it
+    with open(tmp_path / "old.jsonl", "w") as handle:
+        handle.write('{"type": "case", "case": "old"}\n')
+        handle.write('{"type": "call", "key": "fit"}\n')
+    made_on = matrix._made_on(matrix._load_cache(tmp_path))
+    text = matrix._provenance({**page, "calls_made_on": made_on})
+    assert text.endswith(", and others not recorded.")

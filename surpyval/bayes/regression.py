@@ -71,6 +71,7 @@ from surpyval.utils.shapes import (
     paired_shape,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The default prior on a coefficient of ``exp(beta'Z)`` is
@@ -2226,6 +2227,7 @@ class BayesianRegression(BayesianResult):
         >>> bool(lo < model.sf(40.0, [[0.0]]) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         # ``'R'`` and ``'F'`` are ``'sf'`` and ``'ff'``, as for every model
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
@@ -2263,7 +2265,7 @@ class BayesianRegression(BayesianResult):
             else:
                 value = self._point._eval(at_level, flat, rows, below)
             out.append(np.reshape(value, shape))
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def quantile_cri(
         self,
@@ -2289,6 +2291,7 @@ class BayesianRegression(BayesianResult):
         >>> bool(lo < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
@@ -2303,7 +2306,7 @@ class BayesianRegression(BayesianResult):
             )
             for level in levels
         ]
-        return np.stack(out, axis=-1) if len(out) == 2 else out[0]
+        return np.stack(out, axis=-1) if len(out) == 2 else out[0][()]
 
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
@@ -2323,6 +2326,7 @@ class BayesianRegression(BayesianResult):
         >>> model.param_cri("coef_0").shape
         (2,)
         """
+        check_alpha_ci(alpha_ci)
         return super().param_cri(name, alpha_ci, bound)
 
     def _refuse_cb(self, what: str, instead: str) -> Any:
@@ -2459,6 +2463,7 @@ class BayesianRegression(BayesianResult):
         >>> sorted(model.compare().table)
         ['alpha', 'beta', 'coef_0']
         """
+        check_alpha_ci(alpha_ci)
         return super().compare(alpha_ci)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
@@ -2476,6 +2481,7 @@ class BayesianRegression(BayesianResult):
         >>> "coef_0: default: Normal(0," in model.summary()
         True
         """
+        check_alpha_ci(alpha_ci)
         return super().summary(alpha_ci)
 
     # ------------------------------------------------------------------
@@ -2587,6 +2593,7 @@ class BayesianMixtureCure(BayesianRegression):
     ) -> npt.NDArray:
         """A credible interval for the cured fraction at covariates ``Z``
         (one row): the posterior's quantiles of it."""
+        check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._cure_draws(Z), alpha_ci, bound)
 
 
@@ -2663,4 +2670,5 @@ class BayesianZeroInflated(BayesianRegression):
         """A credible interval for the probability of a failure at time
         0 at covariates ``Z`` (one row): the posterior's quantiles of
         it."""
+        check_alpha_ci(alpha_ci)
         return _probability_cri(self, self._doa_draws(Z), alpha_ci, bound)

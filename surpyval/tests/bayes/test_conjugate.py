@@ -488,3 +488,22 @@ def test_issue_2043_a_rate_too_loose_for_a_mean_says_so():
         warnings.simplefilter("error")
         assert model.mean() == pytest.approx(800 / 0.8)
         assert model.mrl(50.0) == pytest.approx(850 / 0.8)
+    # ... but not for the variance, which needs a shape above 2
+    with pytest.warns(UserWarning, match="variance of a new") as said:
+        assert model.var() == np.inf
+    assert len(said) == 1
+    assert "a Gamma of shape 1.8" in str(said[0].message)
+
+
+def test_issue_2043_an_infinite_variance_on_the_grid_says_so():
+    # Shapes about 1.7: a finite mean, and no variance
+    model = sp.LogLogistic.fit_bayes(
+        [50.0, 90.0, 130.0, 210.0, 400.0],
+        priors={"beta": sp.LogNormal.from_params([0.53, 0.03])},
+        fixed={"alpha": 120.0},
+        method="grid",
+    )
+    assert np.isfinite(model.mean())
+    with pytest.warns(UserWarning, match="variance of a new") as said:
+        assert model.var() == np.inf
+    assert len(said) == 1

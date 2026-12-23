@@ -12,7 +12,9 @@ A model's functions are elementwise in the query, and keep its shape
 - an empty query gives an empty result of its shape, from every function,
   quantile and bound, with no warning (not an error, which numpy's was from
   some of them with one covariate row, #2043); several covariate rows with
-  no time are refused, or give none;
+  no time are refused, or give none, and so is a table of no rows;
+- a one-sided bound at one time is a number too, not an array of no
+  dimensions (#2043);
 - permuting the query permutes the result (the input-order class of bugs:
   unsorted times broke competing-risks Cox, Cox predictions and the
   integrated Brier score);
@@ -63,6 +65,7 @@ def test_scalar_query(case):
             got = call_native(case, model, fname, x[k], event=event)
             ref = call_native(case, model, fname, x[k : k + 1], event=event)
         assert np.shape(got) == (), (fname, np.shape(got))
+        assert not isinstance(got, np.ndarray), fname  # (a number, as numpy's)
         np.testing.assert_allclose(
             np.ravel(np.asarray(got, float)),
             np.ravel(np.asarray(ref, float)),
@@ -191,6 +194,37 @@ ONE_TIME_SLOW = frozenset(
 
 #: What a refusal of covariate rows speaks of, and an error of numpy's
 #: about shapes does not.
+@pytest.mark.parametrize("case", cases_for("scalar"))
+def test_a_one_sided_bound_at_one_time_is_a_number(case):
+    # (each method once, by the kind of bound it takes first: the kinds
+    # leave by one return)
+    model = fitted(case)
+    seen = set()
+    for spec in case.bounds:
+        kw = dict(spec.kwargs)
+        if spec.kind != "function" or not spec.sides or spec.nightly:
+            continue
+        if spec.method in seen or kw.get("method") not in (None, "wald"):
+            continue
+        seen.add(spec.method)
+        if spec.on:
+            kw["on"] = spec.on[0]
+        if "stratum" in case.call_kwargs:
+            kw.setdefault("stratum", case.call_kwargs["stratum"])
+        x = case.x if spec.on or spec.point != "qf" else Q_PROBS
+        k = len(x) // 2
+        args = [x[k]]
+        if case.interface in WITH_COVARIATES:
+            args.append(case.Z[0])
+        if spec.per_cause:
+            args.append(case.events[0])
+        got = getattr(model, spec.method)(*args, bound="upper", **kw)
+        if case.interface == "bivariate":
+            continue  # (a point of a copula's is an array itself)
+        assert np.shape(got) == (), (spec.name, np.shape(got))
+        assert not isinstance(got, np.ndarray), spec.name
+
+
 REFUSED = r"\b(rows?|covariates?)\b"
 
 
@@ -393,6 +427,16 @@ def test_empty_query_of_every_function_and_bound(case):
                 assert got.shape == (0, *tail), (label, got.shape)
         if case.interface not in WITH_COVARIATES:
             continue
+        # A table of no rows: none given, or refused in words
+        none = np.empty((0, case.Z.shape[1]))
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                got = np.asarray(call_it([], none))
+        except ValueError as refusal:
+            assert re.search(REFUSED, str(refusal)), (label, refusal)
+        else:
+            assert got.shape == (0, *tail), (label, got.shape)
         # Several rows pair with no time: refused in words, or none given
         try:
             got = np.asarray(call_it([], case.Z[:3]))

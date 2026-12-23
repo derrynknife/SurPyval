@@ -1175,17 +1175,23 @@ turnbull_estimator, hr
 
     @staticmethod
     def _first_failure_gap(
-        surv_data: SurpyvalData,
+        surv_data: SurpyvalData, zi: bool = False
     ) -> tuple[float, float] | None:
         """``(x1, close)``: the smallest exact observation, and how close
         to it an offset is on it (``sqrt(eps)`` of the data's spread, half
         the digits; see ``_warn_if_offset_at_limit``); ``None`` for data
-        with no exact observation, or with intervals."""
+        with no exact observation, or with intervals. The zeros of a
+        zero-inflated fit (``zi``) are the share ``f0``'s, and do not hold
+        the offset back: the first failure is the smallest of the others
+        (below 0, with a negative offset)."""
         x = np.asarray(surv_data.x, dtype=float)
         c = np.asarray(surv_data.c)
         if x.ndim != 1 or not np.any(c == 0):
             return None
-        x1 = float(x[c == 0].min())
+        failed = x[c == 0]
+        if zi and np.any(failed != 0):
+            failed = failed[failed != 0]
+        x1 = float(failed.min())
         finite = x[np.isfinite(x)]
         spread = float(np.ptp(finite)) if finite.size else 0.0
         if spread <= 0:
@@ -1193,7 +1199,11 @@ turnbull_estimator, hr
         return x1, float(np.sqrt(np.finfo(float).eps) * spread)
 
     def _offset_corner(
-        self, surv_data: SurpyvalData, gamma: float, core: npt.NDArray
+        self,
+        surv_data: SurpyvalData,
+        gamma: float,
+        core: npt.NDArray,
+        zi: bool = False,
     ) -> str | None:
         """Whether an offset ``gamma`` (with the distribution's parameters
         ``core``) has run onto the smallest exact observation, where the
@@ -1206,7 +1216,7 @@ turnbull_estimator, hr
         fit then says (``_warn_if_offset_at_limit``), rather than run the
         rest of its ladder into the corner: 15,000 likelihood evaluations
         and 7 s for a Weibull of shape 0.8 on ten points."""
-        gap = self._first_failure_gap(surv_data)
+        gap = self._first_failure_gap(surv_data, zi)
         if gap is None:
             return None
         if not (np.isfinite(gamma) and np.all(np.isfinite(core))):
@@ -1351,14 +1361,13 @@ turnbull_estimator, hr
         """
         from surpyval.utils.no_maximum import warn_no_maximum
 
-        x = np.asarray(surv_data.x, dtype=float)
-        c = np.asarray(surv_data.c)
-        if x.ndim != 1 or not np.any(c == 0):
+        gap = self._first_failure_gap(surv_data, zi)
+        if gap is None:
             return False
-        x1 = float(x[c == 0].min())
+        x1 = gap[0]
 
         def at_corner(gamma: float, core: npt.NDArray) -> str | None:
-            return self._offset_corner(surv_data, gamma, core)
+            return self._offset_corner(surv_data, gamma, core, zi)
 
         k = len(np.atleast_1d(results.get("params", [])))
         core = np.asarray(results.get("params", []), dtype=float)
@@ -1402,7 +1411,8 @@ turnbull_estimator, hr
         )
         warn_no_maximum(
             f"the offset gamma = {gamma:.6g} ran onto the smallest "
-            f"observation {x1:.6g} ({shape}), where the {self.name} "
+            f"observation{' other than 0,' if zi else ''} {x1:.6g} "
+            f"({shape}), where the {self.name} "
             f"density is {origin} at its origin: the likelihood of an "
             "offset fit grows without bound as gamma approaches the first "
             "failure, and this data has no interior maximum short of it",

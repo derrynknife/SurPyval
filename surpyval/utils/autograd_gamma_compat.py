@@ -280,6 +280,53 @@ def _log_pq_shape_derivatives(a: npt.NDArray, x: npt.NDArray) -> tuple:
     return d_log_p, d_log_q, converged
 
 
+#: The shape below which the second derivatives of ``log Q`` through the
+#: shape are exact (:func:`_log_q_second`), not differences. They are of
+#: size ``1 / a^2``, and a left-truncated Gamma's curvature is what is left
+#: of them when the truncation's are taken from the density's.
+_SECOND_SHAPE = 0.1
+
+#: The shape from which ``d2 P / da2`` is a second difference of ``P``: past
+#: ``x = a`` the exact ``d log P / da`` is itself good to only 6e-12 at a
+#: shape of 1e4 and 1e-10 at 1e5, and its difference divides that by the
+#: step. The variance of the shape magnifies it by twice the shape, or so.
+_LARGE_SECOND = 3000.0
+
+_LEGENDRE = np.polynomial.legendre.leggauss(32)
+
+
+def _log_q_second(a: npt.NDArray, x: npt.NDArray) -> tuple:
+    """``(d2 log Q / da2, d2 log Q / da dx)`` of the regularised incomplete
+    gamma at shapes ``0 < a < _SECOND_SHAPE`` and times ``0 < x < inf``.
+
+    ``Q = Gamma(a, x) / Gamma(a)``, and the derivatives of ``log Gamma(a,
+    x)`` in the shape are the mean and the variance of ``log t`` under the
+    density ``t^(a - 1) e^-t`` beyond ``x``. So the first is ``var -
+    trigamma(a)`` and the second ``(mean - log x) f / Q``, ``f`` the Gamma
+    density at ``x``. The moments are integrals in ``u = log t`` of
+    ``exp(a u - e^u)``, by 32 points on each of four stretches, up to
+    where ``e^-t`` is 1e-19 of its value at ``x``."""
+    nodes, weights = _LEGENDRE
+    lx = np.log(x)
+    # (below u = -40 the e^-t is 1 to rounding)
+    inner = [np.maximum(lx, u) for u in (-40.0, -10.0, -1.0)]
+    ends = [lx, *inner, np.log(x + 45.0)]
+    from_lx, w = [], []
+    for low, high in zip(ends[:-1], ends[1:]):
+        half = 0.5 * (high - low)[..., None]
+        v = (low - lx)[..., None] + half * (1.0 + nodes)
+        # (e^u - x = x (e^v - 1), so that a large x is not taken from itself)
+        rise = a[..., None] * v - x[..., None] * np.expm1(v)
+        from_lx.append(v)
+        w.append(half * weights * np.exp(rise))
+    v, mass = np.concatenate(from_lx, axis=-1), np.concatenate(w, axis=-1)
+    total = mass.sum(axis=-1)
+    mean = (mass * v).sum(axis=-1) / total
+    var = (mass * (v - mean[..., None]) ** 2).sum(axis=-1) / total
+    # f / Q = x^(a - 1) e^-x / Gamma(a, x), and Gamma(a, x) = x^a e^-x total
+    return var - _sc_polygamma(1, a), mean / (x * total)
+
+
 def log_pq_da(which: int) -> Callable:
     """The exact shape derivative of log P (``which`` 0) or log Q (1),
     ``f(a, x)`` in plain numpy (:func:`_log_pq_shape_derivatives`);
@@ -304,7 +351,11 @@ def log_pq_da(which: int) -> Callable:
 
 
 def _make_da_primitive(
-    f: Callable, dfdx: Callable, f_a: "Callable | None" = None
+    f: Callable,
+    dfdx: Callable,
+    f_a: "Callable | None" = None,
+    small: "Callable | None" = None,
+    f_a_second: "Callable | None" = None,
 ) -> Callable:
     """Traced first derivative w.r.t. the shape parameter of f(a, x).
 
@@ -326,7 +377,33 @@ def _make_da_primitive(
     differences of ``f`` were up to 4e-9 off mpmath's for the logs of the
     incomplete gamma below x = 30. ``d2f/da2`` is then the difference of
     that first derivative.
+
+    With ``small``, the exact ``(d2f/da2, d2f/dadx)`` at arrays of shapes
+    below ``_SECOND_SHAPE``, those are used there. The step has a floor of
+    1e-7, so the differences were off by more than a truncated Gamma's
+    curvature at a shape of 1e-3, and ``nan`` below 2e-7 (#2043).
+
+    ``f_a_second`` is an exact ``df/da`` too, for ``d2f/da2`` alone: the
+    value stays the difference of ``f``, so that nothing which follows the
+    gradient moves (a fit's estimates). It is used below a shape of
+    ``_LARGE_SECOND``.
     """
+
+    def exact_if_small(
+        which: int, found: Boxable, a: Boxable, x: Boxable
+    ) -> Boxable:
+        if small is None or not np.any(np.asarray(a) < _SECOND_SHAPE):
+            return found
+        a_b, x_b, out = np.broadcast_arrays(
+            np.asarray(a, dtype=float),
+            np.asarray(x, dtype=float),
+            np.asarray(found, dtype=float),
+        )
+        at = (a_b > 0) & (a_b < _SECOND_SHAPE) & (x_b > 0) & np.isfinite(x_b)
+        out = np.array(out)
+        with np.errstate(all="ignore"):
+            out[at] = small(a_b[at], x_b[at])[which]
+        return out if out.ndim else float(out)
 
     def first(a: Boxable, x: Boxable) -> Boxable:
         if f_a is None:
@@ -349,14 +426,23 @@ def _make_da_primitive(
         av, xv = getval(a), getval(x)
         if f_a is None:
             d2 = _cdiff_second(lambda aa: f(aa, xv), av)
+            below = np.asarray(av) < _LARGE_SECOND
+            if f_a_second is not None and np.any(below):
+                with np.errstate(all="ignore"):
+                    exact = _cdiff(lambda aa: f_a_second(aa, xv), av)
+                d2 = np.where(below & np.isfinite(exact), exact, d2)
         else:
-            d2 = _cdiff(lambda aa: first(aa, xv), av)
+            d2 = exact_if_small(
+                0, _cdiff(lambda aa: first(aa, xv), av), av, xv
+            )
         return unbroadcast_f(a, lambda g: getval(g) * d2)
 
     def vjp_x(ans: Boxable, a: Boxable, x: Boxable) -> Callable:
         av, xv = getval(a), getval(x)
         with np.errstate(all="ignore"):
-            mixed = _cdiff(lambda aa: dfdx(aa, xv), av)
+            mixed = exact_if_small(
+                1, _cdiff(lambda aa: dfdx(aa, xv), av), av, xv
+            )
         return unbroadcast_f(x, lambda g: getval(g) * mixed)
 
     defvjp(f_da, vjp_a, vjp_x)
@@ -475,8 +561,17 @@ def gammainc(a: Boxable, x: Boxable) -> Boxable:
     return _gammainc_raw(a, x)
 
 
+def _gammainc_da_exact(a: Boxable, x: Boxable) -> npt.NDArray:
+    """``dP/da = P d log P / da``, ``nan`` where that is not known."""
+    return _gammainc_raw(a, x) * _log_p_da(a, x)
+
+
+_log_p_da = log_pq_da(0)
+
 _gammainc_da = _make_da_primitive(
-    _gammainc_raw, lambda a, x: np.exp(_log_gamma_density(a, x))
+    _gammainc_raw,
+    lambda a, x: np.exp(_log_gamma_density(a, x)),
+    f_a_second=_gammainc_da_exact,
 )
 
 defvjp(
@@ -621,6 +716,7 @@ _gammainccln_da = _make_da_primitive(
     _gammainccln_raw,
     lambda a, x: -np.exp(_log_gamma_density(a, x) - _gammainccln_raw(a, x)),
     log_pq_da(1),
+    _log_q_second,
 )
 
 defvjp(
@@ -987,6 +1083,64 @@ def _beta_b_sum_log(
     return log_t0 + log_total
 
 
+#: ``_sum_down`` takes its terms in blocks for this many rows or fewer; for
+#: more a step of all of them at once is as quick, and needs no block.
+_B_SUM_ROWS = 256
+#: The most terms in a block.
+_B_SUM_BLOCK = 2048
+
+
+def _sum_down(
+    a: npt.NDArray, beta: npt.NDArray, y: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
+    r"""The sum :math:`1 + r(\beta) + r(\beta) r(\beta - 1) + \dots`,
+    :math:`r(\beta) = \beta / (y (a + \beta - 1))`, over the shapes
+    :math:`\beta \geq 1`, for the 1-D ``a``, ``beta`` and ``y``: the shape
+    each stopped at, its sum, and whether its terms had died out (within
+    ``_B_SUM_TERMS`` terms). For a few rows the terms are taken in blocks,
+    by cumulative products and sums, which go in order and so round as
+    the steps one by one do: those took 0.2 s for 20,000 terms (#2043)."""
+    beta, total = np.array(beta, dtype=float), np.ones(a.shape)
+    term, done = np.ones(a.shape), np.zeros(a.shape, dtype=bool)
+    taken, size = 0, 32
+    going = beta >= 1.0
+    while taken < _B_SUM_TERMS and np.count_nonzero(going) > _B_SUM_ROWS:
+        ratio = np.where(going, beta / (y * (a + beta - 1.0)), 1.0)
+        term = np.where(going, term * ratio, term)
+        beta = np.where(going, beta - 1.0, beta)
+        total = np.where(going, total + term, total)
+        done |= going & (term <= 1e-17 * total)
+        going = ~done & (beta >= 1.0)
+        taken += 1
+    live = np.flatnonzero(going)
+    while live.size and taken < _B_SUM_TERMS:
+        size = min(size, _B_SUM_TERMS - taken)
+        betas = np.ones((live.size, size + 1))
+        betas[:, 0] = beta[live]
+        betas = np.subtract.accumulate(betas, axis=1)
+        now = betas[:, :-1]
+        terms, totals = np.empty_like(betas), np.empty_like(betas)
+        terms[:, 0], totals[:, 0] = term[live], total[live]
+        # (the shapes past a row's last are worked out too, and not used)
+        with np.errstate(all="ignore"):
+            terms[:, 1:] = now / (y[live, None] * (a[live, None] + now - 1.0))
+            terms = np.multiply.accumulate(terms, axis=1)
+            totals[:, 1:] = terms[:, 1:]
+            totals = np.add.accumulate(totals, axis=1)
+            died = terms[:, 1:] <= 1e-17 * totals[:, 1:]
+        stop = died | ~(betas[:, 1:] >= 1.0)
+        stopped = stop.any(axis=1)
+        last = np.where(stopped, stop.argmax(axis=1), size - 1)
+        row = np.arange(live.size)
+        beta[live] = betas[row, last + 1]
+        term[live], total[live] = terms[row, last + 1], totals[row, last + 1]
+        done[live] = died[row, last]
+        live = live[~stopped]
+        taken += size
+        size = min(4 * size, _B_SUM_BLOCK)
+    return beta, total, done
+
+
 def beta_b_sum_parts(
     a: npt.NDArray, b: npt.NDArray, x: npt.NDArray, y: npt.NDArray
 ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -996,19 +1150,7 @@ def beta_b_sum_parts(
     :math:`y (a + b - 1) / a` over the sum (``NegativeBinomial.hf``)."""
     beta = b - 1.0
     log_t0 = np.log(a / (a + beta)) + log_binomial_mass(a, beta, x, y)
-    total = np.ones_like(a)
-    term = np.ones_like(a)
-    done = np.zeros(a.shape, dtype=bool)
-    for _ in range(_B_SUM_TERMS):
-        # the next term, at beta - 1, while that is a shape (>= 0)
-        live = ~done & (beta >= 1.0)
-        if not np.any(live):
-            break
-        ratio = np.where(live, beta / (y * (a + beta - 1.0)), 1.0)
-        term = np.where(live, term * ratio, term)
-        beta = np.where(live, beta - 1.0, beta)
-        total = np.where(live, total + term, total)
-        done |= live & (term <= 1e-17 * total)
+    beta, total, done = _sum_down(a, beta, y)
     # the terms ran out (beta below 1) before they died out: the rest is
     # I_x(a, beta), 0 at beta = 0 (a whole b)
     log_total = np.log(total)

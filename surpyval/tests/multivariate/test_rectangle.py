@@ -14,6 +14,8 @@ at the settings used).
 
 import numpy as np
 import pytest
+from scipy.integrate import simpson
+from scipy.special import gammainc, gammaln
 from scipy.stats import multivariate_normal, multivariate_t, norm
 from scipy.stats import t as student_t
 
@@ -539,3 +541,45 @@ def test_1900_a_small_mass_keeps_its_digits(limit, rhos, nu, mass):
     got = rectangle(lo, hi, corr, nu)
     np.testing.assert_allclose(got[:2], mass, rtol=1e-12, atol=0)
     assert got[2] > 1e-3
+
+
+def _beyond_by_the_scale(z, nu):
+    """``P(all three > z)`` for uncorrelated t coordinates: independent
+    normals over one scale, integrated over the log of the scale."""
+    first = np.log(1e-17 / np.abs(z).max())
+    v = np.linspace(first, 0.5 * np.log(1600 / nu), 100_001)
+    half = nu / 2
+    f = np.exp(
+        np.log(2)
+        + half * np.log(half)
+        - gammaln(half)
+        + nu * v
+        - half * np.exp(2 * v)
+    )
+    beyond = np.prod([norm.sf(q * np.exp(v)) for q in z], axis=0)
+    # (below the first scale every limit is 0 to it)
+    rest = gammainc(half, half * np.exp(2 * first)) / 8
+    return rest + simpson(f * beyond, x=v)
+
+
+@pytest.mark.parametrize("nu", [0.1, 0.2, 0.3, 0.45])
+def test_issue_2043_three_t_coordinates_of_few_degrees_of_freedom(nu):
+    # 1.3% off at nu = 0.1 and 9e-4 at 0.2: the integral over the first
+    # coordinate was not split where it passes the size of a limit
+    for u in ([0.071, 0.958, 0.61], [0.41, 0.956, 0.601], [0.3, 0.37, 0.96]):
+        z = student_t.ppf(u, nu)
+        got = rectangle(z, [INF] * 3, np.eye(3), nu)[0]
+        assert got == pytest.approx(_beyond_by_the_scale(z, nu), rel=1e-9)
+
+
+@pytest.mark.parametrize("nu", [0.1, 0.25])
+def test_issue_2043_the_series_order_does_not_matter(nu):
+    corr = np.array([[1, -0.07, 0.95], [-0.07, 1, 0.04], [0.95, 0.04, 1]])
+    lo = student_t.ppf([[0.961, 0.152, 0.377], [0.3, 0.6, 0.2]], nu)
+    hi = np.array([[INF] * 3, [INF, INF, student_t.ppf(0.8, nu)]])
+    first = rectangle(lo, hi, corr, nu)
+    for order in ([1, 0, 2], [2, 0, 1], [1, 2, 0]):
+        other = rectangle(
+            lo[:, order], hi[:, order], corr[np.ix_(order, order)], nu
+        )
+        np.testing.assert_allclose(other, first, rtol=1e-8)
