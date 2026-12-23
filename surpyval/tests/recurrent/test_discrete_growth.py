@@ -965,3 +965,29 @@ def test_gompertz_lr_bounds_widen_with_the_level():
         for a in (0.2, 0.05, 0.01)
     ]
     assert upper == pytest.approx([0.0501, 0.1330, 0.2244], abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    "failures, trials, stage, side, alpha_ci, before, end",
+    [
+        ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.05, 0.776388, 0.78016),
+        ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.2, 0.756983, 0.759683),
+        ([42, 46, 43, 32, 32, 27], 100, 7, 1, 0.01, 0.996522, 1.0),
+        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.43245),
+    ],
+)
+def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
+    failures, trials, stage, side, alpha_ci, before, end
+):
+    # The furthest curve is a step with one stage part of the way up: that
+    # one, the level before it and the level after it are free, and each is
+    # its own binomial. (``before`` is what a search with no start there
+    # gave, silently.)
+    model = ModifiedGompertzGrowth.fit(failures, [trials] * len(failures))
+    ask = {"alpha_ci": alpha_ci, "method": "lr"}
+    if stage > len(failures):
+        out = np.ravel(model.next_reliability_cb(**ask))
+    else:
+        out = np.ravel(model.reliability_cb(stage, **ask))
+    assert abs(end - before) > 1e-3 * before
+    assert out[side] == pytest.approx(end, abs=2e-6)

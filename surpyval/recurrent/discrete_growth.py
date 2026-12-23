@@ -880,15 +880,19 @@ class _GompertzCurve:
     :class:`GompertzGrowth`). At a ``lag`` and a ``c`` it is linear in
     ``floor`` and ``top``, in which the binomial log-likelihood is concave,
     so the best curve there is one easy search, and a grid of the two gives
-    the starts. A curve that is a step with one stage part of the way up can
-    be missed: an end of a modified Gompertz can still be up to 0.5%
-    short."""
+    the starts. Its last starts
+    are steps with one stage part of the way up, which the wider grids step
+    over."""
 
     LAGS = (-6.0, -3.0, -1.5, -0.5, 0.5, 1.5, 3.0, 6.0)
     PACES = (0.001, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97)
     EDGE = 1e-9
     #: How fast (``-log(c)``) a curve is that rises between two stages.
     JUMPS = (0.7, 1.5, 3.0, 6.0)
+    #: How far a stage part of the way up a step has risen, and the step's
+    #: speed.
+    PARTS = (0.2, 0.5, 0.8)
+    STEP = 9.0
     FARTHEST = 200.0
     TRIES = 20
 
@@ -919,7 +923,13 @@ class _GompertzCurve:
                 for at in halfway
                 for jump in self.JUMPS
             ]
-            for lag, c in slow + fast:
+            steps = [
+                (np.log(-np.log(part)) + (at - self.first) * self.STEP,)
+                + (np.exp(-self.STEP),)
+                for at in np.unique(self.stage)
+                for part in self.PARTS
+            ]
+            for lag, c in slow + fast + steps:
                 q = self._node(lag, float(c))
                 self.nodes.append((self.deviance(q), q))
 
@@ -994,9 +1004,11 @@ class _GompertzCurve:
         curve a search can go nowhere: where that is flat, neither ``lag``
         nor ``c`` changes it.)"""
         slow = len(self.LAGS) * len(self.PACES)
+        fast = slow + 8 * len(self.JUMPS)
         grids = (
             (self.nodes[:slow], (len(self.LAGS), len(self.PACES))),
-            (self.nodes[slow:], (-1, len(self.JUMPS))),
+            (self.nodes[slow:fast], (-1, len(self.JUMPS))),
+            (self.nodes[fast:], (-1, len(self.PARTS))),
         )
         peaks = []
         for nodes, shape in grids:
