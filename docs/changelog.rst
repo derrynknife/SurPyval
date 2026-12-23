@@ -133,6 +133,11 @@ v0.35 (unreleased)
 - **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
   refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
   default number of refits never does at 95%. No bound changes.
+- **``LogLogistic``: ``mrl`` is in closed form (#2043).** Its likelihood-ratio
+  bounds (``mrl_cb(method="lr")``) take under a second where they took 6 to 19
+  s (1 to 3 s with zero inflation; 5 to 7 s with an offset, where they took
+  about two minutes), and no longer warn that an integral did not settle at a
+  shape near 1.
 
 **Fixed.**
 
