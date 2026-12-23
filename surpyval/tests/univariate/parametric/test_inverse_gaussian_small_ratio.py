@@ -26,8 +26,11 @@ ends = np.array([5e-324, 1e-320, 2.3e-308, 1e-200, 1e-20, 1.0, 11.67, 1e20,
 mu, lam = (v.ravel()[:, None] for v in np.meshgrid(ends, ends))
 with np.errstate(all="ignore"):
     modest = (mu / lam < 1e200).ravel()
-assert np.all(np.diff(IG.qf(p, mu, lam)[modest]) >= 0)
-assert np.all(np.diff(IG.isf(p, mu, lam)[modest]) <= 0)
+# (compared, not subtracted: at mu = 1.7e308 several quantiles are past the
+# largest float, and infinite)
+q, r = IG.qf(p, mu, lam)[modest], IG.isf(p, mu, lam)[modest]
+assert np.all(q[:, 1:] >= q[:, :-1])
+assert np.all(r[:, 1:] <= r[:, :-1])
 for mu in ends[:5]:
     IG.mpp_y_transform(np.array([0.2, 0.7]), mu, 1.0)
 assert IG.qf(0.1, 2.3e-308, 11.67) == 2.3e-308
@@ -115,4 +118,29 @@ def test_ordinary_quantiles_keep_their_digits():
             18.85995336126527,
         ],
         rtol=1e-15,
+    )
+
+
+@pytest.mark.parametrize(
+    "mu, ratio",
+    [(1e200, 1.0), (1e300, 1.0), (1e160, 1e-10), (1e-200, 1.0), (1e200, 10.0)],
+)
+def test_2043_scales_whose_product_leaves_the_range_of_a_float(mu, ratio):
+    """``mu`` is the scale: a life over it is the family's at ``mu = 1``.
+    Where ``mu lam`` overflowed (or ``mu^2`` did), ``ff`` was 1 and ``qf``
+    one number for every probability."""
+    p = np.array([1e-10, 0.1, 0.5, 0.9, 1 - 1e-10])
+    unit = InverseGaussian.qf(p, 1.0, ratio)
+    x = InverseGaussian.qf(p, mu, mu * ratio)
+    np.testing.assert_allclose(x / mu, unit, rtol=1e-12)
+    for f in ("ff", "sf", "Hf"):
+        np.testing.assert_allclose(
+            getattr(InverseGaussian, f)(x, mu, mu * ratio),
+            getattr(InverseGaussian, f)(unit, 1.0, ratio),
+            rtol=1e-10,
+        )
+    np.testing.assert_allclose(
+        InverseGaussian.log_df(x, mu, mu * ratio) + np.log(mu),
+        InverseGaussian.log_df(unit, 1.0, ratio),
+        rtol=1e-10,
     )
