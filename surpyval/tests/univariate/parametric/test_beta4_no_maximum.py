@@ -670,3 +670,36 @@ def test_a_fit_short_of_the_maximum_is_not_called_unbounded():
     assert got == np.inf and len(said) == 1
     assert "The fit is not the maximum of the likelihood" in said[0]
     assert "unbounded" not in said[0]
+
+
+def test_a_fit_that_ran_off_is_not_called_unbounded():
+    # b runs off to infinity, and the profile of b rises above the fit on
+    # the way, 50 ranges of the data from the largest observation. The
+    # bounds on functions are the region's, not "not defined".
+    x = np.random.default_rng(3007).beta(6, 6, 150)
+    at = np.quantile(x, 0.8)
+    model, _ = _fit(x=np.minimum(x, at), c=(x > at).astype(int))
+    assert model.maximum == "no finite maximum"
+    got, said = _side(model, "b", "upper", 0.2)
+    assert got == np.inf and len(said) == 1
+    assert "The fit is not the maximum of the likelihood" in said[0]
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        model.quantile_cb(0.1, alpha_ci=0.1, bound="lower", method="lr")
+    assert not [w for w in rec if "unbounded (" in str(w.message)]
+
+
+def test_interval_censored_data_are_not_called_unbounded():
+    # No time is exact, so the likelihood is bounded where an end meets an
+    # extreme one: four cells, which four parameters fit exactly.
+    left = np.array([0.2, 0.4, 0.6, 0.8])
+    model, _ = _fit(
+        x=np.column_stack([left, left + 0.2]),
+        c=np.full(4, 2),
+        n=np.array([4, 29, 52, 15]),
+    )
+    # (both profiles rise above the fit, by rounding)
+    for name, bound in (("a", "upper"), ("b", "lower")):
+        _, said = _side(model, name, bound, 0.1)
+        assert len(said) == 1 and "rose above the fitted" in said[0]
+        assert "unbounded" not in said[0]

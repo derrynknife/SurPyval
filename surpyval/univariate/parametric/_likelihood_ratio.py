@@ -53,6 +53,10 @@ _LOST_TO_ROUNDING = 1e-7
 #: ._lr_confirm_root``).
 _LIMIT_MOVES_IT = 1e-3
 
+#: What ``Parametric.maximum`` says of a fit that a profile can rise above
+#: because the fit is not at the highest point.
+_NOT_AT_A_MAXIMUM = ("unverified", "no finite maximum")
+
 
 def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
     """The distribution's function ``name`` without the wrappers of
@@ -426,10 +430,12 @@ class ParametricSearches(EstimateAtOneHalf):
         key = self._lr_key(idx, crit, direction)
         rose = self.__dict__.get("_lr_above", {}).get(key)
         why = getattr(self.dist, "_lr_unbounded", None)
-        # (a fit that says it is not a verified maximum: the profile rises
-        # above it for that, and the engine's words are the true ones)
-        short = getattr(self.model, "maximum", None) == "unverified"
-        if rose is None or why is None or short:
+        # (a fit that says it is not a verified maximum, or that has run off
+        # to a limit of the family: the profile rises above it for that, and
+        # the engine's words are the true ones; as they are where no end of
+        # the support can meet an observation)
+        short = getattr(self.model, "maximum", None) in _NOT_AT_A_MAXIMUM
+        if rose is None or why is None or short or not self._lr_able_ends():
             super()._lr_side_warnings(name, idx, crit, direction, value)
             if (
                 rose is None
@@ -505,25 +511,44 @@ class ParametricSearches(EstimateAtOneHalf):
             return found
         return "guard", float("nan"), None
 
+    def _lr_able_ends(self) -> list[int]:
+        """The ends of the support at which the likelihood can be
+        unbounded: free, with an observation for its extreme time (not a
+        censored time or an interval's side, where the likelihood is
+        bounded), and a shape that is not held at 1 or more."""
+        held = self._user_fixed_idx()
+        observed = self.surv_data.x_o
+        i_lo, _ = self.dist.support_param_index
+        able = []
+        for idx, (lo, hi) in self._problem.support_limits().items():
+            shape = 0 if idx == i_lo else 1
+            if (
+                idx not in held
+                and (hi if np.isfinite(hi) else lo) in observed
+                and not (shape in held and self.params[shape] >= 1)
+            ):
+                able.append(idx)
+        return able
+
     def _lr_unbounded_ends(self, crit: float) -> tuple[list[int], list[int]]:
         """``(reached, able)``: the ends of the support on which the region
         at ``crit`` reaches a likelihood without limit, and all that can.
 
-        An end can where it is free, its extreme time is an observation
-        (not a censored time or an interval's side, where the likelihood
-        is bounded), and its shape is not held at 1 or more. The region
-        reaches one where an end's own profile stays below ``crit`` up to
-        its extreme time and rises above the fit there (``_lr_above``).
-        That may be the other end's doing: with ``a`` on its observation
-        the profile of ``b`` is above the fit everywhere."""
-        if crit == 0:
-            # (the region is the estimate)
-            return [], []
+        The region reaches one that can (``_lr_able_ends``) where an end's
+        own profile stays below ``crit`` up to its extreme time and rises
+        above the fit there (``_lr_above``). That may be the other end's
+        doing: with ``a`` on its observation the profile of ``b`` is above
+        the fit everywhere. The profile of a fit that has run off to a
+        limit of the family ("no finite maximum") rises above it on the way
+        to that limit, which says nothing of an observation."""
+        able = self._lr_able_ends()
+        ran_off = getattr(self.model, "maximum", None) == "no finite maximum"
+        if crit == 0 or not able or ran_off:
+            # (at 0 the region is the estimate)
+            return [], able
         held = self._user_fixed_idx()
-        observed = self.surv_data.x_o
-        i_lo, _ = self.dist.support_param_index
-        rose, able = [], []
-        for idx, (lo, hi) in self._problem.support_limits().items():
+        rose = []
+        for idx, (_, hi) in self._problem.support_limits().items():
             if idx in held:
                 continue
             direction = 1.0 if np.isfinite(hi) else -1.0
@@ -531,14 +556,8 @@ class ParametricSearches(EstimateAtOneHalf):
             key = self._lr_key(idx, crit, direction)
             if key in self.__dict__.get("_lr_above", {}):
                 rose.append(idx)
-            shape = 0 if idx == i_lo else 1
-            if (hi if direction > 0 else lo) in observed and not (
-                shape in held and self.params[shape] >= 1
-            ):
-                able.append(idx)
         if not rose:
             return [], able
-        able = able or rose
         return [idx for idx in rose if idx in able] or able, able
 
     def _lr_on_observation(self, ends: list[int]) -> str:
