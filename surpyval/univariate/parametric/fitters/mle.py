@@ -69,6 +69,9 @@ class _Search(NamedTuple):
     #: by the family's limit fitting the data at least as well as the
     #: answer, rather than by Newton's test (see ``_search``, #616).
     by_limit: bool = False
+    #: Whether the runaway is a positive parameter falling to 0
+    #: (``_Judge.falling_to_0``).
+    to_0: bool = False
 
 
 def _negative_log_likelihood(model: "Parametric") -> Callable[..., Any]:
@@ -421,9 +424,7 @@ class _Judge(NamedTuple):
                 return OptimizeResult(x=x, fun=f, success=False, message="")
         return None
 
-    def keep(
-        self, x: npt.NDArray, verified: bool = False
-    ) -> Callable[[int, float], bool]:
+    def keep(self, x: npt.NDArray) -> Callable[[int, float], bool]:
         """What else a parameter ``j`` that Newton's method cannot
         converge along at ``x`` must show to be running off there, with
         ``slope`` the derivative along its profile:
@@ -447,11 +448,7 @@ class _Judge(NamedTuple):
           maximum on the edge of the space (an Exponential's offset at
           the first failure), not a runaway; the families that can have
           no maximum there check it themselves (``_warn_if_at_limit``,
-          ``_warn_if_offset_at_limit``). A point that passed the
-          verification (``verified``) is running off where a positive
-          parameter falls to 0 as well, which no member of the family
-          has: an Exponential's rate on right-truncated data whose lives
-          are, on average, in the later half of their windows.
+          ``_warn_if_offset_at_limit``).
         """
         natural, bounds, free = self.space[:3]
         size = np.maximum(np.abs(x), np.asarray(self.floor, dtype=float))
@@ -472,8 +469,7 @@ class _Judge(NamedTuple):
             if then > now:
                 return high is None or not np.isfinite(high)
             if then < now:
-                positive = verified and low == 0 and high is None
-                return low is None or not np.isfinite(low) or positive
+                return low is None or not np.isfinite(low)
             return False
 
         return keep
@@ -682,6 +678,51 @@ class _Judge(NamedTuple):
             return None
         return OptimizeResult(x=u, fun=f_u, success=False, message="")
 
+    def falling_to_0(self, x: npt.NDArray) -> tuple[int, ...]:
+        """The positive parameters on their way to 0 at ``x``, a point
+        that passed the verification: the data are fitted no worse, to
+        rounding, at a tenth and at a thousandth of the parameter, the
+        others as they are, and at 0 itself there is no likelihood.
+
+        The likelihood then has no maximum, as no member of the family has
+        a 0 there. Truncated data can ask for it: an Exponential's rate on
+        lives that are, on average, in the later half of their windows.
+        Where the likelihood is defined at 0, that is a maximum on the
+        edge of the space (a hazard term of a ``CustomDistribution`` that
+        the data do without).
+
+        The search follows such a rise until it is within the
+        verification's tolerance, and the curvature where it stops can be
+        rounding (a Gamma's in its shape, whose derivatives are
+        differences), so the likelihood itself is asked (#2098)."""
+        natural, bounds, free = self.space[:3]
+        offset, lfp, zi = self.args[:3]
+        with np.errstate(all="ignore"):
+            values = natural(x)
+
+        def at(i: int, value: float) -> float:
+            trial = values.copy()
+            trial[i] = value
+            with np.errstate(all="ignore"):
+                try:
+                    return float(self.fun(trial, offset, lfp, zi, False))
+                except (ArithmeticError, ValueError):
+                    return np.nan
+
+        found = []
+        for k, i in enumerate(free):
+            if tuple(bounds[i]) != (0, None):
+                continue
+            now = at(i, values[i])
+            level = now + 1e-12 * max(abs(now), 1.0)
+            if (
+                at(i, values[i] / 10.0) <= level
+                and at(i, values[i] / 1000.0) <= level
+                and not np.isfinite(at(i, 0.0))
+            ):
+                found.append(k)
+        return tuple(found)
+
     def on_bounds(self, x: npt.NDArray) -> _OnBounds:
         """The parameters at ``x`` on a bound of a range bounded at both
         ends (a limited-failure ``p`` of 1, a zero-inflation ``f0`` of 0),
@@ -802,14 +843,8 @@ class _Judge(NamedTuple):
                 H = np.asarray(self.hess_kept(x, *args), dtype=float)
                 g = np.asarray(jac_kept(x, *args), dtype=float)
             runaway = _runaway(
-                fun,
-                args,
-                x,
-                self.init,
-                (H, g),
-                self.floor,
-                self.keep(x, verified=True),
-            )
+                fun, args, x, self.init, (H, g), self.floor, keep
+            ) or self.falling_to_0(x)
             return not runaway, runaway
         if not check:
             return False, ()
@@ -1099,6 +1134,7 @@ def _search(
         runaway,
         off_bound,
         by_limit,
+        bool(runaway) and runaway == judge.falling_to_0(res.x),
     )
 
 
@@ -1338,8 +1374,12 @@ def mle(model: "Parametric") -> Any:
         results["_warning"] = warning
         results["_unverified_reason"] = unverified_reason
         results["_runaway"] = _runaway_names(model, search.runaway)
-        results["_runaway_limits"] = _runaway_limits(
-            model, res.x, search.runaway
+        # (A parameter falling to 0 has a limit, 0, and the answer is at it
+        # to the search's tolerance: a bootstrap keeps such a refit's values)
+        results["_runaway_limits"] = (
+            {}
+            if search.to_0
+            else _runaway_limits(model, res.x, search.runaway)
         )
         results["_runaway_by_limit"] = search.by_limit
         results["_off_bound"] = search.off_bound

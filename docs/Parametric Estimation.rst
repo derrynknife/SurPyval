@@ -912,12 +912,14 @@ worth knowing what they are, because they explain the warnings you may see.
    its supremum can pass the verification far out on the way to it. A
    parameter running onto a finite bound of its range (an Exponential's
    offset onto the first failure) is a maximum on the edge of the space,
-   not a runaway. The exception is a rate, scale or shape falling to 0,
-   which no member of the family has. Truncated data can ask for that: an
-   Exponential fitted to lives that all ended by :math:`t_r` has a best
-   rate only where their mean is below :math:`t_r / 2`; otherwise the
-   likelihood rises as the rate falls to 0, where the lives are uniform
-   between 0 and :math:`t_r`.
+   not a runaway. A rate, scale or shape falling to 0 is different where
+   the family has no member there: a verified answer has no maximum where
+   the data are fitted no worse at a tenth and at a thousandth of the
+   value, and 0 itself has no likelihood. Truncated data can ask for that:
+   an Exponential fitted to lives that are only seen if they end by
+   :math:`t_r` has a best rate only where their mean is below :math:`t_r /
+   2`; otherwise the likelihood rises as the rate falls to 0, where the
+   lives are uniform between 0 and :math:`t_r`.
 
    A search can also stop, verified, at a peak that is not the highest,
    with a limit of the family above it. Two families are known to do so,

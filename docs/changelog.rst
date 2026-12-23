@@ -84,12 +84,13 @@ v0.35 (unreleased)
   data some likelihoods keep rising as a rate, scale or shape falls to 0. The
   fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
   warning: ``Exponential.fit([1.2, 2.5, 7.9, 7.5, 6.1, 7.7, 7.2, 6.9], tr=8)``
-  gave a mean life of 3.5 million. Lives that all ended by 8 have a best rate
-  only where their mean is below 4. It happened to ``Exponential``, ``Gamma``,
-  ``GeneralizedGamma``, ``LogLogistic``, ``ExpoWeibull`` and ``BetaGeometric``
-  fits. They now warn "No finite maximum", as the other families do, and
-  ``maximum`` says so. No estimate changes. As for any such fit, ``fit_best``
-  sets it aside, and ``diagnose`` and a prior from it are refused (#2098).
+  gave a mean life of 3.5 million. For lives only seen if they end by 8 there
+  is a best rate only where their mean is below 4. It happened to fits of nine
+  families, most often ``Exponential``, ``Gamma``, ``Gompertz`` and
+  ``LogLogistic``. They now warn "No finite maximum", as other such fits do,
+  and ``maximum`` says so. No estimate changes. As for any such fit,
+  ``fit_best`` sets it aside, ``diagnose`` and a prior from it are refused, and
+  bootstrap bounds count such refits in their warning (#2098).
 - **Three more bounds of an additive hazards model warn where they can reach a
   negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
   ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``

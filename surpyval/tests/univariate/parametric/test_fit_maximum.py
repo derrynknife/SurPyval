@@ -25,7 +25,10 @@ from surpyval.univariate.parametric.parametric import (
     MAXIMUM_STATES,
     Parametric,
 )
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import (
+    BootstrapRefitWarning,
+    quiet_maximum_warnings,
+)
 
 SEVEN = np.arange(1, 8.0)
 WEIBULL_50 = np.random.default_rng(5).weibull(2, 50) * 100
@@ -295,14 +298,24 @@ def test_594_a_window_in_the_far_lower_tail_keeps_its_digits():
 
 
 # ---------------------------------------------------------------------------
-# A rate or a scale falling to 0 on truncated data.
+# A rate, scale or shape falling to 0 on truncated data (#2098).
 # ---------------------------------------------------------------------------
 
-# Lives that all ended by 8, most of them late in that window, and lives
-# seen only past 5.67, most of them just past it
+# Lives that all ended by 8, most of them late in that window; lives seen
+# only past 5.67, most of them just past it; counts up to 12, and past 1
 LATE = [1.2, 2.5, 7.9, 7.5, 6.1, 7.7, 7.2, 6.9]
 EARLY = [5.97, 6.20, 7.40, 12.79, 5.83, 16.04]
 COUNTS = [1, 1, 1, 2, 2, 3, 5, 8, 12]
+SPREAD = [2, 2, 2, 2, 3, 3, 4, 5, 9, 22]
+
+
+def _highest(log_lik, low, high):
+    """The highest value of ``log_lik`` between ``low`` and ``high``."""
+    from scipy.optimize import minimize_scalar
+
+    return -minimize_scalar(
+        lambda v: -log_lik(v), bounds=(low, high), method="bounded"
+    ).fun
 
 
 def _power_law(x, end):
@@ -313,19 +326,42 @@ def _power_law(x, end):
     return np.sum(np.log(abs(c)) + (c - 1) * np.log(x) - c * np.log(end))
 
 
+def _gamma_of_shape_0(x, start):
+    """The highest log-likelihood of the density proportional to ``exp(-b
+    x) / x`` past ``start``."""
+    from scipy.special import exp1
+
+    x = np.asarray(x)
+    return _highest(
+        lambda b: -np.sum(b * x + np.log(x))
+        - len(x) * np.log(exp1(b * start)),
+        1e-6,
+        5,
+    )
+
+
 def _beta_geometric_at_0(x, last):
-    """The highest log-likelihood of the ``BetaGeometric`` on 1 to ``last``
-    as ``a`` falls to 0: a probability proportional to ``1 / (b + x -
-    1)``."""
-    from scipy.optimize import minimize_scalar
-
+    """The highest log-likelihood of the probability proportional to ``1 /
+    (b + x - 1)`` on 1 to ``last``."""
     x, every = np.asarray(x), np.arange(1, last + 1)
+    return _highest(
+        lambda b: -np.sum(np.log(b + x - 1))
+        - len(x) * np.log(np.sum(1 / (b + every - 1))),
+        0.01,
+        50,
+    )
 
-    def neg_ll(b):
-        whole = np.sum(1 / (b + every - 1))
-        return np.sum(np.log(b + x - 1)) + len(x) * np.log(whole)
 
-    return -minimize_scalar(neg_ll, bounds=(0.01, 50), method="bounded").fun
+def _log_series(x):
+    """The highest log-likelihood of the probability proportional to
+    ``q**(x - 1) / (x - 1)`` on 2 and up."""
+    x = np.asarray(x) - 1
+    return _highest(
+        lambda q: np.sum(x * np.log(q) - np.log(x))
+        - len(x) * np.log(-np.log1p(-q)),
+        0.01,
+        0.9999,
+    )
 
 
 @pytest.mark.parametrize(
@@ -339,6 +375,12 @@ def _beta_geometric_at_0(x, last):
         ),
         (sp.Gamma, dict(x=LATE, tr=8.0), "beta", _power_law(LATE, 8.0)),
         (
+            sp.Gamma,
+            dict(x=EARLY, tl=5.67),
+            "alpha",
+            _gamma_of_shape_0(EARLY, 5.67),
+        ),
+        (
             sp.LogLogistic,
             dict(x=EARLY, tl=5.67),
             "alpha",
@@ -350,8 +392,16 @@ def _beta_geometric_at_0(x, last):
             "a",
             _beta_geometric_at_0(COUNTS, 12),
         ),
+        (sp.NegativeBinomial, dict(x=SPREAD, tl=1), "r", _log_series(SPREAD)),
     ],
-    ids=["Exponential", "Gamma", "LogLogistic", "BetaGeometric"],
+    ids=[
+        "Exponential",
+        "Gamma rate",
+        "Gamma shape",
+        "LogLogistic",
+        "BetaGeometric",
+        "NegativeBinomial",
+    ],
 )
 def test_a_parameter_falling_to_0_has_no_finite_maximum(
     dist, data, name, limit
@@ -367,6 +417,48 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
         f"{name} ("
     )
     assert limit - 1e-4 < -model.neg_ll() < limit
+
+
+def test_a_hazard_term_the_data_do_without_is_a_maximum_at_the_edge():
+    # A Weibull with a constant hazard added, on lives that ask for none.
+    # The added rate goes to 0 as well, but there the model is a Weibull,
+    # with a likelihood of its own: nothing is running off.
+    added = sp.CustomDistribution(
+        "WeibullPlusConstant",
+        lambda x, alpha, beta, rate: (x / alpha) ** beta + rate * x,
+        ["alpha", "beta", "rate"],
+        ((0, None), (0, None), (0, None)),
+        (0, np.inf),
+    )
+    x = [4, 7, 9, 11, 12, 14, 15, 16, 17, 18]
+    x += [19, 20, 21, 22, 23, 25, 26, 28, 31, 34]
+    model, messages = _fit(added.fit, x)
+    assert model.maximum == "verified"
+    assert messages == []
+    assert model.params[2] < 1e-5
+    assert model.neg_ll() == pytest.approx(
+        sp.Weibull.fit(x).neg_ll(), rel=1e-7
+    )
+
+
+def test_a_bootstrap_keeps_the_refits_whose_rate_falls_to_0():
+    # The fit is sound, and about a fifth of its refits have a rate of 0:
+    # they are the low end of the bounds, and the warning counts them.
+    x = [0.1, 0.89, 1.93, 3.21, 3.33, 3.36, 3.5, 3.8, 3.96, 5.66, 5.67, 6.75]
+    model, messages = _fit(sp.Exponential.fit, x, tr=8.0)
+    assert model.maximum == "verified" and messages == []
+    with pytest.warns(
+        BootstrapRefitWarning, match="with no finite maximum, kept"
+    ):
+        low, high = model.param_cb(
+            "failure_rate",
+            alpha_ci=0.2,
+            method="bootstrap",
+            n_boot=60,
+            random_state=1,
+        )
+    assert 0 < low < 1e-4
+    assert model.params[0] < high < 1
 
 
 def test_an_exponential_on_one_window_has_a_maximum_where_it_should():
