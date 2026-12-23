@@ -431,6 +431,10 @@ v0.35 (unreleased)
   data allow a failure rate of 0 at the row** (#2008), with an upper bound of
   ``tau``. It is read from the bound on the failure rate, which is constant,
   usually in a few seconds. Other bounds are unchanged.
+- **Likelihood-ratio bounds on a function of an ``Exponential`` with an offset
+  reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
+  on the fits measured, and warned that they were not confirmed. Such a side is
+  now searched again, and warns only where the answer is still not confirmed.
 
 v0.34 (22 December 2026)
 ------------------------
