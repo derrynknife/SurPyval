@@ -678,6 +678,9 @@ v0.35 (unreleased)
   takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
   additive hazards models, an offset, a limited-failure proportion and zero
   inflation. See :doc:`Trusting a Bound`.
+- **A ``GeneralizedF``'s quantiles, and its bounds on a quantile, are faster
+  near the family's limits (#2043),** up to 40 times for one quantile: the
+  solver went on after it had its answer. No number changes.
 
 v0.34 (22 December 2026)
 ------------------------
