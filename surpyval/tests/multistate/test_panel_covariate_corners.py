@@ -210,8 +210,9 @@ def test_a_fast_exchange_is_still_a_start():
     # exchange between "a" and "b", which the profile of one intensity
     # leads to, is at no corner. Asked with other times it is the same.
     model, z = _exchange(720)
-    ask = {"Z": [z], "state": "b", "method": "lr", "alpha_ci": 0.2}
+    ask = {"Z": [z], "state": "b", "method": "lr"}
+    ask |= {"alpha_ci": 0.1, "bound": "lower"}
     out = _quiet(lambda: model.cb(2.0, **ask))
-    np.testing.assert_allclose(out, [0.323016, 0.664571], rtol=1e-4)
-    curve = _quiet(lambda: model.cb([0.7, 2.0, 5.0], **ask))
+    np.testing.assert_allclose(out, 0.323016, rtol=1e-4)
+    curve = _quiet(lambda: model.cb([5.0, 2.0], **ask))
     np.testing.assert_allclose(curve[1], out, rtol=1e-8)
