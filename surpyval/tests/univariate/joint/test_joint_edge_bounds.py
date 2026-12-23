@@ -31,6 +31,7 @@ import pytest
 from scipy.optimize import minimize
 from scipy.stats import chi2
 
+import surpyval as sp
 from surpyval import JointPH, Weibull
 from surpyval.degradation import LinearPath
 from surpyval.tests.univariate.joint._fleet import simulate_path
@@ -451,24 +452,46 @@ def test_cb_is_over_the_same_region(spread_at_zero):
     assert log_sf(theta) == pytest.approx(expected, abs=1e-10)
 
 
-def test_a_correlation_the_data_hardly_know_leaves_its_edge():
-    # #2043: 12 items, the correlation held at 1. The deviance rises by
-    # less than 1 whatever the correlation is, so the search had no scale
-    # for it, kept it at 1, and sd_b's upper end was short with no warning.
-    import surpyval
-    from surpyval.tests.univariate.joint._fleet import TRUTH, simulate
+def _short_lives(seed, n):
+    """``n`` items with lines of level 2 and slope 1 (sds 0.6 and 0.04,
+    correlation 0.2) read eight times over lives up to 5."""
+    r = np.random.default_rng(seed)
+    cov = 0.2 * 0.6 * 0.04
+    spread = np.array([[0.6**2, cov], [cov, 0.04**2]])
+    ages = np.linspace(1e-9, 60, 6001)
+    data = {"x": [], "c": [], "markers": []}
+    for _ in range(n):
+        a, b = r.multivariate_normal([2.0, 1.0], spread)
+        effect = np.exp(np.clip(0.8 * (a + b * ages - 3), -50, 50))
+        hazard = 0.5 * (ages / 4) * effect
+        steps = (hazard[1:] + hazard[:-1]) / 2 * np.diff(ages)
+        cumulative = np.concatenate([[0], np.cumsum(steps)])
+        life = float(np.interp(r.exponential(), cumulative, ages))
+        end = min(life, 5.0)
+        data["x"].append(end)
+        data["c"].append(int(life > 5.0))
+        data["markers"].append(
+            {
+                float(t): float(a + b * t + r.normal(0, 0.4))
+                for t in np.linspace(0.0, end, 8)
+            }
+        )
+    return data
 
-    items, _ = simulate(
-        n=12, seed=8, every=90.0, truth={**TRUTH, "sd_b": 0.1 / 365}
-    )
-    data = surpyval.SurpyvalData.from_items(items)
-    model = _quiet(surpyval.WeibullJointPH.fit, data)
+
+def test_a_correlation_the_data_hardly_know_leaves_its_edge():
+    # #2043: 16 items, the correlation held at -1. The deviance rises by
+    # less than 1 whatever the correlation is, so the search had no scale
+    # for it, kept it at -1, and sd_b's upper end was 0.1045, with no
+    # warning, where the deviance is 1.27 and not 1.64.
+    model = _quiet(sp.WeibullJointPH.fit, **_short_lives(1045, 16))
     assert model.perfect_correlations == ["corr_a_b"]
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         (upper,) = model.param_cb(
             "sd_b", alpha_ci=0.1, bound="upper", method="lr"
         )
+    assert upper == pytest.approx(0.1165063708, rel=1e-6)
     region = _bounds.region(model)
     names = list(model.parameter_names)
     k, corr = names.index("sd_b"), names.index("corr_a_b")
