@@ -279,7 +279,8 @@ def test_a_level_absent_from_a_resample_keeps_the_refit_for_the_others():
             "coef_1", method="bootstrap", n_boot=30, random_state=0
         )
     assert lo < model.beta[1] < hi
-    assert not caught
+    # (30 refits are few at 95%, which is said; nothing else is)
+    assert ["refits are few" in str(w.message) for w in caught] == [True]
     fits = model._refit_bounds.refits(30, 0)
     assert fits.failed == 0 and len(fits.fits) == 30
     absent = sum(np.isnan(f.beta[0]) for f in fits.fits)

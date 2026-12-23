@@ -1314,6 +1314,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         check_option("name", name, ("N", "phi"))
         method = self._check_method(method, "param_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
@@ -1373,6 +1374,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([ 0., inf])
         """
         method = self._check_method(method, "remaining_faults_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
@@ -1436,6 +1438,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([0.0162, 0.0606])
         """
         method = self._check_method(method, "current_rate_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
@@ -1487,6 +1490,7 @@ class JelinskiMorandaModel(SerialisableMixin):
         np.float64(6.78)
         """
         method = self._check_method(method, "mtbf_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
         if method == "parametric_bootstrap":
 

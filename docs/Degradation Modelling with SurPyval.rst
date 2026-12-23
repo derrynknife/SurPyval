@@ -2531,8 +2531,8 @@ its bootstrap bounds in the same way:
     from surpyval.degradation import DestructiveDegradationModel
 
     reloaded_destructive = DestructiveDegradationModel.from_dict(best.to_dict())
-    print(np.allclose(best.cb([25.0, 35.0], n_boot=20, random_state=2),
-                      reloaded_destructive.cb([25.0, 35.0], n_boot=20,
+    print(np.allclose(best.cb([25.0, 35.0], n_boot=40, random_state=2),
+                      reloaded_destructive.cb([25.0, 35.0], n_boot=40,
                                               random_state=2)))
 
 One limit: the path model is stored by its *name* (the ``path=`` string, such

@@ -2539,6 +2539,7 @@ class BayesianRegression(BayesianResult):
     def from_dict(cls, model_dict: dict) -> BayesianRegression:
         """Rebuild a model from :meth:`to_dict`."""
         import surpyval
+        from surpyval.bayes.model import saved_diagnostics
 
         require_model_tag(model_dict, cls.model_tag, "a Bayesian regression")
         with ignoring_warnings():
@@ -2548,7 +2549,7 @@ class BayesianRegression(BayesianResult):
             Posterior.from_dict(model_dict["posterior"]),
             PriorSpec.from_dict(model_dict["priors"]),
             model_dict.get("default_priors", {}),
-            model_dict.get("diagnostics", {}),
+            saved_diagnostics(model_dict.get("diagnostics")),
             data=SurpyvalData.from_dict(model_dict["data"]),
         )
         model.unit = model_dict.get("unit", model.unit)

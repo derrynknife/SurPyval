@@ -1,0 +1,105 @@
+"""Likelihood-ratio bounds of a limited-failure model far in the tail, where
+the survival could be nearly 0 (#2043).
+
+Where the level allows that every unit fails (a limited share of 1), the
+least survival is that of the plain model, S(t). The searches hold the share
+1e-9 below 1, which adds 1e-9 to it: the lower bound on a survival of
+1.9e-17 was 1e-9, and the upper bound on the hazard there 0.95 for 2.45,
+with no warning.
+"""
+
+import numpy as np
+import pytest
+from scipy.optimize import minimize
+from scipy.stats import chi2
+
+import surpyval as sp
+from surpyval.tests._helpers import no_warnings, quietly
+
+
+@pytest.fixture(scope="module")
+def data():
+    # 40 units: a few never fail, and the test stops at the 93% quantile
+    rng = np.random.default_rng(100)
+    x = 10 * rng.weibull(2.0, 40)
+    x[rng.uniform(size=40) > 0.93] = np.inf
+    end = np.quantile(x[np.isfinite(x)], 0.93)
+    return np.minimum(x, end), (x > end).astype(int)
+
+
+@pytest.fixture(scope="module")
+def model(data):
+    return quietly(sp.Weibull.fit, *data, lfp=True)
+
+
+def _furthest(data, model, of):
+    """The greatest ``of(H, beta)``, ``H`` the plain Weibull's cumulative
+    hazard, over the part of the 95% region with a share of 1, searched
+    from several of its points."""
+    x, c = data
+    failed = c == 0
+
+    def neg_ll(at):
+        z = at[1] * (np.log(x) - at[0])
+        slope = np.log(at[1]) - np.log(x)
+        return -np.sum(np.where(failed, slope + z, 0) - np.exp(z))
+
+    most = model.neg_ll() + chi2.ppf(0.95, 1) / 2
+    best = -np.inf
+    for scale in (0.9, 1.0, 1.1, 1.3):
+        for shape in (0.7, 1.0, 1.3):
+            found = minimize(
+                lambda at: -of(at),
+                [np.log(model.params[0] * scale), model.params[1] * shape],
+                method="SLSQP",
+                constraints={
+                    "type": "ineq",
+                    "fun": lambda at: most - neg_ll(at),
+                },
+                bounds=[(None, None), (0.1, 20)],
+                options={"ftol": 1e-13, "maxiter": 300},
+            )
+            if most - neg_ll(found.x) > -1e-8:
+                best = max(best, -found.fun)
+    return best
+
+
+@pytest.mark.parametrize("t", [32.0, 42.0])
+def test_the_bounds_with_every_unit_failing(data, model, t):
+    assert 0.9 < model.lfp_p < 0.99
+
+    def log_cumulative(at):
+        return at[1] * (np.log(t) - at[0])
+
+    H = np.exp(_furthest(data, model, log_cumulative))
+    assert np.exp(-H) < 1e-8
+    sf = no_warnings(model.cb, t, method="lr")
+    np.testing.assert_allclose(sf[0], np.exp(-H), rtol=1e-5)
+    np.testing.assert_allclose(
+        no_warnings(model.cb, t, on="Hf", method="lr")[1], H, rtol=1e-6
+    )
+    lower = no_warnings(
+        model.cb, t, alpha_ci=0.025, bound="lower", method="lr"
+    )
+    np.testing.assert_allclose(lower, sf[0], rtol=1e-6)
+
+    def log_hazard(at):
+        return np.log(at[1] / t) + log_cumulative(at)
+
+    np.testing.assert_allclose(
+        no_warnings(model.cb, t, on="hf", method="lr")[1],
+        np.exp(_furthest(data, model, log_hazard)),
+        rtol=1e-6,
+    )
+
+
+def test_with_units_dead_on_arrival_and_with_the_share_held(data, model):
+    x, c = data
+    t = 42.0
+    both = quietly(
+        sp.Weibull.fit, np.r_[x, 0, 0], np.r_[c, 0, 0], lfp=True, zi=True
+    )
+    lower = no_warnings(both.cb, t, method="lr")[0]
+    assert 0 < lower < 1e-16
+    held = quietly(sp.Weibull.fit, x, c, lfp=True, fixed={"lfp_p": 0.95})
+    assert no_warnings(held.cb, t, method="lr")[0] >= 0.05
