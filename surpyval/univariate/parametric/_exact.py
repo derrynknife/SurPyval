@@ -468,6 +468,11 @@ def _sides(ends: Any, alpha_ci: float, bound: str) -> np.ndarray:
     return np.stack([lower, upper], axis=-1)
 
 
+#: The bounds a two-parameter family's exact interval is built for (the
+#: Uniform's; the others refuse it, :func:`two_parameter_refusal`).
+TWO_PARAMETER_BOUNDS = ("param_cb", "cb", "quantile_cb", "mean_cb")
+
+
 def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
     use = "method='lr'"
     if model.dist.name != "Uniform":

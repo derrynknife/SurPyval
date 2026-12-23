@@ -5774,8 +5774,9 @@ class Parametric(
         if self.dist.name == "Uniform":
             use = "method='lr' (a Uniform has no Wald bounds)"
             exact = (why, use)
-            # (not the default, 'wald', which a Uniform refuses)
-            if "exact" in offered:
+            # (not the default, 'wald', which a Uniform refuses; nor the
+            # exact interval where the bound has none)
+            if "exact" in offered and name in _exact.TWO_PARAMETER_BOUNDS:
                 use += " or method='exact'"
             parametric = (PARAMETRIC_NOT_BUILT, use)
         elif self.method == "MPP" and bootstrap:

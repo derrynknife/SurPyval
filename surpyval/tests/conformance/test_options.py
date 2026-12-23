@@ -950,8 +950,8 @@ NOT_FOLLOWED = {
     ("NonParametric", "mean_cb", "bootstrap"): "it needs a tau inside the "
     "data, which its own refusal asks for",
     **{
-        ("Uniform", name, "exact"): "a fault still to mend: the Uniform has "
-        "no exact bound of this function, and its refusals name one"
+        ("Uniform", name, "exact"): "the Wald refusal, one text for every "
+        "bound, says which bounds have it: not this one"
         for name in ("cs_cb", "mrl_cb", "rmst_cb")
     },
 }

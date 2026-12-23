@@ -260,3 +260,31 @@ def test_sf_far_in_the_upper_tail_keeps_its_digits():
         [low, high],
         rtol=1e-10,
     )
+
+
+def test_issue_1902_a_uniforms_refusals_name_exact_only_where_it_is():
+    # cs_cb, mrl_cb and rmst_cb have no exact interval, and their refusal
+    # of the parametric bootstrap named it.
+    model = sp.Uniform.fit([1.0, 2.0, 3.0, 5.0])
+    calls = {
+        "param_cb": ("a",),
+        "cb": (3.0,),
+        "quantile_cb": (0.5,),
+        "mean_cb": (),
+        "rmst_cb": (3.0,),
+        "mrl_cb": (2.0,),
+        "cs_cb": (3.0, 1.0),
+    }
+    offered = []
+    for name, args in calls.items():
+        bound = getattr(model, name)
+        with pytest.raises(ValueError) as refused:
+            bound(*args, method="parametric_bootstrap")
+        named = "or method='exact'" in str(refused.value)
+        if named:
+            assert np.isfinite(bound(*args, method="exact")).all()
+            offered.append(name)
+        else:
+            with pytest.raises(ValueError, match="has no exact bound"):
+                bound(*args, method="exact")
+    assert offered == ["param_cb", "cb", "quantile_cb", "mean_cb"]
