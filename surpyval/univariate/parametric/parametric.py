@@ -361,15 +361,18 @@ def _rmst_beta4(
 ) -> float:
     """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
     a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
-    the unit scale."""
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
     from .distributions.beta4 import Beta4
 
     params = (alpha, beta, a, b)
     with onp.errstate(all="ignore"):
-        below = onp.exp(Beta4.log_ff(y, alpha + 1.0, beta, a, b))
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
         return float(
-            y * onp.exp(Beta4.log_sf(y, *params))
-            + a * onp.exp(Beta4.log_ff(y, *params))
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
             + (b - a) * alpha / (alpha + beta) * below
         )
 

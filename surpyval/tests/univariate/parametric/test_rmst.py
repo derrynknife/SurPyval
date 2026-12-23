@@ -343,6 +343,24 @@ def test_2043_means_by_a_rule_or_a_closed_form(name, at, params, area, life):
     np.testing.assert_allclose(model.mrl(at), life, rtol=1e-10)
 
 
+@pytest.mark.parametrize(
+    "end, params, area",
+    [
+        (10.0, (2, 0.1, 0, 10), 9.5238095238095237),
+        (0.0280824, (2021.5, 0.1107, 0, 0.0280824), 0.028080862255032584),
+    ],
+)
+def test_2043_a_beta4_one_ulp_before_its_end(end, params, area):
+    # A small beta has much of its probability there, and the place on the
+    # unit scale has rounded away what is left before the end: the terms
+    # come from the survival function, which holds it (by mpmath, 60 digits).
+    tau = np.nextafter(end, 0.0)
+    model = sp.Beta4.from_params(params)
+    np.testing.assert_allclose(
+        model._rmst_values(np.array([tau])), area, rtol=1e-14
+    )
+
+
 def test_2043_a_beta4_that_starts_below_0():
     # The area from 0 is a small difference there, and keeps the quadrature
     params = (0.14, 22.5, -3.0, 0.9)
