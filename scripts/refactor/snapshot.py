@@ -69,10 +69,17 @@ the numbers inside text (``repr``, messages) too. Object addresses
 Determinism: ``record`` re-runs itself with ``PYTHONHASHSEED=0`` and
 one BLAS / OpenMP thread, seeds the global random streams before each
 task, and runs every task in a fresh worker process (``--jobs``), so
-the order tasks run in cannot matter. Snapshots depend on the numpy /
+the order tasks run in cannot matter. The workers are forked from a
+server that has imported the package and runs no threads
+(``forkserver``), not from the recorder. Snapshots depend on the numpy /
 scipy / BLAS build, so compare snapshots recorded in one environment,
 with the same version of this script (copy it aside if the change
 under test edits it). The outputs are not committed.
+
+Stalls: a task still running after ``--time-limit`` seconds is stopped
+and named, with where it was, and the rest go on; so is a worker that
+died. The snapshot holds a ``harness-error`` in its place, ``record``
+exits 1, and with ``--parts`` the same command runs that task again.
 """
 
 from __future__ import annotations
@@ -104,6 +111,7 @@ def _reexec_deterministic() -> None:
 # The package under test is this checkout's, not an installed copy.
 sys.path.insert(0, str(ROOT))
 
+import faulthandler  # noqa: E402
 import gzip  # noqa: E402
 import hashlib  # noqa: E402
 import importlib  # noqa: E402
@@ -114,11 +122,14 @@ import math  # noqa: E402
 import multiprocessing  # noqa: E402
 import random  # noqa: E402
 import re  # noqa: E402
+import signal  # noqa: E402
 import subprocess  # noqa: E402
+import tempfile  # noqa: E402
 import time  # noqa: E402
 import traceback  # noqa: E402
 import warnings  # noqa: E402
 from collections.abc import Callable, Iterator  # noqa: E402
+from multiprocessing import connection  # noqa: E402
 from typing import Any  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -924,15 +935,38 @@ def record_api(_: str) -> dict:
     return out
 
 
-def _subprocess(args: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(
+def _subprocess(args: list[str]) -> tuple[subprocess.Popen, Any, Any]:
+    """``args`` started, with the files its output goes to: it is read
+    after the tasks, and a pipe nobody reads fills and stops the child."""
+    out, err = tempfile.TemporaryFile("w+"), tempfile.TemporaryFile("w+")
+    proc = subprocess.Popen(
         args,
         cwd=ROOT,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stdout=out,
+        stderr=err,
         text=True,
         env={**os.environ, **_ENV},
     )
+    return proc, out, err
+
+
+def _output(started: tuple, limit: float | None) -> tuple[int, str, str]:
+    """``(returncode, stdout, stderr)`` of a :func:`_subprocess`, stopped
+    if it does not end within ``limit`` seconds from now."""
+    proc, out, err = started
+    late = ""
+    try:
+        proc.wait(limit)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        late = f"\nstopped after the time limit of {limit:g} s"
+    texts = []
+    for fh in (out, err):
+        fh.seek(0)
+        texts.append(fh.read())
+        fh.close()
+    return proc.returncode, texts[0], texts[1] + late
 
 
 _IMPORTS = (
@@ -954,11 +988,11 @@ def _collect(extra: list[str]) -> list[str]:
     ]
 
 
-def _ids(proc: subprocess.Popen) -> dict:
-    stdout, stderr = proc.communicate()
+def _ids(started: tuple, limit: float | None) -> dict:
+    code, stdout, stderr = _output(started, limit)
     ids = sorted(line for line in stdout.splitlines() if "::" in line)
     out: dict = {"count": len(ids), "ids": ids}
-    if proc.returncode not in (0, 5):
+    if code not in (0, 5):
         out["error"] = norm(stderr[-2000:] or stdout[-2000:])
     return out
 
@@ -974,7 +1008,10 @@ RECORDERS: dict[str, Callable[[str], dict]] = {
 }
 
 
-def _task(task: tuple[str, str, bool]) -> tuple[str, str, Any, float]:
+def _task(task: tuple[str, str, bool], path: Path) -> None:
+    """Record ``task`` in the file ``path`` (whole, or not at all)."""
+    # A stalled task is stopped with SIGABRT, which then says where it was.
+    faulthandler.enable()
     section, name, full = task
     start = time.perf_counter()
     try:
@@ -989,7 +1026,83 @@ def _task(task: tuple[str, str, bool]) -> tuple[str, str, Any, float]:
     foreign = _foreign_modules()
     if foreign:
         value = {"harness-error": f"imported from another checkout: {foreign}"}
-    return section, name, value, time.perf_counter() - start
+    seconds = time.perf_counter() - start
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"value": value, "seconds": seconds}))
+    tmp.rename(path)
+
+
+def _run_tasks(
+    tasks: list[tuple[str, str, bool]],
+    jobs: int,
+    limit: float | None,
+    parts: Path,
+) -> Iterator[tuple[str, str, Any, float]]:
+    """``(section, name, value, seconds)`` of each task as it finishes,
+    ``jobs`` at a time, each in a process of its own: no state (caches,
+    random streams, the warnings registry) carries from one task to the
+    next, and one that stalls or dies holds up no other. Its record goes
+    through its file in ``parts``; a task stopped at ``limit`` seconds, or
+    whose process died, leaves none.
+    """
+    ctx = multiprocessing.get_context("forkserver")
+    # Everything the tasks use, imported once in the server, so that each
+    # fork starts from the same, fully imported state. The server and the
+    # tasks find this checkout's package first.
+    paths = [str(ROOT), *filter(None, [os.environ.get("PYTHONPATH")])]
+    os.environ["PYTHONPATH"] = os.pathsep.join(paths)
+    ctx.set_forkserver_preload(
+        [
+            "surpyval.tests.conformance.registry",
+            "surpyval.tests.conformance.test_completeness",
+        ]
+    )
+    waiting = list(reversed(tasks))
+    running: dict[Any, tuple] = {}
+    while waiting or running:
+        while waiting and len(running) < jobs:
+            task = waiting.pop()
+            path = _part_file(parts, task)
+            proc = ctx.Process(target=_task, args=(task, path), daemon=True)
+            proc.start()
+            running[proc.sentinel] = (proc, task, path, time.perf_counter())
+        now = time.perf_counter()
+        left = [begun - now for *_, begun in running.values()]
+        ended = connection.wait(
+            list(running),
+            None if limit is None else max(0.0, limit + min(left)),
+        )
+        for sentinel, (proc, task, path, begun) in list(running.items()):
+            seconds = time.perf_counter() - begun
+            if sentinel in ended:
+                proc.join()
+                fault = f"the worker died (exit code {proc.exitcode})"
+            elif limit is not None and seconds >= limit:
+                fault = f"stopped after the time limit of {limit:g} s"
+                print(
+                    f"{task[0]}:{task[1]} {fault}; it was at:",
+                    flush=True,
+                    file=sys.stderr,
+                )
+                _stop(proc)
+            else:
+                continue
+            del running[sentinel]
+            if path.exists():
+                rec = json.loads(path.read_text())
+                yield task[0], task[1], rec["value"], rec["seconds"]
+            else:
+                yield task[0], task[1], {"harness-error": fault}, seconds
+
+
+def _stop(proc: Any) -> None:
+    """End a stalled worker, which first prints where it is (on stderr)."""
+    if proc.is_alive():
+        os.kill(proc.pid, signal.SIGABRT)
+        proc.join(10)
+    if proc.is_alive():
+        proc.kill()
+        proc.join()
 
 
 def _foreign_modules() -> list[str]:
@@ -1049,11 +1162,6 @@ def record(args: argparse.Namespace) -> int:
 
     import surpyval
 
-    # Import everything the workers use before they are forked, so each
-    # fork starts from the same, fully imported state.
-    import surpyval.tests.conformance.registry  # noqa: F401
-    from surpyval.tests.conformance import test_completeness  # noqa: F401
-
     start = time.perf_counter()
     side = {}
     if not (args.only or args.lr):
@@ -1085,14 +1193,18 @@ def record(args: argparse.Namespace) -> int:
         "extras": {},
     }
     timings: dict[str, float] = {}
-    parts = Path(args.parts) if args.parts else None
+    limit = args.time_limit
+    if limit is None:
+        limit = 7200.0 if args.lr else 1800.0
+    limit = limit or None
+    # Each task's record is kept in its own file as it finishes. In a
+    # directory given, a task with a file already is not run again: the
+    # same command run again goes on where a run that was stopped left off.
     done: list[tuple[str, str, Any, float]] = []
-    if parts is not None:
-        # Each task's record is kept in its own file as it finishes, and
-        # a task with a file already is not run again: the same command
-        # run again goes on where a run that was stopped left off.
+    todo = []
+    with tempfile.TemporaryDirectory() as scratch:
+        parts = Path(args.parts or scratch)
         parts.mkdir(parents=True, exist_ok=True)
-        todo = []
         for task in tasks:
             kept = _part_file(parts, task)
             if kept.exists():
@@ -1100,23 +1212,9 @@ def record(args: argparse.Namespace) -> int:
                 done.append((task[0], task[1], rec["value"], rec["seconds"]))
             else:
                 todo.append(task)
-        tasks_to_run = todo
-    else:
-        tasks_to_run = tasks
-    ctx = multiprocessing.get_context("fork")
-    # A fresh process per task: no state (caches, random streams, the
-    # warnings registry) carries from one task to the next.
-    with ctx.Pool(args.jobs, maxtasksperchild=1) as pool:
         for k, (section, name, value, seconds) in enumerate(
-            itertools.chain(done, pool.imap_unordered(_task, tasks_to_run))
+            itertools.chain(done, _run_tasks(todo, args.jobs, limit, parts))
         ):
-            if parts is not None and k >= len(done):
-                kept = _part_file(parts, (section, name, args.full))
-                tmp = kept.with_suffix(".tmp")
-                tmp.write_text(
-                    json.dumps({"value": value, "seconds": seconds})
-                )
-                tmp.rename(kept)
             target = snapshot["cases"] if section in ("cases", "lr") else None
             if section == "api":
                 snapshot["api"] = value
@@ -1132,14 +1230,14 @@ def record(args: argparse.Namespace) -> int:
                 )
     for key in ("cases", "extras"):
         snapshot[key] = dict(sorted(snapshot[key].items()))
-    for key, proc in side.items():
+    for key, started in side.items():
         if key == "imports":
-            stdout, stderr = proc.communicate()
+            code, stdout, stderr = _output(started, limit)
             snapshot["imports"] = (
-                json.loads(stdout) if proc.returncode == 0 else norm(stderr)
+                json.loads(stdout) if code == 0 else norm(stderr)
             )
         else:
-            snapshot[key] = _ids(proc)
+            snapshot[key] = _ids(started, limit)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     opener: Any = gzip.open if out.suffix == ".gz" else open
@@ -1395,6 +1493,13 @@ def main(argv: list[str] | None = None) -> int:
         help="keep each task's record in DIR as it finishes, and skip the "
         "tasks DIR has already: run the same command again to go on "
         "after a run was stopped (an --lr snapshot takes hours)",
+    )
+    rec.add_argument(
+        "--time-limit",
+        type=float,
+        metavar="SECONDS",
+        help="stop a task still running after this long and name it "
+        "(default 1800, or 7200 with --lr; 0 for no limit)",
     )
     rec.add_argument("--timings", help="write each task's seconds here")
     rec.add_argument("-v", "--verbose", action="store_true")
