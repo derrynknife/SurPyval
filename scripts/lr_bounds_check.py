@@ -40,8 +40,12 @@ is not at a maximum of the likelihood (an offset that ran onto the first
 failure) has no region about it: its bounds are not asked for, and it is
 counted.
 
-Left out: a limited-failure Weibull on left-truncated data (its slice need
-not be one piece).
+A warning counts where SurPyval gives it: numpy's and scipy's, of an
+overflow inside the search, say, tell a user nothing of the bound
+(``own_messages``).
+
+Left out: a limited-failure Weibull and an ExpoWeibull on left-truncated
+data (a slice need not be one piece).
 """
 
 from __future__ import annotations
@@ -95,14 +99,18 @@ MODELS = (
     "Weibull lfp",
     "WeibullPH",
     "WeibullAFT",
+    "ExpoWeibull",
 )
 KINDS = ("complete", "one time", "random", "interval", "truncated")
+#: What a data set's number stands for, over and over. (The ExpoWeibull's
+#: come last, so that the first of each of the others keeps its number.)
 COMBINATIONS = [
     (m, k)
     for k in KINDS
     for m in MODELS
-    if (m, k) != ("Weibull lfp", "truncated")
+    if m != "ExpoWeibull" and (m, k) != ("Weibull lfp", "truncated")
 ]
+COMBINATIONS += [("ExpoWeibull", k) for k in KINDS if k != "truncated"]
 NAMES = {
     "Weibull": ("alpha", "beta"),
     "LogNormal": ("mu", "sigma"),
@@ -112,6 +120,7 @@ NAMES = {
     "Weibull lfp": ("alpha", "beta", "lfp_p"),
     "WeibullPH": ("alpha", "beta", "coef_0"),
     "WeibullAFT": ("alpha", "beta", "coef_0"),
+    "ExpoWeibull": ("alpha", "beta", "mu"),
 }
 #: What can be negative, so that 0.1% of it can be next to nothing.
 SIGNED = ("mu", "gamma", "coef_0")
@@ -155,6 +164,12 @@ def _draw(rng: np.random.Generator, model: str) -> tuple[Callable, Any]:
         return lambda u, z: scale * (place + np.log(-np.log1p(-u))), 1.0
     if model == "Gamma":
         return lambda u, z: scale * gammaincinv(shape, u), 1.0
+    if model == "ExpoWeibull":
+        power = math.exp(rng.uniform(math.log(0.3), math.log(4.0)))
+        return (
+            lambda u, z: scale
+            * (-np.log1p(-(u ** (1.0 / power)))) ** (1.0 / shape)
+        ), 1.0
     shift = scale * rng.uniform(0.2, 2.0) if model == "Weibull offset" else 0.0
     share = rng.uniform(0.3, 0.9) if model == "Weibull lfp" else 1.0
     slope = rng.uniform(-1.5, 1.5) / shape
@@ -260,7 +275,14 @@ class Likelihood:
     Weibull offset          log(d), log(beta / (d + w))    r
     Weibull lfp             log alpha, log beta            p
     WeibullPH, WeibullAFT   log beta, the AFT coefficient  log alpha
+    ExpoWeibull             log(beta mu), log beta         log alpha
     ======================  =============================  ==========
+
+    An ExpoWeibull's ``beta mu`` is the slope of its lower tail and
+    ``beta`` that of its upper one, which the data tell apart better than
+    ``beta`` and ``mu``. The density of its log-lifetime is log-concave at
+    any ``mu``, so without truncation a slice along ``log alpha``, which
+    moves it, has one peak.
 
     With an offset, ``d = m - gamma``: ``m`` is the offset's largest value
     and ``w`` a typical time past it. ``log(alpha) = log(d + w) + r w / (d
@@ -321,6 +343,8 @@ class Likelihood:
             return np.array([math.log(gap), shape, place])
         if self.model == "Weibull lfp":
             return np.array([math.log(v[0]), math.log(v[1]), v[2]])
+        if self.model == "ExpoWeibull":
+            return np.log([v[1] * v[2], v[1], v[0]])
         slope = v[2] / (v[1] if self.model == "WeibullPH" else 1.0)
         return np.array([math.log(v[1]), slope, math.log(v[0])])
 
@@ -352,6 +376,16 @@ class Likelihood:
             return q[:, :1], np.exp(q[:, 1:2]), 0.0
         return q[:, 2:3], np.exp(q[:, :1]), q[:, 1:2]
 
+    def _expo_weibull(self, q: np.ndarray, t: np.ndarray) -> tuple:
+        """``log w`` for ``w = (x / alpha)^beta`` and ``log(1 - exp(-w))``
+        at log times ``t``, and ``log mu``: the cdf is ``(1 -
+        exp(-w))^mu``."""
+        logs = np.exp(q[:, 1:2]) * (t - q[:, 2:3])
+        w = np.exp(logs)
+        near = np.where(w < 1e-9, logs - w / 2, np.log(-np.expm1(-w)))
+        inner = np.where(w < 0.7, near, np.log1p(-np.exp(-w)))
+        return logs, inner, q[:, :1] - q[:, 1:2]
+
     def from_log_scale(self, g: np.ndarray, s: np.ndarray) -> np.ndarray:
         """The last coordinate at ``log(alpha) = s``, a Weibull's."""
         if self.model != "Weibull offset":
@@ -381,6 +415,13 @@ class Likelihood:
             far = y - (a - 1.0) * np.log(y) + gammaln(a)
             tail = np.where(above > 1e-290, -np.log(above), far)
             return np.where(below < 0.5, -np.log1p(-below), tail)
+        if self.model == "ExpoWeibull":
+            logs, inner, power = self._expo_weibull(q, self._log_time(q, x))
+            cdf = np.exp(power) * inner
+            tail = np.where(
+                cdf < -1e-290, -np.log(-np.expm1(cdf)), np.exp(logs) - power
+            )
+            return np.where(cdf < -1.0, -np.log1p(-np.exp(cdf)), tail)
         s, beta, slope = self._weibull(q)
         return np.exp(beta * (self._log_time(q, x) + slope * z - s))
 
@@ -396,6 +437,10 @@ class Likelihood:
         if self.model == "Gamma":
             a, r = np.exp(q[:, :1]), q[:, 1:]
             return a * r + (a - 1) * t - np.exp(t + r) - gammaln(a)
+        if self.model == "ExpoWeibull":
+            logs, inner, power = self._expo_weibull(q, t)
+            out = q[:, :1] + logs - np.exp(logs) - t
+            return out + np.expm1(power) * inner
         s, beta, slope = self._weibull(q)
         u = beta * (t + slope * z - s)
         return np.log(beta) - t + u - np.exp(u)
@@ -453,6 +498,11 @@ class Likelihood:
         if self.model == "Weibull lfp" and name != "lfp_p":
             free = 1 if name == "alpha" else 0
             return free, lambda f: np.full_like(f, v)
+        if self.model == "ExpoWeibull":
+            if name == "beta":
+                return 0, lambda f: np.full_like(f, v)
+            if name == "mu":
+                return 1, lambda f: v + f
         if self.model in ("WeibullPH", "WeibullAFT"):
             if name == "beta":
                 return 1, lambda f: np.full_like(f, v)
@@ -491,6 +541,12 @@ class Likelihood:
             return q[:, 1] if name == "mu" else q[:, 0]
         if self.model == "Gamma":
             return q[:, 0] if name == "alpha" else q[:, 1]
+        if self.model == "ExpoWeibull":
+            return {
+                "alpha": q[:, 2],
+                "beta": q[:, 1],
+                "mu": q[:, 0] - q[:, 1],
+            }[name]
         if name == "gamma":
             return -q[:, 0]
         if name == "lfp_p":
@@ -503,6 +559,21 @@ class Likelihood:
         by = beta if self.model == "WeibullPH" else 1.0
         return (slope * by)[:, 0]
 
+    def _log_w(self, q: np.ndarray, p: float) -> np.ndarray:
+        """An ExpoWeibull's ``log w`` where its cdf is ``p``."""
+        inner = math.log(p) * np.exp(q[:, 1] - q[:, 0])
+        small = inner < -30.0  # (w is exp(inner) there, to rounding)
+        w = -np.log(-np.expm1(np.where(small, -1.0, inner)))
+        return np.where(small, inner, np.log(w))
+
+    def signed(self, target: tuple[str, Any]) -> bool:
+        """Whether the target is measured on a scale through 0, where a
+        share of it can be next to nothing. An ExpoWeibull's ``mu`` is a
+        power, above 0."""
+        if target[0] != "param":
+            return target[0] == "quantile"
+        return target[1] in SIGNED and self.model != "ExpoWeibull"
+
     def _scaled_quantile(self, p: float, q: np.ndarray) -> np.ndarray:
         if self.model == "LogNormal":
             return q[:, 1] + np.exp(q[:, 0]) * ndtri(p)
@@ -510,6 +581,8 @@ class Likelihood:
             return q[:, 1] + np.exp(q[:, 0]) * math.log(-math.log1p(-p))
         if self.model == "Gamma":
             return np.log(gammaincinv(np.exp(q[:, 0]), p)) - q[:, 1]
+        if self.model == "ExpoWeibull":
+            return q[:, 2] + self._log_w(q, p) / np.exp(q[:, 1])
         s, beta, slope = self._weibull(q)
         inner: Any = -math.log1p(-p)
         if self.model == "Weibull lfp":
@@ -525,7 +598,7 @@ class Likelihood:
             if self.model == "Weibull lfp":
                 return value
             return math.exp(-float(np.exp(-value)))
-        if at in ("mu", "coef_0", "lfp_p"):
+        if at in ("mu", "coef_0", "lfp_p") and self.model != "ExpoWeibull":
             return value
         if at == "gamma":
             return self.m - math.exp(-value)
@@ -653,6 +726,13 @@ class SearchedSlices(Slices):
                 middle - math.log(last) - wide,
                 middle - math.log(first) + wide,
             )
+        if like.model == "ExpoWeibull":
+            middle = like._log_w(g, 0.5) / np.exp(g[:, 1])
+            wide = 12.0 / np.exp(g.min(axis=1))
+            return (
+                math.log(first) - middle - wide,
+                math.log(last) - middle + wide,
+            )
         q = np.column_stack([g, np.zeros(len(g))])
         _, beta, slope = like._weibull(q)
         times = like._log_time(q, np.array([first, last]))
@@ -707,11 +787,12 @@ class SearchedSlices(Slices):
 class End:
     """An end of the region: its value, its point, and whether the region
     was still going where the scan stopped looking (so that the true end
-    is there or further out)."""
+    is there or further out). ``signed``: ``Likelihood.signed``."""
 
     value: float
     q: np.ndarray | None
     open: bool = False
+    signed: bool = False
 
 
 class Reference:
@@ -860,7 +941,7 @@ class Reference:
         if self.corner(c):
             known = self._corner_end(target, side)
             if known is not None:
-                return End(known, None)
+                return End(known, None, signed=like.signed(target))
         level, g, lo, hi = self.region(c)
         points = np.vstack(
             [np.column_stack([g, lo]), np.column_stack([g, hi])]
@@ -870,7 +951,11 @@ class Reference:
         scale = np.maximum(np.ptp(points, axis=0), 1e-12)
         best = int(np.argmax(value))
         if np.isinf(value[best]):
-            return End(like.natural(target, side * value[best]), points[best])
+            return End(
+                like.natural(target, side * value[best]),
+                points[best],
+                signed=like.signed(target),
+            )
         q, top = points[best], float(value[best])
         for start in self._starts(points / scale, value):
             found, at = self._polish(target, side, level, points[start], scale)
@@ -879,10 +964,17 @@ class Reference:
         q, top = self._climb(target, side, level, q, top, scale)
         if self.k == 3 and like.held(target, 0.0) is not None:
             q, top = self._tip(target, side, level, q, top, scale)
+        if self.k == 3:
+            q, top = self._face(target, side, level, g, q, top)
         edge = (q[:-1] <= self.low[:-1] + 1e-6) | (
             q[:-1] >= self.high[:-1] - 1e-6
         )
-        return End(like.natural(target, side * top), q, bool(edge.any()))
+        return End(
+            like.natural(target, side * top),
+            q,
+            bool(edge.any()),
+            like.signed(target),
+        )
 
     def _corner_end(self, target: tuple[str, Any], side: int) -> float | None:
         what, at = target
@@ -1080,6 +1172,45 @@ class Reference:
                 q, top = point, middle
         return q, top
 
+    def _face(
+        self,
+        target: tuple[str, Any],
+        side: int,
+        level: float,
+        g: np.ndarray,
+        q: np.ndarray,
+        top: float,
+    ) -> tuple[np.ndarray, float]:
+        """The best where the region's grid points ``g`` reach a limit of
+        the scan, if it is further out than ``q``. An ExpoWeibull's region
+        can run on with ``mu`` without end, the target ever slower to grow:
+        a climb stops short of the limit there, and the end would not show
+        as open."""
+        for j in (0, 1):
+            other = np.unique(g[:, 1 - j])
+            wide = float(np.diff(other).max(initial=0.0))
+            for limit in self._limits(j):
+                on = g[abs(g[:, j] - limit) <= 1e-9, 1 - j]
+                if not len(on):
+                    continue
+                a, b = on.min() - wide, on.max() + wide
+                for _ in range(4):
+                    line = np.empty((201, 2))
+                    line[:, j] = limit
+                    line[:, 1 - j] = np.linspace(a, b, 201)
+                    lo, hi = self.like.slices(line).ends(level)
+                    points = np.vstack(
+                        [np.column_stack([line, v]) for v in (lo, hi)]
+                    )
+                    value = side * self.like.scaled(target, points)
+                    value = np.where(np.isfinite(value), value, -np.inf)
+                    i = int(np.argmax(value))
+                    if value[i] >= top:
+                        q, top = points[i], float(value[i])
+                    at, step = points[i, 1 - j], (b - a) / 200
+                    a, b = at - 2 * step, at + 2 * step
+        return q, top
+
     def _around(
         self,
         target: tuple[str, Any],
@@ -1230,29 +1361,35 @@ class Result:
     fit_said: list[str] = field(default_factory=list)
 
 
-def gap(target: tuple[str, Any], got: float, end: float, at: float) -> float:
+def gap(got: float, end: End, at: float) -> float:
     """How far ``got`` is from the region's end, as a share of it (of its
     distance from the estimate ``at``, if larger, for a value that can be
     negative)."""
-    if got == end:
+    if got == end.value:
         return 0.0
-    if not np.isfinite([got, end]).all():
+    if not np.isfinite([got, end.value]).all():
         return math.inf
-    size = abs(end)
-    if target[1] in SIGNED or target[0] == "quantile":
-        size = max(size, abs(end - at))
-    return abs(got - end) / max(size, 1e-12)
+    size = abs(end.value)
+    if end.signed:
+        size = max(size, abs(end.value - at))
+    return abs(got - end.value) / max(size, 1e-12)
 
 
-def is_right(
-    target: tuple[str, Any], got: float, end: End, at: float, side: int
-) -> bool:
+def is_right(got: float, end: End, at: float, side: int) -> bool:
     if math.isnan(got):
         return False
-    if gap(target, got, end.value, at) <= TOLERANCE:
+    if gap(got, end, at) <= TOLERANCE:
         return True
     # Open: the region was still going where the scan stopped.
     return end.open and side * (got - end.value) >= 0
+
+
+def own_messages(caught: list[warnings.WarningMessage]) -> list[str]:
+    """The warnings SurPyval gave about the bound asked for, all of which
+    speak of the likelihood-ratio bound, interval or region. numpy's
+    "overflow encountered in exp" is no word on it."""
+    texts = [str(w.message) for w in caught]
+    return [text for text in texts if "likelihood-ratio" in text.lower()]
 
 
 def warned_of(side: str, messages: list[str]) -> bool:
@@ -1338,7 +1475,7 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                         late += 1
                     except Exception as error:
                         failed = f"raised {error!r}"
-                    messages = [str(w.message) for w in caught]
+                    messages = own_messages(caught)
                 out.ends += len(sides)
                 if failed:
                     call = call_text(case, target, alpha, bound)
@@ -1346,12 +1483,12 @@ def check(case: Case, ask: Callable = surpyval_bound) -> Result:
                     continue
                 for value, side in zip(got, sides, strict=True):
                     end = reference.end(target, c, side)
-                    if not is_right(target, value, end, at, side):
+                    if not is_right(value, end, at, side):
                         end = second_look().end(target, c, side)
-                    if is_right(target, value, end, at, side):
+                    if is_right(value, end, at, side):
                         out.right += 1
                         if not end.open:
-                            off = gap(target, value, end.value, at)
+                            off = gap(value, end, at)
                             if off > out.worst_right:
                                 out.worst_right = off
                                 out.worst_call = (

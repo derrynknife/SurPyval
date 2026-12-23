@@ -31,6 +31,14 @@ assert np.all(np.diff(IG.isf(p, mu, lam)[modest]) <= 0)
 for mu in ends[:5]:
     IG.mpp_y_transform(np.array([0.2, 0.7]), mu, 1.0)
 assert IG.qf(0.1, 2.3e-308, 11.67) == 2.3e-308
+# The one call that ended quantile_cb(0.1, method="lr") on 12 left-truncated
+# lives, as that search makes it (the whole bound takes about 30 s):
+#   x = [1.307] + [8.0] * 8 + [6.458, 8.0, 7.117]
+#   c = [0] + [1] * 8 + [0, 1, 0]
+#   tl = [0.303, 0.738, 1.616, 7.2, 7.2, 7.2, 3.525, 6.337, 7.2, 4.304, 7.2,
+#         2.725]
+least = np.finfo(float).tiny
+assert IG.qf(np.array([0.1]), least, 14.673285262421526)[0] == least
 print("alive")
 """
 

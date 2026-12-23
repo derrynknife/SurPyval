@@ -89,8 +89,8 @@ def test_an_offset_that_runs_off_leaves_the_region_open(lr):
         end = reference.end(target, C95, side)
         assert end.open
         at = model.beta if target[1] == "beta" else model.gamma
-        assert lr.is_right(target, side * math.inf, end, at, side)
-        assert not lr.is_right(target, at + side, end, at, side)
+        assert lr.is_right(side * math.inf, end, at, side)
+        assert not lr.is_right(at + side, end, at, side)
     assert not reference.end(("param", "beta"), C95, -1).open
 
 
@@ -131,6 +131,30 @@ def test_a_truncated_lognormal_that_tends_to_a_power_law(lr):
     for name, side in (("sigma", 1), ("mu", -1)):
         assert reference.end(("param", name), C95, side).open
     assert not reference.end(("param", "sigma"), C95, -1).open
+
+
+def test_an_expoweibull_whose_power_runs_off_leaves_the_region_open(lr):
+    # The 95% region of these 46 units runs along a ridge to an infinite
+    # mu, sf's upper end growing ever slower: 0.43681 where the scan stops
+    # and 0.43802 at mu = exp(110), where the deviance is 3.84146. A climb
+    # stopped just before the limit, and called 0.43802 wrong.
+    case = lr.draw_case(202652, 83)
+    assert (case.model, case.kind) == ("ExpoWeibull", "one time")
+    reference = lr.Reference(
+        lr.Likelihood(case), lr.estimates(case, lr.fit(case))
+    )
+    end = reference.end(("sf", case.time), C95, 1)
+    # (0.4368086: the best of 2,401 slices along the scan's limit)
+    assert end.open and 0.4368086 < end.value < 0.4380
+    far = np.array([106.63183556, -3.59580282])
+    like = reference.like
+    _, high = like.slices(far[None]).ends(reference.best - C95 / 2)
+    beyond = like.natural(
+        ("sf", case.time),
+        like.scaled(("sf", case.time), np.append(far, high))[0],
+    )
+    assert beyond == pytest.approx(0.43802257, abs=1e-7)
+    assert lr.is_right(beyond, end, 0.36, 1)
 
 
 def planted(lr, target, k, share, warn=None):
@@ -176,6 +200,63 @@ def test_a_wrong_bound_that_warned_is_not_red(lr, one_level):
         assert lr.is_red([result]) == (verdict == "silent")
 
 
+def test_numpys_warning_is_no_word_on_the_bound(lr, one_level):
+    # An overflow inside the search counted a wrong bound as warned of.
+    case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
+    asked = planted(lr, ("param", "beta"), 1, -0.01)
+
+    def ask(*call):
+        np.exp(np.array([1e4]))
+        return asked(*call)
+
+    with pytest.warns(RuntimeWarning, match="overflow encountered"):
+        np.exp(np.array([1e4]))
+    result = lr.check(case, ask)
+    assert [f.verdict for f in result.findings] == ["silent"]
+    assert lr.is_red([result])
+
+
+@pytest.mark.parametrize("kind", ["complete", "interval"])
+def test_the_expoweibull_likelihood_is_surpyvals(lr, kind):
+    from surpyval import ExpoWeibull
+
+    case = lr.draw_case(11, index_of(lr, "ExpoWeibull", kind))
+    like = lr.Likelihood(case)
+    model = lr.fit(case)
+    q = like.coordinates(lr.estimates(case, model))
+    assert like(q)[0] == pytest.approx(-model.neg_ll(), rel=1e-12)
+    x = np.array([0.5, 3.0, 30.0])
+    for params in ((0.3, 0.7, 0.02), (5.0, 2.0, 40.0), (30.0, 9.0, 0.5)):
+        at = dict(zip(like.names, params, strict=True))
+        q = like.coordinates(at)
+        exact = ExpoWeibull.from_params(params)
+        np.testing.assert_allclose(
+            like.hazard(q[None], x, 0.0)[0], exact.Hf(x), rtol=1e-9
+        )
+        for target, value in (
+            (("sf", 3.0), exact.sf(3.0)),
+            (("quantile", 0.03), exact.qf(0.03)),
+            *((("param", name), at[name]) for name in like.names),
+        ):
+            got = like.natural(target, like.scaled(target, q)[0])
+            assert got == pytest.approx(float(value), rel=1e-9)
+        # (a power, on no scale through 0: 0.1% of it is what counts)
+        assert not like.signed(("param", "mu"))
+
+
+def test_an_expoweibulls_planted_wrong_bound_is_found(
+    lr, one_level, monkeypatch
+):
+    case = lr.draw_case(6, index_of(lr, "ExpoWeibull", "complete"))
+    monkeypatch.setattr(lr.Case, "targets", lambda self: [("param", "mu")])
+    result = lr.check(case, planted(lr, ("param", "mu"), 0, -0.002))
+    assert not result.trouble and not result.skipped
+    (finding,) = result.findings
+    assert (finding.verdict, finding.side) == ("silent", "lower")
+    assert finding.off == pytest.approx(-0.002, abs=1e-5)
+    assert result.right == 1
+
+
 def test_nan_and_errors(lr, one_level):
     case = lr.draw_case(2, index_of(lr, "Weibull", "one time"))
 
@@ -183,7 +264,9 @@ def test_nan_and_errors(lr, one_level):
         if target[0] == "sf":
             raise ZeroDivisionError("planted")
         if target[0] == "quantile":
-            warnings.warn("no bound: nan is returned", stacklevel=1)
+            warnings.warn(
+                "The likelihood-ratio bound could not be found", stacklevel=1
+            )
         return np.full(2, math.nan)
 
     result = lr.check(case, ask)
