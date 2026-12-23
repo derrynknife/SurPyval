@@ -598,11 +598,21 @@ def occupancy_lr(
         "a state occupation probability", inside, alpha_ci, bound
     )
 
-    def value_of(theta: npt.NDArray, j: int, b: int) -> tuple:
+    def value_of(
+        theta: npt.NDArray, j: int, b: int, t: float | None = None
+    ) -> tuple:
+        at = flat[j : j + 1] if t is None else np.array([t])
         p, G = at_theta(model, theta)._occ_gradient(
-            model._u(rows[j : j + 1]), s, flat[j : j + 1], b, from_state
+            model._u(rows[j : j + 1]), s, at, b, from_state
         )
         return float(p[0]), G[0]
+
+    def anchor(j: int) -> float:
+        # (of the time since s, in the mean gap between visits, so that it
+        # is the same time in every unit)
+        gap = model._scale
+        step = round(np.log2((float(flat[j]) - s) / gap) / _APART)
+        return s + gap * 2.0 ** (_APART * step)
 
     return _further(
         model,
@@ -612,7 +622,8 @@ def occupancy_lr(
         crit,
         signed[1],
         model.transitions.index(state),
-        lambda j: (crit, s, from_state, float(flat[j]), rows[j].tobytes()),
+        anchor,
+        lambda j, t: (crit, s, from_state, t, rows[j].tobytes()),
     )
 
 
@@ -675,7 +686,7 @@ def _furthest(
     ``ends`` (``_ends``) and those searched for from the other ends;
     ``nan`` where there is none."""
     far = ends[state, sign][0]
-    for point in _others(ends, state, sign):
+    for point in _places(ends, (state, sign)):
         end, _ = _extreme_from(
             closed,
             point,
@@ -696,6 +707,7 @@ def _further(
     crit: float,
     side: str,
     state: int,
+    anchor: Any,
     asked: Any,
 ) -> npt.NDArray:
     """The bounds ``out`` on the probabilities ``est`` of ``state``
@@ -709,69 +721,84 @@ def _further(
 
     - the estimate, whose own search can pass a nearer extreme that the
       parameters' profiles lead to;
-    - each intensity near 0, where the region holds it: the region runs on
-      there, long and flat, and nothing leads a search to it. Without
-      covariates that is each side of the intensities' profiles
-      (:class:`_Side`), joined to the estimate by the points followed;
-      with them, an intensity near 0 at one corner of the covariates and
-      as large as ever at another is another such place (``_corners``,
-      #2029);
-    - with covariates or periods, the ends the same searches find for
-      every other state (``_ends``): the furthest place for one state is
-      often one that only another state's search is led to.
+    - each intensity near 0, where the region holds it (``_near_zero``):
+      the region runs on there, long and flat, and nothing leads a search
+      to it. The start is joined to the estimate by the points followed;
+    - with covariates or periods, the ends found for every state from
+      those and from each intensity near 0 at one corner of the covariates
+      and as large as ever at another (``_corners``, #2029): the furthest
+      place for one state is often one that only another state's search is
+      led to. They are searched for at times a doubling apart, once each
+      (``_ends``), and a time asked starts from those at the nearest: a
+      curve does not pay for them at every time, and a bound does not
+      depend on what else is asked.
 
     A bound is only ever replaced by a point of the region beyond it.
     The region can reach out in more directions than these starts cover,
     so the caller warns (``warn_may_stop_short``)."""
     signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
     fitted = _Closed(model)
-    starts = [(fitted, fitted.start)]
+    starts = [(fitted, fitted.start), *_near_zero(model, crit)]
     varied = model._layout.P > model._layout.H
-    if varied:
-        starts += [
-            (fitted, point) for dev, point in _corners(model) if dev <= crit
-        ]
-    else:
-        # (the retries of a rejected point found no more starts, at most
-        # of the cost of a fit with several states)
-        for h in np.setdiff1d(np.arange(model._layout.H), fitted.zeros):
-            c = np.eye(model._theta.size)[h]
-            down = _Side(model, c, -1.0, crit, _NEAR, False)
-            if down.open:
-                starts.append((down.closed, down.point(*down.path[-1])))
+    corners = [
+        (fitted, point)
+        for dev, point in (_corners(model) if varied else ())
+        if dev <= crit
+    ]
     found = np.array(out, dtype=float).reshape(est.size, -1)
     level = crit + 2.0 * fitted.fun(fitted.start)
     with np.errstate(all="ignore"), ignoring_warnings():
-        for j in np.flatnonzero((est > 0) & (est < 1)):
-
-            def value(
-                theta: npt.NDArray, b: int = state, j: int = int(j)
-            ) -> tuple:
-                return value_of(theta, j, b)
-
-            own: dict = {}
+        for row in np.flatnonzero((est > 0) & (est < 1)):
+            j = int(row)
+            places: list = []
             if varied:
-                states = range(len(model.transitions.states))
-                own = _ends(model, starts, value, level, asked(j), states)
+                t = anchor(j)
+                ends = _ends(
+                    model,
+                    starts + corners,
+                    lambda theta, b, j=j, t=t: value_of(theta, j, b, t),
+                    level,
+                    asked(j, t),
+                    range(len(model.transitions.states)),
+                )
+                places = [(fitted, point) for point in _places(ends)]
             for k, sign in enumerate(signs[side]):
-                if varied:
-                    ends = [_furthest(fitted, own, value, sign, level, state)]
-                else:
-                    ends = [
-                        _extreme_from(
-                            closed,
-                            start,
-                            value,
-                            sign,
-                            crit + 2.0 * closed.fun(closed.start),
-                        )[0]
-                        for closed, start in starts
-                    ]
-                for end in ends:
+                for closed, start in starts + places:
+                    end, _ = _extreme_from(
+                        closed,
+                        start,
+                        lambda theta, j=j: value_of(theta, j, state),
+                        sign,
+                        crit + 2.0 * closed.fun(closed.start),
+                    )
                     # (nan, a side the search did not find, stays so)
                     if sign * (end - found[j, k]) > 0:
                         found[j, k] = end
     return found.reshape(np.shape(out))
+
+
+def _near_zero(model: Any, crit: float) -> list:
+    """The far end of each intensity's profile towards 0 that stays in the
+    region at ``crit`` (:class:`_Side`), ``(closed, point)``. Kept on the
+    model: they do not depend on what is asked."""
+    kept = model.__dict__.setdefault("_lr_near_zero", {})
+    key = (model._theta.tobytes(), crit)
+    if key not in kept:
+        # (without covariates or periods the retries of a rejected point
+        # found no more starts, at most of the cost of a fit with several
+        # states)
+        retry = model._layout.P > model._layout.H
+        out = []
+        zeros = _Closed(model).zeros
+        for h in np.setdiff1d(np.arange(model._layout.H), zeros):
+            c = np.eye(model._theta.size)[h]
+            down = _Side(model, c, -1.0, crit, _NEAR, retry)
+            if down.open:
+                out.append((down.closed, down.point(*down.path[-1])))
+        while len(kept) >= _LEVELS_KEPT:
+            kept.pop(next(iter(kept)))
+        kept[key] = out
+    return kept[key]
 
 
 #: The log rate (in units of the mean gap) at which an intensity is near 0
@@ -781,6 +808,11 @@ _ABSENT = -25.0
 _SAME = 1e-2
 #: How many calls' ends are kept on a model.
 _ENDS_KEPT = 256
+#: How many levels' profiles towards 0 are kept on a model.
+_LEVELS_KEPT = 8
+#: The times at which every state's ends are searched for are this many
+#: doublings apart.
+_APART = 1.0
 
 
 def _corners(model: Any) -> list:
@@ -881,10 +913,10 @@ def _ends(
     return kept[key]
 
 
-def _others(ends: dict, state: int, sign: float) -> list:
-    """The points of ``ends`` other than the one of ``state`` on the side
-    ``sign``, each place once."""
-    mine = ends[state, sign][1]
+def _places(ends: dict, but: Any = None) -> list:
+    """The points of ``ends`` other than that of the ``(state, sign)``
+    ``but``, each place once."""
+    mine = None if but is None else ends[but][1]
     places = [] if mine is None else [mine]
     first = len(places)
     for _, point in ends.values():

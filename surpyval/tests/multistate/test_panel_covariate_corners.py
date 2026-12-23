@@ -164,3 +164,54 @@ def test_the_corners_are_rows_of_the_data():
             assert deviance >= -1e-6 or model.maximum != "verified"
             rates = bounds._Closed(model).rows @ point
             assert np.min(rates) <= bounds._ABSENT + 1e-6
+
+
+def _exchange(seed):
+    """Subjects with one covariate of 0, 0.5 or 1, visited many times, in a
+    model whose fastest exchange the visits do not bound."""
+    g = np.random.default_rng(seed)
+    n, p = int(g.integers(18, 46)), 1 + int(g.random() < 0.35)
+    few, normal = g.random() < 0.5, g.random() < 0.35
+    moves = [(0, 1, 0.5), (0, 2, 0.12), (1, 0, 0.3), (1, 2, 0.4)]
+    B = g.normal(0, 0.7, (p, 4))
+    g.random()
+    x, Z, s, i = [], [], [], []
+    for u in range(n):
+        z = (
+            g.normal(size=p).round(2)
+            if normal
+            else g.choice([0.0, 0.5, 1.0], size=p)
+        )
+        Q = np.zeros((3, 3))
+        for h, (a, b, q) in enumerate(moves):
+            Q[a, b] = q * np.exp(z @ B[:, h])
+        Q -= np.diag(Q.sum(1))
+        st, t = int(g.random() < 0.3), 0.0
+        x.append(t), Z.append(z), s.append("abc"[st]), i.append(u)
+        visits = g.integers(2, 4) if few else g.integers(5, 9)
+        for _ in range(int(visits)):
+            gap = float(g.choice([0.5, 1.0, 1.5]))
+            chance = np.clip(expm(Q * gap)[st], 0, 1)
+            st = int(g.choice(3, p=chance / chance.sum()))
+            t += gap
+            x.append(t), Z.append(z), s.append("abc"[st]), i.append(u)
+            if st == 2:
+                break
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = PanelMultiStateRegression.fit(
+            x, np.array(Z), s, i, transitions=MOVES
+        )
+    return model, np.zeros(p)
+
+
+def test_a_fast_exchange_is_still_a_start():
+    # Started from the corners alone the lower bound was 0.4013: a fast
+    # exchange between "a" and "b", which the profile of one intensity
+    # leads to, is at no corner. Asked with other times it is the same.
+    model, z = _exchange(720)
+    ask = {"Z": [z], "state": "b", "method": "lr", "alpha_ci": 0.2}
+    out = _quiet(lambda: model.cb(2.0, **ask))
+    np.testing.assert_allclose(out, [0.323016, 0.664571], rtol=1e-4)
+    curve = _quiet(lambda: model.cb([0.7, 2.0, 5.0], **ask))
+    np.testing.assert_allclose(curve[1], out, rtol=1e-8)
