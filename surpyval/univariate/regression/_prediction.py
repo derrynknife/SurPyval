@@ -582,6 +582,39 @@ def _expand(
         active = active[~(crossed | stuck)]
 
 
+def _knots_of_a_fall(
+    sf: Callable[[npt.NDArray], npt.NDArray], start: float
+) -> Callable[[float], npt.NDArray] | None:
+    """Panel edges over the fall of a survival ``sf`` that falls within a
+    few octaves of time past ``start``, for
+    :func:`.tvc_path.integrate_to_infinity` (its ``knots``); ``None`` for
+    one that falls more slowly, or has no value somewhere.
+
+    The integral's panels end at powers of 2. Where nearly every life ends
+    within 0.2% of one, no node of a panel fell inside the fall, both rules
+    agreed on a survival of 1 up to the panel's end, and the mean was that
+    end: 1024 for lives of 1024 with a scatter of 0.3. The fall is looked
+    for between the powers of 2, 64 parts at a time."""
+    t = start + 2.0 ** np.arange(-60, 61)
+    for _ in range(5):
+        S = np.asarray(sf(t), dtype=float)
+        if S.size != t.size or np.isnan(S).any():
+            return None
+        near = 1e-12 * S[0]
+        first = int(np.argmin(S >= S[0] - near)) - 1
+        last = int(np.argmax(S <= S[-1] + near))
+        if first < 0 or last <= first:
+            return None
+        if t.size == 121 and last - first > 4:
+            return None
+        lo, hi = t[first], t[last]
+        if t.size != 121 and last - first > 8:
+            break
+        t = np.linspace(lo, hi, 65)
+    edges = np.linspace(lo, hi, 17)
+    return lambda T: edges[edges <= T]
+
+
 class RestrictedMeanMixin:
     """``rmst``, ``rmst_cb`` and ``rmst_diff`` at covariates ``Z`` for a
     parametric regression model: the area under ``sf(t, Z)`` from 0 to
@@ -1629,8 +1662,9 @@ class RestrictedMeanMixin:
         call, where the median and the quadrature ask for one: 1 to 3 ms
         for 15 to 190, to the same accuracy (and it holds at a Weibull
         shape of 1000, where the quadrature steps over the time at which
-        nearly every unit fails). An additive hazards model on the whole
-        line has no such survival at a fixed row."""
+        nearly every unit fails: ``_knots_of_a_fall``). An additive
+        hazards model on the whole line has no such survival at a fixed
+        row."""
         if rows_c.shape[0] != 1:
             return False
         additive = cast(Any, self)._is_additive()
@@ -1659,15 +1693,24 @@ class RestrictedMeanMixin:
                 return np.ravel(self.model.sf(t, row_c, *params))
 
         above, tail = integrate_to_infinity(
-            sf, start, scale, rtol, settled=0.0
+            sf,
+            start,
+            scale,
+            rtol,
+            knots=_knots_of_a_fall(sf, start),
+            settled=0.0,
         )
         if tail is not None:
             return np.inf
         if np.isfinite(float(self.distribution.support[0])):
             return start + above
         # (an additive hazards model has no sf before 0 at a fixed row)
+
+        def ff(t: npt.NDArray) -> npt.NDArray:
+            return 1.0 - sf(-t)
+
         below, tail = integrate_to_infinity(
-            lambda t: 1.0 - sf(-t), 0.0, scale, rtol
+            ff, 0.0, scale, rtol, knots=_knots_of_a_fall(ff, 0.0)
         )
         return above - below if tail is None else np.nan
 
