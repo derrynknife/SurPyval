@@ -130,6 +130,9 @@ v0.35 (unreleased)
   about a third of the time (#2043).** The search for the typical life that
   scales the mean's integral stops once it has found it. This applies to the
   mean of every parametric regression, and no number changes.
+- **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
+  refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
+  default number of refits never does at 95%. No bound changes.
 
 **Fixed.**
 
