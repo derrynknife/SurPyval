@@ -743,6 +743,13 @@ v0.35 (unreleased)
 - **An** ``alpha_ci`` **above 0.5 is warned of by the recurrent models and by**
   ``cb`` **of a copula of three or more series too (#2043):** ``alpha_ci=0.95``
   gave the 5% interval without a word.
+- **A 1-D** ``Z`` **of several values, on a regression with one covariate, is
+  one value per row in every function (#2043),** but for
+  ``CompetingRisksProportionalHazards``, which refuses it. Most models gave
+  numpy's error about shapes in ``sf``, ``ff``, ``df``, ``hf``, ``Hf``,
+  ``random`` and ``cb``. The distributional, mixture-cure, promotion-time-cure
+  and zero-inflated models gave every row the answer at the first value, in
+  silence: those numbers change.
 
 v0.34 (22 December 2026)
 ------------------------
