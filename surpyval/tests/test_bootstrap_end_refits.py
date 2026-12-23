@@ -1,12 +1,19 @@
-"""A bootstrap bound at 99% or above from too few refits says that it rests
-on the most extreme refit or two at its end (#1907), once a call."""
+"""A bootstrap bound from too few refits says that it rests on the most
+extreme refit or two at its end, once a call: at 99% or above where it is
+between those two (#1907), below where it is the most extreme one (#2043)."""
 
 import warnings
 
 import numpy as np
 import pytest
 
-from surpyval import DiscreteTimeRegression, KaplanMeier, Weibull
+from surpyval import (
+    DiscreteTimeRegression,
+    KaplanMeier,
+    NelsonAalen,
+    Turnbull,
+    Weibull,
+)
 from surpyval._bootstrap import (
     bca_interval,
     one_end_warning,
@@ -39,14 +46,22 @@ def said(call):
     (2000, 0.001, "two-sided", True),
     (198, 0.01, "lower", True),
     (199, 0.01, "upper", False),
-    # below 99% it says nothing, however few the refits
-    (20, 0.05, "two-sided", False),
+    # below 99% only where the bound is the end refit itself
+    (20, 0.05, "two-sided", True),
+    (39, 0.05, "two-sided", True),
+    (40, 0.05, "two-sided", False),
+    (19, 0.05, "lower", True),
+    (20, 0.05, "upper", False),
+    (99, 0.02, "two-sided", True),
+    (100, 0.02, "two-sided", False),
+    (200, 0.011, "two-sided", False),
 ])  # fmt: skip
 def test_the_rule(n, alpha_ci, bound, warned):
     draws = np.arange(float(n))
+    middle = (n - 1) / 2.0  # (so that BCa has no bias to correct)
     for call in (
-        lambda: percentile_interval(draws, alpha_ci, bound, n / 2.0),
-        lambda: bca_interval(draws, n / 2.0, 0.0, alpha_ci, bound),
+        lambda: percentile_interval(draws, alpha_ci, bound, middle),
+        lambda: bca_interval(draws, middle, 0.0, alpha_ci, bound),
     ):
         _, caught = said(call)
         assert len(caught) == int(warned)
@@ -65,6 +80,33 @@ def test_the_bound_it_warns_of_is_the_end_refit():
     assert not caught
 
 
+@pytest.mark.parametrize("n, end", [(39, True), (40, False)])
+def test_below_99_it_is_said_where_the_bound_is_the_end_refit(n, end):
+    draws = np.arange(float(n))
+    got, caught = said(lambda: percentile_interval(draws, 0.05))
+    assert np.array_equal(got, [0.0, n - 1.0]) is end
+    assert len(caught) == int(end)
+    if end:
+        text = str(caught[0].message)
+        assert text.startswith("39 ") and "at 95%: each end" in text
+        assert "n_boot=400 " in text
+
+
+def test_bca_below_99_is_judged_by_the_levels_it_reads():
+    # 10 of the 39 refits are below the estimate: the correction moves the
+    # lower level past the end refit and the upper one in from it
+    draws = np.arange(39.0)
+
+    def ask(bound, alpha_ci=0.05):
+        return lambda: bca_interval(draws, 9.5, 0.0, alpha_ci, bound)
+
+    (lower, upper), caught = said(ask("two-sided"))
+    assert lower == 0.0 and upper < 38.0
+    assert ["95%: an end rests" in str(w.message) for w in caught] == [True]
+    assert len(said(ask("lower", 0.025))[1]) == 1
+    assert not said(ask("upper", 0.025))[1]
+
+
 def test_np_quantiles_default_rule():
     # read at (n - 1) p from the first refit: between the first two only
     # where (n - 1) tail < 1
@@ -72,6 +114,14 @@ def test_np_quantiles_default_rule():
         _, caught = said(
             lambda n=n: warn_end_refits(
                 np.arange(float(n)), 0.01, "two-sided", default_rule=True
+            )
+        )
+        assert len(caught) == int(warned)
+    # and below 99% where the shared rule holds
+    for n, warned in ((39, True), (40, False)):
+        _, caught = said(
+            lambda n=n: warn_end_refits(
+                np.arange(float(n)), 0.05, "two-sided", default_rule=True
             )
         )
         assert len(caught) == int(warned)
@@ -88,6 +138,11 @@ def test_missing_refits_are_not_counted():
         lambda: percentile_interval(draws[:, [0, 2]], 0.01, nan_skip=True)
     )
     assert not caught
+    # (nor below 99%, where half may be left out of enough)
+    draws = np.arange(60.0)
+    draws[:25] = np.nan
+    _, caught = said(lambda: percentile_interval(draws, 0.05, nan_skip=True))
+    assert [str(w.message)[:3] for w in caught] == ["35 "]
 
 
 def test_a_value_every_refit_agrees_on_has_no_end():
@@ -169,6 +224,67 @@ def test_discrete_time_regression_says_it(bound):
             )
             assert len(caught) == count
             assert all("at 99%" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize("on", ["sf", "Hf", "hf"])
+def test_discrete_time_bca_warns_of_the_side_it_gives(on):
+    # A one-sided bound on sf is the other side's of the cumulative hazard:
+    # the warning is due exactly where the bound is the end refit.
+    x = np.array([1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 1, 2, 3, 4, 5, 6])
+    Z = np.array([0.1, 1.2, 0.4, 0.9, 1.5, 0.3, 1.1, 0.2] * 2)[:, None]
+    model = DiscreteTimeRegression.fit(x, Z)
+    kw = dict(method="bca", n_boot=19, random_state=1, on=on)
+    said_so = []
+    for bound in ("lower", "upper"):
+        got, caught = said(
+            lambda b=bound: model.cb(2, [0.5], alpha_ci=0.05, bound=b, **kw)
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            end = model.cb(2, [0.5], alpha_ci=1e-9, bound=bound, **kw)
+        assert len(caught) == int(np.array_equal(got, end))
+        assert all("at 95%" in str(w.message) for w in caught)
+        said_so.append(len(caught))
+    assert sorted(said_so) == [0, 1]
+
+
+@pytest.mark.parametrize("fitter", [KaplanMeier, NelsonAalen, Turnbull])
+def test_a_time_the_refits_are_not_read_at(fitter):
+    # Before the first time every refit is at 1, and past the last the
+    # bound is nan: there is no end to warn of. At the first time there is.
+    model = fitter.fit(X)
+
+    def ask(x, on="sf", **options):
+        return said(
+            lambda: model.cb(
+                x,
+                on=on,
+                alpha_ci=0.01,
+                method="bootstrap",
+                n_boot=60,
+                random_state=1,
+                **options,
+            )
+        )
+
+    bound, caught = ask(0.0001)
+    np.testing.assert_array_equal(bound, [1.0, 1.0])
+    assert not caught
+    bound, caught = ask([0.0001, 2.0], on="ff")
+    np.testing.assert_array_equal(bound, np.zeros((2, 2)))
+    assert not caught
+    for options in ({}, {"interp": "linear"}):
+        bound, caught = ask(100.0, **options)
+        assert np.isnan(bound).all() and not caught
+        assert len(ask(5.0, **options)[1]) == 1
+    assert len(ask([0.0001, 2.1])[1]) == 1
+    # carried past the last time by a support, it is the bound there
+    model.set_support(0.0, 200.0)
+    assert not ask(0.0001)[1]
+    assert not ask(300.0)[1]
+    at_last, carried = ask(12.0), ask(100.0)
+    np.testing.assert_array_equal(at_last[0], carried[0])
+    assert len(at_last[1]) == len(carried[1])
 
 
 def test_the_other_routes_say_it_too():

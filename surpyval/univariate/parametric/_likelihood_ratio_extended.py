@@ -96,6 +96,12 @@ _LR_LEVEL = 0.05
 #: How far below 1 the searches take the limited share.
 _LR_SHARE_HAIR = 1e-9
 
+#: The survival, with every unit able to fail, below which that hair can
+#: show in a bound (``ExtendedLikelihoodRatio._lr_with_whole_share``), and
+#: the least share of a bound that it is then moved by.
+_LR_SMALL_SURVIVAL = 0.05
+_LR_MOVED = 1e-6
+
 #: How many times smaller a spread the searches that start from the limited
 #: share that failed also start from: where fewer units fail, those that do
 #: are closer together.
@@ -2179,7 +2185,94 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             shape = (t.size, 2) if bound == "two-sided" else (t.size,)
             return onp.full(shape, onp.nan)
         with self._at_level(crit):
-            return super()._cb_lr(t, on, alpha_ci, bound)
+            out = super()._cb_lr(t, on, alpha_ci, bound)
+        if on == "df":
+            # (the density is the share times the lives' own)
+            return out
+        return self._lr_with_whole_share(out, t, on, alpha_ci, bound)
+
+    def _lr_with_whole_share(
+        self, out: npt.NDArray, t: Any, on: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The band ``out`` taken out to the one with a limited share of 1,
+        where that is within the level.
+
+        The searches hold the share ``p`` at most ``_LR_SHARE_HAIR`` below
+        1, which adds as much to a survival of ``1 - p + p S(t)``: a lower
+        bound of 4.5e-10 was 1.45e-9. The models with ``p`` = 1 are those
+        without a limited share, whose own band at what their best fit
+        leaves of the critical value is the region's there. Asked only of
+        times at which their survival is small enough for it to show."""
+        whole = self._lr_whole_share()
+        crit = critical_value(alpha_ci, bound)
+        if whole is None or not whole[1] < crit:
+            return out
+        model, d = whole
+        t = onp.atleast_1d(onp.asarray(t, dtype=float))
+        with np.errstate(all="ignore"):
+            small = onp.asarray(model.sf(t), float) < _LR_SMALL_SURVIVAL
+        if not small.any():
+            return out
+        if self._lr_param_side(cast(int, self._p_idx), crit, 1.0) != 1.0:
+            # (that model is not in the part of the region that holds the fit)
+            return out
+        left = crit - max(d, 0.0)
+        theirs = model._lr_extended()
+        unsure: list[tuple[int, float]] = []
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            if theirs is None:
+                theirs = model._lr_searches()
+                found = theirs._cb_lr_at(t[small], on, left, bound, unsure)
+            elif theirs._lr_corner(left):
+                return out
+            else:
+                with theirs._at_level(left):
+                    found = theirs._cb_lr_at(t[small], on, left, bound, unsure)
+        ends = onp.array(out, dtype=float)
+        rows = ends.reshape(len(ends), -1)
+        found = onp.reshape(found, (int(small.sum()), -1))
+        signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
+        moved = False
+        for k, sign in enumerate(signs):
+            a, b = rows[small, k], found[:, k]
+            with np.errstate(invalid="ignore"):
+                further = sign * (b - a) > _LR_MOVED * onp.abs(a)
+            further &= ~onp.isin(
+                onp.arange(a.size), [i for i, side in unsure if side == sign]
+            )
+            rows[small, k] = onp.where(further, b, a)
+            moved = moved or bool(further.any())
+        return ends if moved else out
+
+    def _lr_whole_share(self) -> tuple[Any, float] | None:
+        """The fit with every unit able to fail (a limited share of 1), and
+        its deviance from the reference, kept; ``None`` for a model with no
+        estimated share, or whose estimate is by 1: the searches reach 1
+        itself there (``_lr_edges``)."""
+        if "_lr_whole_share_kept" not in self.__dict__:
+            self.__dict__["_lr_whole_share_kept"] = self._fit_whole_share()
+        return self.__dict__["_lr_whole_share_kept"]
+
+    def _fit_whole_share(self) -> tuple[Any, float] | None:
+        q = self._p_idx
+        if q is None or q in self._held or self._lr_edges()[q][1] is not None:
+            return None
+        model = self.model
+        fixed = {self.names[j]: float(self.params[j]) for j in self._held}
+        try:
+            with ignoring_warnings(), np.errstate(all="ignore"):
+                fit = model.dist._fit_from_surpyval_data(
+                    self.surv_data,
+                    offset=model.offset,
+                    zi=model.zi,
+                    fixed=fixed or None,
+                    hr=None if self.hr == 1 else self.hr,
+                )
+                fit._ensure_surv_data()
+                d = 2.0 * (float(fit.neg_ll()) - self._lr_reference_nll())
+        except (ValueError, ArithmeticError, onp.linalg.LinAlgError):
+            return None
+        return (fit, d) if onp.isfinite(d) else None
 
     def _summary_cb_lr(
         self,
