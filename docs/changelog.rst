@@ -977,6 +977,15 @@ v0.35 (unreleased)
   copula's bound, with a warning that it takes the lives as independent and is
   too narrow where they are not. In 0.34 it was, for most, a number with no
   meaning. ``theta`` and Kendall's tau have no Wald bound there.
+- **``ChangePoint.fit`` with ``tau`` given looks for the higher of two peaks of
+  the likelihood (#2043).** It could stop at the lower one and call it
+  verified, refuse the data as showing no growth, or return a fit with a
+  log-likelihood of minus infinity. Of 846 simulated samples 20 fits change,
+  each to a greater likelihood, and 17 that were refused have a fit; the others
+  are the same. A few fits of the plain intensity models that were refused
+  (``RayleighDefects``, ``GoelOkumoto``, ``InflectionS``) have a fit too. A fit
+  can still miss a higher peak, on some samples by 0.2 or more in
+  log-likelihood.
 
 v0.34 (22 December 2026)
 ------------------------
