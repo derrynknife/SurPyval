@@ -427,6 +427,10 @@ v0.35 (unreleased)
   overflowed there, which made the likelihood-ratio upper bound on the mean
   infinite on some data where the right one is finite. An infinite bound no
   longer warns that it may be wrong.
+- **A likelihood-ratio ``rmst_cb`` of an ``ExponentialAH`` finishes where the
+  data allow a failure rate of 0 at the row** (#2008), with an upper bound of
+  ``tau``. It is read from the bound on the failure rate, which is constant,
+  usually in a few seconds. Other bounds are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
