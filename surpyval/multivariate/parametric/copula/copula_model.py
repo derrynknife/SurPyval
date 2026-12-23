@@ -797,7 +797,12 @@ class CopulaModel(
         )
         n_cop = len(self.parameter_names)
         if method == "bootstrap":
-            cov = self._refits(n_boot, random_state).covariance()
+            off = self._parameter_layout().run_off
+            cov = self._refits(n_boot, random_state).covariance(off)
+            if off.any():
+                self._warn_ran_off(
+                    off, "that of the refits, those where {it} ran off too"
+                )
             return onp.array(cov if margins else cov[:n_cop, :n_cop])
         cov = self._joint_covariance()
         # (A parameter on a bound, or one that has run off, has no variance
@@ -808,17 +813,23 @@ class CopulaModel(
         ).any():
             warn_no_covariance()
         if layout.run_off.any():
-            off = [layout.names[i] for i in onp.flatnonzero(layout.run_off)]
-            warnings.warn(
-                f"No variance for {', '.join(map(repr, off))} (nan): "
-                f"{'each' if len(off) > 1 else 'it'} ran off to its limit, "
-                f"{_RAN_OFF}. The other parameters' covariance is that with "
-                f"{'them' if len(off) > 1 else 'it'} held there. Fit the "
-                "Gaussian copula instead (in a vine, for that pair).",
-                UserWarning,
-                stacklevel=caller_stacklevel(),
-            )
+            self._warn_ran_off(layout.run_off, "taken at the value reached")
         return onp.array(cov if margins else cov[:n_cop, :n_cop])
+
+    def _warn_ran_off(self, off: npt.NDArray, rest: str) -> None:
+        """Warn that the parameters ``off`` ran off and have no variance;
+        ``rest`` says what the others' covariance is."""
+        names = [self._parameter_layout().names[i] for i in off.nonzero()[0]]
+        many = len(names) > 1
+        rest = rest.format(it="they" if many else "it")
+        warnings.warn(
+            f"No variance for {', '.join(map(repr, names))} (nan): "
+            f"{'each' if many else 'it'} ran off to its limit, {_RAN_OFF}. "
+            f"The other parameters' covariance is {rest}. Fit the Gaussian "
+            "copula instead (in a vine, for that pair).",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def standard_errors(
         self,
