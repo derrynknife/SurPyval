@@ -28,7 +28,13 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from surpyval._likelihood_ratio.check import warn_unsettled
+from surpyval._likelihood_ratio.check import (
+    found_so_far,
+    note,
+    reports,
+    side_text,
+    warn_unsettled,
+)
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
     LimitFit,
@@ -39,6 +45,10 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_edge_start import EdgeStartSearch
 from ._lr_outline import RegionOutline, RegionValleys
+
+#: The mark, among what a call's sides found (``note``), that its warning of
+#: a second range was given.
+_SECOND_RANGE = "second range"
 
 #: The sides of a bound, in the order of its columns: -1 lower, 1 upper.
 _SIDES = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
@@ -138,8 +148,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             return value
         key = self._lr_key(idx, crit, direction)
         kept = self.__dict__.setdefault("_lr_outlined", {})
+        coord = self._lr_coords()[0][idx]
         if key not in kept:
-            coord = self._lr_coords()[0][idx]
             at, side = coord.to_u(value), 1 if direction > 0 else 0
             with np.errstate(all="ignore"):
                 kept[key] = self._lr_other_side(
@@ -155,27 +165,29 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         side: int,
         at: float,
         crit: float,
-    ) -> tuple[float, bool] | None:
+    ) -> tuple[float, bool, bool] | None:
         """The end of the interval on the ``k``-th free parameter on
         ``side`` (0 lower, 1 upper) where the ``outline`` shows another than
-        the walk's, ``at`` (both in the search coordinate), and whether it
-        is confirmed; else ``None``."""
+        the walk's, ``at`` (both in the search coordinate), whether it is
+        confirmed, and whether the walk had stepped over a gap; else
+        ``None``."""
         if np.isnan(at):
             return None
         if isinstance(outline, RegionOutline):
             end = outline.before_a_gap(k, side, at, crit)
             if end is not None:
-                return end, True
+                return end, True, True
         if np.isinf(at):
             return None
         sign = 1.0 if side else -1.0
         if outline.open_side(k, sign, crit):
-            return sign * np.inf, True
+            return sign * np.inf, True, False
         j, coord = outline.free[k], outline.coords[k]
         bounds = (np.nan, at) if side else (at, np.nan)
-        return outline.beyond(
+        found = outline.beyond(
             lambda theta: coord.to_u(theta[j]), crit, bounds
         )[side]
+        return None if found is None else (*found, False)
 
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
@@ -187,6 +199,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         found = self.__dict__.get("_lr_outlined", {}).get(key)
         if found is None:
             super()._lr_side_warnings(name, idx, crit, direction, value)
+        elif found[2]:
+            self._warn_second_range()
         elif not found[1]:
             warn_unsettled(
                 f"on '{name}'",
@@ -195,12 +209,89 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 found=["search"],
             )
 
+    @contextmanager
+    def _lr_asked_for(
+        self, where: str, alpha_ci: float, bound: str
+    ) -> Iterator[None]:
+        """Within it, what ``_warn_second_range`` says a bound is on."""
+        self.__dict__["_lr_where"] = (where, alpha_ci, bound)
+        try:
+            yield
+        finally:
+            self.__dict__.pop("_lr_where", None)
+
+    def _warn_second_range(self) -> None:
+        """Warn, once a call, that a bound ends before values that are
+        rejected, with others past them that the level allows: only where
+        the search had stepped over them and was brought back, so that the
+        others are known to be there."""
+        if _SECOND_RANGE in found_so_far():
+            return
+        note(_SECOND_RANGE)
+        where, *asked = self.__dict__.get("_lr_where", ("", None, None))
+        warnings.warn(
+            f"The likelihood-ratio bound{where}{side_text(*asked)} is "
+            "the end of the range of values around the estimate, and this "
+            "level also allows a separate range further out, past values "
+            "that are rejected; bound_check(..., values=) shows which "
+            "values are allowed.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _cb_lr_time(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        ends: tuple[float, float],
+        keys: tuple[tuple, tuple],
+        needs: tuple[bool, bool],
+    ) -> None:
+        """``LikelihoodRatioSearches._cb_lr_time``, keeping which of the
+        bounds had stepped over a gap, for each call that asks for them."""
+        super()._cb_lr_time(psi, free, crit, ends, keys, needs)
+        over = self.__dict__.get("_lr_over_a_gap", set())
+        kept = self.__dict__.setdefault("_lr_gap_keys", set())
+        for key, need, side in zip(keys, needs, (-1.0, 1.0)):
+            if need and side in over:
+                kept.add(key)
+
+    def _lr_band(
+        self,
+        queries: Any,
+        order: Any,
+        psi_of: Callable[[Any, npt.NDArray], float],
+        key_of: Callable[[Any], tuple],
+        kind: str,
+        free: list[int],
+        crit: float,
+        ends: tuple[float, float],
+        value: Callable[[Any], Any],
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[tuple[int, float]]]:
+        """``LikelihoodRatioSearches._lr_band``, with a warning where a
+        bound of it had stepped over a gap (``_warn_second_range``)."""
+        out = super()._lr_band(
+            queries, order, psi_of, key_of, kind, free, crit, ends, value, want
+        )
+        kept = self.__dict__.get("_lr_gap_keys")
+        if kept and any(
+            wanted and (kind, *key_of(q), *self._lr_key(-1, crit, way)) in kept
+            for q in queries
+            for wanted, way in zip(want, (-1, 1))
+        ):
+            self._warn_second_range()
+        return out
+
+    @reports
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
         """``LikelihoodRatioSearches._param_cb_lr``, each side as it is
         reported (``_lr_reporting``)."""
-        with self._lr_reporting():
+        asked = self._lr_asked_for(f" on '{name}'", alpha_ci, bound)
+        with self._lr_reporting(), asked:
             return super()._param_cb_lr(name, alpha_ci, bound)
 
     def _lr_leaves_fit_out(self, crit: float) -> bool:
@@ -270,7 +361,11 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         (``_past_the_fit``)."""
         ask = (fns, crit, bound, what, scale, unsettled)
         if not self._lr_leaves_fit_out(crit):
-            return super()._summary_cb_lr_at(*ask)
+            before = self.__dict__.get("_lr_gaps", 0)
+            found = super()._summary_cb_lr_at(*ask)
+            if self.__dict__.get("_lr_gaps", 0) > before:
+                self._warn_second_range()
+            return found
         with ignoring_warnings():  # (``_told`` says what was not found)
             found = super()._summary_cb_lr_at(*ask)
         theta = np.array(self.params, dtype=float)
@@ -284,7 +379,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         self._ensure_surv_data()
         asked = self._lr_asked(alpha_ci, bound)
         if asked is self:
-            out = super()._cb_lr(t, on, alpha_ci, bound)
+            with self._lr_asked_for(f" on {on}", alpha_ci, bound):
+                out = super()._cb_lr(t, on, alpha_ci, bound)
         else:
             out = asked._cb_lr(t, on, alpha_ci, bound)
         return self._told(out, f"on {on}", alpha_ci, bound, asked)
@@ -305,7 +401,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         self._ensure_surv_data()
         asked = self._lr_asked(alpha_ci, bound)
         if asked is self:
-            out = super()._summary_cb_lr(*ask)
+            with self._lr_asked_for(f" on {what}", alpha_ci, bound):
+                out = super()._summary_cb_lr(*ask)
         else:
             out = asked._summary_cb_lr(*ask)
         return self._told(out, f"on {what}", alpha_ci, bound, asked)
@@ -397,6 +494,7 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 at_fit if want_upper else np.nan,
             )
         sides: set[float] = set()
+        self.__dict__["_lr_over_a_gap"] = set()
         found = super()._cb_lr_psi_bounds(
             psi_of,
             free,
@@ -416,8 +514,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             unsettled.update(sides)
         return found
 
-    @staticmethod
     def _taken_out(
+        self,
         outline: RegionOutline | RegionValleys,
         psi_of: Callable[[npt.NDArray], float],
         crit: float,
@@ -425,7 +523,9 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         found: tuple[float, float],
         sides: set[float],
     ) -> tuple[float, float]:
-        """The bounds ``found`` on ``psi_of``, each taken out to the
+        """The bounds ``found`` on ``psi_of``, each brought back to before a
+        gap that the search stepped over
+        (``RegionOutline.function_before_a_gap``), or taken out to the
         region's ``outline`` where that goes further. Such a side is
         settled, unless the outline did not close there (``sides``, the
         unsettled ones)."""
@@ -434,9 +534,22 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
             # (held to its scale's ends, as the searches hold it)
             return min(max(float(psi_of(theta)), ends[0]), ends[1])
 
-        out = list(found)
         with np.errstate(all="ignore"):
+            if isinstance(outline, RegionOutline):
+                back = outline.function_before_a_gap(psi, crit, found)
+                for side, end in zip((-1.0, 1.0), back):
+                    if end is not None:
+                        sides.discard(side)
+                        # (for ``_warn_second_range``)
+                        self.__dict__["_lr_over_a_gap"].add(side)
+                        gaps = self.__dict__.get("_lr_gaps", 0)
+                        self.__dict__["_lr_gaps"] = gaps + 1
+                found = (
+                    found[0] if back[0] is None else back[0],
+                    found[1] if back[1] is None else back[1],
+                )
             further = outline.beyond(psi, crit, found)
+        out = list(found)
         for k, side in enumerate((-1.0, 1.0)):
             at = further[k]
             if at is None:

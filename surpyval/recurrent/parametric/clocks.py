@@ -55,6 +55,10 @@ from .software_growth import (
     limit_centroids,
 )
 
+#: How much more likely a curve must be, in log-likelihood, for a fit to
+#: move to its peak (``ChangePoint._at_the_higher_peak``).
+_HIGHER = 1e-6
+
 #: The entries of the likelihood's split of the data that are times
 _TIME_KEYS: tuple[str, ...] = (
     "x_o",
@@ -812,6 +816,32 @@ class ChangePoint(_ClockFitter):
             )
         )
 
+    def _at_the_higher_peak(self, data: Any, fit: Any, init: Any) -> Any:
+        """The maximum likelihood fit ``fit(data, "MLE", init)``, or where
+        the best of a grid of curves (``_change_point_region.best_on_grid``)
+        is more likely, the fit from there.
+
+        The likelihood can have two peaks (a slow curve that speeds up at
+        ``tau``, and a fast one that slows down), and the search starts from
+        no change: on 5 counts from CoxLewis it stopped 0.50 below the
+        other in log-likelihood, and on others where the likelihood is
+        0."""
+        from ._change_point_region import best_on_grid
+
+        with collecting_warnings() as said:
+            model = fit(data, "MLE", init)
+        with onp.errstate(all="ignore"):
+            least = _log_likelihood(model) + _HIGHER
+            found = best_on_grid(self, data)
+            if found is not None and not found[0] <= least:
+                with collecting_warnings() as again:
+                    other = fit(data, "MLE", found[1])
+                if not _log_likelihood(other) <= least:
+                    model, said = other, again
+        for w in said:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+        return model
+
     #: Removed in v0.30: ``fit`` takes the data object itself.
     fit_from_recurrent_data = RemovedName("call fit(data)", "0.30")
 
@@ -836,8 +866,10 @@ class ChangePoint(_ClockFitter):
                 model = _checked_against_limit(
                     self,
                     data,
-                    lambda: super(ChangePoint, self)._fit_from_recurrent_data(
-                        data, how, init
+                    lambda: self._at_the_higher_peak(
+                        data,
+                        super(ChangePoint, self)._fit_from_recurrent_data,
+                        init,
                     ),
                 )
             model.change_point = {"tau": self.tau}

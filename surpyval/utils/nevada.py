@@ -22,6 +22,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.validation import check_alpha_ci
+
 __all__ = ["NevadaTable"]
 
 _AGES = ("interval", "end", "middle")
@@ -595,6 +597,7 @@ class NevadaTable:
         Forecast
             See :func:`surpyval.forecast`; its rows are the shipments.
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.forecasting import forecast
 
         return forecast(
