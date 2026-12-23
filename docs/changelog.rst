@@ -1097,6 +1097,11 @@ v0.35 (unreleased)
   value held far from the estimate could be a "better fit" by thousands in the
   drop. The refit now stays where the likelihood can be computed, and where
   that shows nothing the check says so.
+- **A likelihood-ratio bound on a quantile or the mean that ran off with the
+  offset says so (#2043).** On lives truncated from the left the offset of an
+  ``Exponential``, a ``Rayleigh`` and others can fall without limit, and the
+  lower bound with it: it was given as about -3e7, with no warning, where the
+  end is minus infinity.
 
 v0.34 (22 December 2026)
 ------------------------
