@@ -45,7 +45,6 @@ from scipy.special import lambertw
 
 from surpyval._likelihood_ratio.check import instead_text, side_text
 from surpyval._likelihood_ratio.search import (
-    _lr_hair,
     critical_value,
     signed_side,
 )
@@ -86,6 +85,9 @@ _LIMIT = 11.0
 #: How small the terms of an ``InflectionS`` can be (``b`` times the last
 #: time, and ``1 + psi``) for its likelihood to keep ten digits.
 _RESOLVED = 1e-6
+#: The least share of the cumulative intensity that must fall inside the
+#: observation, for the difference to keep eight digits.
+_MOVED = 1e-8
 #: A path ends this far from the estimate even where the deviance has not
 #: changed, and a step longer than ``_STEP`` changes it by less than this.
 _FARTHEST = 80.0
@@ -160,9 +162,8 @@ class _OverAmplitude:
     def top(self, theta: npt.NDArray) -> tuple[float, float]:
         """The least negative log-likelihood over the amplitude at the
         shape of ``theta``, and its ``c`` (the class's docstring)."""
-        span = self.fitter.cif(self.ends, *theta) - self.fitter.cif(
-            self.starts, *theta
-        )
+        upto = self.fitter.cif(self.ends, *theta)
+        span = upto - self.fitter.cif(self.starts, *theta)
         if self.inflected and not (
             theta[1] * self.last > _RESOLVED and 1 + theta[2] > _RESOLVED
         ):
@@ -171,7 +172,9 @@ class _OverAmplitude:
             return np.inf, np.nan
         # (a curve that is flat over the whole observation has no amplitude)
         mean = float(np.sum(span))
-        if not (np.isfinite(mean) and mean > 0):
+        # (nor has one the digits to say it has moved: a power law's cumulative
+        # intensity from a later start, as its shape goes to 0)
+        if not (np.isfinite(mean) and mean > _MOVED * float(np.max(upto))):
             return np.inf, np.nan
         c = self.n / mean
         ll = float(np.sum(self.fitter.log_iif(self.x, *theta)))
@@ -246,7 +249,7 @@ class ChangePointRegion(LikelihoodRegion):
             value, point = self._extreme_over_shape(psi_of, free, crit, side)
             gain = side * (value - found[k])
             if point is None or not (
-                gain > _lr_hair(found[k]) or side in unsure
+                gain > _GAIN * max(1.0, abs(found[k])) or side in unsure
             ):
                 continue
             if lost:
