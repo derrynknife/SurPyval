@@ -1469,7 +1469,11 @@ class LikelihoodRatioMixin:
         second range, near a limit of the family. A warning says that there is
         one. A walk that stopped at the gap itself is left as it is, and says
         no more than it did (``ParametricSearches._lr_gap``)."""
-        if self._lr_extended() is not None or self._is_fixed_param(name):
+        if (
+            not hasattr(self.dist, "_lr_parameter_gap")
+            or self._lr_extended() is not None
+            or self._is_fixed_param(name)
+        ):
             return out
         level, side = signed_side(alpha_ci, bound)
         crit = critical_value(level, side)
