@@ -880,6 +880,13 @@ v0.35 (unreleased)
   left-truncated fit that was called verified at a ``Q`` of 4232 now says that
   it has no finite maximum. No other estimate moves, and nothing at a shape of
   0.1 or more.
+- **No covariate rows with no times give an empty result (#2043).**
+  ``np.empty((0, p))``, or a DataFrame of no rows, gives one from ``qf``,
+  ``quantile_cb`` and ``cb`` of the regressions too, where it was numpy's
+  "cannot reshape array of size 0".
+- **A one-sided bound at a single time is a number in every model (#2043).** It
+  was an array of no dimensions from ``AalenAdditive``, ``CoxAalen``,
+  ``LandmarkCox``, ``GammaProcess``, the Bayesian regressions and a few others.
 
 v0.34 (22 December 2026)
 ------------------------
