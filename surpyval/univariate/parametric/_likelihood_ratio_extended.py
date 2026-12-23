@@ -283,6 +283,15 @@ class ExtendedProblem(LikelihoodProblem):
         return f
 
 
+#: Where the search along the offset itself starts
+#: (``FarFitSearch._along_the_offset``), as shares of the way from its
+#: upper bound to its lower one.
+_LR_OFFSET_STARTS = (0.1, 0.5, 0.75)
+#: How much further than the answer it had, of the answer beyond 1, what
+#: that search finds must be to be taken.
+_LR_FURTHER = 1e-7
+
+
 class FarFitSearch(EdgeStartSearch):
     """``EdgeStartSearch``, which for an offset fit that ran far below the
     data also searches from a point of the region near them
@@ -304,6 +313,10 @@ class FarFitSearch(EdgeStartSearch):
         trace: list[npt.NDArray] | None,
     ) -> tuple[float, float]:
         first = super().run(want_lower, want_upper, seeds, trace)
+        first = (
+            self._along_the_offset(-1.0, first[0]),
+            self._along_the_offset(1.0, first[1]),
+        )
         start = None
         if onp.array_equal(self.u_hat, self._u_fit()):
             start = self.model._lr_near_start(self.free, self.crit)
@@ -330,6 +343,78 @@ class FarFitSearch(EdgeStartSearch):
             if side in again.unsettled_sides:
                 self.unsettled_sides.add(side)
         return out[0], out[1]
+
+    def _along_the_offset(self, side: float, answer: float) -> float:
+        """``answer``, the bound on ``side``, or the further one found with
+        the offset moved as it is; the answer as it is on a side that the
+        check after the search confirmed.
+
+        The searches move the log of the offset's distance to the first
+        failure. Where the fit is at the first failure (an Exponential's
+        always is) that log is without end there, and a search can stop
+        with the region going on: the 99% lower bound on a median was
+        10.0422, where the region reaches 10.0274 (#1926). What is found is
+        a point of the region, joined to the estimate, and is checked as
+        any other answer is."""
+        from surpyval._likelihood_ratio.check import side_confirmed
+
+        at = self.model._gamma_idx
+        if (
+            side not in self.unsettled_sides
+            or at not in self.free
+            or not onp.isfinite(answer)
+        ):
+            return answer
+        k = self.free.index(at)
+        offset, (low, high) = self.free_coords[k], self.box[k]
+        if low is None or high is None:
+            return answer
+        near = offset.from_u(high)
+        width = near - offset.from_u(low)
+        if not (onp.isfinite(width) and width > 0):
+            return answer
+        others = onp.arange(len(self.free)) != k
+        scale = 1.0 if self.scale is None else self.scale
+
+        def to_u(z: npt.NDArray) -> npt.NDArray:
+            u = self.u_hat + scale * z
+            u[k] = offset.to_u(near - width * float(onp.clip(z[k], 0, 1)))
+            return self.model._lr_start(u, self.box)
+
+        best, best_u = answer, None
+        for share in _LR_OFFSET_STARTS:
+            start = onp.where(others, 0.0, share)
+            found = minimize(
+                lambda z: -side * self.psi_u(to_u(z)),
+                start,
+                method="SLSQP",
+                bounds=[(None, None) if o else (0.0, 1.0) for o in others],
+                constraints=[
+                    {
+                        "type": "ineq",
+                        "fun": lambda z: self.crit - self.dev_u(to_u(z)),
+                    }
+                ],
+                options={"ftol": 1e-12, "maxiter": 100},
+            )
+            u = to_u(found.x)
+            if not self.dev_u(u) <= self.crit:
+                back = self.onto_boundary(to_u(start), u, self.crit)
+                u = u if back is None else back
+            psi = self.psi_u(u)
+            if (
+                side * (psi - best) > _LR_FURTHER * max(1.0, abs(best))
+                and self.dev_u(u) <= self.crit
+                and self.joined(u, self.crit)
+            ):
+                best, best_u = psi, u
+        if best_u is None:
+            return answer
+        self.known.append((best, best_u))
+        best = self.settle(side, best)
+        if side_confirmed(self, side, best):
+            self.unsettled_sides.discard(side)
+        return best
 
     def _u_fit(self) -> npt.NDArray:
         """The fit, in the search coordinates."""
