@@ -486,3 +486,15 @@ def test_a_curve_that_overflows_does_not_end_the_search():
             warnings.simplefilter("error")
             out = np.ravel(model.iif_cb(55.0, method="lr", alpha_ci=alpha_ci))
         assert out[0] == pytest.approx(end, rel=2e-3)
+
+
+def test_a_shape_so_steep_that_the_count_underflows_is_passed_over():
+    # At a shape of 3,000 the expected count is less than a double can say
+    # in full, and the best likelihood read as infinite: every bound raised
+    # "list index out of range".
+    events = [[10.23, 49.34, 50.9, 51.88, 54.15, 54.45]]
+    model = _of("CrowAMSAA", 22.5, events, [60.0])
+    region = _bounds.lr_region(model)
+    assert region._least_nll() == pytest.approx(-model.log_likelihood)
+    out = np.ravel(_silent(lambda: model.cif_cb(10.0, method="lr")))
+    assert 0 < out[0] < float(model.cif(10.0)) < out[1] < 3

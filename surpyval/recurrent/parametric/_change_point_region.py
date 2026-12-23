@@ -177,6 +177,9 @@ class _OverAmplitude:
         if not (np.isfinite(mean) and mean > _MOVED * float(np.max(upto))):
             return np.inf, np.nan
         c = self.n / mean
+        if not np.isfinite(c):
+            # (so steep a power law that the whole count underflows)
+            return np.inf, np.nan
         ll = float(np.sum(self.fitter.log_iif(self.x, *theta)))
         if self.counts.size:
             counted = span[: self.counts.size]
