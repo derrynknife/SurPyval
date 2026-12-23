@@ -632,9 +632,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if survival:
             to_psi, ends, value = _survival_scale(on, additive)
 
-            def psi_of(i: int, theta: npt.NDArray) -> float:
+            def H_at(i: int, theta: npt.NDArray) -> float:
                 H = model.Hf(x[i : i + 1], rows[i : i + 1], *theta)
-                return to_psi(float(np.asarray(H, dtype=float).reshape(-1)[0]))
+                return float(np.asarray(H, dtype=float).reshape(-1)[0])
+
+            def psi_of(i: int, theta: npt.NDArray) -> float:
+                return to_psi(H_at(i, theta))
 
         else:
             fn = model.hf if on == "hf" else model.df
@@ -650,17 +653,71 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     return self._density_rows(psi_of, x, rows, crit, want)
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
-        return self._side_by_side(
+
+        def key_of(i: int) -> tuple:
+            return float(x[i]), rows[i].tobytes()
+
+        kind = "survival" if survival else on
+        found = self._side_by_side(
             psi_of,
             x,
-            lambda i: (float(x[i]), rows[i].tobytes()),
-            "survival" if survival else on,
+            key_of,
+            kind,
             crit,
             ends,
             value,
             want,
             falling=on in ("ff", "Hf"),
         )
+        if on == "Hf" and not additive:
+            return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
+        return found
+
+    def _Hf_tail(
+        self,
+        found: tuple[npt.NDArray, npt.NDArray, list[int], list[int]],
+        H_at: Callable[[int, npt.NDArray], float],
+        x: npt.NDArray,
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """The band ``found`` on ``Hf``, from the survival's scale, with the
+        ends past that scale's (``sf`` = 2.2e-308, ``Hf`` = 708.4) searched
+        on the log of ``Hf(i, theta)``, ``H_at``, as the univariate
+        ``_cb_lr_Hf_tail`` does: they came out as 708.4, or infinite,
+        however far the region goes."""
+        ends = np.array(found[0]), np.array(found[1])
+        failed, unsettled = list(found[2]), list(found[3])
+        most = -_LN_TINY * (1 - 1e-6)
+        for side in (0, 1):
+            at = [
+                int(i)
+                for i in np.flatnonzero(ends[side] >= most)
+                if want[side] and np.isfinite(H_at(int(i), self.params))
+            ]
+            if not at or not self._free():
+                continue
+
+            def psi_of(j: int, theta: npt.NDArray) -> float:
+                return float(np.log(H_at(at[j], theta)))
+
+            *redone, bad, unsure = self._side_by_side(
+                psi_of,
+                x[at],
+                lambda j: key_of(at[j]),
+                f"{kind}/log Hf",
+                crit,
+                (_LN_TINY, _LN_MAX),
+                np.exp,
+                (side == 0, side == 1),
+                falling=False,
+            )
+            ends[side][at] = redone[side]
+            failed += [at[j] for j in bad]
+            unsettled += [at[j] for j in unsure]
+        return ends[0], ends[1], sorted(set(failed)), sorted(set(unsettled))
 
     def _density_rows(
         self,
@@ -870,17 +927,22 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         additive = self.fitted._is_additive()
         to_psi, ends, value = _survival_scale(on, additive)
 
+        def H_at(i: int, theta: npt.NDArray) -> float:
+            return float(np.asarray(H_of(theta), dtype=float).reshape(-1)[i])
+
         def psi_of(i: int, theta: npt.NDArray) -> float:
-            H = np.asarray(H_of(theta), dtype=float).reshape(-1)
-            return to_psi(float(H[i]))
+            return to_psi(H_at(i, theta))
+
+        def key_of(i: int) -> tuple:
+            return (int(i),)
 
         self._path_calls += 1
         kind = f"path-{self._path_calls}"
         try:
-            return self._side_by_side(
+            found = self._side_by_side(
                 psi_of,
                 x,
-                lambda i: (int(i),),
+                key_of,
                 kind,
                 crit,
                 ends,
@@ -888,6 +950,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 want,
                 falling=on in ("ff", "Hf"),
             )
+            if on == "Hf" and not additive:
+                return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
+            return found
         finally:
             # This call's bounds, which no later call can ask for again
             bands = self.__dict__.get("_lr_bands", {})

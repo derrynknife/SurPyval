@@ -130,6 +130,9 @@ v0.35 (unreleased)
   about a third of the time (#2043).** The search for the typical life that
   scales the mean's integral stops once it has found it. This applies to the
   mean of every parametric regression, and no number changes.
+- **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
+  refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
+  default number of refits never does at 95%. No bound changes.
 
 **Fixed.**
 
@@ -520,6 +523,57 @@ v0.35 (unreleased)
   narrow part, beside the cause; and beside a ``LogLogistic`` that ends early
   in the cause's life it can be a few parts in 1e9 off. On 150 random models of
   ordinary shapes no value moves by more than 1e-13.
+- **A refusal of** ``method=`` **lists** ``'exact'`` **only on a bound that has
+  it (#1902).** On complete data of a ``Uniform``, ``Normal``, ``LogNormal``,
+  ``Weibull`` or ``Gumbel``, ``cs_cb``, ``mrl_cb`` and ``rmst_cb`` (and
+  ``mean_cb`` of the last three) listed ``'exact'`` among the values to use,
+  and refused it. A ``Uniform``'s refusal of ``method='parametric_bootstrap'``
+  no longer says to use it there, and its bootstrap's warning says which bounds
+  have it.
+- **A saved model keeps what it lost (#1877).** Read back with ``from_dict`` or
+  ``from_json``: a frailty model's numeric ``group_labels`` are numbers, not
+  text; ``model.alpha``, ``model.beta`` and the other parameters are there by
+  name; a Bayesian fit whose ``log_evidence`` is not defined gives ``nan``,
+  where it raised a ``TypeError``; a ``BayesianCompetingRisks`` whose causes
+  were fitted together has its joint fit, ``result``, with ``waic``, ``loo``
+  and ``diagnostics``, and its ``mle``; a zero-inflated regression has its
+  ``fit_route``, an offset fit the upper end of ``gamma`` in ``bounds``, an
+  accelerated life model its ``center``, and an ``HPP`` and a proportional
+  intensity model their ``name``. **The file of causes fitted together now
+  holds the data they were fitted to**, as other Bayesian fits' files already
+  did. Take it that any saved model may hold its data before you share its
+  file; "Saving and Loading Models" names the kinds that do not. No prediction
+  or bound changes. Files saved by 0.34 load as before, and 0.34 reads the new
+  ones; what an old file does not hold is listed in "Saving and Loading
+  Models".
+- **Two warnings about likelihood-ratio bounds that came where they should not
+  (#2043).** A call past 99% with a wrong ``bound``, ``on`` or parameter name
+  gave the advice to check the bound before it was refused; it is refused alone
+  now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
+  ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
+- **``bound_check`` confirms more bounds that are right (#2043).** Where the
+  best fit with a parameter held at its bound is infinitely far away, as for
+  some bounds on a ``GeneralizedGamma``, an ``ExpoWeibull`` or a left-truncated
+  ``Gamma``, it could answer "not confirmed". It now goes on to the level the
+  likelihood rises to, and judges the bound from there. A bound on a function
+  below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
+  are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
+- **Bootstrap bounds where a resample has no failure, and what their warnings
+  say (#2043).** The bootstrap and BCa bounds of a ``DiscreteTimeRegression``
+  with a constant or log baseline take a resample with no failure at a hazard
+  of 0, its limit, not 0.632. With few failures the upper bound on the hazard
+  could be 0.632. A Kaplan-Meier (or other step estimate's) bootstrap bound at
+  a time before the first or past the last no longer warns that its refits are
+  few. The bootstrap warnings of a ``Uniform``, of a recurrent-event Cox model
+  with an aliased column, and of ``CoxPH.cb`` on interval-censored or
+  right-truncated data name only bounds that the fit takes.
+- **Likelihood-ratio ``cb`` far in the tail (#2043).** Where the survival at
+  the estimate is below 2.2e-308 but not 0, both ends were ``nan``, with a
+  warning, between times that have them (a ``Weibull``, a ``Gamma``,
+  ``Discretize`` of either, the parametric regressions and others). They are
+  found, and so are those in the other tail, where the failure probability is
+  that small. The upper bound on a regression's ``Hf`` stopped at 708.4, with
+  no warning, where it is larger; it is found too, in ``cb`` and ``cb_tvc``.
 
 v0.34 (22 December 2026)
 ------------------------
