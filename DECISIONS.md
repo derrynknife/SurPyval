@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio lower bound on a quantile of a zero-inflated regression is 0 where the region holds a share of zeros of `p` or more at the row, found before any search (`_zeros_reach`): the share is held at `p` and the rest refitted, and the first point inside the region settles it. Elsewhere the search is as it was. The upper end is the one-sided bound at the same critical value, as a cure model's lower end is. | proposed | The quantile falls to 0 ever more steeply as the share rises to `p`, so a search stops short. A point in the region proves the 0; where none is found nothing changes, so the test cannot give a wrong 0. Not chosen: the profile bound on `f0` (`_cured_quantile_lr`), which takes a search of its own. | done |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)
