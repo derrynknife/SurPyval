@@ -169,6 +169,28 @@ def test_the_order_of_the_levels_does_not_matter():
     np.testing.assert_array_equal(first, then[::-1])
 
 
+def test_the_shares_upper_bound_does_not_depend_on_the_level_before():
+    # The 99% region reaches the first failure, where a share of 1 is
+    # allowed, and the 80% one ends before it: the deviance at a share of
+    # 1 is another one there (1.4 at the least, the critical value 0.708).
+    # After the 99% bound the 80% one was 1, with no warning.
+    failed = [
+        24.374, 14.325, 22.477, 28.421, 24.354, 23.49, 20.982, 15.537,
+        16.142, 21.61, 19.08, 20.8, 21.089, 20.718, 19.896, 29.342, 22.078,
+    ]  # fmt: skip
+    x, c = failed + [31.274] * 26, [0] * 17 + [1] * 26
+    asked = {"bound": "upper", "method": "lr"}
+    model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
+    first = model.param_cb("lfp_p", alpha_ci=0.2, **asked)
+    assert first == pytest.approx(0.4718144, rel=1e-4)
+    model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert model.param_cb("lfp_p", alpha_ci=0.01, **asked) == 1.0
+    after = model.param_cb("lfp_p", alpha_ci=0.2, **asked)
+    assert after == pytest.approx(first, rel=1e-9)
+
+
 def test_a_first_failure_known_to_an_interval_is_no_corner():
     # The likelihood is bounded as the offset nears the end of the first
     # interval, a probability and not a density: the bounds were [0, inf].

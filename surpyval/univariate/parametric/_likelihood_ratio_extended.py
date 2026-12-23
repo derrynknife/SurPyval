@@ -643,9 +643,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     # -- the parameters' sides -------------------------------------------
     def _edge_deviance(self, idx: int) -> float:
         """The profile deviance with ``lfp_p`` or ``f0`` (``idx``) on its
-        closed edge, kept."""
+        closed edge, kept (with the offset kept from its corner it is
+        another one, as ``_lr_key`` says)."""
         kept = self.__dict__.setdefault("_lr_edge_dev", {})
-        if idx not in kept:
+        key = (idx, self.__dict__.get("_lr_offset_cap") is not None)
+        if key not in kept:
             nll_hat = self._lr_neg_ll(onp.asarray(self.params, dtype=float))
             edge = self._closed_edges[idx]
             with np.errstate(all="ignore"):
@@ -653,8 +655,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             dev = 2.0 * (nll - nll_hat)
             # A profile a hair below the estimate's is the estimate on the
             # edge, where the fit stopped short of it
-            kept[idx] = max(float(dev), 0.0) if not onp.isnan(dev) else dev
-        return kept[idx]
+            kept[key] = max(float(dev), 0.0) if not onp.isnan(dev) else dev
+        return kept[key]
 
     def _lr_edges(self) -> list[tuple[float | None, float | None]]:
         """The edge coordinates' scales
