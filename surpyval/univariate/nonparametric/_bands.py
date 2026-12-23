@@ -427,6 +427,7 @@ class BandsMixin:
         R: npt.NDArray
         model: str
         greenwood: npt.NDArray
+        support: tuple[float, float] | None
         data: dict[str, Any]
         _band_n: float | None
         _band_excluded: tuple[int, int] | None
@@ -662,20 +663,23 @@ class BandsMixin:
         Brownian motion :math:`W`, so the event is that :math:`W` stays
         inside :math:`\pm b(t)`, with :math:`b(t) = c(1 + t)` for
         Hall-Wellner and :math:`c\sqrt{t}` for the equal precision band.
-        The density of :math:`W(t)/b(t)` on :math:`[-1, 1]` is propagated
-        across a grid of times with the Gaussian transition kernel, each
-        step weighted by the probability that the Brownian bridge between
-        its two ends does not touch either boundary, which for a boundary
-        linear over the step is :math:`1 - e^{-2(b - x)(b' - y)/\Delta t}`
-        (exact for Hall-Wellner, whose boundary is linear in :math:`t`).
-        The non-crossing probability is increasing in ``c``, which is found
-        by root finding. It reproduces the Kolmogorov quantiles over the
-        whole range to about 1e-8. For the equal precision band the
-        density is that of :math:`W(t)/\sqrt{t}`, an Ornstein-Uhlenbeck
-        process in :math:`\log t`, on :math:`[-c, c]`, and the errors of
-        the boundary's chord and of the grid's spacing are removed by
-        Richardson extrapolation (``_equal_precision_stays_below``), to
-        about 1e-8 of :math:`c`.
+        The probability of staying inside is increasing in ``c``, which is
+        found by root finding.
+
+        For Hall-Wellner the density of :math:`W(t)/b(t)` on
+        :math:`[-1, 1]` is propagated across a grid of times with the
+        Gaussian transition kernel, each step weighted by the probability
+        that the Brownian bridge between its two ends does not touch
+        either boundary, :math:`1 - e^{-2(b - x)(b' - y)/\Delta t}` for
+        each, exact as the boundary is linear in :math:`t`. It reproduces
+        the Kolmogorov quantiles over the whole range to about 1e-8.
+
+        For the equal precision band :math:`W(t)/\sqrt{t}` is an
+        Ornstein-Uhlenbeck process in :math:`\log t` between the constant
+        boundaries :math:`\pm c`, and the probability is a sum over its
+        eigenfunctions, with no grid of times
+        (``_equal_precision_stays_below``); ``c`` is then found to the
+        root finding's 1e-8.
 
         With ``two_sided=False`` it is the critical value of the one-sided
         band (Hall and Wellner, 1980): the supremum of :math:`B(a)`, or of
@@ -683,8 +687,8 @@ class BandsMixin:
         serves the lower and the upper band alike as :math:`B` and
         :math:`-B` have the same law. For Hall-Wellner it is in closed form
         up to one integral (``_hall_wellner_stays_below``), :math:`1 -
-        e^{-2c^2}` over the whole range; for the equal precision band the
-        density is propagated on a grid as above
+        e^{-2c^2}` over the whole range; for the equal precision band it is
+        the same sum over eigenfunctions, with the upper boundary alone
         (``_equal_precision_stays_below``).
 
         The value depends on nothing else, and is kept for the last 256
@@ -1200,6 +1204,7 @@ class BandsMixin:
         alpha_ci: float,
         n_boot: int,
         random_state: Any,
+        asked: npt.ArrayLike,
     ) -> npt.NDArray:
         """The percentile bootstrap bounds of the survival function,
         ``[upper, lower]`` when two-sided (as ``_survival_cb`` gives
@@ -1212,7 +1217,14 @@ class BandsMixin:
         Hinkley 1997, section 5.2 and 3.5). With ``interp='step'`` the
         refits are read at ``x`` itself; otherwise at the estimate's own
         times, and the bounds interpolated between them as the Wald and
-        likelihood-ratio bounds are."""
+        likelihood-ratio bounds are. ``asked`` is the times the caller
+        asked for: before the first of the estimate's (a survival of 1 in
+        every refit) and past its range the refits are not read, and no
+        warning is of them."""
+        first, last = float(self.x[0]), float(self.x[-1])
+        upper = last if self.support is None else float(self.support[1])
+        times = np.atleast_1d(np.asarray(asked, dtype=float))
+        shown = np.minimum(times[(times >= first) & (times <= upper)], last)
         weighted = bool(getattr(self, "weighted", False))
         rs = self._case_resampling(weighted)
         rng = as_generator(random_state)
@@ -1227,7 +1239,10 @@ class BandsMixin:
             fits = bootstrap_draws(rs, at_x, n_boot, rng)
             fits.warn(likelihood=False, advice="treat the bounds as rough")
             draws = fits.values.reshape(-1, at.size)
-            out = percentile_interval(draws, alpha_ci, bound)
+            read = np.isin(at, shown) if interp == "step" else shown.size > 0
+            out = percentile_interval(
+                draws, alpha_ci, bound, read=np.broadcast_to(read, at.shape)
+            )
             if interp != "step" and draws.shape[0] < 2:
                 # No interval at the estimate's times (fewer than 2
                 # refits, said by percentile_interval): none between them.

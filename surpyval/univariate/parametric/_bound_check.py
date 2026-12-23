@@ -46,7 +46,13 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
-from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
+from ._coverage_check import (
+    BOUND_METHOD,
+    FUNCTIONS,
+    ON,
+    _is_regression,
+    check_points,
+)
 from ._function_check import (
     LEVEL,
     OFFSETS,
@@ -85,6 +91,10 @@ WITHIN = 1e-3
 #: And how far a function is: less than a bound too short to agree is
 #: short by.
 PAST = 1e-5
+
+#: A function's bound below this is 0, as near as a double can hold it
+#: (the smallest normal one is 2.2e-308, where a search for 0 stops).
+NEXT_TO_0 = 1e-307
 
 #: What each status says (``BoundCheck.verdicts``), in the user's words.
 VERDICTS = {
@@ -148,6 +158,8 @@ VERDICTS = {
 }
 #: What a warning about a bound says to do while the bound is checked.
 _BEING_CHECKED = "The status this check gives the bound says whether it is"
+#: The other names ``cb`` takes for a function.
+OTHER_NAMES = {"R": "sf", "F": "ff"}
 #: The keywords of ``param_cb`` the check sets itself.
 _OWN = ("name", "alpha_ci", "bound", "method")
 #: And of ``cb``, ``quantile_cb`` and ``mean_cb``.
@@ -495,6 +507,9 @@ class _Problem:
 #: where neither start reached a maximum (or the drop is larger than
 #: expected, which a refit stopped short gives too).
 STEPS = 8
+#: How often a refit that stopped short of a level is gone on from
+#: (:func:`_to_its_level`).
+ON_TO_THE_LEVEL = 10
 
 
 def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
@@ -512,6 +527,8 @@ def _hold(problem: _Problem | FunctionProblem, value: float) -> _Held:
     best = _best_of(
         [lambda s=s: problem.fit(value, s) for s in problem.starts]
     )
+    if best.maximum == "no finite maximum":
+        best = _to_its_level(best)
     if best.maximum in (None, "unverified"):
         best = _follow(problem, value, best)
     # (one that slid past the model's own fit is ``ran_off`` below)
@@ -717,7 +734,36 @@ def _follow(
             at = problem.fit(float(step), at)
         return at
 
-    return _best_of([fit], best)
+    return _to_its_level(_best_of([fit], best))
+
+
+def _to_its_level(held: _Held) -> _Held:
+    """``held``, or where that refit stopped short of a maximum, the one
+    gone on from it to the maximum, or to the level the likelihood rises to
+    on the way to a parameter's infinity, by the refit that holds a function
+    (:meth:`FunctionProblem.highest`). A GeneralizedGamma's best fit with
+    ``mu`` held can be there, as ``lambda`` runs off, and an ordinary fit
+    creeps up to it.
+
+    Not with an offset to fit, whose likelihood can rise without end, nor
+    for a regression."""
+    from . import _bootstrap
+
+    model = held.model
+    if (
+        model is None
+        or held.maximum in AT_A_MAXIMUM
+        or _is_regression(model)
+        or not hasattr(model.dist, "_neg_ll_func")
+        or (model.offset and "gamma" not in _bootstrap._fixed(model))
+    ):
+        return held
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        # (nothing is held but what the fit held: any function will do)
+        found = plain_problem(model, "sf", 0.0).highest(ON_TO_THE_LEVEL)
+    if found is None or not found.neg_ll <= held.neg_ll + LEVEL:
+        return held
+    return _Held(found.neg_ll, "verified", model=model, level=found.level)
 
 
 def _best_of(fits: list, best: _Held | None = None) -> _Held:
@@ -953,14 +999,6 @@ def _high(value: Any) -> float:
 # -- what can be checked ----------------------------------------------------
 
 
-def _is_regression(model: Any) -> bool:
-    from surpyval.univariate.regression.parametric_regression_model import (
-        ParametricRegressionModel,
-    )
-
-    return isinstance(model, ParametricRegressionModel)
-
-
 def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
     """Refuse a model the check cannot refit with a parameter, or a
     function (``on``), held."""
@@ -1050,9 +1088,9 @@ def function_advice(
     (:func:`_doubt`)."""
     if not hasattr(model, "bound_check"):
         return None
-    if on not in ("R", "F", *BOUND_METHOD):
+    if on not in (*OTHER_NAMES, *BOUND_METHOD):
         return None  # no function's name: the bound's own refusal says so
-    on = {"R": "sf", "F": "ff"}.get(on, on)
+    on = OTHER_NAMES.get(on, on)
     try:
         regression = _is_regression(model)
         _refuse_model(model, regression, on)
@@ -1409,6 +1447,18 @@ def _bound_itself(
     return np.asarray(out, dtype=float).reshape(-1)
 
 
+def _own_name(on: Any) -> Any:
+    """The name the check has for the function ``cb`` calls ``on``."""
+    return OTHER_NAMES.get(on, on) if isinstance(on, str) else on
+
+
+def _or_0(problem: _Problem | FunctionProblem, value: float) -> float:
+    """A bound, or 0 for one on a function that is next to it
+    (``NEXT_TO_0``)."""
+    next_to = isinstance(problem, FunctionProblem) and 0 < value < NEXT_TO_0
+    return 0.0 if next_to else value
+
+
 def _refitted_as(model: Any, name: str | None) -> Any:
     """The model whose refits hold the parameter ``name``, or a function
     (``None``): ``model`` itself, but for a coefficient or a function of
@@ -1447,9 +1497,53 @@ def _set_up(
     if row is None:
         problem = plain_problem(model, on, x)
         problem.limits = _limit_problems(model, on, x)
+        problem.far = _far_members(model)
     else:
         problem = regression_problem(_refitted_as(model, None), on, x, row)
     return problem, _check_values(values, on, problem), ends
+
+
+#: A family whose likelihood, with a function held, can have two peaks far
+#: apart along one parameter: that parameter, a place by each peak, and the
+#: estimate from which a fit is by the second.
+FAR = {"ExpoWeibull": ("beta", 3.0, 100.0, 30.0)}
+
+
+def _far_members(model: Any) -> Callable[[], list]:
+    """The best member at the peak that the fit is not by (``FAR``), as a
+    list of its parameters for a function's refits to start from, fitted
+    when first asked for and kept. An ExpoWeibull's likelihood has a peak
+    at a ``beta`` of a few units and one by the power law, at a ``beta`` of
+    a hundred and more: a refit from the one stayed there, with a drop of
+    2.93 where the other's is 1.59, or did not bring the function to the
+    value at all."""
+    from . import _bootstrap
+
+    name, near, far, between = FAR.get(
+        getattr(model.dist, "name", ""), ("", 0.0, 0.0, 0.0)
+    )
+    if not name or name in _bootstrap._fixed(model):
+        return list
+    kept: list = []
+
+    def members() -> list:
+        if not kept:
+            at = float(model.params[model.dist.param_map[name]])
+            held = _best_of(
+                [
+                    lambda: _plain_problem(model, name).fit(
+                        near if at > between else far, None
+                    )
+                ]
+            )
+            kept.append(
+                []
+                if held.model is None
+                else [np.array(_bootstrap._point(held.model), dtype=float)]
+            )
+        return kept[0]
+
+    return members
 
 
 def _limit_problems(model: Any, on: str, x: Any) -> list[FunctionProblem]:
@@ -1521,6 +1615,7 @@ def bound_check(
 ) -> BoundCheck:
     """``Parametric.bound_check`` and
     ``ParametricRegressionModel.bound_check`` (see their docstrings)."""
+    on = _own_name(on)
     x, row = _checked(model, x, on, alpha_ci, bound, method, Z)
     regression = _is_regression(model)
     options = _bound_options(model, bound_options, on)
@@ -1549,6 +1644,7 @@ def bound_check(
 
     def add(value: float, side: str) -> None:
         drop, state, held = np.nan, "", _Held(np.inf)
+        value = value if side == "value" else _or_0(problem, value)
         if np.isnan(value):
             state = "missing"
         elif side != "value" and not problem.low < value < problem.high:

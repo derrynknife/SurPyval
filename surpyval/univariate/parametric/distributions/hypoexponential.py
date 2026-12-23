@@ -43,6 +43,7 @@ import autograd.numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_boxes import ArrayBox
+from autograd.tracer import getval
 from scipy.special import factorial, gammaln, xlogy
 
 from surpyval.univariate.parametric.parametric import draw_state
@@ -180,8 +181,12 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     ``T + lambda_max I``) and ``c`` its shift, and ``B`` has no negative
     entry. So ``e^{B h}`` at ``h = x / 2^s`` (with ``lambda_max h <= 1/2``) is
     a Taylor sum of non-negative terms, and squaring it ``s`` times adds
-    and multiplies non-negative numbers only: nothing cancels, and every
-    entry keeps its relative precision, however close the rates.
+    and multiplies non-negative numbers only: nothing cancels, however
+    close the rates. The diagonal is not squared but set at each step from
+    what it is, the exponential of its own rate over the step: a stage much
+    slower than the fastest has one next to 1, whose rounding error
+    ``s`` squarings multiply by ``2^s``, about ``2 lambda_max x`` (#2160).
+    So every entry keeps its relative precision, however far apart the rates.
     """
     m = len(rates)
     size = m + 1 if absorbing else m
@@ -196,20 +201,30 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     else:
         B[index[:-1], index[:-1] + 1] = rates[:-1]
     identity = np.eye(size)
+    diagonal = np.arange(size)
+    # (the rates the entries of the diagonal decay at; 0 is the absorbing
+    # state's)
+    decay = np.append(rates, 0.0) if absorbing else rates - np.min(rates)
     with np.errstate(divide="ignore"):
-        steps = np.ceil(np.log2(2.0 * r_max * x))
+        # (the logs apart, and the steps scaled by ldexp: the product and
+        # the power of 2 can pass the largest double, though no step does)
+        steps = np.ceil(1.0 + np.log2(r_max) + np.log2(x))
     steps = np.maximum(steps, 0).astype(int)
     out = np.empty(x.shape + (size,))
     for s in np.unique(steps):
         chosen = steps == s
-        h = x[chosen] / 2.0**s
+        h = np.ldexp(x[chosen], -s)
         A = B * h[:, None, None]
         E = identity + A / _TAYLOR_TERMS
         for k in range(_TAYLOR_TERMS - 1, 0, -1):
             E = identity + (A @ E) / k
         E = E * np.exp(-shift * h)[:, None, None]
-        for _ in range(s):
+        for k in range(s):
             E = E @ E
+            step = np.ldexp(h, k + 1)
+            with np.errstate(over="ignore"):
+                kept = np.exp(-decay * step[:, None])
+            E[:, diagonal, diagonal] = kept
         out[chosen] = E[:, 0, :]
     return out
 
@@ -230,7 +245,8 @@ def _pieces(x: Numeric, rates: Any) -> dict[str, npt.NDArray]:
       as ``log1p(-F)``) while ``F < 1/2``, and the hazard as ``f / R`` from
       the scaled sums beyond, which is not 0 / 0 where both underflow
       (#444);
-    - elsewhere, for rates close together or equal, ``R`` and ``f`` from the
+    - elsewhere, for rates close together or equal, and at a time where the
+      partial fractions cancel in ``F`` or ``f``, ``R`` and ``f`` from the
       scaled stage probabilities of ``_first_row`` and ``F``, while it is below
       1/2, from its absorbing form.
     """
@@ -276,28 +292,40 @@ def _pieces(x: Numeric, rates: Any) -> dict[str, npt.NDArray]:
         for name, value in parts.items():
             out[name][series] = value
     if np.any(direct):
+        cancels = np.ones(int(np.sum(direct)), dtype=bool)
         if _partial_fractions_hold(r):
-            parts = _partial_fraction_parts(x_flat[direct], r)
-        else:
-            parts = _matrix_parts(x_flat[direct], r)
-        for name, value in parts.items():
-            out[name][direct] = value
+            parts, cancels = _partial_fraction_parts(x_flat[direct], r)
+            for name, value in parts.items():
+                out[name][direct] = value
+        if np.any(cancels):
+            at = np.flatnonzero(direct)[cancels]
+            for name, value in _matrix_parts(x_flat[at], r).items():
+                out[name][at] = value
     return {
         name: value.reshape(x_arr.shape)[()] for name, value in out.items()
     }
 
 
-def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
+def _partial_fraction_parts(
+    x_d: npt.NDArray, r: npt.NDArray
+) -> tuple[dict, npt.NDArray]:
     """The functions at ``x_d`` (away from the origin) from the partial
-    fractions (see ``_pieces``)."""
+    fractions (see ``_pieces``), and at which of ``x_d`` their terms cancel:
+    where ``F`` or ``f`` is less than ``1 / PARTIAL_FRACTION_LIMIT`` of the
+    sum of its terms' sizes, as at a time long for a fast stage and short
+    for the slow ones (#2160)."""
     r_min = float(np.min(r))
     coef = _coefficients(r)
     e = np.exp(-x_d[:, None] * (r - r_min))
     scaled_sf = np.sum(coef * e, axis=-1)
-    scaled_df = np.sum(coef * r * e, axis=-1)
-    ff = np.clip(
-        -np.sum(coef * np.expm1(-x_d[:, None] * r), axis=-1), 0.0, 1.0
-    )
+    terms_df = coef * r * e
+    scaled_df = np.sum(terms_df, axis=-1)
+    terms_ff = -coef * np.expm1(-x_d[:, None] * r)
+    ff = np.clip(np.sum(terms_ff, axis=-1), 0.0, 1.0)
+    cancels = np.zeros(len(x_d), dtype=bool)
+    for value, terms in ((ff, terms_ff), (scaled_df, terms_df)):
+        size = np.sum(np.abs(terms), axis=-1)
+        cancels |= ~(value * PARTIAL_FRACTION_LIMIT >= size)
     low = ff < 0.5
     with np.errstate(divide="ignore", invalid="ignore"):
         # the sums are clipped at 0 against the cancellation of their
@@ -311,7 +339,7 @@ def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
             np.log1p(-np.exp(np.minimum(log_sf_d, np.log(0.5)))),
         )
         hf = np.where(low, np.exp(log_df - log_sf), scaled_df / scaled_sf)
-    return {
+    parts = {
         "ff": ff,
         "sf": np.where(low, 1.0 - ff, np.minimum(np.exp(log_sf_d), 1.0)),
         "log_ff": log_ff,
@@ -320,6 +348,7 @@ def _partial_fraction_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
         "df": np.exp(log_df),
         "hf": hf,
     }
+    return parts, cancels
 
 
 def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
@@ -338,6 +367,7 @@ def _matrix_parts(x_d: npt.NDArray, r: npt.NDArray) -> dict:
         # F below 1/2 from the absorbing state's probability, which does
         # not cancel as 1 - R does
         ff[low] = _first_row(x_d[low], r, absorbing=True)[:, -1]
+        log_sf[low] = np.log1p(-ff[low])
     with np.errstate(divide="ignore"):
         log_ff = np.where(low, np.log(ff), np.log1p(-np.minimum(sf, 0.5)))
     return {
@@ -399,16 +429,19 @@ def _x_vjp(ans: Any, x: Any, rates: Any, kind: str) -> Any:
     r"""
     The derivative in ``x`` (an offset fit's): ``-h`` for ``log_sf``,
     ``f / F`` for ``log_ff``, and for ``log_df``
-    :math:`\lambda_m (f_{-m}(x) / f(x) - 1)`, from
-    :math:`f(x) = \lambda_m (F_{-m}(x) - F(x))`, :math:`F_{-m}` the CDF of
-    the sum without its last stage.
+    :math:`\lambda_j (f_{-j}(x) / f(x) - 1)`, from
+    :math:`f(x) = \lambda_j (F_{-j}(x) - F(x))`, :math:`F_{-j}` the CDF of
+    the sum without stage ``j``: the slowest, as the difference of a fast
+    one cancels (its stage changes ``f`` by little).
     """
     if kind == "log_df":
         if len(rates) == 1:
             derivative = -rates[0] * np.ones(np.shape(ans))
         else:
-            rest = _log_function(x, rates[:-1], kind)
-            derivative = rates[-1] * np.expm1(_difference(rest, ans))
+            j = int(np.argmin(getval(rates)))
+            others = np.concatenate([rates[:j], rates[j + 1 :]])
+            rest = _log_function(x, others, kind)
+            derivative = rates[j] * np.expm1(_difference(rest, ans))
     else:
         density = _log_function(x, rates, "log_df")
         ratio = np.exp(_difference(density, ans))
@@ -443,6 +476,21 @@ def _moments(k: int, rates: npt.NDArray) -> Any:
     for _ in range(k):
         v = np.cumsum((v / rates)[::-1])[::-1]
     return factorial(k) * v[0]
+
+
+#: The rates a likelihood-ratio search's functions are read within
+#: (``_lr_off_the_edge``): past them a mean or a quantile can overflow.
+_OFF_EDGE = (1e-304, 1e304)
+
+
+def _least_gap(data: SurpyvalData, gamma: float) -> float:
+    """The least difference between two of ``data``'s times (the start, at
+    ``gamma``, among them) that are not equal."""
+    times = np.concatenate(
+        [np.ravel(v) for v in (data.x, data.tl, data.tr, gamma)]
+    ).astype(float)
+    gaps = np.diff(np.unique(times[np.isfinite(times)]))
+    return float(np.min(gaps)) if gaps.size else 1.0
 
 
 def _stage_count(stages: Any) -> int:
@@ -1043,6 +1091,114 @@ turnbull_estimator, hr, stages
         if _traced(x, rates):
             return -_traced_log(x, rates, "log_sf")
         return 0.0 - _pieces(x, rates)["log_sf"]
+
+    @staticmethod
+    def _lr_at_an_edge(rates: Any) -> bool:
+        """Whether a rate has rounded to 0 or infinity (or is ``nan``),
+        where a search far from the fit can go and no model is: the
+        likelihood has its limit there (:meth:`_neg_ll_func`)."""
+        at = np.array([float(getval(rate)) for rate in rates])
+        return not np.isfinite(at).all() or bool((at == 0).any())
+
+    def _lr_function_can_be_short(self, rates: Any) -> str | None:
+        """When a likelihood-ratio bound on a function (``cb``,
+        ``quantile_cb``, ``mean_cb``, ...) can be short of its region:
+        three stages or more, two of them fitted equal (equal ones agree
+        to 5e-5 in the fits measured, and the others differ by over half),
+        or a stage fitted to take next to no time. The bounds on a rate
+        were not short in any."""
+        ordered = np.sort(np.asarray(rates, dtype=float))
+        if np.any(ordered[1:] > 1e3 * ordered[:-1]):
+            return (
+                "a stage of the fit takes next to no time, and the search "
+                "can stop where it takes none"
+            )
+        if ordered.size < 3 or np.min(np.diff(ordered) / ordered[1:]) > 1e-3:
+            return None
+        return (
+            "two of the fit's three or more stages have equal rates, and the "
+            "search can stop where they part"
+        )
+
+    @staticmethod
+    def _lr_splits(rates: npt.NDArray) -> list[npt.NDArray]:
+        """Where a bound search (``SplitStartSearch``) starts again from
+        ``rates``, as the slope can be 0 there and the region go on: with
+        two of three stages or more, next to each other in size and within
+        2%, parted; and with a stage that takes next to no time, its rate
+        over 1000 times the next, brought back to 10 and 100 times it."""
+        order = np.argsort(rates)
+        out = []
+        for i, j in zip(order[:-1], order[1:]):
+            parted = np.array(rates, dtype=float)
+            if parted[j] > 1e3 * parted[i]:
+                for times in (10.0, 100.0):
+                    parted[j] = times * parted[i]
+                    out.append(parted.copy())
+                break
+            if len(rates) < 3 or not rates[j] - rates[i] < 0.02 * rates[j]:
+                continue
+            for apart in (0.1, 0.5):
+                parted = np.array(rates, dtype=float)
+                parted[[i, j]] *= np.exp([-apart, apart])
+                out.append(parted)
+        return out
+
+    def _lr_off_the_edge(self, rates: tuple) -> tuple:
+        """``rates`` for a search that asks for a function at 0, at
+        infinity or next to them (``_OFF_EDGE``). A stage of infinite rate
+        takes no time and is left out (of a sum with no other, one is
+        held at the largest rate); one of rate 0 never ends, and is held
+        at the smallest, whose mean and quantiles a bound gives as infinite
+        (``_ends_at_an_edge``)."""
+        least, most = _OFF_EDGE
+        at = np.array([float(getval(rate)) for rate in rates])
+        if ((at >= least) & (at <= most)).all():
+            return rates
+        kept = at[~(at > most)]
+        return tuple(np.maximum(kept, least)) if kept.size else (most,)
+
+    def _neg_ll_func(
+        self, data: SurpyvalData, *params: Any, hr: float = 1.0
+    ) -> Any:
+        """The negative log-likelihood, with its limit where a rate is 0 or
+        infinite (:meth:`_lr_at_an_edge`): a stage of infinite rate takes no
+        time, and one whose rate falls to 0 never ends."""
+        m = len(params) - 3  # (then the offset, f0 and p)
+        rates, extra = params[:m], params[m:]
+        if not self._lr_at_an_edge(rates):
+            return super()._neg_ll_func(data, *params, hr=hr)
+        at = np.array([float(getval(rate)) for rate in rates])
+        if np.isnan(at).any() or (at < 0).any():
+            return np.nan
+        at = at[at < np.inf]  # (the other stages take no time)
+        extra = tuple(float(getval(v)) for v in extra)
+        zeros = at == 0
+        if at.size == 0:
+            # Every unit fails at once: one stage, so short that nothing
+            # of it is left by the first time after 0, nor between two
+            # times that differ, and one half as long
+            near = 1e3 / _least_gap(data, extra[0])
+            pairs = [np.array([near]), np.array([2.0 * near])]
+        elif zeros.any():
+            # Two points on the way to 0. F and f are proportional to the
+            # product of the small rates, which these keep representable.
+            pairs = [
+                np.where(zeros, product ** (1.0 / zeros.sum()), at)
+                for product in (1e-200, 1e-250)
+            ]
+        else:
+            fewer = self._for_stages(at.size)
+            return fewer._neg_ll_func(data, *at, *extra, hr=hr)
+        fewer = self._for_stages(at.size or 1)
+        with np.errstate(all="ignore"):
+            first, last = (
+                float(fewer._neg_ll_func(data, *r, *extra, hr=hr))
+                for r in pairs
+            )
+        # The likelihood has levelled off, or falls to 0 without end (by
+        # e^115, a power of the rate, or e^1000 or more between the two)
+        return last if not last - first > 1.0 else np.inf
 
     def log_sf(self, x: Numeric, *rates: Boxable) -> Boxable:
         """Log of the survival function (see ``_pieces``)."""

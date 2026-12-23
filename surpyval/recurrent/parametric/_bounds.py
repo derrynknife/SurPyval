@@ -716,7 +716,9 @@ def interval(
             )
     return refuse_past_half(
         draws,
-        np.array(out, dtype=float),
+        np.array(out, dtype=float).reshape(
+            estimate.shape + ((2,) if bound == "two-sided" else ())
+        ),
         bound,
         instead,
         estimate,

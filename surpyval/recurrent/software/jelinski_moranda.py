@@ -1314,7 +1314,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         """
         check_option("name", name, ("N", "phi"))
         method = self._check_method(method, "param_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.N if name == "N" else m.phi,
@@ -1328,7 +1330,6 @@ class JelinskiMorandaModel(SerialisableMixin):
             if name == "N":
                 out = self._wald_N(alpha_ci, bound, ("param_cb", "N"))
                 return self._sided_array(out, bound)
-            check_alpha_ci(alpha_ci)
             check_option("bound", bound, BOUNDS)
             out = self._wald(
                 self.phi, [0.0, 1.0], 0.0, alpha_ci, bound, ("param_cb", "phi")
@@ -1373,7 +1374,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([ 0., inf])
         """
         method = self._check_method(method, "remaining_faults_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.N - m.n,
@@ -1436,7 +1439,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         array([0.0162, 0.0606])
         """
         method = self._check_method(method, "current_rate_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
             return self._parametric_bootstrap(
                 lambda m: m.phi * (m.N - m.n),
@@ -1487,7 +1492,9 @@ class JelinskiMorandaModel(SerialisableMixin):
         np.float64(6.78)
         """
         method = self._check_method(method, "mtbf_cb")
+        check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method == "parametric_bootstrap":
 
             def mtbf(m: Any) -> float:

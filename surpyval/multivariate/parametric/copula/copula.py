@@ -253,6 +253,12 @@ class Copula:
                 out[i] = abs(params[i] - at) <= 1e-6 * max(1.0, abs(at))
         return out
 
+    def _run_off(self, params: Any) -> npt.NDArray:
+        """Whether each parameter has run off to a limit where the
+        likelihood no longer depends on it to working precision (the t
+        copula's ``nu``): the covariance is then taken with it held."""
+        return onp.zeros(len(self.parameter_names), dtype=bool)
+
     def _warn_if_at_independence(self, data: Any, theta: npt.NDArray) -> None:
         """Warn when a fit ends at the family's independence bound
         (#664): a Clayton, Gumbel or Joe copula on negatively dependent
@@ -540,6 +546,14 @@ class Copula:
             return self._dv_upper(u0, u1, *params)
         return None
 
+    def _log_factor(
+        self, a: int, b: int, u0: Any, u1: Any, params: Any
+    ) -> Any:
+        """The log of the copula factor of rows with censoring codes ``a``,
+        ``b`` whose factor itself is past the range of a float, for a
+        family that has it in logs; ``None`` keeps ``_LOG_FLOOR``."""
+        return None
+
     def _operator_likelihood(
         self, a: int, b: int, d0: Any, d1: Any, mask: Any, params: Any
     ) -> Any:
@@ -572,6 +586,13 @@ class Copula:
                 if L is None:
                     L = self._operator_likelihood(a, b, d0, d1, mask, params)
                 logL = onp.log(onp.clip(L, _LOG_FLOOR, None))
+                lost = ~((L > _LOG_FLOOR) & (L < onp.inf))
+                if lost.any():
+                    logs = self._log_factor(
+                        a, b, d0["u"][mask][lost], d1["u"][mask][lost], params
+                    )
+                    if logs is not None:
+                        logL[lost] = logs
                 if a == 0:
                     logL = logL + d0["logf"][mask]
                 if b == 0:
@@ -1265,6 +1286,22 @@ class Copula:
                     f"outside its bounds ({low}, {high})."
                 )
         return params
+
+    def _at_an_end(self, params: Any) -> npt.NDArray:
+        """Whether each parameter is at an end of its family's range that
+        is itself a copula of the family's: a closed one
+        (``closed_bounds``, to within ``_ON_BOUND``) or independence
+        (:meth:`_at_independence`). It has no Wald variance there."""
+        params = onp.atleast_1d(onp.asarray(params, dtype=float))
+        out = self._at_independence(params)
+        for i, name in enumerate(self.parameter_names):
+            if name in self.closed_bounds:
+                for end in self.bounds[i]:
+                    if end is not None:
+                        out[i] |= abs(params[i] - end) <= _ON_BOUND * max(
+                            1.0, abs(end)
+                        )
+        return out
 
     def _fit_margins(self, margins: Any, data: Any) -> list:
         models = []

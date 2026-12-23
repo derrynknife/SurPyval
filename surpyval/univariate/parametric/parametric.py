@@ -69,6 +69,7 @@ from surpyval.utils.validation import (
     CB_ON,
     PARAMETRIC_NOT_BUILT,
     alpha_ci_error,
+    canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -88,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -346,13 +348,46 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -366,7 +401,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -381,6 +417,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
@@ -756,8 +795,9 @@ class Parametric(
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
-          than an ExpoWeibull, and the fit warned so (an additive hazards
-          regression reports it where the likelihood is unbounded);
+          than an ExpoWeibull, or than a BirnbaumSaunders on truncated
+          data, and the fit warned so (an additive hazards regression
+          reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
@@ -833,7 +873,7 @@ class Parametric(
     # The inverse Hessian of the (weighted) negative log-likelihood, the
     # distribution's block (documented under Attributes above). Never the
     # robust covariance: bounds use ``covariance()``.
-    hess_inv: npt.NDArray
+    hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
@@ -983,6 +1023,9 @@ class Parametric(
 
         if offset:
             out.gamma = model_dict["gamma"]
+            # (not in a dict saved by 0.34 or earlier)
+            if data is None and model_dict.get("offset_bound") is not None:
+                out._set_offset_bound(float(model_dict["offset_bound"]))
 
         if lfp:
             # Saved as "p", the proportion's name before v0.23.
@@ -1012,6 +1055,9 @@ class Parametric(
             or check_schema(model_dict) >= WEIGHTED_MODEL_SCHEMA
         ):
             out.hess_inv = dict_numbers(model_dict, "hess_inv", True)
+        else:
+            # as a fit without one has it (a Uniform's)
+            out.hess_inv = None
 
         # "cov_matrix" is the key of a dict written before v0.23.
         for key in ("covariance", "cov_matrix"):
@@ -1057,6 +1103,7 @@ class Parametric(
             out._bootstrap_refusal = str(model_dict["bootstrap_refusal"])
 
         out.params = dict_numbers(model_dict, "params")
+        out._name_params()
 
         # Dicts written before ``"maximum"`` existed keep the constructor's
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
@@ -1080,6 +1127,21 @@ class Parametric(
         dist._set_support(out, offset)
 
         return out
+
+    def _name_params(self) -> None:
+        """Set each parameter by its name (``model.alpha``), as a fit
+        does. A name the model uses for something of its own (the offset
+        ``gamma``, the proportions) is left to it."""
+        for name, value in zip(self.dist.parameter_names, self.params):
+            if name not in ("gamma", "p", "lfp_p", "f0"):
+                setattr(self, name, value)
+
+    def _set_offset_bound(self, upper: float) -> None:
+        """Set the largest offset ``gamma`` the data allow, in
+        ``bounds``."""
+        bounds = list(self.bounds)
+        bounds[self.param_map["gamma"]] = (None, upper)
+        self.bounds = tuple(bounds)
 
     def to_dict(self, with_data: bool = False) -> dict:
         """
@@ -1160,6 +1222,11 @@ class Parametric(
         out["offset"] = bool(self.offset)
         if self.offset:
             out["gamma"] = to_native(self.gamma)
+            # The largest offset the data allow, which a model restored
+            # without them cannot find.
+            upper = self.bounds[self.param_map["gamma"]][1]
+            if upper is not None:
+                out["offset_bound"] = float(upper)
         else:
             out["gamma"] = 0.0
         if self.hr != 1:
@@ -1714,11 +1781,12 @@ class Parametric(
         out = type(self).from_dict(self.to_dict())
         params, slope = rescale.moved(self.params, roles, d)
         out.params = params
-        for name, value in zip(self.dist.parameter_names, params):
-            if name in self.__dict__:
-                setattr(out, name, value)
+        out._name_params()
         if self.offset:
             out.gamma = float(self.gamma) / d
+            upper = out.bounds[out.param_map["gamma"]][1]
+            if upper is not None:
+                out._set_offset_bound(float(upper) / d)
         out.dist._set_support(out, out.offset)
         if out._covariance is not None:
             out._covariance = rescale.carried(out._covariance, slope)
@@ -2097,6 +2165,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2161,8 +2230,8 @@ class Parametric(
             What is bounded: ``"param"`` (:meth:`param_cb`, the default),
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
             (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
-            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
-            it.
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
@@ -2263,6 +2332,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2642,7 +2712,9 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            warn_past_tested(alpha_ci, method)
+            check_option("bound", bound, BOUNDS)
+            if name in list(self.param_map):  # (any other is refused there)
+                warn_past_tested(alpha_ci, method)
             return probability_cb(
                 self, name, alpha_ci, bound, method, n_boot, random_state
             )
@@ -2674,6 +2746,9 @@ class Parametric(
         if self._is_lr("param_cb", method, bootstrap=True):
             from ._bound_check import advice
 
+            check_option("bound", bound, BOUNDS)
+            if name != "gamma" or not self.offset:
+                self._resolve_param_name(name)  # (an unknown one is refused)
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
@@ -2818,6 +2893,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)
@@ -3722,7 +3798,6 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
         self._is_lr("cs_cb", method, bootstrap=True)
-        warn_past_tested(alpha_ci, method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3733,6 +3808,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
+        warn_past_tested(alpha_ci, method)
         if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
@@ -3860,6 +3936,15 @@ class Parametric(
             scale,
             lambda limit: limit._cs_plain_fns(xs, gs),
         )
+        if extended is not None:
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                "cs",
+                lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
+                lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
+            )
         return np.reshape(out, (len(fns), -1))
 
     def _cs_plain_fns(
@@ -3875,10 +3960,12 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return [
-            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-            for a, g in zip(xs, gs)
-        ]
+        return self._lr_off_the_edge(
+            [
+                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+                for a, g in zip(xs, gs)
+            ]
+        )
 
     @positional_option(
         "a",
@@ -4565,6 +4652,7 @@ class Parametric(
         if self._is_lr("cb", method, bootstrap=True):
             from ._bound_check import function_advice
 
+            check_option("on", on, CB_ON)
             warn_past_tested(
                 alpha_ci,
                 "lr",
@@ -4960,7 +5048,8 @@ class Parametric(
         ``mrl(0)`` of a lifetime is its :meth:`mean`, and before the
         support starts ``mrl(x) = mean() - x``: no time has been used up.
         It is the distribution's own (``dist.mrl``): in closed form for the
-        Exponential (constant) and the Weibull, and otherwise the integral
+        Exponential (constant), the Weibull and the LogLogistic, and
+        otherwise the integral
         of the conditional survival, finite far in the tail where
         ``sf(x)`` underflows. A zero-inflated model's mass at 0 is behind
         any unit that has survived past 0, and an offset shifts the
@@ -5596,6 +5685,17 @@ class Parametric(
         out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        if kind == "qf":
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                kind,
+                lambda m: np.asarray(args, dtype=float) > 0.95,
+                lambda m, at, a, side: m._lr_summary(
+                    kind, np.asarray(args, dtype=float)[at], a, side
+                ),
+            )
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
 
@@ -5604,6 +5704,21 @@ class Parametric(
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
+
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+        """Functions of the core parameters for a likelihood-ratio search,
+        which can reach one the distribution's functions refuse (a
+        Hypoexponential's rate rounded to 0 or infinity): there, at the
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
+        if inside is None:
+            return fns
+        return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]
+
+    def _lr_fitted_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """:meth:`_lr_plain_fns`' functions, as the distribution gives
+        them."""
         if kind == "qf":
             return [
                 lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]
@@ -5765,7 +5880,14 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
-        if _exact.offers(self):
+        asked = canonical_bound_method(method, (*offered, "exact"))
+        if _exact.offers(self) and (
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
+        ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
@@ -6226,16 +6348,31 @@ class Parametric(
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of
         ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
-        bootstrap, else none (a model without its data)."""
+        bootstrap, else none (a model without its data). An offset fit
+        whose likelihood still rises towards the first failure is refused
+        the first, and its refits by the second have no maximum either, so
+        there the offset is to be fixed."""
         from surpyval._bootstrap import offered_alternative
 
         def check(method: str) -> None:
             self._refuse_weighted_method(method, bootstrap=True)
             self._bound_kind("quantile_cb", method, bootstrap=True)
 
-        use = offered_alternative(check, ("lr",)) or offered_alternative(
-            check, ("bootstrap",)
-        )
+        use = offered_alternative(check, ("lr",))
+        if use:
+            try:
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
+            except ValueError:
+                return (
+                    "The likelihood of this fit still rises as the offset "
+                    "nears the first failure, so no bound of it includes "
+                    "the share's error. Fix the offset, "
+                    "fixed={'gamma': value} in the fit, and use "
+                    "method='lr', which does."
+                )
+        use = use or offered_alternative(check, ("bootstrap",))
         return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(
@@ -6989,6 +7126,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7151,6 +7289,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(
