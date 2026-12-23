@@ -248,10 +248,11 @@ class ParametricProblem(LikelihoodProblem):
     def lost(self, theta: npt.NDArray) -> float:
         """What rounding loses of the log-likelihood at ``theta``, as a
         share of the most the searches take (``full_neg_ll``); 0 for a
-        family that does not say (``_lr_rounding``)."""
+        family that does not say (``_lr_rounding``), and on truncated
+        data."""
         m = self.model
         rounding = getattr(m.dist, "_lr_rounding", None)
-        if rounding is None:
+        if rounding is None or self.truncated():
             return 0.0
         n = float(np.sum(np.abs(m.surv_data.n)))
         most = max(_LOST_TO_ROUNDING / n**0.5, 100.0 * rounding(m.params))
@@ -276,9 +277,14 @@ class ParametricProblem(LikelihoodProblem):
         outside them, as an offset's is the first failure. Without it the
         interval on a 4-parameter Beta's ``a`` ran past the smallest
         observation, to ``inf`` (#1872). An end estimated on the data (the
-        Uniform's) moves as itself, in the box of ``limits``."""
+        Uniform's) moves as itself, in the box of ``limits``, and so does
+        any on truncated data: in the other coordinate the search for a
+        band stopped short there (a 95% lower bound of 0.492 on the
+        survival of 120 left-truncated draws, for 0.470)."""
         m = self.model
         bounds = list(m.dist.bounds)
+        if self.truncated():
+            return bounds
         for i, limit in self.support_limits().items():
             if float(m.params[i]) not in limit:
                 bounds[i] = tuple(
@@ -286,6 +292,11 @@ class ParametricProblem(LikelihoodProblem):
                     for v, given in zip(limit, bounds[i], strict=True)
                 )
         return bounds
+
+    def truncated(self) -> bool:
+        """Whether any observation could only be seen in a window
+        (``tl``, ``tr``)."""
+        return bool(np.any(np.isfinite(self.model.surv_data.t)))
 
     def support_limits(self) -> dict[int, tuple[float, float]]:
         """``{index: (lower, upper)}`` of each core parameter that is an
@@ -295,7 +306,8 @@ class ParametricProblem(LikelihoodProblem):
         known to have failed (a failure, a left-censored time, the end of an
         interval), the upper end at least the largest that one is known to
         have reached (a failure, a right-censored time, the start of an
-        interval)."""
+        interval). On truncated data, the first and the last of all the
+        times."""
         m = self.model
         support = np.asarray(
             getattr(m.dist, "support", (0.0, 0.0)), dtype=float
@@ -305,6 +317,9 @@ class ParametricProblem(LikelihoodProblem):
         d = m.surv_data
         failed_by = np.concatenate([d.x_o, d.x_l, d.x_ir])
         reached = np.concatenate([d.x_o, d.x_r, d.x_il])
+        if self.truncated():
+            times = np.asarray(d.x, dtype=float)
+            failed_by = reached = times[np.isfinite(times)]
         i_lo, i_hi = m.dist.support_param_index
         limits = {}
         if np.isnan(support[0]):
@@ -788,7 +803,10 @@ class ParametricSearches(EstimateAtOneHalf):
         """The ends of the support at which the likelihood can be
         unbounded: free, with an observation for its extreme time (not a
         censored time or an interval's side, where the likelihood is
-        bounded), and a shape that is not held at 1 or more."""
+        bounded), and a shape that is not held at 1 or more. None on
+        truncated data, whose searches are left as they are."""
+        if self._problem.truncated():
+            return []
         held = self._user_fixed_idx()
         observed = self.surv_data.x_o
         i_lo, _ = self.dist.support_param_index

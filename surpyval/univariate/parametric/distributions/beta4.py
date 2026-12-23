@@ -119,7 +119,9 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
        The bounds that this concerns warn (#1872): each is then over the
        fits on the estimate's side of that place, and the degenerate ones
        are left out. Hold the ends if you know them, or use ``how="MPS"``
-       and its bootstrap bounds.
+       and its bootstrap bounds. On truncated data the searches do not
+       have this: the interval on an end can run past its observation, to
+       infinity.
 
        Any other can still be short of its region, above all where the data
        are interval-censored (#1872), and says so unless both ends are held.
