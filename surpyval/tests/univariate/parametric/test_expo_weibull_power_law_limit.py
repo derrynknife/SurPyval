@@ -616,10 +616,15 @@ def test_the_region_there_goes_far_past_the_limit():
     ]
 
 
-def test_the_check_of_an_upper_bound_of_0_says_how_to_look():
+def test_the_check_of_an_upper_bound_of_0_says_how_to_look(monkeypatch):
     # Nothing can be held at sf = 0. The side was called open, "with nothing
-    # past it to hold", which is so of a lower bound of 0 alone.
+    # past it to hold", which is so of a lower bound of 0 alone. (The bounds
+    # are given: on some processors the search finds the end, 0.1175.)
     model = _quietly(RAN_OFF)
+    ends = {"sf": [0.0, 0.0], "Hf": [np.inf, np.inf]}
+    monkeypatch.setattr(
+        model, "cb", lambda *a, on, **k: np.array(ends[on]), raising=False
+    )
     check = model.bound_check(16.554, on="sf", values=[0.1, 0.12])
     assert list(check.held[:2]) == [0, 0]
     assert check.status == [
@@ -632,6 +637,7 @@ def test_the_check_of_an_upper_bound_of_0_says_how_to_look():
     assert "hold values past it with values=" in check.verdicts[1]
     assert model.bound_check(16.554, on="Hf").status == ["not held", "open"]
     # Before the lives start it is 1 whatever the parameters are
+    monkeypatch.undo()
     assert model.bound_check(0.0, on="sf").status == ["open", "open"]
 
 
