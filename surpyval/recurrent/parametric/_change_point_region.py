@@ -273,18 +273,28 @@ class ChangePointRegion(LikelihoodRegion):
 
     def runs_off(self, crit: float) -> str | None:
         """What a bound at ``crit`` warns of where the region of a power
-        law runs on to a shape of 0 (``None`` where it does not): on
+        law runs on towards a shape of 0 (``None`` where it does not): on
         left-truncated data the likelihood levels off there, while the
         scale runs to 0 or infinity, and a function's end can be at a limit
-        that no search reaches."""
+        that no search reaches, or at a scale that is no double."""
         if not self._power_law:
             return None
         with np.errstate(all="ignore"):
             # (from the shape furthest out at which the curve can be told)
-            path = [dev for _, dev in self._paths()[1] if np.isfinite(dev)]
-        if not path[0] < crit:
+            path = [p for p in self._paths()[1] if np.isfinite(p[1])]
+            off = path[0][1] < crit or any(
+                dev < crit and not self._representable(self._best_scaled(s))
+                for s, dev in path
+            )
+        if not off:
             return None
-        return "whose region runs on to a power law of shape 0"
+        return "whose region runs on towards a power law of shape 0"
+
+    def _best_scaled(self, s: npt.NDArray) -> npt.NDArray:
+        """The parameters at the shape ``s`` with its best amplitude."""
+        theta = self._at_shape(s)
+        c = self._amplitude.top(theta)[1]
+        return np.array(self._scaling[1](theta, c), dtype=float)
 
     def _extreme_over_shape(
         self,
