@@ -864,7 +864,9 @@ def test_an_offset_gammas_beta_lower_bound_nests_across_levels():
     # reaches it, and below that crosses on the estimate's branch (0.1951
     # at 80%, D 0.6625, 0.7086, 0.7591 at beta 0.20, 0.1951, 0.19): its
     # one-sided lower bounds nest, 0 where the corner is in the piece, up
-    # to the estimate at one half.
+    # to the estimate at one half. The offset's profile deviance is highest
+    # at 1.328 on the way to the corner, so at 85% (1.074) the region ends
+    # before it: 0.162758, by a grid search with beta held, not 0 (#2075).
     levels = [0.05, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5]
     got = []
     for alpha_ci in levels:
@@ -879,7 +881,15 @@ def test_an_offset_gammas_beta_lower_bound_nests_across_levels():
     assert np.all(np.diff(got) >= 0)
     np.testing.assert_allclose(
         got,
-        [0.0, 0.0, 0.19512417, 0.22621536, 0.25841186, 0.33277328, 0.43614026],
+        [
+            0.0,
+            0.16275793,
+            0.19512417,
+            0.22621536,
+            0.25841186,
+            0.33277328,
+            0.43614026,
+        ],
         rtol=1e-6,
     )
 

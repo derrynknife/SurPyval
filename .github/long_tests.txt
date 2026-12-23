@@ -3,7 +3,7 @@
 # scripts/long_tests.py from .github/test_durations.json (over 60 s,
 # conformance tests and the script's NEVER_SKIP left out); do not edit by
 # hand.
-# 147 tests, 7.2 hours of recorded time.
+# 159 tests, 7.9 hours of recorded time.
 surpyval/tests/bayes/test_competing_risks_bayes_windows.py::test_priors_saving_and_refusals
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[PromotionTimeCure(Exponential)]
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[ZeroInflated(Exponential)]
@@ -141,9 +141,21 @@ surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py::test_ew_99_
 surpyval/tests/univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[Gamma]
 surpyval/tests/univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[LogNormal]
 surpyval/tests/univariate/parametric/test_likelihood_ratio_extra_parameters.py::test_the_refusals_route_gives_a_bound[Weibull]
-surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_whatever_was_asked_before[ExpoWeibull-0.05]
-surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_whatever_was_asked_before[ExpoWeibull-1e-10]
-surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_whatever_was_asked_before[LogNormal[offset]-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[ExpoWeibull-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[ExpoWeibull-1e-10]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_its_points_each_alone_on_a_fresh_fit[LogNormal[offset]-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[lower-ExpoWeibull-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[lower-ExpoWeibull-1e-10]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[lower-LogNormal[offset]-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[upper-ExpoWeibull-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[upper-ExpoWeibull-1e-10]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_one_side_alone[upper-LogNormal[offset]-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[ExpoWeibull-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[ExpoWeibull-1e-10]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_after_other_calls[LogNormal[offset]-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_in_reverse_order[ExpoWeibull-0.05]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_in_reverse_order[ExpoWeibull-1e-10]
+surpyval/tests/univariate/parametric/test_lr_band_call_order.py::test_a_band_is_the_same_in_reverse_order[LogNormal[offset]-0.05]
 surpyval/tests/univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_a_centred_refits_mean_is_read_at_its_own_baseline_point[NormalAH-z0]
 surpyval/tests/univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_past_half_the_refusal_names_the_restricted_mean[bca]
 surpyval/tests/univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_past_half_the_refusal_names_the_restricted_mean[bootstrap]
