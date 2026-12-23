@@ -908,6 +908,20 @@ def test_a_parameter_held_where_the_likelihood_has_two_maxima():
     )
 
 
+def test_a_refit_that_has_not_settled_does_not_replace_one_on_the_edge():
+    # Its drop was 0.00002 smaller, and the right bound "not confirmed"
+    r = np.random.default_rng(3008)
+    u = r.uniform(0.0, 0.6, r.integers(8, 45))
+    x = surv.InverseGaussian.qf(u, 30.0, 40.0)
+    model = surv.InverseGaussian.fit(
+        x, tr=surv.InverseGaussian.qf(0.6, 30.0, 40.0)
+    )
+    check = model.bound_check(
+        0.1, on="quantile", alpha_ci=0.1, bound="upper", method="lr"
+    )
+    assert check.status == ["agrees"]
+
+
 def test_a_likelihood_without_its_digits_is_no_better_maximum():
     # In a window with 7% of the lives a LogNormal's probability of it, at a
     # sigma of 2e13, is 8e-15: a difference with no digits left. The look

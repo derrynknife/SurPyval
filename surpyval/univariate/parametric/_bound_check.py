@@ -726,9 +726,9 @@ class _SecondLook:
         if free == 2 and _is_truncated(self.model):
             found = _elsewhere(self.model, self.x, self.problem, value, held)
             now = over + 2.0 * (found.neg_ll - held.neg_ll)
-            # (one that has not settled, and is outside as well, says less
-            # than one that has)
-            if not settled or found.maximum == "verified" or now <= self.tol:
+            # (one that has not settled, and is outside or on the edge as
+            # well, says less than one that has)
+            if not settled or found.maximum == "verified" or now < -self.tol:
                 held, over = found, now
         # (one that came unverified was followed already; and with two
         # parameters none of the values asked for was found to be wrong)
