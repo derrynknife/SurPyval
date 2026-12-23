@@ -588,6 +588,39 @@ def _expand(
         active = active[~(crossed | stuck)]
 
 
+def _knots_of_a_fall(
+    sf: Callable[[npt.NDArray], npt.NDArray], start: float
+) -> Callable[[float], npt.NDArray] | None:
+    """Panel edges over the fall of a survival ``sf`` that falls within a
+    few octaves of time past ``start``, for
+    :func:`.tvc_path.integrate_to_infinity` (its ``knots``); ``None`` for
+    one that falls more slowly, or has no value somewhere.
+
+    The integral's panels end at powers of 2. Where nearly every life ends
+    within 0.2% of one, no node of a panel fell inside the fall, both rules
+    agreed on a survival of 1 up to the panel's end, and the mean was that
+    end: 1024 for lives of 1024 with a scatter of 0.3. The fall is looked
+    for between the powers of 2, 64 parts at a time."""
+    t = start + 2.0 ** np.arange(-60, 61)
+    for _ in range(5):
+        S = np.asarray(sf(t), dtype=float)
+        if S.size != t.size or np.isnan(S).any():
+            return None
+        near = 1e-12 * S[0]
+        first = int(np.argmin(S >= S[0] - near)) - 1
+        last = int(np.argmax(S <= S[-1] + near))
+        if first < 0 or last <= first:
+            return None
+        if t.size == 121 and last - first > 4:
+            return None
+        lo, hi = t[first], t[last]
+        if t.size != 121 and last - first > 8:
+            break
+        t = np.linspace(lo, hi, 65)
+    edges = np.linspace(lo, hi, 17)
+    return lambda T: edges[edges <= T]
+
+
 class RestrictedMeanMixin:
     """``rmst``, ``rmst_cb`` and ``rmst_diff`` at covariates ``Z`` for a
     parametric regression model: the area under ``sf(t, Z)`` from 0 to
@@ -1531,9 +1564,9 @@ class RestrictedMeanMixin:
         m int_0^1 S(lower + m s / (1 - s)) / (1 - s)^2 ds`` by one
         vector-valued adaptive quadrature,
         ``m`` each row's median at ``params`` (so the integrand's scale
-        is the row's own); ``S = 1`` below the support's start. The rows
-        that quadrature does not suit are integrated one by one, as
-        :meth:`mean` is (:meth:`_mean_to_infinity`)."""
+        is the row's own); ``S = 1`` below the support's start. A row
+        alone, and the rows that quadrature does not suit, are integrated
+        one by one, as :meth:`mean` is (:meth:`_mean_to_infinity`)."""
         from scipy.integrate import quad_vec
 
         out = np.full(rows_c.shape[0], np.nan)
@@ -1543,6 +1576,9 @@ class RestrictedMeanMixin:
         r_ok = rows_c[ok]
         lower = float(self.distribution.support[0])
         start = lower if np.isfinite(lower) else 0.0
+        if self._mean_alone(r_ok, params, start):
+            out[ok] = self._mean_to_infinity(r_ok, params, start)
+            return out
         with np.errstate(all="ignore"):
             median = np.asarray(
                 self._mean_scale(r_ok, params, start), dtype=float
@@ -1554,11 +1590,9 @@ class RestrictedMeanMixin:
         # cured fraction, a hazard that dies away), and a finite one if it
         # is only heavy-tailed (a log-logistic of shape 1.5); a median at
         # the start or before it (a Normal baseline of mean -40, more than
-        # half of the units failed at 0) gives no scale (#2040). A row
-        # alone, as the likelihood-ratio search asks for hundreds of times,
-        # is integrated on its own well before that (a tail that falls no
-        # faster than 1 / t ** 5): 2 ms where the quadrature takes 30 to
-        # 150, which it does once for any number of rows.
+        # half of the units failed at 0) gives no scale (#2040). (A row
+        # alone that comes here is integrated on its own from a tail that
+        # falls no faster than 1 / t ** 5.)
         gone = 1e-30 if r_ok.shape[0] == 1 else 1e-12
         with np.errstate(all="ignore"):
             far = np.asarray(
@@ -1632,6 +1666,29 @@ class RestrictedMeanMixin:
         out[ok] = values
         return out
 
+    def _mean_alone(
+        self, rows_c: npt.NDArray, params: Any, start: float
+    ) -> bool:
+        """Whether :meth:`_mean_at` integrates ``rows_c`` on its own from
+        the first (:meth:`_mean_to_infinity`): one row, as the
+        likelihood-ratio search asks for hundreds of times, whose survival
+        is defined at ``params``. That asks for ``sf`` at many times a
+        call, where the median and the quadrature ask for one: 1 to 3 ms
+        for 15 to 190, to the same accuracy (and it holds at a Weibull
+        shape of 1000, where the quadrature steps over the time at which
+        nearly every unit fails: ``_knots_of_a_fall``). An additive
+        hazards model on the whole line has no such survival at a fixed
+        row."""
+        if rows_c.shape[0] != 1:
+            return False
+        additive = cast(Any, self)._is_additive()
+        if additive and not np.isfinite(float(self.distribution.support[0])):
+            return False
+        t = start + 2.0 ** np.arange(-60, 61)
+        with np.errstate(all="ignore"):
+            S = np.asarray(self.model.sf(t, rows_c, *params), dtype=float)
+        return not np.isnan(S).any()
+
     def _mean_to_infinity(
         self, row_c: npt.NDArray, params: Any, start: float
     ) -> float:
@@ -1650,15 +1707,24 @@ class RestrictedMeanMixin:
                 return np.ravel(self.model.sf(t, row_c, *params))
 
         above, tail = integrate_to_infinity(
-            sf, start, scale, rtol, settled=0.0
+            sf,
+            start,
+            scale,
+            rtol,
+            knots=_knots_of_a_fall(sf, start),
+            settled=0.0,
         )
         if tail is not None:
             return np.inf
         if np.isfinite(float(self.distribution.support[0])):
             return start + above
         # (an additive hazards model has no sf before 0 at a fixed row)
+
+        def ff(t: npt.NDArray) -> npt.NDArray:
+            return 1.0 - sf(-t)
+
         below, tail = integrate_to_infinity(
-            lambda t: 1.0 - sf(-t), 0.0, scale, rtol
+            ff, 0.0, scale, rtol, knots=_knots_of_a_fall(ff, 0.0)
         )
         return above - below if tail is None else np.nan
 

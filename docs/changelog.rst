@@ -158,6 +158,11 @@ v0.35 (unreleased)
   (#2043):** ``cb`` of the interval Cox and Cox NPMLE models, and
   ``quantile_cri`` at a single probability of a Bayesian Cox model, as in most
   other models. It was a 0-d array.
+- **Bounds on the mean of a regression at one covariate row are many times
+  faster (#2043):** a likelihood-ratio ``mean_cb`` on 20 lives takes a few
+  seconds where it took 15 to 60. The mean behind it is now also right where
+  nearly every unit fails at one time: at a Weibull shape of 1000 it was up to
+  0.04% off. Other bounds move by less than one part in a billion.
 
 **Fixed.**
 
