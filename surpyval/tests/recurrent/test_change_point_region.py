@@ -430,3 +430,19 @@ def test_an_interval_about_an_estimate_that_ran_off_holds_it():
         out = np.ravel(model.iif_cb(55.0, method="lr"))
     assert 0 < out[0] < model.iif(55.0) < out[1]
     assert out[1] == pytest.approx(0.1213196, rel=1e-4)
+
+
+def test_a_fit_below_the_maximum_does_not_widen_the_interval():
+    # The fit is at the lower of two maxima. The failures from 0 to 60 of
+    # one system, 17, bound the count to 60 whatever the curve, by the roots
+    # of 17 log M - M.
+    edges = [0.0, 15.0, 21.2, 30.0, 45.0, 60.0]
+    model = ChangePoint(recurrent.CoxLewis, tau=21.2).fit(
+        [list(pair) for pair in zip(edges[:-1], edges[1:])],
+        c=[2] * 5,
+        n=[5, 6, 4, 1, 1],
+    )
+    out = np.ravel(model.cif_cb(60.0, method="lr", alpha_ci=0.2))
+    w = -np.exp(-1.0 - chi2.isf(0.2, 1) / 34.0)
+    ends = -17.0 * lambertw(w, [0, -1]).real
+    np.testing.assert_allclose(out, ends, rtol=1e-6)

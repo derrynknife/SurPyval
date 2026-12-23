@@ -280,8 +280,9 @@ class ChangePointRegion(LikelihoodRegion):
         if not self._power_law:
             return None
         with np.errstate(all="ignore"):
-            _, dev = self._paths()[1][0]
-        if not dev < crit:
+            # (from the shape furthest out at which the curve can be told)
+            path = [dev for _, dev in self._paths()[1] if np.isfinite(dev)]
+        if not path[0] < crit:
             return None
         return "whose region runs on to a power law of shape 0"
 
@@ -381,8 +382,36 @@ class ChangePointRegion(LikelihoodRegion):
         if kept is None:
             k = len(self._shape())
             kept = [self._path(j) for j in (k - 1, *range(k - 1))]
+            nll = self._lr_reference_nll()
+            s, _ = min(
+                (point for path in kept for point in path), key=lambda p: p[1]
+            )
+            res = minimize(
+                lambda s: self._amplitude.top(self._at_shape(s))[0],
+                s,
+                method="Nelder-Mead",
+                options={
+                    "initial_simplex": np.vstack(
+                        [s, s + 0.5 * np.diag(self._shape_steps())]
+                    ),
+                    "xatol": 1e-4,
+                    "fatol": 1e-9,
+                },
+            )
+            less = 2.0 * (nll - float(res.fun))
+            if less > _GAIN:
+                # (the fit is not the maximum: every deviance is from there)
+                nll -= less / 2.0
+                kept = [[(s, dev + less) for s, dev in path] for path in kept]
+            self.__dict__["_lr_shape_nll"] = nll
             self.__dict__["_lr_shape_paths"] = kept
         return kept
+
+    def _least_nll(self) -> float:
+        """The negative log-likelihood the deviances are measured from: the
+        shared search's, or less where a path met less."""
+        self._paths()
+        return self.__dict__["_lr_shape_nll"]
 
     def _path(self, j: int) -> list[tuple[npt.NDArray, float]]:
         """The path along coordinate ``j`` of the shape (``_paths``)."""
@@ -493,7 +522,7 @@ class ChangePointRegion(LikelihoodRegion):
             towards = path[k - 1]
         rows = [0.5 * (towards[0] - s)]
         size = self._shape_steps()
-        nll_hat = self._lr_reference_nll()
+        nll_hat = self._least_nll()
         along = int(np.argmax(np.abs(rows[0]) / size))
         for j in np.delete(np.arange(s.size), along):
             step = size[j]
@@ -522,13 +551,14 @@ class ChangePointRegion(LikelihoodRegion):
         one that is further out at the estimate's shape. ``None`` where it
         is the same at both."""
         scaled = self._scaling[1]
-        nll_hat = self._lr_reference_nll()
+        nll_hat = self._least_nll()
         inside = crit * (1.0 - _INSIDE)
         top, n = self._amplitude.top, self._amplitude.n
 
         def ends(theta: npt.NDArray, branches: Any) -> list | None:
             nll, c = top(theta)
-            left = inside - 2.0 * (nll - nll_hat)
+            # (a better maximum than the paths met does not widen the interval)
+            left = inside - max(2.0 * (nll - nll_hat), 0.0)
             if not left >= 0:
                 return None
             w = -np.exp(-1.0 - left / (2.0 * n))
