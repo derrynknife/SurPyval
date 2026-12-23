@@ -443,10 +443,6 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
-- *Cure regressions.* At a probability that the fitted share of units that ever
-  fail does not reach, the quantile is infinite, and so is its upper bound. The
-  likelihood-ratio lower bound is then ``nan``, with a warning, even where the
-  data do allow a finite one.
 - *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
   likelihood-ratio bound on an end of the support or on a shape can stop short:
   on 200 values known to 0.05, the 80% lower bound on ``alpha`` was 2.53 where

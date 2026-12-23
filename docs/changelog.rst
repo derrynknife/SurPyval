@@ -51,18 +51,18 @@ is described below.
   an end not held, ``bound_check`` no longer says that a bound agrees, on a
   parameter either: it can miss what the search missed, so it says "not
   confirmed", and the warning names the bootstrap. See :doc:`Trusting a Bound`.
-- **An additive hazards model says where its likelihood has no highest point.**
-  The printed model then has one line more: "Maximum: local. The likelihood has
-  no highest point for this data, which is common for additive hazards. These
-  are the sensible estimates, and nothing is wrong with your data."
-  ``model.maximum`` is ``"local maximum"`` there, a new value, where it was
-  ``"verified"``. Nothing warns, and the estimates, standard errors and bounds
-  are unchanged. It is decided from the data, not from where the fit stopped,
-  for every baseline of two parameters or more but the ``Beta4`` (#2043);
-  :doc:`regression/parametric` says why it happens. A competing-risks or
-  multi-state model on such a fit reports it too (``combined_maximum`` ranks it
-  below ``"verified"`` and above ``"unverified"``). Where the transitions of a
-  multi-state model are fitted together (interval-censored moves,
+- **An additive hazards model says where its likelihood has no highest point**
+  (#1790). The printed model then has one line more: "Maximum: local. The
+  likelihood has no highest point for this data, which is common for additive
+  hazards. These are the sensible estimates, and nothing is wrong with your
+  data." ``model.maximum`` is ``"local maximum"`` there, a new value, where it
+  was ``"verified"``. Nothing warns, and the estimates, standard errors and
+  bounds are unchanged. It is decided from the data, not from where the fit
+  stopped, for every baseline of two parameters or more but the ``Beta4``
+  (#2043); :doc:`regression/parametric` says why it happens. A competing-risks
+  or multi-state model on such a fit reports it too (``combined_maximum`` ranks
+  it below ``"verified"`` and above ``"unverified"``). Where the transitions of
+  a multi-state model are fitted together (interval-censored moves,
   right-truncated units, visits) it says so if its likelihood is seen to rise
   without limit; a climb that is not seen leaves ``"verified"``, and visits on
   the reset clock, or to a model with a state on the way to another, are not
@@ -255,15 +255,18 @@ is described below.
   could rest on an offset so far from the data that the times all rounded to
   one number: 0 for the 95% lower bound on a LogLogistic's 0.8 quantile where
   the region ends at 33.31, and 0.5 for one on its ``sf`` in place of 0.548.
-  The search of a function now stops short of that, and starts near the data as
+  The same could happen, with no warning, to a fit that has a best offset,
+  where the region has no lower end for it: the 80% upper bound on the ``sf``
+  of a LogNormal with a limited-failure proportion was 0.761 for 0.624. The
+  search of a function now stops short of that, and starts near the data as
   well as from the fit; a Weibull's lower bound on ``beta``, which could be in
-  the thousands for about 10, is searched along the way its parameters move
-  together. The bounds of the fit in #1926 whose offset runs off, which were
-  0.6% to 2.6% short, are right too. A bound on a function of such a fit can
-  take up to about twice as long.
+  the tens of thousands, or 0, for about 5, is searched along the way its
+  parameters move together. The bounds of the fit in #1926 whose offset runs
+  off, which were 0.6% to 2.6% short, are right too. A bound on a function of
+  such a fit can take up to about twice as long.
 - A bound on a parameter of a model with an offset and a limited-failure
-  proportion that has no upper (or lower) end is now open. It could be a
-  number read from rounding, with no warning: 85,378 for a Weibull's ``beta``.
+  proportion that has no upper (or lower) end is now open. It could be a number
+  read from rounding, with no warning: over 85,000 for a Weibull's ``beta``.
 - The lower bound on a limited-failure proportion estimated at exactly 1 could
   be 1 as well, with no warning (seen on models that also have an offset): 1 at
   80% for a Gamma's where the region goes down to 0.929 (#2074).
@@ -274,7 +277,7 @@ is described below.
 - Likelihood-ratio bounds of an offset model whose first failure is known only
   to an interval (#2075): the likelihood is bounded there, and the bounds are
   no longer the ends of the parameter's range (``alpha`` from 0 to infinity at
-  95%, on one data set, where the region is 0.0000672 to 7.21), nor ``nan`` for
+  95%, on one data set, where the region is 0.0000816 to 7.31), nor ``nan`` for
   a function.
 - **A fit to truncated data says when no estimate is best.** On truncated
   data some likelihoods keep rising as a rate, scale or shape falls to 0. The
@@ -301,9 +304,9 @@ is described below.
   negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
   Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
   ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
-  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
-  times, and takes each covariate row only while it is in force. No number
-  changes.
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it
+  counts the times, and takes each covariate row only while it is in force. No
+  number changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
@@ -322,9 +325,9 @@ is described below.
   the time by which 99% fail is 16.4, where the region reaches 26.5. (Two later
   changes, #2084 and #2091 below, make fewer of them short.) Past the last
   failure such a bound on ``sf`` can be 0 at both ends. ``bound_check`` cannot
-  hold an upper bound of 0 itself. It called that side open, and now says to
-  hold values above it with ``values=``. ``fit_best`` sets a fit at a local
-  maximum aside, so its choice can change. See :doc:`univariate/expo_weibull`.
+  hold an upper bound of 0 itself, and says to hold values above it with
+  ``values=``. ``fit_best`` sets a fit at a local maximum aside, so its choice
+  can change. See :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
@@ -363,14 +366,14 @@ is described below.
   scaled as the original fit's, where the refit's coefficients are on the scale
   of its own resample. The bounds are now the percentiles of the curves that
   ``fit`` gives on the same resamples, a covariate that is constant on a
-  resample included, and the warning that they are approximate is gone. For
-  the 48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
+  resample included, and the warning that they are approximate is gone. For the
+  48 lives ``x = [3, 5, 2, 8, 4, 6, 1, 7, 3, 9, 5, 2, 4, 6, 3, 2] * 3``,
   ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
   ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
   ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
-  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
-  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
-  reason, is now offered (#1894).
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by
+  ``"wald"`` and ``"lr"``, are unchanged. ``cb(method="bca")``, which was
+  refused for this reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
@@ -400,7 +403,7 @@ is described below.
   ``WeibullAH`` model of parameters 81.63, 2.271 and 0.00815 and
   ``CovariatePath.from_points([-50, 0, 200], [1, 1, -60])``,
   ``qf_tvc([0.0139, 0.01398], path)`` was ``[inf, inf]``, with a warning, and
-  is ``[3.20503155, 3.40307222]``. The search now finds where the hazard first
+  is ``[3.20895729, 3.41894589]``. The search now finds where the hazard first
   falls to 0, along a path or on a step of a schedule, before it says that a
   probability is never reached (#1858).
 - **An additive hazards model at time 0 and just after, at the covariate means
@@ -457,26 +460,26 @@ is described below.
 - ``conditional_gaps`` (and ``conditional_gaps_from_energy``) of a scalar
   age and a scalar draw give a scalar gap, where they raised a
   ``TypeError`` for any lifetime but a mixture (#1912).
-- **The failure time of a degradation path that crosses its threshold more
-  than once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path,
-  the first passage into the failed side of the threshold after age 0, or after
-  the unit's first reading where its path is on the good side there. It took
-  the first crossing after age 0 whichever way it went, and read the failed
-  side from those crossings. So eight units falling through 400 and read at
-  ages 10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before
-  their first readings) and a rising failure side, with no warning, and have
-  11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
-  side is the failed one by its first crossing within its readings, or by the
-  way they move where it has none there; so units first read past the threshold
-  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
-  ``predict_failure_time`` follow. A unit on the failed side at its first
-  reading whose path was there since age 0 had failed by that reading (left
-  censored). Paths that cross once do not change, nor does ``inv_path`` itself
-  (#1794).
+- **The failure time of a degradation path that crosses its threshold more than
+  once.** ``DegradationAnalysis`` takes, for a quadratic or a spline path, the
+  first passage into the failed side of the threshold after age 0, or after the
+  unit's first reading where its path is on the good side there. It took the
+  first crossing after age 0 whichever way it went, and read the failed side
+  from those crossings. So eight units falling through 400 and read at ages
+  10,100 to 11,000 had first failure times of 7663, 6515 and 7733 (before their
+  first readings) and a rising failure side, with no warning, and have 11,142,
+  10,930 and 11,036. A unit whose path crosses both ways now says which side is
+  the failed one by its first crossing within its readings, or by the way they
+  move where it has none there; so units first read past the threshold that
+  then recover are read as starting out working. The life model, ``cb``,
+  ``induced_life``, ``predict_rul`` and ``predict_failure_time`` follow. A unit
+  on the failed side at its first reading whose path was there since age 0 had
+  failed by that reading (left censored). Paths that cross once do not change,
+  nor does ``inv_path`` itself (#1794).
 - **A failed prediction no longer breaks a model fitted with a formula.** After
-  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
-  refused covariates it had taken before. Every family with a formula did so,
-  and now none does. A row of dtype ``object``
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same
+  model refused covariates it had taken before. Every family with a formula did
+  so, and now none does. A row of dtype ``object``
   (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
   ``FactorEncodingError: Term `load` has generated columns that are
   inconsistent with specification``, and now gives the value that the same row
