@@ -1695,7 +1695,7 @@ def test_a_restored_parametric_names_its_parameters(how):
 
 
 def test_a_restored_offset_keeps_the_bound_its_data_set():
-    x = [22.0, 25.0, 27.0, 31.0, 38.0, 40.0]
+    x = [22.0, 25.0, 27.0, 28.0, 30.0, 31.0, 34.0, 38.0]
     model = Weibull.fit(x, offset=True)
     assert model.bounds[0] == (None, 22.0)
     restored = surpyval.from_dict(json.loads(model.to_json()))
@@ -1761,6 +1761,7 @@ def test_causes_fitted_together_keep_their_joint_fit():
     assert surpyval.from_dict(restored.to_dict()).to_dict() == d
 
     # A file saved by 0.34 has all of it but the joint fit's entry
+    d = surpyval.serialisation.decode_non_finite(d)
     del d["joint"]["fit"]
     old = surpyval.from_dict(d)
     assert old.result is None and old.mle is None

@@ -271,7 +271,8 @@ def test_an_unfitted_mixture_refuses():
 
 
 def test_a_restored_offset_moves_its_bound_and_names():
-    model = surv.Weibull.fit([22.0, 25.0, 27.0, 31.0, 38.0], offset=True)
+    x = [22.0, 25.0, 27.0, 28.0, 30.0, 31.0, 34.0, 38.0]
+    model = surv.Weibull.fit(x, offset=True)
     new = surv.from_dict(model.to_dict()).rescale_time(2.0)
     with_data = model.rescale_time(2.0)
     assert new.bounds == with_data.bounds == ((None, 11.0),) + model.bounds[1:]
