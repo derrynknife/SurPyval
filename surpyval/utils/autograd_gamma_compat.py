@@ -280,6 +280,47 @@ def _log_pq_shape_derivatives(a: npt.NDArray, x: npt.NDArray) -> tuple:
     return d_log_p, d_log_q, converged
 
 
+#: The shape below which the second derivatives of ``log Q`` through the
+#: shape are exact (:func:`_log_q_second`), not differences. They are of
+#: size ``1 / a^2``, and a left-truncated Gamma's curvature is what is left
+#: of them when the truncation's are taken from the density's.
+_SECOND_SHAPE = 0.1
+
+_LEGENDRE = np.polynomial.legendre.leggauss(32)
+
+
+def _log_q_second(a: npt.NDArray, x: npt.NDArray) -> tuple:
+    """``(d2 log Q / da2, d2 log Q / da dx)`` of the regularised incomplete
+    gamma at shapes ``0 < a < _SECOND_SHAPE`` and times ``0 < x < inf``.
+
+    ``Q = Gamma(a, x) / Gamma(a)``, and the derivatives of ``log Gamma(a,
+    x)`` in the shape are the mean and the variance of ``log t`` under the
+    density ``t^(a - 1) e^-t`` beyond ``x``. So the first is ``var -
+    trigamma(a)`` and the second ``(mean - log x) f / Q``, ``f`` the Gamma
+    density at ``x``. The moments are integrals in ``u = log t`` of
+    ``exp(a u - e^u)``, by 32 points on each of four stretches, up to
+    where ``e^-t`` is 1e-19 of its value at ``x``."""
+    nodes, weights = _LEGENDRE
+    lx = np.log(x)
+    # (below u = -40 the e^-t is 1 to rounding)
+    inner = [np.maximum(lx, u) for u in (-40.0, -10.0, -1.0)]
+    ends = [lx, *inner, np.log(x + 45.0)]
+    from_lx, w = [], []
+    for low, high in zip(ends[:-1], ends[1:]):
+        half = 0.5 * (high - low)[..., None]
+        v = (low - lx)[..., None] + half * (1.0 + nodes)
+        # (e^u - x = x (e^v - 1), so that a large x is not taken from itself)
+        rise = a[..., None] * v - x[..., None] * np.expm1(v)
+        from_lx.append(v)
+        w.append(half * weights * np.exp(rise))
+    v, mass = np.concatenate(from_lx, axis=-1), np.concatenate(w, axis=-1)
+    total = mass.sum(axis=-1)
+    mean = (mass * v).sum(axis=-1) / total
+    var = (mass * (v - mean[..., None]) ** 2).sum(axis=-1) / total
+    # f / Q = x^(a - 1) e^-x / Gamma(a, x), and Gamma(a, x) = x^a e^-x total
+    return var - _sc_polygamma(1, a), mean / (x * total)
+
+
 def log_pq_da(which: int) -> Callable:
     """The exact shape derivative of log P (``which`` 0) or log Q (1),
     ``f(a, x)`` in plain numpy (:func:`_log_pq_shape_derivatives`);
@@ -304,7 +345,10 @@ def log_pq_da(which: int) -> Callable:
 
 
 def _make_da_primitive(
-    f: Callable, dfdx: Callable, f_a: "Callable | None" = None
+    f: Callable,
+    dfdx: Callable,
+    f_a: "Callable | None" = None,
+    small: "Callable | None" = None,
 ) -> Callable:
     """Traced first derivative w.r.t. the shape parameter of f(a, x).
 
@@ -326,7 +370,28 @@ def _make_da_primitive(
     differences of ``f`` were up to 4e-9 off mpmath's for the logs of the
     incomplete gamma below x = 30. ``d2f/da2`` is then the difference of
     that first derivative.
+
+    With ``small``, the exact ``(d2f/da2, d2f/dadx)`` at arrays of shapes
+    below ``_SECOND_SHAPE``, those are used there. The step has a floor of
+    1e-7, so the differences were off by more than a truncated Gamma's
+    curvature at a shape of 1e-3, and ``nan`` below 2e-7 (#2043).
     """
+
+    def exact_if_small(
+        which: int, found: Boxable, a: Boxable, x: Boxable
+    ) -> Boxable:
+        if small is None or not np.any(np.asarray(a) < _SECOND_SHAPE):
+            return found
+        a_b, x_b, out = np.broadcast_arrays(
+            np.asarray(a, dtype=float),
+            np.asarray(x, dtype=float),
+            np.asarray(found, dtype=float),
+        )
+        at = (a_b > 0) & (a_b < _SECOND_SHAPE) & (x_b > 0) & np.isfinite(x_b)
+        out = np.array(out)
+        with np.errstate(all="ignore"):
+            out[at] = small(a_b[at], x_b[at])[which]
+        return out if out.ndim else float(out)
 
     def first(a: Boxable, x: Boxable) -> Boxable:
         if f_a is None:
@@ -350,13 +415,17 @@ def _make_da_primitive(
         if f_a is None:
             d2 = _cdiff_second(lambda aa: f(aa, xv), av)
         else:
-            d2 = _cdiff(lambda aa: first(aa, xv), av)
+            d2 = exact_if_small(
+                0, _cdiff(lambda aa: first(aa, xv), av), av, xv
+            )
         return unbroadcast_f(a, lambda g: getval(g) * d2)
 
     def vjp_x(ans: Boxable, a: Boxable, x: Boxable) -> Callable:
         av, xv = getval(a), getval(x)
         with np.errstate(all="ignore"):
-            mixed = _cdiff(lambda aa: dfdx(aa, xv), av)
+            mixed = exact_if_small(
+                1, _cdiff(lambda aa: dfdx(aa, xv), av), av, xv
+            )
         return unbroadcast_f(x, lambda g: getval(g) * mixed)
 
     defvjp(f_da, vjp_a, vjp_x)
@@ -621,6 +690,7 @@ _gammainccln_da = _make_da_primitive(
     _gammainccln_raw,
     lambda a, x: -np.exp(_log_gamma_density(a, x) - _gammainccln_raw(a, x)),
     log_pq_da(1),
+    _log_q_second,
 )
 
 defvjp(
