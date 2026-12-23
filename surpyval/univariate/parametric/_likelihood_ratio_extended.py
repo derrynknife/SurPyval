@@ -2016,14 +2016,20 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             if theory is None
             else "for every sample, along a path to it"
         )
+        # (spacings are not offered with a limited-failure share or zero
+        # inflation)
+        use = (
+            "Fix the offset with fixed={'gamma': value}."
+            if self.model.lfp or self.model.zi
+            else "Fit with how='MPS' (maximum product of spacings, Cheng and "
+            "Amin 1983) and use method='bootstrap', or fix the offset with "
+            "fixed={'gamma': value}."
+        )
         raise ValueError(
             "method='lr': the likelihood of this offset fit is unbounded "
             f"as the offset approaches the first failure ({hi:.6g}; {why}), "
             "so there is no maximum-likelihood estimate and no "
-            f"likelihood-ratio interval ({theory or 'Smith 1985'}). Fit "
-            "with how='MPS' (maximum product of spacings, Cheng and Amin "
-            "1983) and use method='bootstrap', or fix the offset with "
-            "fixed={'gamma': value}."
+            f"likelihood-ratio interval ({theory or 'Smith 1985'}). {use}"
         )
 
     # -- the offset's corner ------------------------------------------------
