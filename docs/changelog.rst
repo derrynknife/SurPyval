@@ -567,6 +567,13 @@ v0.35 (unreleased)
   few. The bootstrap warnings of a ``Uniform``, of a recurrent-event Cox model
   with an aliased column, and of ``CoxPH.cb`` on interval-censored or
   right-truncated data name only bounds that the fit takes.
+- **Likelihood-ratio ``cb`` far in the tail (#2043).** Where the survival at
+  the estimate is below 2.2e-308 but not 0, both ends were ``nan``, with a
+  warning, between times that have them (a ``Weibull``, a ``Gamma``,
+  ``Discretize`` of either, the parametric regressions and others). They are
+  found, and so are those in the other tail, where the failure probability is
+  that small. The upper bound on a regression's ``Hf`` stopped at 708.4, with
+  no warning, where it is larger; it is found too, in ``cb`` and ``cb_tvc``.
 
 v0.34 (22 December 2026)
 ------------------------
