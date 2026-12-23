@@ -62,7 +62,7 @@ from surpyval.utils.validation import (
     check_option,
     warn_past_tested,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: What a growth model's fit says when given a SurpyvalData.
 _COUNTS_NOT_ROWS = (
@@ -590,7 +590,10 @@ class DiscreteGrowthModel(SerialisableMixin):
         above one half is the other side's at ``1 - alpha_ci``
         (``signed_side``)."""
         level, side = signed_side(alpha_ci, bound)
-        out = self._lr(where, float(r_hat), critical_value(level, side))
+        crit = critical_value(level, side)
+        out = self._lr(where, float(r_hat), crit)
+        if crit > 0 and set(self._fitter.unit_params) == set(self.param_names):
+            out = self._lr_further(where, out, crit)
         return out[::-1] if side != bound else out
 
     def _bootstrap(
@@ -701,6 +704,70 @@ class DiscreteGrowthModel(SerialisableMixin):
                 stacklevel=caller_stacklevel(),
             )
         return out
+
+    def _lr_further(
+        self, stage: float, out: np.ndarray, crit: float
+    ) -> np.ndarray:
+        """``out``, the bounds :meth:`_lr` gives on the reliability at
+        ``stage``, each taken further where a direct search of the
+        likelihood-ratio region reaches further: the least and the
+        greatest reliability at ``stage`` over the parameters whose
+        deviance is at most ``crit`` (Meeker and Escobar 1998, section
+        8.3), by sequential quadratic programming with exact gradients.
+
+        For the Gompertz curves, whose parameters are all in (0, 1) and
+        often estimated at 0 or 1. The profile that :meth:`_lr` follows is
+        searched on their logits, which do not move from there: an upper
+        bound was 0.0117 at 80%, 95% and 99% alike, where the region
+        reaches 0.050, 0.133 and 0.224. The starts are the estimate and
+        each parameter 0.05 to either side of it. A bound is only ever
+        replaced by a point of the region beyond it."""
+        fitter, data = self._fitter, self._d
+        floor = -self.log_likelihood
+        slope = jacobian(lambda p: fitter._curve(p, stage))
+        rise = jacobian(lambda p: fitter._nll_params(p, data))
+        low, high = 1e-9, 1 - 1e-9
+        k = self.params.size
+
+        def room(p: np.ndarray) -> float:
+            gap = crit - 2 * (float(fitter._nll_params(p, data)) - floor)
+            return gap if np.isfinite(gap) else -1e6
+
+        holds = [
+            {
+                "type": "ineq",
+                "fun": room,
+                "jac": lambda p: np.nan_to_num(-2 * rise(p)),
+            }
+        ]
+        if fitter._support(self.params).size:
+            holds.append({"type": "ineq", "fun": fitter._support})
+        shifts = 0.05 * np.vstack([np.zeros(k), np.eye(k), -np.eye(k)])
+        starts = np.clip(self.params + shifts, 0.001, 0.999)
+        found = out.copy()
+        # (a step outside the box, which the search clips, warns)
+        with np.errstate(all="ignore"), ignoring_warnings():
+            for side, sign in enumerate((-1.0, 1.0)):
+                for start in starts:
+                    p = optimize.minimize(
+                        lambda p: -sign * float(fitter._curve(p, stage)),
+                        start,
+                        jac=lambda p: -sign * slope(p),
+                        method="SLSQP",
+                        bounds=[(low, high)] * k,
+                        constraints=holds,
+                        options={"ftol": 1e-12, "maxiter": 200},
+                    ).x
+                    if not (
+                        np.all(np.isfinite(p))
+                        and room(p) >= -1e-7
+                        and np.all(fitter._support(p) >= -1e-9)
+                    ):
+                        continue
+                    r = float(fitter._curve(np.clip(p, low, high), stage))
+                    if sign * (r - found[side]) > 1e-7:
+                        found[side] = r
+        return found
 
     def handbook_lower_bound(self, alpha_ci: float = 0.05) -> float:
         """MIL-HDBK-189C's approximate lower ``1 - alpha_ci`` bound on the

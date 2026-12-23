@@ -13,6 +13,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### Gompertz growth curves: likelihood-ratio bounds on a stage's reliability (23 Dec 2026, #1831)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| No bound a user can ask for goes through the path #1831 found short (`profile_bounds` on a function of a discrete growth model): `param_cb` uses it for parameters only, whose ends were right. The two reliability bounds keep the model's own search. | proposed | That search is the shared one, which is not changed. | done |
+| For `GompertzGrowth` and `ModifiedGompertzGrowth` each end of that own search is taken further by a direct search of the region from the estimate and from 0.05 to either side of it in each parameter (`_lr_further`). | proposed | The profile is searched on the logits of the parameters, which do not move where one is estimated at 0 or 1, as these often are. An upper bound was 0.0117 at 80%, 95% and 99% alike, where the region reaches 0.050, 0.133 and 0.224, with no warning. | done |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)
