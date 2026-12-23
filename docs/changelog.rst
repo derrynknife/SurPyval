@@ -484,6 +484,16 @@ v0.35 (unreleased)
   jumps (#2043).** ``moment``, ``mean`` and ``var`` could be off by up to 0.1%,
   with no warning, where the jump fell between the quantiles the integral is
   split at. Other moments are unchanged.
+- **A formula that cannot compute from a column of text names the column
+  (#2043).** A fit with ``np.log(dose)``, ``I(dose ** 2)`` or ``dose:load``
+  where ``dose`` holds text (a pandas ``string``, ``object`` or ``category``
+  column) failed with formulaic's ``FactorEvaluationError``, or an error of
+  pandas or numpy such as "can't multiply sequence by non-int of type
+  'float'". It is now a ``ValueError`` that names the term and the column,
+  shows a value of it, and says what to do: make it numeric with
+  ``pandas.to_numeric``, or enter it as ``C(dose)``. A prediction names the
+  column in more cases, and no longer blames a column of text that the formula
+  reads correctly.
 
 v0.34 (22 December 2026)
 ------------------------
