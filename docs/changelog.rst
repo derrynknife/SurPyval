@@ -1041,6 +1041,10 @@ v0.35 (unreleased)
   ``values=``, was "outside". For a distribution with two parameters to fit it
   now looks everywhere the held value allows. With more, a value that seems to
   be outside is followed from the estimate, as a bound is.
+- **The mean residual life of a ``Hypoexponential`` is in closed form
+  (#2043).** ``mrl`` is some 500 times faster, and exact, equal rates included.
+  A likelihood-ratio bound on it, ``mrl_cb(method="lr")``, takes seconds where
+  it took minutes: 0.9 s for 95 s on 12 rows with two stages.
 
 v0.34 (22 December 2026)
 ------------------------
