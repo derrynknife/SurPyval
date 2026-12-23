@@ -65,7 +65,11 @@ from surpyval.univariate.binomial_regression import (
 )
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.shapes import numeric_array
-from surpyval.utils.validation import check_alpha_ci, check_bound_method
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -1071,6 +1075,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "cb", method, _CB_METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)
@@ -1405,6 +1410,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = check_bound_method(self, "param_cb", method, _CB_METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             # A one-sided bound above one half is the other side's.
             alpha_ci, bound = signed_side(alpha_ci, bound)

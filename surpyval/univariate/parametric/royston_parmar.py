@@ -1,7 +1,7 @@
 import numpy.typing as npt
 
 from surpyval._parameter_bounds import ParameterBoundsMixin
-from surpyval.utils.validation import check_bound_method
+from surpyval.utils.validation import check_bound_method, warn_past_tested
 
 from . import _royston_bounds
 
@@ -680,6 +680,7 @@ class RoystonParmarModel(
         method = check_bound_method(
             self, "cb", method, ("wald", "lr", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         cov = self.covariance() if method == "wald" else None
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))

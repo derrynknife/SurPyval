@@ -33,6 +33,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 
 from ._likelihood import (
@@ -2178,6 +2179,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         # on a fit held on an edge too: the region is the whole model's,
         # its nodes placed at each point (#1746)
         method = self._bound_method("param_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         aliased = aliased_bound(
@@ -3360,6 +3362,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         (2, 2)
         """
         method = self._bound_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)

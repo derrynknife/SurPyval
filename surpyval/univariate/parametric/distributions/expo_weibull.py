@@ -616,6 +616,25 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             at, inside = best.x, member(best.x)
         return inside
 
+    def _lr_ran_off(self, params: Any) -> str | None:
+        """Why the likelihood-ratio bounds of a fit that ran off, and ended
+        at ``params``, can be short, or ``None``.
+
+        Next to the power law (``_runaway_advice``) the likelihood is flat
+        in ``beta``, and the search for a bound starts there. The members
+        with a ``beta`` of a few units, which the level allows as well, are
+        far away, and the region is narrow on the way to them: on each of 8
+        random samples whose fit had run off there, one or both 95% bounds
+        on the 99% quantile were short, by 0.1% to 13%, with no warning."""
+        _, beta, mu = params
+        if beta > 1 and mu < 1:
+            return (
+                "the fit ran off to a power law (see the fit's warning), and "
+                "the search starts there, so it can miss a part of what the "
+                "level allows"
+            )
+        return None
+
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False
     ) -> str:

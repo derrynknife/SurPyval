@@ -89,6 +89,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 
 from ._maximum import verified_search
@@ -624,6 +625,7 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         method = check_bound_method(
             self, "cb", method, ("bootstrap", "wald", "lr", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         check_option("on", on, ("sf", "R", "ff", "F", "Hf"))
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("bound", bound, BOUNDS)

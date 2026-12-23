@@ -18,8 +18,10 @@ warnings mean, what they cannot see, and how to check a bound yourself.
 In short
 --------
 
-- **At the usual levels, 80% to 99%, a bound that came without a warning is on
-  tested ground.** Above 99% it is not: see `What is tested`_.
+- **From 80% to 99%, a likelihood-ratio bound is right to within 0.1%, or it
+  comes with a warning.** The exceptions are under `Known limits`_, and
+  truncated data are the main one. Past 99% you still get the bound, with a
+  warning to check it: see `What is tested`_.
 - **With few failures (under about 20), use** ``method="lr"``. The default,
   ``method="wald"``, is quick, and at its weakest there.
 - **Read a warning before you use the number.** It says which side is in doubt
@@ -74,6 +76,30 @@ instead.
 What is tested
 --------------
 
+**What SurPyval stands behind.** From 80% to 99% confidence (``alpha_ci`` from
+0.2 to 0.01), a likelihood-ratio bound is within 0.1% of where it should be, or
+SurPyval warns you, apart from the `Known limits`_ below. A bound that breaks
+this is a fault: please
+`report it <https://github.com/derrynknife/SurPyval/issues>`_.
+
+*Where it should be* is the end of the range of values around the estimate that
+the method defines. How often such a range holds the truth is another matter,
+the method's coverage. All of this is said of a fit that reached its maximum
+(``model.maximum`` is ``"verified"``). Where the fit itself warned, take that
+as a warning about its bounds too.
+
+This was measured on random data, against a separate calculation of each range.
+Without truncation, none of 14,100 ends of bounds on 539 fits (13
+distributions, seven regression models) was found wrong with no warning, except
+that 23 were a huge number where there is no end. On truncated data (``tl=``,
+``tr=``) about one fit in 50 had a wrong one. Both are the first entries of the
+`Known limits`_.
+
+It stops at 99% for two reasons. That is where the tests are. And further out
+the method itself is a rough approximation at the sample sizes most people
+have: the answer rests on the shape of the model where there are no data. Past
+99% you still get the bound, and a warning that says how to check it.
+
 **The calculation.** Every model in the test suite that has bounds is asked
 for them at 80%, 95% and 99%, two-sided and one-sided, and each answer is
 checked for what any bound must do: hold the estimate, widen as the level
@@ -92,9 +118,8 @@ of the intervals that hold the truth is counted, mostly at 90% and 95%.
 **What is not tested:**
 
 - *Levels above 99%.* Some bounds there are right to many digits, others are
-  not. So far out, there is little evidence behind either the method or the
-  arithmetic: the answer rests on the shape of the model where there are no
-  data.
+  not. Every likelihood-ratio bound asked for there says that it is past the
+  tested levels.
 - *Every combination.* Each model is tested on its own kind of data, with a
   few variations. A fit that combines, say, an offset, truncation, weights and
   covariates may be the first of its kind.
@@ -127,6 +152,10 @@ likelihood-ratio bound is the end of it.
      - The search is known to go wrong at times on this model, or on a fit like
        this one, and nothing showed whether it did here.
      - The same.
+   * - ... *are tested up to 99%, and this one is at* ...
+     - You asked for a level past 99%. The bound may well be right, but nothing
+       has checked it so far out.
+     - The same. Or ask for 99%, if that is enough for your decision.
    * - ... *could not be found; nan is returned*
      - The search failed. There is no number to use.
      - Another ``method=``, or a time or level less far out.
@@ -205,12 +234,15 @@ says less.
 - **An interval is one piece.** Sometimes two separate ranges of values both
   fit the data, and the interval reports only the one around the estimate. It
   is found by walking out from the estimate to the first value that is rejected
-  on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II
-  fit's ``alpha`` on a small data set has the 90% set [2.8, 6.9] and
-  [11.25, 17.92], and the interval [11.25, 17.92] (#1739). Finding every piece
-  would need a global search, which is not done. A bound on a function (``cb``,
-  ``quantile_cb``, ``mean_cb``) is one piece of that function's values in the
-  same way.
+  on each side, as R's ``profile`` and ``confint`` report it. A Kijima-II fit's
+  ``alpha`` on a small data set has the 90% set [2.8, 6.9] and [11.25, 17.92],
+  and the interval [11.25, 17.92]. An ExpoWeibull fitted to few lives can have
+  a second range near a simpler model: on 15 lives, the 80% bounds on the time
+  by which 10% fail were 0.208 and 1.55, and the second range went down to
+  0.130 (#2091). ``bound_check`` calls that lower bound short. Finding every
+  piece would need a global search, which is not done. A bound on a function
+  (``cb``, ``quantile_cb``, ``mean_cb``) is one piece of that function's values
+  in the same way.
 - **It looks outwards only.** A bound that is too far from the estimate is not
   noticed. (``bound_check``, below, does notice.)
 - **It says nothing about coverage.** A bound can be exactly what its method
@@ -318,12 +350,25 @@ answer rests on that parameter, and the data say little about it.
 Known limits
 ------------
 
-These are the shortfalls known when 0.34 was released. A number is the open
-issue's.
+These are the shortfalls known today, and the exceptions to what is said under
+`What is tested`_. A number is the open issue's.
 
 **The number can be short, or meaningless.** Each of these gives a warning when
 it can matter, unless its entry says otherwise:
 
+- *Truncated data* (``tl=``, ``tr=``). A likelihood-ratio bound can stop short,
+  with no warning, where the data also allow a simpler model that the family
+  only tends to (a Pareto for a ``Weibull``, say). It takes few failures, as a
+  rule. Of 657 fits of 13 distributions to random truncated samples, 12 had
+  such a bound: on 8 lives a 95% lower bound on ``sf`` was 0.126 where the range
+  reaches 0.050. Of 82 regressions, two had one. ``bound_check`` shows most of
+  them, not all: on truncated data its "agrees" can be wrong too. Compare the
+  bound with ``method="bootstrap"`` (#2100).
+- *A huge number for "no bound", or a tiny one for 0.* Where the data set no
+  limit on one side, the search can stop at a very large number (from a hundred
+  times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
+  for a shape). Read these as no upper or no lower bound. There is not always a
+  warning.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
@@ -352,8 +397,7 @@ it can matter, unless its entry says otherwise:
   refit at each end, and moves a good deal from one ``random_state`` to
   another; at a higher level it is still that refit, and stops growing. Every
   such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
-  leaves about ten refits beyond each end, and ten times as many at 99.9%
-  (#1907).
+  leaves about ten refits beyond each end, and ten times as many at 99.9%.
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
@@ -373,9 +417,14 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
-- *CrowAMSAA with an inverse Gaussian frailty.* Above 99%, the likelihood-ratio
-  upper bound on the cumulative incidence can be a number like 1e151. Read it
-  as "no upper bound" (#1863).
+- *Zero-inflated regressions.* The likelihood-ratio lower bound on a quantile
+  can stop short of 0 where 0 is right: the data allow so many zeros at that row
+  that the quantile is one of them. On one data set the 99% lower bound on the
+  median was 0.03 (#2082).
+- *Cure regressions.* At a probability that the fitted share of units that ever
+  fail does not reach, the quantile is infinite, and so is its upper bound. The
+  likelihood-ratio lower bound is then ``nan``, with a warning, even where the
+  data do allow a finite one.
 - *The 4-parameter Beta* (``Beta4``) *fitted to interval-censored data.* A
   likelihood-ratio bound on a function can stop short: on 60 values known to
   0.1, whose likelihood is highest with the upper end at infinity, the 80%
@@ -400,18 +449,25 @@ it can matter, unless its entry says otherwise:
   miss a part of what the level allows. On 8 lives, the 95% upper bound on the
   time by which 80% fail was 28.76, where the region reaches 29.88; on 23 units,
   the 80% bounds on the time by which 10% fail were 3.47 and 5.35, where the
-  power law alone allows 2.10 to 5.56. Every such bound says that it can be
-  short, and ``bound_check`` shows whether it is
+  power law alone allows 2.10 to 5.56. A fit that ran all the way to the power
+  law ("No finite maximum") has the same fault from the other side: on another 8
+  lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
+  region reaches 26.5. Every such bound says that it can be short, and
+  ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
+  (``sf`` past the last failure): there, hold values above it with ``values=``
   (:doc:`univariate/expo_weibull`).
-- *ExpoWeibull,* where the data allow its other limit, a Fréchet distribution.
-  A likelihood-ratio bound on a function that ends there is a little short,
-  with no warning: by 0.14% of its value at the most on the bounds measured
-  (#2084).
+- *ExpoWeibull,* where the data allow one of its two limits, a Fréchet
+  distribution or a power law that ends. A likelihood-ratio bound on a function
+  that ends there can be a little short, with no warning: by up to 0.23% of its
+  value on the bounds measured (#2084).
 
 **Slow:**
 
 - *ExponentialAH.* A likelihood-ratio ``rmst_cb`` may not finish in minutes
   where the bound is the whole of the time restricted to (#2008).
+- *RoystonParmarPO.* A likelihood-ratio ``mean_cb`` takes minutes: about four
+  for 20 lives, and on one data set it was not back after an hour. A bound on
+  a function at a time, or on a quantile, takes seconds.
 
 **Not checked after the search,** though no wrong number is known:
 

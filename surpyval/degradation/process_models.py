@@ -94,6 +94,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -1785,6 +1786,7 @@ class FirstPassageProcessModel(
         names = self.covariance_names
         check_option("name", name, names)
         method = self._check_method("param_cb", method)
+        warn_past_tested(alpha_ci, method)
         idx = names.index(name)
         if method == "lr":
             from . import _process_bounds as bounds_of
@@ -1877,6 +1879,7 @@ class FirstPassageProcessModel(
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         x_arr = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x_arr).ravel()
         shape = x_arr.shape + ((2,) if bound == "two-sided" else ())

@@ -32,6 +32,7 @@ import surpyval
 from surpyval import JointPH, Weibull, WeibullJointPH
 from surpyval._bootstrap import Resample, Resampling, percentile_interval
 from surpyval.degradation import LinearPath
+from surpyval.tests._helpers import PAST_TESTED
 from surpyval.tests.conformance.registry_fixtures import (
     JOINT_ITEM,
     joint_data,
@@ -753,6 +754,7 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     assert model.maximum == "verified"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", PAST_TESTED)
         upper = model.cb(
             [250.0],
             markers={0.0: 3.0, 60.0: 3.3, 120.0: 3.4},

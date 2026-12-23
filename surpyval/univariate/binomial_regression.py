@@ -48,7 +48,11 @@ from surpyval.serialisation import (
     declared_to_dict,
 )
 from surpyval.utils.dataframe import fit_from_columns, named_columns
-from surpyval.utils.validation import check_alpha_ci, check_bound_method
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    warn_past_tested,
+)
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -870,6 +874,7 @@ class BinomialRegressionModel(SerialisableMixin):
         if bound not in _BOUNDS:
             raise ValueError(f"bound must be one of {_BOUNDS}, got {bound!r}.")
         method = self._checked_method(method, name)
+        warn_past_tested(alpha_ci, method, depth=1)
         tail = alpha_ci / 2.0 if bound == "two-sided" else alpha_ci
         q = float(stats.norm.ppf(1.0 - tail))
         value = A @ self._bs

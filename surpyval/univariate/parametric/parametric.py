@@ -76,6 +76,7 @@ from surpyval.utils.validation import (
     option_error,
     unit_interval_range,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import (
     caller_stacklevel,
@@ -2221,6 +2222,9 @@ class Parametric(
         edge of its space (0, ``inf``, an end the data set, or the most
         or the least a function can be: an Exponential's density at a
         time has a highest value over its rate), which is not judged;
+        ``"not held"``, an upper bound of 0, or a lower one with all of
+        its space below it: it cannot be held itself, so hold ``values``
+        past it, where one inside the region shows that it is short;
         ``"better fit"``, the held refit fits better than the model, so
         the model is not at its maximum;
         ``"not confirmed"``, the held refit reached no verified maximum.
@@ -2638,6 +2642,7 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
+            warn_past_tested(alpha_ci, method)
             return probability_cb(
                 self, name, alpha_ci, bound, method, n_boot, random_state
             )
@@ -2667,6 +2672,11 @@ class Parametric(
             return _exact.param_cb(self, name, alpha_ci, bound)
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr("param_cb", method, bootstrap=True):
+            from ._bound_check import advice
+
+            warn_past_tested(
+                alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
+            )
             return self._param_cb_lr(name, alpha_ci, bound)
         kind = self._boot_kind(method)
         if kind:
@@ -3712,6 +3722,7 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
         self._is_lr("cs_cb", method, bootstrap=True)
+        warn_past_tested(alpha_ci, method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -4552,6 +4563,13 @@ class Parametric(
 
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr("cb", method, bootstrap=True):
+            from ._bound_check import function_advice
+
+            warn_past_tested(
+                alpha_ci,
+                "lr",
+                lambda: function_advice(self, on, t, alpha_ci, bound),
+            )
             return self._cb_lr(t, on, alpha_ci, bound)
         kind = self._boot_kind(method)
         if kind:
@@ -4733,6 +4751,15 @@ class Parametric(
             probs, "quantile_cb", closed=False
         )
         ok = ~outside & ~np.isnan(probs)
+        from ._bound_check import function_advice
+
+        warn_past_tested(
+            alpha_ci,
+            method,
+            lambda: function_advice(
+                self, "quantile", probs[ok], alpha_ci, bound
+            ),
+        )
         if not ok.all():
             out = np.full(
                 probs.shape + ((2,) if bound == "two-sided" else ()), np.nan
@@ -4767,8 +4794,6 @@ class Parametric(
             return self._quantile_cb_exact(probs, alpha_ci, bound)
         if self._is_lr("quantile_cb", method, bootstrap=True):
             from surpyval._likelihood_ratio.check import bound_as_asked
-
-            from ._bound_check import function_advice
 
             instead = function_advice(self, "quantile", probs, alpha_ci, bound)
             with bound_as_asked(instead=instead):
@@ -4896,6 +4921,7 @@ class Parametric(
             from ._bound_check import function_advice
 
             instead = function_advice(self, "mean", None, alpha_ci, bound)
+            warn_past_tested(alpha_ci, "lr", lambda: instead)
             with bound_as_asked(instead=instead):
                 out = self._lr_summary("mean", [None], alpha_ci, bound)
             return out[0]
@@ -5055,6 +5081,7 @@ class Parametric(
         self._check_summary_cb(alpha_ci, bound, "mrl_cb", method)
         # (the name is checked whether or not any bound is finite)
         self._is_lr("mrl_cb", method, bootstrap=True)
+        warn_past_tested(alpha_ci, method)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         if self._is_exact("mrl_cb", method, bootstrap=True):
             from . import _exact
@@ -5425,6 +5452,7 @@ class Parametric(
             )
         self._refuse_weighted_method(method, bootstrap=True)
         if self._is_lr("rmst_cb", method, bootstrap=True):
+            warn_past_tested(alpha_ci, "lr")
             out = onp.full((t.size, 2 if bound == "two-sided" else 1), 0.0)
             for i, tau_i in enumerate(t):
                 if onp.isnan(tau_i):
@@ -6961,6 +6989,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
                 # (the plot's band is drawn as the bound is, and an offset
@@ -7122,6 +7151,8 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            if plot_bounds:
+                warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(
                 heuristic=heuristic, alpha_ci=alpha_ci, method=method
             )

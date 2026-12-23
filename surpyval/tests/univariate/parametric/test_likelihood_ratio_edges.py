@@ -891,6 +891,26 @@ def test_lr_bounds_after_restoring_with_the_data():
     )
 
 
+@pytest.mark.parametrize("kind", ["plain", "offset"])
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        lambda m: m.cb([18.0, 22.0], method="lr"),
+        lambda m: m.cb([22.0], on="Hf", bound="upper", method="lr"),
+        lambda m: m.param_cb("beta", method="lr"),
+        lambda m: m.quantile_cb(0.2, method="lr"),
+        lambda m: m.mean_cb(method="lr"),
+    ],
+    ids=["cb", "one-sided cb", "param_cb", "quantile_cb", "mean_cb"],
+)
+def test_any_lr_bound_can_be_the_first_asked_of_a_restored_fit(bounds, kind):
+    # Each asks for the data itself: the one asked first has to
+    x = 15 + 10 * np.random.default_rng(4).weibull(2.0, 14)
+    model = W.fit(x, offset=kind == "offset")
+    restored = surv.from_dict(model.to_dict(with_data=True))
+    np.testing.assert_allclose(bounds(restored), bounds(model), rtol=1e-6)
+
+
 def test_652_lr_hf_band_far_in_the_tail_contains_the_estimate():
     # The sf, ff and Hf bands are one band on the logit of sf, which has
     # no room past sf = 1e-308: the Hf band was [inf, inf] around Hf(1e6)

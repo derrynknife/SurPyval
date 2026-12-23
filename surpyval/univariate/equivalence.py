@@ -125,10 +125,12 @@ from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.units import takes_unit
 from surpyval.utils.validation import (
     BOUNDS,
+    ask_for_99_percent,
     check_alpha_ci,
     check_bound_method,
     check_option,
     option_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -2154,6 +2156,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         method = check_bound_method(
             self, "param_cb", method, ("wald", "lr", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         i = self._index(name)
         if method == "lr":
             out = _equivalence_bounds.lr_param_cb(self, name, alpha_ci, bound)
@@ -2327,6 +2330,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_cb(method, on, "cb")
+        warn_past_tested(alpha_ci, method)
         xb = np.asarray(x, dtype=float)
         flat = xb.ravel()
         if flat.size == 0:
@@ -2372,6 +2376,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         method = self._check_cb(method, on, "cb_at_usage")
+        warn_past_tested(alpha_ci, method)
         tb, rb, shape = _broadcast(x, rate)
         if tb.size == 0:
             return np.empty(shape + ((2,) if bound == "two-sided" else ()))
@@ -2426,6 +2431,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
             method,
             ("wald", "lr", "bootstrap", "bca"),
         )
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         pb, rb, shape = _broadcast(p, rate)
@@ -2619,6 +2625,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 return text
         if not (np.isfinite(lo) and np.isfinite(hi) or hi == np.inf):
             return text
+        warn_past_tested(alpha_ci, method, instead=ask_for_99_percent)
         return f"{text} ({level} CI {lo:.4g} to {hi:.4g})"
 
     def __repr__(self) -> str:

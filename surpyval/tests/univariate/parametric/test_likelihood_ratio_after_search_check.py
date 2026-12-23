@@ -26,6 +26,7 @@ from surpyval._likelihood_ratio.check import (
 )
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.tests._helpers import (
+    PAST_TESTED,
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
 )
@@ -35,10 +36,13 @@ _UNCONFIRMED = "is not confirmed as the region's extreme"
 
 
 def _call(f):
+    """The call's value and what it warned, less the warning on a level
+    past 99%, which says nothing of the search."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         out = np.asarray(f(), dtype=float)
-    return out, [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    return out, [m for m in said if PAST_TESTED not in m]
 
 
 def _unconfirmed(messages):

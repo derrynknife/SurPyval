@@ -41,6 +41,15 @@ v0.35 (unreleased)
 
 **Changed.**
 
+- **How far a likelihood-ratio bound can be trusted is written down, and one
+  past 99% says so (#2067).** From 80% to 99% confidence, a likelihood-ratio
+  bound is right to within 0.1%, or it comes with a warning, apart from the
+  known limits listed in :doc:`Trusting a Bound`, of which truncated data are
+  the main one. Past 99% (``alpha_ci`` below 0.01, one-sided or two-sided) you
+  still get the bound, and now one warning a call: that these bounds are tested
+  up to 99%, and the ``bound_check`` call that checks this one, where there is
+  one. No bound changes, and Wald and bootstrap bounds do not give it. Code
+  that turns warnings into errors and asks for more than 99% should allow it.
 - **A Uniform's likelihood-ratio bounds on complete data come from a formula,
   not a search (#2066).** The likelihood region of ``n`` exact times is a
   triangle in ``(a, b)``, so ``param_cb``, ``cb`` (every ``on``),
@@ -108,6 +117,27 @@ v0.35 (unreleased)
     every finite likelihood-ratio bound of a ``Beta4`` with an end not held
     still says that it can be. See "Known limits" in :doc:`Trusting a Bound`.
 
+- **A fit to truncated data says when no estimate is best.** On truncated
+  data some likelihoods keep rising as a rate, scale or shape falls to 0. The
+  fit stopped at a tiny value, and ``maximum`` said ``"verified"`` with no
+  warning: ``Exponential.fit([1.2, 2.5, 7.9, 7.5, 6.1, 7.7, 7.2, 6.9], tr=8)``
+  gave a mean life of 3.5 million. For lives only seen if they end by 8 there
+  is a best rate only where their mean is below 4. It happened to fits of nine
+  families, most often ``Exponential``, ``Gamma``, ``Gompertz`` and
+  ``LogLogistic``. They now warn "No finite maximum", as other such fits do,
+  and ``maximum`` says so. No estimate changes. As for any such fit,
+  ``fit_best`` sets it aside, ``diagnose`` and a prior from it are refused, and
+  bootstrap bounds count such refits in their warning (#2098).
+- **A quantile of an** ``InverseGaussian`` **could end the Python process.**
+  ``InverseGaussian.qf(0.1, 2.3e-308, 11.67)`` stopped Python itself, with
+  nothing to catch, as scipy's ``invgauss`` does where ``mu / lam`` is below
+  about 2e-308. The search behind a likelihood-ratio bound could reach such a
+  value. ``qf`` and ``isf`` no longer ask scipy where ``mu / lam`` is below
+  1e-14: the quantile is worked out from the normal distribution that the
+  inverse Gaussian tends to there, which is exact to rounding. Some quantiles
+  at a ratio of 1e-17 or less were wrong and are now right:
+  ``InverseGaussian.qf(0.4, 1e-19, 1)`` was 1.35e-20 and is 1e-19. At a ratio
+  of 1e-14 or more nothing changes (#2094).
 - **Three more bounds of an additive hazards model warn where they can reach a
   negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
   ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
@@ -128,8 +158,14 @@ v0.35 (unreleased)
   likelihood-ratio bounds could be short with no warning: on 8 lives, the 95%
   upper bound on the time by which 80% fail was 28.76, where the region reaches
   29.88. Each now says that it can be, and gives the ``bound_check`` call that
-  shows whether it is. ``fit_best`` sets such a fit aside, so its choice can
-  change. See :doc:`univariate/expo_weibull`.
+  shows whether it is. So does each bound of a fit that ran all the way to the
+  power law ("No finite maximum"): on another 8 lives, the 95% upper bound on
+  the time by which 99% fail is 16.4, where the region reaches 26.5. Past the
+  last failure such a bound on ``sf`` can be 0 at both ends. ``bound_check``
+  cannot hold an upper bound of 0 itself. It called that side open, and now
+  says to hold values above it with ``values=``. ``fit_best`` sets a fit at a
+  local maximum aside, so its choice can change. See
+  :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is

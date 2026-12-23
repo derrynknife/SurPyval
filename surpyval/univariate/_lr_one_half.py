@@ -151,6 +151,7 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         """``LikelihoodRatioSearches._cb_lr``, at a level that leaves the
         fit out from inside the region (``_lr_asked``) and with a warning
         (``_told``)."""
+        self._ensure_surv_data()
         asked = self._lr_asked(alpha_ci, bound)
         if asked is self:
             out = super()._cb_lr(t, on, alpha_ci, bound)
@@ -171,6 +172,7 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         leaves the fit out from inside the region (``_lr_asked``) and with
         a warning (``_told``)."""
         ask = (fns, alpha_ci, bound, what, scale, limit_fns)
+        self._ensure_surv_data()
         asked = self._lr_asked(alpha_ci, bound)
         if asked is self:
             out = super()._summary_cb_lr(*ask)

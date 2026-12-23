@@ -65,6 +65,7 @@ from surpyval.utils.validation import (
     check_alpha_ci,
     check_bound_method,
     check_option,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1713,6 +1714,7 @@ class _PanelMultiStateBase(ParameterBoundsMixin, SerialisableMixin):
         array([0.299, 2.539])
         """
         method = check_bound_method(self, "param_cb", method, _METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("param_cb")
         if method != "wald":
@@ -2883,6 +2885,7 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.041, 0.639])
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
@@ -2963,6 +2966,7 @@ class PanelMultiState(_PanelMultiStateBase):
         array([0.394, 3.346])
         """
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")
         rows = np.zeros((1, len(self.covariate_names)))
@@ -3347,6 +3351,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         at the same covariates ``Z``).
         """
         method = check_bound_method(self, "cb", method, _METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("cb")
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
@@ -3388,6 +3393,7 @@ class PanelMultiStateRegression(_PanelMultiStateBase):
         :meth:`PanelMultiState.sojourn_cb`, ``method``, ``n_boot`` and
         ``random_state`` included)."""
         method = check_bound_method(self, "sojourn_cb", method, _METHODS)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             self._refuse_lr_no_maximum("sojourn_cb")
         if method != "wald":

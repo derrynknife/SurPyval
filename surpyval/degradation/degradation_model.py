@@ -40,6 +40,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     warn_outside_unit_interval,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -1825,6 +1826,7 @@ class DegradationModel(SerialisableMixin):
         method = check_bound_method(
             self, "induced_cb", method, ("lr", "wald", "bootstrap", "bca")
         )
+        warn_past_tested(alpha_ci, method)
         return induced_cb(
             self, x, on, alpha_ci, bound, method, n_boot, random_state, given
         )
