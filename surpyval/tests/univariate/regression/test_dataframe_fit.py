@@ -349,3 +349,62 @@ def test_prediction_names_the_text_column_a_formula_computes_from(formula):
     rows = df.head(2).assign(dose=pd.Series(["2", "low"], dtype="string"))
     with pytest.raises(ValueError, match="Column 'dose' of Z .* has 'low'"):
         model.sf(5.0, rows)
+
+
+@pytest.mark.parametrize(
+    "formula, said",
+    [
+        ("C(g, contr.treatment('zz'))", "not among the provided levels"),
+        ("I((g == 'x') * when)", "."),
+        ("I((g == 'x') * (when - when.min()) + when)", "."),
+        ("I(load[g == 'x'])", "."),
+        ("I(np.dot(load, [1, 2]) * (g == 'x'))", "."),
+        ("I(g.str.len() / None)", "NoneType"),
+    ],
+)
+def test_a_text_column_read_correctly_is_not_blamed(formula, said):
+    # The factor fails with numbers in place of ``g`` too.
+    df = _text_frame("string")
+    df["when"] = pd.date_range("2026-01-01", periods=len(df))
+    with pytest.raises(Exception, match=said) as failure:
+        WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+    assert "holds text" not in str(failure.value)
+    assert "hold text" not in str(failure.value)
+
+
+def test_only_the_text_columns_that_fail_are_named():
+    df = _text_frame("string").assign(size=["1", "2", "3"] * 8)
+    formula = "I((g == 'x') + np.log(dose) + np.log(size))"
+    with pytest.raises(ValueError, match="hold text") as refusal:
+        WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+    assert "column(s) 'dose' (it has '1'), 'size' (it has '1')" in str(
+        refusal.value
+    )
+    formula = "C(g, contr.treatment('x')) + np.log(dose)"
+    with pytest.raises(ValueError, match="term 'np.log\\(dose\\)'"):
+        WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+
+
+@pytest.mark.parametrize("name", ["max", "str", "type"])
+def test_a_text_column_named_as_a_builtin(name):
+    df = _text_frame("string")
+    df[name] = ["1", "n/a", "3"] * 8
+    with pytest.raises(ValueError, match=f"'{name}' \\(it has 'n/a'\\)"):
+        WeibullPH.fit_from_df(df, x_col="t", formula=f"I({name}.astype(int))")
+
+
+def test_prediction_blames_the_text_that_fails():
+    df = _text_frame("string")
+    model = WeibullPH.fit_from_df(
+        df, x_col="t", formula="C(g, contr.treatment('x')) + np.log(load)"
+    )
+    row = df.iloc[1:2]  # (without the reference level)
+    with pytest.raises(Exception, match="'load' is not defined"):
+        model.sf(5.0, row.drop(columns="load"))
+    with pytest.raises(ValueError, match="Column 'load' .* has 'low'"):
+        model.sf(5.0, row.assign(load="low"))
+    model = WeibullPH.fit_from_df(df, x_col="t", formula="I(load)")
+    for dtype in ("object", "category"):
+        load = pd.Series(["2", "low", "3"], dtype=dtype)
+        with pytest.raises(ValueError, match="Column 'load' of Z"):
+            model.sf(5.0, df.head(3).assign(load=load))

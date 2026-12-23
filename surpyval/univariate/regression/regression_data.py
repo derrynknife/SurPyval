@@ -22,17 +22,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-from formulaic import Formula, ModelSpec, SimpleFormula
-from formulaic.errors import (  # type: ignore[import-untyped]
-    FactorEvaluationError,
-)
+from formulaic import Formula, ModelSpec
 from formulaic.parser.types import (  # type: ignore[import-untyped]
     Factor,
     Term,
-)
-from formulaic.utils.variables import (  # type: ignore[import-untyped]
-    Variable,
-    get_required_variables,
 )
 
 from surpyval.serialisation import Entry
@@ -486,8 +479,11 @@ def design_matrix_from_df(
             model_matrix, model_spec = formula_model_matrix(formula, df)
             model_matrix = drop_intercept(model_matrix)
             Z = np.asarray(model_matrix, dtype=float)
-        except _FACTOR_ERRORS as error:
-            text = _text_column_error(formula, df)
+        except Exception as error:
+            try:
+                text = _text_column_error(formula, df)
+            except Exception:  # (the search never hides what it explains)
+                text = None
             if text is None:
                 raise
             raise text from error
@@ -775,21 +771,32 @@ def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
     (:func:`~surpyval.utils.formula_model_matrix`, without the intercept),
     naming the column where it fails on one that holds text and is used in
     a computation (``np.log(load)``)."""
-    model_matrix = None
-    try:
-        model_matrix = formula_model_matrix(model_spec, Z)[0]
+    materialised = False
+
+    def compute(rows: pd.DataFrame) -> npt.NDArray:
+        nonlocal materialised
+        materialised = False
+        model_matrix = formula_model_matrix(model_spec, rows)[0]
+        materialised = True
         return np.asarray(drop_intercept(model_matrix), dtype=float)
+
+    try:
+        return compute(Z)
     except Exception as error:
         # A ValueError of the materialisation is an unknown level's, which
-        # names its column; one after it is a text that is no number.
-        if model_matrix is None and isinstance(error, ValueError):
+        # names its column; one after it is a text that is no number. An
+        # unknown name is a column that is not there.
+        if (isinstance(error, ValueError) and not materialised) or isinstance(
+            error.__cause__, NameError
+        ):
             raise
-        cause = _text_cause(model_spec.formula, Z)
-        if cause is not None:
-            column, value = next(iter(cause[1].items()))
+        computed = [
+            str(expr)
+            for expr, (kind, _state) in model_spec.encoder_state.items()
+            if kind is Factor.Kind.NUMERICAL
+        ]
+        for column, value in _text_causes(compute, computed, Z).items():
             raise _not_numbers(column, value) from error
-        if not _is_computing_error(error):
-            raise
         for column in _numeric_variables(model_spec)[1]:
             if column not in Z.columns or _is_time(Z[column]):
                 continue
@@ -799,98 +806,50 @@ def _formula_rows(model_spec: Any, Z: pd.DataFrame) -> npt.NDArray:
         raise
 
 
-#: What a formula's factor raises on a column it cannot compute from: the
-#: last is pyarrow's, for a pandas ``string`` column.
-_COMPUTING_ERRORS = (TypeError, ValueError, NotImplementedError)
-_FACTOR_ERRORS = (*_COMPUTING_ERRORS, FactorEvaluationError)
+def _text_causes(
+    compute: Callable[[pd.DataFrame], Any],
+    expressions: list[str],
+    df: pd.DataFrame,
+) -> dict[str, str]:
+    """The columns of text in ``df``, of those named in ``expressions``,
+    because of which ``compute(df)`` fails, each with a value of it (one
+    that spells no number, if there is one).
 
-
-def _is_computing_error(error: BaseException | None) -> bool:
-    """Whether ``error`` is one that a computation on text gives, itself
-    or as ``formulaic`` wraps it (an unknown name, say, is not)."""
-    if isinstance(error, FactorEvaluationError):
-        error = error.__cause__
-    return isinstance(error, _COMPUTING_ERRORS)
-
-
-def _text_cause(
-    formula: Any, df: pd.DataFrame
-) -> tuple[str, dict[Any, str], BaseException] | None:
-    """The term of ``formula`` that cannot be computed from a column of
-    ``df`` that holds text, those columns with a value of each, and the
-    failure; ``None`` if there is no such term.
-
-    Asked only once the formula has failed. pandas, numpy or pyarrow then
-    say which operation failed ("can't multiply sequence by non-int"), not
-    on which column. Each factor that reads a column of text is computed
-    on its own, and then each term, as a pandas ``string`` column is
-    itself read as numbers and fails only where it is multiplied
-    (``s:load``). A factor that codes its column as categories is not the
-    cause.
+    A column is one only where that is checked: ``compute`` works with
+    numbers in place of every such column, and fails with this one's text
+    put back. So a column read correctly (``g == "x"``) is not blamed for
+    what fails beside it, nor any column for an error that numbers do not
+    cure (a reference level that is not there).
     """
+
+    def works(rows: pd.DataFrame) -> bool:
+        try:
+            with ignoring_warnings():
+                compute(rows)
+        except Exception:
+            return False
+        return True
+
     text = {}
     for column in df.columns:
-        values = df[column]
-        if isinstance(values, pd.Series):
-            strings = [v for v in values if isinstance(v, str)]
+        if not isinstance(column, str) or df[column].ndim > 1:
+            continue
+        named = rf"(?<![\w.]){re.escape(column)}(?!\w)"
+        if any(re.search(named, e) for e in expressions):
+            strings = [v for v in df[column] if isinstance(v, str)]
             if strings:
                 text[column] = next(
                     (v for v in strings if not _spells_number(v)), strings[0]
                 )
-    terms = Formula(formula)
-    if not text or not isinstance(terms, SimpleFormula):
-        return None
-    for term in terms:
-        suspects: dict[Any, str] = {}
-        for factor in term.factors:
-            read = _factor_variables(factor)
-            columns = {c: value for c, value in text.items() if c in read}
-            if not columns:
-                continue
-            kind, failure = _compute_term(Term([factor]), df)
-            if failure is not None:
-                return str(factor), columns, failure
-            if kind is not Factor.Kind.CATEGORICAL:
-                suspects.update(columns)
-        if suspects:
-            _, failure = _compute_term(term, df)
-            if failure is not None:
-                return str(term), suspects, failure
-    return None
-
-
-def _factor_variables(factor: Factor) -> set[str]:
-    """The names that a factor of a formula reads. ``formulaic``'s own list
-    is empty for its transforms (``center(s)``, ``bs(s, df=4)``), so the
-    expression is read here too, without the functions it calls."""
-    names = {str(v) for v in factor.required_variables}
-    if factor.eval_method == Factor.EvalMethod.PYTHON:
-        names.update(
-            str(v.root)
-            for v in get_required_variables(factor.expr)
-            if v.root != v or v.roles != {Variable.Role.CALLABLE}
-        )
-    return names
-
-
-def _compute_term(
-    term: Term, df: pd.DataFrame
-) -> tuple[Any, BaseException | None]:
-    """The kind of the first factor of ``term`` computed alone on ``df``,
-    and the error where that failed as a computation on text does."""
-    try:
-        with ignoring_warnings():
-            matrix = Formula([term]).get_model_matrix(
-                df.reset_index(drop=True)
-            )
-            np.asarray(matrix, dtype=float)
-    except Exception as error:
-        if not _is_computing_error(error):
-            return None, None
-        wrapped = isinstance(error, FactorEvaluationError)
-        return None, error.__cause__ if wrapped else error
-    kinds = [kind for kind, _ in matrix.model_spec.encoder_state.values()]
-    return (kinds[0] if kinds else None), None
+    # (few different values: a categorical term has a column for each)
+    numbered = 1.0 + np.arange(len(df)) % 16 / 16
+    if not text or not works(df.assign(**dict.fromkeys(text, numbered))):
+        return {}
+    return {
+        column: value
+        for column, value in text.items()
+        if not works(df.assign(**{c: numbered for c in text if c != column}))
+    }
 
 
 def _spells_number(value: str) -> bool:
@@ -903,15 +862,42 @@ def _spells_number(value: str) -> bool:
 
 def _text_column_error(formula: Any, df: pd.DataFrame) -> ValueError | None:
     """The error of a fit whose ``formula`` cannot be computed from a
-    column of ``df`` that holds text, which it names, or ``None`` if that
-    is not why it failed (:func:`_text_cause`)."""
-    cause = _text_cause(formula, df)
-    if cause is None:
-        return None
-    term, columns, failure = cause
+    column of ``df`` that holds text, naming the term and the column, or
+    ``None`` if that is not known to be why it failed.
+
+    Asked only once the formula has failed. pandas, numpy or pyarrow then
+    say which operation failed ("can't multiply sequence by non-int"), not
+    on which column. Each factor is computed on its own and then each term,
+    as a pandas ``string`` column is itself read as numbers and fails only
+    where it is multiplied (``s:load``).
+    """
+    df = df.reset_index(drop=True)
+    for term in Formula(formula):
+        for part in [*(Term([f]) for f in term.factors), term]:
+
+            def compute(rows: pd.DataFrame, part: Any = part) -> None:
+                matrix = Formula([part]).get_model_matrix(rows)
+                np.asarray(matrix, dtype=float)
+
+            try:
+                with ignoring_warnings():
+                    compute(df)
+                continue
+            except Exception as error:
+                failure = error.__cause__ or error
+            names = [factor.expr for factor in part.factors]
+            columns = _text_causes(compute, names, df)
+            if columns:
+                return _text_not_computed(str(part), columns, failure)
+    return None
+
+
+def _text_not_computed(
+    term: str, columns: dict[str, str], failure: BaseException
+) -> ValueError:
     has = ", ".join(f"{c!r} (it has {str(v)!r})" for c, v in columns.items())
     first = next(iter(columns))
-    name = first if str(first).isidentifier() else f"`{first}`"
+    name = first if first.isidentifier() else f"`{first}`"
     return ValueError(
         f"The formula term {term!r} cannot be computed from the "
         f"column(s) {has}, which hold text ({type(failure).__name__}: "
