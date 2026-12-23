@@ -1182,16 +1182,16 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     out = way * (stops - psi_hat)
                 far = asked & np.isfinite(stops) & (out > WALK[-1])
                 for i in map(int, np.flatnonzero(far)):
-                    nearer, ends = None, out[i] < np.log(_FAR_QUANTILE)
+                    nearer, closes = None, out[i] < np.log(_FAR_QUANTILE)
                     if closed is not None:
                         side = FarEnd(
                             self, partial(psi_of, i), free, crit, way
                         )
                         nearer, sure = side.find(stops[i])
-                        ends = ends and sure
+                        closes = closes and sure
                     if nearer is not None:
                         bounds[i] = value(nearer)
-                    elif not ends:
+                    elif not closes:
                         unsettled = sorted({*unsettled, i})
         return lower, upper, failed, unsettled
 
