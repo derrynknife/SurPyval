@@ -931,6 +931,15 @@ v0.35 (unreleased)
   is refused by the few that answered it (the ``summary`` of the
   Royston-Parmar, additive hazards and Buckley-James models and of two Bayesian
   fits, and ``EquivalenceModel.reading``).
+- **A vine with a pair-copula at the independence end of its family is fitted
+  to its maximum (#2043).** The search could stay at a Clayton's ``theta = 0``
+  or a Gumbel's or Joe's 1 though the likelihood was higher inside (by up to
+  0.31 of log-likelihood in the fits tried), with the warning that the maximum
+  was not verified. The standard errors of such a vine's other pairs could be
+  wrong (0.010 for 0.096); a pair at its end now has none, and the others' are
+  right. A Clayton copula at ``theta = 0`` has a standard error of ``nan``, as
+  its warning says, and so have its Wald bounds (``cb``, ``kendall_tau_cb``),
+  which came from a number with no meaning; ``method="bootstrap"`` gives those.
 
 v0.34 (22 December 2026)
 ------------------------
