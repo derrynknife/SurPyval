@@ -96,40 +96,59 @@ def level_fit():
 
 def test_a_fit_with_q_held_at_0_ends_at_no_false_maximum(level_fit):
     model, limit = level_fit
-    assert model.neg_ll() == pytest.approx(limit.neg_ll(), abs=1e-3)
+    assert model.neg_ll() == pytest.approx(limit.neg_ll(), abs=0.04)
     np.testing.assert_allclose(model.qf(0.9), limit.qf(0.9), rtol=1e-3)
 
 
-@pytest.mark.parametrize("P", [1e-12, 1e-60])
-def test_a_fit_level_in_p_has_the_others_wald_bounds(monkeypatch, P):
-    # The density has no P there: the Hessian was singular, and no bound
-    # was given. (Each search is ended where it starts: where one ends by
-    # itself depends on the processor.)
+@pytest.fixture(scope="module", params=[1e-12, 1e-60])
+def run_to_the_limit(request):
+    """A fit whose searches ended where the density has no P, and the
+    lognormal's. (They are ended there by hand: where one ends by itself
+    depends on the processor.)"""
+    x = np.random.default_rng([31, 4]).uniform(1, 9, 1000)
+    limit = LogNormal.fit(x)
+    at = np.array([*limit.params, 0.0, request.param])
     search = mle._search
 
     def ended(model, fun, derivatives, kept, init, args):
         found = search(model, fun, derivatives, kept, init, args)
-        found.res.x = np.array(init, dtype=float)
-        found.res["fun"] = float(fun(found.res.x, *args))
+        if model.dist is GeneralizedF:  # (not the fit it starts from)
+            found.res.x = np.delete(model.fitting_info["transform"](at), 2)
+            found.res["fun"] = float(fun(found.res.x, *args))
         return found
 
-    monkeypatch.setattr(mle, "_search", ended)
-    x = np.random.default_rng([31, 7]).uniform(1, 9, 1000)
-    limit = LogNormal.fit(x)
-    init = [*limit.params, 0.0, P]
-    with pytest.warns(UserWarning, match="P has no standard error"):
-        model = GeneralizedF.fit(x, init=init, fixed={"Q": 0.0})
-    assert model.params[3] == pytest.approx(P)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(mle, "_search", ended)
+        with pytest.warns(UserWarning, match="P is given as 0.0001"):
+            model = GeneralizedF.fit(x, fixed={"Q": 0.0})
+    return model, limit
+
+
+def test_a_fit_run_to_the_limit_stops_where_p_still_counts(run_to_the_limit):
+    model, limit = run_to_the_limit
+    np.testing.assert_allclose(model.params, [*limit.params, 0.0, 1e-4])
     assert model.maximum == "no finite maximum"
-    errors = model.standard_errors()
-    np.testing.assert_allclose(errors[:2], limit.standard_errors(), rtol=1e-4)
-    assert errors[2] == 0 and np.isnan(errors[3])
+    assert 0 < model.neg_ll() - limit.neg_ll() < 0.04
+
+
+def test_its_wald_bounds_are_the_lognormals(run_to_the_limit):
+    # The Hessian was singular where the search ended, and none was given
+    model, limit = run_to_the_limit
     np.testing.assert_allclose(
-        model.quantile_cb([0.1, 0.9]), limit.quantile_cb([0.1, 0.9]), rtol=1e-4
+        model.quantile_cb([0.1, 0.9]), limit.quantile_cb([0.1, 0.9]), rtol=1e-3
     )
-    np.testing.assert_allclose(
-        model.param_cb("mu"), limit.param_cb("mu"), rtol=1e-4
-    )
+    for name in ("mu", "sigma"):
+        np.testing.assert_allclose(
+            model.param_cb(name), limit.param_cb(name), rtol=1e-3
+        )
     np.testing.assert_allclose(model.cb([2.0]), limit.cb([2.0]), atol=1e-3)
-    with pytest.warns(RuntimeWarning, match="'P' is undefined"):
-        assert np.isnan(model.param_cb("P")).all()
+
+
+def test_its_likelihood_ratio_bounds_are_the_regions(run_to_the_limit):
+    # They were nan, or infinite, from where the search ended. Both ends of
+    # mu's region are at P = 0, found on a grid of P with mu and sigma
+    # worked out at each: the lognormal's.
+    model, limit = run_to_the_limit
+    np.testing.assert_allclose(
+        model.param_cb("mu", method="lr"), [1.447888, 1.518298], rtol=1e-4
+    )

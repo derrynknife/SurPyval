@@ -255,34 +255,29 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         )
         return True
 
-    def _level_parameters(self, params: Any) -> tuple[int, ...]:
-        """P, where the density is the generalised gamma's (``_LARGE_DF``),
-        which has none."""
+    def _off_level(self, params: Any, n: float, held: Any) -> Any:
+        """P moved from where the density is the generalised gamma's
+        (``_LARGE_DF``), which has none, to 1e-4, or less for many units:
+        their log-likelihood is within 0.04 of the limit's there."""
         with onp.errstate(all="ignore"):
             _, s1, s2 = _shapes(float(params[2]), float(params[3]))
-        return (3,) if min(s1, s2) > _LARGE_DF else ()
+        if 3 in held or not min(s1, s2) > _LARGE_DF:
+            return None
+        return onp.array([*params[:3], min(1e-4, 0.3 / n)])
 
-    def _warn_if_level(self, results: dict, fixed: dict) -> bool:
-        params = onp.asarray(results.get("params", []), dtype=float)
-        if (
-            params.size != 4
-            or not onp.all(onp.isfinite(params))
-            or "P" in fixed
-            or not self._level_parameters(params)
-        ):
-            return False
-        held = "fixed={'Q': 0}" if fixed.get("Q") == 0 else ""
-        use = "surpyval.GeneralizedGamma" + (f" with {held}" if held else "")
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        use = "surpyval.GeneralizedGamma"
+        if "Q" in fixed:
+            use += f" with fixed={{'Q': {fixed['Q']:g}}}"
         warn_no_maximum(
             "the GeneralizedF likelihood is highest in its limit as P falls "
-            "to 0, the generalised gamma with the same mu, sigma and Q, and "
-            f"the fit ended there (P = {params[3]:.3g}): the data need no "
-            "fourth parameter",
-            "P has no standard error and no bound; those of the others are "
-            "the generalised gamma's",
+            "to 0, the generalised gamma with the same mu, sigma and Q: the "
+            "data need no fourth parameter",
+            f"The search ran to it, and P is given as "
+            f"{results['params'][3]:.3g}, where the log-likelihood is next "
+            "to the limit's; that P and its standard error are meaningless",
             f"fit {use} instead",
         )
-        return True
 
     def _warn_if_at_ridge_limit(
         self, surv_data: SurpyvalData, results: dict

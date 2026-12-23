@@ -8,6 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -981,11 +982,8 @@ turnbull_estimator, hr
             maximum = "no finite maximum"
         # So does one that ran a parameter to where the likelihood is
         # level in it, at a limit of the family (#2043).
-        if (
-            how == "MLE"
-            and maximum != "no finite maximum"
-            and self._warn_if_level(results, fixed or {})
-        ):
+        if results.pop("_placed", False) and maximum != "no finite maximum":
+            self._warn_of_level(results, fixed or {})
             warning = None
             unverified = False
             maximum = "no finite maximum"
@@ -1148,19 +1146,17 @@ turnbull_estimator, hr
             return alt
         return results
 
-    def _level_parameters(self, params: Any) -> tuple[int, ...]:
-        """The positions of the parameters that the functions no longer
-        depend on at ``params``, at a limit of the family (a
-        GeneralizedF's P next to 0, where its functions are the
-        generalised gamma's): a fit there has no standard error of them,
-        and its covariance is the others'."""
-        return ()
+    def _off_level(
+        self, params: npt.NDArray, n: float, held: Sequence[int]
+    ) -> npt.NDArray | None:
+        """``params`` moved to where the likelihood of ``n`` units still
+        depends on each of them, or ``None`` where it does: next to a
+        limit of the family it can be level in one (a GeneralizedF's P
+        next to 0). None of the positions ``held`` is moved."""
+        return None
 
-    def _warn_if_level(self, results: dict, fixed: dict) -> bool:
-        """Warn, and return ``True``, when a maximum-likelihood fit ended
-        where the likelihood is level in a parameter that was not
-        ``fixed`` (``_level_parameters``)."""
-        return False
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        """Say that a fit was moved by ``_off_level``."""
 
     def _warn_if_at_limit(
         self,

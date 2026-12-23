@@ -2488,20 +2488,7 @@ class Parametric(
         >>> model.standard_errors().round(4)
         array([0.3589, 0.2286])
         """
-        out = standard_errors_of(self.covariance())
-        out[self._level_idx()] = np.nan
-        return out
-
-    def _level_idx(self) -> list:
-        """The parameters that the fit has no standard error of, though its
-        covariance has a zero row for them (``_level_parameters``); none
-        that was fixed."""
-        level = getattr(self.dist, "_level_parameters", None)
-        if level is None or self._covariance is None:
-            return []
-        lead = 1 if self.offset else 0
-        fixed = self._user_fixed_idx()
-        return [i for i in level(self.params) if lead + i not in fixed]
+        return standard_errors_of(self.covariance())
 
     def param_cb(
         self,
@@ -2809,8 +2796,6 @@ class Parametric(
         else:
             p_hat = self.params[idx]
             var = self._core_covariance()[idx, idx]
-            if idx in self._level_idx():
-                var = np.nan
             param_bounds = self.dist.bounds[idx]
 
         check_option("bound", bound, BOUNDS)
