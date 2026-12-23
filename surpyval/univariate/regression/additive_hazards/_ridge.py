@@ -1,7 +1,7 @@
 """The ridge along which an additive hazards likelihood is unbounded.
 
-With a baseline that can concentrate at one time (``RIDGE_PATHS``: the
-Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and Gompertz), the
+With a baseline that can concentrate at one time (``RIDGE_PATHS``: every
+one of SurPyval's of two parameters or more, but for the Beta4), the
 likelihood can have no maximum. Concentrate the baseline at the largest
 exact failure, ``x*``: before it the baseline's hazard and cumulative
 hazard fall to 0, so the units there see the additive term ``beta'Z``
@@ -20,7 +20,8 @@ Both are facts of the data, not of where the fit stopped, and
 linear inequalities has a solution, :func:`_feasible`). The fit is then a
 local maximum, as an offset model's is at its first failure (Smith 1985),
 and its model's ``maximum`` says so. The Exponential's hazard is
-constant, and cannot concentrate.
+constant and the Rayleigh's a line, and cannot concentrate. A joint fit of
+several transitions is judged in ``surpyval.multistate._ridge``.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ class RidgePath:
     ``shape``, the parameter that runs off, which is ``eps ** power``; and
     the path in words."""
 
-    params: Callable[[float, float], tuple[float, float]]
+    params: Callable[[float, float], tuple[float, ...]]
     H: float
     hazard: Callable[[float], float]
     shape: str
@@ -107,6 +108,70 @@ RIDGE_PATHS = {
         -1,
         "shape growing and rate falling to 0, the cumulative hazard at x* "
         "held",
+    ),
+    "LogLogistic": RidgePath(
+        lambda x, eps: (x, 1.0 / eps),
+        _LOG2,
+        lambda x: 0.5 / x,
+        "beta",
+        -1,
+        "alpha at x* and beta growing",
+    ),
+    # (a smallest extreme value's F at mu is 1 / e: H = -log(1 - 1 / e))
+    "GumbelLEV": _on_the_line(
+        float(1.0 - np.log(np.expm1(1.0))), float(1.0 / np.expm1(1.0))
+    ),
+    "InverseGaussian": RidgePath(
+        lambda x, eps: (x, eps**-2.0),
+        _LOG2,
+        lambda x: _NORMAL_HAZARD / x**1.5,
+        "lam",
+        -2,
+        "mu at x* and lam growing",
+    ),
+    "BirnbaumSaunders": RidgePath(
+        lambda x, eps: (eps, x),
+        _LOG2,
+        lambda x: _NORMAL_HAZARD / x,
+        "alpha",
+        1,
+        "beta at x* and alpha falling to 0",
+    ),
+    "Beta": RidgePath(
+        lambda x, eps: (x * eps**-2.0, (1.0 - x) * eps**-2.0),
+        _LOG2,
+        lambda x: _NORMAL_HAZARD / float(np.sqrt(x * (1.0 - x))),
+        "alpha",
+        -2,
+        "alpha and beta growing with the mean at x*",
+    ),
+    # The families of three and four parameters hold a member above on
+    # their own path: a Weibull (an ExpoWeibull's mu and a
+    # GeneralizedGamma's Q at 1), and a LogLogistic (a GeneralizedF's Q at
+    # 0 and P at 1, its shape sqrt(2) / sigma).
+    "ExpoWeibull": RidgePath(
+        lambda x, eps: (x, 1.0 / eps, 1.0),
+        1.0,
+        lambda x: 1.0 / x,
+        "beta",
+        -1,
+        "mu at 1, alpha at x* and beta growing",
+    ),
+    "GeneralizedGamma": RidgePath(
+        lambda x, eps: (float(np.log(x)), eps, 1.0),
+        1.0,
+        lambda x: 1.0 / x,
+        "sigma",
+        1,
+        "Q at 1, mu at log(x*) and sigma falling to 0",
+    ),
+    "GeneralizedF": RidgePath(
+        lambda x, eps: (float(np.log(x)), eps, 0.0, 1.0),
+        _LOG2,
+        lambda x: float(np.sqrt(0.5)) / x,
+        "sigma",
+        1,
+        "Q at 0, P at 1, mu at log(x*) and sigma falling to 0",
     ),
 }
 
@@ -343,6 +408,10 @@ def _feasible(
         broken = np.flatnonzero(~ok)
         order = np.argsort(rows[broken] @ c)[:_ROWS_AT_ONCE]
         kept = np.append(kept, broken[order])
+
+
+#: The name the packages beside this one import it by
+allowed_coefficients = _feasible
 
 
 def _maximise(

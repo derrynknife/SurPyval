@@ -20,14 +20,17 @@ from typing import TYPE_CHECKING, Any, cast
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import brentq
 from scipy.special import expit
 
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     note,
     reports,
+    warn_read_from,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.precision import FAR
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import (
     LikelihoodProblem,
@@ -57,6 +60,14 @@ if TYPE_CHECKING:
 # edge of its range.
 _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
+# How far from the middle of the data, on the log of time, a quantile's
+# bound is looked for in the band on ff (``_quantile_from_band``)
+_FARTHEST_LOG = 600.0
+# ... and how near ``p`` the band is at a bound it meets (it is found to a
+# relative 1e-8 in time, where a jump in the band leaves it 1e-3 off)
+_MEETS = 1e-6
+# ... and how far out on that log an infinite bound is held to check it
+_HELD_FAR = 100.0
 _FLOAT_MAX = float(np.finfo(float).max)
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
@@ -660,9 +671,12 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         if survival:
             to_psi, ends, value = _survival_scale(on, additive)
 
-            def psi_of(i: int, theta: npt.NDArray) -> float:
+            def H_at(i: int, theta: npt.NDArray) -> float:
                 H = model.Hf(x[i : i + 1], rows[i : i + 1], *theta)
-                return to_psi(float(np.asarray(H, dtype=float).reshape(-1)[0]))
+                return float(np.asarray(H, dtype=float).reshape(-1)[0])
+
+            def psi_of(i: int, theta: npt.NDArray) -> float:
+                return to_psi(H_at(i, theta))
 
         else:
             fn = model.hf if on == "hf" else model.df
@@ -678,17 +692,71 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                     return self._density_rows(psi_of, x, rows, crit, want)
             else:
                 ends, value = (_LN_TINY, _LN_MAX), np.exp
-        return self._side_by_side(
+
+        def key_of(i: int) -> tuple:
+            return float(x[i]), rows[i].tobytes()
+
+        kind = "survival" if survival else on
+        found = self._side_by_side(
             psi_of,
             x,
-            lambda i: (float(x[i]), rows[i].tobytes()),
-            "survival" if survival else on,
+            key_of,
+            kind,
             crit,
             ends,
             value,
             want,
             falling=on in ("ff", "Hf"),
         )
+        if on == "Hf" and not additive:
+            return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
+        return found
+
+    def _Hf_tail(
+        self,
+        found: tuple[npt.NDArray, npt.NDArray, list[int], list[int]],
+        H_at: Callable[[int, npt.NDArray], float],
+        x: npt.NDArray,
+        key_of: Callable[[int], tuple],
+        kind: str,
+        crit: float,
+        want: tuple[bool, bool],
+    ) -> tuple[npt.NDArray, npt.NDArray, list[int], list[int]]:
+        """The band ``found`` on ``Hf``, from the survival's scale, with the
+        ends past that scale's (``sf`` = 2.2e-308, ``Hf`` = 708.4) searched
+        on the log of ``Hf(i, theta)``, ``H_at``, as the univariate
+        ``_cb_lr_Hf_tail`` does: they came out as 708.4, or infinite,
+        however far the region goes."""
+        ends = np.array(found[0]), np.array(found[1])
+        failed, unsettled = list(found[2]), list(found[3])
+        most = -_LN_TINY * (1 - 1e-6)
+        for side in (0, 1):
+            at = [
+                int(i)
+                for i in np.flatnonzero(ends[side] >= most)
+                if want[side] and np.isfinite(H_at(int(i), self.params))
+            ]
+            if not at or not self._free():
+                continue
+
+            def psi_of(j: int, theta: npt.NDArray) -> float:
+                return float(np.log(H_at(at[j], theta)))
+
+            *redone, bad, unsure = self._side_by_side(
+                psi_of,
+                x[at],
+                lambda j: key_of(at[j]),
+                f"{kind}/log Hf",
+                crit,
+                (_LN_TINY, _LN_MAX),
+                np.exp,
+                (side == 0, side == 1),
+                falling=False,
+            )
+            ends[side][at] = redone[side]
+            failed += [at[j] for j in bad]
+            unsettled += [at[j] for j in unsure]
+        return ends[0], ends[1], sorted(set(failed)), sorted(set(unsettled))
 
     def _density_rows(
         self,
@@ -898,17 +966,22 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         additive = self.fitted._is_additive()
         to_psi, ends, value = _survival_scale(on, additive)
 
+        def H_at(i: int, theta: npt.NDArray) -> float:
+            return float(np.asarray(H_of(theta), dtype=float).reshape(-1)[i])
+
         def psi_of(i: int, theta: npt.NDArray) -> float:
-            H = np.asarray(H_of(theta), dtype=float).reshape(-1)
-            return to_psi(float(H[i]))
+            return to_psi(H_at(i, theta))
+
+        def key_of(i: int) -> tuple:
+            return (int(i),)
 
         self._path_calls += 1
         kind = f"path-{self._path_calls}"
         try:
-            return self._side_by_side(
+            found = self._side_by_side(
                 psi_of,
                 x,
-                lambda i: (int(i),),
+                key_of,
                 kind,
                 crit,
                 ends,
@@ -916,6 +989,9 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 want,
                 falling=on in ("ff", "Hf"),
             )
+            if on == "Hf" and not additive:
+                return self._Hf_tail(found, H_at, x, key_of, kind, crit, want)
+            return found
         finally:
             # This call's bounds, which no later call can ask for again
             bands = self.__dict__.get("_lr_bands", {})
@@ -1250,6 +1326,197 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             failed += [i] if bad else []
             unsettled += [i] if unsure else []
         return lower, upper, failed, unsettled
+
+    def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
+        """``LikelihoodRatioSearches._lr_param_side``, or the side found
+        about the covariate means (``_side_about_the_means``): first where
+        the baseline at ``Z = 0`` moves too far for the walk here
+        (``_far_from_the_means``), and else where that walk is left open.
+
+        With the covariates far from 0, the scale at ``Z = 0`` moves by
+        ``exp(beta'center)`` as a coefficient moves over its interval. The
+        walk stops where it passes ``FAR`` times its estimate: a WeibullAFT
+        with a covariate near 200 had no upper end on its coefficient, 0.65
+        with the covariate near 0. About the means the likelihood, and so
+        the profile, is the same, and the scale stays near its estimate."""
+        key = self._lr_key(idx, crit, direction)
+        sides = self.__dict__.setdefault("_lr_sides", {})
+        if key in sides:
+            return sides[key]
+        value = None
+        far = self._far_from_the_means(crit)
+        if not far:
+            value = super()._lr_param_side(idx, crit, direction)
+            if key not in self.__dict__.get("_lr_open", {}):
+                return value
+        found = self._side_about_the_means(idx, crit, direction, far)
+        if found is not None:
+            self.__dict__.setdefault("_lr_side_from", {})[key] = found[1]
+            sides[key] = found[0]
+        elif value is None:
+            super()._lr_param_side(idx, crit, direction)
+        return sides[key]
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """``LikelihoodRatioSearches._lr_side_warnings``, of the searches
+        that found the side (a function's are checked as it is found)."""
+        kept = self.__dict__.get("_lr_side_from", {})
+        key = self._lr_key(idx, crit, direction)
+        if key not in kept:
+            super()._lr_side_warnings(name, idx, crit, direction, value)
+        elif kept[key] is not None:
+            kept[key]._lr_side_warnings(name, idx, crit, direction, value)
+
+    def _about_the_means(self) -> RegressionLikelihoodRatio | None:
+        """The searches of the fit about the covariate means behind a model
+        that reports its baseline at ``Z = 0`` (``_fit_centring``);
+        ``None`` where there is none, or these are they."""
+        from ._fit_skeleton import origin_entry
+
+        model = self.fitted
+        if (
+            model._fit_centring is None
+            or origin_entry(model.kind, model.distribution) is None
+        ):
+            return None
+        about = lr_search(model, reported=False)
+        return None if about is self else about
+
+    def _far_from_the_means(self, crit: float) -> bool:
+        """Whether a scale at ``Z = 0`` passes ``FAR`` times its estimate
+        within the region at ``crit``, as the covariance has it. (A
+        location moves by ``beta'center`` itself, which a walk follows.)"""
+        from ._fit_skeleton import origin_entry
+
+        about = self._about_the_means()
+        if about is None or about.hess_inv is None:
+            return False
+        moved = origin_entry(self.fitted.kind, self.fitted.distribution)[0]
+        coords, _ = self._lr_coords()
+        if all(coords[j].kind == "identity" for j in moved):
+            return False
+        return self._scale_reach(about, crit) > np.log(FAR)
+
+    @staticmethod
+    def _scale_reach(about: RegressionLikelihoodRatio, crit: float) -> float:
+        """How far the log of a scale at ``Z = 0`` goes from its estimate
+        within the region at ``crit`` as the coefficients move, as the
+        covariance of the fit about the means has it."""
+        k = about.fitted.k_dist
+        center = np.asarray(about.center, dtype=float)
+        if about.hess_inv is None:
+            return 0.0
+        cov = np.nan_to_num(about.hess_inv[k:, k:])
+        return float(np.sqrt(crit * max(center @ cov @ center, 0.0)))
+
+    def _side_about_the_means(
+        self, idx: int, crit: float, direction: Any, take_open: bool
+    ) -> tuple[float, RegressionLikelihoodRatio | None] | None:
+        """A side of the interval on parameter ``idx`` from the searches
+        about the covariate means, with those searches where the side is
+        one of theirs; ``None`` where they have no end either, but with
+        ``take_open`` a side that they leave open is open.
+
+        A coefficient, and a baseline parameter that the move to ``Z = 0``
+        leaves as it is, has the same profile there. One that it moves is a
+        function of the parameters there, bounded over their region."""
+        from ._fit_skeleton import origin_entry
+
+        about = self._about_the_means()
+        if about is None:
+            return None
+        model = self.fitted
+        moved, move = origin_entry(model.kind, model.distribution)
+        if idx not in moved:
+            value = about._lr_param_side(idx, crit, direction)
+            opened = about.__dict__.get("_lr_open", {})
+            ended = about._lr_key(idx, crit, direction) not in opened
+            if np.isnan(value) or not (ended or take_open):
+                return None
+            return value, about
+        k = model.k_dist
+        coord = self._lr_coords()[0][idx]
+        scales: list[Any] = [coord]
+        nothing = np.ones(k)
+        nothing[idx] = 0.0
+        if coord.kind == "identity" and move(nothing, 1.0)[idx] == 0:
+            # (a Normal's mean, which moves by a factor)
+            hat = abs(float(self.params[idx]))
+            if hat == 0:
+                return None
+            reach = max(self._scale_reach(about, crit), 1.0)
+            least = float(np.log(hat)) - 2.0 * reach * 2.0 ** np.arange(12)
+            # (down to where the smallest normal double is well inside)
+            least = least[: 1 + int(np.sum(least > _LN_TINY - _CLEAR))]
+            scales = [_EitherSideOf0(float(v)) for v in least]
+
+        free = about._free()
+        region = about._lr_region(free, crit)
+        for scale in scales:
+
+            def at_origin(theta: npt.NDArray, scale: Any = scale) -> float:
+                shift = float(np.dot(theta[k:], about.center))
+                return scale.to_u(float(move(theta[:k], shift)[idx]))
+
+            unsure: set[float] = set()
+            with np.errstate(all="ignore"):
+                ends = about._cb_lr_psi_bounds(
+                    at_origin,
+                    free,
+                    crit,
+                    direction < 0,
+                    direction > 0,
+                    scale.ends,
+                    *region,
+                    unsettled=unsure,
+                )
+            end = float(ends[0] if direction < 0 else ends[1])
+            # (at the end of the coordinate the parameter is past the
+            # doubles)
+            most = (1 - 1e-9) * abs(scale.ends[1 if end > 0 else 0])
+            if unsure or not abs(end) < most:
+                return None
+            if scale is coord:
+                return scale.from_u(end), None
+            if abs(end) > _CLEAR:
+                value = scale.from_u(end)
+                small = abs(value) < np.finfo(float).tiny
+                return None if small else (value, None)
+            # (too near 0 for this scale to tell values apart: a small
+            # sample's end can be many times the covariance's reach away)
+        return None
+
+
+#: How many logs above the size below which ``_EitherSideOf0`` is linear an
+#: end must be to be taken from it.
+_CLEAR = 20.0
+
+
+class _EitherSideOf0:
+    """The scale of a value of either sign that moves by factors: the log
+    of its size, to either side of 0, where it is linear below the size
+    ``exp(least)`` (``arcsinh``, taken in logs so that nothing overflows)."""
+
+    def __init__(self, least: float) -> None:
+        self.least = least
+        end = self.to_u(_FLOAT_MAX)
+        self.ends = (-end, end)
+
+    def to_u(self, value: float) -> float:
+        if value == 0 or np.isnan(value):
+            return float(value)
+        size = float(np.log(abs(value))) - self.least
+        u = size + np.log(2.0) if size > 30 else np.arcsinh(np.exp(size))
+        return float(np.copysign(u, value))
+
+    def from_u(self, u: float) -> float:
+        if u == 0:
+            return 0.0
+        size = abs(u)
+        size = size - np.log(2.0) if size > 30 else np.log(np.sinh(size))
+        return float(np.copysign(np.exp(size + self.least), u))
 
 
 def _survival_scale(
@@ -1767,12 +2034,64 @@ def quantile_cb_lr(
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
-    lower, upper, failed, unsettled = search.quantiles(
-        p, rows_c, t_hat, crit, want
-    )
+    # (past an estimated share the quantile is infinite, or 0, at the fit:
+    # there is nothing to search from, and the band on ff has the answer)
+    flat = np.zeros(p.size, dtype=bool)
+    if getattr(model, "_share_kind", None) is not None:
+        edge = float(model.distribution.support[0])
+        flat = np.isposinf(t_hat) | (t_hat == edge)
+    lower = np.full(p.size, np.nan)
+    upper = np.full(p.size, np.nan)
+    failed: list[int] = []
+    unsettled: list[int] = []
+    inside = np.flatnonzero(~flat)
+    if inside.size:
+        lo, hi, bad, unsure = search.quantiles(
+            p[inside], rows_c[inside], t_hat[inside], crit, want
+        )
+        lower[inside], upper[inside] = lo, hi
+        failed = [int(inside[i]) for i in bad]
+        unsettled = [int(inside[i]) for i in unsure]
+    read: list[int] = []
+    for i in np.flatnonzero(flat):
+        for side, out in enumerate((lower, upper)):
+            if not want[side]:
+                continue
+            if (side == 1) == np.isposinf(t_hat[i]):
+                # (the end the quantile is at already: it goes no further)
+                out[i] = t_hat[i]
+                continue
+            found, lost, unsure_there, beyond = _quantile_from_band(
+                search, float(p[i]), rows_c[i : i + 1], crit, side == 1
+            )
+            if not lost:
+                found, sure = _held_to_the_edge(
+                    model,
+                    float(p[i]),
+                    rows[i : i + 1],
+                    found,
+                    crit,
+                    side == 1,
+                    beyond,
+                )
+                unsure_there = unsure_there and not sure
+            out[i] = found
+            if lost:
+                failed.append(int(i))
+            elif unsure_there:
+                read.append(int(i))
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
+    if read:
+        at = sorted({float(p[i]) for i in read})
+        warn_read_from(
+            f"on qf at p = {at}",
+            "the likelihood-ratio bound on ff at the same covariate rows",
+            None,
+            asked_alpha,
+            asked,
+        )
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
@@ -1785,6 +2104,176 @@ def quantile_cb_lr(
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
+
+
+class _Jump(Exception):
+    """The band on ``ff`` jumps across the level sought."""
+
+
+def _quantile_from_band(
+    search: Any, p: float, row: npt.NDArray, crit: float, upper: bool
+) -> tuple[float, bool, bool, tuple[float, float] | None]:
+    """``(bound, failed, unsettled, beyond)``: a side of the likelihood-ratio
+    bound on the quantile at ``p`` and the covariate ``row`` (centred as
+    the searches' are), read from the band on ``ff`` at the same critical
+    value (#2043).
+
+    A quantile is at most ``t`` where ``ff(t)`` is at least ``p``. So its
+    least value over the region is the time at which the greatest ``ff``
+    reaches ``p``, and its greatest (``upper``) the time at which the least
+    does: infinite where that never happens (the region holds no share
+    that can fail of ``p``), and the start of the support where it has at
+    the start (the region holds no share failed there below ``p``).
+
+    Each point of the band is a search of its own, and one that stops
+    short leaves the band with a jump, which the root search takes for
+    its crossing. The bound is unsettled where the band does not meet
+    ``p`` there, or where any point the root search asked for is
+    (:func:`_held_to_the_edge` settles it). At a jump ``beyond`` is the
+    time and the band there on the side that is past ``p``: a point of the
+    region that goes on further than the bound."""
+    edge = float(search.dist.support[0])
+    lost = unsure = False
+    met: list[bool] = []
+
+    def above(y: float) -> float:
+        """The band's side at the time ``edge + exp(y)``, less ``p``."""
+        nonlocal lost, unsure
+        lo, hi, bad, unsettled = search.band(
+            np.array([edge + np.exp(y)]), row, "ff", crit, (upper, not upper)
+        )
+        value = float((lo if upper else hi)[0])
+        lost = bool(bad) or not np.isfinite(value)
+        unsure = bool(unsettled)
+        met.append(unsure)
+        return value - p
+
+    times = np.asarray(search.fitted.data.x, dtype=float) - edge
+    times = times[np.isfinite(times) & (times > 0)]
+    middle = float(np.log(np.median(times))) if times.size else 0.0
+    at = above(middle)
+    step = 1.0
+    ends = [middle, middle]
+    while not lost and step <= _FARTHEST_LOG:
+        # (a step on, each twice the last, to the other side of p)
+        y = middle - step if at > 0 else middle + step
+        beyond = above(y)
+        ends = [ends[1], y]
+        met = met[-2:]
+        if lost or (beyond > 0) != (at > 0):
+            break
+        step *= 2.0
+    else:
+        if not lost:
+            return (edge if at > 0 else np.inf), False, unsure, None
+    if lost:
+        return np.nan, True, False, None
+    low, high = sorted(ends)
+    at_low, at_high = above(low), above(high)
+
+    def narrowed(y: float) -> float:
+        """``above``, and an end to the root search at a jump: the values
+        either side of ``p`` further apart than their times can make
+        them."""
+        nonlocal low, high, at_low, at_high
+        value = above(y)
+        if low < y < high and np.isfinite(value):
+            if (value > 0) == (at_low > 0):
+                low, at_low = y, value
+            else:
+                high, at_high = y, value
+        if high - low < 1e-3 and abs(at_high - at_low) > 1e-2:
+            raise _Jump
+        return value
+
+    try:
+        y = brentq(narrowed, low, high, xtol=1e-8)
+        jumps = not abs(above(y)) <= _MEETS
+    except _Jump:
+        y, jumps = np.nan, True
+    except ValueError:
+        # (the band failed between two times where it had not)
+        return np.nan, True, False, None
+    if not jumps:
+        return edge + float(np.exp(y)), False, any(met), None
+    # (the side of the jump that is within the region)
+    y, value = (low, at_low) if upper else (high, at_high)
+    time = edge + float(np.exp(y))
+    return time, False, True, (time, p + value)
+
+
+def _held_to_the_edge(
+    model: Any,
+    p: float,
+    row: npt.NDArray,
+    bound: float,
+    crit: float,
+    up: bool,
+    beyond: tuple[float, float] | None = None,
+) -> tuple[float, bool]:
+    """``(bound, sure)``: a likelihood-ratio bound on the quantile at ``p``
+    and the covariate ``row`` (as given), checked by refits with the
+    quantile held at it (those of ``bound_check``, which use none of the
+    band's searches), and moved out where the region goes on (``up``: an
+    upper bound). A held refit that fits within ``crit`` is a point of the
+    region, so a bound with one is short, whatever the refit missed; one
+    that fits as well as ``crit`` allows is the edge of its part of the
+    region (``sure``); another part, further out, is not looked for.
+    An infinite bound (or one at the start of the support) is held far out
+    instead.
+
+    A refit follows one part of the region, and the band can have met
+    another: where the band jumped, it is sure only of a bound it moved,
+    and if it finds the band's own point (``beyond``) in the region too."""
+    from surpyval.univariate.parametric._function_check import (
+        NotMet,
+        regression_problem,
+    )
+
+    edge = float(model.distribution.support[0])
+    problem = regression_problem(model, "quantile", p, row)
+    best = float(model.neg_ll())
+    near = 1e-4 * crit + 1e-6
+    refits: dict[float, float] = {}
+
+    def past(y: float) -> float:
+        """How far the refit at ``edge + exp(y)`` is outside the region (a
+        long way, where no parameters bring the quantile there)."""
+        if y not in refits:
+            try:
+                held = problem.hold(edge + float(np.exp(y))).neg_ll
+                refits[y] = min(2.0 * (held - best) - crit, 1e3)
+            except NotMet:
+                refits[y] = 1e3
+        return refits[y]
+
+    way = 1.0 if up else -1.0
+    finite = np.isfinite(bound) and bound > edge
+    times = np.asarray(model.data.x, dtype=float) - edge
+    middle = float(np.log(np.median(times[times > 0])))
+    y = float(np.log(bound - edge)) if finite else middle - way * _HELD_FAR
+    here = past(y)
+    if not here < -near:
+        # (a refit past the region may have stopped short of its maximum)
+        sure = here <= near if finite else here > near
+        return bound, sure and beyond is None
+    step = 0.05 if finite else 0.5 * _HELD_FAR
+    last = y
+    while here < 0.0:
+        last, y = y, y + way * step
+        if abs(y - middle) > _FARTHEST_LOG:
+            return edge + float(np.exp(last)), False
+        here, step = past(y), 2.0 * step
+    y = brentq(past, *sorted((last, y)), xtol=1e-7)
+    sure = abs(past(y)) <= near
+    if sure and beyond is not None:
+        time, level = beyond
+        problem = regression_problem(model, "quantile", level, row)
+        try:
+            sure = 2.0 * (problem.hold(time).neg_ll - best) - crit <= near
+        except NotMet:
+            sure = False
+    return edge + float(np.exp(y)), sure
 
 
 @reports
