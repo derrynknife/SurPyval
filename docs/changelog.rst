@@ -548,6 +548,13 @@ v0.35 (unreleased)
   gave the advice to check the bound before it was refused; it is refused alone
   now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
   ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
+- **``bound_check`` confirms more bounds that are right (#2043).** Where the
+  best fit with a parameter held at its bound is infinitely far away, as for
+  some bounds on a ``GeneralizedGamma``, an ``ExpoWeibull`` or a left-truncated
+  ``Gamma``, it could answer "not confirmed". It now goes on to the level the
+  likelihood rises to, and judges the bound from there. A bound on a function
+  below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
+  are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
 
 v0.34 (22 December 2026)
 ------------------------
