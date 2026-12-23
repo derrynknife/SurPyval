@@ -846,7 +846,9 @@ class ParametricCompetingRisks(
         single-call value. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. The rule can still miss, with
         no warning, a sharp fall it is not told of: one part of a mixture,
-        or a Poisson's steps where it has more than 256 counts. Where that
+        or a Poisson's steps where it has more than 256 counts. Beside a
+        LogLogistic that ends early in the cause's life it can be a few
+        parts in :math:`10^{9}` off. Where that
         is in doubt, compare that sum with ``ff``. Each cause's model needs a
         quantile function ``qf``.
 
@@ -893,7 +895,7 @@ class ParametricCompetingRisks(
                 integrand_function(m, _formula(m, "sf")) for m in others
             ]
             ends = [1.0 - _ff_limit(m) for m in others]
-            known = _known_points(model, others)
+            known = _break_points(model, others, upper)
             # Each time integrated on its own, as a call with that time
             # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
@@ -915,7 +917,7 @@ class ParametricCompetingRisks(
                     quantile,
                     survivals,
                     ends,
-                    known,
+                    known[left],
                     times=flat[todo][left],
                 )
             out[todo] = value
@@ -2710,8 +2712,7 @@ def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
     mass there, an ``f0``), each other cause's finite support ends (an
     offset ``gamma``, a bounded support's end), 0 where another cause
     has a mass ``f0`` there (its survival jumps), and the counts of another
-    cause on counts (:func:`_counts`). Then each side of another cause's
-    fall, where that is narrow (:func:`narrow_falls`)."""
+    cause on counts (:func:`_counts`)."""
     times = [getattr(model, "support", (-np.inf, np.inf))[0]]
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
@@ -2719,14 +2720,28 @@ def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
             times.append(0.0)
         times.extend(_counts(m))
     finite = np.array([float(t) for t in times if np.isfinite(t)])
+    if finite.size == 0:
+        return np.empty(0)
+    with np.errstate(all="ignore"), ignoring_warnings():
+        p = np.asarray(model.ff(finite), dtype=float).ravel()
+    return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])
+
+
+def _break_points(
+    model: Any, others: list[Any], upper: npt.NDArray
+) -> npt.NDArray:
+    """The probabilities at which the incidence's integral is split, a row
+    for each point of ``upper`` (the cause's F_k at its time): the known
+    points, and each side of another continuous cause's fall where that is
+    narrow in the point's range (:func:`narrow_falls`)."""
+    known = _known_points(model, others)
+    known = np.broadcast_to(known, (upper.size, known.size))
     with np.errstate(all="ignore"), ignoring_warnings():
         falls = [
             _fall(m)
             for m in others
             if type(m) is Parametric and not getattr(m.dist, "discrete", False)
         ]
-        p = narrow_falls(model.ff, falls)
-        if finite.size:
-            at = np.asarray(model.ff(finite), dtype=float).ravel()
-            p = np.concatenate([p, at])
-    return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])
+        if not falls:
+            return known
+        return np.hstack([known, narrow_falls(model.ff, falls, upper)])

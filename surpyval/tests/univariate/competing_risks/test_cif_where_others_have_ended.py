@@ -757,11 +757,60 @@ def test_issue_1781_a_narrow_fall_in_a_regression():
     np.testing.assert_array_equal(k, [fitted.cif(v, at, "k") for v in t])
 
 
-def test_issue_1781_an_ordinary_fall_is_not_split():
-    # Only a fall the rule could pass over is split at: an ordinary model
-    # is integrated as it was, at the same cost.
-    known = pcr._known_points(W([100.0, 2.5]), [W([86.0, 5.0])])
-    assert known.size == 0
-    assert (
-        pcr._known_points(W([100.0, 2.5]), [NARROW_1781["normal"]]).size == 2
+EARLY_1781 = {
+    # (the first: 6.465746e-05 at 128, and less than at 127)
+    "steep weibull": (W([100.0, 1.3]), {"o": W([0.06, 380.0])}),
+    "two falls": (
+        sp.LogNormal.from_params([-0.6, 1.7]),
+        {
+            "o1": sp.Weibull.from_params([0.215, 400.0], lfp_p=0.756),
+            "o2": W([0.856, 400.0]),
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("name", EARLY_1781)
+def test_issue_1781_a_steep_fall_early_in_the_causes_life(name):
+    # A fall that is not narrow beside F_k where it lies is, beside F_k at
+    # a later time, the range of the integral. With no other cause left
+    # after it, the incidence is one number at every later time: int f_k
+    # S_o, by a Gauss-Legendre rule of the test's own between many
+    # quantiles of the other causes.
+    cause, others = EARLY_1781[name]
+    model = ParametricCompetingRisks.from_fitted({"k": cause, **others})
+    p = np.concatenate([np.geomspace(1e-16, 0.5, 60), np.linspace(0.5, 1, 60)])
+    p = np.concatenate([p[:-1], 1 - np.geomspace(1e-15, 0.01, 40)])
+    cuts = [np.geomspace(1e-14, 2.0, 400)]
+    cuts += [np.asarray(m.qf(p * float(m.lfp_p))) for m in others.values()]
+    cuts = np.unique(np.concatenate(cuts))
+    cuts = cuts[(cuts > 0) & (cuts <= 2.0)]
+    nodes, weights = np.polynomial.legendre.leggauss(24)
+    half = np.diff(cuts) / 2
+    x = ((cuts[:-1] + half)[:, None] + half[:, None] * nodes).ravel()
+    f = np.asarray(cause.df(x), dtype=float)
+    for m in others.values():
+        f = f * np.asarray(m.sf(x), dtype=float)
+    want = math.fsum(f * (half[:, None] * weights).ravel())
+    t = np.linspace(1.5, 200.0, 200)
+    got = model.cif(t, "k")
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+    np.testing.assert_array_equal(
+        got[::20], [model.cif(v, "k") for v in t[::20]]
     )
+
+
+def test_issue_1781_only_a_fall_narrow_in_the_range_is_split():
+    # Only a fall the rule could pass over is split at: an ordinary model
+    # is integrated as it was, at the same cost. The range is F_k at the
+    # time asked for, so the same fall can be split at one time only.
+    cause = W([100.0, 2.5])
+    upper = np.asarray(cause.ff([8.0, 100.0]))
+
+    def splits(other):
+        p = pcr._break_points(cause, [other], upper)
+        return np.sum((p > 0) & (p < upper[:, None]), axis=1).tolist()
+
+    assert splits(W([86.0, 5.0])) == [0, 0]
+    assert splits(NARROW_1781["normal"]) == [0, 2]
+    assert splits(W([5.0, 5.0])) == [0, 2]

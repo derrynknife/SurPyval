@@ -1940,5 +1940,9 @@ def _incidence_at(
             np.asarray(upper, dtype=float),
             _quantile_at(own, at),
             [_survival_at(m, at) for m in others],
-            kinks=narrow_falls(lambda t: own.ff(t, at), falls),
+            kinks=(
+                narrow_falls(lambda t: own.ff(t, at), falls, upper)
+                if falls
+                else None
+            ),
         )
