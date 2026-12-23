@@ -1324,8 +1324,8 @@ class BayesianProcessRUL:
         bound: str = "two-sided",
     ) -> npt.NDArray:
         """A credible band on the probability of lasting ``t`` more."""
-        check_alpha_ci(alpha_ci)
         a = self.alpha_ci if alpha_ci is None else alpha_ci
+        check_alpha_ci(a)
         return np.asarray(
             self._model.cri(
                 t, self._Z, on="sf", alpha_ci=a, bound=bound, y0=self.current
