@@ -20,6 +20,9 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.univariate.parametric._likelihood_ratio import (
+    ParametricSearches,
+)
 
 ISSUE = {
     # 31 failures among 45 units: the end is next to the Frechet
@@ -211,22 +214,43 @@ def test_a_bound_on_conditional_survival_asks_the_limits_too():
     np.testing.assert_allclose(later, [0.6734084, 0.94428303], rtol=1e-6)
 
 
-def test_the_limits_give_every_kind_of_function_a_bound_asks_for():
+def test_what_stands_in_for_a_limit_answers_all_that_the_limit_does():
+    # The searches and the model that a bound asks of a limit are not the
+    # limit's own: each must have all that those have, and each kind of
+    # function comes with the member's
     model = fresh_conformance_fit("ExpoWeibull")
     asked = {
         "_lr_plain_fns": ("qf", [0.1, 0.5]),
         "_cs_plain_fns": (np.array([3.0, 6.0]), np.array([2.0, 2.0])),
     }
     kinds = {name for name in dir(type(model)) if name.endswith("_plain_fns")}
-    assert kinds == set(asked), "a new kind needs one in _NextToALimit too"
+    assert kinds == set(asked), "say here how the new kind is asked for"
     member = np.asarray(model.params)
-    for fit in model._lr_searches()._lr_limit_fits():
-        limit = fit.model._lr_searches().model
+    fits = model._lr_searches()._lr_limit_fits()
+    assert len(fits) == 2
+    for fit in fits:
+        stand_in = fit.model._lr_searches()
+        for own, instead in (
+            (ParametricSearches(fit.model), stand_in),
+            (fit.model, stand_in.model),
+        ):
+            names = [n for n in dir(own) if not n.startswith("__")]
+            has = [n for n in names if _answers(own, n)]
+            assert len(has) > 50
+            assert [n for n in has if not _answers(instead, n)] == []
         for name, args in asked.items():
-            pairs = getattr(limit, name)(*args)
+            pairs = getattr(stand_in.model, name)(*args)
             assert len(pairs) == 2
             for (of_limit, of_member), own in zip(
                 pairs, getattr(model, name)(*args)
             ):
                 assert np.isfinite(of_limit(np.asarray(fit.model.params)))
                 assert of_member(member) == own(member)
+
+
+def _answers(of, name):
+    try:
+        getattr(of, name)
+    except Exception:
+        return False
+    return True
