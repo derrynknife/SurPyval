@@ -150,7 +150,9 @@ class InferenceMixin:
             self, x: npt.ArrayLike, rows: npt.NDArray, center: Any
         ) -> Any: ...
 
-        def _warn_wald_past_support(self, *args: Any) -> None: ...
+        def _warn_wald_past_support(
+            self, *args: Any, **kwargs: Any
+        ) -> None: ...
 
     # -- confidence bounds -------------------------------------------------
 
@@ -956,6 +958,10 @@ class InferenceMixin:
         params, center, cov = self._wald_state(robust, cluster, method)
         Zp = self._centred(self._prepare_Z(Z), center)
         read = self._at_centre_where_rounded(x, rows, center)
+        until = np.broadcast_to(
+            np.asarray(x, dtype=float).reshape(-1),
+            (max(np.size(x), rows.shape[0]),),
+        )
 
         if on in ("hf", "df"):
             fn = read(self.model.hf if on == "hf" else self.model.df)
@@ -967,7 +973,16 @@ class InferenceMixin:
                 log_transformed_cb(est, se, alpha_ci, bound), outside
             )
             self._warn_wald_past_support(
-                "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+                "cb",
+                rows,
+                out,
+                params,
+                center,
+                cov,
+                alpha_ci,
+                bound,
+                outside,
+                until=until,
             )
             return out
 
@@ -1001,7 +1016,16 @@ class InferenceMixin:
             outside,
         )
         self._warn_wald_past_support(
-            "cb", rows, out, params, center, cov, alpha_ci, bound, outside
+            "cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            outside,
+            until=until,
         )
         return out
 
@@ -1226,7 +1250,15 @@ class InferenceMixin:
                 probs, out, Zc, params, cov, alpha_ci, bound, robust
             )
         self._warn_wald_past_support(
-            "quantile_cb", rows, out, params, center, cov, alpha_ci, bound
+            "quantile_cb",
+            rows,
+            out,
+            params,
+            center,
+            cov,
+            alpha_ci,
+            bound,
+            until=np.max(np.reshape(out, (rows.shape[0], -1)), axis=1),
         )
         return out
 
