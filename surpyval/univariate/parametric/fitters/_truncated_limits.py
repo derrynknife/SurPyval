@@ -323,8 +323,9 @@ def another_peak(
     ``alpha`` of 2.2, up to 0.8 higher in log-likelihood.
 
     Where none is, any place higher than the fit has a peak by it. It has an
-    ``alpha`` of 1.4 to 4 times the fit's, which is large itself: with a true
-    ``alpha`` of 0.4 to 3.5 one fit in 37 had one, up to 0.7 higher."""
+    ``alpha`` of 1.4 to 5 times the fit's, which is large itself: with a true
+    ``alpha`` of 0.4 to 3.5 one fit in 37 had one, up to 0.7 higher. One
+    further out than that is not found."""
     if type(dist).__name__ != "BirnbaumSaunders_":
         return None
     limit = birnbaum_saunders_limit(data)[0]
@@ -332,7 +333,7 @@ def another_peak(
     below = higher(limit, neg_ll)
     if not below and not log_alpha > np.log(_LARGE_ALPHA):
         return None
-    steps = np.arange(-3, 22) if below else np.arange(1, 7)
+    steps = np.arange(-3, 22) if below else np.arange(1, 8)
     alphas = log_alpha + np.log(2.0) * steps / 3.0
     # (the best beta can be a multiple of alpha squared from the times,
     # either way)
