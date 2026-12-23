@@ -757,11 +757,12 @@ competing-risks ``cif`` about 3 s for 50. Bounds on truncated data are slower
   it is 0.050. The likelihood is now followed out to there on the plain
   distributions and the parametric regressions, and a bound that was short is
   taken out to where it belongs. Bounds that were right are unchanged, and so
-  is everything on data without truncation. Such bounds
-  take about two to two and a half times as long: on 70 lives, one on a
-  parameter about half a second, where it took a quarter. The first bound of a
-  small regression took 0.9 s, where it took 0.3 s. Not covered yet: additive
-  hazards models, an offset, a limited-failure proportion and zero inflation. See :doc:`Trusting a Bound`.
+  is everything on data without truncation. Bounds on truncated data take about
+  two to two and a half times as long: on 70 lives, one on a parameter about
+  half a second, where it took a quarter. The first bound of a small regression
+  took 0.9 s, where it took 0.3 s. Not covered yet: additive hazards models, an
+  offset, a limited-failure proportion and zero inflation. See
+  :doc:`Trusting a Bound`.
 - **A prediction from a formula no longer takes a number for text that the fit
   coded as categories (#2043)** (``I(dose)`` of text): it went into the column
   of every level, and is now refused.
