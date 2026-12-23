@@ -637,6 +637,18 @@ v0.35 (unreleased)
 - **``mean()`` of an additive hazards model whose failure rate is just below 0
   at the start is ``nan``, as ``sf`` is (#2043).** And ``rmst`` to a horizon of
   0 is 0, where it could run without end.
+- **The Clayton copula at ``theta = 0`` is the independence copula (#2137).**
+  It raised ``ZeroDivisionError``, or gave ``nan``, in every one of its
+  functions, and in a vine's likelihood where the search rounded a Clayton
+  pair's ``theta`` to 0. Values at any other ``theta`` are unchanged.
+- **A Student-t copula with a very small or very large ``nu`` has the right
+  likelihood (#2137).** Below ``nu`` of about 0.07 rows far in a tail were
+  wrong, and mostly too likely, so that a fit to very heavy-tailed data could
+  stop short of its maximum, some of them reported as "verified", or run to a
+  ``nu`` of 1e-308. The likelihood of three or more series was infinite from
+  ``nu`` of about 1e205, and a vine's was wrong from 1e40; there the copula is
+  the Gaussian. A two-series fit does not search below ``nu`` = 0.0001. Values
+  for ``nu`` from 0.25 to 1e17 are unchanged.
 
 v0.34 (22 December 2026)
 ------------------------
