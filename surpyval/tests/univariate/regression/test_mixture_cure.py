@@ -707,4 +707,49 @@ def test_2043_a_quantile_read_from_a_band_that_jumps_is_not_confirmed(fault):
     )
     assert not failed and unsettled == (fault is not None)
     exact = 100.0 if fault == "jump" else -50 * np.log(0.2)
-    assert bound == pytest.approx(exact, rel=1e-8)
+    assert bound == pytest.approx(exact, rel=1e-3 if fault == "jump" else 1e-7)
+
+
+@pytest.mark.parametrize("found", ["short", "infinite"])
+def test_2043_a_quantile_bound_short_of_its_region_is_moved_out(
+    half_cured, monkeypatch, found
+):
+    # The band on ff can be short with nothing to say, and so was the bound
+    # read from it: 15,700,000 where the region reaches below 4,000,000.
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    model = half_cured[-1]
+    row, p = [[0.0]], np.ravel(model.ff(1e9, [[0.0]]))[0] + 0.05
+    right = model.quantile_cb(p, row, bound="lower", method="lr")
+    assert np.isfinite(right)
+    wrong = np.inf if found == "infinite" else 1.3 * np.ravel(right)[0]
+    monkeypatch.setattr(
+        lr, "_quantile_from_band", lambda *a: (wrong, False, False)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        moved = model.quantile_cb(p, row, bound="lower", method="lr")
+    assert_allclose(moved, right, rtol=1e-4)
+
+
+def test_2043_a_quantile_bound_where_the_band_jumps():
+    # The band on ff jumps from 0.846 to 0.857 near 1,080,197, which was
+    # returned as the bound with no warning.
+    rng = np.random.default_rng([201, 8, 0])
+    n = int(rng.integers(20, 150))
+    z, share = rng.normal(size=n), rng.uniform(0.2, 0.8)
+    b = rng.uniform(0.7, 3.5)
+    life = rng.choice([1e-3, 10, 1e5]) * np.exp(-0.3 * z) * rng.weibull(b, n)
+    end = np.quantile(life, rng.uniform(0.8, 1.0)) * 1.02
+    c = ((rng.random(n) > share) | (life > end)).astype(int)
+    model = sp.WeibullMixtureCure.fit(
+        np.where(c == 1, end, life), z[:, None], c=c
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        bound = model.quantile_cb(
+            0.85, [[0.44]], alpha_ci=0.1, bound="lower", method="lr"
+        )
+    # Parameters in the region (a drop of 1.579 for 1.6424) reach 0.85 at
+    # 1,047,791, so the bound is below that.
+    assert_allclose(bound, 1_032_104, rtol=1e-4)

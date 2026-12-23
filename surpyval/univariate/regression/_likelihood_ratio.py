@@ -62,8 +62,10 @@ _LN_TINY = float(np.log(np.finfo(float).tiny))
 # bound is looked for in the band on ff (``_quantile_from_band``)
 _FARTHEST_LOG = 600.0
 # ... and how near ``p`` the band is at a bound it meets (it is found to a
-# relative 1e-10 in time, where a jump in the band leaves it 1e-3 off)
+# relative 1e-8 in time, where a jump in the band leaves it 1e-3 off)
 _MEETS = 1e-6
+# ... and how far out on that log an infinite bound is held to check it
+_HELD_FAR = 100.0
 _FLOAT_MAX = float(np.finfo(float).max)
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
@@ -1772,9 +1774,15 @@ def quantile_cb_lr(
                 # (the end the quantile is at already: it goes no further)
                 out[i] = t_hat[i]
                 continue
-            out[i], lost, unsure_there = _quantile_from_band(
+            found, lost, unsure_there = _quantile_from_band(
                 search, float(p[i]), rows_c[i : i + 1], crit, side == 1
             )
+            if not lost:
+                found, sure = _held_to_the_edge(
+                    model, float(p[i]), rows[i : i + 1], found, crit, side == 1
+                )
+                unsure_there = unsure_there and not sure
+            out[i] = found
             if lost:
                 failed.append(int(i))
             elif unsure_there:
@@ -1805,6 +1813,10 @@ def quantile_cb_lr(
     return lower if bound == "lower" else upper
 
 
+class _Jump(Exception):
+    """The band on ``ff`` jumps across the level sought."""
+
+
 def _quantile_from_band(
     search: Any, p: float, row: npt.NDArray, crit: float, upper: bool
 ) -> tuple[float, bool, bool]:
@@ -1823,7 +1835,8 @@ def _quantile_from_band(
     Each point of the band is a search of its own, and one that stops
     short leaves the band with a jump, which the root search takes for
     its crossing. The bound is unsettled where the band does not meet
-    ``p`` there, or where any point the root search asked for is."""
+    ``p`` there, or where any point the root search asked for is
+    (:func:`_held_to_the_edge` settles it, and a band short all along)."""
     edge = float(search.dist.support[0])
     lost = unsure = False
     met: list[bool] = []
@@ -1860,13 +1873,88 @@ def _quantile_from_band(
             return (edge if at > 0 else np.inf), False, unsure
     if lost:
         return np.nan, True, False
+    low, high = sorted(ends)
+    at_low, at_high = above(low), above(high)
+
+    def narrowed(y: float) -> float:
+        """``above``, and an end to the root search at a jump: the values
+        either side of ``p`` further apart than their times can make
+        them."""
+        nonlocal low, high, at_low, at_high
+        value = above(y)
+        if low < y < high and np.isfinite(value):
+            if (value > 0) == (at_low > 0):
+                low, at_low = y, value
+            else:
+                high, at_high = y, value
+        if high - low < 1e-3 and abs(at_high - at_low) > 1e-2:
+            raise _Jump
+        return value
+
     try:
-        y = brentq(above, *sorted(ends), xtol=1e-10)
+        y = brentq(narrowed, low, high, xtol=1e-8)
         jumps = not abs(above(y)) <= _MEETS
+    except _Jump:
+        # (the side of it within the region)
+        y, jumps = (low if upper else high), True
     except ValueError:
         # (the band failed between two times where it had not)
         return np.nan, True, False
     return edge + float(np.exp(y)), False, jumps or any(met)
+
+
+def _held_to_the_edge(
+    model: Any, p: float, row: npt.NDArray, bound: float, crit: float, up: bool
+) -> tuple[float, bool]:
+    """``(bound, sure)``: a likelihood-ratio bound on the quantile at ``p``
+    and the covariate ``row`` (as given), checked by refits with the
+    quantile held at it (those of ``bound_check``, which use none of the
+    band's searches), and moved out where the region goes on (``up``: an
+    upper bound). A held refit that fits within ``crit`` is a point of the
+    region, so a bound with one is short, whatever the refit missed; one
+    that fits as well as ``crit`` allows is the region's edge (``sure``).
+    An infinite bound (or one at the start of the support) is held far out
+    instead."""
+    from surpyval.univariate.parametric._function_check import (
+        NotMet,
+        regression_problem,
+    )
+
+    edge = float(model.distribution.support[0])
+    problem = regression_problem(model, "quantile", p, row)
+    best = float(model.neg_ll())
+    near = 1e-4 * crit + 1e-6
+    refits: dict[float, float] = {}
+
+    def past(y: float) -> float:
+        """How far the refit at ``edge + exp(y)`` is outside the region (a
+        long way, where no parameters bring the quantile there)."""
+        if y not in refits:
+            try:
+                held = problem.hold(edge + float(np.exp(y))).neg_ll
+                refits[y] = min(2.0 * (held - best) - crit, 1e3)
+            except NotMet:
+                refits[y] = 1e3
+        return refits[y]
+
+    way = 1.0 if up else -1.0
+    finite = np.isfinite(bound) and bound > edge
+    times = np.asarray(model.data.x, dtype=float) - edge
+    middle = float(np.log(np.median(times[times > 0])))
+    y = float(np.log(bound - edge)) if finite else middle - way * _HELD_FAR
+    here = past(y)
+    if not here < -near:
+        # (a refit past the region may have stopped short of its maximum)
+        return bound, here <= near if finite else here > near
+    step = 0.05 if finite else 0.5 * _HELD_FAR
+    last = y
+    while here < 0.0:
+        last, y = y, y + way * step
+        if abs(y - middle) > _FARTHEST_LOG:
+            return edge + float(np.exp(last)), False
+        here, step = past(y), 2.0 * step
+    y = brentq(past, *sorted((last, y)), xtol=1e-7)
+    return edge + float(np.exp(y)), abs(past(y)) <= near
 
 
 @reports
