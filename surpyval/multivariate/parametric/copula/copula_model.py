@@ -954,11 +954,14 @@ class CopulaModel(
                 )
             )
         var = float(self._joint_covariance()[i, i])
-        if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
-            # Its place on the bound, not a variance, is why there is no
-            # bound: the warning says so.
-            var = 0.0
+        value = float(self.params[i])
         lower, upper = self.copula.bounds[i]
+        if onp.isnan(var) and self._parameter_layout().on_bound()[i]:
+            # Its place on the bound (or beside it, by less than counts),
+            # not a variance, is why there is no bound: the warning says so.
+            var = 0.0
+            ends = [end for end in (lower, upper) if end is not None]
+            value = float(min(ends, key=lambda end: abs(end - value)))
         advice = self._no_wald_advice()
         if self.copula._at_independence(self.params)[i]:
             advice += (
@@ -968,7 +971,7 @@ class CopulaModel(
                 "covers it (Frank or Gaussian take either sign)"
             )
         return wald_bound_on_support(
-            float(self.params[i]),
+            value,
             var,
             lower,
             upper,
