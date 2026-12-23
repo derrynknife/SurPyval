@@ -44,6 +44,7 @@ import numpy.typing as npt
 import pandas as pd
 from autograd import hessian, jacobian
 from scipy import optimize, stats
+from scipy.special import xlog1py, xlogy
 
 from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.serialisation import (
@@ -928,13 +929,12 @@ class _GompertzCurve:
         fall = np.exp(lag + ahead * np.log(c))
         up = np.exp(-fall)
         span = top - floor
-        slopes = [
-            1 - up,
-            up,
-            -span * np.where(up > 0, up * fall, 0.0),
-            -span * np.where(up > 0, up * fall, 0.0) * ahead / c,
-        ]
-        return floor + span * up, np.stack(slopes, axis=-1)
+        slopes = np.empty((*up.shape, 4))
+        slopes[..., 0] = 1 - up
+        slopes[..., 1] = up
+        slopes[..., 2] = -span * np.where(up > 0, up * fall, 0.0)
+        slopes[..., 3] = slopes[..., 2] * ahead / c
+        return floor + span * up, slopes
 
     def ll(self, q: np.ndarray) -> tuple[float, np.ndarray]:
         """The log-likelihood at ``q`` and its gradient."""
@@ -956,8 +956,9 @@ class _GompertzCurve:
 
     def deviance(self, q: np.ndarray) -> float:
         """The deviance at ``q``, by the likelihood itself."""
-        nll = _binomial_nll(self.curve(q, self.stage)[0], self.succ, self.fail)
-        return 2 * (self.best + float(nll))
+        r = self.curve(q, self.stage)[0]
+        ll = float(np.sum(xlogy(self.succ, r) + xlog1py(self.fail, -r)))
+        return 2 * (self.best - ll) if np.isfinite(ll) else np.inf
 
     def _node(self, lag: float, c: float) -> np.ndarray:
         """The best curve with this ``lag`` and ``c``."""
@@ -1088,12 +1089,18 @@ class _GompertzCurve:
         return value(v), full(v)
 
     def _nested(
-        self, q: np.ndarray, stage: float, crit: float, sign: float
+        self,
+        q: np.ndarray,
+        reached: float,
+        stage: float,
+        crit: float,
+        sign: float,
     ) -> float:
         """The furthest reliability (times ``sign``) that a simplex search
         over ``lag`` and ``c`` from ``q`` finds, the best curve and then the
         furthest worked out at each: it follows the region's curved edge,
-        along which a search over all four can stop."""
+        along which a search over all four can stop. ``reached`` where that
+        is no further."""
 
         def loss(v: np.ndarray) -> float:
             lag, c = v[0], float(_expit(v[1]))
@@ -1103,7 +1110,7 @@ class _GompertzCurve:
             return -self._furthest(node, stage, crit, sign, 2)[0]
 
         v = np.array([q[2], float(_logit(q[3]))])
-        best = np.inf
+        best = -reached
         for size in (0.5, 0.1):
             res = optimize.minimize(
                 loss,
@@ -1117,7 +1124,10 @@ class _GompertzCurve:
                     "maxfev": 80,
                 },
             )
+            gain = best - float(res.fun)
             v, best = res.x, min(best, float(res.fun))
+            if not gain > 1e-7:
+                break
         return -best
 
     def further(self, stage: float, out: np.ndarray, crit: float) -> Any:
@@ -1134,7 +1144,7 @@ class _GompertzCurve:
                 ]
                 far, q = max(ends, key=lambda end: end[0])
                 if np.isfinite(far):
-                    far = max(far, self._nested(q, stage, crit, sign))
+                    far = self._nested(q, far, stage, crit, sign)
                 if far - sign * found[side] > 1e-7:
                     found[side] = sign * far
         return found
