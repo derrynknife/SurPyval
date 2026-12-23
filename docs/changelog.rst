@@ -1111,6 +1111,12 @@ v0.35 (unreleased)
   counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
   f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
   bounds of ``mrl_cb`` there.
+- **A likelihood-ratio bound on a function of a truncated regression
+  (``quantile_cb``, say) that has no end is infinity, or 0, where that can be
+  shown (#2100).** It could be a huge number such as 1.58e17, with no warning.
+  Where it cannot be shown, an upper bound on a quantile or the mean that is
+  more than a million times both the estimate and the largest value in the data
+  says that it may have no end.
 
 v0.34 (22 December 2026)
 ------------------------
