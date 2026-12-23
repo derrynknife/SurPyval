@@ -443,9 +443,12 @@ class FitInputsMixin:
         if zi or lfp or canonical_name(self) not in _ONE_SIDED_FAMILIES:
             return False
         lower, upper, _ = _row_sets(surv_data)
+        # (with an offset the family starts at the offset, not at its
+        # support's edge, and can start below any value)
+        start = -np.inf if results.get("offset") else self.support[0]
         if np.all(np.isposinf(upper)):
             side, kind, edge, way = "above", "right", "top", "later"
-        elif np.all(lower <= self.support[0]):
+        elif np.all(lower <= start):
             side, kind, edge, way = "below", "left", "bottom", "earlier"
         else:
             return False

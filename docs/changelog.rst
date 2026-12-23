@@ -1126,6 +1126,17 @@ v0.35 (unreleased)
   that has no end is infinite, or has a warning (#2043).** It could be a huge
   number such as 2.1e162, with no warning, most of all on small samples
   truncated on the right.
+- **A ``GeneralizedF`` with ``Q`` and ``P`` both next to 0 takes the functions
+  of the generalised gamma (#2043),** its limit there. Its own had lost their
+  digits: with ``Q`` = 0 the log density was 1.7 off at ``P`` = 1e-15, and a
+  fit with ``fixed={"Q": 0}`` could climb the rounding to a false maximum. A
+  fit whose search runs to that limit is given with ``P`` at 1e-4 or less and
+  says so.
+- **An ``Exponential`` or ``Rayleigh`` with an offset, fitted to values of 0 or
+  less, no longer warns that its likelihood has no finite maximum (#2043)**
+  where it has one and the fit is at it. A fit whose offset ran off to about
+  -1e16 is no longer called "verified", with no warning: it says that there is
+  no finite maximum.
 
 v0.34 (22 December 2026)
 ------------------------

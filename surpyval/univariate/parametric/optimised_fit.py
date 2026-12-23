@@ -8,6 +8,7 @@ checks of its inputs and its initial guesses are in ``_fit_inputs``
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
@@ -166,6 +167,25 @@ def refuse_mpp_only_options(name: str, how: str, **given: Any) -> None:
 #: How far an ECDF given to ``fit_from_ecdf`` may fall between neighbouring
 #: points (floating-point rounding) before it is refused as not a CDF.
 _ECDF_FALL_TOLERANCE = 1e-12
+
+
+def _offset_is_out_of_sight(x: npt.ArrayLike, gamma: float) -> bool:
+    """Whether the offset ``gamma`` is so far below the values ``x`` that
+    their distances from it have lost the values' differences: fewer than
+    three digits of their range are left.
+
+    A search running its offset to -inf that got so far sees a likelihood
+    that is flat to rounding, and verified it: a Rayleigh of left- and
+    right-censored rows between 3 and 12 stopped at gamma = -9.8e15
+    (#2043). (The distance, not ``gamma``: values far from 0 keep theirs
+    from an offset beside them.)"""
+    seen = np.asarray(x, dtype=float)
+    seen = seen[np.isfinite(seen)]
+    if seen.size == 0:
+        return False
+    width = float(np.max(seen) - np.min(seen))
+    distance = float(np.min(seen)) - float(gamma)
+    return width > 0 and bool(np.spacing(abs(distance)) > 1e-3 * width)
 
 
 class OptimisedFitMixin(FitInputsMixin):
@@ -949,7 +969,10 @@ turnbull_estimator, hr
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
             and self._warn_if_at_limit(
-                surv_data, {**results, "hr": hr}, zi, lfp
+                surv_data,
+                {**results, "hr": hr, "offset": offset},
+                zi,
+                lfp,
             )
         ):
             warning = None
@@ -979,11 +1002,26 @@ turnbull_estimator, hr
             warning = None
             unverified = False
             maximum = "no finite maximum"
+        # So does one that ran a parameter to where the likelihood is
+        # level in it, at a limit of the family (#2043).
+        if results.pop("_placed", False) and maximum != "no finite maximum":
+            self._warn_of_level(results, fixed or {})
+            warning = None
+            unverified = False
+            maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
         # Or that ended, verified, with one on its way to 0 (#2098).
         falling = results.pop("_falling_to_0", [])
         runaway = results.pop("_runaway", []) or falling
+        if (
+            how == "MLE"
+            and offset
+            and not fixed
+            and not runaway
+            and _offset_is_out_of_sight(surv_data.x, results["gamma"])
+        ):
+            runaway = ["gamma"]
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":
@@ -1147,6 +1185,18 @@ turnbull_estimator, hr
             model.fitting_info = alt_info
             return alt
         return results
+
+    def _off_level(
+        self, params: npt.NDArray, n: float, held: Sequence[int]
+    ) -> npt.NDArray | None:
+        """``params`` moved to where the likelihood of ``n`` units still
+        depends on each of them, or ``None`` where it does: next to a
+        limit of the family it can be level in one (a GeneralizedF's P
+        next to 0). None of the positions ``held`` is moved."""
+        return None
+
+    def _warn_of_level(self, results: dict, fixed: dict) -> None:
+        """Say that a fit was moved by ``_off_level``."""
 
     def _warn_if_at_limit(
         self,
