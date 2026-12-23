@@ -42,6 +42,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import ndtr
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
 from surpyval._likelihood_ratio.search import LikelihoodProblem, LimitFit
@@ -2254,6 +2255,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         out: npt.NDArray,
         alpha_ci: float,
         bound: str,
+        what: str,
         small: Callable[[Any], npt.NDArray],
         theirs: Callable[[Any, npt.NDArray, float, str], npt.NDArray],
     ) -> npt.NDArray:
@@ -2263,7 +2265,10 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         queries the model without a limited share has little enough
         survival left, and ``theirs(model, which, alpha_ci, bound)`` is
         that model's own bounds at them, at a level of its own: the one
-        whose critical value is what its fit leaves."""
+        whose critical value is what its fit leaves. Where they warn, each
+        query and side is asked for on its own, and one that is not
+        confirmed is taken where it is further out, and warned of."""
+        asked_alpha, asked = alpha_ci, bound
         alpha_ci, bound = signed_side(alpha_ci, bound)
         whole = self._lr_whole_share()
         crit = critical_value(alpha_ci, bound)
@@ -2278,15 +2283,24 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             return out
         tail = float(ndtr(-onp.sqrt(crit - max(d, 0.0))))
         level = 2 * tail if bound == "two-sided" else tail
+        signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
         with collecting_warnings() as said:
             found = theirs(model, which, level, bound)
-        if said:
-            # (not confirmed: ``out`` stays)
-            return out
+        found = onp.reshape(found, (int(which.sum()), -1))
+        unsure = onp.full(found.shape, bool(said))
+        if said and found.size > 1:
+            for (i, k), _ in onp.ndenumerate(found):
+                one = onp.zeros(which.size, dtype=bool)
+                one[onp.flatnonzero(which)[i]] = True
+                side = "lower" if signs[k] < 0 else "upper"
+                with collecting_warnings() as said:
+                    found[i, k] = float(
+                        onp.ravel(theirs(model, one, tail, side))[0]
+                    )
+                unsure[i, k] = bool(said)
         ends = onp.array(out, dtype=float)
         rows = ends.reshape(len(ends), -1)
-        found = onp.reshape(found, (int(which.sum()), -1))
-        signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
+        warned = onp.zeros(len(found), dtype=bool)
         for k, sign in enumerate(signs):
             a, b = rows[which, k], found[:, k]
             with np.errstate(invalid="ignore"):
@@ -2294,6 +2308,15 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             # (a quantile that no share short of 1 reaches)
             further |= (a == -sign * onp.inf) & onp.isfinite(b)
             rows[which, k] = onp.where(further, b, a)
+            missed = onp.isnan(b) & ~onp.isnan(a)
+            warned |= unsure[:, k] & (further | missed)
+        if warned.any():
+            warn_unsettled(
+                f"on {what} for {int(warned.sum())} of {len(rows)} value(s)",
+                asked_alpha,
+                asked,
+                self._lr_instead(),
+            )
         return ends
 
     def _lr_whole_share(self) -> tuple[Any, float] | None:

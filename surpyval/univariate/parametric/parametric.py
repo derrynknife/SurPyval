@@ -3899,6 +3899,7 @@ class Parametric(
                 out,
                 alpha_ci,
                 bound,
+                "cs",
                 lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
                 lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
             )
@@ -5645,6 +5646,7 @@ class Parametric(
                 out,
                 alpha_ci,
                 bound,
+                kind,
                 lambda m: np.asarray(args, dtype=float) > 0.95,
                 lambda m, at, a, side: m._lr_summary(
                     kind, np.asarray(args, dtype=float)[at], a, side
