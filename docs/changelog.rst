@@ -729,6 +729,13 @@ v0.35 (unreleased)
   A fit that was at the greatest one is unchanged, and so are its bounds. Where
   the fit moves, so do its bounds; most such fits are at the edge of ``b``,
   where there are no Wald bounds: use ``method="lr"``.
+- **A likelihood-ratio bound on a function of an** ``ExpoWeibull`` **takes in
+  the values its level allows near a power law (#2091).** On few lives the
+  level can allow the fit and the simpler power law, and no parameters between
+  the two. Where the function's values there overlap the interval, the bound
+  now goes to the end of both; it was short, with no warning. Where values
+  between are rejected, the bound stays and a warning says that there is a
+  second range, with its ends where they can be told.
 
 v0.34 (22 December 2026)
 ------------------------
