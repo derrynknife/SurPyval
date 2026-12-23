@@ -51,8 +51,9 @@ Some details differ between families:
   ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
   ``RenewalModel``, ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
   ``JointModel``, ``WienerProcessModel``, ``GammaProcessModel`` and
-  ``InducedFailureDistribution``. Even these can give single values away: the number of units, or the first
-  failure (an offset fit's ``offset_bound``, a ``Uniform``'s parameters).
+  ``InducedFailureDistribution``. Even these can give single values away:
+  the number of units, or the first failure (an offset fit's
+  ``offset_bound``, a ``Uniform``'s parameters).
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
