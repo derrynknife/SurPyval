@@ -112,6 +112,7 @@ from surpyval.utils.shapes import (
     keeps_query_shape,
     paired_shape,
 )
+from surpyval.utils.validation import check_alpha_ci
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The seed of the joint draws of the coefficients and the heights that
@@ -1915,6 +1916,7 @@ class BayesianCox(BayesianResult):
         ...             == model.cri(x.max(), [[0.0]])))
         True
         """
+        check_alpha_ci(alpha_ci)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -1970,6 +1972,7 @@ class BayesianCox(BayesianResult):
         >>> bool(lo < model.qf(0.25, [[0.0]]) < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.utils.validation import warn_outside_unit_interval
 
         levels = interval_levels(alpha_ci, bound)
@@ -2010,6 +2013,7 @@ class BayesianCox(BayesianResult):
         >>> model.param_cri("coef_0").shape
         (2,)
         """
+        check_alpha_ci(alpha_ci)
         return super().param_cri(name, alpha_ci, bound)
 
     def hazard_ratios(self, alpha_ci: float = 0.05) -> dict:
@@ -2030,6 +2034,7 @@ class BayesianCox(BayesianResult):
         >>> bool(lo < median < hi)
         True
         """
+        check_alpha_ci(alpha_ci)
         out = {}
         for i, name in enumerate(self.parameter_names):
             lo, hi = self.param_cri(name, alpha_ci)
@@ -2077,6 +2082,7 @@ class BayesianCox(BayesianResult):
         >>> bool(np.all(np.diff(base["H0"]) >= 0))
         True
         """
+        check_alpha_ci(alpha_ci)
         lo_level, hi_level = interval_levels(alpha_ci, "two-sided")
         k = self._stratum(stratum)
         if k is None:
@@ -2332,6 +2338,7 @@ class BayesianCox(BayesianResult):
         >>> "a cut at every distinct time" in model.summary()
         True
         """
+        check_alpha_ci(alpha_ci)
         lines = [
             (
                 line.replace("max. lik.", "max. partial lik. (Breslow)")

@@ -1587,6 +1587,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.cri(100).round(3)
         array([0.441, 0.878])
         """
+        check_alpha_ci(alpha_ci)
         if on not in _ON:
             raise ValueError(
                 f"on must be one of {', '.join(_ON)}; got {on!r}."
@@ -1694,6 +1695,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.quantile_cri(0.1).round(1)
         array([12.9, 81.1])
         """
+        check_alpha_ci(alpha_ci)
         u = np.asarray(p, dtype=float)
         levels = [0.5] if point else _levels(alpha_ci, bound)
         outside = warn_outside_unit_interval(u)
@@ -1739,6 +1741,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.mean_cri().round(0)
         array([122., 770.])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         exact = self._monotone(
             lambda pts: self._sub(pts)._component_means()[:, None], levels
@@ -1770,6 +1773,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> model.param_cri("failure_rate").round(5)
         array([0.0013 , 0.00819])
         """
+        check_alpha_ci(alpha_ci)
         levels = _levels(alpha_ci, bound)
         if name is None:
             names = self.parameter_names + list(self.extras)
@@ -2306,6 +2310,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         medians and credible intervals, a B-life and the mean life, what
         the prior did against the maximum-likelihood fit, and how the
         posterior was computed."""
+        check_alpha_ci(alpha_ci)
         return _summary(self, alpha_ci)
 
     def __repr__(self) -> str:
@@ -2342,6 +2347,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         >>> ax = model.plot()
         >>> plt.close("all")
         """
+        check_alpha_ci(alpha_ci)
         from surpyval.bayes.plotting import probability_plot
 
         return probability_plot(

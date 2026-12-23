@@ -1324,6 +1324,7 @@ class BayesianProcessRUL:
         bound: str = "two-sided",
     ) -> npt.NDArray:
         """A credible band on the probability of lasting ``t`` more."""
+        check_alpha_ci(alpha_ci)
         a = self.alpha_ci if alpha_ci is None else alpha_ci
         return np.asarray(
             self._model.cri(
@@ -1523,6 +1524,7 @@ class BayesianProcessModel(BayesianResult):
         (``"ff"``) lies with posterior probability ``1 - alpha_ci``.
         Two-sided adds a last ``[lower, upper]`` axis.
         """
+        check_alpha_ci(alpha_ci)
         check_option("on", on, _ON)
         levels = interval_levels(alpha_ci, bound)
         x = np.asarray(x, dtype=float)
@@ -1551,6 +1553,7 @@ class BayesianProcessModel(BayesianResult):
         threshold. ``point=True`` gives its posterior median, the best
         single guess at the B-life.
         """
+        check_alpha_ci(alpha_ci)
         u = np.atleast_1d(np.asarray(p, dtype=float)).ravel()
         levels = [0.5] if point else interval_levels(alpha_ci, bound)
         life = self._life(Z, y0)
@@ -1586,6 +1589,7 @@ class BayesianProcessModel(BayesianResult):
         y0: float | None = None,
     ) -> npt.NDArray:
         """A credible interval on the mean life."""
+        check_alpha_ci(alpha_ci)
         levels = interval_levels(alpha_ci, bound)
         values = self._life(Z, y0).mean()
         out = [float(self.posterior.wquantile(values, q)) for q in levels]

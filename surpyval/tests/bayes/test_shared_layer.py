@@ -4,7 +4,9 @@ Poisson counts with a rate, where the gamma prior's posterior is known
 in closed form, and a log-linear rate, where the engines are checked
 against each other."""
 
+import ast
 import json
+import pathlib
 import warnings
 from types import SimpleNamespace
 
@@ -273,7 +275,7 @@ def test_function_intervals_and_probabilities():
     assert p == pytest.approx(exact.cdf(0.4), abs=2e-3)
     assert len(model.draw_models(5, random_state=1)) == 5
     assert model.at_params().rate == pytest.approx(model.params[0])
-    with pytest.raises(ValueError, match="alpha_ci must be between"):
+    with pytest.raises(ValueError, match="'alpha_ci' must be strictly between"):
         model.function_cri(lambda m: m.rate, alpha_ci=2)
 
 
@@ -534,3 +536,55 @@ def test_no_new_warnings_from_a_plain_fit():
         warnings.simplefilter("error")
         fit_target(RateTarget(COUNTS, EXPOSURE), GAMMA)
         fit_target(RateTarget(COUNTS, EXPOSURE), method="grid")
+
+
+@pytest.mark.parametrize("alpha_ci", [0.95, 0.5])
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m, a: m.param_cri("alpha", alpha_ci=a),
+        lambda m, a: m.cri([3.0], alpha_ci=a),
+        lambda m, a: m.quantile_cri(0.5, alpha_ci=a),
+        lambda m, a: m.summary(alpha_ci=a),
+    ],
+    ids=["param_cri", "cri", "quantile_cri", "summary"],
+)
+def test_2043_a_level_above_one_half_is_warned_of_once(ask, alpha_ci):
+    # alpha_ci=0.95 gave the 5% credible interval with no word
+    model = sp.Weibull.fit_bayes([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        ask(model, alpha_ci)
+    level = [w for w in rec if "significance level" in str(w.message)]
+    assert len(level) == (alpha_ci > 0.5)
+    assert all(w.filename == __file__ for w in level)
+
+
+def test_2043_every_credible_interval_checks_the_level_itself():
+    # check_alpha_ci warns only in the method the user calls, so one that
+    # leaves the check to a helper, or to the method it calls, says nothing
+    package = pathlib.Path(sp.__file__).parent
+    paths = sorted((package / "bayes").glob("*.py"))
+    paths += [p for p in package.rglob("bayes.py") if "tests" not in p.parts]
+    seen, missing = 0, []
+    for path in paths:
+        for owner in ast.parse(path.read_text()).body:
+            if not isinstance(owner, ast.ClassDef):
+                continue
+            if owner.name.startswith("_") or owner.name.endswith("Target"):
+                continue
+            for f in owner.body:
+                if not isinstance(f, ast.FunctionDef):
+                    continue
+                names = [a.arg for a in f.args.args + f.args.kwonlyargs]
+                if f.name.startswith("_") or "alpha_ci" not in names:
+                    continue
+                seen += 1
+                called = {
+                    getattr(node.func, "id", None)
+                    for node in ast.walk(f)
+                    if isinstance(node, ast.Call)
+                }
+                if "check_alpha_ci" not in called:
+                    missing.append(f"{owner.name}.{f.name}")
+    assert seen > 50 and missing == []
