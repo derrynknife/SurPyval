@@ -54,6 +54,7 @@ from surpyval.univariate.competing_risks._assembly import (
     delta_variance,
     first_failures,
     incidence_on_probability_scale,
+    incidence_over_counts,
     integrand_function,
     summed_ic_terms,
     wald_all_cause_bound,
@@ -834,14 +835,11 @@ class ParametricCompetingRisks(
         end (where the other causes have ended) or a steep fall just
         inside one is not missed. The integrand is bounded by 1 and
         monotone, so the result is accurate also where a cause's density
-        is infinite (a Weibull shape below 1) or very heavy-tailed. A
-        discrete cause's jumps, at every count, are not split at and can
-        be missed between the rule's nodes (#1781). Where a cause's
-        incidence is tiny next to its own failure probability and the other
-        causes fall steeply in between, the incidence can be less accurate
-        than :math:`10^{-11}` and can fall slightly in ``t`` (mostly less
-        than before; #1781). Each time is computed on its own, so a vector
-        call gives each time its single-call value. The causes' CIFs sum to the
+        is infinite (a Weibull shape below 1) or very heavy-tailed. The
+        incidence of a cause on counts (a Geometric, a Poisson) is the sum
+        :math:`\\sum_x f_k(x) \\prod_{j \\neq k} S_j(x)` instead. Each
+        time is computed on its own, so a vector call gives each time its
+        single-call value. The causes' CIFs sum to the
         all-cause ``ff`` to that accuracy. Each cause's model needs a
         quantile function ``qf``.
 
@@ -892,9 +890,28 @@ class ParametricCompetingRisks(
             # Each time integrated on its own, as a call with that time
             # alone (only the integrand's evaluations are shared): a
             # vector call gives each time the same value, bit for bit.
-            out[todo] = incidence_on_probability_scale(
-                upper, quantile, survivals, ends, known, times=flat[todo]
-            )
+            value = np.full(upper.shape, np.nan)
+            if type(model) is Parametric and getattr(
+                model.dist, "discrete", False
+            ):
+                # (a sum over its counts; ``nan`` where there are too many)
+                with np.errstate(all="ignore"), ignoring_warnings():
+                    first = float(np.ravel(model.qf(np.array([1e-300])))[0])
+                    if np.isfinite(first):
+                        value = incidence_over_counts(
+                            upper, first, model.ff, survivals
+                        )
+            left = np.isnan(value)
+            if left.any():
+                value[left] = incidence_on_probability_scale(
+                    upper[left],
+                    quantile,
+                    survivals,
+                    ends,
+                    known,
+                    times=flat[todo][left],
+                )
+            out[todo] = value
         if np.ndim(x) == 0:
             return float(out[0])
         return out.reshape(x_arr.shape)
@@ -2647,17 +2664,43 @@ def _rebuild_cause(k: Any, model: Any, values: npt.NDArray, gamma: Any) -> Any:
     return rebuild(values)
 
 
+#: The most counts of another cause the incidence's integral is split at.
+_MOST_SPLITS = 256
+
+
+def _counts(model: Any) -> npt.NDArray:
+    """The counts at which the survival of the cause ``model`` steps, all
+    but 1e-16 of its probability between the first and the last: none
+    where it is not a distribution on counts, where its survival does not
+    step (a Geometric's formula falls between the counts too), or where
+    there are more than :data:`_MOST_SPLITS`."""
+    none = np.empty(0)
+    if type(model) is not Parametric or not getattr(
+        model.dist, "discrete", False
+    ):
+        return none
+    with np.errstate(all="ignore"), ignoring_warnings():
+        ends = np.array([1e-16, 0.5, 1 - 1e-16])
+        lo, mid, hi = np.asarray(model.qf(ends), dtype=float).ravel()
+        if not (np.isfinite([lo, mid, hi]).all() and hi - lo < _MOST_SPLITS):
+            return none
+        s = np.asarray(model.sf(np.array([mid, mid + 0.5])), dtype=float)
+    return lo + np.arange(hi - lo + 1) if s[0] == s[1] else none
+
+
 def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
     """F_k at the times where the integrand of the incidence can jump or
     kink: the cause's own support start (its quantile is flat below a
     mass there, an ``f0``), each other cause's finite support ends (an
-    offset ``gamma``, a bounded support's end), and 0 where another cause
-    has a mass ``f0`` there (its survival jumps)."""
+    offset ``gamma``, a bounded support's end), 0 where another cause
+    has a mass ``f0`` there (its survival jumps), and the counts of another
+    cause on counts (:func:`_counts`)."""
     times = [getattr(model, "support", (-np.inf, np.inf))[0]]
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
         if getattr(m, "f0", 0):
             times.append(0.0)
+        times.extend(_counts(m))
     finite = np.array([float(t) for t in times if np.isfinite(t)])
     if finite.size == 0:
         return np.empty(0)

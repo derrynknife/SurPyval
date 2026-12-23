@@ -285,6 +285,94 @@ def incidence_with_failures(
     return out, failed
 
 
+#: The counts taken together by :func:`incidence_over_counts`, and the
+#: most of them it takes before it leaves a point to the integral.
+_COUNTS, _MOST_COUNTS = 256, 2**17
+
+
+def incidence_over_counts(
+    upper: npt.NDArray,
+    first: float,
+    failure: Callable[[npt.NDArray], npt.ArrayLike],
+    others: Sequence[Callable[[npt.NDArray], npt.ArrayLike]],
+) -> npt.NDArray:
+    r"""
+    The cumulative incidence of a cause on counts (a Geometric, a
+    Poisson) at several points, :math:`\int_0^{F_k(t)} g(p)\, dp` as the
+    sum it is: the cause's quantile is one count ``x`` over
+    :math:`(F_k(x - 1), F_k(x)]`, so
+
+    .. math::
+        \mathrm{CIF}_k(t) = \sum_x \left[F_k(x) - F_k(x - 1)\right]
+        \prod_{j \neq k} S_j(x),
+
+    the last step only up to :math:`F_k(t)`. The adaptive rule met a jump
+    at every count, which it could miss or spend its whole limit on
+    (#1781).
+
+    The counts are evaluated in the same blocks whatever the points, so a
+    vector call gives each point its single-call value, bit for bit.
+
+    Parameters
+    ----------
+    upper : numpy array
+        :math:`F_k` at each point.
+    first : float
+        The first count; the others follow one apart.
+    failure : callable
+        The cause's :math:`F_k` at an array of counts.
+    others : sequence of callables
+        ``survival(t)`` of each other cause.
+
+    Returns
+    -------
+    numpy array
+        The incidence at each point, ``nan`` where it is not reached
+        within ``_MOST_COUNTS`` counts, for the caller to integrate.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.competing_risks._assembly import (
+    ...     incidence_over_counts,
+    ... )
+    >>> F = lambda x: 1 - 0.5**x
+    >>> S = lambda x: 0.8**x
+    >>> incidence_over_counts(np.array([F(2.0), 1.0]), 1.0, F, [S]).round(12)
+    array([0.56      , 0.66666667])
+    """
+    out = np.full(upper.shape, np.nan)
+    todo = np.ones(upper.shape, dtype=bool)
+    before, total = 0.0, 0.0
+    for start in range(0, _MOST_COUNTS, _COUNTS):
+        x = first + start + np.arange(_COUNTS, dtype=float)
+        F = np.asarray(failure(x), dtype=float).ravel()
+        g = np.ones(_COUNTS)
+        for survival in others:
+            g = g * np.asarray(survival(x), dtype=float).ravel()
+        # (below a model's support its survival formula can give NaN; it
+        # is 1 there)
+        g = np.where(np.isfinite(g), g, 1.0)
+        if not np.all(np.isfinite(F)) or np.any(np.diff(F) < 0):
+            break
+        F_from = np.concatenate([[before], F[:-1]])
+        # the incidence by each count (added in order)
+        by = np.add.accumulate(np.concatenate([[total], (F - F_from) * g]))
+        here = np.flatnonzero(todo & (upper <= F[-1]))
+        at = np.searchsorted(F, upper[here])
+        out[here] = by[at] + (upper[here] - F_from[at]) * g[at]
+        todo[here] = False
+        before, total = float(F[-1]), float(by[-1])
+        # What is left of a point is at most (F_k(t) - F) g.
+        # (to rounding, which can also leave F just short of a cure plateau)
+        rest = todo & ((upper - before) * g[-1] <= 1e-15 * total)
+        out[rest] = total
+        todo &= ~rest
+        if not todo.any():
+            break
+    return out
+
+
 def warn_unsettled_incidence(failed: npt.NDArray, at: Any) -> None:
     """One warning for the points of a call whose incidence integral
     stopped before its target (``failed``), with their count; ``at`` is
@@ -382,6 +470,8 @@ def _incidence_points(
         sums: list[tuple[int, float, float]] = []
         ends_of: list[tuple[int, float, float, float]] = []
         steps: list[list[tuple[list[int], int, int]]] = [[] for _ in every]
+        # (the part of each piece between its two end subintervals)
+        middles: list[tuple[int, float, float]] = []
         for i in range(n):
             spans = linear.intervals[i]
             for s in range(int(pieces[i])):
@@ -395,6 +485,8 @@ def _incidence_points(
                 else:
                     sums.append((i, float(s), low_end))
                     sums.append((i, high_start, s + 1.0))
+                    if high_start > low_end:
+                        middles.append((i, low_end, high_start))
                 a = float(left[i, s])
                 b = a + float(width[i, s])
                 x_low = (low_end - s) * float(width[i, s])
@@ -432,11 +524,65 @@ def _incidence_points(
                     total[i] = total[i] - kronrod[j]
                 total[i] = total[i] + logs.value[at_a] + logs.value[at_b]
                 failed[i] |= logs.failed[at_a] | logs.failed[at_b]
+        _refine_small(
+            on_pieces, linear, middles, logs.value, ends_of, total, floor
+        )
         # Below the absolute floor an incidence is 0 (a true value below
         # it is not resolved; it was 0 before too, where it underflowed).
         out = upper * total
         out = np.where(np.abs(out) < _FLOOR, 0.0, out)
     return out, failed
+
+
+def _refine_small(
+    on_pieces: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
+    linear: _Integrals,
+    middles: list[tuple[int, float, float]],
+    logs: npt.NDArray,
+    ends_of: list[tuple[int, float, float, float]],
+    total: npt.NDArray,
+    floor: npt.NDArray,
+) -> None:
+    """Take ``total`` (the integral on u of each point) to its own
+    relative accuracy where the first pass was only held to 1e-13 in u:
+    where the incidence is under a hundredth of the cause's F_k, and that
+    pass's error estimate is above 1e-11 of it (#1781). The end
+    subintervals stay as they are; what lies between them (``middles``)
+    is integrated again from the first pass's subintervals, to 1e-11 of
+    the point's incidence.
+
+    A point whose steep integrand is resolved to rounding before that
+    target stops at the integrator's limit or rounding floor with a value
+    at least as good as the first pass's, so it is no failure."""
+    # (1 / 8 of the target, as the integrator's own test)
+    small = (total < 1e-2) & (np.array(linear.error) > 1e-11 * total / 8)
+    small &= total > floor
+    job = [m for m, (i, _, _) in enumerate(middles) if small[i]]
+    if not job:
+        return
+    small &= np.isin(np.arange(total.size), [middles[m][0] for m in job])
+    owner = np.array([middles[m][0] for m in job])
+    again = _quad_vec_points(
+        lambda k, w: on_pieces(owner[k], w),
+        np.array([middles[m][1] for m in job]),
+        np.array([middles[m][2] for m in job]),
+        [
+            [
+                a
+                for a, b in linear.intervals[middles[m][0]]
+                if middles[m][1] < a < middles[m][2]
+            ]
+            for m in job
+        ],
+        1e-11 * total[owner],
+        1e-11,
+    )
+    value = np.zeros_like(total)
+    for k, i in enumerate(owner):
+        value[i] = value[i] + again.value[k]
+    for j, end in enumerate(ends_of):
+        value[end[0]] = value[end[0]] + logs[j]
+    total[small] = np.where(np.isfinite(value), value, total)[small]
 
 
 # ``_gk21`` and ``_quad_vec_points`` below are adapted from SciPy's
@@ -605,9 +751,14 @@ class _Integrals:
     """The integrals of a :func:`_quad_vec_points` call, one per job."""
 
     def __init__(
-        self, value: npt.NDArray, failed: npt.NDArray, intervals: list
+        self,
+        value: npt.NDArray,
+        failed: npt.NDArray,
+        intervals: list,
+        error: list[float],
     ) -> None:
         self.value = value
+        self.error = error
         self.failed = failed
         self.intervals = intervals
 
@@ -616,7 +767,7 @@ def _quad_vec_points(
     f: Callable[[npt.NDArray, npt.NDArray], npt.NDArray],
     a: npt.NDArray,
     b: npt.NDArray,
-    points: Sequence[Sequence[int] | None],
+    points: Sequence[Sequence[float] | None],
     epsabs: npt.NDArray,
     epsrel: float,
 ) -> _Integrals:
@@ -751,6 +902,7 @@ def _quad_vec_points(
         np.array(total, dtype=float),
         failed,
         [[(x1, x2) for _, x1, x2 in heap] for heap in heaps],
+        error,
     )
 
 
@@ -788,7 +940,7 @@ def _log_p_integral(
     jobs = upper.shape[0]
     every = np.arange(jobs)
     if jobs == 0:
-        return _Integrals(np.zeros(0), np.zeros(0, dtype=bool), [])
+        return _Integrals(np.zeros(0), np.zeros(0, dtype=bool), [], [])
     top = upper
     smallest = np.finfo(float).smallest_subnormal
     peak = survivals(every, np.full(top.shape, smallest))
@@ -902,7 +1054,7 @@ def _log_p_integral(
         failed[j] |= parts.failed[m]
     floor = np.exp(lo)
     below = floor * (peak + survivals(every, floor)) / 2
-    return _Integrals(scale * value + below, failed, [])
+    return _Integrals(scale * value + below, failed, [], [])
 
 
 def _crossing(

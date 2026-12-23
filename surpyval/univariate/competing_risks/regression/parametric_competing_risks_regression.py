@@ -475,10 +475,7 @@ class ParametricCompetingRisksRegression(
         causes have ended) or a steep fall just inside one is not missed.
         The integrand is bounded by 1 and monotone, so the result is as
         accurate for a cause whose density is infinite at 0 (a Weibull
-        shape below 1) or heavy-tailed as for any other. Where the incidence
-        is tiny next to the cause's own failure probability and the other
-        causes fall steeply in between, it can be less accurate and can fall
-        slightly in ``t`` (mostly less than before; #1781).
+        shape below 1) or heavy-tailed as for any other.
 
         Parameters
         ----------
