@@ -151,7 +151,7 @@ def test_lr_bounds_on_Hf_are_the_regions_extremes(baseline, link):
                 )
 
 
-#: Weak probit data whose bounds raised up to 0.35, "f(a) and f(b) must
+#: Weak probit data whose bounds raised up to 0.34, "f(a) and f(b) must
 #: have different signs" and "Eigenvalues did not converge": x, c, Z, the
 #: covariate asked at.
 WEAK = [
