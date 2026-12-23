@@ -13,6 +13,7 @@ from scipy.integrate import quad
 
 import surpyval as sp
 from surpyval import CovariatePath, StepSchedule
+from surpyval.univariate.regression import tvc_path
 
 
 def _fit(name):
@@ -329,3 +330,74 @@ def test_issue_1664_a_fast_step_path_matches_its_closed_form(name):
         - (H(starts + at, 1.0) - H(starts, 1.0))
     )
     np.testing.assert_allclose(m.Hf_tvc([0.0], steps), [ref], rtol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "call, counts",
+    [
+        # (-3 is before 0; by t = 40 the part from -inf is a smaller share
+        # of the cumulative hazard than the target)
+        (lambda m, t, z: m.Hf_tvc(t, z), "at 2 of the 3 query time"),
+        (lambda m, t, z: m.sf_tvc(t, z), "at 2 of the 3 query time"),
+        (lambda m, t, z: m.cb_tvc(t, z), "at 2 of the 3 query time"),
+        (lambda m, t, z: m.qf_tvc(0.01, z), "at 1 of the 1 query time"),
+    ],
+    ids=["Hf_tvc", "sf_tvc", "cb_tvc", "qf_tvc"],
+)
+def test_issue_1866_the_periods_from_minus_inf_reaching_their_limit_warns(
+    call, counts, monkeypatch
+):
+    # The part from -inf takes more periods until its last end correction
+    # is below the target. With the panel limit lowered it cannot take the
+    # second step it needs here, and the answer says so.
+    monkeypatch.setattr(tvc_path, "_TAIL_KNOTS", 40)
+    m = _fit("GumbelPH")
+    steps = _fast_steps(0.5, 0.15)
+    t = np.array([-3.0, 0.0, 40.0])
+
+    def run():
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out = call(m, t, steps)
+        return out, [w for w in caught if "accuracy" in str(w.message)]
+
+    exact, caught = run()
+    assert caught == []
+    monkeypatch.setattr(tvc_path, "_PANEL_CAP", 640)
+    out, caught = run()
+    assert len(caught) == 1, [str(w.message) for w in caught]
+    message = str(caught[0].message)
+    assert caught[0].category is RuntimeWarning
+    assert caught[0].filename == __file__
+    assert counts in message
+    assert "before 0 as the limit of 160 panels allows" in message
+    assert "longer period" in message
+    # The stated error covers the real one.
+    stated = float(message.split("relative error ")[1].split(")")[0])
+    assert 1e-10 < stated < 1e-6
+    np.testing.assert_allclose(out, exact, rtol=stated)
+
+
+def test_issue_1866_mean_tvc_warns_once_for_the_periods_limit(monkeypatch):
+    # mean_tvc asks at late times too, which need more panels than the
+    # lowered limit: it is lowered inside the part from -inf only.
+    from surpyval.univariate.regression._tvc_evaluation import (
+        TVCEvaluationMixin,
+    )
+
+    full = TVCEvaluationMixin._tvc_tail_by_periods
+
+    def limited(self, *args):
+        with monkeypatch.context() as patch:
+            patch.setattr(tvc_path, "_PANEL_CAP", 640)
+            return full(self, *args)
+
+    monkeypatch.setattr(tvc_path, "_TAIL_KNOTS", 40)
+    monkeypatch.setattr(TVCEvaluationMixin, "_tvc_tail_by_periods", limited)
+    m = _fit("GumbelPH")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        m.mean_tvc(_fast_steps(0.5, 0.15))
+    assert len(caught) == 1, [str(w.message) for w in caught]
+    assert caught[0].filename == __file__
+    assert "summing as many periods before 0" in str(caught[0].message)
