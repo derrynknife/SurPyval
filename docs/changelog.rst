@@ -728,6 +728,28 @@ v0.35 (unreleased)
   A fit that was at the greatest one is unchanged, and so are its bounds. Where
   the fit moves, so do its bounds; most such fits are at the edge of ``b``,
   where there are no Wald bounds: use ``method="lr"``.
+- **A likelihood-ratio bound on a function of an** ``ExpoWeibull`` **takes in
+  the values its level allows near a power law (#2091).** On few lives the
+  level can allow the fit and the simpler power law, and no parameters between
+  the two. Where the function's values there overlap the interval, the bound
+  now goes to the end of both; it was short, with no warning. Where values
+  between are rejected, the bound stays and a warning says that there is a
+  second range, with its ends where they can be told.
+- **Messages (#2043):** a quantile function's rows that do not pair are said to
+  be for "3 probabilities", not "3 times"; a Bayesian competing-risks
+  regression given several rows says to call its functions a row at a time; the
+  joint models' unconfirmed likelihood-ratio bounds name ``method="bootstrap"``
+  as the check; and the maturity projections read ``method`` in any case.
+- **An** ``alpha_ci`` **above 0.5 is warned of by the recurrent models and by**
+  ``cb`` **of a copula of three or more series too (#2043):** ``alpha_ci=0.95``
+  gave the 5% interval without a word.
+- **A 1-D** ``Z`` **of several values, on a regression with one covariate, is
+  one value per row in every function (#2043),** but for
+  ``CompetingRisksProportionalHazards``, which refuses it. Most models gave
+  numpy's error about shapes in ``sf``, ``ff``, ``df``, ``hf``, ``Hf``,
+  ``random`` and ``cb``. The distributional, mixture-cure, promotion-time-cure
+  and zero-inflated models gave every row the answer at the first value, in
+  silence: those numbers change.
 
 v0.34 (22 December 2026)
 ------------------------
