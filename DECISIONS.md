@@ -328,6 +328,7 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The warning of an offset fit with no finite maximum names the family's limit as `gamma` runs to -inf, and advises fitting it, only where that limit has a verified fit no worse than the point reached. Elsewhere it gives the general advice, and says that likelihood-ratio bounds are measured from this fit. That those on a function can be short is said either way, and that every bound is meaningless of a family with no such limit. | coordinator (the rule), proposed (the words) | On truncated data the limit can have no maximum of its own, and was then named without being compared: a `Logistic` 0.0071 below the `LogLogistic` it was to replace. | done |
 | Parameters that fall to 0 (`_Judge.falling_to_0`) are said to fall to 0, not to run on, with an offset or without; a `LogLogistic`'s `alpha` on truncated data, towards a power law on the window. | proposed | The direction was known and not given. On 41 random fits of the kind the power law's best is 1e-9 to 2e-5 above the fit's log-likelihood. | done |
+
 ### An ExpoWeibull fit goes on along the ridge to its Frechet limit (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
