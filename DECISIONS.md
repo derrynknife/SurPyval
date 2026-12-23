@@ -111,6 +111,13 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | A side of a function's bound that the check after the search did not confirm is searched for again with the offset moved as it is, not by the log of its distance to the first failure (`FarFitSearch._along_the_offset`). The further answer is kept where it is a point of the region joined to the estimate, and goes through the same check, so the warning stays where it is still not confirmed. The shared search is not changed. | proposed | An Exponential's fitted offset is at the first failure, where that log is without end, and the search stopped with the region going on. On 30 random data sets, 10 of 480 ends were short, by up to 3.5%, and each warned; all 480 now agree with the region's own ends to 1e-7. A side that was confirmed costs nothing more. | done |
 
+### A GeneralizedF bound at a level that rejects the fit is searched for from inside the region (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood-ratio bound on a function of a `GeneralizedF`, at a level that leaves the fit outside the region, is searched for from a member inside it, on the ridge to the asymmetric Laplace limit (`GeneralizedF_._lr_inside`), as an `ExpoWeibull`'s is (#2083). | proposed; the coordinator agreed | From the fit the search stopped where it entered the region, or found nothing: ends short by up to 10%, or `nan`, each with its warning. | done |
+| Those searches take the density's own gradient on complete data (`_log_df_gradient`, written out), and no others do. | proposed; the coordinator agreed | Along the ridge the differences took 166,000 likelihoods for the first bound of a fit; with the gradient it is 49,000 and 22,000 gradients, each half a likelihood. The bounds at a level that holds the fit keep every bit. | done |
+
 ### An ExpoWeibull fit below its power-law limit says so (22 Dec 2026, #2083)
 
 | Decision | By | Reason | Status |

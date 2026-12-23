@@ -19,7 +19,7 @@ import copy
 import functools
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as np
 import numpy.typing as npt
@@ -183,6 +183,25 @@ class ParametricProblem(LikelihoodProblem):
             dtype=float,
         )
 
+    def gives_gradient(self) -> bool:
+        """Whether ``neg_ll_gradient`` gives the gradient: the family has
+        its density's (``dist._log_df_gradient``), and the likelihood is
+        of failure times alone, lean (``lean_data``)."""
+        if getattr(self.model.dist, "_log_df_gradient", None) is None:
+            return False
+        lean = self.lean_data()
+        return lean is not None and lean[0] is not None and not any(lean[1:5])
+
+    def neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """The exact gradient of the negative log-likelihood at core
+        parameters ``theta`` (``gives_gradient``)."""
+        if not self.gives_gradient():
+            return None
+        x, n = cast(tuple, self.lean_data())[0]
+        with np.errstate(all="ignore"):
+            g = self.model.dist._log_df_gradient(x, *theta)
+            return np.asarray(-(g * n).sum(axis=1), dtype=float)
+
     def declared_bounds(self) -> list[tuple[Any, Any]]:
         """The declared ``(lower, upper)`` of each parameter the searches
         move (``None`` for no bound): the distribution's."""
@@ -339,12 +358,29 @@ class ParametricSearches(EstimateAtOneHalf):
     caches are their own (``LikelihoodRatioMixin._lr_searches`` keeps
     them on the model)."""
 
+    #: Whether the searches take the family's own gradient
+    #: (``dist._log_df_gradient``): those from a member inside the region
+    #: do (``_lr_inside``). The fit's take differences, whose bounds are
+    #: as they were to the last bit.
+    _own_gradient = False
+
     def __init__(self, model: Any) -> None:
         self.model = model
         self._problem = ParametricProblem(model)
 
     def _lr_problem(self) -> ParametricProblem:
         return self._problem
+
+    def _lr_gives_gradient(self) -> bool:
+        """Whether ``_lr_neg_ll_gradient`` gives the gradient."""
+        return self._own_gradient and self._problem.gives_gradient()
+
+    def _lr_neg_ll_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
+        """``ParametricProblem.neg_ll_gradient``, where the searches take
+        it (``_own_gradient``)."""
+        if not self._lr_gives_gradient():
+            return None
+        return self._problem.neg_ll_gradient(theta)
 
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
@@ -362,11 +398,14 @@ class ParametricSearches(EstimateAtOneHalf):
         if key not in kept:
             most = self._lr_reference_nll() + crit / 4.0
             with np.errstate(all="ignore"):
-                at = find(self._lr_raw_neg_ll, self._lr_limit_fits(), most)
+                at = find(
+                    self._lr_raw_neg_ll, self._lr_limit_fits(), most, params
+                )
             if at is not None:
                 start = copy.copy(self.model)
                 start.params, start.hess_inv = at, None
                 at = start._lr_searches()
+                at._own_gradient = True
             kept[key] = at
         return kept[key]
 

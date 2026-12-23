@@ -571,7 +571,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         return out
 
     def _lr_inside(
-        self, neg_ll: Any, limits: list, most: float
+        self, neg_ll: Any, limits: list, most: float, params: Any = None
     ) -> npt.NDArray | None:
         """The parameters of a member next to the power-law limit (among
         ``limits``, ``_lr_limit_fits``) whose negative log-likelihood is

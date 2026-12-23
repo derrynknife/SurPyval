@@ -6,7 +6,7 @@ import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.tracer import getval
-from scipy.special import betaincinv
+from scipy.special import betaincinv, digamma, expit
 
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -403,6 +403,106 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             "symmetric": (sym, sym_member),
             "Q_sides": sides,
         }
+
+    def _lr_inside(
+        self, neg_ll: Any, limits: list, most: float, params: Any = None
+    ) -> npt.NDArray | None:
+        """The parameters of a member on the ridge to the limit as P runs
+        to infinity whose negative log-likelihood is ``most`` or less, or
+        ``None``; the limit's best member is looked for from the fit,
+        ``params`` (``_ridge_limits``).
+
+        At a level that the limit is in and the fit is not, a search from
+        the fit stops where it enters the region, or does not enter it: on
+        25 lives an 80% upper bound on ``sf`` was 0.378 where the region
+        reaches 0.422. The one returned is the best at its ``c``, the
+        largest of those tried: next to the limit the likelihood is flat
+        in ``c``, and a search does not leave it."""
+        from scipy.optimize import minimize
+
+        found = self._ridge_limits(neg_ll, params)
+        if found is None or not found["best"][0] <= most:
+            return None
+        mu, a, b = found["best"][1]
+        at = onp.array([mu, onp.log(a), onp.log(b)])
+        inside = None
+        for c in onp.geomspace(1e-6, 10.0, 15):
+
+            def member(v: Any) -> npt.NDArray:
+                return self._ridge_params(v[0], *onp.exp(v[1:]), c)
+
+            def nll(v: Any) -> float:
+                value = float(neg_ll(member(v)))
+                return value if onp.isfinite(value) else onp.inf
+
+            # (mu in the limit's own spread below it, 1 / a)
+            steps = onp.diag([0.02 * onp.exp(-at[1]), 0.1, 0.1])
+            best = minimize(
+                nll,
+                at,
+                method="Nelder-Mead",
+                options={
+                    "xatol": 1e-4,
+                    "fatol": 1e-6,
+                    "initial_simplex": at + onp.vstack([0.0 * at, steps]),
+                },
+            )
+            if not best.fun <= most:
+                break
+            at, inside = best.x, member(best.x)
+        return inside
+
+    @staticmethod
+    def _log_df_gradient(
+        x: npt.NDArray, mu: float, sigma: float, Q: float, P: float
+    ) -> npt.NDArray:
+        r"""The gradient of ``log_df`` in ``(mu, sigma, Q, P)`` at the
+        times ``x`` inside the support, a row for each parameter, for the
+        likelihood-ratio searches from inside the region
+        (``ParametricProblem.neg_ll_gradient``): autograd's costs 27
+        likelihoods on 25 lives, and this half of one.
+
+        With :math:`v = \delta w + \ln(s_1 / s_2)`, :math:`w = (\ln x -
+        \mu) / \sigma`, the log density is :math:`\ln \delta - \ln
+        (\sigma x) - s_1 \ln(1 + e^{-v}) - s_2 \ln(1 + e^v) - \ln B(s_1,
+        s_2)`; the shapes and their logs' derivatives in Q and P are taken
+        as ``_shapes`` takes the shapes, without a difference that
+        cancels."""
+        tmp = Q * Q + 2.0 * P
+        delta = onp.sqrt(tmp)
+        sign = 1.0 if Q >= 0 else -1.0
+        big = tmp + abs(Q) * delta
+        s_small = 2.0 / big
+        s_large = 2.0 / (P * tmp) / s_small
+        # in (Q, P): of delta, and of the logs of the two shapes
+        d_delta = onp.array([Q, 1.0]) / delta
+        d_tmp = onp.array([2.0 * Q, 2.0])
+        d_small = -(d_tmp + onp.array([sign * delta, 0.0]))
+        d_small = (d_small - abs(Q) * d_delta) / big
+        d_large = -d_tmp / tmp - onp.array([0.0, 1.0 / P]) - d_small
+        if Q >= 0:
+            s1, s2, d_s1, d_s2 = s_small, s_large, d_small, d_large
+        else:
+            s1, s2, d_s1, d_s2 = s_large, s_small, d_large, d_small
+        w = (onp.log(x) - mu) / sigma
+        v = delta * w + onp.log(s1) - onp.log(s2)
+        # of the log density in v at the shapes, and in the log of each
+        # shape at v
+        in_v = s1 * expit(-v) - s2 * expit(v)
+        both = digamma(s1 + s2)
+        in_s1 = -s1 * (onp.logaddexp(0.0, -v) + digamma(s1) - both)
+        in_s2 = -s2 * (onp.logaddexp(0.0, v) + digamma(s2) - both)
+        shapes = [
+            d_delta[k] * (1.0 / delta + in_v * w)
+            + in_v * (d_s1[k] - d_s2[k])
+            + in_s1 * d_s1[k]
+            + in_s2 * d_s2[k]
+            for k in (0, 1)
+        ]
+        in_w = in_v * delta
+        return onp.array(
+            [-in_w / sigma, -(1.0 + in_w * w) / sigma, *shapes], dtype=float
+        )
 
     def _lr_limit_nlls(
         self, neg_ll: Any, params: Any, data: Any = None

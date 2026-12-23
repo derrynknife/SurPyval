@@ -335,3 +335,132 @@ def test_bootstrap_refits_skip_the_limit_check():
         assert calls == [1]
     finally:
         del GeneralizedF._ridge_limits
+
+
+# -- a level that rejects the fit itself --------------------------------------
+
+
+@pytest.fixture(scope="module")
+def outside():
+    """25 lives whose fit is 1.525 of deviance below the limit as P runs to
+    infinity, so that a one-sided 80% bound (0.708) leaves it out."""
+    rng = np.random.default_rng(5)
+    x = np.round(np.exp(rng.laplace(1, 0.5, 25)), 3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return GeneralizedF.fit(x), x
+
+
+def _least_sf_of_the_limit(x, at, crit):
+    """The least ``sf(at)`` over the asymmetric Laplace laws of ``ln x``
+    whose deviance from the best is at most ``crit``, written separately."""
+    c, y = np.zeros(x.size), np.log(at)
+
+    def nll(v):
+        return -_asymmetric_laplace_ll(v[0], *np.exp(v[1:]), x, c)
+
+    def sf(v):
+        mu, a, b = v[0], *np.exp(v[1:])
+        if y < mu:
+            return 1 - b / (a + b) * np.exp(a * (y - mu))
+        return a / (a + b) * np.exp(-b * (y - mu))
+
+    def best(f, mu, start, **constraints):
+        with np.errstate(all="ignore"):
+            return minimize(
+                lambda v: f([mu, *v]), start, method="SLSQP", **constraints
+            )
+
+    # (the likelihood has a corner in mu at each life, where its best is)
+    lives = [mu for mu in np.log(x) if 0.6 < mu < 1.3]
+    tops = [best(nll, mu, [0.7, 0.7]) for mu in lives]
+    floor = min(top.fun for top in tops) + crit / 2
+    ends = [
+        best(
+            sf,
+            mu,
+            top.x,
+            constraints={
+                "type": "ineq",
+                "fun": lambda v: floor - nll([mu, *v]),
+            },
+        ).fun
+        for mu, top in zip(lives, tops)
+        if top.fun < floor
+    ]
+    return min(ends)
+
+
+def test_a_level_that_leaves_the_fit_out_is_searched_from_inside(outside):
+    # The lower bound was 0.299756 and the upper 0.378041, the search having
+    # started at the fit, outside the region. The upper is at an ordinary
+    # member (a separate search of the region, over the ridge's coordinates)
+    model, x = outside
+    ask = dict(on="sf", alpha_ci=0.2, method="lr")
+    with pytest.warns(RuntimeWarning, match="rejects the fit itself") as said:
+        lower = float(model.cb(3.3912, bound="lower", **ask))
+        upper = float(model.cb(3.3912, bound="upper", **ask))
+    assert not any("can be short" in str(w.message) for w in said)
+    crit = 0.7083263  # chi-squared(1) at 0.6
+    limit = _least_sf_of_the_limit(x, 3.3912, crit)
+    assert lower == pytest.approx(limit, rel=2e-5)
+    # (and says that it is not confirmed: 0.04% short)
+    assert upper == pytest.approx(0.422248, rel=1e-3)
+
+
+def test_only_the_searches_from_inside_take_the_gradient(outside):
+    # the bounds of a level that holds the fit are as they were to the bit
+    searches = outside[0]._lr_searches()
+    theta = np.array([0.9, 0.3, -0.6, 19.0])
+    assert not searches._lr_gives_gradient()
+    assert searches._lr_neg_ll_gradient(theta) is None
+    inside = searches._lr_inside(0.7083263)
+    assert inside._lr_gives_gradient()
+    deviance = 2 * (
+        inside._lr_neg_ll(np.asarray(inside.params))
+        - searches._lr_reference_nll()
+    )
+    assert 0 <= deviance <= 0.7083263 / 2
+
+
+@pytest.mark.parametrize(
+    "theta",
+    [
+        (1.0, 0.5, 0.5, 1.0),
+        (1.0, 0.5, 0.0, 1.0),
+        (1.0, 0.5, -0.5, 1e-3),
+        (0.9, 0.2, -0.6, 19.0),
+        (0.9, 1e-3, -24.0, 4e5),
+        (0.9, 1e-7, 30.0, 1e13),
+    ],
+)
+def test_the_gradient_of_the_log_density(theta):
+    # against differences of the log density at 50 digits
+    mpmath = pytest.importorskip("mpmath")
+    x = np.array([0.3, 2.0, 2.7, 9.0])
+    got = GeneralizedF._log_df_gradient(x, *theta)
+    with mpmath.workdps(50):
+        for j in range(4):
+            at = [mpmath.mpf(v) for v in theta]
+            h = mpmath.mpf(10) ** -15 * (abs(at[j]) or 1)
+            for i, value in enumerate(x):
+                ends = []
+                for sign in (1, -1):
+                    moved = list(at)
+                    moved[j] += sign * h
+                    ends.append(
+                        GeneralizedF._mp_log_df(mpmath.mpf(value), *moved)
+                    )
+                want = float((ends[0] - ends[1]) / (2 * h))
+                size = max(abs(theta[j]), 1e-300) if j in (1, 3) else 1.0
+                assert got[j, i] * size == pytest.approx(
+                    want * size, rel=1e-9, abs=1e-9
+                )
+
+
+def test_no_gradient_where_a_life_is_censored():
+    rng = np.random.default_rng(5)
+    model = GeneralizedF.fit(rng.weibull(2, 15), c=[1] + [0] * 14)
+    problem = model._lr_searches()._lr_problem()
+    assert not problem.gives_gradient()
+    assert problem.neg_ll_gradient(np.asarray(model.params)) is None
