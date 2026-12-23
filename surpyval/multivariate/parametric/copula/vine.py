@@ -66,20 +66,22 @@ censored range from 1e-3 to 1e-12, correlations to 0.95), within
 two censored series away from the ends next to a partial correlation
 within 1e-3 to 1e-9 of 1 (Kendall's tau 0.97 to 0.99997), within 2e-8
 on ordinary rows and, on rows whose log-likelihood is below -100,
-within 1e-6 (4e-10 relative); vines of the other families against
-``scipy.integrate``, within 3.4e-13 (36 rows of three-series vines of
-every built-in family and rotation, Kendall's tau to 0.95, one or two
-censored series); Clayton vines with the parameters of the multivariate
-Clayton copula against its closed form, two censored series away from
-the ends, within 1e-9 to a Kendall's tau of 0.9999. The quadrature's
-own tolerance, 1e-8 of a row's integral on each panel, is the accuracy
-stated. For a row with two censored series away from the ends next to a
-nearly degenerate pair-copula in any other vine there is no exact
-reference, only the agreement of the two orders of nesting, which
-bounds neither: within 4e-8 to a Kendall's tau of 0.995, up to 0.2
-apart at 0.999 (a Clayton and a Gaussian pair-copula in the last tree
-with an interval-censored series). ``Vine.fit`` warns where the fitted
-vine has a pair-copula beyond 0.995 and the data such rows.
+within 1e-6 (4e-10 relative), and with two or three partial
+correlations that near 1 at once, up to 2e-3 off (10 of 208 rows beyond
+2e-8); vines of the other families against ``scipy.integrate``, within
+3.4e-13 (36 rows of three-series vines of every built-in family and
+rotation, Kendall's tau to 0.95, one or two censored series); Clayton
+vines with the parameters of the multivariate Clayton copula against
+its closed form, two censored series away from the ends, within 1e-9 to
+a Kendall's tau of 0.9999. The quadrature's own tolerance, 1e-8 of a
+row's integral on each panel, is the accuracy stated. For a row with
+two censored series away from the ends next to a nearly degenerate
+pair-copula in any other vine there is no exact reference, only the
+agreement of the two orders of nesting, which bounds neither: within
+4e-8 to a Kendall's tau of 0.995, up to 0.2 apart at 0.999 (a Clayton
+and a Gaussian pair-copula in the last tree with an interval-censored
+series). ``Vine.fit`` warns where the fitted vine has a pair-copula
+beyond 0.995 and the data such rows.
 Truncation is not taken.
 """
 
@@ -2428,7 +2430,8 @@ def _warn_if_near_degenerate(vine: VineCopula, params: Any, data: Any) -> None:
         "Gaussian pair-copulas, against the exact Gaussian copula: within "
         "2e-8 on ordinary rows, and 1e-6 (4e-10 relative) on rows whose "
         "log-likelihood is below -100, at partial correlations from "
-        "1 - 1e-3 to 1 - 1e-9 (Kendall's tau 0.97 to 0.99997); Clayton "
+        "1 - 1e-3 to 1 - 1e-9 (Kendall's tau 0.97 to 0.99997), and up to "
+        "2e-3 off with two or three of them that near 1 at once; Clayton "
         "vines that are a multivariate Clayton copula agree with it to "
         "1e-9. For others, only by how closely the two orders "
         "of nesting agree, which bounds neither: within 4e-8 to a "

@@ -751,7 +751,8 @@ quadrature shows it, and the row is integrated again with panels about
 its peak: Gaussian vines with a partial correlation within ``1e-3`` to
 ``1e-9`` of 1 (Kendall's tau 0.97 to 0.99997) next to two censored
 series are within ``2e-8`` of the exact on ordinary rows, and within
-``1e-6`` on rows whose log-likelihood is below -100. Clayton vines that
+``1e-6`` on rows whose log-likelihood is below -100; with two or three
+partial correlations that near 1 at once, a row can be up to ``2e-3`` off. Clayton vines that
 are a multivariate Clayton copula are within ``1e-9`` of it to a
 Kendall's tau of 0.9999. For any other vine next to a
 nearly degenerate pair-copula there is no exact reference, only the
