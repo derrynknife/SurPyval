@@ -879,8 +879,10 @@ class _GompertzCurve:
     (``log(-log(b) c ** s_1)``), ``top = a + d`` and ``floor = d`` (0 for
     :class:`GompertzGrowth`). At a ``lag`` and a ``c`` it is linear in
     ``floor`` and ``top``, in which the binomial log-likelihood is concave,
-    so the best curve there is one easy search; a grid of the two gives
-    every part of the region a start."""
+    so the best curve there is one easy search, and a grid of the two gives
+    the starts. A curve that is a step with one stage part of the way up can
+    be missed: an end of a modified Gompertz can still be up to 0.5%
+    short."""
 
     LAGS = (-6.0, -3.0, -1.5, -0.5, 0.5, 1.5, 3.0, 6.0)
     PACES = (0.001, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.97)
