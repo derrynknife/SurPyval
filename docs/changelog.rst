@@ -839,6 +839,11 @@ v0.35 (unreleased)
   still be short, and warn. The 99% upper bound on the expected events of the
   issue's example is 1.4928; it was 1.1751. These bounds take about 1.7 times
   as long, and the first on a fit, where it took 0.2 to 0.3 s, up to 3 s.
+- **A Student-t copula whose** ``nu`` **runs off to the Gaussian copula keeps
+  its other standard errors (#2043).** They, and the Wald bounds, are those
+  with ``nu`` held there; they could be ``nan``, or wrong (0.026 for 0.033 on
+  one fit). ``nu`` itself has none. A vine with a Student-t pair does the same,
+  and its warning names each ``nu`` that ran off.
 
 v0.34 (22 December 2026)
 ------------------------
