@@ -32,8 +32,10 @@ is described below.
 Most of the slowest likelihood-ratio bounds are faster: on the mean of a
 ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` or ``WeibullPO`` under 1 s
 where it took 10 to 25, of a ``RoystonParmarPH`` 4 s for 170, and on a
-competing-risks ``cif`` about 3 s for 50. Bounds on truncated data are slower
-(#2100).
+competing-risks ``cif`` about 3 s for 50. Two kinds are slower: bounds on
+truncated data (#2100), and those on a reliability of a ``GompertzGrowth``
+(about 1.5 times as long) or ``ModifiedGompertzGrowth`` (about twice, mostly 2
+to 7 s each) (#1831).
 
 **Added.**
 
@@ -779,8 +781,10 @@ competing-risks ``cif`` about 3 s for 50. Bounds on truncated data are slower
   Where the fit has a parameter at or near 0 or 1, which is common,
   ``reliability_cb`` and ``next_reliability_cb`` could stop short with no
   warning: on one test an upper bound was 0.0117 at 80%, 95% and 99% alike,
-  where 0.050, 0.133 and 0.224 are right. They take about twice as long as in
-  0.34 (842 s for 403 s over 192 bounds).
+  where 0.050, 0.133 and 0.224 are right. They take about 1.5 times as long
+  as in 0.34 on a ``GompertzGrowth``, and twice on a
+  ``ModifiedGompertzGrowth`` (over 48 bounds each, 79 s for 50 and 210 s for
+  119).
 - **A regression on truncated data says when its likelihood is higher somewhere
   else (#2101).** With ``tl=`` or ``tr=`` the likelihood of a PH, AFT or PO
   regression can have two peaks, and the fit could stop at the lower one and
