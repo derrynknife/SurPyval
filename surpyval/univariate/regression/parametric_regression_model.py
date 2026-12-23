@@ -339,7 +339,9 @@ class ParametricRegressionModel(
     #: maximum"``, each as the fit's warnings say (principles 12 and 13);
     #: ``"local maximum"`` for an additive hazards fit that is one, on a
     #: likelihood that is unbounded as the baseline concentrates at the
-    #: last failure (``additive_hazards._ridge``);
+    #: last failure (``additive_hazards._ridge``), and for a fit to
+    #: truncated data whose likelihood is higher at another peak
+    #: (``_second_peak``);
     #: ``"unknown"`` for a model restored from a dict saved without it.
     maximum: str = "unknown"
     #: Whether the model was fitted to time-varying covariates
@@ -1303,7 +1305,13 @@ class ParametricRegressionModel(
                 else "MLE"
             ),
         )
-        if self.maximum == "local maximum":
+        if self.maximum == "local maximum" and not self._is_additive():
+            out += (
+                "\nMaximum             : local. From another start the "
+                "likelihood is higher"
+                "\n                      (see the fit's warning)."
+            )
+        elif self.maximum == "local maximum":
             out += (
                 "\nMaximum             : local. The likelihood has no "
                 "highest point for this data,"

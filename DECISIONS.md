@@ -15,6 +15,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### A regression on truncated data whose likelihood is higher elsewhere says so (23 Dec 2026, #2101)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A parametric PH, AFT or PO fit to truncated data that ends at a verified maximum is searched again from three starts, and where one ends higher by more than 0.01 it warns "A local maximum", with the `init=` that leads there; `maximum` is `"local maximum"`. The estimates stay. | the issue; proposed (the details) | The other peak often describes the data only inside the window they were seen in (a survival of 3e-13 for 0.51), so it is for the user to choose. | done |
+| The starts are 8 standard errors each way along the flattest direction of the likelihood at the fit, and the coefficients turned round and trebled. | proposed | Of 21 starts tried on 221 random truncated fits and on the cases known, these find the most for their cost. They miss some: following each parameter's profile finds others, at 3 to 4 times the cost of the fit. | done |
+| Only where the standard error in the flattest direction is above 0.5 (of a log), and not for a refit whose warnings are held back. | proposed | Every second peak found was on such a fit, and a well determined fit, or a bootstrap, then costs what it did. | done |
+
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |

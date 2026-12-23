@@ -14,10 +14,18 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import ExponentialPH, LogNormalPH, Weibull, WeibullPH, WeibullPO
+from surpyval import (
+    ExponentialPH,
+    LogNormalPH,
+    LogNormalPO,
+    Weibull,
+    WeibullPH,
+    WeibullPO,
+)
 from surpyval.tests._helpers import weibull_ph_data
-from surpyval.univariate.regression import AFT, AcceleratedLife
+from surpyval.univariate.regression import AFT, AcceleratedLife, _fit_skeleton
 from surpyval.univariate.regression.accelerated_life import Power
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 
 def _left_truncated_data(seed=0, n=1000, alpha=10.0, beta=2.0, tl=3.0):
@@ -344,3 +352,65 @@ def test_662_parametric_fits_take_tl_and_tr(make):
         make().fit(x, Z=stress, t=t, tl=1.0)
     with pytest.raises(ValueError, match="tl has 2 values"):
         make().fit(x, Z=stress, tl=[1.0, 2.0])
+
+
+# A likelihood with a higher peak than the fit's (``_second_peak.py``)
+
+PEAKS_X = [2.559282, 2.516295, 2.652767, 2.652767, 2.416575, 2.652767]
+PEAKS_X += [2.652767, 2.652767, 2.64159, 2.652767, 2.652767, 2.652767]
+PEAKS_X += [2.652767, 2.529364, 2.476674, 2.562434, 2.652767, 2.563357]
+PEAKS_X += [2.652767, 2.652767, 2.652767, 2.405493]
+PEAKS_C = [0, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0]
+PEAKS_Z = [-0.3964508, -0.1219629, 0.1145695, -0.02000151, 0.2653029]
+PEAKS_Z += [0.7950879, -0.1756102, -0.2471898, 0.7978938, -0.8781908]
+PEAKS_Z += [1.99919, -0.737531, 1.389305, 0.749978, 1.176864, 0.1556108]
+PEAKS_Z += [-0.7398635, 0.3152606, 0.9576715, -0.7616791, 1.011343]
+PEAKS_Z += [0.3893465]
+
+
+def _two_peaks(**options):
+    Z = np.array(PEAKS_Z)[:, None]
+    return LogNormalPO.fit(PEAKS_X, Z, c=PEAKS_C, tl=2.368952, **options)
+
+
+def test_issue_2101_a_fit_below_a_higher_peak_says_so():
+    with pytest.warns(UserWarning, match="A local maximum") as caught:
+        model = _two_peaks()
+    # The estimates are the lower peak's, as they were
+    assert model.maximum == "local maximum"
+    assert np.allclose(model.params, [0.985, 0.107, -0.417], atol=1e-3)
+    assert "From another start" in repr(model).replace("local. ", "")
+    # and the start it names leads to the higher one, which is silent
+    text = str(caught[0].message)
+    init = text.split("init=[")[1].split("]")[0]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        higher = _two_peaks(init=[float(v) for v in init.split(",")])
+    assert higher.maximum == "verified"
+    assert np.isclose(model.neg_ll() - higher.neg_ll(), 1.6856, atol=1e-3)
+
+
+def test_a_held_back_warning_costs_no_second_search(monkeypatch):
+    def refuse(*args):
+        raise AssertionError("searched again")
+
+    monkeypatch.setattr(_fit_skeleton, "higher_peak", refuse)
+    with quiet_maximum_warnings():
+        assert _two_peaks().maximum == "verified"
+
+
+def test_data_without_truncation_are_not_searched_again(monkeypatch):
+    def refuse(*args):
+        raise AssertionError("searched again")
+
+    monkeypatch.setattr(_fit_skeleton, "higher_peak", refuse)
+    x, Z = weibull_ph_data(40, seed=1)[:2]
+    assert WeibullPH.fit(x, Z).maximum == "verified"
+
+
+def test_a_well_determined_truncated_fit_is_silent():
+    x, Z, _, tl = _left_truncated_data(n=400)
+    Z = np.random.default_rng(3).normal(size=(x.size, 1))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert WeibullPH.fit(x, Z, tl=tl).maximum == "verified"

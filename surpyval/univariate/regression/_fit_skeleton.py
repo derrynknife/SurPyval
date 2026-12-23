@@ -47,7 +47,12 @@ from surpyval.utils.covariates import (
     coefficient_names,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
-from surpyval.utils.no_maximum import warn_no_maximum, warn_unverified
+from surpyval.utils.no_maximum import (
+    maximum_warnings_quiet,
+    warn_local_maximum,
+    warn_no_maximum,
+    warn_unverified,
+)
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -62,6 +67,7 @@ from ._aliasing import (
 from ._baseline_profile import filled_derivatives, to_log, walk_profile
 from ._covariate_link import CovariateLink
 from ._robust import note_source_rows
+from ._second_peak import higher_peak, is_truncated
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -2579,6 +2585,59 @@ def _is_stationary(g: "npt.NDArray | None", f: float) -> bool:
     return bool(np.max(np.abs(g), initial=0.0) <= 1e-2 * max(1.0, abs(f)))
 
 
+def _say_higher_peak(
+    model: ParametricRegressionModel,
+    fun: Callable,
+    verdict: SearchVerdict,
+    coefs: "list[tuple[int, int]]",
+    logs: "tuple[int, ...]",
+    natural: Callable[[npt.NDArray], Any],
+    centring: "Centring | None",
+) -> None:
+    """Look for a higher peak of the likelihood than a verified fit to
+    truncated data stopped at (``higher_peak``), and where there is one say
+    so and call the fit's ``maximum`` ``"local maximum"`` (#2101). The
+    estimates stay: the other peak can describe the data only inside the
+    window they were seen in. Not looked for where no one is told
+    (``quiet_maximum_warnings``: a bootstrap's refits)."""
+    if (
+        verdict.maximum != "verified"
+        or verdict.derivatives is None
+        or maximum_warnings_quiet()
+        or not is_truncated(model.data, model.distribution.support)
+    ):
+        return
+    spread = np.std(np.asarray(model.data.Z, dtype=float), axis=0)
+    # (a custom ``phi``'s parameters need not be one per column)
+    units = {
+        k: float(spread[j]) if j < len(spread) and spread[j] > 0 else 1.0
+        for k, j in coefs
+    }
+    found = higher_peak(
+        fun, verdict.res.x, verdict.derivatives[0], units, logs
+    )
+    if found is None:
+        return
+    at, gain = found
+    with np.errstate(all="ignore"):
+        values = np.asarray(natural(at), dtype=float)
+        if centring is not None and centring.maps_back:
+            values = np.asarray(centring.to_origin(values), dtype=float)
+    if not np.all(np.isfinite(values)):
+        return
+    init = ", ".join(f"{v:.6g}" for v in values)
+    model.maximum = "local maximum"
+    warn_local_maximum(
+        "the likelihood of these truncated data rises to more than one "
+        "place, and from another start it is higher (the log-likelihood is "
+        f"{gain:.3g} higher at the init below, and may be more beyond it)",
+        "The estimates reported, their standard errors and their bounds are "
+        "of the lower peak, near where the search starts",
+        f"fit it again with init=[{init}] and compare the two, or fit a "
+        "model with fewer parameters",
+    )
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -2708,6 +2767,15 @@ def fit_log_linear(
         values=dict(zip(fitter.param_map, model.params)),
     )
     model.maximum = verdict.maximum
+    _say_higher_peak(
+        model,
+        fun,
+        verdict,
+        coefs,
+        one_sided_positions(bounds, free_parameters(fitter, fixed, pmap)),
+        lambda u: inv_trans(const(u)),
+        centring,
+    )
     # What ran off, at its limit, for a bootstrap's refits (#1684)
     origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
     model._runaway = verdict_limits(

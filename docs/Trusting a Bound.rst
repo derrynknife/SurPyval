@@ -200,7 +200,10 @@ likelihood-ratio bound is the end of it.
      - Fit the simpler model that the warning describes, or one with fewer
        parameters, and compare. A Wald or a bootstrap bound describes the
        reported fit only. A likelihood-ratio bound says that it can be short:
-       check it with ``bound_check``.
+       check it with ``bound_check``. A regression on truncated data says
+       this where its likelihood is higher from another start, and names the
+       ``init=`` that leads there. All its bounds are measured from the fit
+       reported: fit it from there too, and compare.
    * - *The Wald bound on the quantile is not to be trusted at every p*
      - The model says that only a share of the units ever fails, or that a
        share failed at 0, and the ``p`` asked for is within that share's own
