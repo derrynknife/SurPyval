@@ -50,12 +50,14 @@ from surpyval.serialisation import (
     to_native,
 )
 from surpyval.univariate.competing_risks._assembly import (
+    _FALL,
     block_diagonal,
     delta_variance,
     first_failures,
     incidence_on_probability_scale,
     incidence_over_counts,
     integrand_function,
+    narrow_falls,
     summed_ic_terms,
     wald_all_cause_bound,
     wald_cif_bound,
@@ -829,7 +831,9 @@ class ParametricCompetingRisks(
         (the substitution :math:`p = F_k(u)`), by adaptive quadrature to a
         relative accuracy of about :math:`10^{-11}`. The range is split
         where the integrand jumps or kinks at a known time (a cause's
-        ``f0``, an offset ``gamma``, the end of a bounded support), and
+        ``f0``, an offset ``gamma``, the end of a bounded support, up to
+        256 counts of a Poisson) and on each side of a steep fall, where
+        another cause has nearly all its failures in a short time, and
         the subintervals at each piece's ends are taken on the log of the
         distance from the end, so that mass decades of :math:`p` from an
         end (where the other causes have ended) or a steep fall just
@@ -840,7 +844,10 @@ class ParametricCompetingRisks(
         :math:`\\sum_x f_k(x) \\prod_{j \\neq k} S_j(x)` instead. Each
         time is computed on its own, so a vector call gives each time its
         single-call value. The causes' CIFs sum to the
-        all-cause ``ff`` to that accuracy. Each cause's model needs a
+        all-cause ``ff`` to that accuracy. The rule can still miss, with
+        no warning, a sharp fall it is not told of: one part of a mixture,
+        or a Poisson's steps where it has more than 256 counts. Where that
+        is in doubt, compare that sum with ``ff``. Each cause's model needs a
         quantile function ``qf``.
 
         Parameters
@@ -2688,13 +2695,23 @@ def _counts(model: Any) -> npt.NDArray:
     return lo + np.arange(hi - lo + 1) if s[0] == s[1] else none
 
 
+def _fall(model: Any) -> tuple[float, float]:
+    """The times between which the survival of a continuous cause falls,
+    from its mass at 0 to its cure fraction, if any."""
+    start = float(getattr(model, "f0", 0) or 0)
+    p = start + (_ff_limit(model) - start) * _FALL
+    lo, hi = np.asarray(model.qf(p), dtype=float).ravel()
+    return float(lo), float(hi)
+
+
 def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
     """F_k at the times where the integrand of the incidence can jump or
     kink: the cause's own support start (its quantile is flat below a
     mass there, an ``f0``), each other cause's finite support ends (an
     offset ``gamma``, a bounded support's end), 0 where another cause
     has a mass ``f0`` there (its survival jumps), and the counts of another
-    cause on counts (:func:`_counts`)."""
+    cause on counts (:func:`_counts`). Then each side of another cause's
+    fall, where that is narrow (:func:`narrow_falls`)."""
     times = [getattr(model, "support", (-np.inf, np.inf))[0]]
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
@@ -2702,8 +2719,14 @@ def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
             times.append(0.0)
         times.extend(_counts(m))
     finite = np.array([float(t) for t in times if np.isfinite(t)])
-    if finite.size == 0:
-        return np.empty(0)
     with np.errstate(all="ignore"), ignoring_warnings():
-        p = np.asarray(model.ff(finite), dtype=float).ravel()
+        falls = [
+            _fall(m)
+            for m in others
+            if type(m) is Parametric and not getattr(m.dist, "discrete", False)
+        ]
+        p = narrow_falls(model.ff, falls)
+        if finite.size:
+            at = np.asarray(model.ff(finite), dtype=float).ravel()
+            p = np.concatenate([p, at])
     return np.unique(p[np.isfinite(p) & (p > 0) & (p < 1)])

@@ -293,6 +293,40 @@ def incidence_with_failures(
     return out, failed
 
 
+#: The probabilities another cause's fall is taken between, and how narrow
+#: it is, relative to F_k at its end, to be split at.
+_FALL = np.array([1e-13, 1 - 1e-13])
+_NARROW = 0.05
+
+
+def narrow_falls(
+    failure: Callable[[npt.NDArray], npt.ArrayLike],
+    falls: Sequence[tuple[float, float]],
+) -> npt.NDArray:
+    """The probabilities :math:`F_k` at which to split a cause's incidence
+    around the steep falls of the other causes (#1781), as ``kinks`` of
+    :func:`incidence_on_probability_scale`.
+
+    ``falls`` are the times between which each other cause's survival falls
+    (from its quantiles at ``_FALL``) and ``failure`` the cause's
+    :math:`F_k`. Where a fall is narrow on the probability scale the
+    adaptive rule can settle on subintervals that hold it between their
+    end and their outermost node, and report a small error. With a break
+    point on each side the fall fills a piece of its own. A wider fall is
+    met by the rule's nodes, and is not split at, so most models are
+    integrated as they were."""
+    if not falls:
+        return np.empty(0)
+    ends = np.asarray(falls, dtype=float)
+    F = np.asarray(failure(ends.ravel()), dtype=float).reshape(ends.shape)
+    with np.errstate(all="ignore"):
+        width = F[:, 1] - F[:, 0]
+        # (not finite: no such time, as past a cause's cure fraction)
+        narrow = (width > 0) & (width < _NARROW * F[:, 1])
+    p = F[narrow].ravel()
+    return p[(p > 0) & (p < 1)]
+
+
 #: The counts taken together by :func:`incidence_over_counts`, and the
 #: most of them it takes before it leaves a point to the integral.
 _COUNTS, _MOST_COUNTS = 256, 2**17

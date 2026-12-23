@@ -24,6 +24,9 @@ from surpyval.univariate.competing_risks import (
     ParametricCompetingRisks,
     _assembly,
 )
+from surpyval.univariate.competing_risks.parametric import (
+    parametric_competing_risks as pcr,
+)
 
 # The integrator's own target is 1e-11 relative (epsrel); seen: within
 # 2e-12, mostly within 1e-14.
@@ -693,3 +696,72 @@ def test_issue_1781_a_cause_against_one_on_counts():
         assert model.cif(t, "k") + model.cif(t, "o") == pytest.approx(
             model.ff(t), rel=RTOL
         )
+
+
+NARROW_1781 = {
+    "normal": sp.Normal.from_params([86.0, 0.001]),
+    "steep weibull": W([86.0, 1e5]),
+    "limited failures": sp.Weibull.from_params([86.0, 1e5], lfp_p=0.6),
+    "a mass at 0": sp.LogNormal.from_params([np.log(86.0), 1e-5], f0=0.2),
+}
+
+
+@pytest.mark.parametrize("name", NARROW_1781)
+def test_issue_1781_a_narrow_fall_beside_an_ordinary_incidence(name):
+    # Nearly all the other cause's failures are at 86: the rule could pass
+    # over that fall in silence (the first model gave 0.49676886 at 191,
+    # and less at 192). The reference is F_k times the other cause's
+    # survival before and after the fall, and a Gauss-Legendre rule of its
+    # own over the fall.
+    cause, other = W([100.0, 2.5]), NARROW_1781[name]
+    model = ParametricCompetingRisks.from_fitted({"k": cause, "o": other})
+    start, end = (float(other.sf(v)) for v in (43.0, 172.0))
+    lo, hi = other.qf(1 - start + (start - end) * np.array([1e-14, 1 - 1e-14]))
+    nodes, weights = np.polynomial.legendre.leggauss(40)
+    cuts = np.linspace(lo, hi, 41)
+    half = np.diff(cuts) / 2
+    x = (cuts[:-1] + half)[:, None] + half[:, None] * nodes
+    f = np.asarray(cause.df(x.ravel())) * np.asarray(other.sf(x.ravel()))
+    fall = math.fsum(f * (half[:, None] * weights).ravel())
+    F_lo, F_hi = float(cause.ff(lo)), float(cause.ff(hi))
+    t = np.concatenate([[60.0], np.linspace(87.0, 400.0, 60)])
+    want = start * F_lo + fall + end * (np.asarray(cause.ff(t)) - F_hi)
+    want[0] = start * float(cause.ff(60.0))
+    got = model.cif(t, "k")
+    np.testing.assert_allclose(got, want, rtol=RTOL)
+    assert np.all(np.diff(got) >= -RTOL * got[1:])
+    np.testing.assert_array_equal(got, [model.cif(v, "k") for v in t])
+    np.testing.assert_allclose(got + model.cif(t, "o"), model.ff(t), rtol=RTOL)
+
+
+def test_issue_1781_a_narrow_fall_in_a_regression():
+    # As above, at one covariate row: the causes' incidences add up to the
+    # all-cause ff, and do not fall in time.
+    rng = np.random.default_rng(1781)
+    Z = rng.uniform(0, 1, (80, 1))
+    a = 100 * rng.weibull(2.5, 80)
+    b = 86 + 1e-3 * rng.normal(size=80)
+    fitted = sp.ParametricCompetingRisksRegression.fit(
+        np.minimum(a, b),
+        Z,
+        np.where(a < b, "k", "o"),
+        model={"k": sp.WeibullPH, "o": sp.NormalPH},
+    )
+    t = np.linspace(85.0, 300.0, 80)
+    at = [[0.4]]
+    k = fitted.cif(t, at, "k")
+    np.testing.assert_allclose(
+        k + fitted.cif(t, at, "o"), fitted.ff(t, at), rtol=RTOL
+    )
+    assert np.all(np.diff(k) >= -RTOL * k[1:])
+    np.testing.assert_array_equal(k, [fitted.cif(v, at, "k") for v in t])
+
+
+def test_issue_1781_an_ordinary_fall_is_not_split():
+    # Only a fall the rule could pass over is split at: an ordinary model
+    # is integrated as it was, at the same cost.
+    known = pcr._known_points(W([100.0, 2.5]), [W([86.0, 5.0])])
+    assert known.size == 0
+    assert (
+        pcr._known_points(W([100.0, 2.5]), [NARROW_1781["normal"]]).size == 2
+    )
