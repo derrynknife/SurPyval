@@ -877,7 +877,7 @@ def test_a_function_held_where_the_likelihood_has_two_maxima(monkeypatch):
     monkeypatch.setattr(
         model,
         "cb",
-        lambda *a, **k: np.array([0.125995]),
+        lambda *a, **k: np.array([0.126043738528]),
         raising=False,
     )
     check = model.bound_check(
