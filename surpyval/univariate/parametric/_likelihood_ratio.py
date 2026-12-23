@@ -44,6 +44,11 @@ if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
 
+#: How much further out, relative to the bound, the end of a second range
+#: must be to count as past it.
+_SAME_END = 1e-6
+
+
 def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
     """The distribution's function ``name`` without the wrappers of
     ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
@@ -556,6 +561,15 @@ class LikelihoodRatioMixin:
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             out = self._lr_searches()._cb_lr(t, on, alpha_ci, bound)
+            out = self._lr_out_to_a_second_range(
+                out,
+                lambda searches, crit: searches._cb_lr_at(
+                    t, on, crit, "two-sided"
+                ),
+                (on, t),
+                alpha_ci,
+                bound,
+            )
             # Up to where the lives start (time 0) the function is known
             start = np.nan if self.offset else float(self.dist.support[0])
             asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
@@ -575,8 +589,106 @@ class LikelihoodRatioMixin:
         out = self._lr_searches()._summary_cb_lr(
             fns, alpha_ci, bound, what, *args, **kwargs
         )
+        limit_fns = kwargs.get("limit_fns") or (args[1:2] or [None])[0]
+        scale = kwargs.get("scale") or (args[:1] or [None])[0]
+        if limit_fns is not None:
+            out = self._lr_out_to_a_second_range(
+                out,
+                lambda searches, crit: searches._summary_cb_lr_at(
+                    limit_fns(searches.model), crit, "two-sided", what, scale
+                ),
+                (what, None),
+                alpha_ci,
+                bound,
+            )
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
         return out
+
+    def _lr_out_to_a_second_range(
+        self,
+        out: Any,
+        ask: Callable[[Any, float], Any],
+        what: tuple[str, Any],
+        alpha_ci: float,
+        bound: str,
+    ) -> Any:
+        """The bounds ``out`` on functions (``what``: the kind, and the
+        times), each end taken out to the end of a second range of values
+        that the level allows too, near a limit of the family, where the
+        two overlap: the values not rejected are then one range (#2091).
+        Where values between the two are rejected, or are not shown to be
+        allowed, the bound stays, and a warning gives the second range's
+        end and how to check it. ``ask(searches, crit)`` gives a limit's
+        own bounds; the family finds the second range
+        (``_lr_second_range``), and no other family has one."""
+        find = getattr(self.dist, "_lr_second_range", None)
+        if find is None or self._lr_extended() is not None:
+            return out
+        level, side = signed_side(alpha_ci, bound)
+        crit = critical_value(level, side)
+        found = find(self, ask, crit) if crit > 0 else None
+        if found is None:
+            return out
+        wider = np.array(out, dtype=float)
+        ends = wider.reshape(len(found), -1)
+        sides = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(side, (1.0,))
+        apart = []
+        for i, (low, high) in enumerate(found):
+            for k, way in enumerate(sides):
+                end = ends[i, k]
+                near, far = (high, low) if way < 0 else (low, high)
+                if not way * (far - end) > _SAME_END * abs(end):
+                    continue
+                if way * (near - end) <= 0:
+                    ends[i, k] = far
+                else:
+                    apart.append((i, near, far))
+        if apart and self.maximum == "verified":
+            self._warn_second_range(apart, what, alpha_ci, bound)
+        return wider
+
+    def _warn_second_range(
+        self,
+        apart: list[tuple[int, float, float]],
+        what: tuple[str, Any],
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn that the level allows values past a bound that are not
+        joined to its range (``apart``: the place of each, and the nearest
+        and the furthest of them)."""
+        kind, at = what
+        i, near, far = apart[0]
+        # (0 and infinity are the edges of a function's range, which no
+        # refit can hold it at)
+        hold = far if 0 < abs(far) < np.inf else near
+        where = f"on {kind}"
+        point = ""
+        if at is not None:
+            first = float(np.ravel(np.asarray(at, dtype=float))[i])
+            where += f" at {first:g}"
+            point = f"{first:g}, "
+        if len(apart) > 1:
+            where += f" (the first of {len(apart)} such ends)"
+        on = {"R": "sf", "F": "ff", "qf": "quantile"}.get(kind, kind)
+        if kind == "qf":
+            point = "p, "
+        side = "" if bound == "two-sided" else f", bound={bound!r}"
+        check = (
+            f"; bound_check({point}on={on!r}, alpha_ci={alpha_ci:g}{side}, "
+            f"values=[{hold:.6g}]) shows it"
+            if on in ("sf", "ff", "Hf", "hf", "df", "quantile", "mean")
+            else ""
+        )
+        warnings.warn(
+            f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
+            "is the end of the range of values around the estimate, and this "
+            "level also allows a separate range further out, from "
+            f"{near:.6g} to {far:.6g}, near a simpler model that the family "
+            f"tends to{check}.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _warn_may_be_short(
         self, out: Any, where: str, alpha_ci: float, bound: str

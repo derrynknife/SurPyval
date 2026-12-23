@@ -106,6 +106,14 @@ Design decisions made while working on the open issues, with the reason for each
 | What it finds is given 1e-7 short, on the log or logit scale. | proposed | An end that the family's search has already found then stays as it is, to the last bit, and so does its warning. | done |
 | The moments are taken in logs where the expectation overflows or the scale's power underflows, and only there. The warning that an infinite bound on the mean can be wrong is gone. | proposed | That overflow made the infinite bounds. On 24 random fits the bound is now infinite just where the region holds a Frechet whose mean is. | done |
 
+### An ExpoWeibull's second range near the power law (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound on a function is the end of the connected range of its values, not rejected, that holds the estimate. Where the level also allows the power law, not joined to the fit in the parameters, and the function's values there overlap the interval's, the bound goes to the end of both. The page had called this two pieces. | coordinator | The rule as the docs state it for a function's values. On the issue's own fit no value from 0.1305 to 1.548 is rejected, and the lower bound was 0.208. | done |
+| No value on the way is stepped over: the power law's log-likelihood is concave in `(c, c log b)` without truncation, so its region is convex and a function takes every value between its ends in it; an end that a member takes is joined to the limit's fit by a straight path tried at 64 places. Not done on truncated data, nor on a fit with no finite maximum. | proposed | A continuous path through the region shows every value between, where held refits at a few values would not. | done |
+| Where the two ranges do not overlap, the bound stays, and one warning a call gives the second range and the `bound_check` call that shows it. Not on a fit that is a local maximum, whose bounds warn already. | coordinator (the warning), proposed (the details) | Values between the two are rejected, or not shown to be allowed. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
