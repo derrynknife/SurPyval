@@ -737,7 +737,24 @@ def test_2043_a_level_above_one_half_warns_in_every_family(name):
     assert not [w for w in caught if "significance level" in str(w.message)]
 
 
-def test_2043_every_recurrent_and_copula_bound_checks_the_level_itself():
+#: The public methods whose ``alpha_ci`` is no interval's: a test's own
+#: level, or a fit's target or warning called by the package alone.
+_NO_INTERVAL = {
+    "trend_test",
+    "repair_test",
+    "diagnose",
+    "rejected",
+    "oc_curve",
+    "demonstration_probability",
+    "mle_interval",
+    "_BandWarnings.give",
+    "RefitBounds.interval",
+    "ConfidenceBounds.wrap",
+    "MixtureModel.plot",
+}
+
+
+def test_2043_every_public_method_checks_the_level_itself():
     # check_alpha_ci warns only in the method the user calls, so one that
     # leaves the check to a helper, or to the method it calls on some of its
     # ways out, says nothing there: it comes before anything can return.
@@ -750,34 +767,100 @@ def test_2043_every_recurrent_and_copula_bound_checks_the_level_itself():
         )
 
     def checks(statement):
+        if isinstance(statement, ast.If):  # (plot's None: no band)
+            return ast.unparse(statement.test) == "alpha_ci is not None" and (
+                checks(statement.body[0])
+            )
         return (
             isinstance(statement, ast.Expr)
             and isinstance(statement.value, ast.Call)
             and getattr(statement.value.func, "id", None) == "check_alpha_ci"
         )
 
-    # (tests, whose alpha_ci is their own level and no interval's)
-    tests = {"trend_test", "repair_test", "diagnose", "rejected"}
     package = pathlib.Path(sp.__file__).parent
     seen, missing = 0, []
-    for folder in ("recurrent", "multivariate"):
-        for path in sorted((package / folder).rglob("*.py")):
-            if path.name == "bayes.py":  # (the credible intervals)
+    for path in sorted(package.rglob("*.py")):
+        if "tests" in path.relative_to(package).parts:
+            continue
+        for owner in ast.parse(path.read_text()).body:
+            if not isinstance(owner, ast.ClassDef):
                 continue
-            for owner in ast.parse(path.read_text()).body:
-                if not isinstance(owner, ast.ClassDef):
+            for f in owner.body:
+                if not isinstance(f, ast.FunctionDef):
                     continue
-                for f in owner.body:
-                    if not isinstance(f, ast.FunctionDef):
-                        continue
-                    names = [a.arg for a in f.args.args + f.args.kwonlyargs]
-                    if f.name.startswith("_") or f.name in tests:
-                        continue
-                    if "alpha_ci" not in names:
-                        continue
-                    seen += 1
-                    ways_out = [k for k, x in enumerate(f.body) if returns(x)]
-                    first = min(ways_out, default=len(f.body))
-                    if not any(checks(x) for x in f.body[:first]):
-                        missing.append(f"{owner.name}.{f.name}")
-    assert seen > 80 and missing == []
+                name = f"{owner.name}.{f.name}"
+                names = [a.arg for a in f.args.args + f.args.kwonlyargs]
+                # One that passes its keywords on to a bound or a plot takes
+                # an alpha_ci among them (a refusal does not use them)
+                passed_on = (
+                    f.args.kwarg is not None
+                    and (f.name.endswith("cb") or "plot" in f.name)
+                    and any(
+                        isinstance(x, ast.Name) and x.id == f.args.kwarg.arg
+                        for x in ast.walk(f)
+                    )
+                )
+                if f.name.startswith("_") or not (
+                    "alpha_ci" in names or passed_on
+                ):
+                    continue
+                if {f.name, name} & _NO_INTERVAL:
+                    continue
+                seen += 1
+                ways_out = [k for k, x in enumerate(f.body) if returns(x)]
+                first = min(ways_out, default=len(f.body))
+                if not any(checks(x) for x in f.body[:first]):
+                    missing.append(name)
+    assert seen > 250 and missing == []
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda m, a: m["cure"].param_cb("alpha", alpha_ci=a),
+        lambda m, a: m["states"].cb([2.0], "ill", alpha_ci=a),
+        lambda m, a: m["additive"].summary(alpha_ci=a),
+        lambda m, a: m["curve"].median_cb(alpha_ci=a),
+        lambda m, a: m["curve"].get_plot_data(alpha_ci=a),
+        lambda m, a: m["regression"].at([[0.0]]).cb(3.0, alpha_ci=a),
+        lambda m, a: m["regression"].at([[0.0]]).quantile_cb(0.5, alpha_ci=a),
+    ],
+    ids=[
+        "MixtureCure.param_cb",
+        "MultiState.cb",
+        "summary",
+        "median_cb",
+        "get_plot_data",
+        "at.cb",
+        "at.quantile_cb",
+    ],
+)
+def test_2043_a_level_above_one_half_warns_once_in_the_others(
+    ask, others_at_a_level
+):
+    import warnings
+
+    for level, times in ((0.95, 1), (0.5, 0)):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ask(others_at_a_level, level)
+        said = [w for w in caught if "significance level" in str(w.message)]
+        assert len(said) == times
+        assert all(w.filename == __file__ for w in said)
+
+
+@pytest.fixture(scope="module")
+def others_at_a_level():
+    names = ("WeibullMixtureCure", "ParametricMultiState", "AdditiveHazards")
+    cure, states, additive = (fitted(CASE_BY_NAME[n]) for n in names)
+    curve = sp.KaplanMeier.fit([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0])
+    return {
+        "cure": cure,
+        "states": states,
+        "additive": additive,
+        "curve": curve,
+        "regression": sp.WeibullPH.fit(
+            [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            Z=[[0.0], [1.0], [0.0], [1.0], [1.0], [0.0], [1.0], [0.0]],
+        ),
+    }

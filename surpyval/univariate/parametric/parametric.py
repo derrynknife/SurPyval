@@ -2165,6 +2165,7 @@ class Parametric(
         >>> check.coverage
         array([0.95, 0.9 ])
         """
+        check_alpha_ci(alpha_ci)
         from . import _coverage_check
 
         return _coverage_check.coverage_check(
@@ -2336,6 +2337,7 @@ class Parametric(
         >>> model.bound_check("beta", values=[4, 6]).status
         ['agrees', 'agrees', 'outside', 'outside']
         """
+        check_alpha_ci(alpha_ci)
         from . import _bound_check
 
         return _bound_check.bound_check(
@@ -2896,6 +2898,7 @@ class Parametric(
         >>> bool(abs(contour.critical_value - 4.60517) < 1e-5)
         True
         """
+        check_alpha_ci(alpha_ci)
         from .likelihood_contour import likelihood_contour
 
         return likelihood_contour(self, alpha_ci, n_points)
@@ -3962,10 +3965,12 @@ class Parametric(
                 return 0.0
             return float(np.ravel(self.dist.Hf(np.array([tg]), *theta))[0])
 
-        return [
-            lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
-            for a, g in zip(xs, gs)
-        ]
+        return self._lr_off_the_edge(
+            [
+                lambda theta, a=a, g=g: H0(a + g, theta) - H0(g, theta)
+                for a, g in zip(xs, gs)
+            ]
+        )
 
     @positional_option(
         "a",
@@ -5704,6 +5709,21 @@ class Parametric(
         with no extra parameters: the quantiles ``qf(args)``, the mean
         (``args`` ``[None]``), the restricted means or the mean residual
         lives at ``args`` (``kind``)."""
+        return self._lr_off_the_edge(self._lr_fitted_fns(kind, args))
+
+    def _lr_off_the_edge(self, fns: list) -> list[Callable[..., Any]]:
+        """Functions of the core parameters for a likelihood-ratio search,
+        which can reach one the distribution's functions refuse (a
+        Hypoexponential's rate rounded to 0 or infinity): there, at the
+        nearest they take (``dist._lr_off_the_edge``)."""
+        inside = getattr(self.dist, "_lr_off_the_edge", None)
+        if inside is None:
+            return fns
+        return [lambda theta, f=f: f(inside(tuple(theta))) for f in fns]
+
+    def _lr_fitted_fns(self, kind: str, args: Any) -> list[Callable[..., Any]]:
+        """:meth:`_lr_plain_fns`' functions, as the distribution gives
+        them."""
         if kind == "qf":
             return [
                 lambda theta, a=a: self.dist.qf(np.array([a]), *theta)[0]

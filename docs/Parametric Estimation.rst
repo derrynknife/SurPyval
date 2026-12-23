@@ -1403,9 +1403,9 @@ critical value is below the fit's own deviance the data reject the fit itself. A
 parameter then has no interval around its estimate, and its bound is ``nan``. A
 bound on a function is over the members that the level does allow, near the
 simpler model, and can leave out the function's value at the fit. An
-ExpoWeibull's search starts among those members. Another family's starts at the
-fit, so its bound can be short, and is ``nan`` where the search finds nothing.
-All of these come with a warning. At a level that allows the fit too, the region
+ExpoWeibull's search and a GeneralizedF's start among those members. Another
+family's starts at the fit, so its bound can be short, and is ``nan`` where the
+search finds nothing. All of these come with a warning. At a level that allows the fit too, the region
 holds both peaks and a search can stop at the lower: every bound of an
 ExpoWeibull below its power law says that it can be short.
 

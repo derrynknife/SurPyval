@@ -740,13 +740,24 @@ def beta4():
     )
 
 
-def test_a_beta4s_short_bound_is_shown_here(beta4):
-    # Its search stops short on a shape or an end where the data are
-    # interval-censored, and the check after it does not see that (#1872).
-    # When that is mended, this is "agrees" and the warning can go.
+def test_a_beta4s_interval_censored_bound_is_the_regions(beta4):
+    # It was 1.4303, short of the region, as the start of the first interval
+    # was taken for a limit on "a" (#1872). The drop is the one expected; the
+    # check does not confirm it, as it can miss a part of a Beta4's region.
     with pytest.warns(RuntimeWarning, match="can be short of the region's"):
         check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
-    assert check.status == ["short"]
+    assert check.held[0] == pytest.approx(1.365734, rel=1e-5)
+    assert check.drop[0] == pytest.approx(check.expected, rel=1e-4)
+    assert check.status == ["not confirmed"], check
+
+
+def test_a_beta4s_short_bound_is_shown_here(beta4, monkeypatch):
+    monkeypatch.setattr(
+        ParametricSearches, "_param_cb_lr", lambda *a: np.array([1.43028])
+    )
+    with pytest.warns(RuntimeWarning, match="can be short of the region's"):
+        check = beta4.bound_check("alpha", alpha_ci=0.2, bound="lower")
+    assert check.status == ["short"], check
 
 
 def test_every_finite_beta4_bound_says_it_can_be_short(beta4, monkeypatch):
@@ -906,6 +917,20 @@ def test_a_parameter_held_where_the_likelihood_has_two_maxima():
     assert check.drop[2] == pytest.approx(
         2 * (least - model.neg_ll()), abs=1e-4
     )
+
+
+def test_a_refit_that_has_not_settled_does_not_replace_one_on_the_edge():
+    # Its drop was 0.00002 smaller, and the right bound "not confirmed"
+    r = np.random.default_rng(3008)
+    u = r.uniform(0.0, 0.6, r.integers(8, 45))
+    x = surv.InverseGaussian.qf(u, 30.0, 40.0)
+    model = surv.InverseGaussian.fit(
+        x, tr=surv.InverseGaussian.qf(0.6, 30.0, 40.0)
+    )
+    check = model.bound_check(
+        0.1, on="quantile", alpha_ci=0.1, bound="upper", method="lr"
+    )
+    assert check.status == ["agrees"]
 
 
 def test_a_likelihood_without_its_digits_is_no_better_maximum():
