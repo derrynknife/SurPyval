@@ -1173,6 +1173,7 @@ def method_contract_problems(
     renamed=None,
     default_kind="wald",
     answered=(),
+    cut=None,
 ):
     """What is wrong with a bound method's ``method=``, as a list of
     sentences (empty when it keeps the rule).
@@ -1213,12 +1214,15 @@ def method_contract_problems(
     engine to tell it by, must give other bounds than the default's.
     ``answered`` are the fixes a refusal may name that are not followed
     (``"method='bootstrap'"``).
+    ``cut`` takes the offered kinds a call of which was stopped at the time
+    limit: nothing is wrong with them, and nothing shows that they work.
     """
     call, reached = _observed(call) if reached is None else (call, reached)
     engine_of = _engines(renamed)
     problems = []
     default = None
     answered = set(answered)
+    cut = [] if cut is None else cut
     for how in BOUND_METHODS:
         in_place = engine_of.get(how) is None
         if how in swept:
@@ -1233,11 +1237,13 @@ def method_contract_problems(
             if how in offered and how not in same and default is None:
                 default = _default_outcome(call)
             problems += _offered_route_problems(
-                how, routed, offered, same, default, real, engine_of
+                how, routed, offered, same, default, real, engine_of, cut
             )
             continue
         except _StillComputing:
-            if how not in offered:
+            if how in offered:
+                cut.append(how)
+            else:
                 problems.append(
                     f"method={how!r} is neither swept nor declared as "
                     "offered, and was not refused at once (still running "
@@ -1349,7 +1355,14 @@ def _observed(call):
 
 
 def _offered_route_problems(
-    how, routed, offered, same, default, real, engine_of=ENGINE_OF_KIND
+    how,
+    routed,
+    offered,
+    same,
+    default,
+    real,
+    engine_of=ENGINE_OF_KIND,
+    cut=None,
 ):
     """What is wrong with ``method=how`` (neither swept nor refused)
     having reached ``routed``'s engine."""
@@ -1365,7 +1378,7 @@ def _offered_route_problems(
         return wrong
     # What follows the engine is run once for real: no sweep checks it
     # where the kind is not swept.
-    problems = _real_problems(real, how)
+    problems = _real_problems(real, how, cut)
     if problems or how in same:
         return problems
     if default == ("routed", routed.engine, routed.detail):
@@ -1375,14 +1388,17 @@ def _offered_route_problems(
     return []
 
 
-def _real_problems(real, how):
+def _real_problems(real, how, cut=None):
     """What a real call of the offered ``method=how`` raises, under the
-    time limit (one still running at the limit is left there)."""
+    time limit (one still running at the limit is left there, and
+    ``how`` added to ``cut``)."""
     if real is None:
         return []
     try:
         real(how)
     except _StillComputing:
+        if cut is not None:
+            cut.append(how)
         return []
     except ValueError as refusal:
         return [
@@ -1822,6 +1838,12 @@ def _probe(case, name):
     return probe
 
 
+class CutAtTheLimit(UserWarning):
+    """A probe's call of an offered kind was still running at the time
+    limit (``_PROBE_SECONDS``) and left there: the probe passes, and says
+    nothing of what the call gives or raises after that."""
+
+
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
     probe = _probe(case, name)
@@ -1831,6 +1853,7 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
         if {(probe.cls, name, how), (case.name, name, how)}
         & SAME_AS_DEFAULT.keys()
     }
+    cut: list = []
     problems = method_contract_problems(
         probe.call,
         probe.swept(),
@@ -1846,8 +1869,17 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
             for owner, bound, kind in NOT_FOLLOWED
             if bound == name and owner in (probe.cls, case.name)
         },
+        cut=cut,
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+    if cut:
+        warnings.warn(
+            f"{case.name}.{name}: method={', '.join(map(repr, cut))} still "
+            f"running after {_PROBE_SECONDS} s and left there: not shown to "
+            "work here",
+            CutAtTheLimit,
+            stacklevel=1,
+        )
 
 
 #: (model class, bound method or ``"*"``) left out of the level and side
@@ -2570,6 +2602,37 @@ def test_cb_method_property_runs_a_routed_offered_kind_for_real():
 
     problems = method_contract_problems(call, {"wald"}, ("lr",), real=real)
     assert len(problems) == 1 and "raised TypeError" in problems[0]
+
+
+def test_cb_method_property_says_which_offered_kinds_were_cut():
+    # One cut in the call itself, one in the real call that follows its
+    # engine: neither is a problem, and both are named.
+    def call(how):
+        if how == "bootstrap":
+            raise _StillComputing()
+        if how == "lr":
+            raise Routed("lr", ("critical_value", 0.05, "two-sided"))
+        if how in ("wald", None):
+            return np.array([0.2, 0.8])
+        raise ValueError(
+            f"method={how!r} has no bound here: 'wald', 'lr' and "
+            "'bootstrap' are offered. Use method='wald'."
+        )
+
+    def real(how):
+        raise _StillComputing()
+
+    cut: list = []
+    problems = method_contract_problems(
+        call,
+        {"wald"},
+        ("lr", "bootstrap"),
+        real=real,
+        reached=lambda how: set(),
+        cut=cut,
+    )
+    assert problems == []
+    assert sorted(cut) == ["bootstrap", "lr"]
 
 
 def test_cb_method_property_follows_the_alternative_a_refusal_names():
