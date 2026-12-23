@@ -758,8 +758,9 @@ class Parametric(
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
-          than an ExpoWeibull, and the fit warned so (an additive hazards
-          regression reports it where the likelihood is unbounded);
+          than an ExpoWeibull, or than a BirnbaumSaunders on truncated
+          data, and the fit warned so (an additive hazards regression
+          reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
