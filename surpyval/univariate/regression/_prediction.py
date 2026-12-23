@@ -588,11 +588,45 @@ def _expand(
         active = active[~(crossed | stuck)]
 
 
+def _knots_of_a_cliff(
+    sf: Callable[[npt.NDArray], npt.NDArray], t: npt.NDArray, S: npt.NDArray
+) -> Callable[[float], npt.NDArray] | None:
+    """``_knots_of_a_fall`` for a survival ``S`` at the times ``t`` that
+    falls over many octaves, but by much of one octave's fall at once: the
+    edges over that cliff, or ``None``.
+
+    The steepest of the octaves is looked at in 64 parts with those on
+    either side of it, and the parts around the steepest one again, while
+    they hold half of the fall there and the steepest alone a tenth. (A
+    Weibull life of shape 900 with a constant hazard besides, its cliff
+    next to 1024, had a mean 4e-4 off.)"""
+    steepest = int(np.argmax(S[:-1] - S[1:]))
+    lo, hi = t[max(steepest - 1, 0)], t[min(steepest + 2, t.size - 1)]
+    found = False
+    for _ in range(6):
+        t = np.linspace(lo, hi, 65)
+        S = np.asarray(sf(t), dtype=float)
+        falls = S[:-1] - S[1:]
+        whole = float(S[0] - S[-1])
+        if S.size != t.size or np.isnan(S).any() or not whole > 0:
+            return None
+        k = int(np.argmax(falls))
+        if found and falls[k] < 0.1 * whole:
+            break
+        first, last = max(k - 8, 0), min(k + 9, 64)
+        if S[first] - S[last] < 0.5 * whole or falls[k] < 0.1 * whole:
+            return None
+        lo, hi, found = t[first], t[last], True
+    edges = np.linspace(lo, hi, 17)
+    return lambda T: edges[edges <= T]
+
+
 def _knots_of_a_fall(
     sf: Callable[[npt.NDArray], npt.NDArray], start: float
 ) -> Callable[[float], npt.NDArray] | None:
     """Panel edges over the fall of a survival ``sf`` that falls within a
-    few octaves of time past ``start``, for
+    few octaves of time past ``start``, or over a cliff in a wider fall
+    (``_knots_of_a_cliff``), for
     :func:`.tvc_path.integrate_to_infinity` (its ``knots``); ``None`` for
     one that falls more slowly, or has no value somewhere.
 
@@ -612,7 +646,7 @@ def _knots_of_a_fall(
         if first < 0 or last <= first:
             return None
         if t.size == 121 and last - first > 4:
-            return None
+            return _knots_of_a_cliff(sf, t, S)
         lo, hi = t[first], t[last]
         if t.size != 121 and last - first > 8:
             break
