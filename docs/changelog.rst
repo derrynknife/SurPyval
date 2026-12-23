@@ -494,6 +494,12 @@ v0.35 (unreleased)
   ``pandas.to_numeric``, or enter it as ``C(dose)``. A prediction names the
   column in more cases, and no longer blames a column of text that the formula
   reads correctly.
+- **The** ``log_sf`` **of a** ``Gamma`` **at a shape next to 0 (#2043).** With
+  a shape below about 1e-280 it was wrong by 1 or more, and so was the
+  likelihood of a left-truncated ``Gamma`` there. A lower likelihood-ratio
+  bound on ``sf`` that is in effect 0 could come out near 1e-281, and
+  ``bound_check`` of it said "better fit". No value changes at a shape above
+  1e-256.
 
 v0.34 (22 December 2026)
 ------------------------
