@@ -349,6 +349,7 @@ def _make_da_primitive(
     dfdx: Callable,
     f_a: "Callable | None" = None,
     small: "Callable | None" = None,
+    f_a_second: "Callable | None" = None,
 ) -> Callable:
     """Traced first derivative w.r.t. the shape parameter of f(a, x).
 
@@ -375,6 +376,10 @@ def _make_da_primitive(
     below ``_SECOND_SHAPE``, those are used there. The step has a floor of
     1e-7, so the differences were off by more than a truncated Gamma's
     curvature at a shape of 1e-3, and ``nan`` below 2e-7 (#2043).
+
+    ``f_a_second`` is an exact ``df/da`` too, for ``d2f/da2`` alone: the
+    value stays the difference of ``f``, so that nothing which follows the
+    gradient moves (a fit's estimates).
     """
 
     def exact_if_small(
@@ -414,6 +419,10 @@ def _make_da_primitive(
         av, xv = getval(a), getval(x)
         if f_a is None:
             d2 = _cdiff_second(lambda aa: f(aa, xv), av)
+            if f_a_second is not None:
+                with np.errstate(all="ignore"):
+                    exact = _cdiff(lambda aa: f_a_second(aa, xv), av)
+                d2 = np.where(np.isfinite(exact), exact, d2)
         else:
             d2 = exact_if_small(
                 0, _cdiff(lambda aa: first(aa, xv), av), av, xv
@@ -544,8 +553,17 @@ def gammainc(a: Boxable, x: Boxable) -> Boxable:
     return _gammainc_raw(a, x)
 
 
+def _gammainc_da_exact(a: Boxable, x: Boxable) -> npt.NDArray:
+    """``dP/da = P d log P / da``, ``nan`` where that is not known."""
+    return _gammainc_raw(a, x) * _log_p_da(a, x)
+
+
+_log_p_da = log_pq_da(0)
+
 _gammainc_da = _make_da_primitive(
-    _gammainc_raw, lambda a, x: np.exp(_log_gamma_density(a, x))
+    _gammainc_raw,
+    lambda a, x: np.exp(_log_gamma_density(a, x)),
+    f_a_second=_gammainc_da_exact,
 )
 
 defvjp(

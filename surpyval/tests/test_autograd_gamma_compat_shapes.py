@@ -277,3 +277,62 @@ def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
         for a in (1e-30, 1e-250, 1e-281, 1e-300, 1e-307)
     ]
     assert held == pytest.approx([held[0]] * 5, rel=1e-11)
+
+
+@pytest.mark.parametrize(
+    "a, x",
+    [
+        (0.02, 0.5),
+        (0.5, 1.0),
+        (1.64, 0.4),
+        (9.7, 2.0),
+        (9.7, 14.0),
+        (150.0, 160.0),
+        (1000.0, 900.0),
+    ],
+)
+def test_the_second_shape_derivative_of_p(a, x):
+    # A second difference of P: 1.4% off at the first, 4e-4 at the second
+    # and 4e-6 at (9.7, 14) (#2043), and more of a truncated curvature
+    mpmath = pytest.importorskip("mpmath")
+    with mpmath.workdps(80):
+        h = mpmath.mpf(10) ** -20
+        low, at, high = (
+            mpmath.gammainc(mpmath.mpf(a) + k * h, 0, x, regularized=True)
+            for k in (-1, 0, 1)
+        )
+        exact = float((low - 2 * at + high) / h**2)
+    assert grad(grad(gammainc, 0), 0)(a, x) == pytest.approx(exact, rel=1e-8)
+
+
+def test_the_covariance_of_a_doubly_truncated_gamma():
+    # Verified, without a warning, and the shape's variance 11% short
+    mpmath = pytest.importorskip("mpmath")
+    rng = np.random.default_rng(10064)
+    shape, n = 10 ** rng.uniform(-0.5, 1.5), int(rng.choice([30, 100, 300]))
+    x = rng.gamma(shape, 10, n)
+    tl, tr = np.quantile(
+        x, [0.05 + 0.25 * rng.random(), 0.75 + 0.2 * rng.random()]
+    )
+    x = x[(x > tl) & (x < tr)]
+    model = Gamma.fit(x, tl=tl, tr=tr)
+    assert model.maximum == "verified"
+    with mpmath.workdps(50):
+        a, b = (mpmath.mpf(float(v)) for v in model.params)
+
+        def neg_ll(i, j):
+            u, v = a * (1 + i * eps), b * (1 + j * eps)
+            seen = mpmath.gammainc(u, v * tl, v * tr)
+            logs = (u - 1) * log_x - v * total + len(x) * u * mpmath.log(v)
+            return len(x) * mpmath.log(seen) - logs
+
+        eps = mpmath.mpf(10) ** -12
+        log_x = sum(mpmath.log(mpmath.mpf(float(v))) for v in x)
+        total = sum(mpmath.mpf(float(v)) for v in x)
+        mid = neg_ll(0, 0)
+        aa = (neg_ll(1, 0) - 2 * mid + neg_ll(-1, 0)) / (a * eps) ** 2
+        bb = (neg_ll(0, 1) - 2 * mid + neg_ll(0, -1)) / (b * eps) ** 2
+        corners = neg_ll(1, 1) - neg_ll(1, -1) - neg_ll(-1, 1)
+        ab = (corners + neg_ll(-1, -1)) / (4 * a * b * eps**2)
+        exact = float(bb / (aa * bb - ab**2))
+    assert model.covariance()[0, 0] == pytest.approx(exact, rel=1e-3)
