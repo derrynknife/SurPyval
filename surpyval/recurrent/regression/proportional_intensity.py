@@ -266,8 +266,10 @@ class ProportionalIntensityModel(
             out.dist = recurrent.ProportionalIntensityHPP
             out.bounds = ((0, None),)
             out.support = (-np.inf, np.inf)
+            out.name = "Homogeneous Poisson Process"
         else:
             out.dist = intensity_dist_by_name(name)
+            out.name = "Non-Homogeneous Poisson Process"
         return out
 
     def _penalised_coefficients(self) -> tuple[list, np.ndarray]:
