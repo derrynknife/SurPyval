@@ -17,12 +17,13 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _record(out, parts, *options):
+def _record(out, parts, *options, cwd=None):
     return subprocess.run(
         [sys.executable, str(SCRIPT), "record", str(out), "-j", "1"]
         + ["--only", "CoxPH", "--parts", str(parts), *options],
         capture_output=True,
         text=True,
+        cwd=cwd,
     )
 
 
@@ -38,8 +39,13 @@ def test_issue_1868_a_task_past_its_time_limit_is_named_and_run_again(
     value = json.loads(out.read_text())["cases"]["CoxPH"]
     assert "stopped after the time limit" in value["harness-error"]
     assert list(parts.iterdir()) == []
-    # The same command goes on with the task that was stopped.
-    again = _record(out, parts)
+    # The same command goes on with the task that was stopped; and run from
+    # a directory with a surpyval of its own (another checkout), as here,
+    # the script still records its own checkout's.
+    other = tmp_path / "other" / "surpyval"
+    other.mkdir(parents=True)
+    (other / "__init__.py").write_text("")
+    again = _record(out, parts, cwd=other.parent)
     assert again.returncode == 0, again.stderr
     assert "fit" in json.loads(out.read_text())["cases"]["CoxPH"]
     assert len(list(parts.iterdir())) == 1

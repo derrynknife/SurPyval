@@ -129,7 +129,7 @@ import time  # noqa: E402
 import traceback  # noqa: E402
 import warnings  # noqa: E402
 from collections.abc import Callable, Iterator  # noqa: E402
-from multiprocessing import connection  # noqa: E402
+from multiprocessing import connection, forkserver  # noqa: E402
 from typing import Any  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -1047,16 +1047,21 @@ def _run_tasks(
     """
     ctx = multiprocessing.get_context("forkserver")
     # Everything the tasks use, imported once in the server, so that each
-    # fork starts from the same, fully imported state. The server and the
-    # tasks find this checkout's package first.
-    paths = [str(ROOT), *filter(None, [os.environ.get("PYTHONPATH")])]
-    os.environ["PYTHONPATH"] = os.pathsep.join(paths)
+    # fork starts from the same, fully imported state. The server imports
+    # from the directory it is started in first, so it is started in this
+    # checkout: the script may be run from another.
     ctx.set_forkserver_preload(
         [
             "surpyval.tests.conformance.registry",
             "surpyval.tests.conformance.test_completeness",
         ]
     )
+    here = os.getcwd()
+    os.chdir(ROOT)
+    try:
+        forkserver.ensure_running()
+    finally:
+        os.chdir(here)
     waiting = list(reversed(tasks))
     running: dict[Any, tuple] = {}
     while waiting or running:
