@@ -935,14 +935,17 @@ _FROM_MODEL = frozenset(
 )
 
 
-def _short_of_its_edge(out: npt.ArrayLike, bound: str) -> npt.NDArray:
+def _short_of_its_edge(
+    out: npt.ArrayLike, bound: str, most: float = np.inf
+) -> npt.NDArray:
     """Which ends of the bound ``out`` a longer search could move outwards:
     all but ``nan``, a lower end at 0 or minus infinity, and an upper one at
-    infinity. An upper end at 0 (``sf`` past the last failure) is not at its
-    edge, nor is an infinite lower one (``Hf`` there)."""
+    ``most``, the most it can be (1 for ``ff`` and ``sf``). An upper end at
+    0 (``sf`` past the last failure) is not at its edge, nor is an infinite
+    lower one (``Hf`` there)."""
     ends = np.asarray(out, dtype=float)
     lower = (ends == ends) & (ends != 0) & (ends != -np.inf)
-    upper = (ends == ends) & (ends != np.inf)
+    upper = (ends == ends) & (ends != most)
     if bound == "two-sided":
         return np.stack([lower[..., 0], upper[..., 1]], axis=-1)
     return lower if bound == "lower" else upper
@@ -1085,7 +1088,10 @@ class LikelihoodRatioMixin:
             # Up to where the lives start (time 0) the function is known
             start = np.nan if self.offset else float(self.dist.support[0])
             asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
-            self._warn_may_be_short(out[asked], f"on {on}", alpha_ci, bound)
+            most = 1.0 if on in ("sf", "R", "ff", "F") else np.inf
+            self._warn_may_be_short(
+                out[asked], f"on {on}", alpha_ci, bound, most
+            )
         return out
 
     def _summary_cb_lr(
@@ -1105,7 +1111,12 @@ class LikelihoodRatioMixin:
         return out
 
     def _warn_may_be_short(
-        self, out: Any, where: str, alpha_ci: float, bound: str
+        self,
+        out: Any,
+        where: str,
+        alpha_ci: float,
+        bound: str,
+        most: float = np.inf,
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
@@ -1119,7 +1130,7 @@ class LikelihoodRatioMixin:
         from ._bootstrap import _fixed
 
         if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
-            _short_of_its_edge(out, bound)
+            _short_of_its_edge(out, bound, most)
         ):
             return
         how = "short of the region's extreme"

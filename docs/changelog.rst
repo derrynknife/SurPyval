@@ -105,6 +105,34 @@ v0.35 (unreleased)
 - Likelihood-ratio bounds of models with an offset or a limited failure
   population are faster (#2135): about a quarter less time for a parameter's,
   on 58 random fits, and a sixth less for a function's. No bound changes.
+- **Gaussian and Student-t copulas of three or more series fit censored data 4
+  to 9 times faster, standard errors included (#1900)** (three series, 200 to
+  400 rows; one took 229 s and takes 24 s). The probabilities their likelihood
+  is made of come from formulas for whole arrays, where scipy was asked for a
+  point at a time. Log-likelihoods agree to 1e-12 and parameters to about 1e-7,
+  the search's own tolerance; fits of complete data are identical.
+- **One value in, one value out, for** ``inv_cif`` **and the parametric
+  competing-risks** ``cif`` **(#2043).** These did not follow the rule every
+  other function does: the result has the query's shape. ``inv_cif`` of one
+  number and one covariate row, on ``ProportionalIntensityHPP`` and
+  ``ProportionalIntensityNHPP``, gives a numpy scalar, where it gave an array
+  of one: code that takes ``[0]`` of it should drop that, or ask with a list.
+  For a column of numbers with as many covariate rows (3 x 1 with 3 rows) it
+  gives 3 x 1, each number paired with its own row as ``cif`` pairs them,
+  where it gave a 3 x 3 table of every number at every row: ask one row at a
+  time for that. ``inv_cif`` of one number on ``CoxLewis``, ``GoelOkumoto``,
+  ``InflectionS``, ``YamadaDelayedS`` and ``RayleighDefects`` gives a numpy
+  scalar, where it gave a 0-d array. ``ParametricCompetingRisks.cif`` of one
+  time gives a numpy scalar, where it gave a Python float. The Bayesian
+  competing-risks ``quantile_cri`` of an empty list gives an empty result,
+  where it raised an error. No time or probability is computed differently.
+- **A likelihood-ratio bound on the mean of a** ``RoystonParmarPO`` **takes
+  about a third of the time (#2043).** The search for the typical life that
+  scales the mean's integral stops once it has found it. This applies to the
+  mean of every parametric regression, and no number changes.
+- **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
+  refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
+  default number of refits never does at 95%. No bound changes.
 
 **Fixed.**
 
@@ -459,6 +487,93 @@ v0.35 (unreleased)
   Where the level does not reach that far, such a refit is set aside; if no
   other refit reaches a maximum, the answer is "not confirmed". The p-value it
   gives can change with it.
+- **The moments of a** ``CustomDistribution`` **are right where its hazard
+  jumps (#2043).** ``moment``, ``mean`` and ``var`` could be off by up to 0.1%,
+  with no warning, where the jump fell between the quantiles the integral is
+  split at. Other moments are unchanged.
+- **A formula that cannot compute from a column of text names the column
+  (#2043).** A fit with ``np.log(dose)``, ``I(dose ** 2)`` or ``dose:load``
+  where ``dose`` holds text (a pandas ``string``, ``object`` or ``category``
+  column) failed with formulaic's ``FactorEvaluationError``, or an error of
+  pandas or numpy such as "can't multiply sequence by non-int of type
+  'float'". It is now a ``ValueError`` that names the term and the column,
+  shows a value of it, and says what to do: make it numeric with
+  ``pandas.to_numeric``, or enter it as ``C(dose)``. A prediction names the
+  column in more cases, and no longer blames a column of text that the formula
+  reads correctly.
+- **The** ``log_sf`` **of a** ``Gamma`` **at a shape next to 0 (#2043).** With
+  a shape below about 1e-280 it was wrong by 1 or more, and so was the
+  likelihood of a left-truncated ``Gamma`` there. A lower likelihood-ratio
+  bound on ``sf`` that is in effect 0 could come out near 1e-281, and
+  ``bound_check`` of it said "better fit". No value changes at a shape above
+  1e-256.
+- **The cumulative incidence of a parametric competing-risks model no longer
+  misses the steep fall of another cause's distribution (#1781).** Where nearly
+  all of another cause's failures come in a short time, or a cause's incidence
+  is a tiny part of its own failure probability, ``cif`` of
+  ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` could
+  be wrong by up to about 3e-2, relative, with no warning, and fall slightly in
+  time. It now meets its accuracy of about 1e-11 on nearly all of some 2,000
+  random models of this kind. The incidence of a cause on counts
+  (``Geometric``, ``Poisson``, ...) is now its exact sum over the counts: it
+  could be 2e-5 off, and took 10 s a time for a ``Poisson``. A continuous cause
+  beside a ``Poisson`` of up to 256 counts is exact to rounding too. Bounds on
+  these models move by about as much. Not covered, and able to be wrong with no
+  warning: a ``Poisson`` of more than 256 counts, or a mixture with a very
+  narrow part, beside the cause; and beside a ``LogLogistic`` that ends early
+  in the cause's life it can be a few parts in 1e9 off. On 150 random models of
+  ordinary shapes no value moves by more than 1e-13.
+- **A refusal of** ``method=`` **lists** ``'exact'`` **only on a bound that has
+  it (#1902).** On complete data of a ``Uniform``, ``Normal``, ``LogNormal``,
+  ``Weibull`` or ``Gumbel``, ``cs_cb``, ``mrl_cb`` and ``rmst_cb`` (and
+  ``mean_cb`` of the last three) listed ``'exact'`` among the values to use,
+  and refused it. A ``Uniform``'s refusal of ``method='parametric_bootstrap'``
+  no longer says to use it there, and its bootstrap's warning says which bounds
+  have it.
+- **A saved model keeps what it lost (#1877).** Read back with ``from_dict`` or
+  ``from_json``: a frailty model's numeric ``group_labels`` are numbers, not
+  text; ``model.alpha``, ``model.beta`` and the other parameters are there by
+  name; a Bayesian fit whose ``log_evidence`` is not defined gives ``nan``,
+  where it raised a ``TypeError``; a ``BayesianCompetingRisks`` whose causes
+  were fitted together has its joint fit, ``result``, with ``waic``, ``loo``
+  and ``diagnostics``, and its ``mle``; a zero-inflated regression has its
+  ``fit_route``, an offset fit the upper end of ``gamma`` in ``bounds``, an
+  accelerated life model its ``center``, and an ``HPP`` and a proportional
+  intensity model their ``name``. **The file of causes fitted together now
+  holds the data they were fitted to**, as other Bayesian fits' files already
+  did. Take it that any saved model may hold its data before you share its
+  file; "Saving and Loading Models" names the kinds that do not. No prediction
+  or bound changes. Files saved by 0.34 load as before, and 0.34 reads the new
+  ones; what an old file does not hold is listed in "Saving and Loading
+  Models".
+- **Two warnings about likelihood-ratio bounds that came where they should not
+  (#2043).** A call past 99% with a wrong ``bound``, ``on`` or parameter name
+  gave the advice to check the bound before it was refused; it is refused alone
+  now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
+  ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
+- **``bound_check`` confirms more bounds that are right (#2043).** Where the
+  best fit with a parameter held at its bound is infinitely far away, as for
+  some bounds on a ``GeneralizedGamma``, an ``ExpoWeibull`` or a left-truncated
+  ``Gamma``, it could answer "not confirmed". It now goes on to the level the
+  likelihood rises to, and judges the bound from there. A bound on a function
+  below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
+  are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
+- **Bootstrap bounds where a resample has no failure, and what their warnings
+  say (#2043).** The bootstrap and BCa bounds of a ``DiscreteTimeRegression``
+  with a constant or log baseline take a resample with no failure at a hazard
+  of 0, its limit, not 0.632. With few failures the upper bound on the hazard
+  could be 0.632. A Kaplan-Meier (or other step estimate's) bootstrap bound at
+  a time before the first or past the last no longer warns that its refits are
+  few. The bootstrap warnings of a ``Uniform``, of a recurrent-event Cox model
+  with an aliased column, and of ``CoxPH.cb`` on interval-censored or
+  right-truncated data name only bounds that the fit takes.
+- **Likelihood-ratio ``cb`` far in the tail (#2043).** Where the survival at
+  the estimate is below 2.2e-308 but not 0, both ends were ``nan``, with a
+  warning, between times that have them (a ``Weibull``, a ``Gamma``,
+  ``Discretize`` of either, the parametric regressions and others). They are
+  found, and so are those in the other tail, where the failure probability is
+  that small. The upper bound on a regression's ``Hf`` stopped at 708.4, with
+  no warning, where it is larger; it is found too, in ``cb`` and ``cb_tvc``.
 
 v0.34 (22 December 2026)
 ------------------------

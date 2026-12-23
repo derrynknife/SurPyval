@@ -16,6 +16,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import brentq, minimize, minimize_scalar
+from scipy.special import exp1
 from scipy.stats import chi2
 
 import surpyval as surv
@@ -352,6 +353,68 @@ def test_a_refit_that_runs_off_is_followed_from_the_estimate():
     case = CASE_BY_NAME["Weibull[offset]"]
     check = case.fit(case.data()).bound_check("alpha", alpha_ci=0.2)
     assert check.status == ["agrees", "agrees"], check
+
+
+#: 35 lives, right-truncated.
+X_TRUNCATED = [
+    1.7353, 3.5704, 7.9106, 9.9952, 6.3646, 9.3227, 0.5326, 3.5294, 7.2184,
+    4.77, 7.8282, 4.1592, 12.1855, 9.8563, 4.9428, 4.5471, 2.8546, 9.6326,
+    3.8831, 5.0331, 9.9501, 7.0106, 7.918, 3.2625, 3.6057, 0.817, 1.1707,
+    8.2077, 11.3385, 3.6895, 5.0726, 10.1275, 10.4787, 2.2418, 8.5404,
+]  # fmt: skip
+
+
+def test_a_refit_whose_best_is_at_a_limit_goes_on_to_it(monkeypatch):
+    # With mu held at the upper bound the best GeneralizedGamma is its limit
+    # as lambda grows, F(x) = (x / exp(mu)) ** power, which the truncation
+    # does not touch. An ordinary fit stops on the way there, at a drop of
+    # 1.78 for 1.64 (#2043)
+    model = surv.GeneralizedGamma.fit(X_TRUNCATED, tr=13.513035437082303)
+    n, logs = len(X_TRUNCATED), np.sum(np.log(X_TRUNCATED))
+
+    def drop(mu):
+        power = n / (n * mu - logs)
+        best = n * np.log(power) + (power - 1) * logs - n * power * mu
+        return 2 * (-best - model.neg_ll())
+
+    end = brentq(lambda mu: drop(mu) - chi2.ppf(0.8, 1), 2.51, 2.6)
+    assert end == pytest.approx(2.52337769, abs=1e-8)  # what param_cb gives
+    past = end + 0.01 * (end - model.params[0])
+    for held, status in ((end, "agrees"), (past, "past")):
+        monkeypatch.setattr(
+            model,
+            "param_cb",
+            lambda *a, held=held, **k: np.array([held]),
+            raising=False,
+        )
+        check = model.bound_check("mu", alpha_ci=0.1, bound="upper")
+        assert check.status == [status], check
+        assert check.drop[0] == pytest.approx(drop(held), abs=1e-5)
+
+
+#: 23 lives, left-truncated.
+X_LEFT = [
+    10.4084, 17.9698, 10.783, 7.4651, 7.5637, 7.2902, 9.2294, 14.4478,
+    8.1874, 8.063, 17.7493, 7.0517, 9.7958, 15.7888, 9.6054, 15.6848,
+    17.8224, 8.9944, 14.6744, 7.2119, 11.9773, 9.627, 7.5049,
+]  # fmt: skip
+
+
+def test_a_refit_whose_best_is_at_a_shape_of_0_is_judged():
+    # With beta held at its lower bound the truncated Gamma fits best as
+    # its shape falls to 0, where its density is exp(-beta x) / x over
+    # E1(beta tl): the drop was the one expected, and "not confirmed"
+    tl = 6.881019809284883
+    model = surv.Gamma.fit(X_LEFT, tl=tl)
+    x = np.array(X_LEFT)
+
+    def drop(beta):
+        best = np.sum(-beta * x - np.log(x)) - x.size * np.log(exp1(beta * tl))
+        return 2 * (-best - model.neg_ll())
+
+    check = model.bound_check("beta", alpha_ci=0.2, bound="two-sided")
+    assert check.status == ["agrees", "agrees"], check
+    assert check.drop[0] == pytest.approx(drop(check.held[0]), abs=1e-5)
 
 
 @pytest.mark.parametrize("bound", ["lower", "upper"])
