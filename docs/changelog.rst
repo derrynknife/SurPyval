@@ -1,7 +1,7 @@
 Changelog
 ==
-v0.35 (unreleased)
-------------------
+v0.35 (23 December 2026)
+------------------------
 
 **Added.**
 
@@ -24,20 +24,20 @@ v0.35 (unreleased)
   it says "not confirmed", and the warning names the bootstrap.
   See :doc:`Trusting a Bound`.
 - **An additive hazards model says where its likelihood has no highest
-  point.** The printed model then has one line more: "Maximum: local. The
-  likelihood has no highest point for this data, which is common for additive
-  hazards. These are the sensible estimates, and nothing is wrong with your
-  data." ``model.maximum`` is ``"local maximum"`` there, a new value, where it
-  was ``"verified"``. Nothing warns, and the estimates, standard errors and
-  bounds are unchanged. It is decided from the data, not from where the fit
-  stopped, for the Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma and
-  Gompertz baselines; :doc:`regression/parametric` says why it happens. A
+  point** (#1790). The printed model then has one line more: "Maximum: local.
+  The likelihood has no highest point for this data, which is common for
+  additive hazards. These are the sensible estimates, and nothing is wrong with
+  your data." ``model.maximum`` is ``"local maximum"`` there, a new value,
+  where it was ``"verified"``. Nothing warns, and the estimates, standard
+  errors and bounds are unchanged. It is decided from the data, not from where
+  the fit stopped, for the Weibull, LogNormal, Normal, Gumbel, Logistic, Gamma
+  and Gompertz baselines; :doc:`regression/parametric` says why it happens. A
   competing-risks or multi-state model on such a fit reports it too
   (``combined_maximum`` ranks it below ``"verified"`` and above
-  ``"unverified"``), and ``prior.from_model`` and ``fit_bayes`` take such a
-  fit as they did. Code that compares ``maximum`` with ``"verified"`` should
-  allow it. A saved model that says ``"local maximum"`` is refused by SurPyval
-  0.34 and earlier.
+  ``"unverified"``), and ``prior.from_model`` and ``fit_bayes`` take such a fit
+  as they did. Code that compares ``maximum`` with ``"verified"`` should allow
+  it. A saved model that says ``"local maximum"`` is refused by SurPyval 0.34
+  and earlier.
 
 **Changed.**
 
@@ -97,9 +97,12 @@ v0.35 (unreleased)
   bound on ``lfp_p`` was 0.533 where the region ends at 0.565, and an offset
   Weibull's 80% upper bound on ``alpha`` 0.764 for 0.780. The search now looks
   for a second fit at the end it finds, from a limited share of 1 and from the
-  share that failed, and goes on where there is one. ``bound_check`` looks for
-  it too, and says "short" of the old values. A bound that was ``nan`` because
-  the best fit there has a share of 1 is now a number.
+  share that failed, and goes on where there is one. That takes time: over 43
+  random fits with an offset, the bounds on a parameter took 1.5 times as long
+  as in 0.34, and seven of the 146 took 6 to 33 s more. Those on a function
+  took 0.7 times as long. ``bound_check`` looks for it too, and says "short" of
+  the old values. A bound that was ``nan`` because the best fit there has a
+  share of 1 is now a number.
 - **Likelihood-ratio bounds of an offset model could come from where its
   likelihood is unbounded** (#2075). With a shape below 1 the likelihood grows
   without limit as the offset approaches the first failure. The search could
@@ -115,7 +118,10 @@ v0.35 (unreleased)
   "No finite maximum"). The bounds on ``sf`` and the quantiles could rest on an
   offset so far from the data that the times all rounded to one number: 0 for
   the 95% lower bound on a LogLogistic's 0.8 quantile where the region ends at
-  33.31, and 0.5 for one on its ``sf`` in place of 0.548. The search of a
+  33.31, and 0.5 for one on its ``sf`` in place of 0.548. The same could
+  happen, with no warning, to a fit that has a best offset, where the region
+  has no lower end for it: the 80% upper bound on the ``sf`` of a LogNormal
+  with a limited-failure proportion was 0.761 for 0.624. The search of a
   function now stops short of that, and starts near the data as well as from
   the fit; a Weibull's lower bound on ``beta``, which could be in the thousands
   for about 10, is searched along the way its parameters move together. The
@@ -228,9 +234,9 @@ v0.35 (unreleased)
   ``z = [20, 25, 40, 15, 22, 18, 45, 16, 35, 12, 28, 42, 30, 17, 33, 38] * 3``,
   ``c = [0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0] * 3`` and
   ``baseline="constant"``, ``cb(2, [45], method="bootstrap", random_state=1)``
-  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by ``"wald"`` and
-  ``"lr"``, are unchanged. ``cb(method="bca")``, which was refused for this
-  reason, is now offered (#1894).
+  was [0.0137, 0.1072] and is [0.0164, 0.0925]. ``param_cb``, and ``cb`` by
+  ``"wald"`` and ``"lr"``, are unchanged. ``cb(method="bca")``, which was
+  refused for this reason, is now offered (#1894).
 - **A likelihood-ratio bound that never returned, and one that raised an
   error.** ``param_cb`` could run for ever on a parameter with no end short of
   infinity, where the likelihood worked out again past the search's last step
@@ -328,15 +334,15 @@ v0.35 (unreleased)
   11,142, 10,930 and 11,036. A unit whose path crosses both ways now says which
   side is the failed one by its first crossing within its readings, or by the
   way they move where it has none there; so units first read past the threshold
-  that then recover are read as starting out working. The life model, ``cb``, ``induced_life``, ``predict_rul`` and
-  ``predict_failure_time`` follow. A unit on the failed side at its first
-  reading whose path was there since age 0 had failed by that reading (left
-  censored). Paths that cross once do not change, nor does ``inv_path`` itself
-  (#1794).
+  that then recover are read as starting out working. The life model, ``cb``,
+  ``induced_life``, ``predict_rul`` and ``predict_failure_time`` follow. A unit
+  on the failed side at its first reading whose path was there since age 0 had
+  failed by that reading (left censored). Paths that cross once do not change,
+  nor does ``inv_path`` itself (#1794).
 - **A failed prediction no longer breaks a model fitted with a formula.** After
-  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same model
-  refused covariates it had taken before. Every family with a formula did so,
-  and now none does. A row of dtype ``object``
+  a call such as ``model.sf(5, Z)`` had failed on its covariates, the same
+  model refused covariates it had taken before. Every family with a formula did
+  so, and now none does. A row of dtype ``object``
   (``df.iloc[0].to_frame().T``) whose columns hold numbers raised
   ``FactorEncodingError: Term `load` has generated columns that are
   inconsistent with specification``, and now gives the value that the same row
