@@ -186,6 +186,11 @@ v0.35 (unreleased)
 - **The first likelihood-ratio bound of a parametric fit no longer loads pandas
   and the regression models (#2043).** It takes about half a second and 95 MB
   less. Nor do ``bound_check`` and ``coverage_check``.
+- **``ExpoWeibull`` and ``Beta4``: the restricted mean and mean residual life
+  (#2043)** no longer take an adaptive integral, so their likelihood-ratio
+  bounds (``rmst_cb``, ``mrl_cb``) take seconds where they took minutes. The
+  bounds are the same, but for one of 44 compared: on a fit next to a power law
+  the lower end was 6.8% short, with a warning, and is now the region's.
 
 **Fixed.**
 
