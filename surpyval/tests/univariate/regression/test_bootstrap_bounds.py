@@ -16,6 +16,7 @@ import pickle
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 from scipy.stats import norm
 
@@ -581,3 +582,40 @@ def test_cb_rows_that_do_not_pair_refused(issue_model, method):
         issue_model.cb(
             [2.0, 5.0], _ISSUE_ROWS, method=method, n_boot=4, random_state=1
         )
+
+
+@pytest.mark.parametrize("how", ["formula", "Z_cols", "DataFrame"])
+def test_2043_a_coefficient_fixed_by_its_column_is_refitted(how):
+    """Every refit failed ("Unknown parameter(s) ['load']"), and the bound
+    raised numpy's reshape error. The refits are those of the same fit
+    from arrays, whose coefficient is ``coef_0``."""
+    rng = np.random.default_rng(2043)
+    frame = pd.DataFrame(rng.normal(size=(40, 2)), columns=["load", "heat"])
+    frame["t"] = 10 * rng.weibull(2, 40)
+    fixed = {"load": 0.1}
+    columns = frame[["load", "heat"]]
+    if how == "DataFrame":
+        named = sp.WeibullPH.fit(frame["t"].values, columns, fixed=fixed)
+    else:
+        covariates = (
+            {"formula": "load + heat"}
+            if how == "formula"
+            else {"Z_cols": ["load", "heat"]}
+        )
+        named = sp.WeibullPH.fit_from_df(
+            frame, x_col="t", fixed=fixed, **covariates
+        )
+    plain = sp.WeibullPH.fit(
+        frame["t"].values, columns.values, fixed={"coef_0": 0.1}
+    )
+    asked = dict(method="bootstrap", n_boot=20, random_state=1)
+    np.testing.assert_allclose(
+        named.param_cb("beta", **asked),
+        plain.param_cb("beta", **asked),
+        rtol=1e-6,
+    )
+    np.testing.assert_allclose(
+        named.quantile_cb(0.1, [0.5, 0.0], **asked),
+        plain.quantile_cb(0.1, [0.5, 0.0], **asked),
+        rtol=1e-6,
+    )

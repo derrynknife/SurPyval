@@ -14,6 +14,7 @@ import pytest
 from numpy.testing import assert_allclose
 from scipy import stats
 from scipy.integrate import trapezoid
+from scipy.optimize import minimize
 from scipy.special import expit
 
 import surpyval as sp
@@ -610,3 +611,65 @@ def test_a_well_posed_cure_fit_keeps_its_wald_bounds():
     assert np.linalg.eigvalsh(cov).min() > 0
     assert band[0, 0] < float(model.sf(50.0, [1])) < band[0, 1]
     assert share[0] < model.params[2] < share[1]
+
+
+@pytest.fixture(scope="module")
+def half_cured():
+    """120 units watched to 25, half of which never fail, and the fit,
+    which puts the share that does at ``Z = 0`` at 0.568."""
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(120, 1))
+    cured = rng.random(120) < 0.5
+    life = 10 * rng.weibull(2, 120) * np.exp(-0.3 * Z[:, 0])
+    c = (cured | (life > 25)).astype(int)
+    x = np.where(c == 1, 25.0, life)
+    return x, Z, c, sp.WeibullMixtureCure.fit(x, Z, c=c)
+
+
+def test_2043_lr_quantile_past_the_share_that_fails(half_cured):
+    """It was ``[nan, inf]``. The lower end is the time at which the
+    likelihood, maximised with ``ff(t) = p`` held, is below its maximum by
+    half the chi-squared critical value: by a likelihood written here."""
+    x, Z, c, model = half_cured
+    z = Z[:, 0]
+    lower, upper = model.quantile_cb(0.6, [[0.0]], method="lr")
+    assert upper == np.inf
+
+    def neg_ll(log_a, log_b, g, eta, h):
+        alpha, b = np.exp(log_a - g * z), np.exp(log_b)
+        H = (x / alpha) ** b
+        share = expit(eta + h * z)
+        event = np.log(share) + np.log(b / x) + np.log(H) - H
+        return -np.sum(np.where(c == 0, event, np.log1p(share * np.expm1(-H))))
+
+    def held(q):
+        # (the share at Z = 0 that makes ff(lower) = 0.6)
+        share = 0.6 / -np.expm1(-((lower / np.exp(q[0])) ** np.exp(q[1])))
+        if not share < 1:
+            return 1e10
+        return neg_ll(q[0], q[1], q[2], np.log(share / (1 - share)), q[3])
+
+    a, b, share, g, h = model.params
+    best = neg_ll(np.log(a), np.log(b), g, np.log(share / (1 - share)), h)
+    assert_allclose(best, model.neg_ll(), rtol=1e-10)
+    start = [np.log(a), np.log(b), g, h]
+    tight = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 4000}
+    res = minimize(held, start, method="Nelder-Mead", options=tight)
+    assert_allclose(2 * (res.fun - best), stats.chi2.ppf(0.95, 1), rtol=1e-6)
+    # each side alone, and a p that no fit of the region reaches
+    one = model.quantile_cb(
+        0.6, [[0.0]], method="lr", bound="lower", alpha_ci=0.025
+    )
+    assert_allclose(one, lower, rtol=1e-8)
+    assert np.all(np.isposinf(model.quantile_cb(0.9, [[0.0]], method="lr")))
+
+
+def test_2043_wald_quantile_past_the_share_that_fails(half_cured):
+    """It was ``[nan, nan]`` with no warning; a limited failure
+    population's is infinite, with one."""
+    *_, model = half_cured
+    with pytest.warns(UserWarning, match="the share of units that can ever"):
+        cb = model.quantile_cb([0.3, 0.6], [[0.0]] * 2)
+    assert np.all(np.isfinite(cb[0])) and np.all(np.isposinf(cb[1]))
+    for bound in ("lower", "upper"):
+        assert np.isposinf(model.quantile_cb(0.9, [[0.0]], bound=bound))

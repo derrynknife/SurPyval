@@ -20,12 +20,14 @@ from typing import TYPE_CHECKING, Any, cast
 import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import brentq
 from scipy.special import expit
 
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     note,
     reports,
+    warn_read_from,
     warn_unsettled,
 )
 from surpyval._likelihood_ratio.profile import profile_bounds
@@ -56,6 +58,9 @@ if TYPE_CHECKING:
 # edge of its range.
 _LN_MAX = float(np.log(np.finfo(float).max))
 _LN_TINY = float(np.log(np.finfo(float).tiny))
+# How far from the middle of the data, on the log of time, a quantile's
+# bound is looked for in the band on ff (``_quantile_from_band``)
+_FARTHEST_LOG = 600.0
 _FLOAT_MAX = float(np.finfo(float).max)
 
 #: A side of a bound: its value, whether it is not confirmed, and what was
@@ -1737,12 +1742,52 @@ def quantile_cb_lr(
     alpha_ci, bound = signed_side(alpha_ci, bound)
     want = (bound in ("two-sided", "lower"), bound in ("two-sided", "upper"))
     crit = critical_value(alpha_ci, bound)
-    lower, upper, failed, unsettled = search.quantiles(
-        p, rows_c, t_hat, crit, want
-    )
+    # (past an estimated share the quantile is infinite, or 0, at the fit:
+    # there is nothing to search from, and the band on ff has the answer)
+    flat = np.zeros(p.size, dtype=bool)
+    if getattr(model, "_share_kind", None) is not None:
+        edge = float(model.distribution.support[0])
+        flat = np.isposinf(t_hat) | (t_hat == edge)
+    lower = np.full(p.size, np.nan)
+    upper = np.full(p.size, np.nan)
+    failed: list[int] = []
+    unsettled: list[int] = []
+    inside = np.flatnonzero(~flat)
+    if inside.size:
+        lo, hi, bad, unsure = search.quantiles(
+            p[inside], rows_c[inside], t_hat[inside], crit, want
+        )
+        lower[inside], upper[inside] = lo, hi
+        failed = [int(inside[i]) for i in bad]
+        unsettled = [int(inside[i]) for i in unsure]
+    read: list[int] = []
+    for i in np.flatnonzero(flat):
+        for side, out in enumerate((lower, upper)):
+            if not want[side]:
+                continue
+            if (side == 1) == np.isposinf(t_hat[i]):
+                # (the end the quantile is at already: it goes no further)
+                out[i] = t_hat[i]
+                continue
+            out[i], lost, unsure_there = _quantile_from_band(
+                search, float(p[i]), rows_c[i : i + 1], crit, side == 1
+            )
+            if lost:
+                failed.append(int(i))
+            elif unsure_there:
+                read.append(int(i))
     if unsettled:
         at = sorted({float(p[i]) for i in unsettled})
         warn_unsettled(f"on qf at p = {at}", asked_alpha, asked)
+    if read:
+        at = sorted({float(p[i]) for i in read})
+        warn_read_from(
+            f"on qf at p = {at}",
+            "the likelihood-ratio bound on ff at the same covariate rows",
+            None,
+            asked_alpha,
+            asked,
+        )
     if failed:
         at = sorted({float(p[i]) for i in failed})
         warnings.warn(
@@ -1755,6 +1800,61 @@ def quantile_cb_lr(
     if bound == "two-sided":
         return np.column_stack([lower, upper])
     return lower if bound == "lower" else upper
+
+
+def _quantile_from_band(
+    search: Any, p: float, row: npt.NDArray, crit: float, upper: bool
+) -> tuple[float, bool, bool]:
+    """``(bound, failed, unsettled)``: a side of the likelihood-ratio
+    bound on the quantile at ``p`` and the covariate ``row`` (centred as
+    the searches' are), read from the band on ``ff`` at the same critical
+    value (#2043).
+
+    A quantile is at most ``t`` where ``ff(t)`` is at least ``p``. So its
+    least value over the region is the time at which the greatest ``ff``
+    reaches ``p``, and its greatest (``upper``) the time at which the least
+    does: infinite where that never happens (the region holds no share
+    that can fail of ``p``), and the start of the support where it has at
+    the start (the region holds no share failed there below ``p``)."""
+    edge = float(search.dist.support[0])
+    lost = unsure = False
+
+    def above(y: float) -> float:
+        """The band's side at the time ``edge + exp(y)``, less ``p``."""
+        nonlocal lost, unsure
+        lo, hi, bad, unsettled = search.band(
+            np.array([edge + np.exp(y)]), row, "ff", crit, (upper, not upper)
+        )
+        value = float((lo if upper else hi)[0])
+        lost = bool(bad) or not np.isfinite(value)
+        unsure = bool(unsettled)
+        return value - p
+
+    times = np.asarray(search.fitted.data.x, dtype=float) - edge
+    times = times[np.isfinite(times) & (times > 0)]
+    middle = float(np.log(np.median(times))) if times.size else 0.0
+    at = above(middle)
+    step = 1.0
+    ends = [middle, middle]
+    while not lost and step <= _FARTHEST_LOG:
+        # (a step on, each twice the last, to the other side of p)
+        y = middle - step if at > 0 else middle + step
+        beyond = above(y)
+        ends = [ends[1], y]
+        if lost or (beyond > 0) != (at > 0):
+            break
+        step *= 2.0
+    else:
+        if not lost:
+            return (edge if at > 0 else np.inf), False, unsure
+    if lost:
+        return np.nan, True, False
+    try:
+        y = brentq(above, *sorted(ends), xtol=1e-10)
+    except ValueError:
+        # (the band failed between two times where it had not)
+        return np.nan, True, False
+    return edge + float(np.exp(y)), False, unsure
 
 
 @reports
