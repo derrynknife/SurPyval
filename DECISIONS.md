@@ -20,6 +20,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | `rmst_cb(method="lr")` of an additive hazards model with an Exponential baseline is read from the likelihood-ratio interval of its hazard `h` at the same level, as `df` is: `(1 - exp(-h tau)) / h` at each end, and `tau` where the end is 0 or below. A side of `h` that is not confirmed, or not found, is said of the restricted mean. | coordinator | At a row `h` does not change with time and the restricted mean only falls as it rises, so this is exact. The search on the restricted mean had nothing to cross where the region reaches a hazard of 0 and did not end. A negative hazard counts as 0, as before (a survival above 1 counts as 1). | done |
+### A regression's cumulative incidence on additive hazards and accelerated life causes (23 Dec 2026, #1956)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| An additive hazards regression on the Exponential and an accelerated life model on a listed distribution share their evaluations (`shares_evaluations`). At one covariate row the first has a formula for its quantile, and the second is the distribution with the life there as a parameter, so its quantile is the distribution's own (`_quantile_at`), not the inversion `qf` makes. | proposed | Each was asked for one value a call, and an accelerated life model's `qf` solved for each: 0.25 s and 2 s an incidence, 200 s a likelihood-ratio band. The values are `dev`'s to 2e-16. | done |
+| A cause's survival inside the integral is read through the row's prepared covariates and parameters, taken once (`_survival_at`). | proposed | `sf` prepares and checks them again at each of the integral's 27 or so calls, about half its time. The same values, bit for bit. | done |
+| Not done: reusing the quadrature's subintervals between the parameters a search visits, or a closed form where every cause's hazard is constant. | proposed | Either gives a bound a second way to compute the incidence, for a band that now takes seconds. | closed (23 Dec 2026) |
+
 ### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
 
 | Decision | By | Reason | Status |
