@@ -15,6 +15,46 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Text that spells numbers, in a formula (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A pandas `string` column (missing values `pandas.NA`) that is a covariate by itself is numbers, at the fit as before and now at a prediction. Text of any other type (`object`, `category`, the `str` of pandas 3) is categories, as before. | proposed | The fit already read it so, and refused the rows it was fitted to at the prediction. Reading it as categories would have changed every such fit. | done |
+| A term that joins such text where it was asked for arithmetic (`dose * 2` of `"2"` is `"22"`) is refused by name, at the fit and at a prediction. It is one that is still text once computed, that the numbers the text spells would make another number, and that either puts two of the texts in one value or names no text of its own (`dose.max()`, `dose.replace(4, 3)`). | proposed | It was 22, with no word. A term that works on text as such stands, a recode included (`dose.replace("4", "3")`, `dose.mask(dose == "99")`), and so does one where it cannot be told. | done |
+| A number given at a prediction to a term the fit coded as categories (`I(dose)` of text) is refused. | proposed | It went into the column of every level. | done |
+
+### Likelihood-ratio bounds on truncated data: a second look (23 Dec 2026, #2100, #2076)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| On truncated data every likelihood-ratio bound of a plain distribution or a parametric regression is compared with a second, separate look at its region (`univariate/_lr_outline.py`), and taken out to it where it is short. Not chosen: a warning on every truncated fit whose simpler limit the level allows, which spoke mostly where the bound was right and missed some that were not (22 Dec 2026). | proposed | The right number is within reach: each parameter's profile is followed past its first crossing as far as it goes, once a fit. | done |
+| A bound is changed only where a point of the region is shown more than 1e-4 of its distance from the estimate beyond it. Every other bound is the search's own, to the last bit, and no warning is added. | proposed | A right bound must not move, and a warning must say something true. | done |
+| A second piece of the region counts where the function's values in it join those of the piece about the estimate. | proposed | It is the page's own definition: a bound is the end of one piece of the function's values. A second piece at the same values of the function is part of it, even where the parameters are far away. | done |
+| A walk that stepped over rejected values into such a piece ends where they begin, on a parameter of a two-parameter fit: where the profile about the estimate crosses, a scan over the other parameter finds the values just past it rejected, and the outline has another piece beyond. | coordinator | "An interval is one piece" (11 Dec 2026). A `BirnbaumSaunders`' `beta` was 73.3 for 2.79. | done |
+| Two neighbouring points of a profile count as one stretch only where the profile does not rise above the critical value between them. Where the slopes at the two allow it, its highest point there is searched for. | coordinator (from the review) | The steps are long. On a `BirnbaumSaunders` fit at 99% the profile rose to 6.668 between points at 6.622 and 6.444, 6.635 being allowed, and four right bounds were carried over rejected values. On 59 such rises the search finds each at a level 0.003 below its top, and none 0.003 above. | done |
+| A profile that stays level inside the region until a parameter runs out of doubles gives that parameter no end on that side (0, or infinity). | proposed | The number there (0.0067 for a shape, 76 for a coefficient) was where the arithmetic ended, not the region. | done |
+| A profile is not followed where the likelihood has lost its digits: where moving a parameter by 1e-12 of itself changes the deviance by more than 1e-5, or where the probability of a window is a difference of two numbers too alike. | proposed | Out there a `Normal`'s likelihood in a window reads 3.81 where it is 5.04, which would widen a right bound. | done |
+| It is done outside the shared search, and only for truncated data; not for additive hazards models, an offset, a limited-failure proportion or zero inflation. | proposed | The shared search serves every model and is not to change. The others have searches of their own. | done |
+
+### More additive hazards fits on a likelihood with no highest point (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The baselines judged are now also LogLogistic, GumbelLEV, InverseGaussian, BirnbaumSaunders, Beta, ExpoWeibull, GeneralizedGamma and GeneralizedF (`RIDGE_PATHS`). This closes the `gap` row of "An additive hazards likelihood unbounded at the last failure" (22 Dec 2026). A family of three or four parameters is judged on the path of a member of two (a Weibull, a LogLogistic). Beta4, whose support is fitted, and a user's own distribution are still not judged. | coordinator; proposed (the paths) | Each concentrates at one time as the seven did, by the same rule on the data. | done |
+| A multi-state model fitted jointly (interval-censored moves, right truncation, visits with exactly timed moves) is judged by reading its own likelihood at two points on the way to the limit: it has no highest point where it rises between them as the log of the baseline's hazard does (`multistate/_ridge.py`). For right-truncated units the likelihood without the truncation is read: a chance of at most 1 divides each unit's, so the truncated one has no highest point either. An interval that holds the transition's last exactly known move is ended there (`up_to`) where the likelihood as given is not seen to rise: a move in a shorter interval is no more likely, and past that move the likelihood can be not a number. Visits on the reset clock are not judged, as the time a unit entered its state is not known; nor, in effect, are visits to a model with a state on the way, whose last death need not be one from the state the transition leaves. | proposed | The transitions share factors, so the limit cannot be written out for one of them. A rise that is seen is proof; one that is missed leaves `"verified"`, as before. | done |
+| The covariance and the Wald bounds of a competing-risks or multi-state model say nothing of a cause at a local maximum, whatever the others reached. | maintainer (22 Dec 2026: the printed model says it, and nothing warns) | A single fit's say nothing either. | closed (23 Dec 2026) |
+
+### Small findings on additive hazards models (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The Wald warning that the failure rate can be negative is given only where it can be so at a time the bound depends on: up to the time asked (`cb`, `cs_cb`), the bound itself (`quantile_cb`), from 0 to `tau` (`rmst`, `rmst_cb`, `rmst_diff`), and while any life is left, a survival of 1e-15 (`mean_cb`). It is the check over all times and then, where that warns, the one of `cb_tvc` over those times (`least_between`). On a baseline on the whole line the times start at minus infinity, but for the restricted means. A bound that is exact (`tau = 0`, a window of 0) is not warned of. | coordinator; proposed (the times) | The least baseline hazard over all times is often reached long after, or before, the times that matter. Warnings are only taken away: none is added. | done |
+| Where the hazard is negative at the estimate itself at such a time and the bound is a number all the same (`cs_cb`), the warning says so. | proposed | "Can reach" was too little said. | done |
+| A covariate effect negative by no more than its rounding is 0 in `qf`, along a path and in `mean_tvc`, as in `mean` (`_without_rounding`). | principle | One rule for one row: `sf` and `mean` had it, and `sf_tvc` was `nan` there. | done |
+| A mean whose hazard is below 0 at the first time is `nan`, whatever the integral reads. | principle | As `sf` is there (#828). The integral does not read the first time itself. | done |
+| Not changed: a centred fit held on the edge where the hazard is 0 at a failure stops at a slightly different point in each unit of time (AH(Gompertz), and the Weibull and Gamma alike: 0.2 to 0.6 standard errors on the conformance data). | proposed | Such a fit is `"unverified"` and warns. The derivative-free search stops where it is held; finding the best point of the edge takes another optimiser, and would move every fit that ends there. | gap |
+| Not changed: `cb` at 0 on `hf` and `df` is `nan` on some LogNormalAH fits with covariates in the millions. | proposed | Those fits have no finite maximum and no covariance, so their Wald bounds are `nan` at every other time too. | closed (23 Dec 2026) |
+
 ### What a bootstrap bound says of few refits, and where it points (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |

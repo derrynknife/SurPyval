@@ -38,6 +38,7 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
@@ -873,6 +874,31 @@ class ParametricSearches(EstimateAtOneHalf):
         self._warn_region_unbounded(what, alpha_ci, bound)
         return super()._summary_cb_lr(
             fns, alpha_ci, bound, what, scale, limit_fns
+        )
+
+    def _lr_truncated(self) -> bool:
+        """Whether an observation could only be seen in a window that cuts
+        off a part of the distribution."""
+        t = np.asarray(self.surv_data.t, dtype=float)
+        lo, hi = np.nan_to_num(np.asarray(self.dist.support, dtype=float))
+        return bool(np.any(t[:, 0] > lo) or np.any(t[:, 1] < hi))
+
+    def _lr_windows_lost(self, theta: npt.NDArray) -> bool:
+        data = self.surv_data
+        low = np.concatenate([data.tl_unique, data.x_il])
+        high = np.concatenate([data.tr_unique, data.x_ir])
+        n = np.concatenate([data.n_t_unique, data.n_i])
+        inside = np.isfinite(low) & np.isfinite(high)
+        if not np.any(inside):
+            return False
+        ff, sf = self._lr_function("ff"), self._lr_function("sf")
+        low, high = low[inside], high[inside]
+        return subtraction_lost(
+            ff(low, *theta),
+            ff(high, *theta),
+            sf(low, *theta),
+            sf(high, *theta),
+            n[inside],
         )
 
     def _lr_inside(self, crit: float) -> ParametricSearches | None:

@@ -14,7 +14,14 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval import ExponentialPH, LogNormalPH, Weibull, WeibullPH, WeibullPO
+from surpyval import (
+    ExponentialPH,
+    LogNormalPH,
+    Weibull,
+    WeibullAFT,
+    WeibullPH,
+    WeibullPO,
+)
 from surpyval.tests._helpers import weibull_ph_data
 from surpyval.univariate.regression import AFT, AcceleratedLife
 from surpyval.univariate.regression.accelerated_life import Power
@@ -344,3 +351,56 @@ def test_662_parametric_fits_take_tl_and_tr(make):
         make().fit(x, Z=stress, t=t, tl=1.0)
     with pytest.raises(ValueError, match="tl has 2 values"):
         make().fit(x, Z=stress, tl=[1.0, 2.0])
+
+
+# Likelihood-ratio bounds whose region goes on past the first extreme that a
+# search from the estimate finds (``univariate/_lr_outline.py``). The right
+# values are from likelihoods written separately.
+
+
+def _silent_cb(model, x):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return model.cb([x], Z=[[1.0]], alpha_ci=0.01, method="lr").ravel()
+
+
+def test_issue_2076_weibull_ph_99_percent_lower_bound_on_sf():
+    x = [1.284, 1.365, 1.193, 1.717, 1.843, 1.072, 1.023, 1.213, 1.082]
+    x += [1.637, 1.612]
+    tl = [0.92, 0.992, 0.362, 0.832, 0.997, 0.738, 1.015, 0.685, 0.925]
+    tl += [0.846, 0.911]
+    Z = [2.23, 0.72, -0.43, -0.44, 2.46, -0.6, 0.19, -0.28, -0.5, -2.39]
+    Z += [-1.27]
+    model = WeibullPH.fit(x, np.array(Z)[:, None], tl=tl)
+    lower, upper = _silent_cb(model, 1.365)  # (0.05097, with a warning)
+    assert np.isclose(lower, 0.04147, rtol=2e-4)
+    assert np.isclose(upper, 0.82206, rtol=2e-4)
+
+
+def test_issue_2076_weibull_aft_99_percent_lower_bound_on_sf():
+    x = [1.4615, 0.707, 0.6472, 0.7589, 1.3994, 0.7223, 1.4615, 1.1566]
+    x += [1.4615, 0.7889, 0.6468, 1.4615, 1.4593, 1.4615, 1.4615, 1.4615]
+    x += [1.4615, 1.4615, 1.4615, 1.2145, 1.3714, 1.4615, 1.4615, 0.5375]
+    c = [1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 0]
+    c += [1, 1, 0]
+    tl = [0.4004, 0.0679, 0.2941, 0.1741, 0.5979, 0.5121, 1.1581, 1.0485]
+    tl += [0.5284, 0.3669, 0.2314, 1.1176, 0.2656, 0.425, 0.6151, 0.9737]
+    tl += [1.0496, 1.2489, 0.6923, 0.3147, 0.4356, 0.3807, 0.9103, 0.0193]
+    Z = [0.8581, 0.8586, 0.5225, 2.2404, -1.5502, -0.0178, -0.5487]
+    Z += [-0.024, 0.2821, 1.1555, 1.3643, -0.3789, 0.1278, -0.3548]
+    Z += [0.7565, -1.3374, -0.1659, -0.3902, -0.3903, 1.4935, 1.3252]
+    Z += [0.3219, -0.9024, 0.599]
+    model = WeibullAFT.fit(x, np.array(Z)[:, None], c=c, tl=tl)
+    lower, upper = _silent_cb(model, 1.1566)  # (0.12892, with a warning)
+    assert np.isclose(lower, 0.12630, rtol=2e-4)
+
+
+def test_issue_2100_a_coefficient_with_no_end_on_either_side():
+    # (-229 and 76, where the scale ran out of doubles)
+    x = [50.26095, 48.70505, 54.18134, 106.4115, 89.02082, 75.0332]
+    x += [54.28378, 82.03465, 124.7557, 54.82836, 49.10915, 49.94795]
+    x += [47.68057, 67.94773, 56.30349]
+    Z = [[v] for v in (1, 0, 0, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0, 1, 0)]
+    model = WeibullAFT.fit(x, Z, tl=46.22649)
+    bound = model.param_cb("coef_0", alpha_ci=0.01, method="lr")
+    assert np.array_equal(np.ravel(bound), [-np.inf, np.inf])
