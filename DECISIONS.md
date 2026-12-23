@@ -107,6 +107,13 @@ Design decisions made while working on the open issues, with the reason for each
 | Where the family says that its likelihood-ratio bounds can be short (`_lr_can_be_short`: a `Beta4` with an end not held), `bound_check` gives "not confirmed" in place of "agrees", for a parameter and a function, with the family's reason; and the warning on such a bound names the bootstrap, not `bound_check`. | proposed (in review) | The refit can miss the part of the region that the search missed: a bound 4% short was called right, and the warning had sent the user there. "Short" still holds: a point inside the region shows it. | proposed |
 | A quantile of a discrete distribution is refused, with `ff` at the count to check instead; `rmst_cb`, `mrl_cb`, `cs_cb` and `cb_tvc` are left for later. | proposed | It moves in steps, so it cannot be held at a value. | proposed |
 
+### `bound_check` sets a refit that slid to the first failure aside (23 Dec 2026, #2106)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A held refit of an offset model that ends at no maximum, next to the first failure, with the likelihood still rising towards it, does not judge the bound by itself. Whether the region reaches the first failure is decided by the highest drop of the offset's own refits on the way there (`_rise_before_the_first`), worked out only when a refit slid. Where the level's drop is below it, the best refit at a verified maximum is judged in its place, or the answer is "not confirmed" where there is none. | proposed | The likelihood has no upper limit there, so how far the refit slid says nothing. A right bound was called short. Nothing of the search for the bound is used. | done |
+| Where the level's drop is more than twice that highest one, the refit counts as before; in between, the answer is "not confirmed". | proposed | The region then does take in the first failure. The peak can be narrow, and the highest drop found was up to a third below the true one, so a level just above it is not decided. | done |
+
 ### A weekly check of the likelihood-ratio bounds on random data (22 Dec 2026, #2065)
 
 | Decision | By | Reason | Status |
