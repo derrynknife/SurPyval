@@ -949,7 +949,10 @@ turnbull_estimator, hr
             # (with the hazard ratio known at fit time, which a family
             # comparing the fit with a limit must hold too)
             and self._warn_if_at_limit(
-                surv_data, {**results, "hr": hr}, zi, lfp
+                surv_data,
+                {**results, "hr": hr, "offset": offset},
+                zi,
+                lfp,
             )
         ):
             warning = None

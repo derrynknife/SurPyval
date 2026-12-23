@@ -550,3 +550,40 @@ def test_issue_2043_an_ordinary_zero_inflated_offset_fit_is_verified():
         plain = sp.Weibull.fit(lives, offset=True)
     assert model.maximum == "verified"
     assert model.gamma == pytest.approx(plain.gamma, rel=1e-4)
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Rayleigh])
+@pytest.mark.parametrize("kind", ["exact", "censored", "truncated", "mixed"])
+def test_2043_an_offset_fits_verdict_does_not_depend_on_where_0_is(dist, kind):
+    # With an offset the family starts at the offset. Values that were all
+    # below 0 were read as left censored, and the fit, at its maximum, said
+    # that it had none.
+    x = 0.01 + np.round(4 * np.random.default_rng(4).weibull(1.5, 30), 3)
+    rows = {}
+    if kind == "censored":
+        rows["c"], x = (x > 5).astype(int), np.minimum(x, 5)
+    elif kind == "truncated":
+        rows["tl"] = np.full(30, -0.2)
+    elif kind == "mixed":
+        rows["c"] = np.where(np.arange(30) % 2, 1, -1)
+    fits = []
+    for shift in (0.0, -45.0):
+        moved = {k: v + shift if k == "tl" else v for k, v in rows.items()}
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            fits.append(dist.fit(x + shift, offset=True, **moved))
+    assert [m.maximum for m in fits] == ["verified"] * 2
+    assert fits[1].gamma + 45 == pytest.approx(fits[0].gamma, abs=1e-4)
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Rayleigh])
+def test_2043_data_that_bound_no_failure_still_have_no_maximum(dist):
+    x = np.array([1.0, 2.0, 3.0, 4.0, 6.0])
+    for shift in (0.0, -20.0):
+        for c in (-1, 1):
+            with pytest.raises(ValueError, match="no maximum|only right"):
+                dist.fit(x + shift, c=[c] * 5, offset=True)
+    # (and without an offset, from the bottom of the window)
+    with pytest.warns(UserWarning, match="bounds a failure from below"):
+        model = dist.fit(xl=[0.5] * 5, xr=x, tl=0.5)
+    assert model.maximum == "no finite maximum"
