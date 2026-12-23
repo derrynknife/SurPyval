@@ -922,6 +922,7 @@ def alias_coefficients(
     fixed: dict,
     pmap: dict,
     per_column: bool = True,
+    absorbs: "Callable[[], bool] | None" = None,
 ) -> dict:
     """``fixed`` with the coefficients the data cannot determine held at
     0 and named, with one warning (#476; see :mod:`._aliasing`).
@@ -934,6 +935,12 @@ def alias_coefficients(
     R's ``survreg`` and ``lm`` treat an intercept) -- and otherwise only a
     column of zeros is. Columns whose coefficient the caller fixed are
     offsets, left out.
+
+    ``absorbs`` is given for a family whose baseline takes in a constant
+    only while a parameter of it stays in its range (an additive hazards
+    model on the Exponential baseline, whose rate is above 0). It is
+    asked only where the columns hold a constant, and says whether the
+    fit without it is the same fit (#2049).
     """
     Z = np.asarray(Z, dtype=float)
     if Z.ndim != 2 or Z.shape[1] == 0 or Z.shape[0] == 0:
@@ -947,20 +954,28 @@ def alias_coefficients(
         return fixed
     n = np.asarray(n, dtype=float).reshape(-1)
     Zf = Z[:, free]
+
+    def found(intercept: bool) -> npt.NDArray:
+        Zi = Zf - covariate_center(Zf, n) if intercept else Zf
+        constant = (
+            constant_columns(Zf) if intercept else np.all(Zf == 0, axis=0)
+        )
+        gram = Zi.T @ (n[:, None] * Zi)
+        return free[aliased_columns(gram, Z.shape[0], constant)]
+
     intercept = origin_entry(kind, fitter.dist) is not None
-    if intercept:
-        Zf = Zf - covariate_center(Zf, n)
-        constant = constant_columns(Z[:, free])
-    else:
-        constant = np.all(Zf == 0, axis=0)
-    gram = Zf.T @ (n[:, None] * Zf)
-    aliased = free[aliased_columns(gram, Z.shape[0], constant)]
+    aliased = found(intercept)
+    if absorbs is not None and not intercept:
+        within = found(True)
+        if within.size > aliased.size and absorbs():
+            intercept, aliased = True, within
     if aliased.size == 0:
         return fixed
+    scale = "scale" if absorbs is None else "rate"
     warn_aliased(
         aliased,
         (
-            "they are constant (the baseline distribution's scale is the "
+            f"they are constant (the baseline distribution's {scale} is the "
             "model's intercept) or a linear combination of the other "
             "columns"
             if intercept
@@ -1002,6 +1017,7 @@ def prepare_regression_fit(
     kind: "str | None" = None,
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
+    absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1018,6 +1034,10 @@ def prepare_regression_fit(
     the centred copy the objective uses, an ``init`` given at ``Z = 0`` is
     moved to the centre, and ``centring`` (else ``None``) keeps the data as
     given for :func:`assemble_regression_model`.
+
+    ``absorbs(data, fixed)`` says, for a family that needs it, whether the
+    baseline takes in a constant among the covariates
+    (:func:`alias_coefficients`).
     """
     data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
     # A one-dimensional Z is a single covariate (one value per row), as
@@ -1048,7 +1068,14 @@ def prepare_regression_fit(
         )
         per_column = per_column_map(pmap, Z_data.shape[1])
     fixed = alias_coefficients(
-        fitter, kind, Z_data, data.n, fixed, pmap, per_column
+        fitter,
+        kind,
+        Z_data,
+        data.n,
+        fixed,
+        pmap,
+        per_column,
+        None if absorbs is None else functools.partial(absorbs, data, fixed),
     )
     centring = Centring.plan(fitter, kind, Z_data, data.n, fixed, center)
     if centring is not None:

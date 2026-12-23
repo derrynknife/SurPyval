@@ -13,6 +13,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-23
+
+### A constant among the covariates of an ExponentialAH (23 Dec 2026, #2049)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The column (or the last of several that add up to a constant) is aliased in `alias_coefficients`, as the other regressions' are, wherever the fit without it is the same fit; elsewhere it is kept, with the warning on its likelihood-ratio bounds. Whether it is the same fit is read from the fit about the covariate means, whose rate is the mean hazard and so takes any constant in: a verified maximum, whose hazard at `Z = 0` is above 0. `center=True` always aliases. | proposed; coordinator (only where the fit loses nothing) | The hazard is `rate + beta'Z` with the rate above 0, so a constant is not always absorbed: on 200 lives with a covariate from 5 to 10 the fit has a negative log-likelihood of 811.5 with the column and 869.2 without it. There is no tolerance: at any hazard at 0 above 0 the maximum is inside the model without the column. | done |
+
 ## 2026-12-22
 
 ### Likelihood-ratio bounds of offset and limited-failure models: two best fits, and the offset's corner (22 Dec 2026, #2074, #2075)

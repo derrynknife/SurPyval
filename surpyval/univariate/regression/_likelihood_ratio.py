@@ -1478,15 +1478,17 @@ def _warn_rate_in_columns(model: Any) -> None:
     on the Exponential baseline can stop short where its covariate columns
     hold a constant: one that is constant, or some that add up to one (an
     indicator for every group). The baseline's hazard is a constant too,
-    so the likelihood is level along their difference; the fit does not
-    see the column as aliased (it is, on a baseline with a scale:
-    :func:`._fit_skeleton.alias_coefficients`), and the search can lose its way
-    along that line."""
+    so the likelihood is level along their difference, and the search can
+    lose its way along that line. The fit aliases the column wherever it
+    is the same fit without it (:func:`._fit_skeleton.alias_coefficients`),
+    and there is nothing to say then; it keeps one it needs, where the
+    hazard at ``Z = 0`` would be negative without it."""
     if not model._is_additive():
         return
     names = list(model.parameter_names)
     k = int(model.k_dist)
-    free = [j for j, name in enumerate(names[k:]) if name not in model.fixed]
+    held = {names[k + int(j)] for j in model.aliased}.union(model.fixed)
+    free = [j for j, name in enumerate(names[k:]) if name not in held]
     if not free or any(name in model.fixed for name in names[:k]):
         return
     Z = onp.asarray(model.data.Z, dtype=float)[:, free]
