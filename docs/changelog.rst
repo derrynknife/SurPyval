@@ -849,6 +849,13 @@ v0.35 (unreleased)
   could be off by up to the spread of the lives, with no warning, where nearly
   all of them end next to a power of 2: 1024.000 for 1023.923 on 20 lives.
   Other means do not change.
+- **Far bounds of an offset model are searched for along the family's ridge
+  (#2043).** On a ``LogNormal``, ``Weibull``, ``Gamma`` or ``LogLogistic`` with
+  an offset, a likelihood-ratio bound on a function (``cb``, ``cs_cb``,
+  ``quantile_cb``) could end short and warn that it was not confirmed, on about
+  1 ``LogNormal`` fit in 40. It was mostly short by less than 1e-4 of itself,
+  but with a limited share as well a quantile's lower bound was 0.398 where it
+  is -2.372. Such a bound now reaches its end and is confirmed there.
 
 v0.34 (22 December 2026)
 ------------------------
