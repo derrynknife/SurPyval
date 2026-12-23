@@ -660,6 +660,13 @@ v0.35 (unreleased)
   accelerated failure time, proportional hazards or proportional odds model it
   left some sides open, with a warning, and once stopped short with none. They
   are found about the covariate means, where the fit ran.
+- **More additive hazards models say where their likelihood has no highest
+  point (#2043).** It is decided for every baseline SurPyval has of two
+  parameters or more but the ``Beta4``. A multi-state model whose transitions
+  are fitted together (interval-censored moves, right-truncated units, visits)
+  says it where its likelihood is seen to rise without limit; a climb that is
+  not seen leaves ``"verified"``, and visits on the reset clock, or to a model
+  with a state on the way to another, are not looked at.
 
 v0.34 (22 December 2026)
 ------------------------
