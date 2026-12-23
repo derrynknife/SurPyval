@@ -28,7 +28,11 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_bound_method, check_option
+from surpyval.utils.validation import (
+    check_alpha_ci,
+    check_bound_method,
+    check_option,
+)
 
 _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
@@ -619,6 +623,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
     def summary(self, alpha_ci: float = 0.05) -> Any:
         """The coefficients' table (as :meth:`CoxPH`'s ``summary``), one
         row each, named by ``parameter_names``."""
+        check_alpha_ci(alpha_ci)
         table = self.cox.summary(alpha_ci=alpha_ci)
         table.index = self.parameter_names
         table.index.name = "covariate"
@@ -1258,6 +1263,7 @@ class MultiStateProportionalHazards(SerialisableMixin):
         >>> model.cb(240, [1], "death").round(4)
         array([0.8079, 0.8707])
         """
+        check_alpha_ci(alpha_ci)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         # (with clock='reset' only the bootstrap: no variance estimator
         # of the semi-Markov occupation probabilities is offered)

@@ -865,6 +865,7 @@ class DiscreteTimeRegressionModel(SerialisableMixin):
     def summary(self, alpha_ci: float = 0.05) -> pd.DataFrame:
         """The parameters with their standard errors, Wald ``z``,
         two-sided p-values (R's ``summary.glm``) and Wald bounds."""
+        check_alpha_ci(alpha_ci)
         return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
