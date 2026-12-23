@@ -49,12 +49,14 @@ from .archimedean import (
     GumbelCopula,
     IndependenceCopula,
     JoeCopula,
+    _clayton_theta,
     _log1mexp,
     _log_one_minus_exp,
     _logexpm1,
 )
 from .copula import _U_CLIP, RotatedCopula
 from .elliptical import (
+    _GAUSSIAN_NU,
     GaussianCopula,
     StudentTCopula,
     _log_t_constant,
@@ -391,6 +393,8 @@ def _scaled(sa: Any, la: Any, sb: Any, lb: Any) -> tuple:
 def _student_log_pdf(x: Any, y: Any, rho: float, nu: float) -> Any:
     # the bivariate t density over its margins' densities, in t-scores
     # scaled by exp(M) so that none of their squares overflows
+    if nu > _GAUSSIAN_NU:
+        return _gaussian_log_pdf(x, y, rho)
     (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
     a, b, M = _scaled(sa, la, sb, lb)
     one_m = _one_minus_rho2(rho)
@@ -413,6 +417,8 @@ def _student_log_pdf(x: Any, y: Any, rho: float, nu: float) -> Any:
 def _student_h(x: Any, y: Any, rho: float, nu: float) -> Any:
     # T_{nu+1}((b - rho a) / sqrt((nu + a^2)(1 - rho^2) / (nu + 1))), its
     # argument as a sign and a log
+    if nu > _GAUSSIAN_NU:
+        return _gaussian_h(x, y, rho)
     (sa, la), (sb, lb) = _t_scores(x, nu), _t_scores(y, nu)
     a, b, M = _scaled(sa, la, sb, lb)
     s = _toward(rho)
@@ -445,6 +451,7 @@ def _clayton_log_base(a: Any, b: Any) -> Any:
 
 def _clayton_log_pdf(x: Any, y: Any, theta: float) -> Any:
     # (log u = -exp(log(-log u)), to its last digit)
+    theta = _clayton_theta(theta)
     nu_, nv_ = _log_neg_log_ndtr(x), _log_neg_log_ndtr(y)
     lu, lv = -onp.exp(nu_), -onp.exp(nv_)
     a, b = theta * onp.exp(nu_), theta * onp.exp(nv_)
@@ -459,6 +466,7 @@ def _clayton_h(x: Any, y: Any, theta: float) -> Any:
     # dC/du = (1 + w)^(-1 - 1/theta), w = u^theta (v^-theta - 1): its log
     # is exact however near 0 it is (h near 1), v^-theta - 1 from
     # log(-log v)
+    theta = _clayton_theta(theta)
     lu = log_ndtr(x)
     y = onp.asarray(y, dtype=float)
     with onp.errstate(divide="ignore"):

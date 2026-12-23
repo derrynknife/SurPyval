@@ -4995,7 +4995,8 @@ class Parametric(
         ``mrl(0)`` of a lifetime is its :meth:`mean`, and before the
         support starts ``mrl(x) = mean() - x``: no time has been used up.
         It is the distribution's own (``dist.mrl``): in closed form for the
-        Exponential (constant) and the Weibull, and otherwise the integral
+        Exponential (constant), the Weibull and the LogLogistic, and
+        otherwise the integral
         of the conditional survival, finite far in the tail where
         ``sf(x)`` underflows. A zero-inflated model's mass at 0 is behind
         any unit that has survived past 0, and an offset shifts the
@@ -6265,16 +6266,31 @@ class Parametric(
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of
         ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
-        bootstrap, else none (a model without its data)."""
+        bootstrap, else none (a model without its data). An offset fit
+        whose likelihood still rises towards the first failure is refused
+        the first, and its refits by the second have no maximum either, so
+        there the offset is to be fixed."""
         from surpyval._bootstrap import offered_alternative
 
         def check(method: str) -> None:
             self._refuse_weighted_method(method, bootstrap=True)
             self._bound_kind("quantile_cb", method, bootstrap=True)
 
-        use = offered_alternative(check, ("lr",)) or offered_alternative(
-            check, ("bootstrap",)
-        )
+        use = offered_alternative(check, ("lr",))
+        if use:
+            try:
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
+            except ValueError:
+                return (
+                    "The likelihood of this fit still rises as the offset "
+                    "nears the first failure, so no bound of it includes "
+                    "the share's error. Fix the offset, "
+                    "fixed={'gamma': value} in the fit, and use "
+                    "method='lr', which does."
+                )
+        use = use or offered_alternative(check, ("bootstrap",))
         return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(

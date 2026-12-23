@@ -537,6 +537,12 @@ class _PanelFit:
         joint = flag_run_off(joint, lik.neg_ll, pdata.tm, what)
         if joint.maximum == "unverified":
             _joint.warn_not_definite(what)
+        if cls._regression:
+            from surpyval.multistate._ridge import flag_ridge, visit_moves
+
+            joint = flag_ridge(
+                joint, visit_moves(pdata, clock), lambda h, last: [lik.neg_ll]
+            )
         return joint
 
     def _refit_panel(self, pdata: Any) -> Any:

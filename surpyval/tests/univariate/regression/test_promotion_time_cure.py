@@ -380,3 +380,24 @@ def test_against_flexsurvcure():
         np.testing.assert_allclose(
             np.exp(-theta_cb[:, 0]), r["cure_upper"], rtol=0, atol=1e-5
         )
+
+
+def test_2043_quantile_bounds_past_the_share_that_fails():
+    """As the mixture cure's: ``ff``'s upper bound reaches p at the
+    quantile's lower one, which was ``nan``."""
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(120, 1))
+    cured = rng.random(120) < 0.5
+    life = 10 * rng.weibull(2, 120) * np.exp(-0.3 * Z[:, 0])
+    c = (cured | (life > 25)).astype(int)
+    model = sp.WeibullPromotionTimeCure.fit(
+        np.where(c == 1, 25.0, life), Z, c=c
+    )
+    row = [[0.0]]
+    assert np.isposinf(model.qf(0.6, row))
+    lower, upper = model.quantile_cb(0.6, row, method="lr")
+    band = model.cb([lower], row, on="ff", method="lr")
+    assert band[0, 1] == pytest.approx(0.6, abs=1e-7)
+    assert np.isposinf(upper)
+    with pytest.warns(UserWarning, match="the share of units that can ever"):
+        assert np.all(np.isposinf(model.quantile_cb(0.6, row)))
