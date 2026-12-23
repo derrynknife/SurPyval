@@ -28,6 +28,12 @@ and column names or a formula) returns a
 whose ``params`` are the distribution parameters followed by the
 covariate coefficients.
 
+**A continuous baseline.** The families take a continuous distribution, and
+refuse a discrete one (``Geometric``, ``DiscreteWeibull``, ``Poisson``). For
+lives counted in whole periods, use :doc:`../Discrete-Time Hazard Regression`,
+or give each failure at count :math:`k` as the interval from :math:`k - 1` to
+:math:`k` (``c = 2``) with a continuous baseline.
+
 **Signs.** In PH, AFT and AH a positive coefficient shortens life; in PO
 a positive coefficient *lengthens* it (it multiplies the survival odds).
 
