@@ -86,6 +86,25 @@ v0.35 (unreleased)
   value at a time, as before. An integral that stops before its accuracy
   target now warns, once a call, with the number of times and the first of
   them; its value was returned with no word.
+- **The cumulative incidence of a competing-risks regression is much faster
+  with an additive hazards or accelerated life cause (#1956).** ``cif`` of
+  ``ParametricCompetingRisksRegression``, and the bounds built on it, now
+  evaluate an ``ExponentialAH`` and an ``AcceleratedLife`` cause at many points
+  in one call, as they do a proportional hazards one. On one machine a
+  likelihood-ratio band with an ``ExponentialAH`` cause took 7.5 s (199 s
+  before), and a Wald bound with ``AcceleratedLife(Weibull, Power)`` causes
+  0.09 s (41 s). Bands on other causes take about a half to four fifths of the
+  time. The values are the same to the last digits.
+- **An equal precision band takes milliseconds, not seconds or minutes**
+  (#1677). The critical value of ``band(method="nair")``
+  (``"equal-precision"``), one-sided or two-sided, is now computed from an
+  exact series in place of a grid in time. The first call in a session takes
+  under half a second and later ones under a tenth. The values agree with the
+  old ones to about 1e-7 or better, and are now exact to the search's own
+  tolerance (1e-8).
+- Likelihood-ratio bounds of models with an offset or a limited failure
+  population are faster (#2135): about a quarter less time for a parameter's,
+  on 58 random fits, and a sixth less for a function's. No bound changes.
 
 **Fixed.**
 
@@ -157,13 +176,13 @@ v0.35 (unreleased)
   at a ratio of 1e-17 or less were wrong and are now right:
   ``InverseGaussian.qf(0.4, 1e-19, 1)`` was 1.35e-20 and is 1e-19. At a ratio
   of 1e-14 or more nothing changes (#2094).
-- **Three more bounds of an additive hazards model warn where they can reach a
-  negative failure rate.** The intervals of ``cs_cb`` (its default, Wald),
-  ``rmst`` and ``rmst_diff`` now give the warning that ``cb``, ``quantile_cb``
-  and ``rmst_cb`` give since 0.34, once a call, with the count of covariate
-  rows. No number changes. ``cb_tvc`` still says nothing: along a path a
-  covariate row is in force for part of the time only, and the check is of a
-  row at all times (#1987).
+- **Four more bounds of an additive hazards model warn where they can reach a
+  negative failure rate** (#1987). The intervals of ``cs_cb`` (its default,
+  Wald), ``rmst`` and ``rmst_diff`` now give the warning that ``cb``,
+  ``quantile_cb`` and ``rmst_cb`` give since 0.34, once a call, with the count
+  of covariate rows. So does the Wald ``cb_tvc``, along a covariate path: it counts the
+  times, and takes each covariate row only while it is in force. No number
+  changes.
 - **An ExpoWeibull fit that is not the best says so (#2083).** As ``beta``
   grows and ``mu`` falls to 0 the family tends to a power law that ends,
   ``F(x) = (x / b)**c``. On some data that limit fits better than the
@@ -347,6 +366,99 @@ v0.35 (unreleased)
   past the largest float (1.8e308) is ``inf``, where a very small draw (any
   such draw, for a mixture) gave a number near 1e308. One between 9e307 and
   that float is found (#1912).
+- **The adjusted survival of an additive hazards regression could be above 1**
+  (#2007). Where the failure rate of a row that ``direct_adjustment`` averages
+  over is negative, the model's own ``sf`` is ``nan``, but the average took in
+  a survival above 1, with a warning. The adjusted ``sf``, ``ff``, ``cb``,
+  ``sf_diff`` and plot are now ``nan`` at such a time, and one warning a call
+  counts the rows. Wherever the curve is defined it is unchanged.
+- **The likelihood-ratio lower bound on a quantile of a zero-inflated
+  regression is 0 where it should be** (#2082): where the data allow a share of
+  zeros of ``p`` or more at the row. It stopped short of 0, with a warning
+  (0.03 for a median on one data set), after minutes; it now takes seconds.
+  Where the fitted share itself is ``p`` or more it was ``nan``, and is 0 too.
+- **A time-varying prediction says when the hazard before time 0 was not summed
+  to its accuracy** (#1866). For a baseline defined below 0 (``Normal``,
+  ``Gumbel``, ``Logistic``) under proportional hazards or odds, the hazard
+  along a fast periodic ``CovariatePath`` is integrated from ``-inf`` a period
+  at a time. ``sf_tvc``, ``Hf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc``
+  now warn, with the estimated error and what to do, where that stops at its
+  limit before the target is met. No value changes.
+- **A Student-t copula with a correlation of exactly 0 is no longer taken as
+  independent** (#1900). Its lives still tend to be extreme together, but its
+  CDF, and with it the joint ``sf`` and ``ff``, was ``u * v``:
+  ``StudentT.cdf(0.1, 0.3, 0, 4)`` gave 0.0300 and is 0.0349. At a probability
+  of exactly 1 the CDF was 0 and is now the other margin's. Fits of three or
+  more series could meet both, in rows with two or three censored series.
+  Values at any other correlation and probability are unchanged.
+- **An ``ExponentialAH`` with a constant among its covariates** (an intercept,
+  or an indicator for every group) has right likelihood-ratio bounds (#2049):
+  those of the model with the constant. They could stop short, with a warning.
+  The column is aliased, as in the other regressions, wherever the best fit is
+  the same without it. Where the fit needs the column (the failure rate at
+  covariates of 0 would be negative), or is not a verified maximum, it is kept
+  and the bounds still warn; ``center=True`` never needs it.
+- **A copula fit that ends on a closed bound of its family** (an AMH's
+  ``theta`` of -1 or 1, a Gumbel's or a Joe's of 1, or such a pair of a vine)
+  has the right standard errors for its other parameters (#1814). Where the
+  search stopped just inside the bound they were all ``nan``, or, most often
+  with ``how="MLE"``, wrong: for a Joe at 1, the independence copula, the
+  margins' errors were up to three times those of the univariate fits. The
+  parameter is now the bound itself; it moves by at most 1e-8. A parameter on
+  the edge of its range has no standard error, so its own, ``param_cb``,
+  ``kendall_tau_cb`` and the Wald ``cb`` are ``nan`` there, with a warning,
+  where some fits gave numbers: use ``method="bootstrap"``, or
+  ``method="lr"`` on a ``how="MLE"`` fit.
+- **A likelihood-ratio bound on ``sf``, ``ff`` or ``Hf`` of a
+  ``DiscreteTimeRegression`` is checked after its search** (#1962), and warns
+  where it is not confirmed. On weak data under the probit link an upper bound
+  on ``Hf`` (a lower one on ``sf``) could be far short, sometimes with no
+  warning: on one fit of 42 lives 2.2127 at both 95% and 99%, where 2.9637 and
+  7.6826 are right. Such data no longer raise "f(a) and f(b) must have
+  different signs" or "Eigenvalues did not converge", and a one-sided bound at
+  ``alpha_ci=0.5`` is the estimate, where it could raise.
+- **``JelinskiMoranda``'s likelihood-ratio bounds on** ``phi``, **the failure
+  rate now and the MTBF are exact however far the bound on** ``N`` **runs**
+  (#1963), and take about a twentieth of the time there. Where it runs past
+  100,000 the lower bound on ``phi`` could be slightly short (by 1.7% on one
+  campaign of 6 failures).
+- **An ExpoWeibull's likelihood-ratio bounds on a function reach the end of
+  their region next to the family's limits** (#2084). Near a Frechet
+  distribution or a power law they could stop short with no warning, by 0.1%
+  to 0.2%; on fits that had run off, which warned, by up to 18%.
+- **An ExpoWeibull's mean is finite next to its Frechet limit** (#2047). It
+  overflowed there, which made the likelihood-ratio upper bound on the mean
+  infinite on some data where the right one is finite. An infinite bound no
+  longer warns that it may be wrong.
+- **A likelihood-ratio ``rmst_cb`` of an ``ExponentialAH`` finishes where the
+  data allow a failure rate of 0 at the row** (#2008), with an upper bound of
+  ``tau``. It is read from the bound on the failure rate, which is constant,
+  usually in a few seconds. Other bounds are unchanged.
+- **Likelihood-ratio bounds on a function of an ``Exponential`` with an offset
+  reach the end of their region** (#1926). Some stopped short, by 0.06% to 3.5%
+  on the fits measured, and warned that they were not confirmed. Such a side is
+  now searched again, and warns only where the answer is still not confirmed.
+- **Vine copulas with two censored series next to a nearly degenerate
+  pair-copula** (#1870, a partial correlation within about 1e-6 of 1): the
+  quadrature missed a narrow step at the end of a censored range, and some
+  rows' log-likelihood was off by up to 1e-2. They are within 2e-8 now. Other
+  vines are unchanged.
+- **Gaussian and Student-t copulas of three or more series, with one series
+  nearly fixed by the others** (#1931, a correlation within about 1e-6 of 1),
+  no longer call a maximum that the data identify "no finite maximum", and a
+  search that ended short of it goes on. Their standard errors were too small:
+  by 11% at a correlation of 1 - 1e-5, and 16 times at 1 - 1e-8. Where two
+  series are in one order in every row and their margins were fitted to the
+  same data, a warning says that the data cannot tell this from perfect
+  dependence. Where there is no finite maximum, the standard errors and Wald
+  bounds are refused with the reason, where a linear algebra error was raised.
+  Other fits are unchanged.
+- **bound_check no longer calls a right bound "short" on an offset model**
+  (#2106). With a parameter held, its refit could slide to the first failure,
+  where the likelihood of such a model has no upper limit, and stop on the way.
+  Where the level does not reach that far, such a refit is set aside; if no
+  other refit reaches a maximum, the answer is "not confirmed". The p-value it
+  gives can change with it.
 
 v0.34 (22 December 2026)
 ------------------------
