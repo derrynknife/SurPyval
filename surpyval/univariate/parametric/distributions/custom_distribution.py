@@ -26,6 +26,16 @@ from surpyval.utils.warnings import caller_stacklevel
 _MOMENT_BREAKS = onp.array(
     [1e-6, 1e-3, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.999, 1 - 1e-6]
 )
+# How far, relative, a moment's integral may be from the one that looks for
+# a jump of the hazard before that one is taken (the accuracy asked of quad)
+_MOMENT_RTOL = 1.5e-8
+# The most panels that check takes: a kink needs about a hundred
+_MOMENT_PANELS = 2_000
+
+
+class _TooManyPanels(Exception):
+    """The check of a moment's integral reached ``_MOMENT_PANELS``."""
+
 
 # Every CustomDistribution constructed in this session, by name, so that a
 # model saved with ``to_dict`` can be read back: its cumulative hazard is
@@ -112,6 +122,68 @@ def _check_signature(fun: Callable[..., Boxable], k: int) -> None:
             + ", ".join(f"p{i}" for i in range(k))
             + f")'); got '{signature}'"
         )
+
+
+def _past_kinks(
+    func: Callable[[npt.NDArray], npt.NDArray],
+    parts: "list[tuple[float, float]]",
+    values: "list[float]",
+    epsabs: float,
+) -> "list[float]":
+    """``values``, the integrals of ``func`` over the adjoining ``parts``,
+    or where ``func`` has a kink that they stepped over, better ones.
+
+    Those of the finite parts are compared with the panel quadrature of a
+    covariate path, which looks at the ends of its panels for a kink that
+    no node shows (:func:`~surpyval.univariate.regression.tvc_path.
+    hidden_error`). It is taken where the two differ by more than
+    ``_MOMENT_RTOL`` and it has reached its own target. Integrals within
+    ``epsabs`` of 0 (of a survival that has underflowed, say) are left, as
+    are those whose check takes more than ``_MOMENT_PANELS`` panels."""
+    from surpyval.univariate.regression.tvc_path import (
+        _NODES,
+        hidden_error,
+        inside_ends,
+        integrate_panels,
+    )
+
+    finite = [i for i, part in enumerate(parts) if onp.isfinite(part).all()]
+    before = sum(values[i] for i in finite)
+    if not abs(before) > epsabs:
+        return values
+    # From the end nearest 0, where the most of the integral is: the
+    # accuracy is asked of the integral so far, at every panel
+    ends_at = onp.unique([parts[i] for i in finite])
+    down = ends_at[-1] <= 0
+    origin = ends_at[-1] if down else ends_at[0]
+    edges = onp.unique(onp.abs(ends_at - origin))
+
+    taken = 0
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        nonlocal taken
+        m = a.shape[0]
+        taken += m
+        if taken > _MOMENT_PANELS:
+            raise _TooManyPanels
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        nodes = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        u = onp.concatenate([nodes, inside_ends(a, b).ravel()])
+        found = func(origin - u if down else origin + u)
+        g, ends = found[: nodes.size].reshape(m, -1), found[nodes.size :]
+        hidden = hidden_error(a, b, g, ends.reshape(m, 2))
+        return onp.zeros(m), g, onp.abs(g), onp.zeros(m, dtype=bool), hidden
+
+    try:
+        res = integrate_panels(terms, edges, 1e-10)
+    except _TooManyPanels:
+        return values
+    better = float(onp.sum(res["value"]))
+    allowed = _MOMENT_RTOL * abs(better)
+    apart = abs(better - before) > allowed
+    if not (apart and float(onp.sum(res["err"])) <= allowed):
+        return values
+    return [v for i, v in enumerate(values) if i not in finite] + [better]
 
 
 class CustomDistribution(OptimisedFitMixin, ParametricFitter):
@@ -546,6 +618,11 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         of a distribution far from unit scale: a Weibull-like cumulative
         hazard with a scale of 1e5 gave a negative mean.
 
+        A jump of the hazard between two of those quantiles is a kink of
+        ``R``, which the quadrature can step over. Each integral is checked
+        against one that looks for them, and that one is taken where the
+        two differ.
+
         A moment is infinite where ``R`` falls no faster than ``x ** -m``
         (a log-logistic life's mean with a shape of at most 1).
         """
@@ -590,6 +667,11 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
             R = onp.array([sf(u) for u in t]) if H is None else onp.exp(-H)
             return m * t ** (m - 1) * R
 
+        def lower(t: npt.NDArray) -> npt.NDArray:
+            H = self._broadcast_Hf(theta, t)
+            F = onp.array([ff(u) for u in t]) if H is None else -onp.expm1(-H)
+            return m * t ** (m - 1) * F
+
         total = 0.0
         with onp.errstate(all="ignore"):
             if hi > 0:
@@ -607,26 +689,35 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
                         if tail is not None:
                             return onp.inf
                         total += rest
-                for a, b in parts:
-                    total += quad(
+                values = [
+                    quad(
                         lambda t: m * t ** (m - 1) * sf(t),
                         a,
                         b,
                         limit=200,
                         epsabs=epsabs,
                     )[0]
+                    for a, b in parts
+                ]
+                for value in _past_kinks(upper, parts, values, epsabs):
+                    total += value
             if lo < 0:
                 end = min(hi, 0.0)
                 # F = 1 on (hi, 0) for a support ending below zero
                 total += end**m if hi < 0 else 0.0
-                for a, b in pieces(lo, end):
-                    total -= quad(
+                parts = pieces(lo, end)
+                values = [
+                    quad(
                         lambda t: m * t ** (m - 1) * ff(t),
                         a,
                         b,
                         limit=200,
                         epsabs=epsabs,
                     )[0]
+                    for a, b in parts
+                ]
+                for value in _past_kinks(lower, parts, values, epsabs):
+                    total -= value
         return total
 
     def mean(self, *params: Boxable) -> Boxable:
