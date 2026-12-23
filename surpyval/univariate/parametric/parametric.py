@@ -833,7 +833,7 @@ class Parametric(
     # The inverse Hessian of the (weighted) negative log-likelihood, the
     # distribution's block (documented under Attributes above). Never the
     # robust covariance: bounds use ``covariance()``.
-    hess_inv: npt.NDArray
+    hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
