@@ -1619,6 +1619,16 @@ class ParametricCompetingRisks(
         (:func:`_bounds.lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, event), dtype=float)
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = _bounds.sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 return float(np.ravel(m.cif(t[j : j + 1], event))[0])
@@ -1939,6 +1949,8 @@ class ParametricCompetingRisks(
                     region,
                     lambda m: m._rmtl_at(event, tau) / tau,
                     mu / tau,
+                    alpha_ci,
+                    "two-sided",
                 )
             ):
                 _bounds.warn_not_searched(self)

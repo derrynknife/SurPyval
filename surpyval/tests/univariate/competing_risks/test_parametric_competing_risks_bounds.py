@@ -672,6 +672,27 @@ def test_issue_2167_the_lr_bound_at_inf_is_the_shares(expo, bound):
         np.testing.assert_allclose(got, want, rtol=1e-6)
 
 
+@pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
+def test_issue_2167_an_incidence_of_1_with_one_cause_has_ffs_bounds(bound):
+    # 4 units: the incidence is 1 to rounding at a cumulative hazard of 40,
+    # and its lower bound 0.957. It was 1, in silence
+    x = 10 * np.random.default_rng(402).weibull(1.5, 4)
+    model = _fit(x, np.array(["a"] * 4, dtype=object), dist=sp.Weibull)
+    alpha, beta = model.models["a"].params
+    t = np.array([5.0, alpha * 40 ** (1 / beta)])
+    assert model.cif(t[1], "a") == 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.cb(t, "a", method="lr", bound=bound)
+        ff = model.cb(t, on="ff", method="lr", bound=bound)
+        one = [model.cb(v, "a", method="lr", bound=bound) for v in t]
+    np.testing.assert_allclose(got, ff, rtol=1e-6)
+    np.testing.assert_array_equal(got, one)
+    if bound == "two-sided":
+        assert got[1, 0] == pytest.approx(0.957, abs=5e-4)
+        assert got[1, 1] == 1
+
+
 def test_issue_2167_a_certain_incidence_is_its_own_bound_in_silence():
     # With one cause every unit fails of it in the end: 1, whatever the
     # parameters; and none has at 0

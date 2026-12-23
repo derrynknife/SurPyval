@@ -131,6 +131,7 @@ from ..parametric._bounds import (
     lr_curve,
     no_data_error,
     refits,
+    sure_by_ff,
 )
 from .competing_risks_proportional_hazard import _entry_or_none
 from .fine_gray import _validated
@@ -1282,6 +1283,16 @@ class ParametricCompetingRisksRegression(
         or ``Hf`` (:func:`lr_curve`): see :meth:`cb`."""
         if on == "cif":
             est = np.asarray(self.cif(t, rows, event), dtype=float)
+            if len(self.causes) == 1:
+                rest = (alpha_ci, bound, region)
+                out = sure_by_ff(
+                    est,
+                    bound,
+                    lambda k: self._cb_lr(t[k], rows[k], event, "cif", *rest),
+                    lambda k: self._cb_lr(t[k], rows[k], None, "ff", *rest),
+                )
+                if out is not None:
+                    return out
 
             def value_at(m: Any, j: int) -> float:
                 F = m.cif(t[j : j + 1], rows[j : j + 1], event)

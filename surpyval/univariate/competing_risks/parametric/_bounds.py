@@ -43,6 +43,7 @@ from autograd import grad
 from scipy.special import expit
 
 from surpyval._likelihood_ratio.check import bound_as_asked
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate.competing_risks.parametric import (
     _interval_likelihood as joint,
 )
@@ -488,7 +489,9 @@ def lr_curve(
             still += bool(stayed) and moves(rebuild, region, psi, at, 1e-6)
         elif not level:
             end = est[j] if on == "cif" else float(-np.expm1(-est[j]))
-            still += share_missed(rebuild, region, probability, end)
+            still += share_missed(
+                rebuild, region, probability, end, alpha_ci, bound
+            )
     if still:
         warn_not_searched(
             model, f" at {still} of the {est.size} points" * (est.size > 1)
@@ -507,10 +510,12 @@ def _missed(est: float) -> float:
     return 1e-3 if est >= 1 else 1e-9
 
 
-def moves(rebuild: Any, region: Any, of: Any, est: float, by: float) -> bool:
+def moves(
+    rebuild: Any, region: Any, of: Any, est: float, by: float, far: float = 1.0
+) -> bool:
     """Whether ``of(m)`` of a model ``m`` is more than ``by`` from ``est``,
-    its value at the estimates, one standard error away in some parameter
-    that ``region`` leaves free. It is not where it is known, as an
+    its value at the estimates, ``far`` standard errors away in some
+    parameter that ``region`` leaves free. It is not where it is known, as an
     incidence at time 0 is."""
     theta = np.asarray(region.params, dtype=float)
     cov = region.hess_inv
@@ -518,7 +523,7 @@ def moves(rebuild: Any, region: Any, of: Any, est: float, by: float) -> bool:
         sd = np.nan if cov is None else np.sqrt(np.asarray(cov)[i, i])
         if not (np.isfinite(sd) and sd > 0):
             sd = 0.05 * (abs(theta[i]) or 1.0)  # (no covariance)
-        for step in (-sd, sd):
+        for step in (-far * sd, far * sd):
             at = theta.copy()
             at[i] += step
             low, high = region._bounds[i]
@@ -533,11 +538,37 @@ def moves(rebuild: Any, region: Any, of: Any, est: float, by: float) -> bool:
     return False
 
 
-def share_missed(rebuild: Any, region: Any, of: Any, est: float) -> bool:
+def share_missed(
+    rebuild: Any,
+    region: Any,
+    of: Any,
+    est: float,
+    alpha_ci: float,
+    bound: str,
+) -> bool:
     """Whether a probability ``of(m)`` estimated at 0 or 1, ``est``, and so
     not searched for its bounds, is one that the data do not fix
-    (:func:`moves`)."""
-    return moves(rebuild, region, of, est, _missed(est))
+    (:func:`moves`), as many standard errors away as the bound is."""
+    far = float(np.sqrt(critical_value(*signed_side(alpha_ci, bound))))
+    return moves(rebuild, region, of, est, _missed(est), far)
+
+
+def sure_by_ff(
+    est: npt.NDArray, bound: str, cif: Any, ff: Any
+) -> npt.NDArray | None:
+    """With one cause its incidence is the all-cause ``ff``, whose bounds
+    are searched on the cumulative hazard. An incidence ``est`` that is 1 to
+    rounding has none to search from on its own scale, and takes them:
+    ``cif(k)`` and ``ff(k)`` give the bounds at the points ``k``; ``None``
+    where no point is so."""
+    sure = est >= 1
+    if not sure.any():
+        return None
+    out = np.empty(est.shape + ((2,) if bound == "two-sided" else ()))
+    for points, bounds in ((sure, ff), (~sure, cif)):
+        if points.any():
+            out[points] = bounds(points)
+    return out
 
 
 def warn_not_searched(model: Any, where: str = "") -> None:
