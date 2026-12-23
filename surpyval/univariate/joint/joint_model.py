@@ -2179,9 +2179,9 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         # on a fit held on an edge too: the region is the whole model's,
         # its nodes placed at each point (#1746)
         method = self._bound_method("param_cb", method)
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -3362,10 +3362,10 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         (2, 2)
         """
         method = self._bound_method("cb", method)
-        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("on", on, _CB_ON)
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         k = self._check_mode(mode)
         if on == "cif" and k is None:
             on = "ff"

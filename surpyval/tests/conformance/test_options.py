@@ -909,11 +909,15 @@ NO_METHOD = {
     "confidence bound on a function of the model",
 }
 
-#: (model class, bound method, kind) whose bounds are those of the default
-#: method by design, with the reason: an offered kind otherwise has to give
-#: bounds that differ from the default's (a method that ignored ``method=``
-#: would return them).
-SAME_AS_DEFAULT: dict[tuple[str, str, str], str] = {}
+#: (model class or case, bound method, kind) whose bounds are those of the
+#: default method by design, with the reason: an offered kind otherwise has
+#: to give bounds that differ from the default's (a method that ignored
+#: ``method=`` would return them).
+SAME_AS_DEFAULT: dict[tuple[str, str, str], str] = {
+    (case, "param_cb", "exact"): "the default of a probability from counts "
+    "is the exact (Clopper-Pearson) interval"
+    for case in ("Bernoulli", "Binomial", "FixedEventProbability")
+}
 
 
 def _no_method(name):
@@ -938,6 +942,19 @@ def test_cb_method_every_bound_method_takes_method(case):
         "method=, checked by surpyval.utils.validation.check_bound_method, "
         f"or list it in NO_METHOD with the reason): {missing}"
     )
+
+
+#: (model class or case, bound method, kind) a refusal of another kind says
+#: to use, and the probe's call of it is refused, with why that stands.
+NOT_FOLLOWED = {
+    ("NonParametric", "mean_cb", "bootstrap"): "it needs a tau inside the "
+    "data, which its own refusal asks for",
+    **{
+        ("Uniform", name, "exact"): "the Wald refusal, one text for every "
+        "bound, says which bounds have it: not this one"
+        for name in ("cs_cb", "mrl_cb", "rmst_cb")
+    },
+}
 
 
 #: The seconds one probe call made for real may run: a bootstrap (its
@@ -1084,16 +1101,14 @@ def _refusal_problem(message, how):
     return None
 
 
-def _named_method(message, how):
-    """The ``method='...'`` a refusal says to use, where it names one:
-    the first after "Use"."""
+def _named_methods(message, how):
+    """Each ``method='...'`` a refusal says to use (those after "Use"),
+    once, in the order named."""
     use = re.search(r"\b[Uu]se\b(.*)", message, re.DOTALL)
     if not use:
-        return None
-    named = [
-        m for m in re.findall(r"method='([\w-]+)'", use.group(1)) if m != how
-    ]
-    return named[0] if named else None
+        return []
+    named = re.findall(r"method='([\w-]+)'", use.group(1))
+    return [m for m in dict.fromkeys(named) if m != how]
 
 
 def _named_functions(message):
@@ -1110,15 +1125,19 @@ def _named_functions(message):
     ]
 
 
-def _refusal_problems(message, how, call, other):
+def _refusal_problems(message, how, call, other, answered=None):
     """What is wrong with the refusal ``message`` of ``method=how``: what
     it leaves out, or a ``method='...'`` or a method it says to use that
-    does not itself answer."""
+    does not itself answer. ``answered`` keeps those that did, so that a
+    fix several refusals name is followed once."""
+    answered = set() if answered is None else answered
     lack = _refusal_problem(message, how)
     if lack:
         return [f"the refusal of method={how!r} {lack}: {message}"]
-    named = _named_method(message, how)
-    follow = [] if named is None else [(f"method={named!r}", call, named)]
+    follow = [
+        (f"method={named!r}", call, named)
+        for named in _named_methods(message, how)
+    ]
     if other is not None:
         follow += [
             (f"{function}(...)", other, function)
@@ -1126,6 +1145,9 @@ def _refusal_problems(message, how, call, other):
         ]
     problems = []
     for what, do, arg in follow:
+        if what in answered:
+            continue
+        answered.add(what)
         try:
             do(arg)
         except (_StillComputing, Routed):
@@ -1149,6 +1171,9 @@ def method_contract_problems(
     real=None,
     reached=None,
     renamed=None,
+    default_kind="wald",
+    answered=(),
+    cut=None,
 ):
     """What is wrong with a bound method's ``method=``, as a list of
     sentences (empty when it keeps the rule).
@@ -1184,16 +1209,27 @@ def method_contract_problems(
     and records every engine reached, and those engines are read.
     ``renamed`` maps a kind the method reads as another, until a rename
     is finished (a deprecated alias), to the kind it is read as: it must
-    reach that kind's engine.
+    reach that kind's engine. ``default_kind`` is the kind ``call(None)``
+    gives: a swept kind computed in place (Wald, exact), which reaches no
+    engine to tell it by, must give other bounds than the default's.
+    ``answered`` are the fixes a refusal may name that are not followed
+    (``"method='bootstrap'"``).
+    ``cut`` takes the offered kinds a call of which was stopped at the time
+    limit: nothing is wrong with them, and nothing shows that they work.
     """
     call, reached = _observed(call) if reached is None else (call, reached)
     engine_of = _engines(renamed)
     problems = []
     default = None
+    answered = set(answered)
+    cut = [] if cut is None else cut
     for how in BOUND_METHODS:
+        in_place = engine_of.get(how) is None
         if how in swept:
             if engine_of.get(how) and how not in own:
                 problems += _engine_problems(call, how, reached, engine_of)
+            elif in_place and how != default_kind:
+                problems += _in_place_problems(call, how, how in same)
             continue
         try:
             result = call(how)
@@ -1201,11 +1237,13 @@ def method_contract_problems(
             if how in offered and how not in same and default is None:
                 default = _default_outcome(call)
             problems += _offered_route_problems(
-                how, routed, offered, same, default, real, engine_of
+                how, routed, offered, same, default, real, engine_of, cut
             )
             continue
         except _StillComputing:
-            if how not in offered:
+            if how in offered:
+                cut.append(how)
+            else:
                 problems.append(
                     f"method={how!r} is neither swept nor declared as "
                     "offered, and was not refused at once (still running "
@@ -1219,7 +1257,9 @@ def method_contract_problems(
                     f"(registry_bound_methods.py) and is refused: {refusal}"
                 )
             else:
-                problems += _refusal_problems(str(refusal), how, call, other)
+                problems += _refusal_problems(
+                    str(refusal), how, call, other, answered
+                )
             continue
         except Exception as error:
             problems.append(
@@ -1315,7 +1355,14 @@ def _observed(call):
 
 
 def _offered_route_problems(
-    how, routed, offered, same, default, real, engine_of=ENGINE_OF_KIND
+    how,
+    routed,
+    offered,
+    same,
+    default,
+    real,
+    engine_of=ENGINE_OF_KIND,
+    cut=None,
 ):
     """What is wrong with ``method=how`` (neither swept nor refused)
     having reached ``routed``'s engine."""
@@ -1331,7 +1378,7 @@ def _offered_route_problems(
         return wrong
     # What follows the engine is run once for real: no sweep checks it
     # where the kind is not swept.
-    problems = _real_problems(real, how)
+    problems = _real_problems(real, how, cut)
     if problems or how in same:
         return problems
     if default == ("routed", routed.engine, routed.detail):
@@ -1341,14 +1388,17 @@ def _offered_route_problems(
     return []
 
 
-def _real_problems(real, how):
+def _real_problems(real, how, cut=None):
     """What a real call of the offered ``method=how`` raises, under the
-    time limit (one still running at the limit is left there)."""
+    time limit (one still running at the limit is left there, and
+    ``how`` added to ``cut``)."""
     if real is None:
         return []
     try:
         real(how)
     except _StillComputing:
+        if cut is not None:
+            cut.append(how)
         return []
     except ValueError as refusal:
         return [
@@ -1418,11 +1468,42 @@ def _engine_problems(call, how, reached=None, engine_of=ENGINE_OF_KIND):
     return _reached_problems(how, reached, engine_of)
 
 
-def _default_outcome(call):
-    """The default's (``method=None``) outcome: ("bounds", array),
-    ("routed", engine, detail), or ``None`` where it gives neither."""
+def _in_place_problems(call, how, same=False):
+    """A swept kind ``how`` computed in place (Wald, exact): that it is
+    not the default under another name, or, where it is the default's by
+    design (``same``), that it is."""
+    result, default = _default_outcome(call, how), _default_outcome(call)
+    if (
+        result is None
+        or default is None
+        or "routed"
+        in (
+            result[0],
+            default[0],
+        )
+    ):
+        return []
+    alike = _same_informative_bounds(result[1], default[1])
+    if same and not alike:
+        return [
+            f"method={how!r} gave {result[1].tolist()} and the default "
+            f"{default[1].tolist()}: SAME_AS_DEFAULT says they are equal"
+        ]
+    if same or not alike:
+        return []
+    return [
+        f"method={how!r} returned exactly the default method's bounds: is "
+        "method= ignored? (SAME_AS_DEFAULT lists the kinds that equal the "
+        "default by design)"
+    ]
+
+
+def _default_outcome(call, how=None):
+    """The default's (``method=None``; or ``method=how``'s) outcome:
+    ("bounds", array), ("routed", engine, detail), or ``None`` where it
+    gives neither."""
     try:
-        return ("bounds", call(None))
+        return ("bounds", call(how))
     except Routed as routed:
         return ("routed", routed.engine, routed.detail)
     except (_StillComputing, Exception):
@@ -1600,8 +1681,9 @@ class _Probe:
         base = self.base
         self.fname = (base.on or (base.point,))[0]
         self.event = case.events[0] if base.per_cause else None
-        # (a function at its first query point alone: one search)
-        self.k = 0 if base.kind == "function" else None
+        self.side, self.alpha = "two-sided", 0.05
+        # (a function at one query point alone: one search)
+        self.k = self._point() if base.kind == "function" else None
         self.cls = case.model_class.rsplit(".", 1)[-1]
         # (None is "wald", the plain parametric models' default)
         self.default = (
@@ -1617,6 +1699,22 @@ class _Probe:
             or any((o, name, kind) in OWN_ENGINES for o in owners)
         }
 
+    def _point(self):
+        """The first query point whose estimate is not at an end of its
+        range: before the first event a survival is 1 and an incidence 0,
+        and the bounds are the same by every method and at every level."""
+        case, name = self.case, self.fname
+        x = _query(case, self.base)
+        Z = None
+        if case.interface in WITH_COVARIATES:
+            Z = np.repeat(np.asarray(case.Z)[:1], x.size, axis=0)
+        with _silenced():
+            value = call(case, self.model, name, x, Z, self.event)
+        value = np.asarray(value, float)
+        ends = (0.0, 1.0) if name in ("sf", "ff", "cif") else (0.0,)
+        inside = np.isfinite(value) & ~np.isin(value, ends)
+        return int(np.argmax(inside))
+
     def spec(self, how):
         spec = _probe_spec(self.base, how, self.params)
         if str(how).lower() == "bootstrap" and how != "bootstrap":
@@ -1630,8 +1728,8 @@ class _Probe:
             self.case,
             spec,
             self.model,
-            "two-sided",
-            0.05,
+            self.side,
+            self.alpha,
             self.fname,
             self.event,
             self.k,
@@ -1655,6 +1753,14 @@ class _Probe:
                     return self.run(spec)
             finally:
                 self.engines[kind] = {engine for engine, _ in reached}
+
+    def at(self, how, side, alpha):
+        """:meth:`call` on another side and at another level."""
+        self.side, self.alpha = side, alpha
+        try:
+            return self.call(how)
+        finally:
+            self.side, self.alpha = "two-sided", 0.05
 
     def reached(self, how):
         """The engines the last call of the kind ``how`` reached and was
@@ -1732,14 +1838,22 @@ def _probe(case, name):
     return probe
 
 
+class CutAtTheLimit(UserWarning):
+    """A probe's call of an offered kind was still running at the time
+    limit (``_PROBE_SECONDS``) and left there: the probe passes, and says
+    nothing of what the call gives or raises after that."""
+
+
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
     probe = _probe(case, name)
     same = {
         how
         for how in BOUND_METHODS
-        if (probe.cls, name, how) in SAME_AS_DEFAULT
+        if {(probe.cls, name, how), (case.name, name, how)}
+        & SAME_AS_DEFAULT.keys()
     }
+    cut: list = []
     problems = method_contract_problems(
         probe.call,
         probe.swept(),
@@ -1749,6 +1863,137 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name):
         own=probe.own,
         real=probe.real,
         reached=probe.reached,
+        default_kind=probe.default,
+        answered={
+            f"method={kind!r}"
+            for owner, bound, kind in NOT_FOLLOWED
+            if bound == name and owner in (probe.cls, case.name)
+        },
+        cut=cut,
+    )
+    assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
+    if cut:
+        warnings.warn(
+            f"{case.name}.{name}: method={', '.join(map(repr, cut))} still "
+            f"running after {_PROBE_SECONDS} s and left there: not shown to "
+            "work here",
+            CutAtTheLimit,
+            stacklevel=1,
+        )
+
+
+#: (model class, bound method or ``"*"``) left out of the level and side
+#: test, and why.
+LEVEL_NOT_PROBED = {
+    ("CompetingRisks", "rmtl"): "takes no bound=",
+    ("ParametricCompetingRisks", "rmtl"): "takes no bound=",
+    **{
+        (cls, "*"): "its bootstraps at three levels take 20 to 80 s a method; "
+        "they passed by hand when this was written"
+        for cls in (
+            "JointFrailtyModel",
+            "JointModel",
+            "PanelMultiStateRegression",
+            "ParametricMultiStateRegression",
+            "ParametricPanelMultiStateRegression",
+        )
+    },
+}
+
+
+def _level_probe_params():
+    """One (case, bound method) pair for each method of each model class
+    that offers a kind it does not sweep, a fast one where there is one,
+    but for those of :data:`LEVEL_NOT_PROBED`."""
+    chosen: dict = {}
+    for param in _method_probe_params():
+        case, name = param.values
+        cls = case.model_class.rpartition(".")[2]
+        if (
+            not also_offered(case, name)
+            or case.name == "IndependenceCopula"  # (nothing to bound)
+            or {(cls, name), (cls, "*")} & LEVEL_NOT_PROBED.keys()
+        ):
+            continue
+        key = (case.model_class, name)
+        if key not in chosen or (chosen[key].marks and not param.marks):
+            chosen[key] = param
+    return list(chosen.values())
+
+
+def level_problems(call, kinds, ends=True):
+    """What is wrong with the level and the side a bound method gives its
+    ``kinds``: ``call(how, side, alpha_ci)`` is the call, as
+    :meth:`_Probe.at` makes it. The two-sided bounds at 0.8 are not those
+    at 0.05, and a lower bound at 0.4 is the lower of the two at 0.8
+    (where ``ends``: not a simultaneous band's); for a kind stopped at its
+    engine, the engine is given another level, and another side.
+
+    The BCa interval is not the percentile one. At 0.05 both read the
+    smallest and the largest of the probe's five refits, whatever the
+    BCa's corrections are; at 0.8 they read between them."""
+
+    def outcome(how, side, alpha):
+        return _outcome(lambda _: call(how, side, alpha), how)
+
+    def alike(one, other):
+        if one[0] == other[0] == "bounds":
+            return _same_informative_bounds(one[1], other[1])
+        return one[0] == "routed" and one == other
+
+    problems = []
+    narrow = {}
+    for how in kinds:
+        wide = outcome(how, "two-sided", 0.05)
+        inner = outcome(how, "two-sided", 0.8)
+        if any(o is None or o[0] == "refused" for o in (wide, inner)):
+            # (the other probes': here, nothing to compare)
+            continue
+        narrow[how] = inner
+        if alike(inner, wide):
+            problems.append(
+                f"method={how!r} gave at alpha_ci=0.8 what it gave at 0.05"
+            )
+        if not ends:
+            continue
+        lower = outcome(how, "lower", 0.4)
+        if lower is None:
+            continue
+        routed = lower[0] == "routed"
+        if lower[0] != inner[0] or (routed and lower == inner):
+            problems.append(
+                f"method={how!r} gave {lower} for bound='lower', and "
+                f"{inner} for 'two-sided'"
+            )
+        elif lower[0] == "bounds" and not np.allclose(
+            lower[1], inner[1][..., 0], rtol=1e-6, atol=1e-9, equal_nan=True
+        ):
+            problems.append(
+                f"method={how!r}: the lower bound at 0.4, "
+                f"{lower[1].tolist()}, is not the lower of the two at 0.8, "
+                f"{inner[1].tolist()}"
+            )
+    if {"bootstrap", "bca"} <= set(narrow) and alike(
+        narrow["bca"], narrow["bootstrap"]
+    ):
+        problems.append(
+            "method='bca' returned exactly the percentile interval of "
+            "method='bootstrap'"
+        )
+    return problems
+
+
+@pytest.mark.parametrize("case, name", _level_probe_params())
+def test_cb_method_every_kind_takes_the_level_and_the_side(case, name):
+    # The kinds the case offers and does not sweep (the sweeps check the
+    # others at every level and side), and the BCa interval against the
+    # percentile one.
+    probe = _probe(case, name)
+    kinds = set(also_offered(case, name))
+    if {"bootstrap", "bca"} <= kinds | probe.swept():
+        kinds |= {"bootstrap", "bca"}
+    problems = level_problems(
+        probe.at, sorted(kinds), not probe.base.simultaneous
     )
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
@@ -1856,6 +2101,47 @@ def test_cb_method_lr_past_the_tested_levels_says_so(case, name, monkeypatch):
             assert w.filename == __file__  # (the caller's own line)
         assert said("lr", side, 0.01) == []
     assert said("wald", "two-sided", 0.005) == []
+
+
+#: An argument that no bound method takes, by its name.
+_WRONG = {"bound": "both", "on": "no such function", "name": "no such name"}
+
+
+@pytest.mark.parametrize("case, name", _lr_probe_params())
+def test_cb_method_lr_refuses_before_it_says_so(case, name, monkeypatch):
+    # A call that is refused for a wrong side, function or parameter gives
+    # no advice on a bound past the tested levels first
+    probe = _probe(case, name)
+    method = getattr(probe.model, name)
+    first = next(iter(probe.params))
+    for wrong in _WRONG:
+        if wrong not in probe.params:
+            continue
+
+        def asked(*args, _wrong=wrong, **kwargs):
+            if _wrong == first:
+                args = (_WRONG[_wrong], *args[1:])
+            else:
+                kwargs[_wrong] = _WRONG[_wrong]
+            return method(*args, **kwargs)
+
+        monkeypatch.setattr(probe.model, name, asked, raising=False)
+        with warnings.catch_warnings(record=True) as caught, routing():
+            warnings.simplefilter("always")
+            with _time_limit(_PROBE_SECONDS), np.errstate(all="ignore"):
+                with pytest.raises(ValueError):
+                    _call(
+                        case,
+                        probe.spec("lr"),
+                        probe.model,
+                        "two-sided",
+                        0.005,
+                        probe.fname,
+                        probe.event,
+                        probe.k,
+                    )
+        said = [w for w in caught if "are tested up to" in str(w.message)]
+        assert said == [], wrong
 
 
 @pytest.mark.parametrize("case, name", _method_probe_params())
@@ -2359,6 +2645,37 @@ def test_cb_method_property_runs_a_routed_offered_kind_for_real():
     assert len(problems) == 1 and "raised TypeError" in problems[0]
 
 
+def test_cb_method_property_says_which_offered_kinds_were_cut():
+    # One cut in the call itself, one in the real call that follows its
+    # engine: neither is a problem, and both are named.
+    def call(how):
+        if how == "bootstrap":
+            raise _StillComputing()
+        if how == "lr":
+            raise Routed("lr", ("critical_value", 0.05, "two-sided"))
+        if how in ("wald", None):
+            return np.array([0.2, 0.8])
+        raise ValueError(
+            f"method={how!r} has no bound here: 'wald', 'lr' and "
+            "'bootstrap' are offered. Use method='wald'."
+        )
+
+    def real(how):
+        raise _StillComputing()
+
+    cut: list = []
+    problems = method_contract_problems(
+        call,
+        {"wald"},
+        ("lr", "bootstrap"),
+        real=real,
+        reached=lambda how: set(),
+        cut=cut,
+    )
+    assert problems == []
+    assert sorted(cut) == ["bootstrap", "lr"]
+
+
 def test_cb_method_property_follows_the_alternative_a_refusal_names():
     def call(how):
         if how in (None, "wald"):
@@ -2476,14 +2793,19 @@ def _spelling_refusal_problem(kind, spelling, expected, got):
     return None
 
 
-def spelling_problems(call, kinds, not_compared=None, unfinished=None):
+def spelling_problems(
+    call, kinds, not_compared=None, unfinished=None, refused=()
+):
     """What is wrong with the other spellings of ``kinds`` (the values a
     bound method gives bounds for): each must give exactly what the kind
     itself gives: the same bounds, or the same refusal, its message
     showing the value the user typed (``"got 'Profile'"``, not
-    ``"got 'lr'"``). A method that compares the value before reading it
-    (``if method == "lr"`` ahead of ``check_bound_method``) gives the
-    wrong kind of bound under another name.
+    ``"got 'lr'"``; the refusal of a kind in ``refused``, which the method
+    does not offer, may speak of the kind itself, as in
+    ``"cb(method='exact') has no exact bound"``). A method that compares
+    the value before reading it (``if method == "lr"`` ahead of
+    ``check_bound_method``) gives the wrong kind of bound under another
+    name.
 
     A kind whose own call does not finish within the time limit has
     nothing to compare against: it is appended to ``unfinished``. A
@@ -2551,7 +2873,7 @@ def spelling_problems(call, kinds, not_compared=None, unfinished=None):
                     f"{got[0]} {got[1:]!r} against {expected[0]} "
                     f"{expected[1:]!r}"
                 )
-            else:
+            elif kind not in refused or got != expected:
                 problem = _spelling_refusal_problem(
                     kind, spelling, expected, got
                 )
@@ -2770,8 +3092,13 @@ def test_cb_method_every_spelling_gives_the_kind_itself(case, name):
     kinds = probe.swept() | set(also_offered(case, name))
     not_compared: list = []
     unfinished: list = []
+    # (the kinds it refuses too: a spelling of one is refused alike)
     problems = spelling_problems(
-        probe.call, sorted(kinds), not_compared, unfinished
+        probe.call,
+        BOUND_METHOD_SPELLINGS,
+        not_compared,
+        unfinished,
+        refused=set(BOUND_METHOD_SPELLINGS) - kinds,
     )
     # A kind the routing stops at its engine is compared by its engine and
     # arguments above; what the method does with the engine's answer is
