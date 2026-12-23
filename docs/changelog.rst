@@ -130,6 +130,21 @@ v0.35 (unreleased)
   about a third of the time (#2043).** The search for the typical life that
   scales the mean's integral stops once it has found it. This applies to the
   mean of every parametric regression, and no number changes.
+- **A bootstrap or BCa bound below 99% warns where it rests on the most extreme
+  refit (#2043)**, as a two-sided 95% bound from fewer than 40 refits does. The
+  default number of refits never does at 95%. No bound changes.
+- **``LogLogistic``: ``mrl`` is in closed form (#2043).** Its likelihood-ratio
+  bounds (``mrl_cb(method="lr")``) take under a second where they took 6 to 19
+  s (1 to 3 s with zero inflation; 5 to 7 s with an offset, where they took
+  about two minutes), and no longer warn that an integral did not settle at a
+  shape near 1.
+- **A prior from a fit with more than the prior can hold is refused (#2043).**
+  ``prior.from_model`` refuses a maximum-likelihood fit with an offset, which
+  it dropped without saying so: use ``prior.from_data``, or name the other
+  parameters with ``param=`` and give ``gamma`` a prior of its own.
+  ``prior.from_params`` refuses a fitted model with an offset, a
+  limited-failure proportion or zero inflation, and
+  ``surpyval.pymc.prior_from_model`` one with a hazard ratio.
 
 **Fixed.**
 
@@ -548,6 +563,80 @@ v0.35 (unreleased)
   gave the advice to check the bound before it was refused; it is refused alone
   now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
   ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
+- **``bound_check`` confirms more bounds that are right (#2043).** Where the
+  best fit with a parameter held at its bound is infinitely far away, as for
+  some bounds on a ``GeneralizedGamma``, an ``ExpoWeibull`` or a left-truncated
+  ``Gamma``, it could answer "not confirmed". It now goes on to the level the
+  likelihood rises to, and judges the bound from there. A bound on a function
+  below 1e-307 counts as 0, where it was "past". And ``on="R"`` and ``on="F"``
+  are other names of ``"sf"`` and ``"ff"``, as in ``cb``.
+- **Bootstrap bounds where a resample has no failure, and what their warnings
+  say (#2043).** The bootstrap and BCa bounds of a ``DiscreteTimeRegression``
+  with a constant or log baseline take a resample with no failure at a hazard
+  of 0, its limit, not 0.632. With few failures the upper bound on the hazard
+  could be 0.632. A Kaplan-Meier (or other step estimate's) bootstrap bound at
+  a time before the first or past the last no longer warns that its refits are
+  few. The bootstrap warnings of a ``Uniform``, of a recurrent-event Cox model
+  with an aliased column, and of ``CoxPH.cb`` on interval-censored or
+  right-truncated data name only bounds that the fit takes.
+- **Likelihood-ratio ``cb`` far in the tail (#2043).** Where the survival at
+  the estimate is below 2.2e-308 but not 0, both ends were ``nan``, with a
+  warning, between times that have them (a ``Weibull``, a ``Gamma``,
+  ``Discretize`` of either, the parametric regressions and others). They are
+  found, and so are those in the other tail, where the failure probability is
+  that small. The upper bound on a regression's ``Hf`` stopped at 708.4, with
+  no warning, where it is larger; it is found too, in ``cb`` and ``cb_tvc``.
+- **A covariate path given as a function finds the jumps left out of its
+  ``breakpoints`` (#2043).** With some listed, the others were not looked for,
+  and ``Hf_tvc``, ``sf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` could be
+  off by up to 0.25%, mostly with a warning. They are now reached to about
+  1e-10, as with none listed. The part of the cumulative hazard from ``-inf``,
+  or to ``inf``, warns where it misses its accuracy, and one along an
+  oscillation with no period takes about 5 seconds where it could take 30. The
+  check for a brief change asks the function only for times it has not given
+  before: along a path that repeats, ``Hf_tvc``, ``sf_tvc`` and ``cb_tvc`` ask
+  for about a quarter as many or fewer, and a further call to the same time for
+  few or none beyond its own.
+- **Limited-failure models: likelihood-ratio ``cb`` far in the tail (#2043).**
+  It stopped short, with no warning, where the level allows that every unit can
+  fail. On one fit with a share of 0.95, the 95% upper bound on ``hf`` at a
+  late time was 0.953 where it is 2.449, that on ``Hf`` 20.7 where it is 38.5,
+  and the lower bound on ``sf`` 1e-9 where it is 1.9e-17.
+- **Bayesian fits and priors (#2043).** A Bayesian fit's ``mrl`` warns where it
+  is infinite, with the probability of an infinite mean, as ``mean()`` does,
+  and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
+  an estimated share no longer suggests ``method="lr"`` on an offset fit that
+  refuses it. Several rows of one covariate given to a Bayesian regression as a
+  1-D array are refused with the shape wanted, not numpy's alignment error.
+- **Cure regressions, ``quantile_cb`` past the share of units estimated to fail
+  (#2043).** The Wald bound is infinite, as the estimate is, and the
+  likelihood-ratio bound is found; both were ``nan``. So is the
+  likelihood-ratio bound of a zero-inflated regression at a probability below
+  the share failed at 0.
+- **A regression fitted from a DataFrame with a coefficient fixed by its
+  column's name has bootstrap bounds (#2043).** Each refit raised an error
+  about the name.
+- **``InverseGaussian`` at scales whose product passes 1e308, or falls below
+  1e-300, is right (#2043).** It gave one number for every quantile,
+  probabilities of 0 or 1, or ``nan``.
+- **``Hypoexponential`` with one stage very much faster than the others is
+  right (#2160).** With two slow rates close together or equal, ``sf``, ``ff``,
+  ``df`` and ``hf`` were 0.01% off at a ratio of about 1e10 and had no correct
+  digit at 1e17, with no warning; with rates apart, ``ff``, ``df`` and ``hf``
+  were wrong at times long for the fast stage and short for the others. Fits
+  and likelihood-ratio bounds reach such rates by themselves, so a bound could
+  be wrong too, and with three stages many raised ``ValueError``.
+- **Additive hazards regressions: the warning that a Wald bound can reach a
+  negative failure rate comes only where it matters (#2043).** That is where
+  the rate can be negative at a time the bound depends on, not only long after,
+  or before time 0. It no longer comes with an exact bound, and it says where
+  the estimate itself is negative.
+- **Additive hazards regressions at the covariate means of a centred fit
+  (#2043).** ``qf`` far in the tail and the functions along a covariate path
+  were ``nan`` or ``-inf``, from rounding alone.
+- **``mean()`` of an additive hazards model whose failure rate is just below 0
+  at the start is ``nan``, as ``sf`` is (#2043).** And ``rmst`` to a horizon of
+  0 is 0, where it could run without end.
 
 v0.34 (22 December 2026)
 ------------------------
