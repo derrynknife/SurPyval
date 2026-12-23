@@ -427,6 +427,7 @@ class BandsMixin:
         R: npt.NDArray
         model: str
         greenwood: npt.NDArray
+        support: tuple[float, float] | None
         data: dict[str, Any]
         _band_n: float | None
         _band_excluded: tuple[int, int] | None
