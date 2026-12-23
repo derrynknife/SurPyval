@@ -197,6 +197,19 @@ v0.35 (unreleased)
   quantile's closed form in its search, where it solved for it numerically at
   each step: 12 s for 91 s on one truncated fit, 3 s for 39 s on another.
   Ordinary bounds are the same.
+- **A zero-inflated model with a negative offset counts the failures before 0
+  (#2043).** Units can fail before 0 where times are measured from a point
+  after the start of life. ``random()`` and ``mean()`` counted them, while
+  ``sf`` was 1 until 0 and ``qf`` was never below 0. Now every function, the
+  likelihood and every bound do; the units dead on arrival stay at 0. *What
+  changes for whom:* the functions of a model with ``gamma`` below 0 and
+  ``f0``, at times before 0, its hazard at 0, and its quantiles below
+  ``ff(0)``; and fits with both ``offset=True`` and ``zi=True`` that have
+  censored times before 0, whose estimates move (``sf`` by 0.008 in the median,
+  and 0.03 at most, on 60 random samples with 30% censored). Models with an
+  offset of 0 or more, or without zero inflation, give what they gave; a fit
+  with both ``offset=True`` and ``zi=True`` and censored times before 0 can
+  move at any offset, its ``f0`` most (0.108 to 0.135, for example).
 
 **Fixed.**
 
@@ -1070,6 +1083,40 @@ v0.35 (unreleased)
   only where it bears on the bound (#2043).** A trial step of the search, far
   from anything the level allows, could give a ``FrailtyIntegralWarning`` on a
   bound that was exact.
+- **``ModifiedGompertzGrowth``: likelihood-ratio bounds are no longer too wide
+  where the best curve is a step (#2043).** Where the reliability jumps from
+  one level to another between two stages, no curve with a ``b`` that a
+  computer can hold reaches the best likelihood, and the bounds were measured
+  from the fit, below it, with no warning: on one test a 95% upper bound was
+  0.364 where 0.276 is right. This was so on about half of simulated tests,
+  mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
+  ``param_cb`` are now measured from the best curve. A level that rejects the
+  fit itself is warned of.
+- **Lower likelihood-ratio bounds of a limited-failure model on left-truncated
+  data that were 0 are found (#2043).** A lower end of ``beta`` of a ``Gamma``
+  or a ``LogLogistic`` was 0 where the region ends before it (at 0.00415 on one
+  fit).
+- **``bound_check`` of a regression no longer takes lost digits for a better
+  fit (#2043).** On rows with ``tl`` and ``tr``, or known to an interval, a
+  value held far from the estimate could be a "better fit" by thousands in the
+  drop. The refit now stays where the likelihood can be computed, and where
+  that shows nothing the check says so.
+- **A likelihood-ratio bound on a quantile or the mean that ran off with the
+  offset says so (#2043).** On lives truncated from the left the offset of an
+  ``Exponential``, a ``Rayleigh`` and others can fall without limit, and the
+  lower bound with it: it was given as about -3e7, with no warning, where the
+  end is minus infinity.
+- **``mrl`` before 0 of a zero-inflated model with a positive offset and a
+  hazard ratio counts the units dead on arrival as failed at 0 (#2043).** They
+  counted as alive until the offset: ``Gamma.from_params([2, 0.3], gamma=3,
+  f0=0.2, hr=1.7).mrl(-1)`` was 7.17 and is 6.23, its mean plus 1. So do the
+  bounds of ``mrl_cb`` there.
+- **A likelihood-ratio bound on a function of a truncated regression
+  (``quantile_cb``, say) that has no end is infinity, or 0, where that can be
+  shown (#2100).** It could be a huge number such as 1.58e17, with no warning.
+  Where it cannot be shown, an upper bound on a quantile or the mean that is
+  more than a million times both the estimate and the largest value in the data
+  says that it may have no end.
 
 v0.34 (22 December 2026)
 ------------------------

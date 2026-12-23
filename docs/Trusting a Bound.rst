@@ -387,11 +387,21 @@ it can matter, unless its entry says otherwise:
   with none where it is a tiny number in place of 0. That second look is not
   taken with an offset, a limited-failure proportion or zero inflation: compare
   those bounds with ``method="bootstrap"`` (#2100).
+  On a regression with two covariates or more the values the data allow can
+  also lie along a narrow ridge where the coefficients run off together, and
+  the search can miss it with no warning. A ``WeibullPO``'s 99% lower bound on
+  a quantile was 0.044 where there is none. On 20 random samples like it the
+  68 ends that came with no warning were all right. Compare such a bound with
+  ``method="bootstrap"`` where it matters.
 - *A huge number for "no bound", or a tiny one for 0.* Where the data set no
   limit on one side, the search can stop at a very large number (from a hundred
   times the estimate to the largest there is, 1.8e308) or at a tiny one (0.007
   for a shape). Read these as no upper or no lower bound. There is not always a
-  warning.
+  warning. With three parameters or more on truncated data (a regression's
+  quantile, say) some such bounds on a function are infinity, or 0, instead.
+  An upper bound on a quantile or the mean of a truncated regression that is
+  still a million times the estimate, and the largest value in the data, says
+  that it may be one with no end.
 - *Additive hazards regressions, at covariates where the failure rate might,
   within its uncertainty, be negative, which is impossible.* Part of the
   default (Wald) interval then belongs to no distribution. ``cb``,
@@ -449,6 +459,10 @@ it can matter, unless its entry says otherwise:
   end, so it is stopped after it has tried 20,000 sets of parameter values a
   side, which takes some minutes. The bound is then the furthest point it had
   found, and may be short: compare it with ``method="bootstrap"``.
+- *ModifiedGompertzGrowth.* A likelihood-ratio bound on a stage's reliability
+  can stop short of its region, with no warning: on 48 simulated tests 3 of 576
+  ends did, by 0.3% to 4%. Compare it with ``method="parametric_bootstrap"``
+  (#1831).
 - *Cure regressions.* At a probability that the fitted share of units that ever
   fail does not reach, the quantile is infinite, and so is its upper bound. The
   likelihood-ratio lower bound is then ``nan``, with a warning, even where the

@@ -76,6 +76,11 @@ _RIDGE_MOVES = 40
 _SAME_END = 1e-6
 
 
+#: How many ranges of the data below them a time's lower bound is not an end
+#: of its region, but where the search for one stopped (``_far_below``).
+_FAR_BELOW = 1e4
+
+
 def _well_inside(kind: str, near: float, far: float) -> str | None:
     """A value well inside a range from ``near`` to ``far`` of a function
     (``kind``), written in six digits; ``None`` where there is none.
@@ -1729,6 +1734,20 @@ class LikelihoodRatioMixin:
             _short_of_its_edge(out, bound, most)
         ):
             return
+        if where in ("on qf", "on mean") and self._far_below(out, bound):
+            warnings.warn(
+                f"The likelihood-ratio bound {where}"
+                f"{side_text(alpha_ci, bound)} has a lower end more than "
+                f"{_FAR_BELOW:,.0f} ranges of the data below them: it is "
+                "where the search stopped, and the end may be minus "
+                "infinity. On truncated data the likelihood of a model with "
+                "an offset can level off as the offset falls, and the lives "
+                "outside the window, which this bound is on too, fall with "
+                "it. Fix the offset if you know it (fixed={'gamma': value}).",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            return
         how = "short of the region's extreme"
         says = getattr(self.dist, "_lr_can_be_short", None)
         why = None if says is None else says(_fixed(self))
@@ -1745,6 +1764,26 @@ class LikelihoodRatioMixin:
             how, why = self._below_a_limit(alpha_ci, bound, how)
         if why is not None:
             self._warn_doubt(where, alpha_ci, bound, how, why)
+
+    def _far_below(self, out: Any, bound: str) -> bool:
+        """Whether a lower end of the bound ``out`` on a time of an offset
+        model of truncated lives is so far below them (``_FAR_BELOW``) that
+        it can only be where the search stopped. As the offset falls such a
+        model can tend to a simpler one on the window (a ``Rayleigh`` to an
+        exponential decay), and a quantile or the mean, which are those of
+        all lives and not of the ones in the window, fall with it."""
+        if not self.offset or bound == "upper":
+            return False
+        data = self.surv_data
+        x = np.asarray(data.x, dtype=float)
+        x = x[np.isfinite(x)]
+        t = np.asarray(data.t, dtype=float)
+        if x.size == 0 or not np.isfinite(t[..., 0]).any():
+            return False
+        low = np.asarray(out, dtype=float)
+        low = low[..., 0] if bound == "two-sided" else low
+        limit = x.min() - _FAR_BELOW * max(np.ptp(x), np.finfo(float).tiny)
+        return bool(np.any(np.isfinite(low) & (low < limit)))
 
     def _below_a_limit(
         self, alpha_ci: float, bound: str, how: str
