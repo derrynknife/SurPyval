@@ -397,6 +397,8 @@ it can matter, unless its entry says otherwise:
   another; at a higher level it is still that refit, and stops growing. Every
   such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
   leaves about ten refits beyond each end, and ten times as many at 99.9%.
+  Below 99% a bound says so where the refits you ask for are so few that it
+  is the most extreme one: a two-sided 95% bound from fewer than 40.
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two

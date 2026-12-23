@@ -467,3 +467,76 @@ def test_the_hazard_at_zero_goes_from_one_edge_to_the_other(on, shape):
     ):
         bounds = quietly(model.cb, 0.0, on=on, alpha_ci=alpha_ci, method="lr")
         np.testing.assert_array_equal(bounds, expected)
+
+
+# A survival below the smallest normal double, 2.2e-308, but not yet 0
+
+
+@pytest.fixture(scope="module")
+def worn():
+    x = [1, 2, 2, 3, 3, 3, 4, 4, 5, 6, 7, 9]
+    c = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
+    return {"x": x, "c": c, "n": [1, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 1]}
+
+
+@pytest.mark.parametrize("alpha_ci", LEVELS)
+def test_a_survival_that_is_subnormal_at_the_estimate(worn, alpha_ci):
+    # Discretize(Weibull) and DiscreteWeibull are one model
+    model = sp.Discretize(sp.Weibull).fit(**worn)
+    same = sp.DiscreteWeibull.fit(**worn)
+    t = [237, 240, 243, 246]
+    survival = model.sf(t)
+    assert 0 < survival[2] < survival[1] < np.finfo(float).tiny
+    bounds = {}
+    for on in ("sf", "ff", "Hf"):
+        asked = {"on": on, "alpha_ci": alpha_ci, "method": "lr"}
+        bounds[on] = no_warnings(model.cb, t, **asked)
+        np.testing.assert_allclose(
+            bounds[on], no_warnings(same.cb, t, **asked), rtol=1e-5
+        )
+    lower, upper = bounds["sf"].T
+    assert np.all(lower < 1e-307)
+    # (falling, through the two counts that had no bound)
+    assert np.all(np.diff(upper) < 0) and upper[-1] > 0
+    if alpha_ci / 2 < 0.01:
+        return  # (past the levels the bounds are tested at: it warns)
+    one = {"alpha_ci": alpha_ci / 2, "method": "lr"}
+    for k, bound in enumerate(("lower", "upper")):
+        np.testing.assert_allclose(
+            no_warnings(model.cb, t, bound=bound, **one),
+            bounds["sf"][:, k],
+            rtol=1e-5,
+        )
+
+
+@pytest.mark.parametrize("family", ["Weibull", "Gumbel"])
+def test_the_greatest_survival_where_the_estimates_is_subnormal(worn, family):
+    # log(-log sf) is linear in log time (Weibull) or time (Gumbel), so the
+    # region is searched along it: the least of the other parameter's
+    # deviance at each value
+    dist = getattr(sp, family)
+    model = dist.fit(**worn)
+    t = float(model.isf(1e-315))
+    assert 0 < model.sf(t) < np.finfo(float).tiny
+    y = np.log(t) if family == "Weibull" else t
+    data, nll_hat = model.surv_data, model.neg_ll()
+
+    def deviance(value):
+        def neg_ll(slope):
+            at = y - value / slope
+            params = (
+                (np.exp(at), slope) if family == "Weibull" else (at, 1 / slope)
+            )
+            return dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0)
+
+        b = model.params[1] if family == "Weibull" else 1 / model.params[1]
+        found = minimize_scalar(
+            neg_ll, bounds=(b / 4, b * 2), method="bounded"
+        )
+        return 2 * (found.fun - nll_hat) - chi2.ppf(0.95, 1)
+
+    at_fit = np.log(float(model.Hf(t)))
+    most = np.exp(-np.exp(brentq(deviance, at_fit - 4, at_fit)))
+    lower, upper = no_warnings(model.cb, t, method="lr")
+    assert lower == 0
+    np.testing.assert_allclose(upper, most, rtol=1e-4)
