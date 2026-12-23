@@ -206,12 +206,14 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
     # state's)
     decay = np.append(rates, 0.0) if absorbing else rates - np.min(rates)
     with np.errstate(divide="ignore"):
-        steps = np.ceil(np.log2(2.0 * r_max * x))
+        # (the logs apart, and the steps scaled by ldexp: the product and
+        # the power of 2 can pass the largest double, though no step does)
+        steps = np.ceil(1.0 + np.log2(r_max) + np.log2(x))
     steps = np.maximum(steps, 0).astype(int)
     out = np.empty(x.shape + (size,))
     for s in np.unique(steps):
         chosen = steps == s
-        h = x[chosen] / 2.0**s
+        h = np.ldexp(x[chosen], -s)
         A = B * h[:, None, None]
         E = identity + A / _TAYLOR_TERMS
         for k in range(_TAYLOR_TERMS - 1, 0, -1):
@@ -219,8 +221,10 @@ def _first_row(x: npt.NDArray, rates: npt.NDArray, absorbing: bool) -> Any:
         E = E * np.exp(-shift * h)[:, None, None]
         for k in range(s):
             E = E @ E
-            step = h * 2.0 ** (k + 1)
-            E[:, diagonal, diagonal] = np.exp(-decay * step[:, None])
+            step = np.ldexp(h, k + 1)
+            with np.errstate(over="ignore"):
+                kept = np.exp(-decay * step[:, None])
+            E[:, diagonal, diagonal] = kept
         out[chosen] = E[:, 0, :]
     return out
 

@@ -890,6 +890,9 @@ def test_issue_1993_no_other_family_takes_the_search_off_its_edges():
         (8.0, (1e14, 0.19, 0.19)),
         (8.0, (5.574e14, 0.186495, 0.190260)),
         (8.0, (1e200, 0.19, 0.19)),
+        # next to the largest double, where a power of 2 once overflowed
+        (8.0, (1e307, 0.19, 0.19)),
+        (8.0, (1.7e308, 0.19, 0.5)),
         (8.0, (1e16, 1e14, 0.19)),
         # the sizes of the coefficients sum to just below and just above 100,
         # where the partial fractions give way to the matrix exponential
@@ -913,6 +916,17 @@ def test_functions_with_a_very_fast_stage_are_exact_2160(x, rates):
                 name,
                 order,
             )
+
+
+def test_functions_where_the_steps_are_subnormal_2160():
+    # At this rate the first step of the matrix exponential, half of one
+    # over the rate, is below the least normal double and has fewer digits:
+    # df is off by 1.2e-12, where every function was nan
+    x, rates = 0.01, (1.7e308, 0.19, 0.19)
+    exact = _in_400_digits(x, rates)
+    for name in FUNCTIONS:
+        value = getattr(Hypoexponential, name)(x, *rates)
+        assert value == pytest.approx(exact[name], rel=1e-11, abs=0), name
 
 
 @pytest.mark.parametrize("name", ["log_sf", "log_ff", "log_df"])
