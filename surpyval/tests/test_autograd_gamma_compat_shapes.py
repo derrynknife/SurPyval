@@ -203,6 +203,29 @@ def test_the_log_of_a_q_that_is_small_for_its_shape(a, x, log_q, d_log_q_dx):
     assert slope == pytest.approx(d_log_q_dx, rel=1e-12)
 
 
+@pytest.mark.parametrize(
+    "a, x, d_log_q",
+    [
+        # mpmath, 400 digits
+        (9e-9, 0.1, 111111110.59925835),
+        (1e-12, 0.5, 1000000000000.5241),
+        (1e-14, 0.1, 99999999999999.488),
+        (1e-14, 1, 100000000000001.02),
+        (1e-16, 1e-20, 9999999999999977.5),
+        (1e-30, 0.99, 9.9999999999999992e29),
+        (1e-300, 1e-3, 9.9999999999999997e299),
+    ],
+)
+def test_the_shape_derivative_of_log_q_at_a_shape_next_to_0(a, x, d_log_q):
+    # Through 1 - P, which is 0 to rounding there: 2 to 7% off at a shape of
+    # 1e-14, and nan or 0 from 1e-16 down (#2043)
+    slope = grad(gammainccln, 0)
+    assert slope(a, x) == pytest.approx(d_log_q, rel=2e-15)
+    # (and among rows of ordinary shapes)
+    many = grad(lambda v: anp.sum(gammainccln(v, x)))(np.array([a, 0.7]))
+    assert many[0] == slope(a, x) and many[1] == slope(0.7, x)
+
+
 def test_a_truncated_gammas_likelihood_is_level_as_its_shape_falls_to_0():
     # exp(-beta x) / x over E1(beta tl) in the limit
     model = Gamma.fit([10.4, 18.0, 10.8, 7.5, 7.6, 7.3, 9.2, 14.4], tl=6.9)
