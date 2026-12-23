@@ -1449,6 +1449,18 @@ def _bound_itself(
     return np.asarray(out, dtype=float).reshape(-1)
 
 
+def _own_name(on: Any) -> Any:
+    """The name the check has for the function ``cb`` calls ``on``."""
+    return OTHER_NAMES.get(on, on) if isinstance(on, str) else on
+
+
+def _or_0(problem: _Problem | FunctionProblem, value: float) -> float:
+    """A bound, or 0 for one on a function that is next to it
+    (``NEXT_TO_0``)."""
+    next_to = isinstance(problem, FunctionProblem) and 0 < value < NEXT_TO_0
+    return 0.0 if next_to else value
+
+
 def _refitted_as(model: Any, name: str | None) -> Any:
     """The model whose refits hold the parameter ``name``, or a function
     (``None``): ``model`` itself, but for a coefficient or a function of
@@ -1561,7 +1573,7 @@ def bound_check(
 ) -> BoundCheck:
     """``Parametric.bound_check`` and
     ``ParametricRegressionModel.bound_check`` (see their docstrings)."""
-    on = OTHER_NAMES.get(on, on) if isinstance(on, str) else on
+    on = _own_name(on)
     x, row = _checked(model, x, on, alpha_ci, bound, method, Z)
     regression = _is_regression(model)
     options = _bound_options(model, bound_options, on)
@@ -1590,8 +1602,7 @@ def bound_check(
 
     def add(value: float, side: str) -> None:
         drop, state, held = np.nan, "", _Held(np.inf)
-        if side != "value" and isinstance(problem, FunctionProblem):
-            value = 0.0 if 0 < value < NEXT_TO_0 else value
+        value = value if side == "value" else _or_0(problem, value)
         if np.isnan(value):
             state = "missing"
         elif side != "value" and not problem.low < value < problem.high:
