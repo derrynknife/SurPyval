@@ -376,7 +376,29 @@ class ProportionalIntensityModel(
         Z = self._query_rows(x, Z)
         return self.dist.iif(x, *self.params) * np.exp(Z @ self._coef())
 
+    @keeps_query_shape
     def inv_cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
+        """
+        The inverse of :meth:`cif` in its times: the time by which ``x``
+        events are expected of a unit with covariates ``Z``.
+
+        Parameters
+        ----------
+
+        x : array_like
+            Expected numbers of events.
+
+        Z : array_like
+            The covariates, paired with ``x`` as :meth:`cif` pairs them
+            with its times.
+
+        Returns
+        -------
+
+        array_like
+            The times, in the shape of ``x``: a scalar for one number and
+            one covariate row.
+        """
         if hasattr(self.dist, "inv_cif"):
             Z = np.asarray(self._query_rows(x, Z), dtype=float)
             return self.dist.inv_cif(
