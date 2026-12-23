@@ -619,6 +619,13 @@ v0.35 (unreleased)
 - **``InverseGaussian`` at scales whose product passes 1e308, or falls below
   1e-300, is right (#2043).** It gave one number for every quantile,
   probabilities of 0 or 1, or ``nan``.
+- **``Hypoexponential`` with one stage very much faster than the others is
+  right (#2160).** With two slow rates close together or equal, ``sf``, ``ff``,
+  ``df`` and ``hf`` were 0.01% off at a ratio of about 1e10 and had no correct
+  digit at 1e17, with no warning; with rates apart, ``ff``, ``df`` and ``hf``
+  were wrong at times long for the fast stage and short for the others. Fits
+  and likelihood-ratio bounds reach such rates by themselves, so a bound could
+  be wrong too, and with three stages many raised ``ValueError``.
 
 v0.34 (22 December 2026)
 ------------------------
