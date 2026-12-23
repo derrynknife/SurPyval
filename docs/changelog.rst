@@ -765,6 +765,16 @@ v0.35 (unreleased)
   on small simulated studies were short, from 52. The warning that such a bound
   can stop short stays. One state's bounds take about twice as long, up to 3
   times on some fits.
+- **Small fixes to bounds and what they say (#2043).** The likelihood-ratio
+  bound on one end of a ``Uniform`` fitted with the other end fixed has both
+  its ends: the inner one, at the last (or first) life, was ``nan``.
+  ``coverage_check`` takes ``on="R"`` and ``on="F"``, as ``cb`` does. A wrong
+  ``heuristic`` of ``plot`` and ``get_plot_data`` is refused before the warning
+  past 99%. A refused ``method`` lists ``"exact"`` only where the data allow
+  it. ``PanelCountMCF.mcf_cb``, ``PanelCountRegression.mcf_cb`` and the
+  nonparametric ``cs_cb`` warn of few refits only of a bound they give.
+  ``CoxPH`` and ``IntervalCoxPH`` on interval-censored data warn of their
+  bootstrap refits on every call, not only the first with a seed.
 
 v0.34 (22 December 2026)
 ------------------------
