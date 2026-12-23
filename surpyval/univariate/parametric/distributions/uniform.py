@@ -598,6 +598,48 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
             return None
         return lo, hi, reach
 
+    @staticmethod
+    def _lr_other_end_fixed(
+        model: Any, name: str, crit: float
+    ) -> tuple[npt.NDArray, npt.NDArray] | None:
+        r"""The likelihood-ratio interval of the end ``name`` where the
+        other was fixed at the fit, or ``None`` where it is not the one
+        below. The likelihood of ``n`` exact times, in one truncation
+        window or none, is :math:`(b - a)^{-n}` where ``[a, b]`` holds them
+        all and 0 elsewhere, so the end runs from the least time (``a``) or
+        the greatest (``b``), where the search has no likelihood to cross
+        on the inner side, out to a width of :math:`e^{crit / 2n}` times
+        the fit's. (A fit with an end fixed is found by a search, which
+        stops just outside of that time.)"""
+        data = model.surv_data
+        x = np.asarray(data.x, dtype=float)
+        idx = {"a": 0, "b": 1}.get(name)
+        if (
+            idx is None
+            or model._user_fixed_idx() != {1 - idx}
+            or not model._plain()
+            or x.ndim != 1
+            or np.any(data.c != 0)
+            or np.any(data.t != data.t[0])
+        ):
+            return None
+        a, b = (float(v) for v in model.params)
+        tl, tr = (float(v) for v in data.t[0])
+        # (within one window [tl, tr] the density is of the part of [a, b]
+        # in it, so an end past the window's changes nothing more)
+        low, high = max(a, tl), min(b, tr)
+        with np.errstate(over="ignore"):
+            width = (high - low) * float(np.exp(crit / (2 * np.sum(data.n))))
+        if not np.isfinite(width):
+            return None
+        if crit == 0:  # (one-sided at 0.5: the estimate)
+            ends = (model.params[idx],) * 2
+        elif idx:
+            ends = (np.max(x), low + width if low + width < tr else np.inf)
+        else:
+            ends = (high - width if high - width > tl else -np.inf, np.min(x))
+        return np.array([ends[0]]), np.array([ends[1]])
+
     def _lr_closed_form(
         self, model: Any, kind: str, at: Any, crit: float
     ) -> tuple[npt.NDArray, npt.NDArray] | None:
@@ -615,6 +657,8 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         the narrowest ``[a, b]`` of the region that holds ``x``:
         ``[min(lo, x), max(hi, x)]``, which is a corner for an ``x`` among
         the data and a point on a side of the triangle past them."""
+        if kind == "param" and model._user_fixed_idx():
+            return self._lr_other_end_fixed(model, at[0], crit)
         triangle = self._lr_triangle(model, crit)
         if triangle is None:
             return None
