@@ -28,6 +28,7 @@ from surpyval.univariate.parametric.distributions.hypoexponential import (
     Hypoexponential_,
     _slowest_first,
 )
+from surpyval.univariate.parametric.parametric_fitter import ParametricFitter
 
 RATES = (0.5, 1.5, 3.0)
 
@@ -949,3 +950,96 @@ def test_gradients_with_a_very_fast_stage_2160(name, x):
         assert abs(got[at]) * 1e20 < 1e-12
         got_x = grad(lambda t: function(t, *rates))(x)
         assert got_x == pytest.approx(want_x, rel=1e-11)
+
+
+# -- the mean residual life in closed form (#2043) ---------------------------
+
+
+def _mrl_in_400_digits(x, rates):
+    """The integral of R past ``x`` over R(x), from the partial fractions,
+    equal rates moved apart by parts in 1e60 (as ``_in_400_digits``)."""
+    with localcontext() as context:
+        context.prec = 400
+        context.Emin, context.Emax = -(10**15), 10**15
+        x = Decimal(float(x))
+        r = [
+            Decimal(float(v)) * (1 + Decimal(i).scaleb(-60))
+            for i, v in enumerate(rates)
+        ]
+        area = sf = Decimal(0)
+        for i, own in enumerate(r):
+            term = (-(own - min(r)) * x).exp()
+            for j, other in enumerate(r):
+                if j != i:
+                    term *= other / (other - own)
+            area += term / own
+            sf += term
+        return float(area / sf)
+
+
+@pytest.mark.parametrize(
+    "rates",
+    [
+        (0.3,),
+        (0.2, 0.7),
+        (0.21, 0.21),
+        (0.2, 0.2 * (1 + 1e-9), 3.0),
+        (0.3, 0.3, 0.3),
+        (1e14, 0.19, 0.19),
+        (1e300, 0.19, 0.5),
+        (0.1, 0.3, 1.0, 4.0),
+    ],
+)
+def test_2043_the_mean_residual_life_is_exact(rates, monkeypatch):
+    # From the stages' probabilities, not the integral of 482 calls of the
+    # survival function, which a likelihood-ratio bound repeated for a minute
+    def integral(self, x, *params):
+        raise AssertionError("the integral was taken")
+
+    monkeypatch.setattr(ParametricFitter, "_mrl_inside", integral)
+    times = [1e-6, 0.5, 8.0, 40.0, 3000.0]
+    for order in itertools.permutations(rates):
+        got = Hypoexponential.mrl(times, *order)
+        want = [_mrl_in_400_digits(x, rates) for x in times]
+        np.testing.assert_allclose(got, want, rtol=1e-13)
+    # at 0 it is the mean, and past the support's end there is none
+    got = Hypoexponential.mrl([0.0, np.inf, np.nan], *rates)
+    assert got[0] == pytest.approx(Hypoexponential.mean(*rates), rel=1e-15)
+    assert np.isnan(got[1:]).all()
+
+
+def test_2043_a_likelihood_ratio_bound_on_the_mean_residual_life():
+    # The region's ends: held there, with the other rate refitted, the
+    # likelihood has fallen by the chi-squared quantile
+    x = Hypoexponential.random(60, 0.2, 0.5, random_state=4)
+    model = Hypoexponential.fit(x, stages=2)
+    ends = np.ravel(model.mrl_cb([8.0], method="lr"))
+    assert ends[0] < model.mrl([8.0])[0] < ends[1]
+
+    def dropped(share, held):
+        # (the scale, by bisection, that gives the mean residual life held)
+        shape = np.array([1.0, np.exp(share)])
+        scale = optimize.brentq(
+            lambda s: _mrl_in_400_digits(8.0, s * shape) - held, 1e-3, 1e2
+        )
+        fit = np.sum(Hypoexponential.log_df(x, *(scale * shape)))
+        return 2 * (-fit - model.neg_ll())
+
+    for end in ends:
+        best = min(
+            optimize.minimize_scalar(
+                dropped, bounds=(low, low + 3.0), args=(end,), method="bounded"
+            ).fun
+            for low in (0.0, 3.0)
+        )
+        assert best == pytest.approx(stats.chi2.ppf(0.95, 1), abs=1e-4)
+
+
+def test_2043_a_point_is_the_same_alone_and_among_others():
+    # The points of a call are squared together, each as often as it needs
+    x = np.array([40.0, 1.5, 900.0, 5.2, 1.5, 11.0, 7000.0, 0.2, 300.0])
+    for rates in ((0.21, 0.21), (0.2, 0.21, 6.0), (1e14, 0.19, 0.19)):
+        for name in FUNCTIONS:
+            function = getattr(Hypoexponential, name)
+            alone = [function(t, *rates) for t in x]
+            np.testing.assert_array_equal(function(x, *rates), alone)
