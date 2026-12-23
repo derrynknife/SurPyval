@@ -44,6 +44,7 @@ and a model without its data refuse, saying why and what to do instead.
 
 from __future__ import annotations
 
+import sys
 import time
 import warnings
 from collections.abc import Callable
@@ -398,14 +399,22 @@ class Family:
     covariate_names: Callable[[Any], Any] = lambda model: None
 
 
+def _is_regression(model: Any) -> bool:
+    """Whether ``model`` is a parametric regression's. Its class is looked
+    up, not imported: every likelihood-ratio bound asks, and a model of a
+    class that was never loaded cannot be. The import takes a second, and
+    pandas and formulaic with it, for a plain Weibull."""
+    module = sys.modules.get(
+        "surpyval.univariate.regression.parametric_regression_model"
+    )
+    kind = getattr(module, "ParametricRegressionModel", None)
+    return kind is not None and isinstance(model, kind)
+
+
 def _family(model: Any) -> Family:
     """The check's family of ``model``: a parametric regression model's
     (its own module), or the plain parametric models'."""
-    from surpyval.univariate.regression.parametric_regression_model import (
-        ParametricRegressionModel,
-    )
-
-    if isinstance(model, ParametricRegressionModel):
+    if _is_regression(model):
         from surpyval.univariate.regression._coverage_check import FAMILY
 
         return FAMILY

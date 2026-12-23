@@ -183,6 +183,9 @@ v0.35 (unreleased)
   said that such a fit is the best one on that edge. It can be below it: on 77
   of 200 random small data sets, by up to 8.3 in log-likelihood. The estimates
   are unchanged.
+- **The first likelihood-ratio bound of a parametric fit no longer loads pandas
+  and the regression models (#2043).** It takes about half a second and 95 MB
+  less. Nor do ``bound_check`` and ``coverage_check``.
 
 **Fixed.**
 
