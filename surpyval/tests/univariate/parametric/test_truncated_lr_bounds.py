@@ -13,7 +13,11 @@ from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval.univariate import _lr_one_half
-from surpyval.univariate._lr_outline import RegionOutline, RegionValleys
+from surpyval.univariate._lr_outline import (
+    RegionOutline,
+    RegionValleys,
+    subtraction_lost,
+)
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 
 LIVES = [1.74615, 1.10631, 0.62432, 3.1228, 2.94021, 4.06795, 1.29778, 3.94442]
@@ -317,6 +321,197 @@ def test_a_walk_that_stepped_over_a_gap_ends_before_it():
     assert look.before_a_gap(0, 1, root, crit) is None
 
 
+class FarOut(LikelihoodRegion):
+    """Three parameters, the first positive: the deviance is ``rise`` of
+    its log, plus the squares of the other two."""
+
+    def __init__(self, rise):
+        def neg_ll(theta):
+            a, b, c = theta
+            return 0.5 * (rise(np.log(a)) + b**2 + c**2)
+
+        limits = [(0, None), (None, None), (None, None)]
+        names, start = ["a", "b", "c"], np.array([1.0, 0.0, 0.0])
+        super().__init__(neg_ll, start, names, limits, set(), np.eye(3))
+
+
+def test_a_function_has_no_end_only_where_it_grows_and_the_region_goes_on():
+    crit = 6.6349
+    bounds = (np.nan, 0.5)
+
+    def upper(rise, psi):
+        look = RegionValleys(FarOut(rise), [0, 1, 2])
+        return look.beyond(psi, crit, bounds)[1]
+
+    def levels(u):  # to 5, below the critical value
+        return 5.0 * u**2 / (1.0 + u**2)
+
+    assert upper(levels, lambda t: np.log(t[0])) == (np.inf, True)
+    # one that tends to a value along the same profile ends there
+    assert np.isclose(upper(levels, lambda t: t[0] / (1 + t[0]))[0], 1.0)
+    # a far end of the region is an end: a factor of e**129
+    far = upper(lambda u: (u / 50.0) ** 2, lambda t: np.log(t[0]))[0]
+    assert np.isclose(far, 50.0 * np.sqrt(crit), rtol=1e-6)
+
+
+def test_a_regression_quantile_with_no_upper_end():
+    # Held at 10, 1e4, 1e17 and 1e65, the quantile's deviance is 6.10, 5.09,
+    # 4.28 and 4.17 (the odds of each window worked out without a
+    # difference), below 6.63. The bound was 1.58e17, with no warning.
+    r = np.random.default_rng([34, 2])
+    p, n = int(r.integers(1, 4)), int(r.integers(25, 90))
+    Z = np.round(r.normal(size=(6 * n, p)), 3)
+    phi = np.exp(Z @ r.normal(0, 0.5, p))
+    u = r.random(6 * n)
+    H = np.log1p((1 / u - 1) / phi)
+    x = np.maximum(np.round(10 * H ** (1 / r.uniform(0.8, 2.5)), 3), 1e-3)
+    q = np.quantile(x, [0.05, 0.35, 0.65, 0.95])
+    tl = np.round(r.uniform(0, q[1], x.size), 3)
+    tr = np.round(r.uniform(q[2], 1.6 * q[3], x.size), 3)
+    k = np.flatnonzero((x > tl + 1e-3) & (x < tr - 1e-3))[:n]
+    model = sp.WeibullPO.fit(x[k], Z[k], tl=tl[k], tr=tr[k])
+    z = np.round(Z[k].mean(0), 2)
+    lower, upper = silent(
+        lambda: model.quantile_cb(0.1, z, alpha_ci=0.01, method="lr")
+    )
+    # (The lower end is 0: the deviance is 5.06 at 0.0436, where the search
+    # stops, and at 1e-12, with both coefficients run off together.)
+    assert lower <= 0.04364
+    assert upper == np.inf
+
+
+def test_a_regressions_windows_lose_their_digits_near_1():
+    # a regression's likelihood takes a window from `ff` alone: both ends
+    # near 1 leave it few digits, however small `sf` is there
+    low, high = np.array([1 - 1e-13]), np.array([1 - 1e-15])
+    one = np.ones(1)
+    assert not subtraction_lost(low, high, 1 - low, 1 - high, one)
+    assert subtraction_lost(low, high, None, None, one)
+
+
+def test_a_huge_end_of_a_truncated_regression_says_it_may_be_none():
+    # No profile passes this one, and its deviance is 5.41 at any distance,
+    # below 6.63: there is no end, and 4.2e15 came with no warning
+    x = [
+        5.413,
+        26.348,
+        6.311,
+        7.156,
+        8.864,
+        1.67,
+        7.091,
+        5.369,
+        5.19,
+        12.248,
+        21.364,
+        5.901,
+        4.299,
+        5.397,
+        25.767,
+        5.828,
+        12.677,
+        6.791,
+        5.771,
+        6.568,
+        2.71,
+    ]
+    z = [
+        -0.609,
+        -1.38,
+        0.765,
+        -0.538,
+        -0.393,
+        -1.247,
+        -1.087,
+        0.682,
+        -1.383,
+        0.485,
+        1.23,
+        -1.617,
+        0.683,
+        0.011,
+        -1.349,
+        -2.592,
+        1.471,
+        0.275,
+        0.705,
+        0.682,
+        0.936,
+    ]
+    tl = [
+        3.423,
+        2.848,
+        1.267,
+        3.362,
+        2.255,
+        1.1,
+        2.45,
+        3.478,
+        4.947,
+        2.176,
+        3.543,
+        0.615,
+        0.019,
+        4.004,
+        2.966,
+        3.533,
+        3.366,
+        4.46,
+        1.194,
+        1.135,
+        2.006,
+    ]
+    tr = [
+        16.557,
+        37.239,
+        36.112,
+        50.415,
+        50.715,
+        20.293,
+        30.894,
+        43.706,
+        40.981,
+        13.452,
+        43.815,
+        28.437,
+        32.955,
+        26.129,
+        34.546,
+        38.569,
+        32.416,
+        16.505,
+        16.748,
+        24.592,
+        49.032,
+    ]
+    model = sp.LogNormalAFT.fit(x, np.c_[z], tl=tl, tr=tr)
+    with pytest.warns(RuntimeWarning, match="more than 1e\\+06 times"):
+        lower, upper = model.quantile_cb(
+            0.1, [-0.2], alpha_ci=0.01, method="lr"
+        )
+    assert lower == 0
+    assert upper > 1e6 * max(x)
+    # (an ordinary end says nothing)
+    silent(lambda: model.quantile_cb(0.1, [-0.2], alpha_ci=0.2, method="lr"))
+
+
+def test_a_far_extrapolation_is_not_said_to_have_no_end():
+    # An accelerated test at z = 1 to 3, a factor of 50 a unit of z, asked
+    # for the median at z = -3: two million times the longest life, between
+    # ends that are within a factor of 6 of each other
+    r = np.random.default_rng(1)
+    z = np.repeat([1.0, 2.0, 3.0], 30)
+    x = sp.Weibull.random(90, 1.0, 2.0, random_state=1) * 5e5 / 50.0**z
+    tl = r.uniform(0.0, 0.5, 90) * x
+    model = sp.WeibullAFT.fit(x, z[:, None], tl=tl)
+    ask = {"alpha_ci": 0.05, "method": "lr"}
+    estimate = model.qf(0.5, [-3.0]).item()
+    assert estimate > 1e6 * max(x)
+    lower, upper = silent(lambda: model.quantile_cb(0.5, [-3.0], **ask))
+    assert estimate / 10 < lower < estimate < upper < 10 * estimate
+    silent(lambda: model.mean_cb([-3.0], **ask))
+
+
 # 10 lives in one window. At this level `beta`'s profile rises to 1.755
 # between two pieces, where 1.735 is allowed
 TEN = [80.22521, 48.65821, 76.54869, 76.14525, 45.76515, 82.76776, 43.69887]
@@ -415,3 +610,34 @@ def test_a_function_that_stepped_over_a_gap_ends_before_it():
     assert look.function_before_a_gap(
         lambda theta: theta[0], crit, (-root, root)
     ) == (None, None)
+
+
+@pytest.mark.parametrize(
+    "out, closed, warns",
+    [(30, True, True), (45, True, False), (45, False, True)],
+)
+def test_a_far_end_looked_at_again_is_not_said_to_be_none(
+    out, closed, warns, monkeypatch
+):
+    # More than e^40 from the estimate `quantiles` shows an end or says that
+    # it is not settled, where the quantile has a closed form
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    x = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    model = sp.WeibullPH.fit(x, np.c_[[0, 1, 0, 1, 1, 0]], tl=0.5)
+    monkeypatch.setattr(
+        lr.RegressionLikelihoodRatio,
+        "quantiles",
+        lambda self, p, rows, t_hat, *_: (t_hat, t_hat * np.exp(out), [], []),
+    )
+    if not closed:
+        monkeypatch.setattr(lr, "_closed_quantile", lambda model: None)
+
+    def ask():
+        return model.quantile_cb(0.5, [0.0], method="lr")
+
+    if warns:
+        with pytest.warns(RuntimeWarning, match="with no end"):
+            ask()
+    else:
+        silent(ask)
