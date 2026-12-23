@@ -66,6 +66,11 @@ _U_CLIP = 1e-10
 _LOG_FLOOR = 1e-300
 
 
+#: A parameter this near a closed bound of its family is on it, where the
+#: likelihood does not tell the two apart (``Copula._onto_closed_bounds``)
+_ON_BOUND = 1e-8
+
+
 def _describe(margin: Any) -> str:
     """A margin as the user wrote it: ``the string 'Weibull'``, ``the
     Weibull fitter``, ``a Parametric model``, ..."""
@@ -1379,13 +1384,15 @@ class Copula:
         self, theta: npt.NDArray, natural: Callable[..., float]
     ) -> npt.NDArray:
         """``theta`` with each parameter that has a closed bound
-        (``closed_bounds``) and lies within a few units in the last place
-        of it moved onto it, where the likelihood there is no lower. The
-        search's map reaches a finite bound only where its ``tanh``
+        (``closed_bounds``) and lies within ``_ON_BOUND`` of it moved onto
+        it, where the likelihood there is no lower, beyond its rounding.
+        The search's map reaches a finite bound only where its ``tanh``
         rounds to 1, so whether a fit at the bound returned the bound
         itself or a value a few ulps inside it depended on where
         Nelder-Mead stopped (the AMH's ``theta = 1`` was
-        ``0.9999999999999996`` with scipy 1.18, #1812)."""
+        ``0.9999999999999996`` with scipy 1.18, #1812). Inside it by so
+        little no difference can be taken, and the fit had no standard
+        errors, not even its other parameters' (#1814)."""
         out = onp.array(theta, dtype=float)
         for i, (name, (low, high)) in enumerate(
             zip(self.parameter_names, self.bounds)
@@ -1395,12 +1402,13 @@ class Copula:
             for bound in (low, high):
                 if bound is None or out[i] == bound:
                     continue
-                if abs(out[i] - bound) > 8 * onp.spacing(abs(float(bound))):
+                if abs(out[i] - bound) > _ON_BOUND * max(1.0, abs(bound)):
                     continue
                 moved = out.copy()
                 moved[i] = bound
                 with onp.errstate(all="ignore"):
-                    if natural(moved) <= natural(out):
+                    here = natural(out)
+                    if natural(moved) <= here + 1e-12 * max(1.0, abs(here)):
                         out = moved
         return out
 
