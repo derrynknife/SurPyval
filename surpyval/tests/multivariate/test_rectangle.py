@@ -403,3 +403,32 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
         assert np.linalg.eigvalsh(corr)[0] < 2e-3
         ref = rectangle(lo, hi, corr, nu)
         np.testing.assert_allclose(got, ref, rtol=1e-5, atol=2e-9)
+
+
+def test_1900_t_rectangles_with_no_conditional_correlation():
+    """The last two coordinates' correlation given the first is 0 here
+    (0.2 = 0.5 0.4): they were taken as independent, which a t pair is
+    not. The mass is the limit from either side."""
+    corr = np.array([[1.0, 0.5, 0.4], [0.5, 1.0, 0.2], [0.4, 0.2, 1.0]])
+    lo, hi = [[-INF, -INF, 0.5]], [[0.3, -0.2, INF]]
+    at_zero = rectangle(lo, hi, corr, nu=4.0)
+    for change in (-1e-9, 1e-9):
+        near = corr.copy()
+        near[1, 2] = near[2, 1] = 0.2 + change
+        np.testing.assert_allclose(
+            at_zero, rectangle(lo, hi, near, nu=4.0), atol=1e-9
+        )
+
+
+def test_1900_t_rectangles_at_many_degrees_of_freedom():
+    """At 1e4 degrees of freedom a t limit a few units out has a CDF that
+    rounds to 1, where the bivariate CDF was 0: a rectangle's mass was off
+    by up to 0.1 from the normal's, 2e-5 from it."""
+    rng = np.random.default_rng(1900)
+    corr = 0.95 * np.ones((3, 3)) + 0.05 * np.eye(3)
+    x = 1.5 * rng.standard_normal((40, 3))
+    below = rng.uniform(size=x.shape) < 0.5
+    lo, hi = np.where(below, -INF, x), np.where(below, x, INF)
+    np.testing.assert_allclose(
+        rectangle(lo, hi, corr, nu=1e4), rectangle(lo, hi, corr), atol=1e-3
+    )

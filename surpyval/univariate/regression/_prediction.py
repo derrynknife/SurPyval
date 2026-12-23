@@ -137,6 +137,9 @@ _LEAST_AT_ENDS = _INCREASING_WHOLE_LINE | frozenset(
     }
 )
 
+#: The name the packages beside this one import it by
+LEAST_AT_ENDS = _LEAST_AT_ENDS
+
 
 def _rows_or_ph(distribution: Any) -> str:
     """What serves at every row where an additive hazards model is not a

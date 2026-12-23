@@ -370,12 +370,19 @@ def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
         value(fitted(_rows_of(d, np.setdiff1d(np.arange(40), [j]))))
         for j in range(40)
     ]
-    band = model.cb(
-        [3.0], "ill", s=0.0, from_state="healthy", method="bca",
-        n_boot=20, random_state=7,
-    )  # fmt: skip
-    np.testing.assert_allclose(
-        np.ravel(band), textbook_bca(draws, value(model), jack), rtol=1e-6
-    )
+    # At 95% both ends read the smallest and the largest of the 20 refits
+    # whatever the bias correction is. At 80% both fall strictly between
+    # refits: without the bias correction they move by 7.3% and 3.1%, and
+    # without the acceleration by 4.0% and 0.56%.
+    for alpha_ci in (0.05, 0.2):
+        band = model.cb(
+            [3.0], "ill", s=0.0, from_state="healthy", method="bca",
+            n_boot=20, random_state=7, alpha_ci=alpha_ci,
+        )  # fmt: skip
+        np.testing.assert_allclose(
+            np.ravel(band),
+            textbook_bca(draws, value(model), jack, alpha_ci),
+            rtol=1e-6,
+        )
     # the jackknife's refits are kept with the bootstrap's
     assert "jackknife" in model._boot_refits
