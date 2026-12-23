@@ -813,6 +813,17 @@ v0.35 (unreleased)
   none they stay and the fit says ``"local maximum"``. Its bootstrap refits are
   searched again too, so bootstrap bounds can move, and a bootstrap on such
   data takes 2 to 5 times as long. No other family's estimates change.
+- **The restricted mean time lost of a parametric competing-risks model is
+  right at any horizon, and for a cause on counts (#2043).**
+  ``ParametricCompetingRisks.rmtl`` came back as 0, or as a part of the answer,
+  with no warning, where ``tau`` was some hundreds of times the lives or more,
+  and ``rmtl_diff`` with it. For a cause on counts (``Geometric``, ``Poisson``,
+  ...) it was off at any horizon, by 9% on one example. It is now as accurate
+  as ``cif``, and faster. An unknown event is refused before anything is said
+  of the level.
+- **A Bayesian competing-risks regression given several covariate rows says
+  what to call instead (#2043).** The refusal named the call that it had
+  refused.
 
 v0.34 (22 December 2026)
 ------------------------

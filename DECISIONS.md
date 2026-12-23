@@ -15,6 +15,12 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### The restricted mean time lost, as an incidence (23 Dec 2026, #2043)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `ParametricCompetingRisks` takes the time lost to a cause up to `tau` as `tau` times the cause's incidence by `tau` beside one more cause, uniform on `(0, tau)`, whose survival is `1 - t / tau`. It has no quadrature of its own. | proposed | `int_0^tau CIF = int_0^tau (tau - t) f_k S_-k dt`, which is that. The adaptive rule over `(0, tau)` stepped over the lives where `tau` was long beside them, and gave 0 in silence: on 60 random pairs of Weibulls at each horizon, 2 wrong at 100 to 300 lives, 44 at 1,000 to 3,000 and all past 10,000. It also took a cause on counts for a density between them (14.565 for 16.016 on one). The incidence's integral is split at the causes' falls, and is a sum over counts. | done |
+
 ### Fits to truncated data next to a limit of the family (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
