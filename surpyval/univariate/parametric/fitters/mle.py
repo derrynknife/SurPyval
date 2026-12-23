@@ -421,7 +421,9 @@ class _Judge(NamedTuple):
                 return OptimizeResult(x=x, fun=f, success=False, message="")
         return None
 
-    def keep(self, x: npt.NDArray) -> Callable[[int, float], bool]:
+    def keep(
+        self, x: npt.NDArray, verified: bool = False
+    ) -> Callable[[int, float], bool]:
         """What else a parameter ``j`` that Newton's method cannot
         converge along at ``x`` must show to be running off there, with
         ``slope`` the derivative along its profile:
@@ -445,7 +447,11 @@ class _Judge(NamedTuple):
           maximum on the edge of the space (an Exponential's offset at
           the first failure), not a runaway; the families that can have
           no maximum there check it themselves (``_warn_if_at_limit``,
-          ``_warn_if_offset_at_limit``).
+          ``_warn_if_offset_at_limit``). A point that passed the
+          verification (``verified``) is running off where a positive
+          parameter falls to 0 as well, which no member of the family
+          has: an Exponential's rate on right-truncated data whose lives
+          are, on average, in the later half of their windows.
         """
         natural, bounds, free = self.space[:3]
         size = np.maximum(np.abs(x), np.asarray(self.floor, dtype=float))
@@ -466,7 +472,8 @@ class _Judge(NamedTuple):
             if then > now:
                 return high is None or not np.isfinite(high)
             if then < now:
-                return low is None or not np.isfinite(low)
+                positive = verified and low == 0 and high is None
+                return low is None or not np.isfinite(low) or positive
             return False
 
         return keep
@@ -795,7 +802,13 @@ class _Judge(NamedTuple):
                 H = np.asarray(self.hess_kept(x, *args), dtype=float)
                 g = np.asarray(jac_kept(x, *args), dtype=float)
             runaway = _runaway(
-                fun, args, x, self.init, (H, g), self.floor, keep
+                fun,
+                args,
+                x,
+                self.init,
+                (H, g),
+                self.floor,
+                self.keep(x, verified=True),
             )
             return not runaway, runaway
         if not check:

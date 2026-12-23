@@ -294,6 +294,97 @@ def test_594_a_window_in_the_far_lower_tail_keeps_its_digits():
     assert got == pytest.approx(-10.0393909, abs=1e-6)
 
 
+# ---------------------------------------------------------------------------
+# A rate or a scale falling to 0 on truncated data.
+# ---------------------------------------------------------------------------
+
+# Lives that all ended by 8, most of them late in that window, and lives
+# seen only past 5.67, most of them just past it
+LATE = [1.2, 2.5, 7.9, 7.5, 6.1, 7.7, 7.2, 6.9]
+EARLY = [5.97, 6.20, 7.40, 12.79, 5.83, 16.04]
+COUNTS = [1, 1, 1, 2, 2, 3, 5, 8, 12]
+
+
+def _power_law(x, end):
+    """The highest log-likelihood of the density proportional to ``x**(c -
+    1)`` on ``(0, end]``, or on ``(end, inf)`` where ``c`` is below 0."""
+    x = np.asarray(x)
+    c = len(x) / np.sum(np.log(end / x))
+    return np.sum(np.log(abs(c)) + (c - 1) * np.log(x) - c * np.log(end))
+
+
+def _beta_geometric_at_0(x, last):
+    """The highest log-likelihood of the ``BetaGeometric`` on 1 to ``last``
+    as ``a`` falls to 0: a probability proportional to ``1 / (b + x -
+    1)``."""
+    from scipy.optimize import minimize_scalar
+
+    x, every = np.asarray(x), np.arange(1, last + 1)
+
+    def neg_ll(b):
+        whole = np.sum(1 / (b + every - 1))
+        return np.sum(np.log(b + x - 1)) + len(x) * np.log(whole)
+
+    return -minimize_scalar(neg_ll, bounds=(0.01, 50), method="bounded").fun
+
+
+@pytest.mark.parametrize(
+    "dist, data, name, limit",
+    [
+        (
+            sp.Exponential,
+            dict(x=LATE, tr=8.0),
+            "failure_rate",
+            -len(LATE) * np.log(8.0),
+        ),
+        (sp.Gamma, dict(x=LATE, tr=8.0), "beta", _power_law(LATE, 8.0)),
+        (
+            sp.LogLogistic,
+            dict(x=EARLY, tl=5.67),
+            "alpha",
+            _power_law(EARLY, 5.67),
+        ),
+        (
+            sp.BetaGeometric,
+            dict(x=COUNTS, tr=12),
+            "a",
+            _beta_geometric_at_0(COUNTS, 12),
+        ),
+    ],
+    ids=["Exponential", "Gamma", "LogLogistic", "BetaGeometric"],
+)
+def test_a_parameter_falling_to_0_has_no_finite_maximum(
+    dist, data, name, limit
+):
+    # The likelihood rises all the way to the simpler model that the family
+    # tends to there. The search stopped next to it, where the likelihood is
+    # flat, and the fit said "verified" with no warning.
+    model, messages = _fit(dist.fit, **data)
+    assert model.maximum == "no finite maximum"
+    assert len(messages) == 1
+    assert messages[0].startswith(
+        f"No finite maximum: the {dist.name} likelihood keeps increasing as "
+        f"{name} ("
+    )
+    assert limit - 1e-4 < -model.neg_ll() < limit
+
+
+def test_an_exponential_on_one_window_has_a_maximum_where_it_should():
+    # Where every life ended by the same time, the likelihood is highest at
+    # a rate above 0 if the mean life is below half that time. If not, it
+    # rises as the rate falls to 0.
+    rng = np.random.default_rng(0)
+    seen = set()
+    for _ in range(40):
+        x = 8 * rng.beta(*rng.uniform(0.5, 2, 2), size=12)
+        model, messages = _fit(sp.Exponential.fit, x, tr=8.0)
+        expected = "verified" if x.mean() < 4 else "no finite maximum"
+        assert model.maximum == expected
+        assert len(messages) == (expected != "verified")
+        seen.add(expected)
+    assert len(seen) == 2
+
+
 @pytest.mark.parametrize(
     "dist, x",
     [

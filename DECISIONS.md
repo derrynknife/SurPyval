@@ -32,6 +32,13 @@ Design decisions made while working on the open issues, with the reason for each
 | Every likelihood-ratio bound of a fit that is a local maximum says that it can be short, and names the `bound_check` call (`LikelihoodRatioMixin._below_a_limit`); at a level that leaves the fit out, the warning above takes its place. | proposed | The region holds two peaks, a function can be at its most near either, and the search from the fit can stop at the nearer: on 8 lives, 28.76 for 29.88 at 95%, in silence. A known fault is to warn, not to be fixed (the maintainer, 22 Dec 2026). Not chosen: a second search from the other peak, which costs as much again and ended at 28.76 too. | done |
 | `bound_check` measures from the limit where the bounds are, and with a function held refits the limit as well as the family. At a level that leaves the fit out, an end past the estimate is not on the "wrong side". | proposed | Measured from the fit, right bounds were "short"; the family's refit alone stopped on its way to the limit, and right bounds were "past". | done |
 
+### A truncated fit with a parameter falling to 0 has no maximum (23 Dec 2026, #2098)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| At a point that passed the verification, a parameter on `(0, inf)` that Newton's method cannot converge along, with its profile rising towards 0, is running off (`_Judge.keep(x, verified=True)`): the fit warns "No finite maximum" and `maximum` says so, with what follows for any such fit (`fit_best` sets it aside, `diagnose` and `prior.from_model` refuse it). Before, a rise towards any finite end of a range counted as a maximum on the edge of the space, which holds for an offset at the first failure and not for a rate, scale or shape of 0. | proposed | On truncated data the family can tend to a simpler model there (an `Exponential` to the uniform distribution on its window, a `Gamma` and a `LogLogistic` to a power law), and the fit said "verified". For an `Exponential` on one window `(0, w]` the maximum exists exactly where the mean life is below `w / 2`: of 400 random samples the state was wrong on 197, and is now right on all. Of 701 random fits over 20 families and 11 kinds of data, 5 states changed, each on truncated data and each rightly. | done |
+| Only at a verified point: the checks inside the search are as they were, and no estimate moves. | proposed | Applied there too, the rule ended two of the 701 searches sooner, at a likelihood lower by 0.003 and 0.05. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |
