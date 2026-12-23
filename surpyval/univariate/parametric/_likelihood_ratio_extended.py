@@ -346,7 +346,7 @@ class ExtendedProblem(LikelihoodProblem):
     def full_neg_ll(self, theta: npt.NDArray) -> float:
         e = self.searches
         core, gamma, p, f0 = e._split(np.asarray(theta, dtype=float))
-        if not e._lr_follows_share():
+        if e._lr_entries() is None:
             return self._neg_ll_at(core, gamma, p, f0)
         nll = e._lr_near_one(core, gamma, p)
         lost = nll is None and e._lr_share_guarded(core, gamma, p, f0)
@@ -377,7 +377,7 @@ class ExtendedProblem(LikelihoodProblem):
         """How often the limited share, or a parameter that runs off to 0
         with it, was held short of the model's own by what a double can
         hold (``_lr_share_guarded``, ``_lr_off_the_doubles``)."""
-        if not self.searches._lr_follows_share():
+        if self.searches._lr_entries() is None:
             return None
         return self.__dict__.get("_share_guarded", 0)
 
@@ -1130,28 +1130,34 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             self.__dict__["_lr_entries_kept"] = out
         return self.__dict__["_lr_entries_kept"]
 
-    def _lr_follows_share(self) -> bool:
-        """Whether the searches follow the share closer to 1 than
-        ``_LR_SHARE_HAIR``: on left-truncated data, but for a fit that is
-        itself out where the survival at an entry is lost. Its share is not
-        the best there, as a double holds none closer to 1: with the best
-        worked out (``_lr_near_one``) the points about it are above it, and
-        every side was read as open."""
-        if "_lr_follows_kept" not in self.__dict__:
-            follows = self._lr_entries() is not None
-            if follows:
-                core, gamma, _, _ = self._split(
-                    onp.asarray(self.params, dtype=float)
-                )
-                follows = (
-                    self._lr_least_at_entry(core, gamma) >= _LR_SHARE_FELT
-                )
-            self.__dict__["_lr_follows_kept"] = follows
-        return self.__dict__["_lr_follows_kept"]
+    def _lr_least_near_one(self) -> float:
+        """The least that ``_lr_near_one`` is taken as: the fit's own
+        negative log-likelihood where the fit is itself out where the
+        survival at an entry is lost, else no limit. The share of such a fit
+        is not the best there, as a double holds none closer to 1. With the
+        best worked out the points about it are above it by a little (0.009
+        of deviance on a LogNormal at ``mu`` = -382), and every side was
+        read as open for that; they are as good as the fit instead."""
+        if "_lr_least_kept" not in self.__dict__:
+            least = -onp.inf
+            core, gamma, p, f0 = self._split(
+                onp.asarray(self.params, dtype=float)
+            )
+            if self._lr_least_at_entry(core, gamma) < _LR_SHARE_FELT:
+                self.__dict__["_lr_least_kept"] = least
+                # (at its own share, as exactly as the points about it are)
+                own = None
+                if 1.0 - p > _LR_SHARE_CELL:
+                    own = self._lr_near_one(core, gamma, p)
+                if own is None:
+                    own = self._lr_problem()._neg_ll_at(core, gamma, p, f0)
+                least = own
+            self.__dict__["_lr_least_kept"] = least
+        return self.__dict__["_lr_least_kept"]
 
     def _lr_share_hair(self) -> float:
         """How far below 1 the searches take the limited share."""
-        if not self._lr_follows_share():
+        if self._lr_entries() is None:
             return _LR_SHARE_HAIR
         return _LR_SHARE_HAIR_TRUNCATED
 
@@ -1208,8 +1214,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             added = onp.logaddexp(log_q[..., None] - log_s, 0.0) @ n
             return added + (failed - n.sum()) * onp.exp(log_q)
 
+        least = self._lr_least_near_one()
         if 1.0 - p > _LR_SHARE_CELL:
-            return whole + float(more(onp.log(1.0 - p)))
+            return max(whole + float(more(onp.log(1.0 - p))), least)
         end = float(onp.log(_LR_SHARE_CELL))
         grid = onp.linspace(min(float(log_s.min()), end) - 10.0, end, 65)
         at = more(grid)
@@ -1221,7 +1228,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             options={"xatol": 1e-8},
         )
         # (0: no unit immune)
-        return whole + min(float(found.fun), float(at[k]), 0.0)
+        best = whole + min(float(found.fun), float(at[k]), 0.0)
+        return max(best, least)
 
     def _lr_off_the_doubles(
         self, core: npt.NDArray, gamma: Any, p: Any, f0: Any, nll: float

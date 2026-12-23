@@ -271,3 +271,24 @@ def test_a_fit_that_is_out_there_itself_keeps_its_ends():
         critical_value(0.05, "two-sided"),
         atol=1e-4,
     )
+
+
+def test_a_fit_part_of_the_way_out_has_no_end_beyond():
+    # mu = -11.6, where the survival at the entry is 6e-8 already: the fit
+    # of lives with a Pareto tail. Ends of 3.6 to 5.0 were given on sigma
+    rng = np.random.default_rng(41003)
+    n = int(rng.integers(25, 120))
+    x = 5.0 * (1 - rng.uniform(size=n)) ** (-1 / rng.uniform(0.6, 3))
+    share, x = rng.uniform(0.4, 1), np.round(x, 4)
+    x = np.where(rng.uniform(size=n) < share, x, 1e9)
+    end = min(round(float(np.quantile(x, rng.uniform(0.3, 0.9))), 3), 60.0)
+    c = (x > end).astype(int)
+    x = np.minimum(x, end)
+    data = x, c, entry = x[x > 5.0], c[x > 5.0], 5.0
+    model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
+    assert -20 < model.params[0] < -5
+    assert _held_deviance("LogNormal", data, model, 8.0) < 0.1
+    for name, side, edge in (("mu", 0, -np.inf), ("sigma", 1, np.inf)):
+        with pytest.warns(RuntimeWarning, match="has no .* end .*short of"):
+            ends = model.param_cb(name, alpha_ci=0.2, method="lr")
+        assert ends[side] == edge and np.isfinite(ends[1 - side])
