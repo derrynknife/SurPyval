@@ -735,6 +735,11 @@ v0.35 (unreleased)
   now goes to the end of both; it was short, with no warning. Where values
   between are rejected, the bound stays and a warning says that there is a
   second range, with its ends where they can be told.
+- **Messages (#2043):** a quantile function's rows that do not pair are said to
+  be for "3 probabilities", not "3 times"; a Bayesian competing-risks
+  regression given several rows says to call its functions a row at a time; the
+  joint models' unconfirmed likelihood-ratio bounds name ``method="bootstrap"``
+  as the check; and the maturity projections read ``method`` in any case.
 
 v0.34 (22 December 2026)
 ------------------------
