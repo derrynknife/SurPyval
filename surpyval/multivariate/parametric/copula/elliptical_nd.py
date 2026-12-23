@@ -626,6 +626,7 @@ class EllipticalCopulaND(Copula):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
             far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
+            seen_far = far
             if C.size:
                 c = codes[onp.ix_(rows, C)]
                 u = U[onp.ix_(rows, C)]
@@ -636,8 +637,8 @@ class EllipticalCopulaND(Copula):
                 for end in (lo, hi):
                     past = onp.isfinite(end) & (onp.abs(end) > _FAR_T)
                     far = far | past.any(axis=1)
-            if far.any():
-                z = onp.where(far[:, None], 0.0, z)
+            if seen_far.any():
+                z = onp.where(seen_far[:, None], 0.0, z)
             out = self._log_density(z, R[onp.ix_(O, O)], nu)
             if far.any():
                 # (a t quantile whose square overflows: in logs)
@@ -649,9 +650,12 @@ class EllipticalCopulaND(Copula):
                 mean, scale, corr, df = self._conditional(z, R, nu, O, C)
                 with onp.errstate(invalid="ignore"):
                     width = (hi - lo) / scale
-                    # (the scale of a row in logs is past any number)
+                    # (the scale beside a far observed series is past any
+                    # number; beside a far end of a censored one it is not)
                     width = onp.where(
-                        far[:, None] & (onp.abs(hi - lo) < 1e100), 0.0, width
+                        seen_far[:, None] & (onp.abs(hi - lo) < 1e100),
+                        0.0,
+                        width,
                     )
                 ends = lo, hi
                 lo, hi = (lo - mean) / scale, (hi - mean) / scale

@@ -796,6 +796,21 @@ def test_issue_2043_an_interval_beside_a_far_value(nu, far):
     assert whole - alone == pytest.approx(expected, abs=1e-8)
 
 
+@pytest.mark.parametrize("interval", [(0.05, 0.9), (0.4, 0.45)])
+@pytest.mark.parametrize("seen", [0.5, 1e-6])
+def test_issue_2043_an_interval_beside_a_far_censored_series(interval, seen):
+    # A series censored at a quantile of -1e149 says nothing, and the
+    # interval beside it keeps its width: it was taken as next to nothing,
+    # -24.28 for 0. The third series is seen, at its median or at -1e59.
+    copula = for_axes("StudentT", 3, "unstructured")
+    params = [0.6, 0.3, 0.5, 0.1]
+    far, nothing = (
+        _far_row(copula, params, [2, 1, 0], [0.5, u, seen], *interval)
+        for u in (1e-15, 0.0)
+    )
+    assert far == pytest.approx(nothing, abs=1e-6)
+
+
 def _far_row(copula, params, c, u, lo, hi):
     """The log-likelihood of one row from its probabilities."""
     ends = [(lo, hi) if code == 2 else (v, v) for code, v in zip(c, u)]
