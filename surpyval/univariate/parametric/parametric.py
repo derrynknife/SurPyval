@@ -69,6 +69,7 @@ from surpyval.utils.validation import (
     CB_ON,
     PARAMETRIC_NOT_BUILT,
     alpha_ci_error,
+    canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -867,7 +868,7 @@ class Parametric(
     # The inverse Hessian of the (weighted) negative log-likelihood, the
     # distribution's block (documented under Attributes above). Never the
     # robust covariance: bounds use ``covariance()``.
-    hess_inv: npt.NDArray
+    hess_inv: npt.NDArray | None
     #: The covariance of every estimated parameter, ``covariance()``.
     _covariance: npt.NDArray | None = None
     #: Whether the model was fitted with weights ``w``: its covariance is
@@ -1017,6 +1018,9 @@ class Parametric(
 
         if offset:
             out.gamma = model_dict["gamma"]
+            # (not in a dict saved by 0.34 or earlier)
+            if data is None and model_dict.get("offset_bound") is not None:
+                out._set_offset_bound(float(model_dict["offset_bound"]))
 
         if lfp:
             # Saved as "p", the proportion's name before v0.23.
@@ -1046,6 +1050,9 @@ class Parametric(
             or check_schema(model_dict) >= WEIGHTED_MODEL_SCHEMA
         ):
             out.hess_inv = dict_numbers(model_dict, "hess_inv", True)
+        else:
+            # as a fit without one has it (a Uniform's)
+            out.hess_inv = None
 
         # "cov_matrix" is the key of a dict written before v0.23.
         for key in ("covariance", "cov_matrix"):
@@ -1091,6 +1098,7 @@ class Parametric(
             out._bootstrap_refusal = str(model_dict["bootstrap_refusal"])
 
         out.params = dict_numbers(model_dict, "params")
+        out._name_params()
 
         # Dicts written before ``"maximum"`` existed keep the constructor's
         # value: "unknown" for a maximum-likelihood fit, "not applicable"
@@ -1114,6 +1122,21 @@ class Parametric(
         dist._set_support(out, offset)
 
         return out
+
+    def _name_params(self) -> None:
+        """Set each parameter by its name (``model.alpha``), as a fit
+        does. A name the model uses for something of its own (the offset
+        ``gamma``, the proportions) is left to it."""
+        for name, value in zip(self.dist.parameter_names, self.params):
+            if name not in ("gamma", "p", "lfp_p", "f0"):
+                setattr(self, name, value)
+
+    def _set_offset_bound(self, upper: float) -> None:
+        """Set the largest offset ``gamma`` the data allow, in
+        ``bounds``."""
+        bounds = list(self.bounds)
+        bounds[self.param_map["gamma"]] = (None, upper)
+        self.bounds = tuple(bounds)
 
     def to_dict(self, with_data: bool = False) -> dict:
         """
@@ -1194,6 +1217,11 @@ class Parametric(
         out["offset"] = bool(self.offset)
         if self.offset:
             out["gamma"] = to_native(self.gamma)
+            # The largest offset the data allow, which a model restored
+            # without them cannot find.
+            upper = self.bounds[self.param_map["gamma"]][1]
+            if upper is not None:
+                out["offset_bound"] = float(upper)
         else:
             out["gamma"] = 0.0
         if self.hr != 1:
@@ -1748,11 +1776,12 @@ class Parametric(
         out = type(self).from_dict(self.to_dict())
         params, slope = rescale.moved(self.params, roles, d)
         out.params = params
-        for name, value in zip(self.dist.parameter_names, params):
-            if name in self.__dict__:
-                setattr(out, name, value)
+        out._name_params()
         if self.offset:
             out.gamma = float(self.gamma) / d
+            upper = out.bounds[out.param_map["gamma"]][1]
+            if upper is not None:
+                out._set_offset_bound(float(upper) / d)
         out.dist._set_support(out, out.offset)
         if out._covariance is not None:
             out._covariance = rescale.carried(out._covariance, slope)
@@ -2195,8 +2224,8 @@ class Parametric(
             What is bounded: ``"param"`` (:meth:`param_cb`, the default),
             ``"sf"``, ``"ff"``, ``"Hf"``, ``"hf"`` or ``"df"``
             (:meth:`cb`), ``"quantile"`` (:meth:`quantile_cb`) or
-            ``"mean"`` (:meth:`mean_cb`), as :meth:`coverage_check` takes
-            it.
+            ``"mean"`` (:meth:`mean_cb`). ``"R"`` and ``"F"`` are other
+            names of ``"sf"`` and ``"ff"``, as in :meth:`cb`.
         alpha_ci : float, optional
             The bound's significance level. Defaults to 0.05.
         bound : ('two-sided', 'lower', 'upper'), optional
@@ -2676,7 +2705,9 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            warn_past_tested(alpha_ci, method)
+            check_option("bound", bound, BOUNDS)
+            if name in list(self.param_map):  # (any other is refused there)
+                warn_past_tested(alpha_ci, method)
             return probability_cb(
                 self, name, alpha_ci, bound, method, n_boot, random_state
             )
@@ -2708,6 +2739,9 @@ class Parametric(
         if self._is_lr("param_cb", method, bootstrap=True):
             from ._bound_check import advice
 
+            check_option("bound", bound, BOUNDS)
+            if name != "gamma" or not self.offset:
+                self._resolve_param_name(name)  # (an unknown one is refused)
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
@@ -3756,7 +3790,6 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
         self._is_lr("cs_cb", method, bootstrap=True)
-        warn_past_tested(alpha_ci, method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3767,6 +3800,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
+        warn_past_tested(alpha_ci, method)
         if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
@@ -4599,6 +4633,7 @@ class Parametric(
         if self._is_lr("cb", method, bootstrap=True):
             from ._bound_check import function_advice
 
+            check_option("on", on, CB_ON)
             warn_past_tested(
                 alpha_ci,
                 "lr",
@@ -4994,7 +5029,8 @@ class Parametric(
         ``mrl(0)`` of a lifetime is its :meth:`mean`, and before the
         support starts ``mrl(x) = mean() - x``: no time has been used up.
         It is the distribution's own (``dist.mrl``): in closed form for the
-        Exponential (constant) and the Weibull, and otherwise the integral
+        Exponential (constant), the Weibull and the LogLogistic, and
+        otherwise the integral
         of the conditional survival, finite far in the tail where
         ``sf(x)`` underflows. A zero-inflated model's mass at 0 is behind
         any unit that has survived past 0, and an offset shifts the
@@ -5799,7 +5835,11 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
-        if _exact.offers(self):
+        if _exact.offers(self) and (
+            # (asked for where it is not built, it is refused with why)
+            _exact.built_for(self, name)
+            or canonical_bound_method(method, ("exact",)) == "exact"
+        ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
@@ -6260,16 +6300,31 @@ class Parametric(
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of
         ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
-        bootstrap, else none (a model without its data)."""
+        bootstrap, else none (a model without its data). An offset fit
+        whose likelihood still rises towards the first failure is refused
+        the first, and its refits by the second have no maximum either, so
+        there the offset is to be fixed."""
         from surpyval._bootstrap import offered_alternative
 
         def check(method: str) -> None:
             self._refuse_weighted_method(method, bootstrap=True)
             self._bound_kind("quantile_cb", method, bootstrap=True)
 
-        use = offered_alternative(check, ("lr",)) or offered_alternative(
-            check, ("bootstrap",)
-        )
+        use = offered_alternative(check, ("lr",))
+        if use:
+            try:
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
+            except ValueError:
+                return (
+                    "The likelihood of this fit still rises as the offset "
+                    "nears the first failure, so no bound of it includes "
+                    "the share's error. Fix the offset, "
+                    "fixed={'gamma': value} in the fit, and use "
+                    "method='lr', which does."
+                )
+        use = use or offered_alternative(check, ("bootstrap",))
         return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(

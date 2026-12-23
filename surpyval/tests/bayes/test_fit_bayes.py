@@ -4,6 +4,7 @@ fits and data as priors, comparisons), saving and plotting."""
 
 import json
 import pickle
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -1029,8 +1030,11 @@ def _loglogistic_lives(shape):
 def test_issue_2058_mrl_is_infinite_where_the_mean_is():
     # -15.3 at 0 before the fix
     model = sp.LogLogistic.fit_bayes(_loglogistic_lives(0.7))
-    assert model.mrl(0.0) == np.inf
-    np.testing.assert_array_equal(model.mrl([0.0, 50.0]), [np.inf, np.inf])
+    with pytest.warns(UserWarning, match="infinite"):
+        assert model.mrl(0.0) == np.inf
+    with pytest.warns(UserWarning, match="infinite"):
+        both = model.mrl([0.0, 50.0])
+    np.testing.assert_array_equal(both, [np.inf, np.inf])
     with pytest.warns(UserWarning, match="infinite"):
         assert model.mean() == np.inf
 
@@ -1040,7 +1044,8 @@ def test_issue_2058_mrl_with_a_little_weight_on_an_infinite_mean():
     # About 1e-6 of the posterior has beta at or below 1: 12.106 at 0,
     # with scipy's IntegrationWarning, before the fix
     model = sp.LogLogistic.fit_bayes(_loglogistic_lives(2.0))
-    assert model.mrl(0.0) == np.inf
+    with pytest.warns(UserWarning, match="infinite"):
+        assert model.mrl(0.0) == np.inf
 
 
 @pytest.mark.filterwarnings("error")
@@ -1061,3 +1066,118 @@ def test_issue_2058_mrl_of_a_heavy_tail_with_a_finite_mean():
     rest = alpha / beta * special.beta(a, b) * special.betainc(a, b, left)
     want = rest @ model.posterior.weights / (left @ model.posterior.weights)
     np.testing.assert_allclose(model.mrl(x), want, rtol=1e-8)
+
+
+def _messages(func, *args):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = func(*args)
+    return out, [str(w.message) for w in caught]
+
+
+def test_issue_2043_an_infinite_mrl_says_so_once():
+    model = sp.LogLogistic.fit_bayes(_loglogistic_lives(0.7))
+    x = [0.0, 10.0, 50.0]
+    out, said = _messages(model.mrl, x)
+    assert np.isposinf(out).all()
+    assert len(said) == 1
+    # the probability is the one mean() gives
+    mean_said = _messages(model.mean)[1][0]
+    mass = mean_said.split("gives probability ")[1].split()[0]
+    assert f"gives probability {mass} to parameters" in said[0]
+    # what it says to use: half of the survivors of x outlast the median
+    assert "qf(1 - 0.5 * sf(x)) - x" in said[0]
+    further = model.qf(1 - 0.5 * model.sf(10.0)) - 10.0
+    assert model.sf(10.0 + further) == pytest.approx(0.5 * model.sf(10.0))
+
+
+@pytest.mark.parametrize(
+    "dist, x",
+    [(sp.Weibull, [8, 11, 15, 21, 30, 36]), (sp.Exponential, [5, 9])],
+)
+def test_issue_2043_mrl_of_a_2d_query(dist, x):
+    model = dist.fit_bayes(x, priors={dist.parameter_names[0]: _wide(dist)})
+    query = np.array([[0.0, 5.0, 10.0], [15.0, 20.0, 25.0]])
+    out, said = _messages(model.mrl, query)
+    assert not said
+    np.testing.assert_array_equal(
+        out, [[model.mrl(v) for v in row] for row in query]
+    )
+    assert model.mrl(np.empty((0, 2))).shape == (0, 2)
+
+
+def _wide(dist):
+    if dist is sp.Exponential:
+        return sp.Gamma.from_params([2.0, 20.0])
+    return sp.prior.between(5, 80)
+
+
+# ---------------------------------------------------------------------------
+# What a prior from another fit leaves out
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def offset_lives():
+    return 30 + 20 * np.random.default_rng(0).weibull(1.8, 60)
+
+
+def test_issue_2043_from_model_refuses_an_offset_by_name(offset_lives):
+    old = sp.Weibull.fit(offset_lives, offset=True)
+    for param in (None, "gamma", ["alpha", "gamma"]):
+        with pytest.raises(ValueError, match=r"offset \(gamma = 28.89\)") as e:
+            sp.prior.from_model(old, param=param)
+        assert "prior.from_data(x_old, c_old, ...)" in str(e.value)
+        said = "priors=[prior.from_model(model, param=['alpha', 'beta']), {"
+        assert said in str(e.value)
+        assert "ending before the new data's first failure" in str(e.value)
+    # The way out that it names, and one parameter by itself
+    rest = sp.prior.from_model(old, param=["alpha", "beta"])
+    np.testing.assert_allclose(rest.mean, np.log(old.params))
+    assert sp.prior.from_model(old, param="beta").kind == "log"
+    new = sp.Weibull.fit_bayes(
+        offset_lives[:20],
+        offset=True,
+        priors=[rest, {"gamma": sp.prior.around(28.9, between=(25, 30))}],
+    )
+    assert 25 < new.posterior.quantile("gamma", 0.5) < 31
+
+
+@pytest.mark.parametrize(
+    "gamma",
+    [sp.prior.around(39, between=(38, 40)), sp.Normal.from_params([39, 0.1])],
+)
+def test_issue_2043_a_gamma_past_the_first_failure_says_why(gamma):
+    with pytest.raises(ValueError, match="outside the range") as e:
+        sp.Weibull.fit_bayes(
+            [34.5, 41, 50, 58], offset=True, priors={"gamma": gamma}
+        )
+    assert "below the first failure (34.5)" in str(e.value)
+
+
+def test_issue_2043_a_hazard_ratio_fits_other_parameters_are_named(
+    offset_lives,
+):
+    old = sp.Weibull.fit(offset_lives, offset=True, hr=2)
+    with pytest.raises(ValueError, match="hazard ratio") as e:
+        sp.prior.from_model(old)
+    assert "covers alpha and beta only: give gamma (28.89)" in str(e.value)
+    x = np.minimum(offset_lives - 30, 60)
+    x, c = np.r_[x, np.full(30, 60.0)], np.r_[np.zeros(60), np.ones(30)]
+    old = sp.Weibull.fit(x, c=c, lfp=True, hr=2)
+    with pytest.raises(ValueError, match="hazard ratio") as e:
+        sp.prior.from_model(old)
+    assert "covers alpha and beta only: give lfp_p (" in str(e.value)
+    # and nothing more where there is nothing more
+    old = sp.Weibull.fit(offset_lives - 30, hr=2)
+    with pytest.raises(ValueError, match="hazard ratio") as e:
+        sp.prior.from_model(old)
+    assert "only" not in str(e.value)
+
+
+def test_issue_2043_from_params_refuses_a_fit_with_more(offset_lives):
+    old = sp.Weibull.fit(offset_lives, offset=True, hr=2)
+    # The offset, given as a third value, was dropped without a word
+    for params in (old.params, [*old.params, old.gamma]):
+        with pytest.raises(ValueError, match="own parameters") as e:
+            sp.prior.from_params(old, params)
+        assert "gamma (28.89)" in str(e.value)
+        assert "prior.from_params(surpyval.Weibull, [" in str(e.value)

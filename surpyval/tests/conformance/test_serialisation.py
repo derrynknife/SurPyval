@@ -25,7 +25,6 @@ _TURNBULL = "Turnbull's fitting diagnostic (to_dict's documentation)"
 # names its own.
 NOT_SAVED = {
     "BayesianCauseSpecific": {"mle": _MLE},
-    "BayesianCompetingRisks": {"mle": _MLE},
     "BayesianCompetingRisksRegression": {"mle": _MLE},
     "CauseSpecificMCF": {"x": _DATA, "r": _DATA},
     "CompetingRisksProportionalHazards": {
@@ -90,57 +89,12 @@ NOT_SAVED = {
     "ZeroInflatedModel": {"data": _DATA, "res": _SEARCH},
 }
 
-# Lost or altered with nothing in the documentation to say so: faults or
-# decisions still to be made, not a place for a new attribute.
-LOST = {
-    "BayesianCompetingRisks": {
-        "result": "the joint fit (its diagnostics, waic and loo); its "
-        "posterior is read back, as the model's own"
-    },
-    "FrailtyModel": {"group_labels": "a label that is a number becomes text"},
-    "CoxFrailtyModel": {
-        "group_labels": "a label that is a number becomes text"
-    },
-    "ParametricRecurrenceModel": dict.fromkeys(
-        ("name", "bounds", "support"), "set by HPP's fit alone"
-    ),
-    "ProportionalIntensityModel": {"name": "set by fit alone"},
-    "ZeroInflatedModel": {"fit_route": "None on a restored model"},
-}
-
-# Lost by some fits of the class, and read back by the others.
+# Not saved by some fits of the class, and read back by the others.
 SOME_FITS = {
-    **{
-        f"Bayesian{name}": {
-            "diagnostics": "a log_evidence that is nan becomes None"
-        }
-        for name in (
-            "CauseSpecific",
-            "Parametric",
-            "ProportionalIntensity",
-            "Recurrence",
-            "Renewal",
-        )
-    },
-    "Parametric": {
-        "bounds": "an offset's upper bound (the first time) becomes None",
-        "hess_inv": "a Uniform's None is not set on the restored model",
-    },
-    "ParametricRegressionModel": {
-        "center": "an accelerated life model's zeros become None",
+    "BayesianCompetingRisks": {
+        "mle": _MLE + ", saved only where the causes were fitted together"
     },
 }
-
-
-def not_saved(model):
-    """The public attributes of ``model`` its round trip loses."""
-    name = type(model).__name__
-    out = {**NOT_SAVED.get(name, {}), **LOST.get(name, {})}
-    if name == "Parametric":
-        # ``model.alpha``: the entries of ``params`` by name, which a fit
-        # sets and neither from_dict nor from_params does.
-        out |= dict.fromkeys(model.parameter_names, "in params")
-    return out
 
 
 def _same(a, b):
@@ -175,8 +129,8 @@ def _same(a, b):
 def check_attributes(model, restored):
     """Every public attribute of a fitted model is on its round trip, with
     the same value, or is listed above with why (#1877). The lists are
-    held to as well: an attribute ``NOT_SAVED`` or ``LOST`` names that is
-    read back leaves it."""
+    held to as well: an attribute ``NOT_SAVED`` names that is read back
+    leaves it."""
     gone = object()
     public = {k: v for k, v in vars(model).items() if not k.startswith("_")}
     lost = {
@@ -184,7 +138,7 @@ def check_attributes(model, restored):
         for name, value in public.items()
         if not _same(value, getattr(restored, name, gone))
     }
-    listed = not_saved(model)
+    listed = NOT_SAVED.get(type(model).__name__, {})
     some = SOME_FITS.get(type(model).__name__, {})
     unlisted = sorted(lost - set(listed) - set(some))
     assert not unlisted, (
