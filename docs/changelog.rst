@@ -595,6 +595,12 @@ v0.35 (unreleased)
   fail. On one fit with a share of 0.95, the 95% upper bound on ``hf`` at a
   late time was 0.953 where it is 2.449, that on ``Hf`` 20.7 where it is 38.5,
   and the lower bound on ``sf`` 1e-9 where it is 1.9e-17.
+- **Bayesian fits and priors (#2043).** A Bayesian fit's ``mrl`` warns where it
+  is infinite, with the probability of an infinite mean, as ``mean()`` does,
+  and takes ``x`` of any shape. The warning of a Wald bound on a quantile near
+  an estimated share no longer suggests ``method="lr"`` on an offset fit that
+  refuses it. Several rows of one covariate given to a Bayesian regression as a
+  1-D array are refused with the shape wanted, not numpy's alignment error.
 
 v0.34 (22 December 2026)
 ------------------------
