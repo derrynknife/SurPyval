@@ -714,8 +714,8 @@ def test_2043_a_quantile_read_from_a_band_that_jumps_is_not_confirmed(fault):
 def test_2043_a_quantile_bound_short_of_its_region_is_moved_out(
     half_cured, monkeypatch, found
 ):
-    # The band on ff can be short with nothing to say, and so was the bound
-    # read from it: 15,700,000 where the region reaches below 4,000,000.
+    # A refit with the quantile held at the bound read from the band on ff
+    # shows that it is short, and follows the region out to its edge.
     from surpyval.univariate.regression import _likelihood_ratio as lr
 
     model = half_cured[-1]

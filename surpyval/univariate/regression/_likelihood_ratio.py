@@ -1836,7 +1836,7 @@ def _quantile_from_band(
     short leaves the band with a jump, which the root search takes for
     its crossing. The bound is unsettled where the band does not meet
     ``p`` there, or where any point the root search asked for is
-    (:func:`_held_to_the_edge` settles it, and a band short all along)."""
+    (:func:`_held_to_the_edge` settles it)."""
     edge = float(search.dist.support[0])
     lost = unsure = False
     met: list[bool] = []
@@ -1912,7 +1912,8 @@ def _held_to_the_edge(
     band's searches), and moved out where the region goes on (``up``: an
     upper bound). A held refit that fits within ``crit`` is a point of the
     region, so a bound with one is short, whatever the refit missed; one
-    that fits as well as ``crit`` allows is the region's edge (``sure``).
+    that fits as well as ``crit`` allows is the edge of its part of the
+    region (``sure``); another part, further out, is not looked for.
     An infinite bound (or one at the start of the support) is held far out
     instead."""
     from surpyval.univariate.parametric._function_check import (
