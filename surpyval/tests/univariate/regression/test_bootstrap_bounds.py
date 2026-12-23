@@ -508,7 +508,9 @@ def test_617_a_model_with_no_finite_maximum_says_its_bounds_mean_nothing():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         model.cb(5.0, [1.0], method="bootstrap", n_boot=10, random_state=0)
+    # (and that so few refits are few)
     msgs = [str(w.message) for w in caught]
+    msgs = [m for m in msgs if "refits are few" not in m]
     assert len(msgs) == 1 and "not a confidence bound" in msgs[0], msgs
 
 
