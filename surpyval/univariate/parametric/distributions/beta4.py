@@ -818,6 +818,22 @@ class Beta4_(OptimisedFitMixin, ParametricFitter):
             abetainccln(alpha, beta, z),
         )
 
+    def _mrl_inside(self, x: Any, *params: Any) -> Any:
+        r"""In closed form, from the other end of the support:
+        :math:`E[b - T \mid T > x] = (b - a) \frac{\beta}{\alpha + \beta}
+        I_w(\beta + 1, \alpha) / I_w(\beta, \alpha)`, with :math:`w = (b -
+        x) / (b - a)`. (A large :math:`\beta` leaves too few digits in what
+        is left of :math:`b - x`, and has the integral.)"""
+        alpha, beta, a, b = params
+        if beta > 1e4:
+            return super()._mrl_inside(x, *params)
+        with np.errstate(all="ignore"):
+            ratio = np.exp(
+                self.log_sf(x, alpha, beta + 1.0, a, b)
+                - self.log_sf(x, *params)
+            )
+        return (b - x) - (b - a) * beta / (alpha + beta) * ratio
+
     def mpp_x_transform(self, x: npt.NDArray) -> Boxable:
         return x
 

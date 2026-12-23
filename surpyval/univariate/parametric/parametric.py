@@ -355,14 +355,34 @@ def _rmst_expo_weibull(
     return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
 
 
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        below = onp.exp(Beta4.log_ff(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(Beta4.log_sf(y, *params))
+            + a * onp.exp(Beta4.log_ff(y, *params))
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
 #: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
-#: as exact), by distribution name; every other distribution's is a quadrature of ``sf``.
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
     "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -376,7 +396,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -391,6 +412,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
