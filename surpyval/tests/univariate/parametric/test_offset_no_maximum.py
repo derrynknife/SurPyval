@@ -17,6 +17,9 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric.optimised_fit import (
+    _offset_is_out_of_sight,
+)
 from surpyval.utils.surpyval_data import SurpyvalData
 
 NO_MAXIMUM = "No finite maximum: the offset gamma"
@@ -591,17 +594,35 @@ def test_2043_data_that_bound_no_failure_still_have_no_maximum(dist):
 
 @pytest.mark.parametrize("shift", [0.0, 30.0, -30.0])
 def test_2043_an_offset_out_of_sight_of_the_data_is_no_maximum(shift):
-    # The likelihood rises all the way to a constant chance of failure of
-    # 3 / 5 as gamma runs to -inf. The search got to -1e16, where x - gamma
-    # has lost the data's digits, and called what it saw flat a maximum.
+    # The likelihood rises all the way to a constant chance of failure (of
+    # 3 / 5 for the first rows) as gamma runs to -inf. Where the search got
+    # to -1e16, x - gamma had lost the data's digits, and what it saw flat
+    # was a verified maximum, in silence. (Where it stops short of that, by
+    # chance, the fit is "unverified", and warns too.)
     for x, c in (
         ([3.0, 6, 9, 10, 12], [-1, 1, -1, -1, 1]),
-        _mixed(3006),
-        _mixed(3110),
+        *(_mixed(seed) for seed in (2063, 1068, 3006, 3110, 3179)),
     ):
-        with pytest.warns(UserWarning, match="No finite maximum"):
+        with pytest.warns(UserWarning, match="axim"):
             model = sp.Rayleigh.fit(np.array(x) + shift, c=c, offset=True)
-        assert model.maximum == "no finite maximum"
+        out = _offset_is_out_of_sight(np.array(x) + shift, model.gamma)
+        assert model.maximum in ("no finite maximum", "unverified")
+        assert model.maximum == "no finite maximum" or not out
+
+
+def test_2043_which_offsets_are_out_of_sight():
+    x = np.array([3.0, 6.0, 12.0])
+    for shift in (0.0, -30.0, 1e6):
+        assert _offset_is_out_of_sight(x + shift, -9.8e15)
+        assert not _offset_is_out_of_sight(x + shift, shift - 1e10)
+        assert not _offset_is_out_of_sight(x + shift, shift + 2.9)
+    # Values with few digits of their own, and an offset beside them
+    far = 1.7e18 + 256.0 * np.array([0.0, 400.0, 1000.0])
+    assert not _offset_is_out_of_sight(far, 1.7e18 - 256.0)
+    # An interval's infinite end, and values with no range
+    ends = np.array([[1.0, np.inf], [2.0, 4.0]])
+    assert _offset_is_out_of_sight(ends, -1e16)
+    assert not _offset_is_out_of_sight([5.0, 5.0], -1e16)
 
 
 def _mixed(seed):
