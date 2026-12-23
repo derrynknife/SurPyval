@@ -231,14 +231,17 @@ def test_the_families_are_chosen_on_the_censored_likelihood():
 
 
 # Fits with a pair-copula at or near independence: ``(family, seed,
-# standard errors)``, by v0.34, which had no such test.
+# standard errors)``, by v0.34, which had no such test. Two have a Clayton
+# at its independence end: it has none, where v0.34 gave 0, and the others
+# are those of the vine with an independence copula in its place (0.10453
+# and 0.11133), where v0.34 gave 0.10405 and 0.09243.
 _NEAR_INDEPENDENCE = [
     (Clayton, 9, [0.13074770, 0.13330280, 0.21067929]),
-    (Clayton, 0, [0.09410047, 0.10405031, 0.00000000]),
+    (Clayton, 0, [0.09410331, 0.10453390, np.nan]),
     pytest.param(
         Clayton,
         1,
-        [0.14470652, 0.09242574, 0.00000000],
+        [0.14475234, 0.11132734, np.nan],
         marks=pytest.mark.slow,
     ),
     pytest.param(
