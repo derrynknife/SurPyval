@@ -1200,26 +1200,36 @@ def quantity_at(dist: Any, spec: tuple, theta: dict[str, Any]) -> Any:
         return theta[spec[1]]
     if kind == "q":
         # F_mix(x) = f0 + (lfp - f0) F(x - gamma) = p
-        u = (spec[1] - f0) / (lfp - f0)
+        early = np.where(
+            (np.asarray(f0) > 0) & (np.asarray(gamma) < 0),
+            (lfp - f0) * shifted(dist, "ff", 0.0 - gamma, dp),
+            0.0,
+        )
+        # (the failures before 0, of a negative offset, are before the mass)
+        u = (spec[1] - np.where(spec[1] < early, 0.0, f0)) / (lfp - f0)
         with np.errstate(invalid="ignore", divide="ignore"):
             inside = (u >= 0) & (u <= 1)
             q = gamma + dist.qf(np.clip(u, 0, 1), *dp)
         q = np.where(inside, q, np.nan)
         if "f0" in theta:
             # The zero-inflation mass f0 sits at 0 (not at the offset), so
-            # a quantile at or below it is 0, as Parametric.qf has it.
-            q = np.where((f0 > 0) & (0 <= spec[1]) & (spec[1] <= f0), 0.0, q)
+            # a quantile across it is 0, as Parametric.qf has it.
+            at_0 = (early <= spec[1]) & (spec[1] <= early + f0)
+            q = np.where((f0 > 0) & at_0, 0.0, q)
         return q
     if kind == "R":
         r = 1 - lfp + (lfp - f0) * shifted(dist, "sf", spec[1] - gamma, dp)
         if "f0" in theta:
-            # Before 0 nothing has failed, the mass at 0 included.
-            r = np.where(np.asarray(spec[1]) < 0, 1.0, r)
+            # Before 0 only the continuous part has failed (nothing, but
+            # for a negative offset).
+            F = shifted(dist, "ff", spec[1] - gamma, dp)
+            r = np.where(np.asarray(spec[1]) < 0, 1 - (lfp - f0) * F, r)
         return r
     if kind == "F":
-        f = f0 + (lfp - f0) * shifted(dist, "ff", spec[1] - gamma, dp)
+        own = (lfp - f0) * shifted(dist, "ff", spec[1] - gamma, dp)
+        f = f0 + own
         if "f0" in theta:
-            f = np.where(np.asarray(spec[1]) < 0, 0.0, f)
+            f = np.where(np.asarray(spec[1]) < 0, own, f)
         return f
     if kind == "mean":
         return gamma + lfp * _vector_mean(dist, dp)

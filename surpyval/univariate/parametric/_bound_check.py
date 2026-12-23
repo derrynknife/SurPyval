@@ -121,8 +121,8 @@ VERDICTS = {
     ),
     "not held": (
         "not confirmed: the bound is at the end of its space that has "
-        "everything past it (0, for an upper bound), and cannot be held "
-        "itself; hold values past it with values=, where one inside the "
+        "everything past it (0, for an upper bound), or on a mass at 0, and "
+        "cannot be held itself; hold values past it with values=, where one inside the "
         "region shows that the bound is short"
     ),
     "missing": "missing: the method gave no bound (nan) on this side",
@@ -1742,6 +1742,12 @@ def bound_check(
             near = value >= problem.high if below else value <= problem.low
             known = isinstance(problem, FunctionProblem) and problem.known
             state = "not held" if near and not known else "open"
+        elif (
+            side != "value"
+            and isinstance(problem, FunctionProblem)
+            and value == problem.over_a_range
+        ):
+            state = "not held"
         else:
             held = first.judged(_hold(problem, value))
             if np.isfinite(held.neg_ll):

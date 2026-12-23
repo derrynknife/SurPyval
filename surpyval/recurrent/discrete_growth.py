@@ -368,10 +368,29 @@ class DiscreteGrowthModel(SerialisableMixin):
         one-sided bound and applies the edge rules."""
         from surpyval._likelihood_ratio.profile import profile_bounds
 
-        region = self.__dict__.get("_lr_region")
+        curve, fit = self._curve_region(), self.log_likelihood
+        greatest = fit if curve is None else curve.best
+        crit = critical_value(*signed_side(alpha_ci, bound))
+        if 0 < crit <= 2 * (greatest - fit):
+            import warnings
+
+            # (no search starts from a fit outside the region)
+            warnings.warn(
+                "This level rejects the fit itself: a curve whose b is "
+                "smaller than a number can be (a step from one level to "
+                "another, often) fits these data better, by "
+                f"{greatest - fit:.3g} in log-likelihood. The bounds on the "
+                "parameters are measured from the fit, so they are too "
+                "wide. A smaller alpha_ci takes the fit in, and "
+                "reliability_cb is measured from the better curve.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+            greatest = fit
+        regions = self.__dict__.setdefault("_lr_regions", {})
+        region = regions.get(greatest)
         if region is None:
-            region = _growth_region(self)
-            self.__dict__["_lr_region"] = region
+            region = regions[greatest] = _growth_region(self, greatest)
         rows = []
         for name in self.param_names:
             out = np.asarray(
@@ -592,16 +611,42 @@ class DiscreteGrowthModel(SerialisableMixin):
         (``signed_side``)."""
         level, side = signed_side(alpha_ci, bound)
         crit = critical_value(level, side)
-        out = self._lr(where, float(r_hat), crit)
-        if crit > 0 and isinstance(
+        curve = self._curve_region() if crit > 0 else None
+        if curve is None:
+            out = self._lr(where, float(r_hat), crit, self.log_likelihood)
+        elif 2 * (curve.best - self.log_likelihood) < crit:
+            out = self._lr(where, float(r_hat), crit, curve.best)
+            out = curve.further(where, out, crit)
+        else:
+            out = curve.further(where, np.full(2, np.nan), crit)
+            import warnings
+
+            warnings.warn(
+                "This level rejects the fit itself: a curve whose b is "
+                "smaller than a number can be (a step from one level to "
+                "another, often) fits these data better, by "
+                f"{curve.best - self.log_likelihood:.3g} in "
+                "log-likelihood, and the likelihood-ratio bounds are the "
+                "range of the reliability over the curves that the level "
+                "allows. The estimate can be outside it. A smaller "
+                "alpha_ci takes the fit in.",
+                RuntimeWarning,
+                stacklevel=caller_stacklevel(),
+            )
+        return out[::-1] if side != bound else out
+
+    def _curve_region(self) -> _GompertzCurve | None:
+        """The region of a Gompertz (or modified Gompertz) fit in the
+        curve's own terms, kept; ``None`` for the other models."""
+        if not isinstance(
             self._fitter, (GompertzGrowth_, ModifiedGompertzGrowth_)
         ):
-            curve = self.__dict__.get("_lr_curve")
-            if curve is None:
-                curve = _GompertzCurve(self)
-                self.__dict__["_lr_curve"] = curve
-            out = curve.further(where, out, crit)
-        return out[::-1] if side != bound else out
+            return None
+        curve = self.__dict__.get("_lr_curve")
+        if curve is None:
+            curve = _GompertzCurve(self)
+            self.__dict__["_lr_curve"] = curve
+        return curve
 
     def _bootstrap(
         self,
@@ -672,12 +717,14 @@ class DiscreteGrowthModel(SerialisableMixin):
             [r / (r + (1 - r) * np.exp(w)), r / (r + (1 - r) * np.exp(-w))]
         )
 
-    def _lr(self, stage: Any, r_hat: float, crit: float) -> np.ndarray:
+    def _lr(
+        self, stage: Any, r_hat: float, crit: float, greatest: float
+    ) -> np.ndarray:
         """``[lower, upper]``: the reliabilities at ``stage`` either side
-        of the estimate ``r_hat`` at which the profile deviance reaches
-        ``crit``."""
+        of the estimate ``r_hat`` at which the profile deviance, from the
+        ``greatest`` log-likelihood, reaches ``crit``."""
         fitter, data = self._fitter, self._d
-        best = -self.log_likelihood
+        best = -greatest
         drop = crit / 2
 
         def gap(r: float) -> float:
@@ -897,6 +944,9 @@ class _GompertzCurve:
     STEP = 9.0
     FARTHEST = 200.0
     TRIES = 20
+    #: How many of the grid's best curves are climbed from, for the greatest
+    #: likelihood.
+    NEAREST = 6
 
     def __init__(self, model: DiscreteGrowthModel) -> None:
         data = model._d
@@ -904,7 +954,7 @@ class _GompertzCurve:
         self.stage = np.asarray(data.stage, dtype=float)
         self.first = float(self.stage.min())
         self.lifted = isinstance(model._fitter, ModifiedGompertzGrowth_)
-        self.best = model.log_likelihood
+        self.at_fit = self.best = model.log_likelihood
         a, b, c = (float(p) for p in model.params[:3])
         floor = float(model.params[3]) if self.lifted else 0.0
         self.box = [(0.0, 1.0 if self.lifted else 0.0), (0.0, 1.0)]
@@ -917,6 +967,8 @@ class _GompertzCurve:
         )
         #: The best curve at each node of the grid and its deviance.
         self.nodes: list[tuple[float, np.ndarray]] = []
+        #: The curve with the greatest likelihood, where it is not the fit.
+        self.peak: np.ndarray | None = None
         with np.errstate(all="ignore"), ignoring_warnings():
             slow = [(lag, c) for lag in self.LAGS for c in self.PACES]
             halfway = np.linspace(self.first - 0.5, self.stage.max() + 0.5, 8)
@@ -931,9 +983,81 @@ class _GompertzCurve:
                 for at in np.unique(self.stage)
                 for part in self.PARTS
             ]
-            for lag, c in slow + fast + steps:
-                q = self._node(lag, float(c))
-                self.nodes.append((self.deviance(q), q))
+            curves = [self._node(g, float(c)) for g, c in slow + fast + steps]
+            self._rise(curves, _gompertz_peaks(data, self.lifted, False))
+            self.nodes = [(self.deviance(q), q) for q in curves]
+
+    def _rise(self, curves: list[np.ndarray], peaks: list[tuple]) -> None:
+        """Take ``best``, which the region is measured from, up to the
+        greatest likelihood of any curve, where the fit is below it: a
+        step, and a curve that rises late in stages far from 0, has a ``b``
+        smaller than a double can be."""
+        greatest = self._best_step()
+        box = np.array(self.box).T
+        starts = sorted(curves, key=self.deviance)[: self.NEAREST]
+        for floor, top, rise, pace in peaks:
+            lag = rise + self.first * pace
+            starts.append(np.clip([floor, top, lag, np.exp(pace)], *box))
+        for start in starts:
+            q = np.clip(self._climb(start), *box)
+            q = min((q, start), key=self.deviance)
+            gain = -self.deviance(q) / 2
+            if gain > _BETTER and (
+                self.peak is None
+                or self.deviance(q) < self.deviance(self.peak)
+            ):
+                self.peak = q
+            greatest = max(greatest, self.at_fit + gain)
+        if greatest > self.at_fit + _BETTER:
+            self.best = greatest
+
+    def _best_step(self) -> float:
+        """The greatest log-likelihood of a step: one level before a stage
+        and one after it, with that stage anywhere between. Its levels are
+        the observed shares, pooled where they would fall (the isotonic
+        regression of the three groups)."""
+        best = -np.inf
+        for k in range(len(self.stage)):
+            levels: list[tuple[float, float]] = []
+            total = 0.0
+            if not self.lifted and np.any(self.succ[:k] > 0):
+                break  # (a Gompertz curve's floor is 0)
+            groups = [slice(k, k + 1), slice(k + 1, None)]
+            if self.lifted:
+                groups.insert(0, slice(0, k))
+            for group in groups:
+                up = float(np.sum(self.succ[group]))
+                down = float(np.sum(self.fail[group]))
+                if up + down == 0:
+                    continue
+                while levels and levels[-1][0] * down >= up * levels[-1][1]:
+                    more = levels.pop()
+                    up, down = up + more[0], down + more[1]
+                levels.append((up, down))
+            for up, down in levels:
+                share = up / (up + down)
+                total += float(xlogy(up, share) + xlog1py(down, -share))
+            best = max(best, total)
+        return best
+
+    def _climb(self, start: np.ndarray) -> np.ndarray:
+        """The curve of greatest likelihood that a search from ``start``
+        finds."""
+        return optimize.minimize(
+            lambda q: -self.ll(q)[0],
+            start,
+            jac=lambda q: -self.ll(q)[1],
+            method="SLSQP",
+            bounds=self.box,
+            constraints=[
+                {
+                    "type": "ineq",
+                    "fun": lambda q: q[1] - q[0],
+                    "jac": lambda q: np.array([-1.0, 1.0, 0.0, 0.0]),
+                }
+            ],
+            options={"ftol": 1e-12, "maxiter": 200},
+        ).x
 
     def curve(self, q: np.ndarray, s: Any) -> tuple[Any, np.ndarray]:
         """The reliability at the stages ``s`` and its derivatives by
@@ -1030,7 +1154,8 @@ class _GompertzCurve:
                 if np.isfinite(value) and value >= np.max(around) - 1e-12:
                     peaks.append((value, q))
         peaks.sort(key=lambda peak: -peak[0])
-        return [self.fit, *(q for _, q in peaks[:3])]
+        ours = [self.fit] if self.peak is None else [self.fit, self.peak]
+        return [*ours, *(q for _, q in peaks[:3])]
 
     def _furthest(
         self,
@@ -1161,17 +1286,20 @@ class _GompertzCurve:
                 far, q = max(ends, key=lambda end: end[0])
                 if np.isfinite(far):
                     far = self._nested(q, far, stage, crit, sign)
-                if far - sign * found[side] > 1e-7:
+                if np.isnan(found[side]) and np.isfinite(far):
+                    found[side] = sign * far
+                elif far - sign * found[side] > 1e-7:
                     found[side] = sign * far
         return found
 
 
-def _growth_region(model: DiscreteGrowthModel) -> Any:
+def _growth_region(model: DiscreteGrowthModel, greatest: float) -> Any:
     """The likelihood-ratio searches over a fitted growth model's
     parameters (``LikelihoodRegion``): the binomial likelihood of the
-    stages, each parameter within its declared range (``param_bounds``),
-    and defined where every stage's reliability is in [0, 1] and the
-    fitter's own constraints hold (``_support``)."""
+    stages, measured from the ``greatest`` log-likelihood, each parameter
+    within its declared range (``param_bounds``), and defined where every
+    stage's reliability is in [0, 1] and the fitter's own constraints hold
+    (``_support``)."""
     from surpyval.univariate.regression._likelihood_ratio import (
         LikelihoodRegion,
         RegionProblem,
@@ -1185,6 +1313,10 @@ def _growth_region(model: DiscreteGrowthModel) -> Any:
 
     class _Region(LikelihoodRegion):
         _problem_class = _Problem
+
+        def _lr_supremum_nll(self) -> float | None:
+            """The greatest likelihood, which the fit can be below."""
+            return -greatest if greatest > model.log_likelihood else None
 
     def neg_ll(theta: np.ndarray) -> float:
         with np.errstate(all="ignore"):
@@ -1664,10 +1796,13 @@ def _shape_u(rise: float, pace: float) -> tuple[float, float]:
     )
 
 
-def _gompertz_peaks(data: _Data, lifted: bool) -> list[tuple]:
+def _gompertz_peaks(
+    data: _Data, lifted: bool, double: bool = True
+) -> list[tuple]:
     """The highest three peaks of the binomial likelihood of a Gompertz
     curve (``lifted`` for the modified one) over a grid of when it rises and
-    how fast: ``(floor, top, log(-log(b)), log(c))`` at each.
+    how fast: ``(floor, top, log(-log(b)), log(c))`` at each. ``double``
+    keeps to a ``b`` that a double can hold.
 
     At given ``b`` and ``c`` the curve is linear in its floor and top, so
     the best two there are a few steps of weighted least squares, worked
@@ -1708,7 +1843,7 @@ def _gompertz_peaks(data: _Data, lifted: bool) -> list[tuple]:
             best[higher] = ll[higher]
             levels[higher] = np.stack([floor, top], axis=1)[higher]
     # (``b`` a double: its logarithm is above -700)
-    held = S * M <= np.log(700.0)
+    held = (S * M <= np.log(700.0)) | (not double)
     grid = np.where(held, best, -np.inf).reshape(middle.size, speed.size)
     around = np.pad(grid, 1, constant_values=-np.inf)
     ring = np.max(
@@ -1933,8 +2068,8 @@ class ModifiedGompertzGrowth_(_GrowthFitter):
 
     Where the data rise from one level to another between two stages, the
     best curve is a step, which no ``b`` a computer can hold quite reaches:
-    the fit stops a little below its likelihood, and the likelihood-ratio
-    bounds, whose region is measured from the fit, can be too wide.
+    the fit stops a little below its likelihood. The likelihood-ratio bounds
+    are measured from the step's likelihood.
 
     Examples
     --------
