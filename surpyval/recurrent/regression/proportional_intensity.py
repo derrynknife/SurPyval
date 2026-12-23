@@ -43,6 +43,7 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
     numeric_array,
+    one_value_per_row,
 )
 from surpyval.utils.units import label_axes
 from surpyval.utils.validation import (
@@ -294,11 +295,11 @@ class ProportionalIntensityModel(
         """The fitted parameters with their standard errors and Wald
         intervals (see the likelihood-inference mixin); for a penalised
         fit the estimates with ``nan`` for the rest."""
+        check_alpha_ci(alpha_ci)
         if self.penalty is None:
             return super().summary(alpha_ci)
         import pandas as pd
 
-        check_alpha_ci(alpha_ci)
         level = f"{100 * (1 - alpha_ci):g}%"
         return pd.DataFrame(
             {
@@ -336,7 +337,7 @@ class ProportionalIntensityModel(
         check_covariate_width(rows, [str(name) for name in names])
         n_rows = covariate_rows(rows, p).shape[0]
         check_paired_rows(np.size(x), n_rows, grid=False)
-        return Z
+        return one_value_per_row(Z, p)
 
     @keeps_query_shape
     def cif(self, x: ArrayLike, Z: ArrayLike) -> np.ndarray:
@@ -658,6 +659,7 @@ class ProportionalIntensityModel(
         method = self._bound_kind("cif_cb", method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "cif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -740,6 +742,7 @@ class ProportionalIntensityModel(
         method = self._bound_kind("iif_cb", method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
+        check_alpha_ci(alpha_ci)
         if method != "wald":
             return self._other_cb(
                 "iif", x, Z, alpha_ci, bound, method, n_boot, random_state
@@ -894,6 +897,7 @@ class ProportionalIntensityModel(
         numpy array
             The confidence bound(s) on the parameter.
         """
+        check_alpha_ci(alpha_ci)
         self._check_inference()
         method = self._bound_kind("param_cb", method)
         check_option("bound", bound, BOUNDS)
@@ -906,7 +910,6 @@ class ProportionalIntensityModel(
                 # An aliased coefficient (held at 0 in the fit) has no
                 # bound by any method: nan with one warning that says so,
                 # before a method's own nan answers in its place.
-                check_alpha_ci(alpha_ci)
                 check_option("bound", bound, BOUNDS)
                 # What the method refuses is refused first (#1985).
                 if method not in ("wald", "lr"):
@@ -916,7 +919,6 @@ class ProportionalIntensityModel(
                 return not_estimated_bound(name, bound)
         if method == "wald":
             return super().param_cb(name, alpha_ci, bound)
-        check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         names = self.parameter_names
         if name not in names:
