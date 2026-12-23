@@ -43,6 +43,12 @@ _RHO_START = 0.9999
 #: digits. The t's own formulas lose them, then overflow (a likelihood of
 #: infinity from ``nu = 1e205``, and in a vine from 1e40).
 _GAUSSIAN_NU = 1e17
+
+#: A ``nu`` above this has run off to the Gaussian limit: a row's
+#: log-density differs from its limit by a multiple of ``1 / nu``, whose
+#: second difference in ``nu`` is lost to rounding, so an information
+#: matrix with ``nu`` in it is noise, or cannot be inverted.
+_NU_RUN_OFF = 1e9
 #: A t quantile beyond this has a square that overflows (or, over a
 #: small ``nu``, does), and scipy's own
 #: stops at about 1e153: the density and h-function there are worked out on
@@ -784,6 +790,9 @@ class StudentTCopula(_AnyAxes):
         if float(params[1]) < _LEAST_NU:
             return onp.inf
         return _neg_ll_inside(self, params, dims, weights)
+
+    def _run_off(self, params: Any) -> npt.NDArray:
+        return onp.array([False, float(params[1]) > _NU_RUN_OFF])
 
     @staticmethod
     def _args(u: Any, v: Any, rho: Any, nu: Any) -> tuple:

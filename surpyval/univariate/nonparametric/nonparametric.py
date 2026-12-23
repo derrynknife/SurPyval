@@ -2143,6 +2143,7 @@ class NonParametric(
         Brookmeyer, R. and Crowley, J. (1982), "A confidence interval for
         the median survival time", Biometrics 38, 29-41.
         """
+        check_alpha_ci(alpha_ci)
         method = self._check_method("median_cb", method)
         check_option("bound", bound, BOUNDS)
         warn_past_tested(alpha_ci, method)
@@ -3307,6 +3308,7 @@ class NonParametric(
         has no ``d``, where ``F`` steps up), as in a parametric model's
         ``get_plot_data``. ``plot`` draws the curve through every row.
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         y_scale_min = 0
         y_scale_max = 1
 
@@ -3405,6 +3407,7 @@ class NonParametric(
         ['A', 'B']
         >>> plt.close(fig)
         """
+        check_alpha_ci(kwargs.get("alpha_ci", 0.05))
         if ax is None:
             import matplotlib.pyplot as plt
 

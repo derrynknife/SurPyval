@@ -655,3 +655,51 @@ def test_issue_2043_nullable_numbers_are_numbers(dtype):
     Z, names, spec = design_matrix_from_df(df, None, "dose + I(dose * 2)")
     np.testing.assert_array_equal(Z[:3], [[1, 2], [2, 4], [4, 8]])
     np.testing.assert_array_equal(prepare_Z(df.head(3), names, spec), Z[:3])
+
+
+@pytest.mark.parametrize("dtype", ["string", "object", "category"])
+@pytest.mark.parametrize(
+    "term, read",
+    [
+        ("I(dose == 4)", False),
+        ("I(dose != 4)", False),
+        ("I(dose.isin([4]))", False),
+        ("dose.map({1: 10, 2: 3, 4: 5})", False),
+        ("I(dose == '4')", True),
+        ("I(dose != '4')", True),
+        ("I(dose.isin(['9', '4']))", True),
+        ("I(dose == 9)", True),  # (0 at every row either way)
+    ],
+)
+def test_text_compared_with_a_number_is_refused(dtype, term, read):
+    # "4" == 4 is false: the term was 0 at every row, and nothing failed.
+    df = _text_frame(dtype)
+    formula = f"load + {term}"
+    if read:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # (I(dose == 9) is constant)
+            WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+        return
+    with pytest.raises(ValueError, match="compares text with a number"):
+        WeibullPH.fit_from_df(df, x_col="t", formula=formula)
+
+
+def test_prediction_refuses_text_compared_with_a_number():
+    # Fitted with numbers and asked with text, sf was that of the other
+    # doses, with no word.
+    text = _text_frame("string")
+    numbers = text.assign(dose=text["dose"].astype(float))
+    model = WeibullPH.fit_from_df(numbers, x_col="t", formula="I(dose == 4)")
+    with pytest.raises(ValueError, match="Column 'dose' of Z .* has '4'"):
+        model.sf(5.0, text.head(3))
+    # (a row that is no 4 is 0 either way)
+    assert model.sf(5.0, text.head(1)) == model.sf(5.0, numbers.head(1))
+
+
+def test_a_name_in_backticks_is_not_a_part_of_it():
+    df = _text_frame("string").rename(columns={"g": "my dose"})
+    df["my dose"] = pd.Series(["1", "2"] * (len(df) // 2), dtype="string")
+    with pytest.raises(ValueError, match="joins text") as said:
+        WeibullPH.fit_from_df(df, x_col="t", formula="I(`my dose` * 2)")
+    named = str(said.value).split(", which hold text")[0]
+    assert "'my dose'" in named and "'dose'" not in named
