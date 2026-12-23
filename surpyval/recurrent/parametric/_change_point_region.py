@@ -104,6 +104,22 @@ def _kind(base: Any) -> str:
     return type(base).__name__.rstrip("_")
 
 
+class _Log:
+    """The logarithm as a search coordinate (``_LRCoord``'s methods)."""
+
+    def to_u(self, value: float) -> float:
+        return float(np.log(max(value, 1e-307)))
+
+    def from_u(self, u: float) -> float:
+        return float(np.exp(u))
+
+    def slope(self, value: float) -> float:
+        return float(value)
+
+
+_LOG = _Log()
+
+
 class _OverAmplitude:
     """The likelihood of ``fitter`` on the data split ``s``
     (``split_for_nhpp_likelihood``, none right truncated) maximised over
@@ -212,6 +228,16 @@ class ChangePointRegion(LikelihoodRegion):
 
         unsure: set[float] = set()
         found = list(shared(want_lower, want_upper, [], unsure))
+        psi_hat = float(psi_of(self.params))
+        lost = (want_lower and found[0] > psi_hat) or (
+            want_upper and found[1] < psi_hat
+        )
+        if lost:
+            # (an end on the other side of the estimate, as the shared search
+            # can give where a parameter ran off: neither is one, and the
+            # bounds are those found over the shape, not confirmed)
+            found = [psi_hat, psi_hat]
+            unsure = {-1.0, 1.0}
         for k, (side, want) in enumerate(
             ((-1.0, want_lower), (1.0, want_upper))
         ):
@@ -222,6 +248,9 @@ class ChangePointRegion(LikelihoodRegion):
             if point is None or not (
                 gain > _lr_hair(found[k]) or side in unsure
             ):
+                continue
+            if lost:
+                found[k] = float(value)
                 continue
             again: set[float] = set()
             end = shared(side < 0, side > 0, [point], again)[k]
@@ -318,10 +347,21 @@ class ChangePointRegion(LikelihoodRegion):
         at = self._scaling[0]
         return [j for j in range(len(self.params)) if j != at]
 
+    def _shape_coords(self) -> list:
+        """The search coordinate of each parameter: the shared search's, but
+        the plain logarithm of a positive one, whose own there can lose its
+        range where the estimate ran off (its standard error is then
+        1e15)."""
+        coords, _ = self._lr_coords()
+        return [
+            _LOG if (lo, hi) == (0, None) else coord
+            for coord, (lo, hi) in zip(coords, self._bounds)
+        ]
+
     def _at_shape(self, s: npt.NDArray) -> npt.NDArray:
         """The parameters at the shape ``s`` (search coordinates), the
         amplitude's the estimate's."""
-        coords, _ = self._lr_coords()
+        coords = self._shape_coords()
         theta = self.params.copy()
         for j, v in zip(self._shape(), s):
             theta[j] = coords[j].from_u(v)
@@ -343,7 +383,7 @@ class ChangePointRegion(LikelihoodRegion):
 
     def _path(self, j: int) -> list[tuple[npt.NDArray, float]]:
         """The path along coordinate ``j`` of the shape (``_paths``)."""
-        coords, _ = self._lr_coords()
+        coords = self._shape_coords()
         s_hat = np.array(
             [coords[i].to_u(self.params[i]) for i in self._shape()]
         )
@@ -408,7 +448,7 @@ class ChangePointRegion(LikelihoodRegion):
         most ``_LOOK`` a path), the steps a simplex starts with there: the
         way to the next point, and the region's width across it in each
         other coordinate."""
-        coords, _ = self._lr_coords()
+        coords = self._shape_coords()
         s_hat = np.array(
             [coords[j].to_u(self.params[j]) for j in self._shape()]
         )
@@ -558,7 +598,7 @@ class ChangePointRegion(LikelihoodRegion):
         cov = self._lr_wald_cov()
         steps = np.full(len(shape), 0.5)
         if cov is not None:
-            coords, _ = self._lr_coords()
+            coords = self._shape_coords()
             wald = np.sqrt(np.diag(cov))[shape] * np.abs(
                 [1.0 / coords[j].slope(self.params[j]) for j in shape]
             )
