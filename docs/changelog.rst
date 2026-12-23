@@ -197,6 +197,19 @@ v0.35 (unreleased)
   quantile's closed form in its search, where it solved for it numerically at
   each step: 12 s for 91 s on one truncated fit, 3 s for 39 s on another.
   Ordinary bounds are the same.
+- **A zero-inflated model with a negative offset counts the failures before 0
+  (#2043).** Units can fail before 0 where times are measured from a point
+  after the start of life. ``random()`` and ``mean()`` counted them, while
+  ``sf`` was 1 until 0 and ``qf`` was never below 0. Now every function, the
+  likelihood and every bound do; the units dead on arrival stay at 0. *What
+  changes for whom:* the functions of a model with ``gamma`` below 0 and
+  ``f0``, at times before 0, its hazard at 0, and its quantiles below
+  ``ff(0)``; and fits with both ``offset=True`` and ``zi=True`` that have
+  censored times before 0, whose estimates move (``sf`` by 0.008 in the median,
+  and 0.03 at most, on 60 random samples with 30% censored). Models with an
+  offset of 0 or more, or without zero inflation, give what they gave; a fit
+  with both ``offset=True`` and ``zi=True`` and censored times before 0 can
+  move at any offset, its ``f0`` most (0.108 to 0.135, for example).
 
 **Fixed.**
 

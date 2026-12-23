@@ -725,6 +725,10 @@ class FunctionProblem:
         #: of a time before the lives start or after they end
         #: (:func:`_known_ends`), but for a share that was estimated
         self.known = False
+        #: A value the function has over a range of parameters, not on an
+        #: edge: 0, a quantile's all over the mass at 0 where some can fail
+        #: before it. To hold it there is no constraint
+        self.over_a_range: float | None = None
         #: How far off the likelihood can be at given parameters
         self.error: Callable[[npt.NDArray], float] = lambda theta: 0.0
 
@@ -1135,8 +1139,12 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         moved.__dict__.pop("_mean", None)
         return _named(moved)
 
-    low = 0.0 if model.zi else support[0]
-    if np.isnan(low) or model.offset and not model.zi:
+    # (with a negative offset some fail before the mass at 0: a refit's own,
+    # where the offset is estimated)
+    early = bool(model.offset) and (0 not in fixed or model.gamma < 0)
+    from_0 = bool(model.zi) and not early
+    low = 0.0 if from_0 else support[0]
+    if np.isnan(low) or model.offset and not from_0:
         low = -np.inf
     start, end = _known_ends(
         dist, lambda j: at[1 + j] if 1 + j in fixed else np.nan
@@ -1144,7 +1152,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     if model.offset:
         moved_by = at[0] if 0 in fixed else np.nan
         start, end = start + moved_by, end + moved_by
-    if model.zi:
+    if from_0:
         start = 0.0
         if i_0 not in fixed:
             # (at 0 itself every function is of the share that fails there)
@@ -1180,6 +1188,8 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     out.error = lambda theta: _window_error(
         dist, data, theta[1 : 1 + k], float(theta[0])
     )
+    if on == "quantile" and model.zi and early:
+        out.over_a_range = 0.0
     return out
 
 
