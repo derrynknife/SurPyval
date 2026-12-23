@@ -110,8 +110,14 @@ v0.35 (unreleased)
   likelihood-ratio bounds could be short with no warning: on 8 lives, the 95%
   upper bound on the time by which 80% fail was 28.76, where the region reaches
   29.88. Each now says that it can be, and gives the ``bound_check`` call that
-  shows whether it is. ``fit_best`` sets such a fit aside, so its choice can
-  change. See :doc:`univariate/expo_weibull`.
+  shows whether it is. So does each bound of a fit that ran all the way to the
+  power law ("No finite maximum"): on another 8 lives, the 95% upper bound on
+  the time by which 99% fail is 16.4, where the region reaches 26.5. Past the
+  last failure such a bound on ``sf`` can be 0 at both ends. ``bound_check``
+  cannot hold an upper bound of 0 itself. It called that side open, and now
+  says to hold values above it with ``values=``. ``fit_best`` sets a fit at a
+  local maximum aside, so its choice can change. See
+  :doc:`univariate/expo_weibull`.
 - **A likelihood-ratio bound on a function, at a level that rejects the fit
   itself** (#2083). Where a limit of the family fits better than the estimates
   (an ``ExpoWeibull`` or a ``GeneralizedF`` that warns so), the region is
