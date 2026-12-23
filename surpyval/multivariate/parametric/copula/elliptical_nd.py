@@ -40,7 +40,13 @@ from surpyval.utils.warnings import caller_stacklevel
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
-from .elliptical import StudentT, StudentTCopula
+from .elliptical import (
+    _FAR_T,
+    _GAUSSIAN_NU,
+    StudentT,
+    StudentTCopula,
+    _normal_score,
+)
 
 #: The forms of the correlation matrix.
 STRUCTURES = ("unstructured", "exchangeable")
@@ -186,9 +192,13 @@ class EllipticalCopulaND(Copula):
         return R
 
     def _split(self, params: Any) -> tuple:
-        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula."""
+        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula, and
+        for the t copula where it is the Gaussian to the last digits
+        (``_GAUSSIAN_NU``)."""
         params = onp.asarray(params, dtype=float)
         nu = float(params[-1]) if self.student else None
+        if nu is not None and nu > _GAUSSIAN_NU:
+            nu = None
         return self.correlation(*params), nu
 
     def _at_edge(self, theta: npt.NDArray) -> bool:
@@ -502,6 +512,30 @@ class EllipticalCopulaND(Copula):
             + (nu + 1.0) / 2.0 * onp.sum(onp.log1p(z * z / nu), axis=1)
         )
 
+    def _far_log_density(self, u: Any, R: Any, nu: Any) -> Any:
+        """:meth:`_log_density` of the probabilities ``u`` for the t copula
+        where a quantile's square overflows (a ``nu`` below about 0.07):
+        from the quantiles' logs, each row over its largest."""
+        from ._scores import _t_scores
+
+        p = u.shape[1]
+        if p < 2:
+            return onp.zeros(u.shape[0])
+        sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+        most = size.max(axis=1)
+        with onp.errstate(under="ignore", divide="ignore"):
+            z = sign * onp.exp(size - most[:, None])
+            q = onp.einsum("ij,ij->i", z @ onp.linalg.inv(R), z)
+            joint = onp.logaddexp(0.0, 2.0 * most + onp.log(q / nu))
+            each = onp.logaddexp(0.0, 2.0 * size - onp.log(nu))
+        return (
+            onp.log(poch(nu / 2.0, p / 2.0))
+            - p * onp.log(poch(nu / 2.0, 0.5))
+            - 0.5 * onp.linalg.slogdet(R)[1]
+            - (nu + p) / 2.0 * joint
+            + (nu + 1.0) / 2.0 * onp.sum(each, axis=1)
+        )
+
     def _conditional(
         self, z: Any, R: Any, nu: float | None, O: Any, C: Any
     ) -> tuple:
@@ -528,6 +562,52 @@ class EllipticalCopulaND(Copula):
             nu = nu + len(O)
         return z @ B.T, scale, S / onp.outer(sd, sd), nu
 
+    def _far_log_mass(
+        self, u: Any, lo: Any, hi: Any, R: Any, nu: Any, O: Any, C: Any
+    ) -> npt.NDArray:
+        """The log probability that the coordinates ``C`` lie between the
+        probabilities ``lo`` and ``hi`` given the coordinates ``O`` at the
+        probabilities ``u``, for the t copula where a quantile's square
+        overflows: the limits less :meth:`_conditional`'s mean, over its
+        scale, from the quantiles' logs. The limits are ratios, so each
+        row's quantiles are taken over its largest observed one (or
+        ``sqrt(nu)``, if larger): the scale is then near 1."""
+        from ._scores import _t_scores
+
+        most: Any = 0.0
+        mean: Any = 0.0
+        scale: Any = 1.0
+        S = R[onp.ix_(C, C)]
+        if len(O):
+            sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+            most = onp.maximum(size.max(axis=1), 0.5 * onp.log(nu))[:, None]
+            inv = onp.linalg.inv(R[onp.ix_(O, O)])
+            B = R[onp.ix_(C, O)] @ inv
+            S = S - B @ R[onp.ix_(O, C)]
+            with onp.errstate(under="ignore"):
+                z = sign * onp.exp(size - most)
+                q = onp.einsum("ij,ij->i", z @ inv, z)[:, None]
+                own = nu * onp.exp(-2.0 * most)
+            mean = z @ B.T
+            scale = onp.sqrt(onp.diag(S) * (own + q) / (nu + len(O)))
+        sd = onp.sqrt(onp.diag(S))
+        signs, logs = [], []
+        for p, none in ((lo, 0.0), (hi, 1.0)):
+            inside = onp.where(p == none, 0.5, p)
+            sign, size = _t_scores(_normal_score(inside, 1.0 - inside), nu)
+            size = size - most
+            with onp.errstate(under="ignore", divide="ignore"):
+                near = sign * onp.exp(onp.minimum(size, 700.0)) - mean
+                past = size > 700.0
+                sign = onp.where(past, sign, onp.sign(near))
+                size = onp.where(past, size, onp.log(onp.abs(near)))
+            out = p == none
+            signs.append(onp.where(out, 2.0 * none - 1.0, sign))
+            logs.append(onp.where(out, onp.inf, size - onp.log(scale)))
+        return _log_mass_of_far(
+            signs, logs, S / onp.outer(sd, sd), nu + len(O)
+        )
+
     def _rows_loglik(self, params: Any, dims: list) -> Any:
         R, nu = self._split(params)
         codes = onp.column_stack([d["c"] for d in dims])
@@ -545,8 +625,7 @@ class EllipticalCopulaND(Copula):
             if C.size > _most_censored(self):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
-            out = self._log_density(z, R[onp.ix_(O, O)], nu)
-            out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
+            far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
             if C.size:
                 c = codes[onp.ix_(rows, C)]
                 u = U[onp.ix_(rows, C)]
@@ -554,14 +633,40 @@ class EllipticalCopulaND(Copula):
                 hi_u = onp.where(c == 2, upper[onp.ix_(rows, C)], u)
                 lo = onp.where(c == -1, -onp.inf, self._z(lo_u, nu))
                 hi = onp.where(c == 1, onp.inf, self._z(hi_u, nu))
-                mean, scale, corr, df = self._conditional(z, R, nu, O, C)
-                mass = rectangle(
-                    (lo - mean) / scale,
-                    (hi - mean) / scale,
-                    corr,
-                    df,
+                for end in (lo, hi):
+                    past = onp.isfinite(end) & (onp.abs(end) > _FAR_T)
+                    far = far | past.any(axis=1)
+            if far.any():
+                z = onp.where(far[:, None], 0.0, z)
+            out = self._log_density(z, R[onp.ix_(O, O)], nu)
+            if far.any():
+                # (a t quantile whose square overflows: in logs)
+                out[far] = self._far_log_density(
+                    U[onp.ix_(rows[far], O)], R[onp.ix_(O, O)], nu
                 )
-                out = out + onp.log(onp.clip(mass, _LOG_FLOOR, None))
+            out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
+            if C.size:
+                mean, scale, corr, df = self._conditional(z, R, nu, O, C)
+                lo, hi = (lo - mean) / scale, (hi - mean) / scale
+                if nu is not None:
+                    # (the origin's distance outside the rectangle)
+                    away = onp.maximum(lo, -hi).max(axis=1)
+                    far = far | (away > _FAR_AWAY)
+                    # (worked out in logs below)
+                    lo[far], hi[far] = -onp.inf, onp.inf
+                mass = rectangle(lo, hi, corr, df)
+                mass = onp.log(onp.clip(mass, _LOG_FLOOR, None))
+                if far.any():
+                    mass[far] = self._far_log_mass(
+                        U[onp.ix_(rows[far], O)],
+                        onp.where(c == -1, 0.0, lo_u)[far],
+                        onp.where(c == 1, 1.0, hi_u)[far],
+                        R,
+                        nu,
+                        O,
+                        C,
+                    )
+                out = out + mass
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims)
@@ -931,6 +1036,77 @@ class EllipticalCopulaND(Copula):
             "fit the Gaussian copula instead",
         )
         return True
+
+
+#: Where the origin is outside a rectangle by more than ``_AWAY``, the t
+#: density over it is a power law of the distance to about 1e-10. From
+#: ``_FAR_AWAY`` on, a rectangle's probability is taken by that law:
+#: ``rectangle``'s sum loses the digits of one that holds the origin in
+#: another series (all of them by 1e16).
+_AWAY = 1e5
+_FAR_AWAY = 1e7
+
+
+def _log_mass_of_far(signs: list, logs: list, corr: Any, df: Any) -> Any:
+    """The log of the multivariate t's probability of each rectangle whose
+    limits are ``signs * exp(logs)`` (the lower ones, then the upper, a
+    row per rectangle; an infinite log is no limit), for limits too far
+    out for their squares.
+
+    Far from the origin the density is homogeneous: all the limits of a
+    rectangle that leaves the origin out by a factor ``e^m`` too far are
+    divided by it, which divides its probability by ``e^(m df)``. A limit
+    still past ``_FAR_T`` then has the origin on its near side, and the
+    rectangle is the one without that limit, less the part beyond it."""
+    at = onp.arange(len(logs[0]))
+    # (each rectangle: its row, what it counts for, and its log factor)
+    parts = [(at, onp.ones(at.size), onp.zeros(at.size), *signs, *logs)]
+    done = []
+    while parts:
+        row, count, factor, sl, sh, ll, lh = parts.pop()
+        near = onp.where(sl > 0, ll, onp.where(sh < 0, lh, -onp.inf))
+        m = onp.maximum(near.max(axis=1) - onp.log(_AWAY), 0.0)
+        ll, lh = ll - m[:, None], lh - m[:, None]
+        factor = factor - df * m
+        far = onp.log(_FAR_T)
+        past = onp.hstack(
+            [
+                (sl < 0) & onp.isfinite(ll) & (ll > far),
+                (sh > 0) & onp.isfinite(lh) & (lh > far),
+            ]
+        )
+        split = past.any(axis=1)
+        done.append([v[~split] for v in (row, count, factor, sl, sh, ll, lh)])
+        if not split.any():
+            continue
+        row, count, factor, sl, sh, ll, lh = (
+            v[split] for v in (row, count, factor, sl, sh, ll, lh)
+        )
+        first = past[split].argmax(axis=1)
+        i, D = onp.arange(row.size), sl.shape[1]
+        k, upper = first % D, first >= D
+        whole_l, whole_h = ll.copy(), lh.copy()
+        whole_l[i[~upper], k[~upper]] = onp.inf
+        whole_h[i[upper], k[upper]] = onp.inf
+        parts.append((row, count, factor, sl, sh, whole_l, whole_h))
+        # beyond an upper limit: from it to infinity; beyond a lower one:
+        # from minus infinity to it
+        size = onp.where(upper, lh[i, k], ll[i, k])
+        sl, sh, ll, lh = sl.copy(), sh.copy(), ll.copy(), lh.copy()
+        sl[i, k] = sh[i, k] = onp.where(upper, 1.0, -1.0)
+        ll[i, k] = onp.where(upper, size, onp.inf)
+        lh[i, k] = onp.where(upper, onp.inf, size)
+        parts.append((row, -count, factor, sl, sh, ll, lh))
+    row, count, factor, sl, sh, ll, lh = (
+        onp.concatenate([d[v] for d in done]) for v in range(7)
+    )
+    with onp.errstate(under="ignore"):
+        mass = rectangle(sl * onp.exp(ll), sh * onp.exp(lh), corr, df)
+        most = onp.full(at.size, -onp.inf)
+        onp.maximum.at(most, row, factor)
+        total = onp.zeros(at.size)
+        onp.add.at(total, row, count * mass * onp.exp(factor - most[row]))
+    return most + onp.log(onp.clip(total, _LOG_FLOOR, None))
 
 
 def _where_complete(z: Any, f: Any) -> npt.NDArray:

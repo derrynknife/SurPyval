@@ -89,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -5821,10 +5822,13 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
+        asked = canonical_bound_method(method, (*offered, "exact"))
         if _exact.offers(self) and (
-            # (asked for where it is not built, it is refused with why)
-            _exact.built_for(self, name)
-            or canonical_bound_method(method, ("exact",)) == "exact"
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
@@ -6286,16 +6290,31 @@ class Parametric(
     def _share_bound_instead(self) -> str | None:
         """The ``quantile_cb`` this fit offers which follows the error of
         ``lfp_p`` and ``f0``: the likelihood-ratio bound, else the
-        bootstrap, else none (a model without its data)."""
+        bootstrap, else none (a model without its data). An offset fit
+        whose likelihood still rises towards the first failure is refused
+        the first, and its refits by the second have no maximum either, so
+        there the offset is to be fixed."""
         from surpyval._bootstrap import offered_alternative
 
         def check(method: str) -> None:
             self._refuse_weighted_method(method, bootstrap=True)
             self._bound_kind("quantile_cb", method, bootstrap=True)
 
-        use = offered_alternative(check, ("lr",)) or offered_alternative(
-            check, ("bootstrap",)
-        )
+        use = offered_alternative(check, ("lr",))
+        if use:
+            try:
+                # (the set-up's own warnings are not this bound's)
+                with ignoring_warnings():
+                    self._lr_extended()
+            except ValueError:
+                return (
+                    "The likelihood of this fit still rises as the offset "
+                    "nears the first failure, so no bound of it includes "
+                    "the share's error. Fix the offset, "
+                    "fixed={'gamma': value} in the fit, and use "
+                    "method='lr', which does."
+                )
+        use = use or offered_alternative(check, ("bootstrap",))
         return use and f"Use {use}, which includes the share's error."
 
     def _quantile_cb_discrete(
@@ -7049,6 +7068,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7211,6 +7231,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(
