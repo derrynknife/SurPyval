@@ -319,7 +319,14 @@ _PARAMETERIZATIONS: dict[str, tuple[str, str]] = {
 # logits) for nothing it knows, and fail at its first prediction with a
 # shape error rather than ask for an upgrade. Every other document keeps
 # the schema it had.
-SCHEMA_VERSION = 7
+#
+# Schema 8 is the layout of v0.36, which a v0.35 reader (schema 7)
+# refuses. It is needed by a discrete-time hazard regression fitted by
+# ``fit_tvc`` (``"tvc_subject_ids"``): a v0.35 reader would ignore the
+# entry and resample the rows of one unit as units of their own, too
+# narrow or too wide a bootstrap bound. Every other document keeps the
+# schema it had.
+SCHEMA_VERSION = 8
 
 # The schema of a document that needs more than schema 1 but is not
 # weighted.
@@ -363,6 +370,8 @@ _SCHEMA_ACCELERATED_JOINT = 5
 _SCHEMA_SPLINE_PATH = 6
 # A panel multi-state model with misclassified states (schema 7).
 _SCHEMA_HIDDEN_PANEL = 7
+# A discrete-time hazard regression fitted by ``fit_tvc`` (schema 8).
+SCHEMA_UNIT_ROWS = 8
 
 # The most path parameters a v0.28 joint model may vary between items.
 _MAX_VARYING_V028 = 3
