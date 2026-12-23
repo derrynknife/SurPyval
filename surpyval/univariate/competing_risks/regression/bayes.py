@@ -45,7 +45,7 @@ from surpyval.univariate.competing_risks.parametric.bayes import (
 )
 from surpyval.univariate.regression.life_at import life_at_one_row
 from surpyval.utils.shapes import covariate_rows, keeps_query_shape
-from surpyval.utils.validation import unknown_cause_error
+from surpyval.utils.validation import check_alpha_ci, unknown_cause_error
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The joint draws behind a regression's credible intervals (one from
@@ -99,6 +99,7 @@ class _CauseAt:
         alpha_ci: float = 0.05,
         bound: str = "two-sided",
     ) -> npt.NDArray:
+        check_alpha_ci(alpha_ci)
         x = np.asarray(x, dtype=float)
         flat = np.atleast_1d(x).ravel()
         out = np.asarray(
@@ -111,9 +112,11 @@ class _CauseAt:
     def param_cri(
         self, name: str, alpha_ci: float = 0.05, bound: str = "two-sided"
     ) -> npt.NDArray:
+        check_alpha_ci(alpha_ci)
         return np.asarray(self.fit.param_cri(name, alpha_ci, bound), float)
 
     def summary(self, alpha_ci: float = 0.05) -> str:
+        check_alpha_ci(alpha_ci)
         return str(self.fit.summary(alpha_ci))
 
 
@@ -453,6 +456,7 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
         ``Z``, as :meth:`BayesianCompetingRisks.cri
         <surpyval.univariate.competing_risks.parametric.bayes.BayesianCompetingRisks.cri>`.
         """
+        check_alpha_ci(alpha_ci)
         if self._missing(Z):
             return self._nan(x, (2,) if bound == "two-sided" else ())
         return self._row(Z, "cri(x, row)").cri(x, event, on, alpha_ci, bound)
@@ -468,6 +472,7 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
     ) -> Any:
         """A credible interval on the all-cause B-life of a unit with the
         row ``Z``."""
+        check_alpha_ci(alpha_ci)
         if self._missing(Z):
             two = bound == "two-sided" and not point
             return self._nan(np.atleast_1d(p), (2,) if two else ())
@@ -484,6 +489,7 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
     ) -> npt.NDArray:
         """A credible interval for a parameter of one cause's
         regression."""
+        check_alpha_ci(alpha_ci)
         self._check_event(event)
         return np.asarray(
             self.models[event].param_cri(name, alpha_ci, bound), dtype=float
@@ -491,6 +497,7 @@ class BayesianCompetingRisksRegression(SerialisableMixin):
 
     def summary(self, alpha_ci: float = 0.05) -> str:
         """Each cause's fit in words, one after another."""
+        check_alpha_ci(alpha_ci)
         return "\n\n".join(
             f"Cause {k!r}\n" + str(self.models[k].summary(alpha_ci))
             for k in self.causes

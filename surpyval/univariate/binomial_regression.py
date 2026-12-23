@@ -563,6 +563,7 @@ class BinomialRegressionModel(SerialisableMixin):
         intercept   -4.1434  0.7787 -5.3212  0.0000    -5.6696    -2.6173
         coef_0       0.0686  0.0313  2.1934  0.0283     0.0073     0.1299
         """
+        check_alpha_ci(alpha_ci)
         return wald_summary(self, alpha_ci)
 
     # -- predictions ------------------------------------------------------
@@ -743,6 +744,7 @@ class BinomialRegressionModel(SerialisableMixin):
         ...          method="lr").round(4)
         np.float64(0.1621)
         """
+        check_alpha_ci(alpha_ci)
         on = _ON_ALIASES.get(on, on)
         if on not in _ON:
             raise ValueError(
@@ -792,6 +794,7 @@ class BinomialRegressionModel(SerialisableMixin):
         >>> model.param_cb("coef_0", method="lr").round(4)
         array([0.0099, 0.1342])
         """
+        check_alpha_ci(alpha_ci)
         if isinstance(name, (int, np.integer)) and not isinstance(name, bool):
             index = int(name)
             if not 0 <= index < self.params.size:
@@ -806,7 +809,6 @@ class BinomialRegressionModel(SerialisableMixin):
                 f"name must be one of {self.parameter_names}, got {name!r}."
             )
         if index > 0 and np.isnan(self.params[index]):
-            check_alpha_ci(alpha_ci)
             if bound not in _BOUNDS:
                 raise ValueError(
                     f"bound must be one of {_BOUNDS}, got {bound!r}."

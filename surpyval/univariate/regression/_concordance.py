@@ -19,6 +19,7 @@ from surpyval.utils.removed_names import (
     CONCORDANCE_ESTIMATE_REMOVED,
     RemovedName,
 )
+from surpyval.utils.validation import check_alpha_ci
 
 
 class ConcordanceMixin:
@@ -145,6 +146,7 @@ class ConcordanceMixin:
         >>> round(model.concordance(ties="harrell"), 4)
         0.6369
         """
+        check_alpha_ci(alpha_ci)
         x_arr, c_arr, risk = self._concordance_inputs(x, c, Z)
         if np.isnan(risk).any():
             # A missing covariate leaves a subject's score, and so the

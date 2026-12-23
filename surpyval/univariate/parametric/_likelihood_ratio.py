@@ -42,6 +42,8 @@ from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from ._lr_split_start import SplitStartSearch
+
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -181,7 +183,16 @@ class ParametricProblem(LikelihoodProblem):
         return self.model.dist
 
     def lean_neg_ll(self, lean: tuple, theta: npt.NDArray) -> float:
+        if self._lr_at_an_edge(theta):
+            return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
+
+    def _lr_at_an_edge(self, theta: npt.NDArray) -> bool:
+        """Whether ``theta`` is where the distribution's own likelihood
+        takes a limit its functions refuse to give (a Hypoexponential's
+        rate rounded to 0 or infinity), which the lean one has not."""
+        edge = getattr(self.model.dist, "_lr_at_an_edge", None)
+        return edge is not None and edge(theta)
 
     def limit_fits(self) -> list[LimitFit]:
         """The models the family tends to at the edges of its parameters'
@@ -265,6 +276,9 @@ class ParametricProblem(LikelihoodProblem):
         (``_PsiBoundSearch.dev_grad_u``); only where there is a lean
         likelihood (``_lr_lean_data``)."""
         m = self.model
+        if self._lr_at_an_edge(theta):
+            # (level there, or the likelihood is 0)
+            return np.zeros(np.size(theta))
         return np.asarray(
             _lean_ll_gradient(m.dist, self.lean_data(), theta),
             dtype=float,
@@ -369,7 +383,11 @@ class ParametricProblem(LikelihoodProblem):
         raw = _unguarded(dist, name)
         lo, hi = (float(v) for v in dist.support)
 
+        inside = getattr(dist, "_lr_off_the_edge", None)
+
         def f(x: npt.NDArray, *theta: Any) -> Any:
+            if inside is not None:
+                theta = inside(theta)
             # (False for a missing x, which takes the full path.)
             if (x >= lo).all() and (x <= hi).all():
                 return raw(dist, x, *theta)
@@ -469,6 +487,8 @@ class ParametricSearches(EstimateAtOneHalf):
     they start from is the model's, read as it is when asked; their
     caches are their own (``LikelihoodRatioMixin._lr_searches`` keeps
     them on the model)."""
+
+    _psi_search_class = SplitStartSearch
 
     def __init__(self, model: Any) -> None:
         self.model = model
@@ -1152,7 +1172,9 @@ class LikelihoodRatioMixin:
             return np.ravel(own)
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
-            self._warn_may_be_short(out, f"on '{name}'", alpha_ci, bound)
+            self._warn_may_be_short(
+                out, f"on '{name}'", alpha_ci, bound, function=False
+            )
         return out
 
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
@@ -1177,6 +1199,7 @@ class LikelihoodRatioMixin:
                 alpha_ci,
                 bound,
             )
+            out = self._ends_at_an_edge(out, bound)
             # Up to where the lives start (time 0) the function is known
             start = np.nan if self.offset else float(self.dist.support[0])
             asked = ~(np.ravel(np.asarray(t, dtype=float)) <= start)
@@ -1211,7 +1234,25 @@ class LikelihoodRatioMixin:
                 alpha_ci,
                 bound,
             )
+        out = self._ends_at_an_edge(out, bound)
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        return out
+
+    def _ends_at_an_edge(self, out: Any, bound: str) -> Any:
+        """``out``, a bound on a function, with an upper end above 1e300 as
+        infinite and a lower one below 1e-300 as 0, for a family whose
+        functions are read just off the edges of its parameters
+        (``dist._lr_off_the_edge``): the region is open there, and its end is
+        the function's at the least rate a double holds."""
+        if out is None or not hasattr(self.dist, "_lr_off_the_edge"):
+            return out
+        out = np.array(out, dtype=float)
+        lower = out[..., 0] if bound == "two-sided" else out
+        upper = out[..., 1] if bound == "two-sided" else out
+        if bound != "upper":
+            lower[(lower > 0) & (lower < 1e-300)] = 0.0
+        if bound != "lower":
+            upper[upper > 1e300] = np.inf
         return out
 
     def _lr_out_to_a_second_range(
@@ -1323,6 +1364,7 @@ class LikelihoodRatioMixin:
         alpha_ci: float,
         bound: str,
         most: float = np.inf,
+        function: bool = True,
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
@@ -1330,9 +1372,12 @@ class LikelihoodRatioMixin:
         and on a fit that a limit of the family is better than, or that ran
         off to one (``_below_a_limit``): the check after a search looks
         near the bound and within the limits the search had, so it cannot
-        see it. An end at the edge of its space (``_short_of_its_edge``) is
-        not one that can be short, nor is a one-sided bound at one half,
-        the estimate."""
+        see it. A family says by ``_lr_function_can_be_short`` where the
+        bounds on a ``function`` alone can be short, by the fit's
+        parameters, for a model with an offset, a limited failure
+        population or zero inflation. An end at the edge of its space
+        (``_short_of_its_edge``) is not one that can be short, nor is a
+        one-sided bound at one half, the estimate."""
         from ._bootstrap import _fixed
 
         if (alpha_ci == 0.5 and bound != "two-sided") or not np.any(
@@ -1342,6 +1387,15 @@ class LikelihoodRatioMixin:
         how = "short of the region's extreme"
         says = getattr(self.dist, "_lr_can_be_short", None)
         why = None if says is None else says(_fixed(self))
+        says = getattr(self.dist, "_lr_function_can_be_short", None)
+        if (
+            why is None
+            and function
+            and says is not None
+            # (a plain model's search parts them: ``SplitStartSearch``)
+            and self._lr_extended() is not None
+        ):
+            why = says(self.params)
         if why is None:
             how, why = self._below_a_limit(alpha_ci, bound, how)
         if why is not None:
