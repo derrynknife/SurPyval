@@ -1287,6 +1287,22 @@ class Copula:
                 )
         return params
 
+    def _at_an_end(self, params: Any) -> npt.NDArray:
+        """Whether each parameter is at an end of its family's range that
+        is itself a copula of the family's: a closed one
+        (``closed_bounds``, to within ``_ON_BOUND``) or independence
+        (:meth:`_at_independence`). It has no Wald variance there."""
+        params = onp.atleast_1d(onp.asarray(params, dtype=float))
+        out = self._at_independence(params)
+        for i, name in enumerate(self.parameter_names):
+            if name in self.closed_bounds:
+                for end in self.bounds[i]:
+                    if end is not None:
+                        out[i] |= abs(params[i] - end) <= _ON_BOUND * max(
+                            1.0, abs(end)
+                        )
+        return out
+
     def _fit_margins(self, margins: Any, data: Any) -> list:
         models = []
         for d, margin in enumerate(margins):
