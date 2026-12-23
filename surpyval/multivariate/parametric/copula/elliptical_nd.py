@@ -37,7 +37,7 @@ from surpyval.utils.validation import check_option
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
-from .elliptical import StudentT, StudentTCopula
+from .elliptical import _GAUSSIAN_NU, StudentT, StudentTCopula
 
 #: The forms of the correlation matrix.
 STRUCTURES = ("unstructured", "exchangeable")
@@ -172,9 +172,13 @@ class EllipticalCopulaND(Copula):
         return R
 
     def _split(self, params: Any) -> tuple:
-        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula."""
+        """``(R, nu)``; ``nu`` is ``None`` for the Gaussian copula, and
+        for the t copula where it is the Gaussian to the last digits
+        (``_GAUSSIAN_NU``)."""
         params = onp.asarray(params, dtype=float)
         nu = float(params[-1]) if self.student else None
+        if nu is not None and nu > _GAUSSIAN_NU:
+            nu = None
         return self.correlation(*params), nu
 
     def _at_edge(self, theta: npt.NDArray) -> bool:

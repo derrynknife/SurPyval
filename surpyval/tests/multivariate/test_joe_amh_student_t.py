@@ -632,3 +632,54 @@ def test_data_with_counts_and_truncation():
     assert model.params == pytest.approx(repeated.params, rel=1e-4)
     data = MultivariateSurpyvalData(X, n=n, t=t)
     assert data.N == 200
+
+
+@pytest.mark.parametrize("nu", [1e17, 1e40, 1e100, 1e206, 1e300, 1.7e308])
+def test_a_t_copula_with_no_end_of_nu_is_the_gaussian(nu):
+    """The three-series density overflowed from about ``nu = 1e205`` (a
+    log-likelihood of infinity, which a search takes), and a vine's from
+    1e40 (1e39 a row)."""
+    from surpyval.multivariate.parametric.copula import _scores
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+
+    rng = np.random.default_rng(7)
+    L = np.linalg.cholesky([[1, 0.5, 0.2], [0.5, 1, 0.4], [0.2, 0.4, 1]])
+    x = rng.standard_normal((40, 3)) @ L.T
+    c = np.where(rng.uniform(size=x.shape) < 0.3, 1, 0)
+    margin = surv.Normal.from_params([0.0, 1.0])
+    for t, gaussian, rho in (
+        (StudentT, Gaussian, [0.5]),
+        (
+            for_axes("StudentT", 3, "unstructured"),
+            for_axes("Gaussian", 3, "unstructured"),
+            [0.5, 0.2, 0.4],
+        ),
+    ):
+        D = 2 if len(rho) == 1 else 3
+        for codes in (0 * c, c):
+            data = MultivariateSurpyvalData(x[:, :D], c=codes[:, :D])
+            dims = [
+                t._prepare_dim(margin, *data.dimension(d)) for d in range(D)
+            ]
+            assert t.neg_ll([*rho, nu], dims, data.n) == pytest.approx(
+                gaussian.neg_ll(rho, dims, data.n), rel=1e-12
+            )
+    for f in (_scores.log_pdf, _scores.second_given_first):
+        np.testing.assert_allclose(
+            np.squeeze(f(StudentT, x[:, 0], x[:, 1], [0.5, nu])),
+            np.squeeze(f(Gaussian, x[:, 0], x[:, 1], [0.5])),
+            atol=1e-12,
+        )
+
+
+def test_a_t_copula_of_almost_no_nu_is_never_the_better_fit():
+    """Its quantiles overflow there: at ``nu = 1e-300`` these pairs had a
+    log-likelihood tens of thousands above any other ``nu``'s."""
+    rng = np.random.default_rng(7)
+    x = rng.multivariate_normal([0, 0], [[1, 0.5], [0.5, 1]], size=40)
+    margin = surv.Normal.from_params([0.0, 1.0])
+    data = MultivariateSurpyvalData(x)
+    dims = [StudentT._prepare_dim(margin, *data.dimension(d)) for d in (0, 1)]
+    plain = StudentT.neg_ll([0.5, 5.0], dims, data.n)
+    for nu in (1e-300, 1e-100, 1e-10, 1e-4, 1e-3, 1e-2, 0.1):
+        assert StudentT.neg_ll([0.5, nu], dims, data.n) > plain

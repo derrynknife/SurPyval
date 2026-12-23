@@ -30,6 +30,16 @@ from surpyval.utils.validation import check_option
 _RHO_START = 0.9999
 
 
+#: Above this many degrees of freedom a Student-t copula is evaluated as
+#: its limit: the Gaussian, or the t at this value, the same to the last
+#: digits. The t's own formulas lose them, then overflow (a likelihood of
+#: infinity from ``nu = 1e205``, and in a vine from 1e40).
+_GAUSSIAN_NU = 1e17
+#: Below this ``nu`` the t's quantiles overflow, and its likelihood, which
+#: falls as ``nu`` does, turned back up: no fit is there.
+_LEAST_NU = 1e-3
+
+
 def _one_minus_rho2(rho: float) -> float:
     """``1 - rho**2`` as ``(1 - |rho|)(1 + |rho|)``, accurate however near
     ``|rho|`` is to 1 (``1 - |rho|`` is exact for ``|rho| >= 1/2``), where
@@ -666,6 +676,8 @@ class StudentTCopula(_AnyAxes):
     dependence_limits = {1: "rho tends to 1", -1: "rho tends to -1"}
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
+        if float(params[1]) < _LEAST_NU:
+            return onp.inf
         return _neg_ll_inside(self, params, dims, weights)
 
     @staticmethod
@@ -673,7 +685,7 @@ class StudentTCopula(_AnyAxes):
         u, v = onp.broadcast_arrays(
             onp.asarray(u, dtype=float), onp.asarray(v, dtype=float)
         )
-        return u, v, float(rho), float(nu)
+        return u, v, float(rho), min(float(nu), _GAUSSIAN_NU)
 
     @staticmethod
     def _quantile(nu: float, p: Any, q: Any) -> Any:
