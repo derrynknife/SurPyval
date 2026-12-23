@@ -53,10 +53,13 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     2P))` instead."""
     tmp = Q * Q + 2.0 * P
     delta = np.sqrt(tmp)
-    product = 2.0 / (P * tmp)
-    big = tmp + np.abs(Q) * delta  # no cancellation
-    s_small = 2.0 / big  # the shape on Q's side
-    s_large = product / s_small
+    # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
+    # where Python's floats raise)
+    with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        product = np.divide(2.0, P * tmp)
+        big = tmp + np.abs(Q) * delta  # no cancellation
+        s_small = np.divide(2.0, big)  # the shape on Q's side
+        s_large = product / s_small
     positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
@@ -261,7 +264,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         their log-likelihood is within 0.04 of the limit's there."""
         with onp.errstate(all="ignore"):
             _, s1, s2 = _shapes(float(params[2]), float(params[3]))
-        if 3 in held or not min(s1, s2) > _LARGE_DF:
+        if 3 in held or not onp.fmin(s1, s2) > _LARGE_DF:
             return None
         return onp.array([*params[:3], min(1e-4, 0.3 / n)])
 
@@ -832,7 +835,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         *gg, P = shapes
         with onp.errstate(all="ignore"):
             _, s1, s2 = _shapes(getval(gg[2]), getval(P))
-            near = onp.minimum(getval(s1), getval(s2)) > past
+            # (the larger is nan, inf over inf, at a P below 1e-308)
+            near = onp.fmin(getval(s1), getval(s2)) > past
         if not onp.any(near):
             return own(P)
         from surpyval.univariate.parametric import GeneralizedGamma
@@ -1168,7 +1172,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             c = onp.where(lower, 1.0 - b, betaincinv(s2, s1, s))
             b = onp.where(lower, b, 1.0 - c)
             start = self._from_beta(b, c, mu, sigma, Q, P)
-            near = onp.minimum(s1, s2) > _LARGE_TAILS
+            near = onp.fmin(s1, s2) > _LARGE_TAILS
         if not onp.any(near):
             return start
         from surpyval.univariate.parametric import GeneralizedGamma

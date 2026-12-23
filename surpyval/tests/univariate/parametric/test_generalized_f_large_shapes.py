@@ -16,7 +16,7 @@ from autograd import grad
 from surpyval import GeneralizedF, LogNormal
 from surpyval.univariate.parametric.fitters import mle
 
-_P = [1e-10, 1e-12, 1e-15, 1e-20, 1e-30, 1e-100]
+_P = [1e-10, 1e-12, 1e-15, 1e-20, 1e-30, 1e-100, 1e-200, 1e-320]
 
 
 @pytest.mark.parametrize("P", _P)
@@ -38,8 +38,12 @@ def test_the_quantiles_and_moments_are_the_limits(P):
         GeneralizedF.isf(1.0 - p, *args), limit, rtol=1e-4
     )
     np.testing.assert_allclose(
-        [GeneralizedF.mean(*args), GeneralizedF.moment(2, *args)],
-        [np.exp(2.125), np.exp(4.5)],
+        [
+            GeneralizedF.mean(*args),
+            GeneralizedF.moment(2, *args),
+            GeneralizedF.mrl(5.0, *args),
+        ],
+        [np.exp(2.125), np.exp(4.5), 4.627702530046],
         rtol=1e-8,
     )
 
@@ -100,7 +104,7 @@ def test_a_fit_with_q_held_at_0_ends_at_no_false_maximum(level_fit):
     np.testing.assert_allclose(model.qf(0.9), limit.qf(0.9), rtol=1e-3)
 
 
-@pytest.fixture(scope="module", params=[1e-12, 1e-60])
+@pytest.fixture(scope="module", params=[1e-12, 1e-60, 1e-200])
 def run_to_the_limit(request):
     """A fit whose searches ended where the density has no P, and the
     lognormal's. (They are ended there by hand: where one ends by itself
