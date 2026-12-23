@@ -667,6 +667,17 @@ v0.35 (unreleased)
   says it where its likelihood is seen to rise without limit; a climb that is
   not seen leaves ``"verified"``, and visits on the reset clock, or to a model
   with a state on the way to another, are not looked at.
+- **Likelihood-ratio bounds on truncated data no longer stop short (#2100,
+  #2076).** With ``tl=`` or ``tr=`` the data can also allow a simpler model
+  that the family only tends to, and the search could miss the values that
+  adds, with no warning: on 8 lives a 95% lower bound on ``sf`` was 0.126 where
+  it is 0.050. The likelihood is now followed out to there on the plain
+  distributions and the parametric regressions, and a bound that was short is
+  taken out to where it belongs. Bounds that were right are unchanged, and so
+  is everything on data without truncation; the first bound of a truncated fit
+  takes longer (0.9 s for 0.3 s on a small regression). Not covered yet:
+  additive hazards models, an offset, a limited-failure proportion and zero
+  inflation. See :doc:`Trusting a Bound`.
 
 v0.34 (22 December 2026)
 ------------------------
