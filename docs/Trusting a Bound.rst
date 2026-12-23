@@ -257,7 +257,8 @@ says less.
   behind them are far apart. An ``ExpoWeibull`` fitted to few lives can have a
   second range near a simpler model, a power law. Where the two overlap, the
   bound goes to the end of both; where values between them are rejected, a
-  warning says that there is a second, and gives its ends where it can (#2091).
+  warning says that there is a second, and gives its ends where it can. A bound
+  on one of its parameters ends at the first value rejected as well (#2091).
   On truncated data the same is said where the search had stepped over the
   rejected values into a second range and was brought back. That finds about
   half of such cases. A search that stops at the gap by itself has not seen a

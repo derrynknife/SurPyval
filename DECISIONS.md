@@ -339,6 +339,14 @@ Design decisions made while working on the open issues, with the reason for each
 | Each search far along the region is kept within a box about its start, and started again from its own answer. | proposed | Unboxed, SLSQP leapt over the steep side of the region and never came back, or stopped early and said that it had converged. An answer over the cliff is dropped and the search started again in a box 0.3 times as wide: without that, all the searches could fail on their first step (`sf` 0.1070 for 0.0683 on 13 lives, found in review). | done |
 | Such fits go on saying that a bound can be short. | proposed | A second study (in review) found one end of 546 short, an upper bound on a hazard, by 0.17%. | done |
 
+### An ExpoWeibull's parameter interval stops at a gap (23 Dec 2026, #2091)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A bound on a parameter that went over values the level rejects, to a second range near the power law, is brought back to the first of them, and a warning gives a value in the second range. | coordinator (the rule: the connected range that holds the estimate), proposed (how) | The walk goes in steps: on 185 lives the 80% upper bound on `alpha` was 203.94 for 198.66, and on 15 the lower one on `mu` 0 for 0.0631, in silence. | done |
+| Whether there is a gap is read from the peak, between the fit and the law, of the least deviance at each `beta`: above the critical value, it cuts the region in two. The parameter's own profile at the peak then says whether its values are cut too, and crosses the level between there and the estimate. Only where the level allows the law, on a fit with a maximum. The shared search is not changed. | proposed | On 120 random samples (1440 intervals), 1437 are the same to the last bit and the other three had gone over a gap; a scanned profile, by a likelihood written separately, found no other, and no more time was measured. | done |
+| A walk that stopped at the gap itself is left as it was, and gives no warning of the second range. | proposed | A bound that was right stays as it is and gets no new warning; the page says that an interval is one piece. | done |
+
 ### What the other bootstrap texts name (22 Dec 2026, #2010)
 
 | Decision | By | Reason | Status |

@@ -1049,6 +1049,11 @@ v0.35 (unreleased)
   ran off (#2043).** ``nu`` gets none, with a warning, and every such refit
   counts for the other parameters: one correlation's standard error was 0.017,
   for 0.038.
+- **An ``ExpoWeibull``'s likelihood-ratio interval on a parameter no longer
+  goes over values that the level rejects (#2091).** Near a power law it could
+  step over them to a second range, in silence: on 185 lives the 80% upper
+  bound on ``alpha`` was 203.9 for 198.7. It now ends at the first value
+  rejected, and a warning gives a value in the second range.
 
 v0.34 (22 December 2026)
 ------------------------
