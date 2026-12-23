@@ -2315,6 +2315,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
         check_option("bound", bound, BOUNDS)
         check_option("on", on, CB_ON)
+        asked = alpha_ci, bound
         alpha_ci, bound = signed_side(alpha_ci, bound)
         crit = critical_value(alpha_ci, bound)
         if self._lr_corner(crit):
@@ -2327,10 +2328,16 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if on == "df":
             # (the density is the share times the lives' own)
             return out
-        return self._lr_with_whole_share(out, t, on, alpha_ci, bound)
+        return self._lr_with_whole_share(out, t, on, alpha_ci, bound, asked)
 
     def _lr_with_whole_share(
-        self, out: npt.NDArray, t: Any, on: str, alpha_ci: float, bound: str
+        self,
+        out: npt.NDArray,
+        t: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        asked: tuple[float, str],
     ) -> npt.NDArray:
         """The band ``out`` taken out to the one with a limited share of 1,
         where that is within the level.
@@ -2340,7 +2347,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         bound of 4.5e-10 was 1.45e-9. The models with ``p`` = 1 are those
         without a limited share, whose own band at what their best fit
         leaves of the critical value is the region's there. Asked only of
-        times at which their survival is small enough for it to show."""
+        times at which their survival is small enough for it to show. An end
+        of theirs that is not confirmed is taken where it is further out, and
+        warned of, at the level and side ``asked``."""
         whole = self._lr_whole_share()
         crit = critical_value(alpha_ci, bound)
         if whole is None or not whole[1] < crit:
@@ -2371,15 +2380,22 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         found = onp.reshape(found, (int(small.sum()), -1))
         signs = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(bound, (1.0,))
         moved = False
+        short: set[float] = set()
         for k, sign in enumerate(signs):
             a, b = rows[small, k], found[:, k]
             with np.errstate(invalid="ignore"):
                 further = sign * (b - a) > _LR_MOVED * onp.abs(a)
-            further &= ~onp.isin(
-                onp.arange(a.size), [i for i, side in unsure if side == sign]
-            )
+            short |= {
+                float(t[small][i])
+                for i, side in unsure
+                if side == sign and further[i]
+            }
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
+        if short:
+            warn_unsettled(
+                f"at t = {sorted(short)}", *asked, self._lr_instead()
+            )
         return ends if moved else out
 
     def _summary_with_whole_share(
