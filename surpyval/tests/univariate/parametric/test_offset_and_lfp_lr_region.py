@@ -538,3 +538,24 @@ def test_a_limited_shares_fits_far_from_each_other(
         warnings.simplefilter("error")
         got = model.param_cb(name, alpha_ci=alpha_ci, method="lr")
     assert got[side] == pytest.approx(expected, rel=1e-5)
+
+
+def test_an_offset_whose_far_fits_share_is_below_one_is_open():
+    # The fit's share is 1 to 1e-9 and the best one far out is not. Its
+    # deviance there levels off at 3.055 (a grid and a zoom on a likelihood
+    # apart from the package's), below 3.841.
+    failed = [
+        20.255, 16.903, 22.191, 17.789, 16.85, 23.127, 22.889, 20.148,
+        22.89, 19.634, 23.298, 16.303, 21.319, 18.949, 19.891, 22.365,
+        18.589, 23.939, 21.736, 19.319, 21.998, 21.84, 19.853, 20.048,
+        16.877, 18.101, 21.357, 22.772, 22.162, 23.529, 17.972, 23.58,
+        20.747, 18.496, 22.209, 22.774, 20.991,
+    ]  # fmt: skip
+    still = 62 - len(failed)
+    x = failed + [24.208] * still
+    c = [0] * len(failed) + [1] * still
+    model = sp.LogLogistic.fit(x, c=c, offset=True, lfp=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("gamma", alpha_ci=0.05, method="lr")
+    assert got[0] == -np.inf

@@ -95,6 +95,11 @@ _LR_LEVEL = 0.05
 #: How far below 1 the searches take the limited share.
 _LR_SHARE_HAIR = 1e-9
 
+#: How many times smaller a spread the searches that start from the limited
+#: share that failed also start from: where fewer units fail, those that do
+#: are closer together.
+_LR_TIGHTER = 1.5
+
 #: The gap to the first failure, in ranges of the data, past which the
 #: offset's profile is solved on the family's ridge as well
 #: (``_lr_offset_pass``).
@@ -1064,7 +1069,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             point = theta.copy()
             point[free] = [coords[j].from_u(v) for j, v in zip(free, u)]
             size, sd = ridge[0](*point[self._core_idx])
-            point[self._core_idx] = ridge[1](size, sd / 1.5)
+            point[self._core_idx] = ridge[1](size, sd / _LR_TIGHTER)
             out = onp.array([coords[j].to_u(point[j]) for j in free])
             return out if onp.isfinite(out).all() else u
 
@@ -1516,8 +1521,12 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             starts = [onp.array([0.0, 0.0, *at])]
             share = self._lr_failed_share()
             if share is not None:
-                starts.append(starts[0].copy())
-                starts[1][2] = coords[extra[0]].to_u(share)
+                # (and closer together, as in ``_lr_lower_branch``: from the
+                # fit's spread the share can go back to 1)
+                for shift in (0.0, -float(onp.log(_LR_TIGHTER))):
+                    start = starts[0].copy()
+                    start[1:3] = shift, coords[extra[0]].to_u(share)
+                    starts.append(start)
             with np.errstate(all="ignore"), ignoring_warnings():
                 found = [
                     minimize(
