@@ -632,15 +632,16 @@ def test_a_share_found_only_on_a_second_walk_warns(
     assert got[0] == pytest.approx(expected, rel=1e-4)
 
     walk = ExtendedLikelihoodRatio._lr_extended_side
+    failed_walks = []
 
-    def kept_near_fails(self, idx, crit, direction):
-        kept_near = self.__dict__.get("_lr_offset_floor") is not None
-        if kept_near and direction < 0:
+    def first_walk_fails(self, idx, crit, direction):
+        if direction < 0 and not failed_walks:
+            failed_walks.append(idx)
             return np.nan
         return walk(self, idx, crit, direction)
 
     monkeypatch.setattr(
-        ExtendedLikelihoodRatio, "_lr_extended_side", kept_near_fails
+        ExtendedLikelihoodRatio, "_lr_extended_side", first_walk_fails
     )
     model = sp.Weibull.fit(x, c=c, offset=True, lfp=True)
     with pytest.warns(RuntimeWarning) as caught:

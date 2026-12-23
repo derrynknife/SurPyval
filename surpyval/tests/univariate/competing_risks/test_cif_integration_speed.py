@@ -20,6 +20,7 @@ from scipy.integrate import quad_vec
 
 import surpyval as sp
 from surpyval.life_models import GeneralLogLinear as GLL
+from surpyval.life_models import Power
 from surpyval.univariate.competing_risks import (
     ParametricCompetingRisks,
     ParametricCompetingRisksRegression,
@@ -35,6 +36,7 @@ from surpyval.univariate.competing_risks.regression import (
     parametric_competing_risks_regression as pcrr,
 )
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
 
 
 def _reference(model, t, event):
@@ -455,7 +457,15 @@ SHARED_MODELS_1898: dict[str, Callable] = {
             "LogisticPO",
             "NormalPO",
             "WeibullPO",
+            "ExponentialAH",
         )
+    },
+    # (an accelerated life model at one row is its distribution, #1956)
+    **{
+        f"{name}, accelerated life": functools.partial(
+            _regression, sp.AcceleratedLife(getattr(sp, name), GLL)
+        )
+        for name in ("Exponential", "Gamma", "LogNormal", "Normal", "Weibull")
     },
 }
 
@@ -472,12 +482,16 @@ def test_a_shared_cause_gives_each_value_the_same_alone(name):
     assert _assembly.shares_evaluations(model)
     if isinstance(model, sp.Parametric):
         qf, sf = model.qf, model.sf
-        alone_qf = qf
+        alone_qf, alone_sf = qf, sf
     else:
         # (as the regression's incidence takes them, against qf itself)
         qf = pcrr._quantile_at(model, ROW_1898)
         alone_qf = functools.partial(model.qf, Z=ROW_1898)
-        sf = functools.partial(model.sf, Z=ROW_1898)
+        if model.kind == ACCELERATED_LIFE:
+            # (its ``qf`` is solved for: compared to its tolerance below)
+            alone_qf = qf
+        sf = pcrr._survival_at(model, ROW_1898)
+        alone_sf = functools.partial(model.sf, Z=ROW_1898)
     rng = np.random.default_rng(1898)
     p = rng.permutation(
         np.concatenate(
@@ -495,7 +509,76 @@ def test_a_shared_cause_gives_each_value_the_same_alone(name):
         # (the times the integral asks for, and some past them)
         x = np.concatenate([q, 3.0 * q[:40], [0.0, 1e300, np.inf]])
         np.testing.assert_array_equal(q, _one_at_a_time(alone_qf)(p))
-        np.testing.assert_array_equal(sf(x), _one_at_a_time(sf)(x))
+        np.testing.assert_array_equal(sf(x), _one_at_a_time(alone_sf)(x))
+
+
+@pytest.mark.parametrize("name", ["Exponential", "LogNormal", "Weibull"])
+def test_an_accelerated_life_quantile_is_the_solved_one(name):
+    # #1956: at one row the distribution's own quantile, where ``qf``
+    # solves for it to a relative 1e-12.
+    model = _regression(sp.AcceleratedLife(getattr(sp, name), GLL))
+    p = np.array([0.0, 1e-9, 0.01, 0.3, 0.5, 0.9, 1 - 1e-9, 1.0])
+    np.testing.assert_allclose(
+        pcrr._quantile_at(model, ROW_1898)(p),
+        model.qf(p, ROW_1898),
+        rtol=1e-11,
+    )
+
+
+@pytest.mark.parametrize("model", ["additive", "accelerated"])
+def test_issue_1956_regression_causes_with_a_closed_form(model):
+    # Constant hazards h_a and h_b at a row: the incidence of a cause is
+    # h_k / h (1 - exp(-h t)). Each asked for many nodes at once: an
+    # additive hazards cause was asked for one a call (0.25 s an
+    # incidence, 200 s a likelihood-ratio band), an accelerated life one
+    # solved for each of them too (2 s an incidence).
+    rng = np.random.default_rng(1956)
+    Z = rng.uniform(0.5, 1.5, (150, 1))
+    t_a = rng.exponential(10 / (1 + Z[:, 0]))
+    t_b = rng.exponential(12, 150)
+    fitter = {
+        "additive": sp.ExponentialAH,
+        "accelerated": sp.AcceleratedLife(sp.Exponential, Power),
+    }[model]
+    fitted = _fitted(
+        ParametricCompetingRisksRegression,
+        x=np.minimum(t_a, t_b),
+        Z=Z,
+        e=np.where(t_a < t_b, "a", "b").astype(object),
+        model=fitter,
+    )
+    for m in fitted.models.values():
+        assert _assembly.shares_evaluations(m)
+    t = np.array([0.1, 2.0, 9.0, 60.0])
+    for z in (0.6, 1.0, 1.4):
+        at = np.array([[z]])
+        h = {
+            k: float(m.hf(np.array([1.0]), at)[0])
+            for k, m in fitted.models.items()
+        }
+        total = sum(h.values())
+        for k in "ab":
+            np.testing.assert_allclose(
+                fitted.cif(t, at, k),
+                -h[k] / total * np.expm1(-total * t),
+                rtol=1e-11,
+            )
+
+
+def test_issue_1956_a_row_outside_an_additive_causes_support():
+    # lambda + beta'Z < 0: no closed form, and ``sf`` and ``qf`` are asked
+    # as the model answers them there (nan).
+    model = _regression(sp.ExponentialAH, 1)
+    rate, beta = model.params
+    at = np.array([[-2.0 * rate / beta]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for got, want in (
+            (pcrr._survival_at(model, at), model.sf),
+            (pcrr._quantile_at(model, at), model.qf),
+        ):
+            v = np.array([0.2, 0.7])
+            np.testing.assert_array_equal(got(v), want(v, at))
 
 
 @pytest.mark.parametrize(
@@ -510,11 +593,9 @@ def test_a_shared_cause_gives_each_value_the_same_alone(name):
         lambda: _DecoratedWeibull("W").from_params([10.0, 1.5]),
         _instance_override,
         lambda: _regression(sp.WeibullAH),
-        # (solved for: a small hazard ratio, a baseline with no closed form,
-        # an accelerated life model)
+        # (solved for: a small hazard ratio, a baseline with no closed form)
         lambda: sp.LogNormal.from_params([1.0, 0.5], hr=0.01),
         lambda: _regression(sp.PH(sp.ExpoWeibull), 1),
-        lambda: _regression(sp.AcceleratedLife(sp.Weibull, GLL), 1),
     ],
 )
 def test_any_other_cause_is_asked_one_value_at_a_time(build):
