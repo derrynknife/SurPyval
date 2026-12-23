@@ -46,7 +46,13 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.warnings import ignoring_warnings
 
-from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
+from ._coverage_check import (
+    BOUND_METHOD,
+    FUNCTIONS,
+    ON,
+    _is_regression,
+    check_points,
+)
 from ._function_check import (
     LEVEL,
     OFFSETS,
@@ -991,14 +997,6 @@ def _high(value: Any) -> float:
 
 
 # -- what can be checked ----------------------------------------------------
-
-
-def _is_regression(model: Any) -> bool:
-    from surpyval.univariate.regression.parametric_regression_model import (
-        ParametricRegressionModel,
-    )
-
-    return isinstance(model, ParametricRegressionModel)
 
 
 def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
