@@ -48,14 +48,18 @@ from surpyval.utils.warnings import ignoring_warnings
 
 from ._coverage_check import BOUND_METHOD, FUNCTIONS, ON, check_points
 from ._function_check import (
+    KNOWN,
     LEVEL,
+    NO_DIGITS,
     OFFSETS,
     FunctionProblem,
+    NotKnown,
     NotMet,
     Refit,
     _at,
     plain_problem,
     regression_problem,
+    rows_error,
 )
 
 if TYPE_CHECKING:
@@ -660,6 +664,8 @@ def _hold_function(
     point it reached."""
     try:
         found = problem.hold(value, near)
+    except NotKnown:
+        return _Held(np.inf, message=NO_DIGITS)
     except NotMet:
         return _Held(
             np.inf,
@@ -695,7 +701,10 @@ def _nearer_a_limit(
 
 def _wider(problem: FunctionProblem, value: float, best: _Held) -> _Held:
     """The better of ``best`` and the refits started further out."""
-    wide = problem.hold_wide(value)
+    try:
+        wide = problem.hold_wide(value)
+    except NotKnown:
+        return best
     if wide is None or wide.neg_ll > best.neg_ll:
         return best
     return _held_function(wide)
@@ -1043,6 +1052,14 @@ def _regression_problem(model: Any, x: str) -> _Problem:
     lean[index] = 1.0
     ranges = [(_low(a), _high(b)) for a, b in model.parameter_bounds]
 
+    def lost(found: Any) -> bool:
+        """Whether the likelihood is not known at a fit's parameters."""
+        rows_at = centred_copy(data, found.center) if centred else data
+        at = found._eval_params()
+        return not rows_error(model.model, rows_at, at) <= KNOWN
+
+    known_at_fit = not lost(model)
+
     def fit(value: float, start: Any) -> Any:
         begin = np.array((start or model)._eval_params(), dtype=float)
         at = begin + (value - begin[index]) * lean
@@ -1059,7 +1076,10 @@ def _regression_problem(model: Any, x: str) -> _Problem:
         with covariate_columns(
             model.feature_names, Z, getattr(model, "_model_spec", None)
         ):
-            return call(Z=Z, fixed={**held, x: value}, **kwargs, **more)
+            found = call(Z=Z, fixed={**held, x: value}, **kwargs, **more)
+        if known_at_fit and lost(found):
+            raise ValueError(NO_DIGITS)
+        return found
 
     starts = (None, model) if takes_init and not nothing_free else (None,)
     return _Problem(estimate, _low(low), _high(high), fit, starts)

@@ -16,7 +16,8 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import minimize, minimize_scalar
-from scipy.special import gamma
+from scipy.special import gamma, log_ndtr
+from scipy.stats import norm
 
 import surpyval as surv
 from surpyval._likelihood_ratio import check as after_search
@@ -634,3 +635,83 @@ def test_a_bound_it_does_not_take_is_not_sent_here():
     counts = surv.Poisson.fit([1, 2, 2, 3, 5, 4])
     assert advice(counts, "quantile", 0.5, 0.05, "two-sided") is None
     assert advice(counts, "ff", 3, 0.05, "two-sided")
+
+
+def test_issue_2043_a_regressions_windows_without_their_digits():
+    # With the quantile held far out every life is long past its window, whose
+    # probability, a difference of two values of ff that are 1 to the last
+    # digit, was taken as the smallest number there is: a "better fit", by
+    # 1,336 in the drop.
+    x = [5.413, 26.348, 6.311, 7.156, 8.864, 1.67, 7.091, 5.369, 5.19]
+    x += [12.248, 21.364, 5.901, 4.299, 5.397, 25.767, 5.828, 12.677]
+    x += [6.791, 5.771, 6.568, 2.71]
+    z = [-0.609, -1.38, 0.765, -0.538, -0.393, -1.247, -1.087, 0.682]
+    z += [-1.383, 0.485, 1.23, -1.617, 0.683, 0.011, -1.349, -2.592, 1.471]
+    z += [0.275, 0.705, 0.682, 0.936]
+    tl = [3.423, 2.848, 1.267, 3.362, 2.255, 1.1, 2.45, 3.478, 4.947]
+    tl += [2.176, 3.543, 0.615, 0.019, 4.004, 2.966, 3.533, 3.366, 4.46]
+    tl += [1.194, 1.135, 2.006]
+    tr = [16.557, 37.239, 36.112, 50.415, 50.715, 20.293, 30.894, 43.706]
+    tr += [40.981, 13.452, 43.815, 28.437, 32.955, 26.129, 34.546, 38.569]
+    tr += [32.416, 16.505, 16.748, 24.592, 49.032]
+    Z = np.reshape(z, (-1, 1))
+    model = surv.LogNormalAFT.fit(x, Z, tl=tl, tr=tr)
+    base = model.neg_ll()
+
+    def exact(theta):
+        # (a window from the smaller tail, by its log)
+        mu, sigma, beta = theta
+        a, b = ((np.log(v) - mu + beta * Z[:, 0]) / sigma for v in (tl, tr))
+        flip = a > 0
+        a, b = np.where(flip, -b, a), np.where(flip, -a, b)
+        low, high = log_ndtr(a), log_ndtr(b)
+        window = high + np.log(-np.expm1(low - high))
+        u = (np.log(x) - mu + beta * Z[:, 0]) / sigma
+        return -np.sum(norm.logpdf(u) - np.log(sigma * np.array(x)) - window)
+
+    assert exact(model.params) == pytest.approx(base, rel=1e-10)
+    row = np.array([[-0.2]])
+    problem = _function_check.regression_problem(model, "quantile", 0.1, row)
+    try:
+        held = problem.hold(1e18)
+    except _function_check.NotKnown:
+        pass  # (an answer too)
+    else:
+        # A point whose likelihood is right, and no maximum that is verified
+        theta = problem.surface.theta(held.z)
+        assert exact(theta) == pytest.approx(held.neg_ll, abs=1e-4)
+        assert not held.verified and held.neg_ll > base
+    # A coefficient held far out, by the ordinary fit: 28,091 in the drop
+    refits = _bound_check._regression_problem(model, "coef_0")
+    with pytest.raises(ValueError, match="has lost its digits"):
+        refits.fit(10.0, None)
+    assert refits.fit(0.0, None).neg_ll() > base
+
+
+def test_issue_2043_the_error_of_a_regressions_windows():
+    # Against the windows' exact probabilities, truncated and interval rows
+    x = np.array([[3.0, 3.0], [4.0, 5.0], [6.0, 6.0], [2.0, 2.0], [5.0, 7.0]])
+    x = np.vstack([x, [[4.5, 4.5], [3.3, 3.3]]])
+    Z = np.array([0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0])[:, None]
+    model = surv.WeibullPH.fit(x, Z, tl=np.full(7, 1.0), tr=np.full(7, 9.0))
+    data = model.data
+
+    def error(alpha):
+        theta = np.array([alpha, 1.0, 0.0])
+        return _function_check.rows_error(model.model, data, theta)
+
+    def true(alpha):
+        # (the rows' windows are exp(-a / alpha) - exp(-b / alpha))
+        ends = [(1.0, 9.0)] * 7 + [(4.0, 5.0), (5.0, 7.0)]
+        out = 0.0
+        for a, b in ends:
+            known = -a / alpha + np.log(-np.expm1(-(b - a) / alpha))
+            F = -np.expm1(-np.array([a, b]) / alpha)
+            out += abs(np.log(F[1] - F[0]) - known)
+        return out
+
+    assert error(5.0) < 1e-13
+    for alpha in (0.4, 0.2, 0.15, 0.13):
+        assert true(alpha) <= error(alpha)
+    assert error(0.13) > 1e-5 > error(0.4)
+    assert not error(0.02) < np.inf

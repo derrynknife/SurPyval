@@ -139,8 +139,21 @@ def coordinate(
     return Coordinate(index, low, high, False)
 
 
+#: What a refit that cannot be judged says (:class:`NotKnown`).
+NO_DIGITS = (
+    "the likelihood of the truncated or interval-censored rows cannot be "
+    "computed there: the probability of a row's window is a difference that "
+    "has lost its digits, so whether the value is allowed is not known"
+)
+
+
 class NotMet(Exception):
     """No parameters found at which the function is the value held."""
+
+
+class NotKnown(NotMet):
+    """No refit was found with the function at its value where the
+    likelihood is known (``KNOWN``)."""
 
 
 @dataclass
@@ -724,6 +737,10 @@ class FunctionProblem:
         self.known = False
         #: How far off the likelihood can be at given parameters
         self.error: Callable[[npt.NDArray], float] = lambda theta: 0.0
+        #: Whether a refit that ends where it is not known is made again
+        #: where it is (a regression's, whose windows are taken from ``ff``
+        #: alone, and are lost much nearer the estimate)
+        self.guarded = False
 
     @property
     def surface(self) -> _Surface:
@@ -751,13 +768,51 @@ class FunctionProblem:
             surface, gap = self.surface, self._gap(value)
             surface.spent = 0
             if near is not None:
-                surface.fresh()
-                at = surface.restore(gap, near)
-                return surface.descend(gap, at, ITERATIONS, False)
-            best = self._best(gap, self._starts(value, gap))
+
+                def followed() -> Refit:
+                    surface.fresh()
+                    at = surface.restore(gap, near)
+                    return surface.descend(gap, at, ITERATIONS, False)
+
+                best = self._where_known(followed)
+            else:
+                best = self._where_known(
+                    lambda: self._best(gap, self._starts(value, gap))
+                )
         if best is None:
             raise NotMet
         return best
+
+    def _where_known(self, search: Callable[[], Refit | None]) -> Refit | None:
+        """The refit that ``search`` finds; where the likelihood is not
+        known there (``KNOWN``), of a ``guarded`` problem, the one it finds
+        with no likelihood at such places. That one is no verified maximum,
+        as a better can be among them."""
+        surface, found = self.surface, search()
+
+        def lost(theta: npt.NDArray) -> bool:
+            return not self.error(theta) <= KNOWN
+
+        if (
+            not self.guarded
+            or found is None
+            or not lost(surface.theta(found.z))
+            or lost(surface.theta(surface.start))
+        ):
+            return found
+        plain = surface.neg_ll
+        surface.spent = 0
+        surface.neg_ll = lambda theta: np.inf if lost(theta) else plain(theta)
+        try:
+            found = search()
+        except NotMet:
+            found = None
+        finally:
+            surface.neg_ll = plain
+        if found is None or not np.isfinite(found.neg_ll):
+            raise NotKnown
+        found.verified = False
+        return found
 
     def highest(self, times: int = 1) -> Refit | None:
         """The likelihood's own maximum with nothing held, or the level it
@@ -789,7 +844,9 @@ class FunctionProblem:
     def hold_wide(self, value: float) -> Refit | None:
         """The best of the refits started further out."""
         with ignoring_warnings(), np.errstate(all="ignore"):
-            return self._best(self._gap(value), self.surface.around(FAR))
+            return self._where_known(
+                lambda: self._best(self._gap(value), self.surface.around(FAR))
+            )
 
     def hold_elsewhere(
         self,
@@ -1042,6 +1099,29 @@ def _window_error(
     return total
 
 
+def rows_error(model: Any, data: Any, theta: npt.NDArray) -> float:
+    """:func:`_window_error` of a regression: how far off its negative
+    log-likelihood of ``data`` can be at ``theta``. Its likelihood takes a
+    window as the difference of two values of ``ff``, whichever is the
+    smaller."""
+    total = 0.0
+    for low, high, n, Z in (
+        (data.x_tl, data.x_tr, data.n_t, data.Z_t),
+        (data.x_il, data.x_ir, data.n_i, data.Z_i),
+    ):
+        both = np.isfinite(low) & np.isfinite(high)
+        if not both.any():
+            continue
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            F0, F1 = (
+                np.asarray(model.ff(v[both], Z[both], *theta), dtype=float)
+                for v in (low, high)
+            )
+            lost = 4.0 * np.finfo(float).eps * F1 / np.abs(F1 - F0)
+        total += float(np.sum(np.asarray(n)[both] * lost))
+    return total if total >= 0 else np.inf
+
+
 def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     """The held refits of a function of a ``Parametric`` model, over every
     parameter that was estimated: the distribution's, the offset, the
@@ -1269,9 +1349,12 @@ def regression_problem(
     estimate = _estimate(call, at, on, x)
     if on == "mean":
         call = _with_quick_mean(call, at, low, row)
-    return _problem(
+    out = _problem(
         on, x, estimate, low, (start, end), neg_ll, at, coordinates, call
     )
+    out.error = lambda theta: rows_error(model.model, data, theta)
+    out.guarded = True
+    return out
 
 
 def _with_quick_mean(
