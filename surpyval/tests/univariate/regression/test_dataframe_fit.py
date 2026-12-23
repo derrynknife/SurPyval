@@ -421,7 +421,7 @@ def test_prediction_blames_the_text_that_fails():
             model.sf(5.0, df.head(3).assign(load=load))
 
 
-# -- text that spells numbers --------------------------------------------------
+# -- text that spells numbers -----------------------------------------------
 
 
 def _spelt_frame():
