@@ -31,7 +31,11 @@ from surpyval.utils.dataframe import fit_from_columns
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
-from surpyval.utils.validation import check_bound_method, check_option
+from surpyval.utils.validation import (
+    check_bound_method,
+    check_option,
+    warn_past_tested,
+)
 
 _CLOCKS = ("forward", "reset")
 _METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -1914,6 +1918,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([0.785, 0.829])
         """
         method = self._bound_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             return self._bounds_by(
@@ -2039,6 +2044,7 @@ class ParametricMultiState(_ParametricMultiStateBase):
         array([105.7, 115. ])
         """
         method = self._bound_method("length_of_stay_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
         if method != "wald":
             return self._bounds_by(
@@ -2986,6 +2992,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         array([0.807, 0.86 ])
         """
         method = self._bound_method("cb", method)
+        warn_past_tested(alpha_ci, method)
         bound_type = check_bound_args(alpha_ci, bound, bound_type, self)
         if method != "wald":
             return self._bounds_by(
@@ -3091,6 +3098,7 @@ class ParametricMultiStateRegression(_ParametricMultiStateBase):
         bootstrap's.
         """
         method = self._bound_method("length_of_stay_cb", method)
+        warn_past_tested(alpha_ci, method)
         check_bound_args(alpha_ci, bound, "log-log")
         if method != "wald":
             return self._bounds_by(

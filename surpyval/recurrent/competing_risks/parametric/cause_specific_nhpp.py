@@ -73,6 +73,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     unknown_cause_error,
+    warn_past_tested,
 )
 from surpyval.utils.warnings import ignoring_warnings, warn_no_covariance
 
@@ -926,6 +927,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
             exact="an exact cif_cb is built for an HPP cause (its rate's "
             "interval times x)",
         )
+        warn_past_tested(alpha_ci, method)
         if method == "exact":
             return self.models[event].cif_cb(x, alpha_ci, bound, "exact")
         if method != "wald":
@@ -1007,6 +1009,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """
         self._check_cause(event)
         method = self._rate_method("iif_cb", method, event)
+        warn_past_tested(alpha_ci, method)
         if method not in ("wald", "exact"):
             return self.models[event].iif_cb(
                 x, alpha_ci, bound, method, n_boot, random_state
@@ -1324,6 +1327,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         """
         self._check_cause(event)
         method = self._rate_method("mtbf_cb", method, event)
+        warn_past_tested(alpha_ci, method)
         if method not in ("wald", "exact"):
             return self.models[event].mtbf_cb(
                 x, alpha_ci, bound, method, n_boot, random_state
@@ -1403,6 +1407,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         2.936
         """
         method = self._kind("total_cif_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method != "wald":
@@ -1472,6 +1477,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([0.0221, 0.1415])
         """
         method = self._kind("total_iif_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method != "wald":
@@ -1542,6 +1548,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         array([ 7.07, 45.25])
         """
         method = self._kind("total_mtbf_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         check_alpha_ci(alpha_ci)
         check_option("bound", bound, BOUNDS)
         if method != "wald":

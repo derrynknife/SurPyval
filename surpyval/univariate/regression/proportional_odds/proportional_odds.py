@@ -118,6 +118,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 
 from .._aliasing import (
@@ -1144,6 +1145,7 @@ class ProportionalOddsModel(
         method = check_bound_method(
             self, "param_cb", method, offered, **reasons
         )
+        warn_past_tested(alpha_ci, method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(

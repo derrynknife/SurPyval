@@ -131,6 +131,7 @@ from surpyval.utils.validation import (
     check_bound_method,
     check_option,
     no_covariance_error,
+    warn_past_tested,
 )
 
 from .._aliasing import (
@@ -1104,6 +1105,7 @@ class IntervalCoxPHModel(
             )
         check_option("bound", bound, BOUNDS)
         method = bound_method(self, "param_cb", method)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,

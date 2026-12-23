@@ -25,6 +25,7 @@ from collections.abc import Callable
 from typing import Any, TypeVar
 
 from surpyval.utils.removed_names import RemovedName, removed_message
+from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -190,6 +191,10 @@ def penalty_argument(
                 )
             if not use_firth:
                 call.update(penalty)
+            elif call.get("profile", True):
+                # (Firth's intervals; here is where the user's call comes)
+                level = call.get("alpha_ci", 0.05)
+                warn_past_tested(level, "lr", instead=ask_for_99_percent)
             return getattr(owner, target)(**call)
 
         params = list(signature.parameters.values())

@@ -981,7 +981,9 @@ turnbull_estimator, hr
             maximum = "no finite maximum"
         # And any search that found a parameter running off (``mle``,
         # #584), where the family has not said so in its own words above.
-        runaway = results.pop("_runaway", [])
+        # Or that ended, verified, with one on its way to 0 (#2098).
+        falling = results.pop("_falling_to_0", [])
+        runaway = results.pop("_runaway", []) or falling
         limits = results.pop("_runaway_limits", {})
         by_limit = results.pop("_runaway_by_limit", False)
         if runaway and maximum != "no finite maximum":

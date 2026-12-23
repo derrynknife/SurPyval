@@ -19,6 +19,7 @@ from surpyval._likelihood_ratio import engine, search
 from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval._likelihood_ratio.search import _LRCoord, critical_value
 from surpyval.tests._helpers import (
+    PAST_TESTED,
     fresh_conformance_fit,
     lift_weibull_ah_lr_gap,
 )
@@ -484,7 +485,8 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         got = model.param_cb("mu", alpha_ci=1e-10, method="lr")
-    messages = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    messages = [m for m in said if PAST_TESTED not in m]
     assert len(messages) == 1
     assert "lower bound on 'mu'" in messages[0]
     assert "rose above the fitted maximum" in messages[0]
@@ -494,7 +496,8 @@ def test_a_side_levelling_off_to_a_limit_is_the_edge():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         offset = model.param_cb("gamma", alpha_ci=1e-10, method="lr")
-    messages = [str(w.message) for w in caught]
+    said = [str(w.message) for w in caught]
+    messages = [m for m in said if PAST_TESTED not in m]
     assert len(messages) == 1 and "upper bound on 'gamma'" in messages[0]
     assert got.tolist() == [-np.inf, np.inf]
     assert offset[0] == -np.inf
@@ -848,6 +851,7 @@ def test_a_side_running_to_a_limit_is_decided_by_it(
     model = fresh_conformance_fit(name)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", PAST_TESTED)
         got = model.param_cb(
             param, alpha_ci=alpha_ci, bound=bound, method="lr"
         )

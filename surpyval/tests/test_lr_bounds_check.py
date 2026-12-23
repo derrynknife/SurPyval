@@ -268,9 +268,10 @@ def test_a_call_that_catches_everything_is_stopped(lr, one_level, monkeypatch):
     )
 
 
-def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
+def test_the_known_limits_are_no_wider_than_written(lr):
     offset = lr.draw_case(1, index_of(lr, "Weibull offset", "random"))
     plain = lr.draw_case(1, index_of(lr, "Weibull", "random"))
+    truncated = lr.draw_case(1, index_of(lr, "Weibull", "truncated"))
     ran_off = ["No finite maximum: the Weibull likelihood keeps increasing"]
 
     def known(case, got, said=()):
@@ -285,6 +286,8 @@ def test_the_known_limit_of_an_offset_is_no_wider_than_written(lr):
     assert known(offset, 97.4, ran_off)
     assert not known(offset, 90.0, ran_off)
     assert not known(plain, 99.85)
+    assert known(truncated, 60.0)
+    assert not known(truncated, 100.15)
 
 
 def test_a_seed_draws_the_same_data_and_the_printed_code_fits_it(lr):

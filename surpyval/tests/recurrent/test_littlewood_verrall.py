@@ -23,6 +23,7 @@ from surpyval.recurrent import (
     MusaOkumoto,
     compare_predictions,
 )
+from surpyval.tests._helpers import PAST_TESTED
 
 TRUTH = [3.0, 10.0, 2.0]
 
@@ -486,6 +487,7 @@ def test_beta_sides_against_the_limits_signs_run_to_it_held():
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", PAST_TESTED)
         # below crit at every level: the edge, without a warning
         assert model.param_cb("beta0", 0.01, "lower", "lr") == -np.inf
         # 13.94 is below 1e-10's 41.82, above 0.01's 6.63: the edge, and

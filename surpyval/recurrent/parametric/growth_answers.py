@@ -20,7 +20,7 @@ from surpyval.utils.linalg import (
     delta_method_se,
     log_transformed_cb,
 )
-from surpyval.utils.validation import BOUNDS, check_option
+from surpyval.utils.validation import BOUNDS, check_option, warn_past_tested
 
 # The bound on a falling function of f that a bound on f gives.
 _OPPOSITE = {"two-sided": "two-sided", "lower": "upper", "upper": "lower"}
@@ -236,6 +236,7 @@ class GrowthAnswersMixin:
         self._require_finite_total("remaining_faults_cb")
         self._check_inference()
         method = self._bound_kind("remaining_faults_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         shape = np.shape(x)
         flat = np.atleast_1d(np.asarray(x, dtype=float)).reshape(-1)
 
@@ -364,6 +365,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind("expected_events_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         lo, hi = self._stretch(start, end)
         cb = self._gained_cb(
             lo.reshape(-1),
@@ -585,6 +587,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind("next_failure_sf_cb", method, ("wald",))
+        warn_past_tested(alpha_ci, method)
         values = self._ahead(x)
         now = self._ages(age)
         flat = np.atleast_1d(values).reshape(-1)
@@ -842,6 +845,7 @@ class GrowthAnswersMixin:
         check_option("bound", bound, BOUNDS)
         self._check_inference()
         method = self._bound_kind(name, method, ("wald",))
+        warn_past_tested(alpha_ci, method, depth=1)
         if method != "wald":
             return self._time_other_cb(
                 level, mission, alpha_ci, bound, method, n_boot, random_state

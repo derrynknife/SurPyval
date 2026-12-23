@@ -431,11 +431,24 @@ def _plain_value(value: Any) -> str:
 # not callers in their own right.
 _WRAPPER_MODULES = ("shapes.py", "deprecation.py")
 
+# The code of the wrappers kept elsewhere (:func:`not_a_caller`).
+_WRAPPER_CODES: set = set()
+
+
+def not_a_caller(wrapper: Any) -> Any:
+    """Mark ``wrapper``, the function a decorator puts around a public
+    method, as no caller of its own: the method it calls is still called
+    by the user (:func:`_called_by_user`), and gives the warnings that are
+    for the user alone."""
+    _WRAPPER_CODES.add(wrapper.__code__)
+    return wrapper
+
 
 def _called_by_user(depth: int) -> bool:
     """Whether the function ``depth`` frames above the caller of this one
     was called from outside surpyval (or from its tests), looking past
-    the wrappers of :data:`_WRAPPER_MODULES`."""
+    the wrappers of :data:`_WRAPPER_MODULES` and those marked with
+    :func:`not_a_caller`."""
     import os
     import sys
 
@@ -446,7 +459,7 @@ def _called_by_user(depth: int) -> bool:
     frame = sys._getframe(depth + 2).f_back
     while frame is not None:
         name = os.path.abspath(frame.f_code.co_filename)
-        if name not in wrappers:
+        if name not in wrappers and frame.f_code not in _WRAPPER_CODES:
             break
         frame = frame.f_back
     if frame is None:
@@ -506,6 +519,75 @@ def check_alpha_ci(alpha_ci: Any, note: str | None = None) -> None:
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+
+
+#: The levels the likelihood-ratio bounds are tested up to: 99%, as an
+#: ``alpha_ci`` (with room for rounding).
+_TESTED_ALPHA = 0.01 * (1.0 - 1e-9)
+
+
+def ask_for_99_percent() -> str:
+    """What :func:`warn_past_tested` says to do where the method called
+    offers no other kind of bound (a summary's interval)."""
+    return "Ask for alpha_ci=0.01, the furthest level tested"
+
+
+def warn_past_tested(
+    alpha_ci: float,
+    method: Any,
+    instead: Callable[[], str | None] | None = None,
+    depth: int = 0,
+) -> None:
+    """Warn that a likelihood-ratio bound is asked for past the 99% that
+    SurPyval's are tested up to, one-sided or two-sided (#2067). Each
+    method that offers one calls it with the ``method`` asked for, and
+    any other kind of bound says nothing: a Wald bound is a formula, and
+    the bootstrap has its own warning there. An interval that is always
+    by the likelihood ratio, with no ``method`` to ask for, gives
+    ``"lr"``.
+
+    ``instead`` says how to check the bound, worked out only where the
+    warning is given; by default, by another of the method's kinds. It
+    warns once per call, as :func:`check_alpha_ci` does; ``depth`` is how
+    many functions stand between the method the user calls and the one
+    that calls this: 1 in a function that the methods share.
+
+    Examples
+    --------
+    >>> import warnings
+    >>> from surpyval.utils.validation import warn_past_tested
+    >>> with warnings.catch_warnings(record=True) as caught:
+    ...     warnings.simplefilter("always")
+    ...     warn_past_tested(0.01, "lr")
+    ...     warn_past_tested(0.001, "wald")
+    ...     warn_past_tested(0.001, "lr")
+    >>> len(caught)
+    1
+    >>> print(caught[0].message)  # doctest: +NORMALIZE_WHITESPACE
+    SurPyval's likelihood-ratio bounds are tested up to 99%, and this one
+    is at 99.9% (alpha_ci=0.001): it can be wrong with no other warning.
+    Check it with another of the methods this bound method offers (a
+    method it does not offer is refused, naming those it does).
+    """
+    if method is None or canonical_bound_method(method, ("lr",)) != "lr":
+        return
+    try:
+        past = bool(0 < alpha_ci < _TESTED_ALPHA)
+    except (TypeError, ValueError):
+        return  # (not a level: the method refuses it)
+    if not past or not _called_by_user(depth):
+        return
+    from surpyval._likelihood_ratio.check import instead_text
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        "SurPyval's likelihood-ratio bounds are tested up to 99%, and this "
+        f"one is at {100.0 * (1.0 - alpha_ci):.14g}% "
+        f"(alpha_ci={alpha_ci:g}): it can be wrong with no other warning. "
+        f"{instead_text(instead() if instead else None)}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def unknown_cause_error(

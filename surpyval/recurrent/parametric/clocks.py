@@ -43,6 +43,7 @@ from surpyval.utils.model_data import event_data
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
+from surpyval.utils.validation import ask_for_99_percent, warn_past_tested
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
 from .hpp import HPP
@@ -1110,6 +1111,7 @@ def change_point_cb(model: Any, alpha_ci: float = 0.05) -> onp.ndarray:
     """
     check_alpha_ci(alpha_ci)
     info = _estimated(model, "change_point_cb")
+    warn_past_tested(alpha_ci, "lr", instead=ask_for_99_percent)
     best = _log_likelihood(model)
     inside = info["log_likelihood"] >= best - 0.5 * chi2.ppf(1 - alpha_ci, 1)
     times = onp.append(info["candidates"][inside], info["tau"])

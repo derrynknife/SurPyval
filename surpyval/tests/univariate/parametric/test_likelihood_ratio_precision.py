@@ -22,7 +22,7 @@ from surpyval._likelihood_ratio.profile import profile_bounds
 from surpyval.recurrent.software._likelihood_ratio import (
     littlewood_verrall_region,
 )
-from surpyval.tests._helpers import fresh_conformance_fit
+from surpyval.tests._helpers import PAST_TESTED, fresh_conformance_fit
 from surpyval.univariate.regression._likelihood_ratio import LikelihoodRegion
 
 CRIT_95 = 3.841458820694124
@@ -176,6 +176,7 @@ def test_an_expo_weibull_beta_lower_bound_at_1e_10_is_the_edge():
     model = fresh_conformance_fit("ExpoWeibull")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", PAST_TESTED)
         lower = model.param_cb(
             "beta", alpha_ci=1e-10, bound="lower", method="lr"
         )
