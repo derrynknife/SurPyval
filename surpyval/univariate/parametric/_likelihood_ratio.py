@@ -657,8 +657,8 @@ class LikelihoodRatioMixin:
         where: str,
         alpha_ci: float,
         bound: str,
-        function: bool = True,
         most: float = np.inf,
+        function: bool = True,
     ) -> None:
         """Warn that the likelihood-ratio bound ``where``, ``out``, can be
         short of its region with nothing else to say so, and how to check
