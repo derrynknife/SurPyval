@@ -287,7 +287,9 @@ def test_bootstrap_is_seeded_and_counts_open_refits():
         b = m.cb(3, Z[0], **kw)
         pc = m.param_cb("coef_0", **kw)
     assert_allclose(a, b)
-    said = [str(w.message) for w in caught if "refits" in str(w.message)]
+    said = [
+        str(w.message) for w in caught if "did not reach" in str(w.message)
+    ]
     assert len(said) == 3 and len(set(said)) == 1
     assert said[0].startswith("4 of the 30 bootstrap refits did not reach")
     assert "4 with no finite maximum, kept" in said[0]
@@ -432,6 +434,95 @@ def test_bca_cb_at_a_limit():
     assert lo == 0.0 and m.hf(2) < hi < 1.0
     assert_allclose(m.cb(0, **kw), [1.0, 1.0], rtol=0)
     assert_allclose(m.cb(6, **kw), [0.0, 0.0], rtol=0)
+
+
+@pytest.mark.parametrize("link", LINKS)
+@pytest.mark.parametrize("baseline", BASELINES)
+def test_a_resample_with_no_failure_has_a_hazard_of_0(baseline, link):
+    """One failure in seven: about a third of the resamples have none, and
+    their hazard is 0 at every count, the limit of the likelihood. The
+    bounds are read among the refits made here, 0 where none failed."""
+    x = np.array([1, 2, 3, 4, 5, 6, 6])
+    c = np.array([1, 0, 1, 1, 1, 1, 1])
+    fit = dict(baseline=baseline, link=link)
+    m = DiscreteTimeRegression.fit(x, c=c, **fit)
+    rng = np.random.default_rng(1)
+    hazards = []
+    for _ in range(60):
+        n = rng.multinomial(x.size, np.full(x.size, 1 / x.size))
+        keep = n > 0
+        if n[1] == 0:
+            hazards.append(0.0)
+            continue
+        one = DiscreteTimeRegression.fit(x[keep], c=c[keep], n=n[keep], **fit)
+        hazards.append(float(one.hf(2)))
+    kw = dict(method="bootstrap", n_boot=60, random_state=1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        lo, hi = m.cb(2, on="hf", **kw)
+        sf = m.cb(2, on="sf", **kw)
+    assert lo == 0.0 and sf[1] == 1.0
+    # (read on the linear predictor, between two refits)
+    below, above = np.sort(hazards)[[57, 58]]
+    assert below * (1 - 1e-9) <= hi <= above * (1 + 1e-9)
+    text = f"{hazards.count(0.0)} with no finite maximum, kept at the limit "
+    said = [str(w.message) for w in caught]
+    assert [text + "they ran to" in t for t in said] == [True, True]
+    # BCa reads the same refits
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = m.cb(2, on="hf", **{**kw, "method": "bca"})
+    assert lo == 0.0 and m.hf(2) < hi <= max(hazards) * (1 + 1e-9)
+
+
+def test_the_hazard_with_no_failure_was_0_632():
+    # the reproducer: the upper end was 1 - exp(-1), a resample with no
+    # failure read at every coefficient 0
+    m = DiscreteTimeRegression.fit(
+        [1, 2, 3, 4, 5, 6], c=[1, 0, 1, 1, 1, 1], baseline="constant"
+    )
+    kw = dict(method="bootstrap", random_state=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lo, hi = m.cb(2, on="hf", **kw)
+        intercept = m.param_cb("alpha", **kw)
+    assert lo == 0.0 and m.hf(2) < hi < 0.25
+    assert intercept[0] == -np.inf
+    assert_allclose(1.0 - np.exp(-np.exp(intercept[1])), hi)
+
+
+def test_the_warning_counts_the_refits_at_the_limit_and_near_it():
+    # A covariate level with one failure: a resample without it runs off
+    # and is near its limit, and one with no failure at all is at it.
+    x = np.array([1, 2, 3, 4, 5, 6, 3, 4, 5, 6])
+    c = np.array([0, 1, 1, 1, 1, 1, 0, 1, 1, 1])
+    z = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1, 1])
+    m = DiscreteTimeRegression.fit(x, z, c, baseline="constant")
+    rng = np.random.default_rng(3)
+    draws = rng.multinomial(10, np.full(10, 0.1), size=60)
+    failed = draws[:, [0, 6]] > 0
+    at = int(np.sum(~failed.any(axis=1)))
+    near = int(np.sum(failed.any(axis=1) & ~failed.all(axis=1)))
+    kw = dict(method="bootstrap", n_boot=60, random_state=3)
+    texts = []
+    for ask in (
+        lambda: m.cb(2, [0], **kw),
+        lambda: m.param_cb("alpha", **kw),
+        lambda: m.param_cb("coef_0", **kw),
+    ):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            ask()
+        (w,) = [w for w in caught if "did not reach" in str(w.message)]
+        texts.append(str(w.message))
+    both = (
+        f"{at + near} with no finite maximum, {at} kept at the limit they "
+        f"ran to and {near} kept at the estimate they reached"
+    )
+    assert at > 1 and near > 1
+    assert both in texts[0] and both in texts[1]
+    # (the coefficient has no value at that limit)
+    assert "kept at the limit" not in texts[2]
 
 
 def test_bootstrap_cb_no_longer_warns_that_it_is_approximate():

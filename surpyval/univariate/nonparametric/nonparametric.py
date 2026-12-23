@@ -1511,6 +1511,7 @@ class NonParametric(
                 method,
                 n_boot,
                 random_state,
+                x,
             ),
             1.0 if on in ("sf", "R") else 0.0,
             interp,
@@ -1529,8 +1530,11 @@ class NonParametric(
         method: str = "wald",
         n_boot: int = 200,
         random_state: Any = None,
+        asked: npt.ArrayLike | None = None,
     ) -> npt.NDArray:
-        # ``cb`` without the bounds (see ``set_support``).
+        # ``cb`` without the bounds (see ``set_support``); ``asked`` is the
+        # times as the caller gave them, not yet moved into the data's
+        # range, for the bootstrap's warning.
         with np.errstate(all="ignore"):
 
             # Reverse for ff and F
@@ -1544,7 +1548,13 @@ class NonParametric(
                 # (Efron and Tibshirani 1993, section 13.6), so the
                 # bounds on 'ff' and 'Hf' are those on 'sf', mapped.
                 cb = self._bootstrap_survival_cb(
-                    x, bound, interp, alpha_ci, n_boot, random_state
+                    x,
+                    bound,
+                    interp,
+                    alpha_ci,
+                    n_boot,
+                    random_state,
+                    x if asked is None else asked,
                 )
             else:
                 cb = self._survival_cb(

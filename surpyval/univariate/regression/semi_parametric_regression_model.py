@@ -1580,9 +1580,9 @@ class SemiParametricRegressionModel(
         ``eventless_missing``, a refit's stratum with no event is missing
         (a stratum its own fit would not have: a Wei-Lin-Weissfeld event
         number no item drawn reached). ``alternative`` is the bound that
-        needs no refits which the caller offers, for the warning of a
-        value every refit is on one side of and the refusal of one more
-        than half the refits lack (``None``: a recurrent-event model with
+        needs no refits which the caller offers, for the warnings about
+        the refits and the refusal of a value more than half of them
+        lack (``None``: a recurrent-event model with
         an aliased column, whose robust bound is refused)."""
         from surpyval._bootstrap import check_n_boot, percentile_interval
 
@@ -1633,6 +1633,7 @@ class SemiParametricRegressionModel(
             list(getattr(self, "feature_names", None) or []),
             onp.isnan(onp.asarray(self.params, dtype=float)),
             lambda fit: first_entry(self if fit is None else fit, stratum),
+            alternative,
         )
         estimate = on_scale(onp.asarray(self.Hf(q, rows, stratum)), on)
         return percentile_interval(
