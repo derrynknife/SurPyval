@@ -246,6 +246,87 @@ def test_laplace_integration_on_an_edge_has_its_region():
     )
 
 
+def test_a_fit_on_an_edge_searches_without_the_gradient(
+    spread_at_zero, correlation_at_edge
+):
+    # #1775: with it a bound of such a fit stopped 0.1% short.
+    for model, _ in (spread_at_zero, correlation_at_edge):
+        assert _bounds.region(model).neg_ll_grad is None
+
+
+@pytest.mark.parametrize(
+    "parameter, edge", [("sd_b", 0.0), ("corr_a_b", 1.0), ("corr_a_b", -1.0)]
+)
+def test_the_gradient_on_an_edge_is_into_the_range(parameter, edge):
+    # #1775: the search of a fit off the edges can come to one. The model
+    # there has no slope of its own in what the edge holds, which is by
+    # differences into its range; the others' is exact.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit("WeibullJointPH")
+    region = _bounds.region(model)
+    names = list(model.parameter_names)
+    at = np.array(region.params)
+    k = names.index(parameter)
+    size = np.maximum(np.abs(at), 1e-4)
+    at[k] = edge
+    got = region.neg_ll_grad(at)
+
+    def neg_ll(j, by):
+        there = at.copy()
+        there[j] += by
+        return region.neg_ll(there)
+
+    for j, name in enumerate(names):
+        h = 1e-3 * size[j]
+        if j == k:
+            # (near -1 the likelihood bends within 1e-3 of the edge)
+            h = h if edge == 0.0 else -1e-5 * edge
+            want = (
+                4 * neg_ll(j, h) - neg_ll(j, 2 * h) - 3 * neg_ll(j, 0.0)
+            ) / (2 * h)
+        else:
+            want = (neg_ll(j, h) - neg_ll(j, -h)) / (2 * h)
+        assert got[j] * size[j] == pytest.approx(
+            want * size[j], rel=1e-4, abs=1e-3
+        ), name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WeibullJointPH",
+        "WeibullJointAFT",
+        "WeibullJointPH[causes]",
+        "WeibullJointPH[markers]",
+    ],
+)
+def test_the_likelihood_with_every_spread_at_zero(name):
+    # #2043: with nothing varying there is no mode to search for, and the
+    # search for one failed: the likelihood read as infinite. It is what
+    # the likelihood comes to as the spreads fall to 0.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit(name)
+    region = _bounds.region(model)
+    spreads = [f"sd_{v}" for v in model.varying]
+    at = np.array(region.params)
+    k = [list(model.parameter_names).index(s) for s in spreads]
+
+    def neg_ll(share):
+        there = at.copy()
+        there[k] *= share
+        return region.neg_ll(there)
+
+    # (it rises by the spreads' squares)
+    near = neg_ll(1e-4), neg_ll(2e-4)
+    limit = near[0] + (near[0] - near[1]) / 3
+    assert neg_ll(0.0) == pytest.approx(limit, rel=1e-8)
+    there = at.copy()
+    there[k] = 0.0
+    assert np.all(np.isfinite(region.neg_ll_grad(there)))
+
+
 # -- the edge parameter's own interval ------------------------------------
 
 
