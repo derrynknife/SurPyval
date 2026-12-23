@@ -1012,8 +1012,10 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
         moved.__dict__.pop("_mean", None)
         return _named(moved)
 
-    low = 0.0 if model.zi else support[0]
-    if np.isnan(low) or model.offset and not model.zi:
+    # (with a negative offset some fail before the mass at 0)
+    from_0 = bool(model.zi) and not (model.offset and model.gamma < 0)
+    low = 0.0 if from_0 else support[0]
+    if np.isnan(low) or model.offset and not from_0:
         low = -np.inf
     start, end = _known_ends(
         dist, lambda j: at[1 + j] if 1 + j in fixed else np.nan
@@ -1021,7 +1023,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     if model.offset:
         moved_by = at[0] if 0 in fixed else np.nan
         start, end = start + moved_by, end + moved_by
-    if model.zi:
+    if from_0:
         start = 0.0
         if i_0 not in fixed:
             # (at 0 itself every function is of the share that fails there)

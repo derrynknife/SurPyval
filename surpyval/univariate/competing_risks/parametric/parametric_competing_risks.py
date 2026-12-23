@@ -2719,8 +2719,9 @@ def _counts(model: Any) -> npt.NDArray:
 
 def _fall(model: Any) -> tuple[float, float]:
     """The times between which the survival of a continuous cause falls,
-    from its mass at 0 to its cure fraction, if any."""
-    start = float(getattr(model, "f0", 0) or 0)
+    from its mass at 0 to its cure fraction, if any (from its start where
+    some fail before the mass)."""
+    start = 0.0 if model._fails_early() else float(model.f0 or 0)
     p = start + (_ff_limit(model) - start) * FALL_BETWEEN
     lo, hi = np.asarray(model.qf(p), dtype=float).ravel()
     return float(lo), float(hi)
@@ -2729,11 +2730,14 @@ def _fall(model: Any) -> tuple[float, float]:
 def _known_points(model: Any, others: list[Any]) -> npt.NDArray:
     """F_k at the times where the integrand of the incidence can jump or
     kink: the cause's own support start (its quantile is flat below a
-    mass there, an ``f0``), each other cause's finite support ends (an
-    offset ``gamma``, a bounded support's end), 0 where another cause
-    has a mass ``f0`` there (its survival jumps), and the counts of another
-    cause on counts (:func:`_counts`)."""
+    mass there, an ``f0``), the two sides of a mass past it, each other
+    cause's finite support ends (an offset ``gamma``, a bounded support's
+    end), 0 where another cause has a mass ``f0`` there (its survival
+    jumps), and the counts of another cause on counts (:func:`_counts`)."""
     times = [getattr(model, "support", (-np.inf, np.inf))[0]]
+    if type(model) is Parametric and model._fails_early():
+        # (its quantile is 0 across the mass there)
+        times.extend([float(np.nextafter(0.0, -1.0)), 0.0])
     for m in others:
         times.extend(getattr(m, "support", (-np.inf, np.inf)))
         if getattr(m, "f0", 0):

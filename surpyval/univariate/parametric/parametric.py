@@ -275,17 +275,18 @@ def _offset_upper(data: dict, zi: bool) -> float:
     them; capping the offset there pinned it below its maximum on
     interval inspection data and reported the bound as a verified
     maximum (#633). With ``zi`` exact zeros belong to the zero-inflation
-    mass, and a left-censoring time is met by it, so neither caps the
-    continuous part's offset. Data with no
+    mass, and a left-censoring time at or above 0 is met by it, so neither
+    caps the continuous part's offset; one below 0 is before the mass, and
+    does. Data with no
     such value (all right censored) keep the smallest value of all."""
     x = np.asarray(data["x"], dtype=float)
     c = np.asarray(data["c"])
     upper = x[:, -1] if x.ndim == 2 else x
     constrains = c != 1
     if zi:
-        # (with zero inflation a left-censoring time is met by the mass at
-        # 0 whatever the offset)
-        constrains &= ~((c == 0) & (upper == 0)) & (c != -1)
+        # (with zero inflation a left-censoring time from 0 on is met by the
+        # mass at 0 whatever the offset)
+        constrains &= ~((c == 0) & (upper == 0)) & ((c != -1) | (upper < 0))
     if np.any(constrains):
         return float(np.min(upper[constrains]))
     everything = x[x != 0] if zi else x
@@ -2993,6 +2994,30 @@ class Parametric(
             and self.hr == 1
         )
 
+    def _fails_early(self) -> bool:
+        """Whether some units fail before 0 beside a mass ``f0`` at 0: a
+        zero-inflated model with a negative offset. For any other the
+        failure probability before 0 is 0."""
+        return bool(self.f0 != 0 and self.gamma < 0)
+
+    def _early_share(
+        self, core: Any = None, p: Any = None, f0: Any = 0
+    ) -> Any:
+        """The probability of failing before 0 of a model that
+        :meth:`_fails_early`, ``(p - f0) F_b(-gamma)`` (to the count before
+        for a discrete distribution), and 0 for any other: at the model's
+        parameters, or at ``(core, p, f0)``."""
+        if not self._fails_early():
+            return 0.0
+        if core is None:
+            core, p, f0 = self.params, self.lfp_p, self.f0
+        y = -float(self.gamma)
+        if self.dist.discrete:
+            y = float(onp.ceil(y)) - 1.0
+        if y < float(self.dist.support[0]):
+            return 0.0
+        return (p - f0) * self.dist.ff(onp.array([y]), *core)[0]
+
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         r"""
 
@@ -3040,9 +3065,14 @@ class Parametric(
         base_sf = np.where(xg < s0, 1.0, base_sf)
         out = 1 - self.lfp_p + (self.lfp_p - self.f0) * base_sf
         if self.f0 != 0:
-            # The zero-inflation mass sits at 0, so before 0 nothing has
-            # failed yet: R = 1 there, not 1 - f0.
-            out = np.where(np.asarray(x) < 0, 1.0, out)[()]
+            # The zero-inflation mass sits at 0, so before 0 only the
+            # continuous part has failed, if its offset is below 0.
+            before = 1.0
+            if self._fails_early():
+                before = 1 - (self.lfp_p - self.f0) * np.where(
+                    xg < s0, 0.0, self.dist.ff(xg, *self.params)
+                )
+            out = np.where(np.asarray(x) < 0, before, out)[()]
         return out
 
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3092,7 +3122,10 @@ class Parametric(
         out = self.f0 + (self.lfp_p - self.f0) * base_ff
         if self.f0 != 0:
             # The zero-inflation mass f0 arrives at 0, not before it.
-            out = np.where(np.asarray(x) < 0, 0.0, out)[()]
+            before = 0.0
+            if self._fails_early():
+                before = (self.lfp_p - self.f0) * base_ff
+            out = np.where(np.asarray(x) < 0, before, out)[()]
         return out
 
     def df(self, x: npt.ArrayLike, continuous: bool = False) -> npt.NDArray:
@@ -3172,9 +3205,11 @@ class Parametric(
             # as sf/ff and the likelihood; (1 - f0) * p was inconsistent
             # with them for combined LFP + ZI models (#256). [()] makes a
             # scalar argument give a scalar, not a 0-d array.
-            df = np.where(x == 0, self.f0, (self.lfp_p - self.f0) * base_df)[
-                ()
-            ]
+            at_0 = self.f0
+            if self.dist.discrete and self._fails_early():
+                # (counts of the distribution's own at 0 beside the mass)
+                at_0 = at_0 + (self.lfp_p - self.f0) * base_df
+            df = np.where(x == 0, at_0, (self.lfp_p - self.f0) * base_df)[()]
         return df
 
     def hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3222,7 +3257,8 @@ class Parametric(
         sf(k - 1)``, the probability of failing at ``k`` given survival to
         it). A zero-inflated model's point mass at 0 is a discrete hazard
         too: ``hf(0) = df(0) / sf(0-) = f0``, the probability of failing at
-        0 given survival to it; ``Hf`` jumps there by ``-log(1 - f0)``.
+        0 given survival to it; ``Hf`` jumps there by ``-log(1 - f0)``. (With a
+        negative offset ``sf(0-)`` is below 1, and the hazard above ``f0``.)
         """
         refuse_time_values(x, "x")
         x = _query_array(x)
@@ -3260,7 +3296,8 @@ class Parametric(
                 # on survival to just before 0 (which is 1), as a discrete
                 # distribution's: f0 / sf(0-) = f0. df / sf(0) was the odds
                 # f0 / (1 - f0) (#728).
-                out = np.where(np.asarray(x) == 0, self.f0, out)
+                at_0 = self.f0 / (1.0 - self._early_share())
+                out = np.where(np.asarray(x) == 0, at_0, out)
             return np.asarray(out)[()]
 
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -3288,7 +3325,8 @@ class Parametric(
         Notes
         -----
         It is ``-log sf(x)``. A zero-inflated model's is ``-log(1 - f0) +
-        H(x)`` from 0 on (its survival is ``(1 - f0) R(x)``), so it stays
+        H(x)`` from 0 on (its survival is ``(1 - f0) R(x)``; before 0, which
+        only a negative offset reaches, the mass has not arrived), so it stays
         finite far in the tail, where ``sf`` underflows to 0 (#710). A
         limited failure population's is ``-log(1 - ff(x))`` where ``ff`` is
         below 1/2, accurate where ``ff`` is tiny and ``sf`` rounds to 1
@@ -3327,7 +3365,13 @@ class Parametric(
             with np.errstate(invalid="ignore"):
                 H = self.dist.Hf(np.where(below, s0 + 1e-10, xg), *self.params)
             H = np.where(below, 0.0, H)
-            out = np.where(np.asarray(x) < 0, 0.0, -np.log1p(-self.f0) + H)
+            before = 0.0
+            if self._fails_early():
+                # (only the continuous part has failed)
+                F = self.dist.ff(np.where(below, s0 + 1e-10, xg), *self.params)
+                F = np.where(below, 0.0, F)
+                before = 0.0 - np.log1p(-(1 - self.f0) * F)
+            out = np.where(np.asarray(x) < 0, before, -np.log1p(-self.f0) + H)
             return out[()]
         else:
             # A limited failure population: -log(1 - ff) from the failure
@@ -3380,7 +3424,10 @@ class Parametric(
         above ``lfp_p`` is infinite (that proportion of the population never
         fails). For a zero-inflated model the mass ``f0`` sits at 0 (not at
         the offset),
-        so quantiles at or below ``f0`` return 0. A probability outside
+        so quantiles at or below ``f0`` return 0. With a negative offset
+        some fail before 0, the share ``ff(0-) = (lfp_p - f0) F(-gamma)``:
+        their quantiles are below 0, and those from there to ``ff(0-) +
+        f0`` are 0. A probability outside
         [0, 1] gives NaN, as scipy's ``ppf`` does, with a warning (it is
         most often a percentage given for a probability: ``qf(10)`` for
         the B10 life, which is ``qf(0.1)``); NaN gives NaN.
@@ -3401,7 +3448,7 @@ class Parametric(
         u = onp.atleast_1d(u)
         formula = _unchecked_qf(self.dist)
         f0, lfp_p = self.f0, self.lfp_p
-        if formula is None:
+        if formula is None or self._fails_early():
             return self._qf_checked(p)
         span = unit_interval_range(u)
         if span is None or not f0 < lfp_p:
@@ -3472,7 +3519,10 @@ class Parametric(
         #   f0 < u < p -> gamma + F0^{-1}((u - f0) / (p - f0))
         #   u >= p     -> beyond the attainable proportion (cure), so infinite
         with np.errstate(divide="ignore", invalid="ignore"):
-            base = (u - self.f0) / (self.lfp_p - self.f0)
+            early = self._early_share()
+            # (before the mass at 0 for a model that fails before it)
+            behind = np.where(u < early, 0.0, self.f0)
+            base = (u - behind) / (self.lfp_p - self.f0)
             base = np.clip(base, 0.0, 1.0)
             # base == 1 (the u >= p region) makes the base quantile diverge;
             # it is overwritten with inf just below, so silence it here.
@@ -3484,7 +3534,7 @@ class Parametric(
         # -inf; it was 0). A discrete one keeps 0 (Poisson's own qf(0) is
         # scipy's -1).
         at_zero = (self.f0 > 0) or getattr(self.dist, "discrete", False)
-        q = np.where(at_zero & (u <= self.f0), 0.0, q)
+        q = np.where(at_zero & (u >= early) & (u <= early + self.f0), 0.0, q)
         # Only with a cure fraction: otherwise qf(1) is the end of the
         # support (a Uniform's upper bound; it was inf).
         q = np.where((self.lfp_p < 1) & (u >= self.lfp_p), np.inf, q)
@@ -3531,8 +3581,8 @@ class Parametric(
         support. ``isf`` takes ``s`` itself, so ``isf(sf(t))`` gives back
         ``t`` there. A limited failure population's survival never falls
         below ``1 - p``: ``isf`` is ``inf`` at or below it. A
-        zero-inflated model's ``isf`` is 0 at or above ``1 - f0``, where
-        its ``qf`` is 0. A probability outside [0, 1] gives NaN, with a
+        zero-inflated model's ``isf`` is 0 at or above ``1 - f0`` (wherever
+        its ``qf`` is 0). A probability outside [0, 1] gives NaN, with a
         warning.
         """
         if self.hr != 1:
@@ -3548,7 +3598,9 @@ class Parametric(
         bad = warn_outside_unit_interval(u)
         never = 1.0 - self.lfp_p
         # sf = 1 - p + (p - f0) R(x - gamma) from 0 on
-        base = (u - never) / (self.lfp_p - self.f0)
+        early = self._early_share()
+        ahead = never + np.where(u > 1.0 - early, self.f0, 0.0)
+        base = (u - ahead) / (self.lfp_p - self.f0)
         inside = ~bad & (base > 0) & (base < 1)
         with np.errstate(divide="ignore", invalid="ignore"):
             q = self.gamma + self.dist.isf(
@@ -3557,7 +3609,11 @@ class Parametric(
         q = np.where(~bad & (base <= 0), np.inf, q)
         at_zero = (self.f0 > 0) or getattr(self.dist, "discrete", False)
         if at_zero:
-            q = np.where(~bad & (u >= 1.0 - self.f0), 0.0, q)
+            at_0 = (u >= 1.0 - self.f0 - early) & (u <= 1.0 - early)
+            q = np.where(~bad & at_0, 0.0, q)
+            if early > 0:
+                start = self.gamma + float(self.dist.support[0])
+                q = np.where(~bad & (u >= 1.0), start, q)
         else:
             q = np.where(
                 ~bad & (base >= 1),
@@ -5045,9 +5101,26 @@ class Parametric(
             np.asarray(self.dist.mrl(t - self.gamma, *self.params), float)
         )
         if self.f0 > 0:
-            # Before 0, the mass at 0 is still ahead: S(x) = 1.
-            out = np.where(t < 0, self.mean() - t, out)
+            # Before 0, the mass at 0 is still ahead
+            before = self._mrl_before_0(t, out, self.params, self.f0)
+            out = np.where(t < 0, before, out)
         return out
+
+    def _mrl_before_0(self, t: Any, own: Any, core: Any, f0: Any) -> Any:
+        """The mean residual life at ages ``t`` below 0 of a zero-inflated
+        model with no limited failure population: ``E[T] - t`` where none
+        has failed yet, and with a negative offset ``E[T; T > t] / R(t) -
+        t``, ``own`` being the distribution's own mean residual life at
+        ``t - gamma``."""
+        if not self._fails_early():
+            return (1.0 - f0) * (self.dist.mean(*core) + self.gamma) - t
+        s0 = float(self.dist.support[0])
+        xg = t - self.gamma
+        F = np.where(
+            xg < s0, 0.0, self.dist.ff(np.where(xg < s0, s0, xg), *core)
+        )
+        alive = 1.0 - (1.0 - f0) * F
+        return (1.0 - f0) * (1.0 - F) * (own + t) / alive - t
 
     @keeps_query_shape
     def mrl_cb(
@@ -5174,8 +5247,8 @@ class Parametric(
                         )
                     )
                     if f0 > 0:
-                        mean = (p - f0) * (self.dist.mean(*core) + self.gamma)
-                        out = np.where(t_ok < 0, mean - t_ok, out)
+                        before = self._mrl_before_0(t_ok, out, core, f0)
+                        out = np.where(t_ok < 0, before, out)
                     return out
 
                 with np.errstate(all="ignore"):
@@ -6087,11 +6160,13 @@ class Parametric(
         distribution on the whole line, or one whose support ends are
         parameters). Returns ``(to_psi, from_psi, slope, ends)``: the
         transform, its inverse, its derivative and the ends of its range.
-        ``zero_floor`` puts ``lo`` at 0 (the mean of a zero-inflated
-        model, whose mass at 0 is below any offset).
+        ``zero_floor`` puts ``lo`` at 0, or a negative offset (the mean of
+        a zero-inflated model, whose mass at 0 is below any other).
         """
         s0, s1 = (float(v) for v in getattr(self.dist, "support", (0, 0)))
-        lo = 0.0 if zero_floor else s0 + self.gamma
+        lo = s0 + self.gamma
+        if zero_floor:
+            lo = min(0.0, lo)
         hi = s1 + self.gamma
         if np.isfinite(lo) and np.isfinite(hi):
             width = hi - lo
@@ -6183,6 +6258,8 @@ class Parametric(
         # density to divide by and nothing to warn about (#663).
         mass = _hr.zero_mass(self) if self.hr != 1 else f0
         at_zero = (np.asarray(p, dtype=float) <= mass) & bool(self.zi)
+        if self._fails_early():
+            at_zero = t == 0
         var = np.where(finite & ~at_zero, var, 0.0)
         out = self._summary_wald(
             t, var, self._summary_scale(), alpha_ci, bound, "qf"
@@ -6237,6 +6314,9 @@ class Parametric(
                 # follow-up's likelihood-ratio limit is far above it)
                 if onp.any(onp.asarray(p) > top):
                     reach = at_hr(self._lfp_upper_lr(tail))
+            if kind == "zero" and self._fails_early():
+                shares.extend(self._shares_at_0(alpha_ci, bound))
+                continue
             shares.append(Share(kind, at_hr(v), limits[0], top, reach))
         warn_quantile_at_share(
             p,
@@ -6247,6 +6327,22 @@ class Parametric(
             self._share_bound_instead,
             "" if self.hr == 1 else f" (at the hazard ratio {self.hr:g})",
         )
+
+    def _shares_at_0(self, alpha_ci: float, bound: str) -> list[Share]:
+        """The two edges of the mass at 0 of a model that fails before it
+        too: the shares failed by just before 0 and by 0, with their Wald
+        limits. Between them the quantile is 0."""
+        side = {"lower": "upper", "upper": "lower"}.get(bound, bound)
+        out = []
+        for x in (float(onp.nextafter(0.0, -1.0)), 0.0):
+            with ignoring_warnings():
+                ends = onp.ravel(
+                    self.cb(x, on="ff", alpha_ci=alpha_ci, bound=side)
+                )
+            low = None if side == "upper" else float(ends[0])
+            high = None if side == "lower" else float(ends[-1])
+            out.append(Share("zero", float(self.ff(x)), low, high, None))
+        return out
 
     def _lfp_upper_lr(self, tail: float) -> float:
         """The one-sided likelihood-ratio upper limit of ``lfp_p`` at
@@ -6493,7 +6589,10 @@ class Parametric(
         out = 1 - p + (p - f0) * base_sf
         if self.zi:
             # No zero-inflation mass before 0, matching ``sf``.
-            out = np.where(x < 0, 1.0, out)
+            before = 1.0
+            if self._fails_early():
+                before = 1 - (p - f0) * (1 - base_sf)
+            out = np.where(x < 0, before, out)
         return out
 
     def _cb_full_ff0(self, x: Any, phi: npt.NDArray, ctx: Any) -> Any:
@@ -6509,7 +6608,8 @@ class Parametric(
         base_ff = np.where(below, 0.0, self.dist.ff(xg, *core))
         out = f0 + (p - f0) * base_ff
         if self.zi:
-            out = np.where(x < 0, 0.0, out)
+            before = (p - f0) * base_ff if self._fails_early() else 0.0
+            out = np.where(x < 0, before, out)
         return out
 
     def _jacobian_key(self, func: Callable[..., Any]) -> Any:
@@ -6707,7 +6807,11 @@ class Parametric(
                 return H
             # Zero inflation alone: -log(1 - f0) + H from 0 on, finite
             # where sf underflows, as ``Hf`` (#710).
-            return np.where(x < 0, 0.0, -np.log1p(-f0) + H)
+            before = 0.0
+            if self._fails_early():
+                F = np.where(below, 0.0, self.dist.ff(xg, *core))
+                before = -np.log1p(-(1 - f0) * F)
+            return np.where(x < 0, before, -np.log1p(-f0) + H)
         F = self._cb_full_ff0(x, phi, ctx)
         R = self._cb_full_sf0(x, phi, ctx)
         return np.where(F < 0.5, -np.log1p(-F), -np.log(R))
@@ -6842,8 +6946,11 @@ class Parametric(
             h0 = func_at(idx)
 
             def g(phi: npt.NDArray) -> Any:
-                f0 = self._cb_unpack(phi, ctx)[2]
-                mass = -np.expm1(hr * np.log1p(-f0))
+                core, p, f0 = self._cb_unpack(phi, ctx)
+                alive = 1.0 - self._early_share(core, p, f0)
+                mass = -np.expm1(hr * np.log1p(-f0 / alive))
+                if on == "df":
+                    mass = mass * alive**hr
                 rate = hr * h0(phi)
                 if on == "df":
                     rate = rate * self._cb_full_sf(ti, phi, ctx)
@@ -6875,16 +6982,24 @@ class Parametric(
             def density(phi: npt.NDArray) -> Any:
                 core, p, f0 = self._cb_unpack(phi, ctx)
                 base = np.where(below_i, 0.0, self.dist.df(xgi, *core))
-                return np.where(atom_i, f0, (p - f0) * base)
+                at_0 = f0
+                if self.dist.discrete and self._fails_early():
+                    at_0 = f0 + (p - f0) * base
+                return np.where(atom_i, at_0, (p - f0) * base)
 
             if on == "df":
                 return density
             if own_hazard:
 
                 def hazard(phi: npt.NDArray) -> Any:
-                    core, _, f0 = self._cb_unpack(phi, ctx)
+                    core, p, f0 = self._cb_unpack(phi, ctx)
                     base = np.where(below_i, 0.0, self.dist.hf(xgi, *core))
-                    return np.where(atom_i, f0, base)
+                    if self._fails_early():
+                        # (before 0 the mass is among the survivors)
+                        rate = density(phi) / self._cb_full_sf0(ti, phi, ctx)
+                        base = np.where(ti < 0, rate, base)
+                    at_0 = f0 / (1.0 - self._early_share(core, p, f0))
+                    return np.where(atom_i, at_0, base)
 
                 return hazard
             # The survival that conditions the hazard: to the step before
@@ -6893,9 +7008,12 @@ class Parametric(
             t_sf = ti - 1.0 if self.dist.discrete else ti
 
             def ratio(phi: npt.NDArray) -> Any:
-                f0 = self._cb_unpack(phi, ctx)[2]
+                core, p, f0 = self._cb_unpack(phi, ctx)
                 rate = density(phi) / self._cb_full_sf0(t_sf, phi, ctx)
-                return np.where(atom_i, f0, rate)
+                if self.dist.discrete and self._fails_early():
+                    return rate
+                at_0 = f0 / (1.0 - self._early_share(core, p, f0))
+                return np.where(atom_i, at_0, rate)
 
             return ratio
 
