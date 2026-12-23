@@ -960,6 +960,11 @@ v0.35 (unreleased)
   probability of three censored series is far more accurate (#2043),** and no
   longer depends on the order of the series. It was up to 1.3% off at ``nu`` =
   0.1. From 0.5 up nothing changes.
+- **Beta, Beta4, Binomial, NegativeBinomial and GeneralizedF tails are quicker
+  at large shapes (#2043):** 20 to 60 times near the mean for one point or a
+  few, less for many at a time (about twice for 256), and the same to the last
+  bit. A quantile of a ``GeneralizedF`` with ``P`` next to 0 took up to 13 s;
+  it takes 0.12 s.
 
 v0.34 (22 December 2026)
 ------------------------
