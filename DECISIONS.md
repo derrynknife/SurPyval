@@ -24,6 +24,7 @@ Design decisions made while working on the open issues, with the reason for each
 | The corners and the profiles' ends are kept on the model, and every state's ends by the time on the ladder. A bound does not depend on what was asked before. | proposed | The corners depend on the fit alone. Asking for every state then costs less than before; the first call on a fit costs more. | done |
 | Every such bound still warns that it may stop short (`warn_may_stop_short`). | proposed | On 42 simulated regressions of 25 to 45 subjects (1,512 `cb` ends) 52 were short by more than 0.1% before and 5 are now, so the search is still not known to find every end. None moved nearer the estimate. | done |
 | Fits without covariates or periods, and `ParametricPanelMultiState`, are as they were. | proposed | Two short ends are known there, in 696 that were not. | gap |
+
 ### Gompertz growth curves: a fit at the higher of two peaks (23 Dec 2026, #2043)
 
 | Decision | By | Reason | Status |
