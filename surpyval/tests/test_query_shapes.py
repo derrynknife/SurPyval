@@ -14,6 +14,8 @@ transposed or its coordinates mixed), which a shape check alone would
 not have caught.
 """
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -334,3 +336,40 @@ def test_issue_1602_a_query_that_is_not_numbers_names_its_argument():
     for name in ("sf", "ff", "Hf"):
         with pytest.raises(ValueError, match="'x' must be numbers"):
             getattr(km, name)(bad)
+
+
+def test_no_points_of_a_method_that_needs_one():
+    # A method that pairs its rows with its times by numpy's broadcasting,
+    # or gathers its answers from a list, raises numpy's own error at no
+    # times (#2043): it is asked for one missing point, and none returned.
+    class Model:
+        @keeps_query_shape
+        def band(self, x, rows=1, bound="two-sided"):
+            if bound not in ("two-sided", "upper"):
+                raise ValueError("bound")
+            size = max(len(x), rows)
+            x = np.broadcast_to(x, (size,))
+            return np.stack([x, x + 1], axis=-1)[:, : 1 + (bound != "upper")]
+
+        @keeps_query_shape(point_ndim=1)
+        def joint(self, x):
+            return np.concatenate([[a + b] for a, b in x])
+
+        @keeps_query_shape
+        def noisy(self, x):
+            warnings.warn("of the fit, not of a value asked for")
+            return x
+
+    model = Model()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert model.band([]).shape == (0, 2)
+        assert model.band(np.zeros((0, 3))).shape == (0, 3, 2)
+        assert model.band([], bound="upper").shape == (0, 1)
+        assert model.joint(np.empty((0, 2))).shape == (0,)
+        assert model.noisy([]).shape == (0,)
+    # Its own refusals, and rows that no time pairs with, stand
+    with pytest.raises(ValueError, match="^bound$"):
+        model.band([], bound="middle")
+    with pytest.raises(ValueError, match="broadcast"):
+        model.band([], rows=3)

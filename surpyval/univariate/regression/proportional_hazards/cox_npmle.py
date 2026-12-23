@@ -1899,6 +1899,7 @@ class CoxNPMLEModel(
         allowed = np.asarray(self.allowed, dtype=bool) & ends[None, :]
         return bool(allowed.any() if cause is None else allowed[cause].any())
 
+    @keeps_query_shape
     def cb(
         self,
         x: npt.ArrayLike,
