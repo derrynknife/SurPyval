@@ -41,7 +41,8 @@ and both log-likelihoods, and ``model.maximum`` is ``"local maximum"``.
   as well. Each says so; ``bound_check`` then says "model not at a maximum".
 - **Where the search runs all the way to the power law,** the fit warns "No
   finite maximum" instead. Its likelihood-ratio bounds can be short as well,
-  those on a late life or past the last failure most, and say so.
+  those on a late life or past the last failure most, and say so. An upper
+  bound of 0 on ``sf`` cannot be held itself: hold values above it.
 - **What to do:** fit a model with fewer parameters, such as the ``Weibull``.
   If the lives do end somewhere, fit one with an upper limit, such as the
   ``Beta4``.

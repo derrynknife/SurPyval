@@ -401,7 +401,9 @@ it can matter, unless its entry says otherwise:
   law ("No finite maximum") has the same fault from the other side: on another 8
   lives, the 95% upper bound on the time by which 99% fail is 16.4, where the
   region reaches 26.5. Every such bound says that it can be short, and
-  ``bound_check`` shows whether it is (:doc:`univariate/expo_weibull`).
+  ``bound_check`` shows whether it is. It cannot hold an upper bound of 0 itself
+  (``sf`` past the last failure): there, hold values above it with ``values=``
+  (:doc:`univariate/expo_weibull`).
 - *ExpoWeibull,* where the data allow its other limit, a Fréchet distribution.
   A likelihood-ratio bound on a function that ends there is a little short,
   with no warning: by 0.14% of its value at the most on the bounds measured

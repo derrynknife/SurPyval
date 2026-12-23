@@ -103,6 +103,12 @@ VERDICTS = {
         "open: the bound is the edge of its space, with nothing past it to "
         "hold; not judged (look inside it with values=)"
     ),
+    "not held": (
+        "not confirmed: the bound is at the end of its space that has "
+        "everything past it (0, for an upper bound), and cannot be held "
+        "itself; hold values past it with values=, where one inside the "
+        "region shows that the bound is short"
+    ),
     "missing": "missing: the method gave no bound (nan) on this side",
     "better fit": (
         "not confirmed: the held refit fits better than the model, so the "
@@ -195,9 +201,10 @@ class BoundCheck:
         ``None`` where nothing was fitted.
     status : list of str
         Each entry's verdict in a word or two: for a bound ``"agrees"``,
-        ``"short"``, ``"past"``, ``"wrong side"``, ``"open"``,
-        ``"missing"``, ``"better fit"``, ``"not confirmed"``, ``"model not
-        at a maximum"`` or ``"refit failed"``; for one of ``values``
+        ``"short"``, ``"past"``, ``"wrong side"``, ``"open"``, ``"not
+        held"``, ``"missing"``, ``"better fit"``, ``"not confirmed"``,
+        ``"model not at a maximum"`` or ``"refit failed"``; for one of
+        ``values``
         ``"inside"``, ``"outside"``, ``"on the edge"``, ``"inside, past
         the bound"``, ``"not bounded"`` (the side a one-sided bound does
         not limit) or one of the last four; ``""`` for a method with no
@@ -1317,7 +1324,9 @@ def bound_check(
         if np.isnan(value):
             state = "missing"
         elif side != "value" and not problem.low < value < problem.high:
-            state = "open"
+            below = (side == "lower") != far
+            near = value >= problem.high if below else value <= problem.low
+            state = "not held" if near else "open"
         else:
             held = _hold(problem, value)
             if np.isfinite(held.neg_ll):

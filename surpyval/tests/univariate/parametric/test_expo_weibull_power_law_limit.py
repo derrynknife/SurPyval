@@ -616,6 +616,23 @@ def test_the_region_there_goes_far_past_the_limit():
     ]
 
 
+def test_the_check_of_an_upper_bound_of_0_says_how_to_look():
+    # Nothing can be held at sf = 0. The side was called open, "with nothing
+    # past it to hold", which is so of a lower bound of 0 alone.
+    model = _quietly(RAN_OFF)
+    check = model.bound_check(16.554, on="sf", values=[0.1, 0.12])
+    assert list(check.held[:2]) == [0, 0]
+    assert check.status == [
+        "open",
+        "not held",
+        "inside, past the bound",
+        "outside",
+    ]
+    assert check.agrees is False
+    assert "hold values past it with values=" in check.verdicts[1]
+    assert model.bound_check(16.554, on="Hf").status == ["not held", "open"]
+
+
 @pytest.mark.parametrize("rows", [EIGHT, RAN_OFF], ids=["local", "ran off"])
 def test_a_function_at_time_0_is_known(rows):
     model = _quietly(rows)
