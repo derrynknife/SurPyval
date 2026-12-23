@@ -1092,6 +1092,10 @@ v0.35 (unreleased)
   mostly by a few percent. ``reliability_cb``, ``next_reliability_cb`` and
   ``param_cb`` are now measured from the best curve. A level that rejects the
   fit itself is warned of.
+- **Lower likelihood-ratio bounds of a limited-failure model on left-truncated
+  data that were 0 are found (#2043).** A lower end of ``beta`` of a ``Gamma``
+  or a ``LogLogistic`` was 0 where the region ends before it (at 0.00415 on one
+  fit).
 
 v0.34 (22 December 2026)
 ------------------------
