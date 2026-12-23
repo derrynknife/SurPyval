@@ -2779,7 +2779,6 @@ class TVCEvaluationMixin:
         from .tvc_path import CovariatePath
 
         method = bound_method(self, "cb_tvc", method, bca=True)
-        warn_past_tested(alpha_ci, method)
         lr = method == "lr"
         self._check_inference()
         check_option(
@@ -2791,6 +2790,7 @@ class TVCEvaluationMixin:
         )
         check_option("bound", bound, BOUNDS)
         self._check_tvc_evaluable()
+        warn_past_tested(alpha_ci, method)
         xq: npt.NDArray = np.atleast_1d(np.asarray(x, dtype=float))
         shape = xq.shape + ((2,) if bound == "two-sided" else ())
         self._tvc_check_age(given, "given")

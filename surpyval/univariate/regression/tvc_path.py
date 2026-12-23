@@ -855,6 +855,25 @@ def hidden_error(
     return np.where(np.isfinite(out), out, 0.0)
 
 
+def searched_panels(
+    func: Callable[[npt.NDArray], npt.NDArray],
+) -> Callable[[npt.NDArray, npt.NDArray], tuple]:
+    """The ``panel_terms`` (:func:`integrate_panels`) of the integral of a
+    vectorised ``func`` whose kinks and jumps are to be looked for
+    (:func:`hidden_error`)."""
+
+    def terms(a: npt.NDArray, b: npt.NDArray) -> tuple:
+        m = a.shape[0]
+        mid, half = 0.5 * (a + b), 0.5 * (b - a)
+        nodes = (mid[:, None] + half[:, None] * _NODES[None, :]).ravel()
+        found = func(np.concatenate([nodes, inside_ends(a, b).ravel()]))
+        g, ends = found[: nodes.size].reshape(m, -1), found[nodes.size :]
+        hidden = hidden_error(a, b, g, ends.reshape(m, 2))
+        return np.zeros(m), g, np.abs(g), np.zeros(m, dtype=bool), hidden
+
+    return terms
+
+
 def _evaluate_panels(
     panel_terms: Callable, a: npt.NDArray, b: npt.NDArray
 ) -> tuple[npt.NDArray, ...]:

@@ -397,6 +397,8 @@ it can matter, unless its entry says otherwise:
   another; at a higher level it is still that refit, and stops growing. Every
   such bound says so, and names the ``n_boot`` to ask for: 2000 at 99%, which
   leaves about ten refits beyond each end, and ten times as many at 99.9%.
+  Below 99% a bound says so where the refits you ask for are so few that it
+  is the most extreme one: a two-sided 95% bound from fewer than 40.
 - *Panel multi-state models.* A likelihood-ratio bound on a function (``cb``,
   ``sojourn_cb``, ``length_of_stay_cb``) can stop short of its region, and every
   one that took a search says that it may. Without covariates this is rare: two
@@ -406,10 +408,6 @@ it can matter, unless its entry says otherwise:
   region reaches 0.079. Compare the bound with ``method="bootstrap"`` (#2029).
 - *ChangePoint.* The likelihood-ratio upper bound on ``expected_events`` at 99%
   can be a fifth too small (#1922).
-- *An Exponential with an offset.* A likelihood-ratio bound on a function
-  can stop short: by 0.06% and 0.15% on two bounds measured, and by 0.1% to
-  0.8% on 7 of the 840 ends of 20 simulated data sets. Each of those 7 warned
-  (#1926).
 - *A distribution with an offset, at a level whose likelihood-ratio region
   reaches the first failure.* The likelihood is unbounded there, and a bound on
   a parameter can stop short of the region. Every one that is a number, and not

@@ -26,9 +26,10 @@ T = np.array([5.0, 20.0, 40.0])
 
 
 def _quiet(call):
-    """``call()``, which must not warn."""
+    """``call()``, which must not warn, but that so few refits are few."""
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.filterwarnings("ignore", message=".*refits are few")
         return call()
 
 
