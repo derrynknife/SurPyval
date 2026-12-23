@@ -795,3 +795,117 @@ def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
     both = lower([100.0, 300.0])
     assert both[1] == pytest.approx(0.7729477555763922, rel=1e-12)
     assert both[1] == pytest.approx(lower([300.0])[0], rel=1e-12)
+
+
+# -- the likelihood's gradient (#1775) --------------------------------------
+
+
+def _by_differences(f, at, step):
+    """The gradient of ``f``: central differences in two steps,
+    extrapolated."""
+    out = np.empty(at.size)
+    for j in range(at.size):
+
+        def central(h, j=j):
+            up, down = at.copy(), at.copy()
+            up[j] += h
+            down[j] -= h
+            return (f(up) - f(down)) / (2 * h)
+
+        out[j] = (4 * central(step[j] / 2) - central(step[j])) / 3
+    return out
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "WeibullJointPH",
+        "WeibullJointAFT",
+        "WeibullJointPH[value+slope]",
+        "WeibullJointPH[lag]",
+        "WeibullJointPH[causes]",
+        "WeibullJointPH[markers]",
+    ],
+)
+def test_the_regions_gradient_is_its_likelihoods(name, monkeypatch):
+    # The nodes are placed at each point, so the gradient has the modes'
+    # and the roots' movement in it. In units of a standard error, off the
+    # maximum, it is the differences' to their own round-off. (With the
+    # nodes held it is up to 8e-4 off where the slope is followed.)
+    from surpyval.tests._helpers import fresh_conformance_fit
+    from surpyval.univariate.joint import _gradient
+
+    def not_asked_for(*args):
+        raise AssertionError("differences in place of the exact gradient")
+
+    model = fresh_conformance_fit(name)
+    region = _bounds.region(model)
+    se = np.sqrt(np.diag(model.covariance()))
+    away = np.random.default_rng(1).uniform(-1, 1, se.size)
+    at = region.params + se * away
+    by_differences = _by_differences(region.neg_ll, at, 2e-3 * se)
+    monkeypatch.setattr(_gradient, "bounded_differences", not_asked_for)
+    exact = region.neg_ll_grad(at)
+    assert np.max(np.abs(exact * se)) > 1
+    np.testing.assert_allclose(exact * se, by_differences * se, atol=1e-8)
+
+
+def test_the_gradient_with_every_kind_of_censoring_and_truncation(model):
+    # Interval and left censored items, and truncated ones, whose chance of
+    # being in the data is an integral with nodes of its own.
+    from surpyval.tests.univariate.joint.test_joint_extensions import KINDS
+    from surpyval.univariate.joint import _gradient
+    from surpyval.univariate.joint.joint_model import internal_theta
+
+    kinds = {**KINDS, "Z": KINDS["Z"][:, :1]}
+    lik, arrays, _ = likelihood_parts(model, **kinds)
+    assert arrays.truncated.any() and np.isfinite(arrays.U).any()
+    prior = (None, None)
+
+    def internal(own):
+        return internal_theta(own, lik.layout, model._refs)
+
+    def neg_ll(own):
+        th = internal(own)
+        found = lk.find_modes(th, lik, arrays, prior, far=True)
+        placed = lk.nodes_at(th, lik, arrays, found)
+        return float(lk.neg_ll_at(th, lik, arrays, placed))
+
+    se = np.sqrt(np.diag(model.covariance()))
+    at = np.array(model.params) + 0.5 * se
+    exact = _gradient.neg_ll_gradient(
+        at,
+        internal,
+        lik,
+        arrays,
+        lk.find_modes(internal(at), lik, arrays, prior, far=True),
+        np.maximum(np.abs(at), se),
+        model.parameter_bounds,
+    )
+    by_differences = _by_differences(neg_ll, at, 2e-3 * se)
+    np.testing.assert_allclose(exact * se, by_differences * se, atol=1e-8)
+
+
+def test_a_likelihood_ratio_bound_takes_the_gradient():
+    # #1775: with differences in place of the gradient this bound took
+    # 20,823 likelihoods, and ended at the same two numbers.
+    from surpyval.tests._helpers import fresh_conformance_fit
+
+    model = fresh_conformance_fit("WeibullJointPH")
+    region = _bounds.region(model)
+    asked = {"neg_ll": 0, "neg_ll_grad": 0}
+
+    def counted(name):
+        inner = getattr(region, name)
+
+        def count(theta):
+            asked[name] += 1
+            return inner(theta)
+
+        return count
+
+    for name in asked:
+        setattr(region, name, counted(name))
+    ends = _quiet(model.param_cb, "alpha", method="lr")
+    assert ends == pytest.approx([809.27997315, 3181.60968995], rel=1e-8)
+    assert 0 < asked["neg_ll_grad"] < asked["neg_ll"] < 3000

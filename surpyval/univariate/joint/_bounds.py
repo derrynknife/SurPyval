@@ -196,7 +196,8 @@ def region(model: JointModel) -> Any:
         LikelihoodRegion,
     )
 
-    from ._likelihood import neg_ll_at, place
+    from ._gradient import NoGradient, bounded_differences, neg_ll_gradient
+    from ._likelihood import find_modes, neg_ll_at, nodes_at
     from .joint_model import internal_theta
 
     params = np.asarray(model.params, dtype=float)
@@ -210,13 +211,15 @@ def region(model: JointModel) -> Any:
     def placement(lik: Any, own: npt.NDArray, start: tuple) -> tuple:
         """The internal parameters of the likelihood's model ``lik`` at
         its reported ones ``own``, each item's nodes there, and its mode
-        (searched from ``start``, or from the prior's mean where that
-        is better for the item)."""
+        and root (searched from ``start``, or from the prior's mean where
+        that is better for the item)."""
         th = internal_theta(own, lik.layout, refs)
         u = lik.layout.pack(
             {k: np.asarray(v, dtype=float) for k, v in th.items()}
         )
-        return th, *place(u, lik, arrays, start, far=True)
+        at_u = lik.layout.unpack(u)
+        found = find_modes(at_u, lik, arrays, start, far=True)
+        return th, nodes_at(at_u, lik, arrays, found), found
 
     # Where each item's mode is searched from: its mode at the fit, on the
     # model the fit is on, or the prior's mean where that is the better
@@ -235,10 +238,15 @@ def region(model: JointModel) -> Any:
     at_fit = at_prior
     with np.errstate(all="ignore"):
         try:
-            at_fit = placement(fitted, estimate[mask], at_prior)[-1]
+            own, entry = placement(fitted, estimate[mask], at_prior)[-1]
+            at_fit = (own[0], None if entry is None else entry[0])
         except (ValueError, np.linalg.LinAlgError, FloatingPointError):
             # (no likelihood there: every search fails, and warns)
             pass
+
+    # The last point's modes, for its gradient, which a search asks for
+    # next (one tuple, replaced whole: another thread's is another point's)
+    last: list[tuple] = [(b"", None)]
 
     def at(theta: npt.NDArray) -> float:
         theta = np.asarray(theta, dtype=float)
@@ -250,8 +258,9 @@ def region(model: JointModel) -> Any:
         start = at_fit if lik is fitted else at_prior
         with np.errstate(all="ignore"):
             try:
-                th, placed, _ = placement(lik, theta[mask], start)
+                th, placed, found = placement(lik, theta[mask], start)
                 value = float(neg_ll_at(th, lik, arrays, placed))
+                last[0] = (theta.tobytes(), found)
             except (ValueError, np.linalg.LinAlgError, FloatingPointError):
                 return np.inf
         return value if np.isfinite(value) else np.inf
@@ -260,12 +269,15 @@ def region(model: JointModel) -> Any:
 
     left: dict[int, int] = {}
 
-    def neg_ll(theta: npt.NDArray) -> float:
+    def spend(likelihoods: int) -> None:
         thread = get_ident()
         if thread in left:
-            left[thread] -= 1
+            left[thread] -= likelihoods
             if left[thread] < 0:
                 raise _Enough
+
+    def neg_ll(theta: npt.NDArray) -> float:
+        spend(1)
         value = at(theta)
         return best if best - _BESIDE_THE_FIT < value < best else value
 
@@ -273,14 +285,78 @@ def region(model: JointModel) -> Any:
         cov = model.covariance()
     except ValueError:
         cov = None
+
+    bounds = list(model.parameter_bounds)
+    # Each parameter's size, for the steps of a difference
+    size = np.abs(estimate)
+    if cov is not None:
+        with np.errstate(invalid="ignore"):
+            se = np.sqrt(np.diag(cov))
+        size = np.maximum(size, np.where(np.isfinite(se), se, 0.0))
+    size[size == 0] = 1e-3
+    free = ~np.isnan(params)
+
+    def gradient(theta: npt.NDArray) -> npt.NDArray:
+        """The gradient of the region's likelihood (#1775), 0 in an
+        aliased coefficient. On an edge the model there is without the
+        parameters it holds (a spread of 0, a correlation of +-1), and
+        those are by differences into their range, as is every one where
+        the exact gradient is not found."""
+        # (it stands for the differences it replaces)
+        spend(2 * int(free.sum()))
+        theta = np.asarray(theta, dtype=float)
+        slopes = np.zeros(theta.size)
+        differenced = free.copy()
+        if model._valid_spread(theta):
+            lik, mask = model._model_at(theta)
+            key, found = last[0]
+            try:
+                with np.errstate(all="ignore"):
+                    if key != theta.tobytes():
+                        start = at_fit if lik is fitted else at_prior
+                        found = placement(lik, theta[mask], start)[-1]
+                    slopes[mask] = neg_ll_gradient(
+                        theta[mask],
+                        lambda own: internal_theta(own, lik.layout, refs),
+                        lik,
+                        arrays,
+                        found,
+                        size[mask],
+                        [b for b, own in zip(bounds, mask) if own],
+                    )
+                differenced &= ~mask
+            except (
+                NoGradient,
+                ValueError,
+                np.linalg.LinAlgError,
+                FloatingPointError,
+            ):
+                pass
+        which = np.flatnonzero(differenced)
+        if which.size:
+            sizes = size.copy()
+            for j, edge in enumerate(out._lr_edges()):
+                # (one estimated on its edge: the searches' own scale of
+                # it, the distance at which the deviance has risen by 1)
+                scales = [s for s in edge if s is not None]
+                if scales:
+                    sizes[j] = scales[0]
+            slopes[which] = bounded_differences(
+                at, theta, which, sizes, bounds
+            )
+        return slopes
+
     out: Any = LikelihoodRegion(
         neg_ll,
         estimate,
         list(model.parameter_names),
-        list(model.parameter_bounds),
+        bounds,
         {k for k in range(params.size) if np.isnan(params[k])},
         cov,
         point,
+        # (Laplace's stencil has its own approximate one: its searches
+        # keep taking differences)
+        None if fitted.laplace else gradient,
     )
     out.likelihoods_left = left
     out._psi_search_class = _LimitedSearch

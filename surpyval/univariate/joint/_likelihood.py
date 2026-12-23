@@ -2665,6 +2665,81 @@ def log_integrand(
     return log_g
 
 
+def find_modes(
+    theta: dict,
+    model: Model,
+    arrays: JointArrays,
+    starts: tuple,
+    far: bool = False,
+) -> tuple:
+    """Every item's ``(mode, root)`` (:func:`modes`) at ``theta``, for its
+    likelihood, and the truncated items' for their probability of being in
+    the data (``None`` without any). ``starts`` and ``far``: where each
+    mode is searched from."""
+    lik_start, entry_start = starts
+    found = modes(
+        theta,
+        model.layout,
+        model.path,
+        arrays,
+        arrays.d,
+        arrays.T,
+        model.centre,
+        start=lik_start,
+        upper=arrays.U,
+        far=far,
+    )
+    if not arrays.truncated.any():
+        return found, None
+    if model.laplace:
+        raise ValueError(
+            "Laplace's approximation does not take truncated items "
+            "(the fit refuses them): use integration='grid'."
+        )
+    sub = arrays.take(arrays.truncated).of_any_cause()
+    return found, modes(
+        theta,
+        model.layout,
+        model.path,
+        sub,
+        np.zeros(len(sub.w)),
+        sub.L,
+        model.centre,
+        readings=False,
+        start=entry_start,
+        upper=sub.Rt,
+        far=far,
+    )
+
+
+def nodes_at(
+    theta: dict, model: Model, arrays: JointArrays, found: tuple
+) -> tuple:
+    """The nodes at the modes ``found`` at ``theta``
+    (:func:`find_modes`), as :func:`neg_ll` takes them."""
+    (mode, root), entry = found
+    if model.laplace:
+        from ._laplace import laplace_nodes
+
+        stencils = laplace_nodes(
+            theta,
+            model,
+            arrays,
+            mode,
+            root,
+            arrays.T,
+            arrays.d,
+            True,
+            arrays.U,
+        )
+        return stencils, None
+    nodes = adaptive_nodes(mode, root, GH_FIT, model.prune)
+    if entry is None:
+        return nodes, None
+    e_mode, e_root = entry
+    return nodes, adaptive_nodes(e_mode, e_root, GH_FIT, model.prune)
+
+
 def place(
     u: npt.NDArray,
     model: Model,
@@ -2679,60 +2754,12 @@ def place(
     ``starts`` and ``far``: where each mode is searched from
     (:func:`modes`)."""
     theta = model.layout.unpack(np.asarray(u, dtype=float))
-    lik_start, entry_start = starts
-    mode, root = modes(
-        theta,
-        model.layout,
-        model.path,
-        arrays,
-        arrays.d,
-        arrays.T,
-        model.centre,
-        start=lik_start,
-        upper=arrays.U,
-        far=far,
+    found = find_modes(theta, model, arrays, starts, far)
+    own, entry = found
+    return nodes_at(theta, model, arrays, found), (
+        own[0],
+        None if entry is None else entry[0],
     )
-    if model.laplace:
-        if arrays.truncated.any():
-            raise ValueError(
-                "Laplace's approximation does not take truncated items "
-                "(the fit refuses them): use integration='grid'."
-            )
-        from ._laplace import laplace_nodes
-
-        stencils = laplace_nodes(
-            theta,
-            model,
-            arrays,
-            mode,
-            root,
-            arrays.T,
-            arrays.d,
-            True,
-            arrays.U,
-        )
-        return (stencils, None), (mode, None)
-    nodes = adaptive_nodes(mode, root, GH_FIT, model.prune)
-    entry = None
-    entered = arrays.truncated
-    e_mode = None
-    if entered.any():
-        sub = arrays.take(entered).of_any_cause()
-        e_mode, e_root = modes(
-            theta,
-            model.layout,
-            model.path,
-            sub,
-            np.zeros(len(sub.w)),
-            sub.L,
-            model.centre,
-            readings=False,
-            start=entry_start,
-            upper=sub.Rt,
-            far=far,
-        )
-        entry = adaptive_nodes(e_mode, e_root, GH_FIT, model.prune)
-    return (nodes, entry), (mode, e_mode)
 
 
 def neg_ll(u: Any, model: Model, arrays: JointArrays, placed: tuple) -> Any:

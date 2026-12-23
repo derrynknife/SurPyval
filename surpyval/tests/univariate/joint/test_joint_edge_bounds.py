@@ -246,6 +246,37 @@ def test_laplace_integration_on_an_edge_has_its_region():
     )
 
 
+def test_the_gradient_on_an_edge_is_into_the_range(spread_at_zero):
+    # #1775: on the edge the model there has no slope of its own spread,
+    # which is by differences into its range; the others' is exact.
+    model, _ = spread_at_zero
+    region = _bounds.region(model)
+    names = list(model.parameter_names)
+    at = np.array(region.params)
+    k = names.index("sd_b")
+    assert at[k] == 0
+    at[names.index("beta")] *= 1.05
+    got = region.neg_ll_grad(at)
+    scale = region._lr_edges()[k][0]
+    assert scale > 0
+    for j, name in enumerate(names):
+        if j == k:
+            # (even in a spread uncorrelated with the others, so its slope
+            # there is 0. In units of the distance on which the deviance
+            # rises by 1; a difference in steps of 1e-4 of it reads the
+            # likelihood's round-off, 1e-13 of 1e3, as a few 1e-6)
+            assert abs(got[j] * scale) < 1e-4
+            continue
+        size = max(abs(at[j]), 1e-3)
+        up, down = at.copy(), at.copy()
+        up[j] += 1e-4 * size
+        down[j] -= 1e-4 * size
+        by_differences = (region.neg_ll(up) - region.neg_ll(down)) / 2e-4
+        assert got[j] * size == pytest.approx(
+            by_differences, rel=1e-6, abs=1e-4
+        ), name
+
+
 # -- the edge parameter's own interval ------------------------------------
 
 
