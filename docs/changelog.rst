@@ -543,6 +543,11 @@ v0.35 (unreleased)
   or bound changes. Files saved by 0.34 load as before, and 0.34 reads the new
   ones; what an old file does not hold is listed in "Saving and Loading
   Models".
+- **Two warnings about likelihood-ratio bounds that came where they should not
+  (#2043).** A call past 99% with a wrong ``bound``, ``on`` or parameter name
+  gave the advice to check the bound before it was refused; it is refused alone
+  now, on every model. And an upper bound of 1 on ``ff`` or ``sf`` of an
+  ``ExpoWeibull`` or a ``Beta4`` no longer says that it can be short.
 
 v0.34 (22 December 2026)
 ------------------------
