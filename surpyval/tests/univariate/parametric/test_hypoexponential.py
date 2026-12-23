@@ -1,6 +1,8 @@
 """The hypoexponential distribution: a sum of exponential stages."""
 
+import itertools
 import warnings
+from decimal import Decimal, localcontext
 from types import SimpleNamespace
 
 import autograd.numpy as anp
@@ -26,6 +28,32 @@ from surpyval.univariate.parametric.distributions.hypoexponential import (
 )
 
 RATES = (0.5, 1.5, 3.0)
+
+
+FUNCTIONS = ("sf", "ff", "df", "hf", "log_sf", "log_ff", "log_df")
+
+
+def _in_400_digits(x, rates):
+    """The functions from the partial fractions in 400 digits, equal rates
+    moved apart by parts in 1e60 (which changes them by less)."""
+    with localcontext() as context:
+        context.prec = 400
+        context.Emin, context.Emax = -(10**15), 10**15
+        x = Decimal(float(x))
+        r = [
+            Decimal(float(v)) * (1 + Decimal(i).scaleb(-60))
+            for i, v in enumerate(rates)
+        ]
+        sf = df = Decimal(0)
+        for i, own in enumerate(r):
+            term = (-own * x).exp()
+            for j, other in enumerate(r):
+                if j != i:
+                    term *= other / (other - own)
+            sf += term
+            df += own * term
+        values = (sf, 1 - sf, df, df / sf, sf.ln(), (1 - sf).ln(), df.ln())
+        return {k: float(v) for k, v in zip(FUNCTIONS, values)}
 
 
 # -- closed forms -----------------------------------------------------------
@@ -502,3 +530,60 @@ def test_fit_bayes_refuses_and_says_what_to_use():
 def test_from_params_rejects_offset_on_top_of_invalid_rates_first():
     with pytest.raises(ValueError, match="strictly positive"):
         Hypoexponential.from_params([-1.0], gamma=1.0)
+
+
+# -- a stage much faster than the others (#2160) -----------------------------
+
+
+@pytest.mark.parametrize(
+    "x, rates",
+    [
+        (8.6445, (5.6e14, 0.1865, 0.1866)),
+        (8.0, (1e14, 0.19, 0.19)),
+        (8.0, (5.574e14, 0.186495, 0.190260)),
+        (8.0, (1e200, 0.19, 0.19)),
+        (8.0, (1e16, 1e14, 0.19)),
+        # the sizes of the coefficients sum to just below and just above 100,
+        # where the partial fractions give way to the matrix exponential
+        (3.0, (1e14, 1.0, 1.0204)),
+        (3.0, (1e14, 1.0, 1.0200)),
+        # a time long for the fast stage and short for the slow ones, where
+        # the partial fractions of F and f cancel
+        (1e-6, (1e12, 1.0, 2.0)),
+        (1e-6, (1e12, 1.0, 1.0204, 8.7)),
+        (1e-6, (1e12, 1.0, 1.0)),
+        # far in the tail
+        (3000.0, (1e14, 0.19, 0.19)),
+    ],
+)
+def test_functions_with_a_very_fast_stage_are_exact_2160(x, rates):
+    exact = _in_400_digits(x, rates)
+    for order in itertools.permutations(rates):
+        for name in FUNCTIONS:
+            value = getattr(Hypoexponential, name)(x, *order)
+            assert value == pytest.approx(exact[name], rel=1e-12, abs=0), (
+                name,
+                order,
+            )
+
+
+@pytest.mark.parametrize("name", ["log_sf", "log_ff", "log_df"])
+@pytest.mark.parametrize("x", [1e-3, 2.0, 40.0])
+def test_gradients_with_a_very_fast_stage_2160(name, x):
+    # the fast stage changes nothing a double holds, so the gradients are
+    # those without it, and the one in its own rate is 0
+    slow = np.array([0.19, 0.31])
+    function = getattr(Hypoexponential, name)
+
+    def in_rates(rates):
+        return function(x, *[rates[i] for i in range(len(rates))])
+
+    want = grad(in_rates)(slow)
+    want_x = grad(lambda t: function(t, *slow))(x)
+    for at in range(3):
+        rates = np.insert(slow, at, 1e20)
+        got = grad(in_rates)(rates)
+        assert np.delete(got, at) == pytest.approx(want, rel=1e-11)
+        assert abs(got[at]) * 1e20 < 1e-12
+        got_x = grad(lambda t: function(t, *rates))(x)
+        assert got_x == pytest.approx(want_x, rel=1e-11)

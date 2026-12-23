@@ -14,6 +14,7 @@ import pytest
 from numpy.testing import assert_allclose
 from scipy import stats
 from scipy.integrate import trapezoid
+from scipy.optimize import minimize
 from scipy.special import expit
 
 import surpyval as sp
@@ -610,3 +611,217 @@ def test_a_well_posed_cure_fit_keeps_its_wald_bounds():
     assert np.linalg.eigvalsh(cov).min() > 0
     assert band[0, 0] < float(model.sf(50.0, [1])) < band[0, 1]
     assert share[0] < model.params[2] < share[1]
+
+
+@pytest.fixture(scope="module")
+def half_cured():
+    """120 units watched to 25, half of which never fail, and the fit,
+    which puts the share that does at ``Z = 0`` at 0.568."""
+    rng = np.random.default_rng(0)
+    Z = rng.normal(size=(120, 1))
+    cured = rng.random(120) < 0.5
+    life = 10 * rng.weibull(2, 120) * np.exp(-0.3 * Z[:, 0])
+    c = (cured | (life > 25)).astype(int)
+    x = np.where(c == 1, 25.0, life)
+    return x, Z, c, sp.WeibullMixtureCure.fit(x, Z, c=c)
+
+
+def test_2043_lr_quantile_past_the_share_that_fails(half_cured):
+    """It was ``[nan, inf]``. The lower end is the time at which the
+    likelihood, maximised with ``ff(t) = p`` held, is below its maximum by
+    half the chi-squared critical value: by a likelihood written here."""
+    x, Z, c, model = half_cured
+    z = Z[:, 0]
+    lower, upper = model.quantile_cb(0.6, [[0.0]], method="lr")
+    assert upper == np.inf
+
+    def neg_ll(log_a, log_b, g, eta, h):
+        alpha, b = np.exp(log_a - g * z), np.exp(log_b)
+        H = (x / alpha) ** b
+        share = expit(eta + h * z)
+        event = np.log(share) + np.log(b / x) + np.log(H) - H
+        return -np.sum(np.where(c == 0, event, np.log1p(share * np.expm1(-H))))
+
+    def held(q):
+        # (the share at Z = 0 that makes ff(lower) = 0.6)
+        share = 0.6 / -np.expm1(-((lower / np.exp(q[0])) ** np.exp(q[1])))
+        if not share < 1:
+            return 1e10
+        return neg_ll(q[0], q[1], q[2], np.log(share / (1 - share)), q[3])
+
+    a, b, share, g, h = model.params
+    best = neg_ll(np.log(a), np.log(b), g, np.log(share / (1 - share)), h)
+    assert_allclose(best, model.neg_ll(), rtol=1e-10)
+    start = [np.log(a), np.log(b), g, h]
+    tight = {"xatol": 1e-9, "fatol": 1e-11, "maxiter": 4000}
+    res = minimize(held, start, method="Nelder-Mead", options=tight)
+    assert_allclose(2 * (res.fun - best), stats.chi2.ppf(0.95, 1), rtol=1e-6)
+    # each side alone, and a p that no fit of the region reaches
+    one = model.quantile_cb(
+        0.6, [[0.0]], method="lr", bound="lower", alpha_ci=0.025
+    )
+    assert_allclose(one, lower, rtol=1e-8)
+    assert np.all(np.isposinf(model.quantile_cb(0.9, [[0.0]], method="lr")))
+
+
+def test_2043_wald_quantile_past_the_share_that_fails(half_cured):
+    """It was ``[nan, nan]`` with no warning; a limited failure
+    population's is infinite, with one."""
+    *_, model = half_cured
+    with pytest.warns(UserWarning, match="the share of units that can ever"):
+        cb = model.quantile_cb([0.3, 0.6], [[0.0]] * 2)
+    assert np.all(np.isfinite(cb[0])) and np.all(np.isposinf(cb[1]))
+    for bound in ("lower", "upper"):
+        assert np.isposinf(model.quantile_cb(0.9, [[0.0]], bound=bound))
+
+
+@pytest.mark.parametrize("fault", [None, "jump", "unsettled"])
+def test_2043_a_quantile_read_from_a_band_that_jumps_is_not_confirmed(fault):
+    # A search that stops short leaves the band on ff with a jump, which the
+    # root search takes for its crossing: a bound was 1,080,197 where the
+    # region reaches 1,034,000, with no warning. So is a band that is not
+    # confirmed at a point the root search asked for, whatever its last one.
+    from types import SimpleNamespace
+
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    asked = []
+
+    def band(t, row, on, crit, want):
+        asked.append(float(t[0]))
+        top = -np.expm1(-t / 50.0)
+        if fault == "jump":
+            top = np.where(t < 100.0, 0.9 * top, top)
+        # (one point of the bracket, not the last)
+        unsure = [0] if fault == "unsettled" and len(asked) == 2 else []
+        return np.zeros(1), top, [], unsure
+
+    search = SimpleNamespace(
+        band=band,
+        dist=sp.Weibull,
+        fitted=SimpleNamespace(data=SimpleNamespace(x=np.array([60.0]))),
+    )
+    p = 0.85 if fault == "jump" else 0.8
+    bound, failed, unsettled, beyond = lr._quantile_from_band(
+        search, p, np.zeros((1, 1)), 3.84, False
+    )
+    assert not failed and unsettled == (fault is not None)
+    assert (beyond is not None) == (fault == "jump")
+    exact = 100.0 if fault == "jump" else -50 * np.log(0.2)
+    assert bound == pytest.approx(exact, rel=1e-3 if fault == "jump" else 1e-7)
+
+
+@pytest.mark.parametrize("found", ["short", "infinite"])
+def test_2043_a_quantile_bound_short_of_its_region_is_moved_out(
+    half_cured, monkeypatch, found
+):
+    # A refit with the quantile held at the bound read from the band on ff
+    # shows that it is short, and follows the region out to its edge.
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    model = half_cured[-1]
+    row, p = [[0.0]], np.ravel(model.ff(1e9, [[0.0]]))[0] + 0.05
+    right = model.quantile_cb(p, row, bound="lower", method="lr")
+    assert np.isfinite(right)
+    wrong = np.inf if found == "infinite" else 1.3 * np.ravel(right)[0]
+    monkeypatch.setattr(
+        lr, "_quantile_from_band", lambda *a: (wrong, False, False, None)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        moved = model.quantile_cb(p, row, bound="lower", method="lr")
+    assert_allclose(moved, right, rtol=1e-4)
+
+
+def _simulated_cure(seed):
+    """A fit of 20 to 150 units, some of them cured, by its seed."""
+    rng = np.random.default_rng(seed)
+    n = int(rng.integers(20, 150))
+    z, share = rng.normal(size=n), rng.uniform(0.2, 0.8)
+    b = rng.uniform(0.7, 3.5)
+    life = rng.choice([1e-3, 10, 1e5]) * np.exp(-0.3 * z) * rng.weibull(b, n)
+    end = np.quantile(life, rng.uniform(0.8, 1.0)) * 1.02
+    c = ((rng.random(n) > share) | (life > end)).astype(int)
+    return sp.WeibullMixtureCure.fit(
+        np.where(c == 1, end, life), z[:, None], c=c
+    )
+
+
+def test_2043_a_quantile_bound_where_the_band_jumps():
+    # The band on ff jumps from 0.846 to 0.857 near 1,080,197, which was
+    # returned as the bound with no warning.
+    model = _simulated_cure([201, 8, 0])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        bound = model.quantile_cb(
+            0.85, [[0.44]], alpha_ci=0.1, bound="lower", method="lr"
+        )
+    # Parameters in the region (a drop of 1.579 for 1.6424) reach 0.85 at
+    # 1,047,791, so the bound is below that.
+    assert_allclose(bound, 1_032_104, rtol=1e-4)
+
+
+def test_2043_a_quantile_bound_with_another_part_of_the_region_is_warned():
+    # Parameters in the region reach 0.985 at 4,329,639, on a part of it
+    # that some of the band's searches meet. The refits follow the other
+    # part (to 17,319,739 or 26,569,691, by the build and its threads).
+    model = _simulated_cure([101, 0, 0])
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        bound = model.quantile_cb(
+            0.985, [[-0.25]], alpha_ci=0.05, bound="lower", method="lr"
+        )
+    said = any("not confirmed" in str(r.message) for r in rec)
+    assert said or np.ravel(bound)[0] <= 4_329_639
+
+
+@pytest.mark.parametrize("beyond", ["agrees", "other part"])
+def test_2043_a_refit_clears_a_jump_only_where_it_reaches_the_bands_point(
+    half_cured, monkeypatch, beyond
+):
+    # A refit that agrees with the bound cleared the warning of a jump, where
+    # the band had met another part of the region: 26,569,691 with no word,
+    # where the region reaches below 4,400,000.
+    from types import SimpleNamespace
+
+    from surpyval.univariate.parametric import _function_check
+    from surpyval.univariate.regression import _likelihood_ratio as lr
+
+    model = half_cured[-1]
+    p, best = 0.8, float(model.neg_ll())
+    held = {"at": 20.0, "crit": stats.chi2.ppf(0.9, 1)}
+
+    def problem(model, on, level, row):
+        """Refits whose region ends at 20 for ``p``; at another level the
+        time asked for is in it (or not)."""
+
+        class Refits:
+            def hold(self, value):
+                drop = held["crit"] + 5 * np.log(held["at"] / value)
+                if level != p:
+                    drop = held["crit"] * (1 if beyond == "agrees" else 2)
+                return SimpleNamespace(neg_ll=best + drop / 2)
+
+        return Refits()
+
+    monkeypatch.setattr(_function_check, "regression_problem", problem)
+
+    def ask(found):
+        monkeypatch.setattr(
+            lr,
+            "_quantile_from_band",
+            lambda *a: (found, False, True, (found, 0.9)),
+        )
+        with warnings.catch_warnings(record=True) as rec:
+            warnings.simplefilter("always")
+            got = model.quantile_cb(p, [[0.0]], bound="lower", method="lr")
+        return np.ravel(got)[0], any(
+            "confirmed" in str(r.message) for r in rec
+        )
+
+    # left where it was: it warns, whatever the refit says of it
+    assert ask(20.0) == (20.0, True)
+    # moved: it warns unless the band's own point is in the region too
+    bound, warned = ask(24.0)
+    assert bound == pytest.approx(20.0, rel=1e-6)
+    assert warned == (beyond == "other part")
