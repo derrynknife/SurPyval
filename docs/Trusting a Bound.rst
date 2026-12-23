@@ -316,11 +316,6 @@ it can matter, unless its entry says otherwise:
   pulse is briefer than about 1/2,500 of the time asked. A fit on such a path,
   and a multi-state model along one, do not say so. Give the times at which the
   path jumps (``CovariatePath.from_callable(..., breakpoints=...)``).
-- *DiscreteTimeRegression,* ``cb(method="bootstrap")``. Each refit's curve is
-  read at slightly the wrong covariate values, so the bounds are not quite those
-  of the refits: on one example of 60 units the logarithm of the cumulative
-  hazard was off by up to 0.08. Every such call says so. Use ``method="lr"``
-  (#1894).
 - *ExponentialAH with a constant among its covariates:* an intercept, say, or an
   indicator for every group. The baseline's rate is a constant too, and the
   search for a likelihood-ratio bound can stop short: on one data set 0.0071
