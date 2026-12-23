@@ -344,7 +344,7 @@ def test_robust_bounds_name_what_to_leave_out(zi_regression):
     "name", ["WeibullMixtureCure", "WeibullPromotionTimeCure"]
 )
 def test_a_cure_regression_short_of_its_share(name):
-    # (past the share its Wald bound is nan, not a number)
+    # (past the share its Wald bound is infinite, as the estimate is)
     rng = np.random.default_rng(3)
     Z = rng.integers(0, 2, 200).astype(float).reshape(-1, 1)
     life = 10 * rng.weibull(2.0, 200) * np.exp(0.2 * Z[:, 0])
@@ -357,7 +357,10 @@ def test_a_cure_regression_short_of_its_share(name):
     assert "can ever fail" in text and "method='bootstrap'" in text
     no_warnings(model.quantile_cb, low - 1e-3, [1.0])
     no_warnings(model.quantile_cb, share - 0.01, [1.0], bound="lower")
-    assert np.isnan(no_warnings(model.quantile_cb, share + 0.01, [1.0])).all()
+    out, text = _said(model.quantile_cb, share + 0.01, [1.0])
+    assert np.isposinf(out).all() and "can ever fail" in text
+    out = no_warnings(model.quantile_cb, share + 0.12, [1.0])
+    assert np.isposinf(out).all()
 
 
 # -- what is named, where the fit offers less --------------------------------
