@@ -200,30 +200,6 @@ def test_an_end_out_where_the_survival_at_the_entry_is_lost(
     )
 
 
-@pytest.mark.parametrize("seed", [39000, 39016])
-def test_a_weibull_whose_share_is_estimated_next_to_1(seed):
-    # The way out to beta = 0 was read from an alpha held at the smallest
-    # double, and gave nan. On the second the first step is out there
-    rng = np.random.default_rng(seed)
-
-    def lives(size):
-        return 10 * rng.weibull(rng.uniform(0.7, 3.5), size)
-
-    n, share = int(rng.integers(20, 160)), rng.uniform(0.25, 1)
-    population, x = lives(4000), lives(n)
-    end = np.quantile(population, rng.uniform(0.5, 0.98))
-    x = np.where(rng.uniform(size=n) < share, x, 1e9)
-    c = (x > end).astype(int)
-    x = np.round(np.minimum(x, end), 4)
-    entry = round(float(np.quantile(population, rng.uniform(0.1, 0.5))), 2)
-    data = x, c, entry = x[x > entry], c[x > entry], entry
-    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
-    assert _held_deviance("Weibull", data, model, 0.003) < 1.0
-    with pytest.warns(RuntimeWarning, match="has no .* end .*short of the"):
-        ends = model.param_cb("beta", alpha_ci=0.2, method="lr")
-    assert ends[0] == 0.0 and np.isfinite(ends[1])
-
-
 def test_a_band_over_that_region_warns():
     # Along the ridge the survival goes to 0 at every time: the cumulative
     # hazard has no upper end, and one of 20 was given in silence
@@ -234,3 +210,64 @@ def test_a_band_over_that_region_warns():
         upper = model.cb([19.0], on="Hf", method="lr", bound="upper")
     assert any("not confirmed" in str(w.message) for w in caught)
     assert float(np.ravel(upper)[0]) > 30.0
+
+
+def _drawn(seed, draw):
+    """Units of a population some of which never fail, seen from one entry
+    time to one end."""
+    rng = np.random.default_rng(seed)
+    n, share = int(rng.integers(20, 160)), rng.uniform(0.25, 1)
+    population, x = draw(rng, 4000), draw(rng, n)
+    end = np.quantile(population, rng.uniform(0.5, 0.98))
+    x = np.where(rng.uniform(size=n) < share, x, 1e9)
+    c = (x > end).astype(int)
+    x = np.round(np.minimum(x, end), 4)
+    entry = round(float(np.quantile(population, rng.uniform(0.1, 0.5))), 2)
+    return x[x > entry], c[x > entry], entry
+
+
+@pytest.mark.parametrize("seed", [39000, 39016])
+def test_a_weibull_whose_share_is_estimated_next_to_1(seed):
+    # The way out to beta = 0 was read from an alpha held at the smallest
+    # double, and gave nan. On the second the first step is out there
+    data = x, c, entry = _drawn(
+        seed, lambda rng, n: 10 * rng.weibull(rng.uniform(0.7, 3.5), n)
+    )
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    assert _held_deviance("Weibull", data, model, 0.003) < 1.0
+    with pytest.warns(RuntimeWarning, match="has no .* end .*short of the"):
+        ends = model.param_cb("beta", alpha_ci=0.2, method="lr")
+    assert ends[0] == 0.0 and np.isfinite(ends[1])
+
+
+def test_an_end_that_a_long_step_goes_past():
+    # The walk's step from beta = 0.25 goes past the end and into where a
+    # double cannot follow the profile, which left the side open
+    data = x, c, entry = _drawn(39007, _log_logistic_lives)
+    model = quietly(surv.LogLogistic.fit, x, c=c, tl=entry, lfp=True)
+    beta = no_warnings(model.param_cb, "beta", alpha_ci=0.01, method="lr")[0]
+    np.testing.assert_allclose(
+        _held_deviance("LogLogistic", data, model, beta),
+        critical_value(0.01, "two-sided"),
+        atol=2e-3,
+    )
+
+
+def test_a_fit_that_is_out_there_itself_keeps_its_ends():
+    # mu = -382: the sides towards the ordinary models end all the same.
+    # With the best immune share worked out, the points about the fit were
+    # above it, and all four sides were open
+    data = x, c, entry = _drawn(
+        39041, lambda rng, n: np.exp(rng.normal(2, rng.uniform(0.3, 1.2), n))
+    )
+    model = quietly(surv.LogNormal.fit, x, c=c, tl=entry, lfp=True)
+    assert model.params[0] < -100
+    mu = quietly(model.param_cb, "mu", method="lr")
+    sigma = quietly(model.param_cb, "sigma", method="lr")
+    assert mu[0] == -np.inf and sigma[1] == np.inf
+    assert 2.0 < mu[1] < 3.0
+    np.testing.assert_allclose(
+        _held_deviance("LogNormal", data, model, sigma[0]),
+        critical_value(0.05, "two-sided"),
+        atol=1e-4,
+    )
