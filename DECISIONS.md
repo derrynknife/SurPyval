@@ -21,6 +21,17 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | The Wald `cb_tvc` warns, once a call with the count of times, where the lower end of the hazard's own interval at the level asked goes below 0 at a time between 0 (or `given`) and the time bounded, each covariate row taken only while it is in force (`_path_support.py`). This replaces "`cb_tvc` does not take the check, and stays silent" (22 Dec 2026). The bound is unchanged. | coordinator; proposed (the details) | The check of the bounds at a row takes the least baseline hazard over all times, and would warn along a path where the hazard is well above 0 at every draw of the parameters. | done |
 | The interval of `h_0(t) + beta'(Z - center)` takes `h_0`'s lower end on its log (on itself for the Exponential, as at a row) and puts the two parts together with their correlation (the MOVER interval of a sum). A stretch is checked at its two ends, where the least hazard of nearly every baseline is; along a continuous path, and on a baseline whose hazard can be a bathtub, on at least 64 stretches. The first is checked just after 0 too. | proposed | `h_0` cannot be negative, and near 0 its symmetric interval goes below 0 whatever the covariates do. On 274 simulated fits and paths it warned at all 108 where at least 2.5% of the parameters' draws had a negative hazard on the way, and at 1 of the 107 where none did. | done |
+### A zero-inflated regression's quantile that can be 0 (23 Dec 2026, #2082)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The likelihood-ratio lower bound on a quantile of a zero-inflated regression is 0 where the region holds a share of zeros of `p` or more at the row, found before any search (`_zeros_reach`): the share is held at `p` and the rest refitted, and the first point inside the region settles it. Elsewhere the search is as it was. The upper end is the one-sided bound at the same critical value, as a cure model's lower end is. | proposed | The quantile falls to 0 ever more steeply as the share rises to `p`, so a search stops short. A point in the region proves the 0; where none is found nothing changes, so the test cannot give a wrong 0. Not chosen: the profile bound on `f0` (`_cured_quantile_lr`), which takes a search of its own. | done |
+
+### An adjusted survival curve over a negative additive hazard (23 Dec 2026, #2007)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `direct_adjustment`'s `sf`, `ff`, `cb`, `sf_diff` and `plot` on an additive hazards model are the average of the model's own `sf`: `nan` at a time at which that is `nan` at a row averaged (its hazard or cumulative hazard is negative), said in one warning a call that counts the rows. | principle | The rule of #376 and #828 for `sf`, and of #2003 for the adjusted restricted mean: an average over an undefined value is undefined. The two rules offered in the issue are one: `sf` is judged at the time asked, the restricted mean over `[0, tau]`. Leaving such rows out was not chosen: the levels would be averaged over different units. | done |
 
 ## 2026-12-22
 
