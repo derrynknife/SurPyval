@@ -824,6 +824,12 @@ v0.35 (unreleased)
 - **A Bayesian competing-risks regression given several covariate rows says
   what to call instead (#2043).** The refusal named the call that it had
   refused.
+- **A truncated** ``BirnbaumSaunders`` **fit with an** ``alpha`` **above 1.2
+  goes to a higher maximum where there is one (#2043).** It is compared with
+  fits at larger values of ``alpha``. About 1 in 40 such samples had stopped at
+  the lower of two maxima and said ``"verified"``; **their estimates move**,
+  and their Wald bounds can get much wider, as so flat a likelihood asks: the
+  median's from 38.7 to 107 to 0.63 to 63 on one sample.
 
 v0.34 (22 December 2026)
 ------------------------
