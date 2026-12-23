@@ -101,7 +101,7 @@ from surpyval.univariate.regression.regression_data import (
 from surpyval.utils._value_method import value_method
 from surpyval.utils.dataframe import cause_column, fit_from_columns
 from surpyval.utils.linalg import standard_errors_of
-from surpyval.utils.no_maximum import combined_maximum
+from surpyval.utils.no_maximum import combined_maximum, estimates_only
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import (
     check_paired_rows,
@@ -1252,16 +1252,17 @@ class ParametricCompetingRisksRegression(
         init = rows["init"]
         if isinstance(init, dict):
             init = {k: v for k, v in init.items() if k in present}
-        fitted = type(self)._fit_arrays(
-            x[keep],
-            Z[keep],
-            e[keep],
-            c[keep],
-            counts[keep].astype(float),
-            None if tl is None else tl[keep],
-            rows["model"],
-            init,
-        )
+        with estimates_only():
+            fitted = type(self)._fit_arrays(
+                x[keep],
+                Z[keep],
+                e[keep],
+                c[keep],
+                counts[keep].astype(float),
+                None if tl is None else tl[keep],
+                rows["model"],
+                init,
+            )
         return Refit(
             fitted,
             missing,

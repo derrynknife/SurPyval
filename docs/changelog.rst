@@ -706,6 +706,15 @@ v0.35 (unreleased)
   ``reliability_cb`` and ``next_reliability_cb`` could stop short with no
   warning: on one test an upper bound was 0.0117 at 80%, 95% and 99% alike,
   where 0.050, 0.133 and 0.224 are right.
+- **A regression on truncated data says when its likelihood is higher somewhere
+  else (#2101).** With ``tl=`` or ``tr=`` the likelihood of a PH, AFT or PO
+  regression can have two peaks, and the fit could stop at the lower one and
+  say ``"verified"``. It now searches again from three more starts where the
+  data determine the fit poorly, and where one ends higher it warns "A local
+  maximum", names the ``init=`` it was found at, and has ``model.maximum ==
+  "local maximum"``. The estimates are unchanged. Not every such peak is found
+  (8 of the 12 known were), and a fit from the ``init=`` named may not settle,
+  as the likelihood can go on rising from there.
 
 v0.34 (22 December 2026)
 ------------------------
