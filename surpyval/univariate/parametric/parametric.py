@@ -2671,7 +2671,9 @@ class Parametric(
         check_alpha_ci(alpha_ci)
         probability_cb = getattr(self.dist, "_probability_cb", None)
         if probability_cb is not None:
-            warn_past_tested(alpha_ci, method)
+            check_option("bound", bound, BOUNDS)
+            if name in list(self.param_map):  # (any other is refused there)
+                warn_past_tested(alpha_ci, method)
             return probability_cb(
                 self, name, alpha_ci, bound, method, n_boot, random_state
             )
@@ -2703,6 +2705,9 @@ class Parametric(
         if self._is_lr("param_cb", method, bootstrap=True):
             from ._bound_check import advice
 
+            check_option("bound", bound, BOUNDS)
+            if name != "gamma" or not self.offset:
+                self._resolve_param_name(name)  # (an unknown one is refused)
             warn_past_tested(
                 alpha_ci, "lr", lambda: advice(self, name, alpha_ci, bound)
             )
@@ -3751,7 +3756,6 @@ class Parametric(
         self._refuse_weighted_method(method, bootstrap=True)
         # (the name is checked whether or not any bound is searched for)
         self._is_lr("cs_cb", method, bootstrap=True)
-        warn_past_tested(alpha_ci, method)
         xs, gs = np.broadcast_arrays(
             np.asarray(x, dtype=float), np.asarray(given, dtype=float)
         )
@@ -3762,6 +3766,7 @@ class Parametric(
                 "cs_cb: a window x must be at or above 0 (the time after "
                 f"given); got {xs[xs < 0].tolist()}."
             )
+        warn_past_tested(alpha_ci, method)
         if self._is_exact("cs_cb", method, bootstrap=True):
             from . import _exact
 
@@ -4594,6 +4599,7 @@ class Parametric(
         if self._is_lr("cb", method, bootstrap=True):
             from ._bound_check import function_advice
 
+            check_option("on", on, CB_ON)
             warn_past_tested(
                 alpha_ci,
                 "lr",

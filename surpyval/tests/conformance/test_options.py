@@ -2103,6 +2103,47 @@ def test_cb_method_lr_past_the_tested_levels_says_so(case, name, monkeypatch):
     assert said("wald", "two-sided", 0.005) == []
 
 
+#: An argument that no bound method takes, by its name.
+_WRONG = {"bound": "both", "on": "no such function", "name": "no such name"}
+
+
+@pytest.mark.parametrize("case, name", _lr_probe_params())
+def test_cb_method_lr_refuses_before_it_says_so(case, name, monkeypatch):
+    # A call that is refused for a wrong side, function or parameter gives
+    # no advice on a bound past the tested levels first
+    probe = _probe(case, name)
+    method = getattr(probe.model, name)
+    first = next(iter(probe.params))
+    for wrong in _WRONG:
+        if wrong not in probe.params:
+            continue
+
+        def asked(*args, _wrong=wrong, **kwargs):
+            if _wrong == first:
+                args = (_WRONG[_wrong], *args[1:])
+            else:
+                kwargs[_wrong] = _WRONG[_wrong]
+            return method(*args, **kwargs)
+
+        monkeypatch.setattr(probe.model, name, asked, raising=False)
+        with warnings.catch_warnings(record=True) as caught, routing():
+            warnings.simplefilter("always")
+            with _time_limit(_PROBE_SECONDS), np.errstate(all="ignore"):
+                with pytest.raises(ValueError):
+                    _call(
+                        case,
+                        probe.spec("lr"),
+                        probe.model,
+                        "two-sided",
+                        0.005,
+                        probe.fname,
+                        probe.event,
+                        probe.k,
+                    )
+        said = [w for w in caught if "are tested up to" in str(w.message)]
+        assert said == [], wrong
+
+
 @pytest.mark.parametrize("case, name", _method_probe_params())
 def test_cb_method_bootstrap_resamples_the_data(case, name, monkeypatch):
     """``method='bootstrap'`` always resamples the data, and

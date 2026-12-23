@@ -504,7 +504,6 @@ class _SharedFrailty(
         method = check_bound_method(
             self, "param_cb", method, offered, **reasons
         )
-        warn_past_tested(alpha_ci, method)
         self._refuse_if_penalised()
         if name not in self.parameter_names:
             raise ValueError(
@@ -513,6 +512,7 @@ class _SharedFrailty(
                 )
             )
         check_option("bound", bound, BOUNDS)
+        warn_past_tested(alpha_ci, method)
         aliased = aliased_bound(
             self,
             name,
@@ -998,7 +998,9 @@ class FrailtyModel(_SharedFrailty):
         """
         # No bound of any kind on a penalised estimate.
         self._refuse_if_penalised()
-        warn_past_tested(alpha_ci, method)
+        check_option("bound", bound, BOUNDS)
+        if name in self.parameter_names:  # (any other is refused there)
+            warn_past_tested(alpha_ci, method)
         return super().param_cb(
             name, alpha_ci, bound, method, n_boot, random_state
         )
