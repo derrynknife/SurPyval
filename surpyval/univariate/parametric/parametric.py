@@ -89,6 +89,7 @@ from . import _hazard_ratio as _hr
 from ._likelihood_ratio import LikelihoodRatioMixin
 from .probability_plotting import (
     adjust_heuristic,
+    check_heuristic,
     curve_plot_data,
     draw_probability_plot,
     probability_plot_data,
@@ -347,13 +348,46 @@ def _rmst_lognormal(y: float, mu: float, sigma: float) -> float:
         )
 
 
-#: The restricted means ``int_0^y S(u) du`` in closed form, by
-#: distribution name; every other distribution's is a quadrature of ``sf``.
+def _rmst_expo_weibull(
+    y: float, alpha: float, beta: float, mu: float
+) -> float:
+    """``int_0^y S(u) du`` of an ExpoWeibull, by a fixed rule."""
+    from .distributions.expo_weibull import restricted_mean
+
+    return restricted_mean(y, alpha, beta, mu) if y > 0 else 0.0
+
+
+def _rmst_beta4(
+    y: float, alpha: float, beta: float, a: float, b: float
+) -> float:
+    """``E[min(T, y)]`` of a four-parameter Beta: ``y S(y) + a F(y) + (b -
+    a) alpha / (alpha + beta) I_z(alpha + 1, beta)``, ``z`` being ``y`` on
+    the unit scale. Every term is from ``log_sf``, which holds ``b - y``:
+    near the end of the support ``z`` has rounded it away, and the terms
+    would no longer fit together."""
+    from .distributions.beta4 import Beta4
+
+    params = (alpha, beta, a, b)
+    with onp.errstate(all="ignore"):
+        log_sf = Beta4.log_sf(y, *params)
+        below = -onp.expm1(Beta4.log_sf(y, alpha + 1.0, beta, a, b))
+        return float(
+            y * onp.exp(log_sf)
+            - a * onp.expm1(log_sf)
+            + (b - a) * alpha / (alpha + beta) * below
+        )
+
+
+#: The restricted means ``int_0^y S(u) du`` in closed form (or by a rule
+#: as exact), by distribution name; every other distribution's is a
+#: quadrature of ``sf``.
 _RMST_CLOSED_FORM: dict[str, Callable[..., float]] = {
     "Exponential": _rmst_exponential,
     "Weibull": _rmst_weibull,
     "Gamma": _rmst_gamma,
     "LogNormal": _rmst_lognormal,
+    "ExpoWeibull": _rmst_expo_weibull,
+    "Beta4": _rmst_beta4,
 }
 
 
@@ -367,7 +401,8 @@ def _sf_area(
     """``int_a^b S(u) du`` of the distribution ``dist`` at the parameters
     ``core``, with ``S = 1`` below its support and 0 above it: by the
     closed form ``closed`` (``int_0^y S``) for a distribution whose
-    support starts at 0, otherwise by adaptive quadrature."""
+    support starts at 0 (or at a parameter not before ``a``, where it is
+    ``E[min(T, y)]``), otherwise by adaptive quadrature."""
     from scipy.integrate import quad
 
     if not b > a:
@@ -382,6 +417,9 @@ def _sf_area(
     if not b > a:
         return area
     core = [float(v) for v in core]
+    # (from inside the support a Beta4's is a small difference of two)
+    if onp.isnan(s0) and closed is not None:
+        s0 = 0.0 if a <= core[dist.support_param_index[0]] else s0
     if closed is not None and s0 == 0.0:
         return area + closed(b, *core) - closed(a, *core)
 
@@ -757,8 +795,9 @@ class Parametric(
           Hessian), or exact (a closed form);
         - ``"local maximum"``: such an answer where the likelihood is
           known to be higher elsewhere: a limit of the family fits better
-          than an ExpoWeibull, and the fit warned so (an additive hazards
-          regression reports it where the likelihood is unbounded);
+          than an ExpoWeibull, or than a BirnbaumSaunders on truncated
+          data, and the fit warned so (an additive hazards regression
+          reports it where the likelihood is unbounded);
         - ``"unverified"``: a maximum-likelihood fit whose search did not
           reach a verified maximum; the parameters are the best point it
           found, and the fit warned so;
@@ -3894,6 +3933,15 @@ class Parametric(
             scale,
             lambda limit: limit._cs_plain_fns(xs, gs),
         )
+        if extended is not None:
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                "cs",
+                lambda m: np.asarray(m.sf(xs + gs)) < 0.05,
+                lambda m, at, a, side: m._cs_cb_lr(xs[at], gs[at], a, side),
+            )
         return np.reshape(out, (len(fns), -1))
 
     def _cs_plain_fns(
@@ -5632,6 +5680,17 @@ class Parametric(
         out = extended._summary_cb_lr(
             fns, alpha_ci, bound, kind, scale, limit_fns
         )
+        if kind == "qf":
+            out = extended._summary_with_whole_share(
+                out,
+                alpha_ci,
+                bound,
+                kind,
+                lambda m: np.asarray(args, dtype=float) > 0.95,
+                lambda m, at, a, side: m._lr_summary(
+                    kind, np.asarray(args, dtype=float)[at], a, side
+                ),
+            )
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
         return out
 
@@ -5801,10 +5860,13 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
+        asked = canonical_bound_method(method, (*offered, "exact"))
         if _exact.offers(self) and (
-            # (asked for where it is not built, it is refused with why)
-            _exact.built_for(self, name)
-            or canonical_bound_method(method, ("exact",)) == "exact"
+            # (asked for where it is not built, or the data do not allow
+            # it, it is refused with why)
+            asked == "exact"
+            or _exact.built_for(self, name)
+            and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
@@ -7044,6 +7106,7 @@ class Parametric(
             and self._has_core_covariance()
             and self._no_maximum() is None
         ):
+            check_heuristic(heuristic)
             warn_past_tested(alpha_ci, method)
 
             def _cb_func(x_model: npt.NDArray) -> Any:
@@ -7206,6 +7269,7 @@ class Parametric(
             heuristic = adjust_heuristic(
                 self.data["c"], self.data["t"], heuristic
             )
+            check_heuristic(heuristic)
             if plot_bounds:
                 warn_past_tested(alpha_ci, method)
             d = self.get_plot_data(
