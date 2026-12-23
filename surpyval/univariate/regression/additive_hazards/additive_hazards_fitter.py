@@ -160,8 +160,8 @@ class AdditiveHazardsFitter(
     by construction, is the safer choice for strongly protective
     covariates.
 
-    With a baseline that can concentrate at one time (every pre-built one
-    but the Exponential, and ``AH(Gompertz)``), the likelihood can have no
+    With a baseline that can concentrate at one time (every one of
+    SurPyval's of two parameters or more), the likelihood can have no
     highest point: see :doc:`/regression/parametric`. The fit is then the
     interior estimate, a local maximum, and the model's ``maximum`` is
     ``"local maximum"``.

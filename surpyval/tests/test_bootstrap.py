@@ -419,6 +419,8 @@ def test_below_half_nothing_is_refused_and_nothing_said():
     draws = np.array([[1.0], [2.0], [3.0], [np.nan]])
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        # (so few refits warn that they are few)
+        warnings.filterwarnings("ignore", message=".*refits are few")
         got = percentile_interval(draws, 0.5, nan_skip=True)
     np.testing.assert_array_equal(got, percentile_interval(draws[:3], 0.5))
 

@@ -21,12 +21,14 @@ the searches found elsewhere in the region, or the simpler model's own
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import (
     LimitFit,
@@ -36,6 +38,7 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_edge_start import EdgeStartSearch
+from ._lr_outline import RegionOutline, RegionValleys
 
 #: The sides of a bound, in the order of its columns: -1 lower, 1 upper.
 _SIDES = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}
@@ -72,6 +75,133 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
     searches."""
 
     _psi_search_class = EdgeStartSearch
+
+    def _lr_truncated(self) -> bool:
+        """Whether the likelihood is of truncated data, whose region is
+        looked at a second time (``_lr_outline``)."""
+        return False
+
+    def _lr_windows_lost(self, theta: npt.NDArray) -> bool:
+        """Whether the probabilities of the windows the data are truncated
+        or censored to have lost their digits at ``theta``
+        (``subtraction_lost``)."""
+        return False
+
+    def _lr_outline(self, crit: float) -> RegionOutline | RegionValleys | None:
+        """The outline a bound at ``crit`` is compared with
+        (``RegionOutline``), kept for the fit, or ``None``: for data
+        without truncation, for more or fewer than two free parameters,
+        and for a fit that is not the maximum."""
+        if crit == 0 or not self._lr_truncated():
+            return None
+        held = self._user_fixed_idx()
+        free = [j for j in range(len(self.params)) if j not in held]
+        if len(free) < 2 or self._lr_reference_deviance() > 0:
+            return None
+        key = (
+            np.asarray(self.params, dtype=float).tobytes(),
+            id(self.surv_data),
+        )
+        kept = self.__dict__.get("_lr_outline_kept")
+        if kept is None or kept[0] != key:
+            kept = (
+                key,
+                (
+                    RegionOutline(self, free)
+                    if len(free) == 2
+                    else RegionValleys(self, free)
+                ),
+            )
+            self.__dict__["_lr_outline_kept"] = kept
+        return kept[1]
+
+    @contextmanager
+    def _lr_reporting(self) -> Iterator[None]:
+        """Within it, a side of a parameter's interval is the one reported
+        to the user (``_lr_param_side``), not the one that the searches
+        for a function's bounds start from."""
+        self.__dict__["_lr_reported"] = True
+        try:
+            yield
+        finally:
+            self.__dict__.pop("_lr_reported", None)
+
+    def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
+        """``LikelihoodRatioSearches._lr_param_side``, and where it is
+        reported (``_lr_reporting``) taken out to the region's outline
+        where that goes further (``_lr_outline``)."""
+        value = super()._lr_param_side(idx, crit, direction)
+        if not self.__dict__.get("_lr_reported"):
+            return value
+        outline = self._lr_outline(crit)
+        if outline is None:
+            return value
+        key = self._lr_key(idx, crit, direction)
+        kept = self.__dict__.setdefault("_lr_outlined", {})
+        if key not in kept:
+            coord = self._lr_coords()[0][idx]
+            at, side = coord.to_u(value), 1 if direction > 0 else 0
+            with np.errstate(all="ignore"):
+                kept[key] = self._lr_other_side(
+                    outline, outline.free.index(idx), side, at, crit
+                )
+        found = kept[key]
+        return value if found is None else float(coord.from_u(found[0]))
+
+    @staticmethod
+    def _lr_other_side(
+        outline: RegionOutline | RegionValleys,
+        k: int,
+        side: int,
+        at: float,
+        crit: float,
+    ) -> tuple[float, bool] | None:
+        """The end of the interval on the ``k``-th free parameter on
+        ``side`` (0 lower, 1 upper) where the ``outline`` shows another than
+        the walk's, ``at`` (both in the search coordinate), and whether it
+        is confirmed; else ``None``."""
+        if np.isnan(at):
+            return None
+        if isinstance(outline, RegionOutline):
+            end = outline.before_a_gap(k, side, at, crit)
+            if end is not None:
+                return end, True
+        if np.isinf(at):
+            return None
+        sign = 1.0 if side else -1.0
+        if outline.open_side(k, sign, crit):
+            return sign * np.inf, True
+        j, coord = outline.free[k], outline.coords[k]
+        bounds = (np.nan, at) if side else (at, np.nan)
+        return outline.beyond(
+            lambda theta: coord.to_u(theta[j]), crit, bounds
+        )[side]
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """``LikelihoodRatioSearches._lr_side_warnings``, but for a side
+        taken out to the region's outline, which is said to be unconfirmed
+        only where the outline did not close."""
+        key = self._lr_key(idx, crit, direction)
+        found = self.__dict__.get("_lr_outlined", {}).get(key)
+        if found is None:
+            super()._lr_side_warnings(name, idx, crit, direction, value)
+        elif not found[1]:
+            warn_unsettled(
+                f"on '{name}'",
+                bound="upper" if direction > 0 else "lower",
+                instead=self._lr_instead(),
+                found=["search"],
+            )
+
+    def _param_cb_lr(
+        self, name: str, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """``LikelihoodRatioSearches._param_cb_lr``, each side as it is
+        reported (``_lr_reporting``)."""
+        with self._lr_reporting():
+            return super()._param_cb_lr(name, alpha_ci, bound)
 
     def _lr_leaves_fit_out(self, crit: float) -> bool:
         """Whether the fit itself is outside the region at ``crit``: a
@@ -248,8 +378,11 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
         crit: float,
         want_lower: bool,
         want_upper: bool,
-        *region: Any,
-        **options: Any,
+        ends: tuple[float, float],
+        box: list[tuple[Any, Any]],
+        seeds: list[list[npt.NDArray]],
+        trace: list[npt.NDArray] | None = None,
+        unsettled: set[float] | None = None,
     ) -> tuple[float, float]:
         """``LikelihoodRatioSearches._cb_lr_psi_bounds``, but at a
         critical value of 0 ``psi_of`` at the fit, on each side asked for
@@ -263,6 +396,53 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 at_fit if want_lower else np.nan,
                 at_fit if want_upper else np.nan,
             )
-        return super()._cb_lr_psi_bounds(
-            psi_of, free, crit, want_lower, want_upper, *region, **options
+        sides: set[float] = set()
+        found = super()._cb_lr_psi_bounds(
+            psi_of,
+            free,
+            crit,
+            want_lower,
+            want_upper,
+            ends,
+            box,
+            seeds,
+            trace,
+            unsettled=sides,
         )
+        outline = self._lr_outline(crit)
+        if outline is not None:
+            found = self._taken_out(outline, psi_of, crit, ends, found, sides)
+        if unsettled is not None:
+            unsettled.update(sides)
+        return found
+
+    @staticmethod
+    def _taken_out(
+        outline: RegionOutline | RegionValleys,
+        psi_of: Callable[[npt.NDArray], float],
+        crit: float,
+        ends: tuple[float, float],
+        found: tuple[float, float],
+        sides: set[float],
+    ) -> tuple[float, float]:
+        """The bounds ``found`` on ``psi_of``, each taken out to the
+        region's ``outline`` where that goes further. Such a side is
+        settled, unless the outline did not close there (``sides``, the
+        unsettled ones)."""
+
+        def psi(theta: npt.NDArray) -> float:
+            # (held to its scale's ends, as the searches hold it)
+            return min(max(float(psi_of(theta)), ends[0]), ends[1])
+
+        out = list(found)
+        with np.errstate(all="ignore"):
+            further = outline.beyond(psi, crit, found)
+        for k, side in enumerate((-1.0, 1.0)):
+            at = further[k]
+            if at is None:
+                continue
+            out[k] = at[0]
+            sides.discard(side)
+            if not at[1] and at[0] != ends[k]:
+                sides.add(side)
+        return out[0], out[1]
