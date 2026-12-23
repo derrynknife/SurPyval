@@ -414,6 +414,31 @@ class ParametricSearches(EstimateAtOneHalf):
             n[inside],
         )
 
+    def _lr_gap(
+        self, idx: int, crit: float, way: float, end: float
+    ) -> tuple[float, float] | None:
+        """Where the walk to side ``way`` (-1 or 1) of parameter ``idx``'s
+        interval, which ended at ``end``, went over values that the level
+        rejects: the first of them, and a value in the range past them;
+        else ``None``. The family finds the gap (``_lr_parameter_gap``),
+        and no other family has one. Kept, as it is asked for twice."""
+        find = getattr(self.dist, "_lr_parameter_gap", None)
+        if find is None:
+            return None
+        kept = self.__dict__.setdefault("_lr_gaps_kept", {})
+        key = (self._lr_key(idx, crit, way), end)
+        if key not in kept:
+            kept[key] = find(self.model, idx, crit, way, end)
+        return kept[key]
+
+    def _lr_side_warnings(
+        self, name: str, idx: int, crit: float, direction: Any, value: float
+    ) -> None:
+        """What the walk says of its end, but of one that is brought back
+        from over a gap (``_lr_gap``): it is not the end given."""
+        if self._lr_gap(idx, crit, float(direction), float(value)) is None:
+            super()._lr_side_warnings(name, idx, crit, direction, value)
+
     def _lr_inside(self, crit: float) -> ParametricSearches | None:
         """The searches of the same model at a member well inside the
         region at ``crit`` (a deviance of half of it or less), as the
@@ -681,25 +706,22 @@ class LikelihoodRatioMixin:
         walk out from the estimate goes in steps, and can step over a gap to a
         second range, near a limit of the family. A warning says that there is
         one. A walk that stopped at the gap itself is left as it is, and says
-        no more than it did. The family finds the gap (``_lr_parameter_gap``),
-        and no other family has one."""
-        find = getattr(self.dist, "_lr_parameter_gap", None)
-        if find is None or self._lr_extended() is not None:
+        no more than it did (``ParametricSearches._lr_gap``)."""
+        if self._lr_extended() is not None or self._is_fixed_param(name):
             return out
         level, side = signed_side(alpha_ci, bound)
         crit = critical_value(level, side)
-        if self._is_fixed_param(name):
-            return out
-        ends = np.array(out, dtype=float)
         sides = {"two-sided": (-1.0, 1.0), "lower": (-1.0,)}.get(side, (1.0,))
         _, idx = self._resolve_param_name(name)
-        found = find(self, idx, crit, dict(zip(sides, ends)))
-        if found is None:
-            return out
-        way, end, within = found
-        ends[sides.index(way)] = end
-        if self.maximum == "verified":
-            self._warn_apart(name, within, alpha_ci, bound)
+        searches = self._lr_searches()
+        ends = np.array(out, dtype=float)
+        for k, way in enumerate(sides):
+            found = searches._lr_gap(idx, crit, way, float(ends[k]))
+            if found is None:
+                continue
+            ends[k], within = found
+            if self.maximum == "verified":
+                self._warn_apart(name, within, alpha_ci, bound)
         return ends
 
     def _warn_apart(

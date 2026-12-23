@@ -677,13 +677,13 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             return onp.asarray(ask(near.closely(), crit - deviance), float)
 
     def _lr_parameter_gap(
-        self, model: Any, idx: int, crit: float, ends: dict[float, float]
-    ) -> tuple[float, float, float] | None:
+        self, model: Any, idx: int, crit: float, way: float, end: float
+    ) -> tuple[float, float] | None:
         """Where the values of parameter ``idx`` that the level allows
         round the estimate of ``model`` end before a second range of them,
-        near the power law, that the search went over to: the side (-1 or
-        1), the end, and a value in the second range. ``None`` where none
-        of ``ends``, the bounds that the search found, went over a gap.
+        near the power law, that the search to side ``way`` (-1 or 1) went
+        over to: the first value rejected, and a value in the second range.
+        ``None`` where ``end``, the bound it found, is not over a gap.
 
         Between the fit and the power law the least deviance at each
         ``beta`` rises to a peak and falls again (``_NextToALimit._peak``).
@@ -709,7 +709,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             return None
         near = law[0].model._lr_searches()
         with ignoring_warnings(), onp.errstate(all="ignore"):
-            return near.gap(idx, most, ends)
+            return near.gap(idx, most, way, end)
 
     def _lr_inside(
         self, neg_ll: Any, limits: list, most: float
@@ -2108,8 +2108,8 @@ class _NextToALimit:
         return min(found, key=lambda one: one[0])
 
     def gap(
-        self, idx: int, most: float, ends: dict[float, float]
-    ) -> tuple[float, float, float] | None:
+        self, idx: int, most: float, way: float, end: float
+    ) -> tuple[float, float] | None:
         """``ExpoWeibull_._lr_parameter_gap``, for a region of the members
         with a negative log-likelihood of ``most`` or less."""
         from scipy.optimize import brentq
@@ -2127,10 +2127,11 @@ class _NextToALimit:
         fit = onp.asarray(self._family.params, dtype=float)
         within = float(self._member(inside[-1][1])[idx])
         top = float(peak[1][idx])
-        way = float(onp.sign(top - fit[idx]))
-        if way not in ends or not way * (within - top) > 0:
-            return None
-        if not way * (ends[way] - top) > 0:
+        if not (
+            way * (top - fit[idx]) > 0
+            and way * (within - top) > 0
+            and way * (end - top) > 0
+        ):
             return None
         starts = [onp.log(peak[1]), onp.log(fit)]
         if not self._least(idx, top, starts)[0] > most:
@@ -2144,8 +2145,8 @@ class _NextToALimit:
             return nll - most
 
         a, b = float(onp.log(fit[idx])), float(onp.log(top))
-        end = float(onp.exp(brentq(over, a, b, xtol=1e-10, rtol=1e-12)))
-        return way, end, within
+        first = float(onp.exp(brentq(over, a, b, xtol=1e-10, rtol=1e-12)))
+        return first, within
 
     def _extreme_away(
         self, psi: Callable, side: float, most: float

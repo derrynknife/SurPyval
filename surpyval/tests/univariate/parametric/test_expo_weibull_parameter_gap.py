@@ -101,6 +101,20 @@ def test_an_interval_ends_before_the_gap(model, name):
     assert _drop(model, name, past) < CRIT - 0.05
 
 
+def test_what_the_walk_said_of_an_end_that_is_moved_is_not_said():
+    # In this unit of time the walk left mu's lower end open, and said that
+    # "the edge of the space, 0.0, is returned for it", which it is not
+    model = sp.ExpoWeibull.fit(np.array(X) * 1e6)
+    found, said = _bound(model, "mu", alpha_ci=0.2)
+    assert found[0] == pytest.approx(CASES["mu"][2], rel=1e-5)
+    (text,) = said
+    assert "also allows a separate range further out" in text
+    # Of an end that stays, it is
+    found, said = _bound(model, "mu", alpha_ci=0.1)
+    assert found[0] == 0.0
+    assert not any("separate range" in text for text in said)
+
+
 def test_one_side_is_the_two_sided_one(model):
     both, _ = _bound(model, "mu", alpha_ci=0.2)
     lower, said = _bound(model, "mu", alpha_ci=0.1, bound="lower")
