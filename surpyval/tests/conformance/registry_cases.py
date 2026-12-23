@@ -297,8 +297,8 @@ def _univariate():
     # about 3.6), which keeps every bound: its Wald, bootstrap and BCa
     # bounds are swept here, as the fixture's (no maximum, every bound
     # refused, #1862) cannot be. Its likelihood-ratio bounds are offered
-    # and not swept: 10 to 40 s each at the default level, and over 500 s
-    # on mrl and rmst (DECISIONS.md, 17 Dec 2026, (b));
+    # and not swept: 10 s to 2 minutes each at the default level, and over
+    # 300 s on mrl and rmst (DECISIONS.md, 17 Dec 2026, (b));
     # test_beta4_no_maximum.py checks the lower bound on alpha against an
     # independent profile.
     out.append(
