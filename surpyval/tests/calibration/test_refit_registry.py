@@ -1791,7 +1791,14 @@ PLANS["StudentTCopula"] = Plan(
     grid=_copula_grid,
     note=_COPULA_EDGE.format("nu", "1.3e14", "the Gaussian limit (nu -> inf)"),
 )
-for _name in ("GaussianCopula[D=3]", "GaussianCopula[D=3,exchangeable]"):
+for _name in (
+    "GaussianCopula[D=3]",
+    "GaussianCopula[D=3,exchangeable]",
+    "ClaytonCopula[D=3]",
+    "GumbelCopula[D=3]",
+    "FrankCopula[D=3]",
+    "JoeCopula[D=3]",
+):
     PLANS[_name] = Plan(
         _copula, 300, 60, params=_copula_params, grid=_copula_grid_nd
     )

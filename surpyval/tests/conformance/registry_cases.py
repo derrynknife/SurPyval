@@ -2731,11 +2731,16 @@ def _dabrowska():
     ]
 
 
-# Copulas of more than two series: (case name, family, structure)
+# Copulas of more than two series: (case name, family, structure; None for
+# the exchangeable Archimedean families, which have one)
 _COPULAS_ND = (
     ("GaussianCopula[D=3]", "Gaussian", "unstructured"),
     ("GaussianCopula[D=3,exchangeable]", "Gaussian", "exchangeable"),
     ("StudentTCopula[D=3]", "StudentT", "unstructured"),
+    ("ClaytonCopula[D=3]", "Clayton", None),
+    ("GumbelCopula[D=3]", "Gumbel", None),
+    ("FrankCopula[D=3]", "Frank", None),
+    ("JoeCopula[D=3]", "Joe", None),
 )
 
 
@@ -2743,7 +2748,7 @@ def _copulas_nd():
     out = []
     for case_name, name, structure in _COPULAS_ND:
         fitter = getattr(mv, name)
-        options = {"structure": structure}
+        options = {} if structure is None else {"structure": structure}
 
         def from_params(d, f=fitter, o=options):
             m = f.fit(**d, margins=[sp.Weibull] * 3, **o)
