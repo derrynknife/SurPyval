@@ -21,6 +21,11 @@ from surpyval.multivariate.parametric.copula._rectangle import (
     MAX_AXES,
     rectangle,
 )
+from surpyval.multivariate.parametric.copula.elliptical import (
+    StudentT,
+    _normal_cdf2,
+    _t_cdf2,
+)
 
 INF = np.inf
 
@@ -403,3 +408,70 @@ def test_three_coordinates_of_a_nearly_singular_matrix(monkeypatch, nu):
         assert np.linalg.eigvalsh(corr)[0] < 2e-3
         ref = rectangle(lo, hi, corr, nu)
         np.testing.assert_allclose(got, ref, rtol=1e-5, atol=2e-9)
+
+
+RHOS = [-1 + 1e-12, -0.97, -0.3, 0.0, 1e-9, 0.4, 0.93, 1 - 1e-9]
+
+
+@pytest.mark.parametrize("rho", RHOS)
+def test_1900_the_bivariate_normal_cdf_agrees_with_scipy(rho):
+    rng = np.random.default_rng(1900)
+    a = 2 * rng.standard_normal(400)
+    # half of the points near the line the pair gathers on
+    near = np.sign(rho) * a + 3 * np.sqrt(1 - abs(rho)) * rng.normal(size=400)
+    b = np.where(rng.uniform(size=400) < 0.5, 2 * rng.normal(size=400), near)
+    a[:20], b[10:30] = 0.0, 0.0
+    ref = multivariate_normal.cdf(
+        np.column_stack([a, b]),
+        mean=[0, 0],
+        cov=[[1, rho], [rho, 1]],
+        allow_singular=True,
+    )
+    np.testing.assert_allclose(_normal_cdf2(a, b, rho), ref, atol=1e-14)
+
+
+def test_1900_the_bivariate_cdfs_of_a_perfectly_correlated_pair():
+    a = np.array([-1.0, 0.0, 0.0, 0.5, 2.0, 0.7])
+    b = np.array([-1.0, 0.0, -0.4, 1.0, -2.0, -0.7])
+    for f, cdf in (
+        (lambda r: _normal_cdf2(a, b, r), norm.cdf),
+        (lambda r: _t_cdf2(a, b, r, 4.0), lambda v: student_t.cdf(v, 4.0)),
+    ):
+        both = np.minimum(cdf(a), cdf(b))
+        opposite = np.maximum(cdf(a) + cdf(b) - 1, 0)
+        np.testing.assert_allclose(f(1.0), both, atol=1e-15)
+        np.testing.assert_allclose(f(-1.0), opposite, atol=1e-15)
+
+
+@pytest.mark.parametrize("nu", [0.6, 1.0, 4.0, 7.3, 40.0])
+def test_1900_the_bivariate_t_cdf_agrees_with_the_copulas(nu):
+    """Genz's integral over the correlation against the copula's CDF, an
+    integral over the first coordinate (itself against mvtnorm and mpmath
+    in test_joe_amh_student_t.py)."""
+    rng = np.random.default_rng(1900)
+    a, b = 2 * rng.standard_normal((2, 200))
+    for rho in (-0.99, -0.4, 0.05, 0.5, 0.9):
+        ref = StudentT._ordered_cdf(
+            student_t.cdf(a, nu), student_t.cdf(b, nu), rho, nu
+        )
+        np.testing.assert_allclose(_t_cdf2(a, b, rho, nu), ref, atol=1e-11)
+
+
+@pytest.mark.parametrize("nu", [None, 4.0])
+@pytest.mark.parametrize("k", [2, 3])
+def test_1900_only_small_masses_need_refined_orthants(monkeypatch, k, nu):
+    # against every orthant refined, as they all were
+    from surpyval.multivariate.parametric.copula import _rectangle
+
+    rng = np.random.default_rng(1900)
+    cases = [
+        (corr, *_censored_limits(rng, 20, k))
+        for corr in _correlations(k, seed=1900)
+    ]
+    ours = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    monkeypatch.setattr(
+        _rectangle, "_refining", lambda f, lo, hi: f(lo, hi, True)
+    )
+    ref = np.concatenate([rectangle(lo, hi, R, nu) for R, lo, hi in cases])
+    assert (ref < 1e-3).any() and (ref > 1e-3).any()
+    np.testing.assert_allclose(ours, ref, rtol=1e-9, atol=1e-13)
