@@ -12,11 +12,12 @@ the integral of the h-function, evaluated by tanh-sinh quadrature (see
 :meth:`StudentTCopula.cdf`).
 """
 
+import functools
 from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
-from scipy.special import ndtr, ndtri, poch, stdtr, stdtrit
+from scipy.special import log_ndtr, ndtr, ndtri, poch, stdtr, stdtrit
 from scipy.stats import multivariate_normal
 
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
@@ -35,9 +36,15 @@ _RHO_START = 0.9999
 #: digits. The t's own formulas lose them, then overflow (a likelihood of
 #: infinity from ``nu = 1e205``, and in a vine from 1e40).
 _GAUSSIAN_NU = 1e17
-#: Below this ``nu`` the t's quantiles overflow, and its likelihood, which
-#: falls as ``nu`` does, turned back up: no fit is there.
-_LEAST_NU = 1e-3
+#: A t quantile beyond this has a square that overflows (or, over a
+#: small ``nu``, does), and scipy's own
+#: stops at about 1e153: the density and h-function there are worked out on
+#: the scale of normal scores, in logs (``StudentTCopula._far_pdf``). It
+#: takes a ``nu`` of about 0.07 or less.
+_FAR_T = 1e140
+#: Below this ``nu`` the CDF's integral is split at more points
+#: (``StudentTCopula._integral_over_s``)
+_STEPPED_NU = 0.25
 
 
 def _one_minus_rho2(rho: float) -> float:
@@ -46,6 +53,21 @@ def _one_minus_rho2(rho: float) -> float:
     ``1 - rho**2`` loses the digits of ``rho**2`` that round away."""
     r = abs(rho)
     return (1.0 - r) * (1.0 + r)
+
+
+#: The least ``nu`` a two-series t fit takes: the log-likelihood there is
+#: thousands below that at ``nu = 1`` on any data but ties in size, and,
+#: worked out in logs (``_FAR_T``), slow; the check of a fitted ``nu`` asks
+#: for a millionth of it.
+_LEAST_NU = 1e-4
+
+
+def _normal_score(p: Any, q: Any) -> Any:
+    """The normal quantile at ``p``, from ``p`` or its complement ``q``,
+    whichever is the smaller."""
+    return onp.where(
+        p <= 0.5, ndtri(onp.minimum(p, 0.5)), -ndtri(onp.minimum(q, 0.5))
+    )
 
 
 def _toward(rho: float) -> float:
@@ -86,8 +108,6 @@ def _normal_orthant(a: Any, b: Any, rho: float) -> Any:
     root of its curvature there), so that a peak a millionth as wide as
     the range is resolved as well as a broad one.
     """
-    from scipy.special import log_ndtr
-
     a, b = onp.broadcast_arrays(
         onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
     )
@@ -718,11 +738,67 @@ class StudentTCopula(_AnyAxes):
         num = (y - s * x) + s * (1.0 - abs(rho)) * x
         return stdtr(nu + 1.0, num / scale)
 
+    def _far_pdf(self, u: Any, v: Any, rho: float, nu: float) -> Any:
+        """:meth:`pdf` where a t quantile's square overflows, from the
+        vines' log density of the normal scores of ``u`` and ``v``."""
+        from ._scores import log_pdf
+
+        scores = _normal_score(u, 1.0 - u), _normal_score(v, 1.0 - v)
+        with onp.errstate(under="ignore"):
+            return onp.exp(log_pdf(self, *scores, [rho, nu]))
+
+    def _log_factor(
+        self, a: int, b: int, u0: Any, u1: Any, params: Any
+    ) -> Any:
+        """In logs (``Copula._log_factor``) where a coordinate is observed:
+        at a small ``nu`` a row the copula all but rules out has a log
+        density of -1e4 and less, and the floor made it cheap."""
+        if a != 0 and b != 0 or 2 in (a, b):
+            return None
+        from ._scores import first_given_second, log_pdf, second_given_first
+
+        zx, zy = _normal_score(u0, 1.0 - u0), _normal_score(u1, 1.0 - u1)
+        if a == 0 and b == 0:
+            return log_pdf(self, zx, zy, params)
+        if a == 0:
+            return log_ndtr(-b * second_given_first(self, zx, zy, params))
+        return log_ndtr(-a * first_given_second(self, zx, zy, params))
+
+    def _h_where_far(
+        self, h: Any, x: Any, y: Any, zx: Any, zy: Any, rho: float, nu: float
+    ) -> Any:
+        """The h-function ``h`` of the quantiles ``x`` and ``y``, with the
+        points at which one of them is past ``_FAR_T`` (at a small ``nu``) from
+        the vines' h-function of the normal scores ``zx()``, ``zy()``."""
+        lost = onp.maximum(onp.abs(x), onp.abs(y)) > _FAR_T
+        if not onp.any(lost):
+            return h
+        from ._scores import second_given_first
+
+        zx, zy = onp.broadcast_arrays(zx(), zy())
+        # (a probability of exactly 0 or 1 is the limit it was)
+        lost = lost & onp.isfinite(zx) & onp.isfinite(zy)
+        out = onp.array(h, dtype=float)
+        out[lost] = ndtr(
+            second_given_first(self, zx[lost], zy[lost], [rho, nu])
+        )
+        return out[()]
+
     def du(self, u: Any, v: Any, rho: Any, nu: Any) -> Any:
         u, v, rho, nu = self._args(u, v, rho, nu)
         x = self._quantile(nu, u, 1.0 - u)
         y = self._quantile(nu, v, 1.0 - v)
-        return self._h(y, x, rho, nu)
+        with onp.errstate(invalid="ignore"):
+            h = self._h(y, x, rho, nu)
+        return self._h_where_far(
+            h,
+            x,
+            y,
+            lambda: _normal_score(u, 1.0 - u),
+            lambda: _normal_score(v, 1.0 - v),
+            rho,
+            nu,
+        )
 
     def dv(self, u: Any, v: Any, rho: Any, nu: Any) -> Any:
         return self.du(v, u, rho, nu)
@@ -755,6 +831,13 @@ class StudentTCopula(_AnyAxes):
         u, v, rho, nu = self._args(u, v, rho, nu)
         x = self._quantile(nu, u, 1.0 - u)
         y = self._quantile(nu, v, 1.0 - v)
+        far = onp.maximum(onp.abs(x), onp.abs(y)) > _FAR_T
+        if onp.any(far):
+            out = onp.empty(x.shape)
+            if not onp.all(far):
+                out[~far] = self.pdf(u[~far], v[~far], rho, nu)
+            out[far] = self._far_pdf(u[far], v[far], rho, nu)
+            return out[()]
         one_m_r2 = _one_minus_rho2(rho)
         # x^2 + y^2 - 2 rho x y as (x - s y)^2 + 2 s (1 - |rho|) x y
         s = _toward(rho)
@@ -828,24 +911,39 @@ class StudentTCopula(_AnyAxes):
         # C(u, v) = v - int_u^1 P(V <= v | U = s) ds.
         upper = u > 0.5
         if nu < 1.0:
-            total = self._integral_over_s(u, y, upper, rho, nu)
+            total = self._integral_over_s(u, y, upper, rho, nu, v)
         else:
             total = self._integral_over_scale(u, y, upper, rho, nu)
         total = onp.where(upper, v - total, total)
         return onp.clip(total, 0.0, onp.minimum(u, v)).reshape(shape)
 
     def _integral_over_s(
-        self, u: Any, y: Any, upper: Any, rho: float, nu: float
+        self,
+        u: Any,
+        y: Any,
+        upper: Any,
+        rho: float,
+        nu: float,
+        v: Any = None,
     ) -> Any:
         """The integral of the h-function over ``s`` from 0 to ``u`` (over
-        ``(u, 1)`` where ``upper``), with the t quantile at every node."""
+        ``(u, 1)`` where ``upper``), with the t quantile at every node.
+        ``v`` is the probability of ``y`` (by default worked out from it,
+        which a ``y`` past ``_FAR_T`` does not give)."""
+        v = stdtr(nu, y) if v is None else v
         a = onp.where(upper, u, 0.0)
         b = onp.where(upper, 1.0, u)
         # The split point, kept inside [a, b]: a piece of zero length
         # contributes nothing.
         split = onp.clip(stdtr(nu, _crossing(y, rho)), a, b)
         total = onp.zeros_like(u)
-        for lo, hi in ((a, split), (split, b)):
+        ends = [a, split, b]
+        if nu < _STEPPED_NU:
+            # (the h-function is then nearly a step at each of these too:
+            # where x changes sign, and where it passes y or -y in size)
+            ends[1:2] = [onp.clip(p, a, b) for p in (split, 0.5, v, 1.0 - v)]
+            ends = list(onp.sort(onp.stack(ends), axis=0))
+        for lo, hi in zip(ends[:-1], ends[1:]):
             width = (hi - lo)[:, None]
             # node s and 1 - s, each accurate at its own end
             s = lo[:, None] + width * _TS_Z[None, :]
@@ -856,7 +954,17 @@ class StudentTCopula(_AnyAxes):
             s = onp.clip(s, 1e-300, None)
             s_c = onp.clip(s_c, 1e-300, None)
             x = self._quantile(nu, s, s_c)
-            h = self._h(y[:, None], x, rho, nu)
+            with onp.errstate(invalid="ignore"):
+                h = self._h(y[:, None], x, rho, nu)
+            h = self._h_where_far(
+                h,
+                x,
+                onp.broadcast_to(y[:, None], x.shape),
+                functools.partial(_normal_score, s, s_c),
+                lambda: _normal_score(v, 1.0 - v)[:, None],
+                rho,
+                nu,
+            )
             total += onp.sum(width * _TS_W[None, :] * h, axis=1)
         return total
 

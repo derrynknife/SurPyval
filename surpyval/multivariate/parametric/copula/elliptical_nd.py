@@ -37,7 +37,13 @@ from surpyval.utils.validation import check_option
 
 from ._rectangle import MAX_AXES, rectangle
 from .copula import _LOG_FLOOR, _U_CLIP, Copula, _check_margins
-from .elliptical import _GAUSSIAN_NU, StudentT, StudentTCopula
+from .elliptical import (
+    _FAR_T,
+    _GAUSSIAN_NU,
+    StudentT,
+    StudentTCopula,
+    _normal_score,
+)
 
 #: The forms of the correlation matrix.
 STRUCTURES = ("unstructured", "exchangeable")
@@ -384,6 +390,28 @@ class EllipticalCopulaND(Copula):
             + (nu + 1.0) / 2.0 * onp.sum(onp.log1p(z * z / nu), axis=1)
         )
 
+    def _far_log_density(self, u: Any, R: Any, nu: Any) -> Any:
+        """:meth:`_log_density` of the probabilities ``u`` for the t copula
+        where a quantile's square overflows (a ``nu`` below about 0.07):
+        from the quantiles' logs, each row over its largest."""
+        from ._scores import _t_scores
+
+        p = u.shape[1]
+        sign, size = _t_scores(_normal_score(u, 1.0 - u), nu)
+        most = size.max(axis=1)
+        with onp.errstate(under="ignore", divide="ignore"):
+            z = sign * onp.exp(size - most[:, None])
+            q = onp.einsum("ij,ij->i", z @ onp.linalg.inv(R), z)
+            joint = onp.logaddexp(0.0, 2.0 * most + onp.log(q / nu))
+            each = onp.logaddexp(0.0, 2.0 * size - onp.log(nu))
+        return (
+            onp.log(poch(nu / 2.0, p / 2.0))
+            - p * onp.log(poch(nu / 2.0, 0.5))
+            - 0.5 * onp.linalg.slogdet(R)[1]
+            - (nu + p) / 2.0 * joint
+            + (nu + 1.0) / 2.0 * onp.sum(each, axis=1)
+        )
+
     def _conditional(
         self, z: Any, R: Any, nu: float | None, O: Any, C: Any
     ) -> tuple:
@@ -428,6 +456,17 @@ class EllipticalCopulaND(Copula):
                 raise ValueError(_too_censored(self, rows.size, C.size))
             z = self._z(U[onp.ix_(rows, O)], nu)
             out = self._log_density(z, R[onp.ix_(O, O)], nu)
+            far = onp.abs(z).max(axis=1, initial=0.0) > _FAR_T
+            if far.any():
+                # (a t quantile whose square overflows: in logs, and with a
+                # censored series beside it, not computed)
+                out[far] = (
+                    -onp.inf
+                    if C.size
+                    else self._far_log_density(
+                        U[onp.ix_(rows[far], O)], R[onp.ix_(O, O)], nu
+                    )
+                )
             out = out + onp.sum(logf[onp.ix_(rows, O)], axis=1)
             if C.size:
                 c = codes[onp.ix_(rows, C)]
