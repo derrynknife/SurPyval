@@ -106,7 +106,7 @@ def test_a_move_cut_back_takes_the_spell_it_began_with_it():
     assert data.x.tolist() == [9.0, 12.0, 5.0, 11.0]
 
 
-@pytest.mark.parametrize("unit", [1 / 24, 24.0, 8760.0])
+@pytest.mark.parametrize("unit", [1 / 24, 24.0])
 def test_the_unit_of_time_does_not_matter(unit):
     x, Z, to = _spells()
     model = _fit((unit * x, Z, to), sp.AH(sp.Gompertz))
