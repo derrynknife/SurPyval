@@ -134,8 +134,8 @@ POINTS = np.array([[1.0, 1.0], [0.5, 2.0], [3.0, 0.4]])
 @pytest.mark.parametrize("on", ["sf", "ff"])
 @pytest.mark.parametrize("family", [Clayton, Gumbel, Joe])
 def test_a_joint_bound_at_independence_is_the_independence_copulas(family, on):
-    """All were nan, with a warning: a parameter at independence is held
-    there, and the bound carries the margins' uncertainty."""
+    """All were nan: a parameter at independence is held there, and the
+    bound carries the margins' uncertainty (and says so)."""
     rng = np.random.default_rng(1)
     z = rng.normal(size=(60, 2))
     z[:, 1] -= 0.5 * z[:, 0]
@@ -147,10 +147,10 @@ def test_a_joint_bound_at_independence_is_the_independence_copulas(family, on):
             for how in ("IFM", "MLE")
         )
     alone = Independence.fit(np.exp(z), margins=margins)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with pytest.warns(UserWarning, match="is at independence") as said:
         got = two_stage.cb(POINTS, on=on)
         of_the_joint = joint.cb(POINTS, on=on)
+    assert [w.filename for w in said] == [__file__] * 2
     np.testing.assert_allclose(got, alone.cb(POINTS, on=on), rtol=1e-6)
 
     # The joint fit's errors are each margin's own (the information's), and
@@ -180,6 +180,20 @@ def test_a_joint_bound_at_independence_is_the_independence_copulas(family, on):
     for ask in (lambda: joint.param_cb("theta"), joint.kendall_tau_cb):
         with pytest.warns(RuntimeWarning, match="is undefined"):
             assert np.isnan(ask()).all()
+
+
+def test_no_joint_bound_where_only_the_dependence_was_estimated():
+    """Both margins known: held at independence nothing varies, and the
+    bound would be the estimate itself."""
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(60, 2))
+    z[:, 1] -= 0.5 * z[:, 0]
+    margins = [sp.LogNormal.from_params([0.0, 1.0])] * 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Clayton.fit(np.exp(z), margins=margins)
+    with pytest.warns(RuntimeWarning, match="on sf .* is undefined"):
+        assert np.isnan(model.cb([[1.0, 1.0]])).all()
 
 
 def test_the_ends_of_the_families():

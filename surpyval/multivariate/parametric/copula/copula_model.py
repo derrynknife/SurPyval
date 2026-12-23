@@ -1051,7 +1051,9 @@ class CopulaModel(
         the bound is ``nan``, with a warning. A parameter at the
         independence end of its family (a Clayton's ``theta = 0``, a
         Gumbel's or Joe's 1) is held there: the bound is the independence
-        copula's, and does not count the uncertainty in the dependence.
+        copula's, with a warning that it does not count the uncertainty in
+        the dependence. (With both margins known nothing else varies, and
+        the bound is ``nan``.)
 
         ``method="lr"`` gives the profile-likelihood bound: the extremes
         of the probability over the likelihood region of every parameter,
@@ -1179,13 +1181,28 @@ class CopulaModel(
         p_hat, complement = self._joint_at(
             x, joint, self.params, self.margins, complement=True
         )
-        # Every entry that varies: the known ones have a zero variance, the
-        # joint probability does not depend on one that has run off, and
-        # one at independence is held there, as it is for the others'
-        # covariance (the bound is the independence copula's)
-        held = layout.run_off.copy()
-        held[: self.params.size] |= self.copula._at_independence(self.params)
-        entries = onp.flatnonzero((onp.diag(cov) != 0) & ~held)
+        # Every entry that varies (the known ones have a zero variance; the
+        # joint probability does not depend on one that has run off)
+        varies = (onp.diag(cov) != 0) & ~layout.run_off
+        # One at independence is held there, as it is for the others'
+        # covariance: the bound is the independence copula's. With no other
+        # that varies it would have no width, and there is no bound.
+        apart = onp.zeros(layout.size, dtype=bool)
+        apart[: self.params.size] = self.copula._at_independence(self.params)
+        if (varies & apart).any() and (varies & ~apart).any():
+            varies &= ~apart
+            warnings.warn(
+                f"The {self.copula.name} copula is at independence, so the "
+                f"Wald bound on {joint} takes the lives as independent and "
+                "carries the margins' uncertainty alone: it is too narrow, "
+                "or in the wrong place, where they are not. If their "
+                "dependence is negative, fit a copula that has it (Frank or "
+                "Gaussian).",
+                UserWarning,
+                # cb -> the query-shape wrapper -> the caller
+                stacklevel=3,
+            )
+        entries = onp.flatnonzero(varies)
         var = onp.zeros(x.shape[0])
         if entries.size:
             with onp.errstate(all="ignore"):
