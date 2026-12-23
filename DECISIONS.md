@@ -15,6 +15,17 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-23
 
+### Likelihood-ratio bounds on truncated data: a second look (23 Dec 2026, #2100, #2076)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| On truncated data every likelihood-ratio bound of a plain distribution or a parametric regression is compared with a second, separate look at its region (`univariate/_lr_outline.py`), and taken out to it where it is short. Not chosen: a warning on every truncated fit whose simpler limit the level allows, which spoke mostly where the bound was right and missed some that were not (22 Dec 2026). | proposed | The right number is within reach: each parameter's profile is followed past its first crossing as far as it goes, once a fit. | done |
+| A bound is changed only where a point of the region is shown more than 1e-4 of its distance from the estimate beyond it. Every other bound is the search's own, to the last bit, and no warning is added. | proposed | A right bound must not move, and a warning must say something true. | done |
+| A second piece of the region counts where the function's values in it join those of the piece about the estimate. | proposed | It is the page's own definition: a bound is the end of one piece of the function's values. A second piece at the same values of the function is part of it, even where the parameters are far away. | done |
+| A walk that stepped over rejected values into such a piece ends where they begin, on a parameter of a two-parameter fit: where the profile about the estimate crosses, a scan over the other parameter finds the values just past it rejected, and the outline has another piece beyond. | coordinator | "An interval is one piece" (11 Dec 2026). A `BirnbaumSaunders`' `beta` was 73.3 for 2.79. | done |
+| A profile that stays level inside the region until a parameter runs out of doubles gives that parameter no end on that side (0, or infinity). | proposed | The number there (0.0067 for a shape, 76 for a coefficient) was where the arithmetic ended, not the region. | done |
+| A profile is not followed where the likelihood has lost its digits: where moving a parameter by 1e-12 of itself changes the deviance by more than 1e-5, or where the probability of a window is a difference of two numbers too alike. | proposed | Out there a `Normal`'s likelihood in a window reads 3.81 where it is 5.04, which would widen a right bound. | done |
+| It is done outside the shared search, and only for truncated data; not for additive hazards models, an offset, a limited-failure proportion or zero inflation. | proposed | The shared search serves every model and is not to change. The others have searches of their own. | done |
 ### The likelihood-ratio bound on an ExponentialAH's restricted mean (23 Dec 2026, #2008)
 
 | Decision | By | Reason | Status |

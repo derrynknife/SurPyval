@@ -36,6 +36,7 @@ from surpyval._likelihood_ratio.search import (
     signed_side,
 )
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
+from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.validation import (
     BOUNDS,
@@ -595,6 +596,34 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         self.dist = model.distribution
         # The calls of ``path_band`` so far (each keeps its bounds apart)
         self._path_calls = 0
+
+    def _lr_truncated(self) -> bool:
+        """Whether an observation could only be seen in a window that cuts
+        off a part of the distribution (not of an additive hazards model,
+        whose region its support cuts off)."""
+        if self.fitted._is_additive():
+            return False
+        t = np.asarray(self.surv_data.t, dtype=float)
+        lo, hi = np.nan_to_num(np.asarray(self.dist.support, dtype=float))
+        return bool(np.any(t[:, 0] > lo) or np.any(t[:, 1] < hi))
+
+    def _lr_windows_lost(self, theta: npt.NDArray) -> bool:
+        data, model = self.surv_data, self.fitted.model
+        low = np.concatenate([data.x_tl, data.x_il])
+        high = np.concatenate([data.x_tr, data.x_ir])
+        n = np.concatenate([data.n_t, data.n_i])
+        inside = np.isfinite(low) & np.isfinite(high)
+        if not np.any(inside):
+            return False
+        rows = np.concatenate([data.Z_t, data.Z_i])[inside]
+        low, high = low[inside], high[inside]
+        return subtraction_lost(
+            model.ff(low, rows, *theta),
+            model.ff(high, rows, *theta),
+            model.sf(low, rows, *theta),
+            model.sf(high, rows, *theta),
+            n[inside],
+        )
 
     def _regression_neg_ll(self, theta: npt.NDArray) -> float:
         return float(self.fitted.model.neg_ll(self.surv_data, *theta))
@@ -1573,7 +1602,8 @@ def param_cb_lr(
     coefficient = name in list(model.parameter_names)[model.k_dist :]
     centred = model._is_additive() and coefficient
     search = lr_search(model, reported=not centred)
-    return profile_bounds(search, name, alpha_ci, bound, model.fixed)
+    with search._lr_reporting():
+        return profile_bounds(search, name, alpha_ci, bound, model.fixed)
 
 
 @reports
