@@ -608,6 +608,17 @@ v0.35 (unreleased)
   an estimated share no longer suggests ``method="lr"`` on an offset fit that
   refuses it. Several rows of one covariate given to a Bayesian regression as a
   1-D array are refused with the shape wanted, not numpy's alignment error.
+- **Cure regressions, ``quantile_cb`` past the share of units estimated to fail
+  (#2043).** The Wald bound is infinite, as the estimate is, and the
+  likelihood-ratio bound is found; both were ``nan``. So is the
+  likelihood-ratio bound of a zero-inflated regression at a probability below
+  the share failed at 0.
+- **A regression fitted from a DataFrame with a coefficient fixed by its
+  column's name has bootstrap bounds (#2043).** Each refit raised an error
+  about the name.
+- **``InverseGaussian`` at scales whose product passes 1e308, or falls below
+  1e-300, is right (#2043).** It gave one number for every quantile,
+  probabilities of 0 or 1, or ``nan``.
 
 v0.34 (22 December 2026)
 ------------------------
