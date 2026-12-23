@@ -550,9 +550,10 @@ def test_a_bound_measured_from_the_fit_says_so(rows):
         assert "can be too wide, or short of the region's" in said[0]
 
 
-def test_another_familys_bound_there_says_it_can_be_short():
-    # A GeneralizedF has no start inside the region: its lower bound is
-    # 0.299756, and the region reaches 0.295907
+def test_another_familys_bound_there_says_it_can_be_short(monkeypatch):
+    # A family with no start inside the region: without its own, a
+    # GeneralizedF's lower bound is 0.299756, and the region reaches 0.295907
+    monkeypatch.delattr(type(sp.GeneralizedF), "_lr_inside")
     rng = np.random.default_rng(5)
     x = np.round(np.exp(rng.laplace(1, 0.5, 25)), 3)
     with warnings.catch_warnings():

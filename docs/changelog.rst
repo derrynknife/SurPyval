@@ -977,6 +977,41 @@ v0.35 (unreleased)
   copula's bound, with a warning that it takes the lives as independent and is
   too narrow where they are not. In 0.34 it was, for most, a number with no
   meaning. ``theta`` and Kendall's tau have no Wald bound there.
+- **A ``Beta4``'s likelihood-ratio bounds take the ends of its support as far
+  as the data allow, no more and no less (#1872).** What changes:
+
+  - The interval on an end stops at its extreme observation, which the end
+    cannot pass. Where the region reaches it, the interval on ``a`` ran to
+    ``inf`` and that on ``b`` to ``-inf``. The warning now says that the
+    likelihood is unbounded there and what to use instead.
+  - On interval-censored data the bounds on the ends and the shapes could be
+    short of their region: the start of the first interval was taken for a
+    limit on ``a``, and the end of the last for one on ``b``, where the end can
+    be inside the interval. On 200 draws known to 0.05 the 95% upper bound on
+    ``a`` was 0 and is 0.042, and the 95% lower bound on ``alpha`` was 2.31 and
+    is 2.00.
+  - A right-censored time below ``a``, or a left-censored one above ``b``,
+    limits nothing. It was taken to, and no bound was found in a minute.
+  - Where the data do not rule out an end at infinity, a bound could take many
+    minutes: the search read a likelihood that rounding decides. On 54 random
+    fits 632 of 2,268 bounds were not found in 45 seconds; 58 are not found in
+    60 seconds now.
+  - A bound that the unbounded likelihood concerns says so: ``cb``,
+    ``quantile_cb`` and ``mean_cb`` where the region reaches an extreme
+    observation, as the extreme of a function over it is not defined; and the
+    bounds on the parameters that such a fit leaves free, as other values fit
+    as well. The number given is over the fits on the estimate's side of that
+    degenerate one. Before, a search could step across to it and return 0, or
+    infinity.
+  - A side whose best fits have the other end of the support at infinity is
+    solved at that limit, a gamma distribution, not at the nearest that double
+    precision reaches.
+  - A bound can still be short, above all on interval-censored data, so every
+    finite likelihood-ratio bound of a ``Beta4`` with an end not held still
+    says that it can be. See "Known limits" in :doc:`Trusting a Bound`.
+  - None of this is for truncated data (``tl=``, ``tr=``), whose bounds are as
+    they were.
+
 - **``ChangePoint.fit`` with ``tau`` given looks for the higher of two peaks of
   the likelihood (#2043).** It could stop at the lower one and call it
   verified, refuse the data as showing no growth, or return a fit with a
@@ -986,6 +1021,16 @@ v0.35 (unreleased)
   (``RayleighDefects``, ``GoelOkumoto``, ``InflectionS``) have a fit too. A fit
   can still miss a higher peak, on some samples by 0.2 or more in
   log-likelihood.
+- **A ``GeneralizedF``'s likelihood-ratio bounds at a level that rejects the
+  fit itself are searched for from inside the region (#2043).** Where a limit
+  of the family fits better, a bound on ``sf``, a quantile or a mean at a low
+  confidence level could be up to 17% short, or ``nan``; each came with a
+  warning that it could be. The search started at the fit, outside the region,
+  and now starts inside it: nearly all of these bounds are right, and the
+  warning stays, as a few can still be short. Such a call can take several
+  minutes (15 on the slowest sample tried, where it took 9 before). On a few
+  samples, whose limit is a power law with an end, the bound is ``nan`` as
+  before.
 
 v0.34 (22 December 2026)
 ------------------------
