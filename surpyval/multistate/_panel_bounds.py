@@ -728,7 +728,7 @@ def _further(
       those and from each intensity near 0 at one corner of the covariates
       and as large as ever at another (``_corners``, #2029): the furthest
       place for one state is often one that only another state's search is
-      led to. They are searched for at times a doubling apart, once each
+      led to. They are searched for at times a factor of 4 apart, once each
       (``_ends``), and a time asked starts from those at the nearest: a
       curve does not pay for them at every time, and a bound does not
       depend on what else is asked.
@@ -812,7 +812,7 @@ _ENDS_KEPT = 256
 _LEVELS_KEPT = 8
 #: The times at which every state's ends are searched for are this many
 #: doublings apart.
-_APART = 1.0
+_APART = 2.0
 
 
 def _corners(model: Any) -> list:
