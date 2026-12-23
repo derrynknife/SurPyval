@@ -123,6 +123,10 @@ _LR_GUARD_STEPS = 24
 _LR_LEAST = 1e-300
 _LR_LEAST_LOG_SF = -1e4
 
+#: The log of a survival below which its differences are lost in a double
+#: (``ExtendedLikelihoodRatio._lr_near_one``).
+_LR_LOST_LOG_SF = -1e10
+
 #: The survival, with every unit able to fail, below which that hair can
 #: show in a bound (``ExtendedLikelihoodRatio._lr_with_whole_share``), and
 #: the least share of a bound that it is then moved by.
@@ -1269,6 +1273,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         if terms is None:
             return None
         whole, log_s, n, failed = terms
+        if log_s.min() < _LR_LOST_LOG_SF:
+            # (their differences are rounding, and no likelihood)
+            return onp.inf
 
         def more(log_q: Any) -> Any:
             # (what a share of 1 - q adds to it)

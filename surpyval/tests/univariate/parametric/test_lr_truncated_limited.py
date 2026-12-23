@@ -345,6 +345,36 @@ def test_the_way_back_from_a_fit_far_out(seed):
     )
 
 
+def test_points_whose_digits_are_lost_are_not_as_good_as_the_fit():
+    # At a large beta the survivals are e^-1e10 and less, and what was left
+    # of the likelihood by rounding was taken for the fit's own: alpha's
+    # upper end was open
+    x, c, entry = _pareto_tailed(41120)
+    model = quietly(surv.Weibull.fit, x, c=c, tl=entry, lfp=True)
+    upper = quietly(model.param_cb, "alpha", alpha_ci=0.01, method="lr")[1]
+
+    def neg_ll(v):
+        core = (np.log(upper), np.exp(v[0]))
+        log_p, log_immune = -np.logaddexp(0, v[1]), -np.logaddexp(0, -v[1])
+        log_f, log_s = _log_parts("Weibull", x, core)
+        at_entry = np.logaddexp(
+            log_immune, log_p + _log_parts("Weibull", entry, core)[1]
+        )
+        alive = np.logaddexp(log_immune, log_p + log_s)
+        return -np.sum(np.where(c == 0, log_p + log_f, alive) - at_entry)
+
+    best = min(
+        minimize(neg_ll, [start, odds], method="Nelder-Mead").fun
+        for start in (-2.0, 0.0, 1.0)
+        for odds in (1.0, -3.0)
+    )
+    np.testing.assert_allclose(
+        2.0 * (best - model.neg_ll()),
+        critical_value(0.01, "two-sided"),
+        atol=2e-3,
+    )
+
+
 @pytest.mark.parametrize(
     "on_the_way, there, lost",
     [
