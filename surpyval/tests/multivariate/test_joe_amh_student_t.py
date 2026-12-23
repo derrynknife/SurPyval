@@ -720,6 +720,51 @@ def test_a_t_likelihood_at_a_small_nu_is_the_vines(nu):
     )
 
 
+@pytest.mark.parametrize("nu", [0.003, 0.0096, 0.03, 0.1])
+@pytest.mark.parametrize("censored", [1, 2])
+def test_a_censored_row_of_three_series_at_a_small_nu_is_the_vines(
+    censored, nu
+):
+    """With a censored series beside a quantile whose square overflows the
+    row was wrong, and then refused, so that a fit stopped at the edge of
+    the points that were not. A row's rectangle can lie 1e200 scales out,
+    or have one limit there and the origin inside another."""
+    from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
+    from surpyval.multivariate.parametric.copula.vine import VineCopula
+
+    rng = np.random.default_rng(11)
+    x = 1.5 * rng.standard_normal((60, 3))
+    codes = np.zeros((60, 3), int)
+    for row in codes:
+        row[rng.permutation(3)[:censored]] = rng.choice([1, -1], censored)
+    margin = surv.Normal.from_params([0.0, 1.0])
+
+    def rows(copula, params):
+        data = MultivariateSurpyvalData(x, c=codes)
+        dims = [
+            copula._prepare_dim(margin, *data.dimension(d)) for d in range(3)
+        ]
+        return copula._rows_loglik(np.asarray(params), dims)
+
+    R = np.array([[1.0, 0.6, -0.2], [0.6, 1.0, 0.3], [-0.2, 0.3, 1.0]])
+    exact = np.full(60, np.nan)
+    for a, mid, b in ((1, 0, 2), (0, 1, 2), (0, 2, 1)):
+        # (the vine is off by up to 1 where its middle series is censored)
+        given = (R[a, b] - R[a, mid] * R[mid, b]) / np.sqrt(
+            (1 - R[a, mid] ** 2) * (1 - R[mid, b] ** 2)
+        )
+        vine = VineCopula("d", [a, mid, b], [[StudentT] * 2, [StudentT]])
+        params = [R[a, mid], nu, R[mid, b], nu, given, nu + 1]
+        seen = codes[:, mid] == 0
+        exact[seen] = rows(vine, params)[seen]
+    np.testing.assert_allclose(
+        rows(for_axes("StudentT", 3, "unstructured"), [0.6, -0.2, 0.3, nu]),
+        exact,
+        rtol=1e-9,
+        atol=1e-7,
+    )
+
+
 @pytest.mark.parametrize("nu", [0.002, 0.02, 0.1])
 @pytest.mark.parametrize("rho", [-0.6, 0.95])
 def test_t_cdf_at_a_small_nu_is_the_integral_of_its_h_function(rho, nu):
