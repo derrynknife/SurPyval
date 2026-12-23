@@ -147,7 +147,7 @@ def test_a_joint_bound_at_independence_is_the_independence_copulas(family, on):
             for how in ("IFM", "MLE")
         )
     alone = Independence.fit(np.exp(z), margins=margins)
-    with pytest.warns(UserWarning, match="is at independence") as said:
+    with pytest.warns(UserWarning, match="ended at independence") as said:
         got = two_stage.cb(POINTS, on=on)
         of_the_joint = joint.cb(POINTS, on=on)
     assert [w.filename for w in said] == [__file__] * 2
