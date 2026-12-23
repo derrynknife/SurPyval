@@ -9,6 +9,8 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy.special import expit, logit
+from scipy.stats import norm
 
 import surpyval as sp
 from surpyval.multivariate import (
@@ -17,6 +19,7 @@ from surpyval.multivariate import (
     Frank,
     Gaussian,
     Gumbel,
+    Independence,
     Joe,
     Vine,
 )
@@ -123,6 +126,74 @@ def test_a_pair_at_independence_has_no_standard_error(family, how):
         warnings.simplefilter("ignore")
         model = family.fit(np.exp(z), margins=[sp.LogNormal] * 2, how=how)
     assert np.isnan(model.standard_errors()[0])
+
+
+POINTS = np.array([[1.0, 1.0], [0.5, 2.0], [3.0, 0.4]])
+
+
+@pytest.mark.parametrize("on", ["sf", "ff"])
+@pytest.mark.parametrize("family", [Clayton, Gumbel, Joe])
+def test_a_joint_bound_at_independence_is_the_independence_copulas(family, on):
+    """All were nan: a parameter at independence is held there, and the
+    bound carries the margins' uncertainty (and says so)."""
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(60, 2))
+    z[:, 1] -= 0.5 * z[:, 0]
+    margins = [sp.LogNormal] * 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        two_stage, joint = (
+            family.fit(np.exp(z), margins=margins, how=how)
+            for how in ("IFM", "MLE")
+        )
+    alone = Independence.fit(np.exp(z), margins=margins)
+    with pytest.warns(UserWarning, match="ended at independence") as said:
+        got = two_stage.cb(POINTS, on=on)
+        of_the_joint = joint.cb(POINTS, on=on)
+    assert [w.filename for w in said] == [__file__] * 2
+    np.testing.assert_allclose(got, alone.cb(POINTS, on=on), rtol=1e-6)
+
+    # The joint fit's errors are each margin's own (the information's), and
+    # the probability is a product: the delta method by hand
+    own = [sp.LogNormal.fit(np.exp(z[:, d])) for d in (0, 1)]
+    p, var = np.ones(3), np.zeros(3)
+    for d, margin in enumerate(own):
+
+        def value(*params):
+            return getattr(sp.LogNormal, on)(POINTS[:, d], *params)
+
+        mu, sigma = margin.params
+        h = 1e-5
+        slope = np.array(
+            [
+                value(mu + h, sigma) - value(mu - h, sigma),
+                value(mu, sigma + h) - value(mu, sigma - h),
+            ]
+        ) / (2 * h * value(mu, sigma))
+        p = p * value(mu, sigma)
+        var += np.einsum("ik,ij,jk->k", slope, margin.covariance(), slope)
+    width = norm.ppf(0.975) * np.sqrt(var) / (1 - p)
+    want = expit(logit(p)[:, None] + np.outer(width, [-1, 1]))
+    np.testing.assert_allclose(of_the_joint, want, rtol=1e-4)
+
+    # The dependence itself has no Wald bound there
+    for ask in (lambda: joint.param_cb("theta"), joint.kendall_tau_cb):
+        with pytest.warns(RuntimeWarning, match="is undefined"):
+            assert np.isnan(ask()).all()
+
+
+def test_no_joint_bound_where_only_the_dependence_was_estimated():
+    """Both margins known: held at independence nothing varies, and the
+    bound would be the estimate itself."""
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=(60, 2))
+    z[:, 1] -= 0.5 * z[:, 0]
+    margins = [sp.LogNormal.from_params([0.0, 1.0])] * 2
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = Clayton.fit(np.exp(z), margins=margins)
+    with pytest.warns(RuntimeWarning, match="on sf .* is undefined"):
+        assert np.isnan(model.cb([[1.0, 1.0]])).all()
 
 
 def test_the_ends_of_the_families():
