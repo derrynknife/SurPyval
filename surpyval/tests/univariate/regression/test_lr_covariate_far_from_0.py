@@ -179,3 +179,17 @@ def test_a_location_that_moves_by_a_factor(baseline):
         np.testing.assert_allclose(
             least_deviance(end), chi2.ppf(0.95, 1), rtol=1e-5
         )
+
+
+def test_a_location_whose_end_is_far_past_the_covariances_reach():
+    # Six units: the profile goes 426 logs from the estimate, where the
+    # covariance has 120. (The end was 7.0e-154, with no warning)
+    x = np.array([15.75, 15.75, 5.31, 10.16, 8.78, 11.64])
+    Z = np.array([-0.05, 0.36, -0.32, -0.88, -0.48, 0.95])
+    second = np.array([-0.07, 0.56, 0.27, -0.01, 0.14, 0.7])
+    model = sp.AFT(sp.Logistic).fit(
+        x, np.column_stack([Z + 80, second]), c=[1, 0, 0, 0, 0, 0]
+    )
+    # (the end by a likelihood and a search written apart from these)
+    lower = _bounds(model, "mu", alpha_ci=0.01, bound="two-sided")[0]
+    np.testing.assert_allclose(np.log(lower), np.log(1.74e-216), atol=0.01)

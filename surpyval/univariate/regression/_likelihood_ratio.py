@@ -1334,7 +1334,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             return value, about
         k = model.k_dist
         coord = self._lr_coords()[0][idx]
-        scale: Any = coord
+        scales: list[Any] = [coord]
         nothing = np.ones(k)
         nothing[idx] = 0.0
         if coord.kind == "identity" and move(nothing, 1.0)[idx] == 0:
@@ -1342,32 +1342,52 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
             hat = abs(float(self.params[idx]))
             if hat == 0:
                 return None
-            least = np.log(hat) - 2.0 * self._scale_reach(about, crit)
-            scale = _EitherSideOf0(float(least))
-
-        def at_origin(theta: npt.NDArray) -> float:
-            shift = float(np.dot(theta[k:], about.center))
-            return scale.to_u(float(move(theta[:k], shift)[idx]))
+            reach = max(self._scale_reach(about, crit), 1.0)
+            least = float(np.log(hat)) - 2.0 * reach * 2.0 ** np.arange(12)
+            # (down to where the smallest normal double is well inside)
+            least = least[: 1 + int(np.sum(least > _LN_TINY - _CLEAR))]
+            scales = [_EitherSideOf0(float(v)) for v in least]
 
         free = about._free()
-        unsure: set[float] = set()
-        with np.errstate(all="ignore"):
-            ends = about._cb_lr_psi_bounds(
-                at_origin,
-                free,
-                crit,
-                direction < 0,
-                direction > 0,
-                scale.ends,
-                *about._lr_region(free, crit),
-                unsettled=unsure,
-            )
-        end = float(ends[0] if direction < 0 else ends[1])
-        # (at the end of the coordinate the parameter is past the doubles)
-        most = (1 - 1e-9) * abs(scale.ends[1 if end > 0 else 0])
-        if unsure or not abs(end) < most:
-            return None
-        return scale.from_u(end), None
+        region = about._lr_region(free, crit)
+        for scale in scales:
+
+            def at_origin(theta: npt.NDArray, scale: Any = scale) -> float:
+                shift = float(np.dot(theta[k:], about.center))
+                return scale.to_u(float(move(theta[:k], shift)[idx]))
+
+            unsure: set[float] = set()
+            with np.errstate(all="ignore"):
+                ends = about._cb_lr_psi_bounds(
+                    at_origin,
+                    free,
+                    crit,
+                    direction < 0,
+                    direction > 0,
+                    scale.ends,
+                    *region,
+                    unsettled=unsure,
+                )
+            end = float(ends[0] if direction < 0 else ends[1])
+            # (at the end of the coordinate the parameter is past the
+            # doubles)
+            most = (1 - 1e-9) * abs(scale.ends[1 if end > 0 else 0])
+            if unsure or not abs(end) < most:
+                return None
+            if scale is coord:
+                return scale.from_u(end), None
+            if abs(end) > _CLEAR:
+                value = scale.from_u(end)
+                small = abs(value) < np.finfo(float).tiny
+                return None if small else (value, None)
+            # (too near 0 for this scale to tell values apart: a small
+            # sample's end can be many times the covariance's reach away)
+        return None
+
+
+#: How many logs above the size below which ``_EitherSideOf0`` is linear an
+#: end must be to be taken from it.
+_CLEAR = 20.0
 
 
 class _EitherSideOf0:
