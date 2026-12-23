@@ -574,6 +574,17 @@ v0.35 (unreleased)
   found, and so are those in the other tail, where the failure probability is
   that small. The upper bound on a regression's ``Hf`` stopped at 708.4, with
   no warning, where it is larger; it is found too, in ``cb`` and ``cb_tvc``.
+- **A covariate path given as a function finds the jumps left out of its
+  ``breakpoints`` (#2043).** With some listed, the others were not looked for,
+  and ``Hf_tvc``, ``sf_tvc``, ``cb_tvc``, ``qf_tvc`` and ``mean_tvc`` could be
+  off by up to 0.25%, mostly with a warning. They are now reached to about
+  1e-10, as with none listed. The part of the cumulative hazard from ``-inf``,
+  or to ``inf``, warns where it misses its accuracy, and one along an
+  oscillation with no period takes about 5 seconds where it could take 30. The
+  check for a brief change asks the function only for times it has not given
+  before: along a path that repeats, ``Hf_tvc``, ``sf_tvc`` and ``cb_tvc`` ask
+  for about a quarter as many or fewer, and a further call to the same time for
+  few or none beyond its own.
 
 v0.34 (22 December 2026)
 ------------------------
