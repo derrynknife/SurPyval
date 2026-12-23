@@ -126,6 +126,10 @@ v0.35 (unreleased)
   time gives a numpy scalar, where it gave a Python float. The Bayesian
   competing-risks ``quantile_cri`` of an empty list gives an empty result,
   where it raised an error. No time or probability is computed differently.
+- **A likelihood-ratio bound on the mean of a** ``RoystonParmarPO`` **takes
+  about a third of the time (#2043).** The search for the typical life that
+  scales the mean's integral stops once it has found it. This applies to the
+  mean of every parametric regression, and no number changes.
 
 **Fixed.**
 
