@@ -500,6 +500,22 @@ v0.35 (unreleased)
   bound on ``sf`` that is in effect 0 could come out near 1e-281, and
   ``bound_check`` of it said "better fit". No value changes at a shape above
   1e-256.
+- **The cumulative incidence of a parametric competing-risks model no longer
+  misses the steep fall of another cause's distribution (#1781).** Where nearly
+  all of another cause's failures come in a short time, or a cause's incidence
+  is a tiny part of its own failure probability, ``cif`` of
+  ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` could
+  be wrong by up to about 3e-2, relative, with no warning, and fall slightly in
+  time. It now meets its accuracy of about 1e-11 on nearly all of some 2,000
+  random models of this kind. The incidence of a cause on counts
+  (``Geometric``, ``Poisson``, ...) is now its exact sum over the counts: it
+  could be 2e-5 off, and took 10 s a time for a ``Poisson``. A continuous cause
+  beside a ``Poisson`` of up to 256 counts is exact to rounding too. Bounds on
+  these models move by about as much. Not covered, and able to be wrong with no
+  warning: a ``Poisson`` of more than 256 counts, or a mixture with a very
+  narrow part, beside the cause; and beside a ``LogLogistic`` that ends early
+  in the cause's life it can be a few parts in 1e9 off. On 150 random models of
+  ordinary shapes no value moves by more than 1e-13.
 
 v0.34 (22 December 2026)
 ------------------------
