@@ -1237,10 +1237,15 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         self, idx: int, value: float, u: npt.NDArray | None
     ) -> bool:
         # (the share's own profile holds it where it is asked, not away
-        # from where it would go: ``_lr_share_guarded``)
-        return idx != self._p_idx and super()._lr_minimum_guarded(
-            idx, value, u
-        )
+        # from where it would go, ``_lr_share_guarded``; so does that of a
+        # parameter by the smallest double, ``_lr_off_the_doubles``)
+        if idx == self._p_idx or (
+            idx in self._core_idx
+            and self._bounds[idx][0] == 0
+            and value < _LR_LEAST
+        ):
+            return False
+        return super()._lr_minimum_guarded(idx, value, u)
 
     def _lr_edges(self) -> list[tuple[float | None, float | None]]:
         """The edge coordinates' scales
