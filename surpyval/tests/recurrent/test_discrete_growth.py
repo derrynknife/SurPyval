@@ -11,10 +11,14 @@ squares and maximum likelihood, Gompertz and modified Gompertz least
 squares, all to the four figures printed.)
 """
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
 from autograd import grad
+from scipy.optimize import brentq
+from scipy.stats import chi2
 
 from surpyval.recurrent import (
     CrowAMSAADiscrete,
@@ -23,6 +27,7 @@ from surpyval.recurrent import (
     LloydLipow,
     ModifiedGompertzGrowth,
 )
+from surpyval.utils.warnings import ignoring_warnings
 
 # -- Crow-AMSAA discrete: MIL-HDBK-189C table IX --------------------------
 
@@ -1023,9 +1028,9 @@ def test_gompertz_lr_bounds_widen_with_the_level():
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.05, 0.776388, 0.78016),
         ([25, 17, 19, 8, 12, 10, 18, 19], 50, 8, 1, 0.2, 0.756983, 0.759683),
         ([42, 46, 43, 32, 32, 27], 100, 7, 1, 0.01, 0.996522, 1.0),
-        # (0.43245 from the fit at a slow rise, 0.17 of log-likelihood lower;
-        # the exact end over such steps from this fit is 0.4350273)
-        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.433005, 0.435027),
+        # (0.435027 measured from the fit, which is 0.56 of log-likelihood
+        # below the best step)
+        ([30, 21, 24, 22, 26, 16, 16], 50, 3, 0, 0.05, 0.435027, 0.444147),
     ],
 )
 def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
@@ -1043,6 +1048,87 @@ def test_modified_gompertz_lr_bound_at_a_step_with_a_stage_part_way(
         out = np.ravel(model.reliability_cb(stage, **ask))
     assert abs(end - before) > 1e-3 * before
     assert out[side] == pytest.approx(end, abs=2e-6)
+
+
+def _pooled(successes, trials, share):
+    """The binomial log-likelihood of stages at one reliability."""
+    return successes * np.log(share) + (trials - successes) * np.log1p(-share)
+
+
+@pytest.mark.parametrize("alpha_ci", [0.2, 0.05, 0.001])
+def test_modified_gompertz_lr_bounds_are_measured_from_the_best_step(alpha_ci):
+    # Two levels, three stages each, neither rising within it: the best curve
+    # is the step between them, which no b a double can hold comes near (the
+    # fit is 6.8 of log-likelihood lower). The furthest that the first stage
+    # goes up, and the last one down, is that level's own binomial. At 80%
+    # and 95% the first was 0.352 for 0.251 and 0.364 for 0.276, silently.
+    failures = np.array([40, 38, 41, 4, 5, 6])
+    with ignoring_warnings():
+        model = ModifiedGompertzGrowth.fit(failures, [50] * 6)
+    low, high = 150 - failures[:3].sum(), 150 - failures[3:].sum()
+    best = _pooled(low, 150, low / 150) + _pooled(high, 150, high / 150)
+    short = 2 * (best - model.log_likelihood)
+    assert short > 13
+    crit = chi2.isf(alpha_ci, 1)
+
+    def end(level, edge):
+        return brentq(
+            lambda r: 2
+            * (_pooled(level, 150, level / 150) - _pooled(level, 150, r))
+            - crit,
+            level / 150,
+            edge,
+        )
+
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        first = model.reliability_cb(1, alpha_ci=alpha_ci, method="lr")
+        last = model.reliability_cb(6, alpha_ci=alpha_ci, method="lr")
+    assert first[1] == pytest.approx(end(low, 0.999), rel=1e-6)
+    assert last[0] == pytest.approx(end(high, 0.001), rel=1e-6)
+    told = [w for w in said if "rejects the fit itself" in str(w.message)]
+    assert len(told) == 2
+
+
+def test_the_region_is_measured_from_the_best_curve_of_all():
+    # Stages far from 0, rising late: the best curve is not a step, and its b
+    # is still smaller than a double can be. Its likelihood is written out.
+    stage = np.array([2, 32, 62, 92, 93, 94, 96, 97.0])
+    failures = np.array([31, 40, 36, 28, 22, 22, 20, 18])
+    with ignoring_warnings():
+        model = ModifiedGompertzGrowth.fit(failures, [50] * 8, stage=stage)
+    region = model._curve_region()
+    floor, top, lag, c = region.peak
+    rise = np.exp(-np.exp(lag + (stage - 2) * np.log(c)))
+    r = floor + (top - floor) * rise
+    ll = np.sum((50 - failures) * np.log(r) + failures * np.log1p(-r))
+    assert ll == pytest.approx(region.best, abs=1e-9)
+    assert region.best > model.log_likelihood + 1e-3
+    assert region.best > region._best_step() + 1e-3
+
+
+def test_param_cb_is_measured_from_the_best_curve_or_says_not(monkeypatch):
+    # The search for a parameter's bound starts at the fit, so it cannot be
+    # measured from a curve that puts the fit outside the region. (The walk
+    # itself takes minutes on such a fit.)
+    import surpyval._likelihood_ratio.profile as profile
+
+    measured = []
+
+    def bounds(region, name, alpha_ci, bound):
+        measured.append(-region._lr_reference_nll())
+        return [0.0, 1.0]
+
+    monkeypatch.setattr(profile, "profile_bounds", bounds)
+    with ignoring_warnings():
+        model = ModifiedGompertzGrowth.fit([15, 16, 15, 3, 3, 2], [20] * 6)
+    best = model._curve_region().best
+    assert 1.64 < 2 * (best - model.log_likelihood) < 3.84
+    model.param_cb(alpha_ci=0.05, method="lr")
+    assert measured == pytest.approx([best] * 4, abs=1e-9)
+    with pytest.warns(RuntimeWarning, match="so they are too wide"):
+        model.param_cb(alpha_ci=0.2, method="lr")
+    assert measured[4:] == pytest.approx([model.log_likelihood] * 4, abs=1e-9)
 
 
 def test_a_bound_reaches_the_peak_that_the_fit_left():
