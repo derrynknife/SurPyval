@@ -2530,10 +2530,10 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("param_cb", method, bound)
-        warn_past_tested(alpha_ci, method)
         names = self.covariance_names
         if name not in names:
             raise option_error("name", name, names)
+        warn_past_tested(alpha_ci, method)
         if method == "lr":
             return _mixture_bounds.lr_param_cb(self, name, alpha_ci, bound)
         if method != "wald":
@@ -2756,9 +2756,9 @@ class MixtureModel(
         """
         check_alpha_ci(alpha_ci)
         method = self._bound_method("cb", method, bound)
-        warn_past_tested(alpha_ci, method)
         on = {"R": "sf", "F": "ff"}.get(on, on)
         check_option("on", on, CB_ON)
+        warn_past_tested(alpha_ci, method)
         t = np.atleast_1d(np.asarray(x, dtype=float))
         if t.size == 0:
             return np.empty((0, 2) if bound == "two-sided" else (0,))

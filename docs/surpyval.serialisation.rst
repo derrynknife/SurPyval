@@ -35,6 +35,25 @@ the fitters: ``Weibull.from_dict`` and ``CoxPH.from_dict`` do not exist.
 
 Some details differ between families:
 
+- **Take it that a saved model holds the data it was fitted to**, and bear
+  that in mind before you share its file. Many kinds need their data, or
+  the times in them, to predict: every Bayesian fit, the non-parametric
+  and semi-parametric models, the multi-state, panel and degradation
+  models, and others. The rows, the times or the names of the groups are
+  then in the file without being asked for, under keys of many names, not
+  only ``data``. These kinds do not hold the rows: ``Parametric`` (unless
+  saved with ``with_data=True``), ``ParametricRegressionModel``,
+  ``DistributionalRegressionModel``, ``RoystonParmarModel``,
+  ``MixtureModel``, ``MixtureCureModel``, ``PromotionTimeCureModel``,
+  ``ZeroInflatedModel``, ``EquivalenceModel``, ``ExcessHazard``,
+  ``ParametricCompetingRisks``, ``ParametricCompetingRisksRegression``,
+  ``ParametricRecurrenceModel``, ``ProportionalIntensityModel``,
+  ``CauseSpecificNHPP``, ``CauseSpecificProportionalIntensity``,
+  ``RenewalModel``, ``JelinskiMorandaModel``, ``LittlewoodVerrallModel``,
+  ``JointModel``, ``WienerProcessModel``, ``GammaProcessModel`` and
+  ``InducedFailureDistribution``. Even these can give single values away:
+  the number of units, or the first failure (an offset fit's
+  ``offset_bound``, a ``Uniform``'s parameters).
 - Only the univariate ``Parametric`` and ``NonParametric`` models take
   ``to_dict(with_data=True)``, which stores the fitted data as well so
   that ``plot`` and likelihood-ratio bounds (parametric) or
@@ -44,6 +63,14 @@ Some details differ between families:
   ``TypeError``). The information criteria need no data: a fitted
   univariate or regression model stores their sample size (``"ic_n"``),
   so ``bic`` and ``aic_c`` work on the restored model either way.
+- Files saved by SurPyval 0.34 or earlier load and predict as they did,
+  but four things they do not hold cannot be put back: a frailty model's
+  ``group_labels`` that were numbers are text (``'3'``, not ``3``), a
+  zero-inflated regression's ``fit_route`` is ``None``, the upper end of
+  an offset's entry in ``bounds`` is ``None`` (unless the file holds the
+  data), and a ``BayesianCompetingRisks`` whose causes were fitted together
+  has no joint fit (``result`` is ``None``, so no ``waic``, ``loo`` or
+  ``diagnostics``). Fit the model again and save it to have them.
 - The degenerate ``NeverOccurs`` and ``InstantlyOccurs`` distributions
   have no fitted state: the class itself is the model, so ``to_dict``,
   ``to_json``, ``from_dict`` and ``from_json`` are called on the class
@@ -305,7 +332,7 @@ with its own ``schema``.
    * - ``Parametric``
      - ``"parameterization": "parametric"``
      - ``distribution``, ``how``, ``param_names``, ``params``, ``lfp``, ``p``, ``zi``, ``f0``, ``offset``, ``gamma``, ``hess_inv``, ``covariance``, ``_neg_ll``, ``maximum``, ``data_summary``, ``ic_n``
-     - ``fixed``, ``custom``, ``event_counts``, ``n_trials``, ``hr`` (a hazard ratio other than 1; schema 5)
+     - ``fixed``, ``custom``, ``event_counts``, ``n_trials``, ``hr`` (a hazard ratio other than 1; schema 5), ``offset_bound`` (an offset fit: the largest ``gamma`` its data allow)
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
@@ -329,7 +356,7 @@ with its own ``schema``.
    * - ``ZeroInflatedModel``
      - ``"model": "ZeroInflatedModel"``
      - ``kind``, ``distribution``, ``links``, ``coefficient_signs``, ``covariate_positions``, ``width``, ``phi_param_map``, ``params``, ``aliased_coefficients``, ``k``, ``k_dist``, ``fixed``, ``covariance``, ``inference_centring``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``, ``latency``
-     - --
+     - ``fit_route`` (``"two-stage"`` or ``"joint"``)
    * - ``SemiParametricRegressionModel``
      - ``"model": "SemiParametricRegressionModel"``
      - ``kind``, ``beta``, ``params``, ``x``, ``r``, ``d``, ``h0``, ``H0``, ``tie_method``, ``baseline_method``, ``is_tvc``, ``p_values``, ``se``, ``covariance``, ``_neg_ll``, ``ic_n``, ``maximum``, ``data_summary``
@@ -637,7 +664,7 @@ with its own ``schema``.
    * - ``BayesianCompetingRisks``
      - ``"model": "BayesianCompetingRisks"``
      - ``causes``, ``surpyval_version``
-     - ``models`` (each cause's fit), or ``joint`` for causes fitted together (the joint posterior, each cause's columns, distribution and priors, the engine)
+     - ``models`` (each cause's fit), or ``joint`` for causes fitted together (the joint posterior, each cause's columns, distribution and priors, the engine, and under ``fit`` the data, the maximum-likelihood fit, the default priors and the diagnostics of the joint fit)
    * - ``BayesianMultiState``
      - ``"model": "BayesianMultiState"``
      - ``mle``, ``models``, ``draws``, ``surpyval_version``

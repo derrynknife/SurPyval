@@ -117,19 +117,28 @@ class SplineBaseline(ParametricFitter):
 
     # -- the spline --------------------------------------------------------
 
-    def _eta_and_slope(self, x: Numeric, gamma: tuple) -> tuple[Any, Any]:
-        """``(s(log x), s'(log x))`` at ``x``, in its shape."""
+    def _spline(self, x: Numeric, gamma: tuple, bases: tuple) -> list:
+        """The spline of coefficients ``gamma`` on each of ``bases``
+        (``rcs_basis``, ``rcs_deriv``) at ``x``, in its shape."""
         x = np.asarray(x, dtype=float)
         lx = np.log(x.reshape(-1))
         g = anp.array(list(gamma))
         # Each time's sum in a fixed order (``fixed_order_dot``), so that
         # permuting the query permutes the result to the last bit.
-        eta = fixed_order_dot(rcs_basis(lx, self.knots), g)
-        slope = fixed_order_dot(rcs_deriv(lx, self.knots), g)
-        return anp.reshape(eta, x.shape), anp.reshape(slope, x.shape)
+        sums = [fixed_order_dot(basis(lx, self.knots), g) for basis in bases]
+        return [anp.reshape(value, x.shape) for value in sums]
+
+    def _eta_and_slope(self, x: Numeric, gamma: tuple) -> tuple[Any, Any]:
+        """``(s(log x), s'(log x))`` at ``x``, in its shape."""
+        eta, slope = self._spline(x, gamma, (rcs_basis, rcs_deriv))
+        return eta, slope
+
+    def _eta(self, x: Numeric, gamma: tuple) -> Any:
+        """``s(log x)`` alone: all that ``Hf`` and ``log_ff`` need."""
+        return self._spline(x, gamma, (rcs_basis,))[0]
 
     def Hf(self, x: Numeric, *gamma: Boxable) -> Boxable:
-        eta, _ = self._eta_and_slope(x, gamma)
+        eta = self._eta(x, gamma)
         if self.scale == "hazard":
             return anp.exp(eta)
         return anp.logaddexp(0.0, eta)
@@ -154,7 +163,7 @@ class SplineBaseline(ParametricFitter):
         return -self.Hf(x, *gamma)
 
     def log_ff(self, x: Numeric, *gamma: Boxable) -> Boxable:
-        eta, _ = self._eta_and_slope(x, gamma)
+        eta = self._eta(x, gamma)
         if self.scale == "hazard":
             # log(1 - exp(-e^eta)), accurate in both tails. Where e^eta
             # is too small for a double (eta below -700) it is eta
