@@ -520,6 +520,13 @@ v0.35 (unreleased)
   narrow part, beside the cause; and beside a ``LogLogistic`` that ends early
   in the cause's life it can be a few parts in 1e9 off. On 150 random models of
   ordinary shapes no value moves by more than 1e-13.
+- **A refusal of** ``method=`` **lists** ``'exact'`` **only on a bound that has
+  it (#1902).** On complete data of a ``Uniform``, ``Normal``, ``LogNormal``,
+  ``Weibull`` or ``Gumbel``, ``cs_cb``, ``mrl_cb`` and ``rmst_cb`` (and
+  ``mean_cb`` of the last three) listed ``'exact'`` among the values to use,
+  and refused it. A ``Uniform``'s refusal of ``method='parametric_bootstrap'``
+  no longer says to use it there, and its bootstrap's warning says which bounds
+  have it.
 
 v0.34 (22 December 2026)
 ------------------------

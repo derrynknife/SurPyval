@@ -69,6 +69,7 @@ from surpyval.utils.validation import (
     CB_ON,
     PARAMETRIC_NOT_BUILT,
     alpha_ci_error,
+    canonical_bound_method,
     check_alpha_ci,
     check_bound_method,
     check_option,
@@ -5765,7 +5766,11 @@ class Parametric(
             refused = (self._bootstrap_refusal, "method='lr' or method='wald'")
         elif bootstrap:
             offered += ("bootstrap", "bca")
-        if _exact.offers(self):
+        if _exact.offers(self) and (
+            # (asked for where it is not built, it is refused with why)
+            _exact.built_for(self, name)
+            or canonical_bound_method(method, ("exact",)) == "exact"
+        ):
             offered += ("exact",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
